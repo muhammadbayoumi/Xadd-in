@@ -1,8 +1,9 @@
 using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Modules;
 using Xunit;
@@ -91,104 +92,77 @@ namespace Core.Tests
             Assert.Equal(ModuleCatalog.PlatformAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.platform", "mbi.platform.csproj")));
         }
 
-        // Guard G12 (design 2.3.2 and 2.9) is a step in release.yml. It fails a release when a catalogue assembly or the
-        // platform is missing from the package, has no digest, or is over its budget (D-M9). The budgets live in the
-        // workflow (#127, M1 part (b)), and these tests hold that table to the catalogue, so a module's assemblies or its
-        // budget cannot change in one place only (#305, item 1).
+        // Guard G12 (design 2.3.2 and 2.9) checks the package in a release; G12Tests runs its script and holds each row to
+        // this catalogue (#305, item 1). CI cannot build the add-in, which needs Office's build targets, so a reference
+        // that does not ship an assembly would first show in a release, where G12 fails it. This finds it on the pull
+        // request. Each catalogue assembly and the platform needs a project reference that is copy-local, since only a
+        // copy-local reference is published (design 2.3.1: "all three as Copy Local ProjectReferences"), and under no
+        // condition, so the Release build has it too. The project is read as XML: a reference in a comment is not one.
         [Fact]
-        public void G12_the_release_step_budgets_each_module_s_assemblies_as_the_catalogue_lists_them_and_the_platform()
-        {
-            G12Row[] rows = G12Rows();
-
-            Assert.All(ModuleCatalog.All, module =>
-            {
-                G12Row row = Assert.Single(rows, r => r.Name == module.Id);
-                Assert.Equal(Sorted(module.Assemblies), Sorted(row.Assemblies));
-                Assert.Equal(module.SizeBudgetBytes, row.Bytes);
-            });
-            G12Row platform = Assert.Single(rows, r => r.Name == ModuleCatalog.PlatformAssembly);
-            Assert.Equal(new[] { ModuleCatalog.PlatformAssembly }, platform.Assemblies);
-            Assert.Equal(ModuleCatalog.All.Count + 1, rows.Length);
-        }
-
-        [Fact]
-        public void G12_runs_once_the_package_is_built_and_before_a_dry_run_stops_or_a_release_is_created()
-        {
-            string workflow = ReleaseWorkflow();
-
-            int package = StepAt(workflow, "Package");
-            int g12 = StepAt(workflow, G12Step);
-
-            Assert.True(package < g12, "G12 reads the package's size, so it must run after the Package step.");
-            Assert.True(g12 < StepAt(workflow, "Stop here (dry run)"), "A dry run stops before G12, so no dry run would run it.");
-            Assert.True(g12 < StepAt(workflow, "Create the release in every delivery repo"), "G12 runs after the release is created.");
-        }
-
-        // CI cannot build the add-in, which needs Office's build targets, so a missing reference would first show in a
-        // release, where G12 fails it. This finds it on the pull request.
-        [Fact]
-        public void The_add_in_references_the_project_of_every_catalogue_assembly_and_of_the_platform()
+        public void The_add_in_references_the_project_of_every_catalogue_assembly_and_of_the_platform_copy_local_and_unconditionally()
         {
             string addin = Path.Combine(RepoRoot(), "mbiXaddin", "mbiXaddin.csproj");
-            string folder = Path.GetDirectoryName(addin);
-            string[] referenced = Regex.Matches(File.ReadAllText(addin), "<ProjectReference\\s+Include=\"([^\"]+)\"")
-                .Cast<Match>()
-                .Select(m => AssemblyNameOf(Path.GetFullPath(Path.Combine(folder, m.Groups[1].Value.Replace('\\', Path.DirectorySeparatorChar)))))
-                .ToArray();
-
             string[] shipped = ModuleCatalog.All.SelectMany(m => m.Assemblies).Concat(new[] { ModuleCatalog.PlatformAssembly }).ToArray();
-            Assert.Empty(Sorted(shipped).Except(Sorted(referenced), StringComparer.Ordinal));
+
+            string[] problems = ShippingReferenceProblems(File.ReadAllText(addin), Path.GetDirectoryName(addin), shipped);
+
+            Assert.True(problems.Length == 0, string.Join(" ", problems));
         }
 
-        private const string G12Step = "Guard - G12, the module assemblies are packaged within their budgets";
-
-        private sealed class G12Row
+        [Fact]
+        public void The_reference_reader_flags_a_reference_in_a_comment_one_not_copy_local_and_one_under_a_condition()
         {
-            public string Name;
-            public string[] Assemblies;
-            public long Bytes;
-        }
+            const string planted =
+                "<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\n"
+                + "  <ItemGroup>\n"
+                + "    <!-- <ProjectReference Include=\"..\\modules\\stationx\\mbi.stationx.ui\\mbi.stationx.ui.csproj\"><Private>True</Private></ProjectReference> -->\n"
+                + "    <ProjectReference Include=\"..\\modules\\stationx\\mbi.stationx.core\\mbi.stationx.core.csproj\"><Private>False</Private></ProjectReference>\n"
+                + "  </ItemGroup>\n"
+                + "  <ItemGroup Condition=\"'$(Configuration)' == 'Debug'\">\n"
+                + "    <ProjectReference Include=\"..\\platform\\mbi.platform\\mbi.platform.csproj\"><Private>True</Private></ProjectReference>\n"
+                + "  </ItemGroup>\n"
+                + "</Project>";
 
-        // One row of the step's $budgets table: @{ Row = '<module id or the platform>'; Assemblies = @('<name>', ...); Bytes = <n> }.
-        private static readonly Regex G12RowShape = new Regex(
-            "@\\{\\s*Row\\s*=\\s*'(?<name>[^']+)'\\s*;\\s*Assemblies\\s*=\\s*@\\((?<assemblies>[^)]*)\\)\\s*;\\s*Bytes\\s*=\\s*(?<bytes>\\d+)\\s*\\}");
+            string[] problems = ShippingReferenceProblems(planted, Path.Combine(RepoRoot(), "mbiXaddin"),
+                new[] { "mbi.stationx.ui", "mbi.stationx.core", "mbi.platform" });
 
-        private static G12Row[] G12Rows()
-        {
-            string workflow = ReleaseWorkflow();
-            int start = StepAt(workflow, G12Step);
-            int next = workflow.IndexOf("\n      - name: ", start + 1, StringComparison.Ordinal);
-            int open = workflow.IndexOf("\n          $budgets = @(\n", start, StringComparison.Ordinal);
-            int close = open < 0 ? -1 : workflow.IndexOf("\n          )\n", open, StringComparison.Ordinal);
-            Assert.True(open >= 0 && close >= 0 && (next < 0 || close < next),
-                "G12 has no $budgets table, opened by '$budgets = @(' and closed by ')' on lines of their own.");
-            string table = workflow.Substring(open, close - open);
-
-            G12Row[] rows = G12RowShape.Matches(table).Cast<Match>().Select(m => new G12Row
+            Assert.Equal(new[]
             {
-                Name = m.Groups["name"].Value,
-                Assemblies = m.Groups["assemblies"].Value.Split(',').Select(a => a.Trim().Trim('\'')).Where(a => a.Length > 0).ToArray(),
-                Bytes = long.Parse(m.Groups["bytes"].Value, CultureInfo.InvariantCulture),
-            }).ToArray();
-
-            // A row in another shape would be one that G12 checks and these tests never read.
-            Assert.True(Regex.Matches(table, "@\\{").Count == rows.Length,
-                "A row of G12's $budgets table is not written as @{ Row = '<name>'; Assemblies = @('<name>', ...); Bytes = <n> }.");
-            return rows;
+                "mbi.stationx.ui has no project reference.",
+                "mbi.stationx.core's project reference is not copy-local (<Private>True</Private>).",
+                "mbi.platform's project reference is under a condition.",
+            }, problems);
         }
 
-        private static string ReleaseWorkflow()
-            => File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "release.yml")).Replace("\r\n", "\n");
-
-        // The step whose name is exactly this, so a step named after it, or one that only begins the same way, is not taken.
-        private static int StepAt(string workflow, string name)
+        // What keeps each assembly from shipping through the project's references: no reference, one that is not
+        // copy-local, or one under a condition. A reference counts for the assembly its project builds.
+        private static string[] ShippingReferenceProblems(string project, string folder, IEnumerable<string> shipped)
         {
-            int at = workflow.IndexOf("\n      - name: " + name + "\n", StringComparison.Ordinal);
-            Assert.True(at >= 0, "release.yml has no step named '" + name + "'.");
-            return at;
+            XElement[] references = XDocument.Parse(project).Root.Descendants().Where(e => e.Name.LocalName == "ProjectReference").ToArray();
+            var problems = new List<string>();
+            foreach (string assembly in shipped)
+            {
+                XElement[] its = references.Where(r => string.Equals(
+                    AssemblyNameOf(Path.GetFullPath(Path.Combine(folder, ((string)r.Attribute("Include") ?? "").Replace('\\', Path.DirectorySeparatorChar)))),
+                    assembly, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (its.Length == 0)
+                {
+                    problems.Add(assembly + " has no project reference.");
+                    continue;
+                }
+                foreach (XElement reference in its)
+                {
+                    XElement copyLocal = reference.Elements().FirstOrDefault(e => e.Name.LocalName == "Private");
+                    if (copyLocal == null || !string.Equals(copyLocal.Value.Trim(), "True", StringComparison.OrdinalIgnoreCase))
+                        problems.Add(assembly + "'s project reference is not copy-local (<Private>True</Private>).");
+                    if (reference.AncestorsAndSelf().Append(copyLocal).Any(e => e?.Attribute("Condition") != null))
+                        problems.Add(assembly + "'s project reference is under a condition.");
+                }
+            }
+            return problems.ToArray();
         }
 
-        private static string[] Sorted(System.Collections.Generic.IEnumerable<string> names)
+        private static string[] Sorted(IEnumerable<string> names)
             => names.Select(n => n.ToLowerInvariant()).OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
         private static string AssemblyNameOf(string project)

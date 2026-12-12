@@ -75,12 +75,13 @@ namespace StationX.Core.Tests
         }
 
         // SX-1 kept the core out of the add-in until the module system could load it. M1 part (b2) ships the module with
-        // the add-in (design 2.3.1 and 2.3.2), so the add-in's project now names it, but only in copy-local project
-        // references into modules/stationx: never a linked source file, a binary reference or a copied DLL, any of which
-        // would put the module in the add-in's own build. Which of the add-in's files may name a module type is G1c's
-        // rule (design 2.9), which M1 part (b3) builds.
+        // the add-in (design 2.3.1 and 2.3.2), so the add-in's project now names it, but only in project references into
+        // modules/stationx: never a linked source file, a binary reference or a copied DLL, any of which would put the
+        // module in the add-in's own build. That each of those references is copy-local and under no condition is
+        // ModuleCatalogTests' rule (Core.Tests). Which of the add-in's files may name a module type is G1c's rule
+        // (design 2.9), which M1 part (b3) builds.
         [Fact]
-        public void The_add_in_project_names_the_module_only_in_the_references_that_package_it()
+        public void The_add_in_project_names_the_module_only_in_project_references_into_its_folder()
         {
             string[] stray = StrayModuleMentions(ReadRepoFile("mbiXaddin", "mbiXaddin.csproj"));
 

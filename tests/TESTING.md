@@ -112,17 +112,19 @@ every pull request instead (M1 part (b2)):
 
 | Test | Rejects |
 |---|---|
-| `CoreRuleGuardTests` (StationX.Core.Tests, since SX-1) | an add-in project that names the module outside a copy-local project reference into `modules/stationx`: a linked source file, a binary reference or a copied DLL. Until part (b2) it rejected any mention of the module. Its self-test holds the reader to all three shapes, and to a project reference into another folder |
-| `ModuleCatalogTests` (G12's table) | a budget table in `release.yml` that differs from `ModuleCatalog`: a module whose row lists other assemblies or another budget than its descriptor's, a module with no row, no row for the platform, a row for neither, or a row in a shape the test cannot read; and the G12 step moved before the package is built, or after the dry run stops or the release is created, where it would check nothing |
-| `ModuleCatalogTests` (the add-in's references) | an add-in that does not reference the project of a catalogue assembly or of the platform. CI cannot build the add-in, so without this test a missing reference would first show in a release, where G12 fails it |
+| `CoreRuleGuardTests` (StationX.Core.Tests, since SX-1) | an add-in project that names the module outside a project reference into `modules/stationx`: a linked source file, a binary reference or a copied DLL. Until part (b2) it rejected any mention of the module. Its self-test holds the reader to all three shapes, and to a project reference into another folder. Whether those references are copy-local is the next row's |
+| `ModuleCatalogTests` (the add-in's references) | an add-in that does not reference the project of a catalogue assembly or of the platform as a copy-local project reference under no condition. The project is read as XML, so a reference in a comment, one that is not copy-local, and one in a Debug-only group all fail, and its self-test plants each. CI cannot build the add-in, so without this test such a reference would first show in a release, where G12 fails it |
+| `G12Tests` | a G12 that passes a package it should fail, or fails one it should pass. It runs `tools/release-g12.ps1` with Windows PowerShell on publish outputs it builds: each catalogue assembly and the platform missing from the manifest or without a digest, one listed but not installed, an empty digest; each row a byte under 80 % of its budget, at 80 %, at its whole budget and a byte over; the package a byte either side of 12 % and of 15 % growth; no package; no manifest, and two. It compares the rows G12 reports with `ModuleCatalog`'s assemblies and budgets, and the platform's 0.75 MB (D-M9), so a row left out of the script or a total it does not add up fails it. And it rejects a release step that runs the script before the package is built or after the release is created, gives it other inputs, or has its own `if:` or `continue-on-error:`, which would leave G12 out of dry runs or let a release publish past its failure |
 
-G12 itself is a step of the release, after the package is built. It fails when an assembly of the
-catalogue or the platform is missing from the application manifest, has no digest, or is over its budget
-(design 2.3.2, D-M9), and it warns at 80 %. The package's budget is its growth, at most 15 % over
-1.0.1.78's, so it warns at 12 %. Its failing first run is a release dry run without `mbi.stationx.ui` (design 2.9).
-The `ModuleCatalogTests` rows cannot pass by finding nothing: each fails when the step, a row or a reference
-it looks for is missing. `CoreRuleGuardTests` passes on a project that names no module, and the references
-row fails that project.
+G12 itself is the release step that runs `tools/release-g12.ps1` once the package is built, in a dry run
+and in a release alike: the publishing steps skip themselves in a dry run, and G12 has no condition of its
+own. It fails when an assembly of the catalogue or the platform is missing from the application manifest,
+has no digest, or is over its budget (design 2.3.2, D-M9), and it warns at 80 %. The package may grow at
+most 15 % over the 1.0.1.78 release zip (MS 2.5); M1 part (b2) reads that growth as the package's budget,
+so it warns at 12 %, and the owner is asked to confirm that reading (#179). Its failing first run is a
+release dry run without `mbi.stationx.ui` (design 2.9). None of these tests can pass by finding nothing:
+each fails when the step, a row, a line or a reference it looks for is missing. `CoreRuleGuardTests` passes
+on a project that names no module, and the references row fails that project.
 
 ---
 
