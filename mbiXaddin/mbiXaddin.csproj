@@ -439,6 +439,11 @@
     <Compile Include="Core\UI\MenuFacets.cs" />
     <Compile Include="Core\UI\MenuFacetState.cs" />
     <Compile Include="Core\UI\MenuLayout.cs" />
+    <Compile Include="Core\Modules\ModuleCatalog.cs" />
+    <Compile Include="Core\Modules\ModuleStatus.cs" />
+    <Compile Include="Core\Modules\ModuleAccessPolicy.cs" />
+    <Compile Include="Core\Modules\StartupAudit.cs" />
+    <Compile Include="Core\UI\ModuleButtonView.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\EndpointCatalog.cs" />

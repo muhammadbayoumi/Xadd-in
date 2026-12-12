@@ -2,7 +2,7 @@
 //
 // Consolidates (High Cohesion, per review restructure 2026-07-02):
 //   • IconSyncStatus            — the sync lifecycle enum (namespace mbiXaddin.Core; extracted from
-//                                 AddinState.cs, which is un-linkable for tests).
+//                                 AddinState.cs when that file could not be linked for tests).
 //   • IconApplicationPolicy     — WHEN should the ribbon re-apply icons (Phase 2/3 decision engine,
 //                                 incl. HOTFIX 2/3 semantics).
 //   • IconButtonPolicy          — enabled/terminal-state rules for the "Sync Icons" button (7-A/11-A).
