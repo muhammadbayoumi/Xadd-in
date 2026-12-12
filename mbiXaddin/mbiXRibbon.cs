@@ -720,8 +720,9 @@ namespace mbiXaddin
             || item == this.btnDiesel            // RibbonControlService.RebindAllButtons
             || item == this.btnLiquidBitumen     //   ""  (re-asserted by RefreshDynamicRibbon)
             || item == this.btnStationX          // MOCK (#180; never merges): Mock180Render
-            || item == this.btnStationXRateX     // MOCK (#180; never merges): Mock180Render
-            || item == this.tglShowTabModule;    // MOCK (#180; never merges): Mock180Render
+            || item == this.btnStationXRateX;    // MOCK (#180; never merges): Mock180Render
+            // MOCK (#180): the Module toggle has no Enabled owner, as b4's won't, so the release restores it as it restores
+            // Repository's toggle (review 4, P2).
 
         private void ApplyStateToControls(AddinSnapshot snap)
         {
@@ -822,6 +823,10 @@ namespace mbiXaddin
 
                 // A required update arriving, installing or clearing changes the setup group's button.
                 if (_setupPresentationActive) RenderSetupGroup();
+
+                // MOCK (#180; never merges): the module button is rendered here, after Observe, as the setup group is: the
+                // first of the two ways review 3 (N1) gives b4, so it reads the latch the sweep has just used (review 4, P2).
+                if (_m180Text != null) Mock180Render();
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -1326,7 +1331,10 @@ namespace mbiXaddin
         //   opening=<ms>            how long a press shows row 6 before its outcome [1200]
         //   update=required | installing | uptodate
         //                           publishes that update state through main's AddinState, once per value, so main's own
-        //                           owners, the latch and the sweep act on it (review 3, N2: row 59, the toggle locked)
+        //                           owners, the latch and the sweep act on it (review 3, N2: row 59, the toggle locked).
+        //                           Never press the update button while it's set: under "required" a press runs a real
+        //                           check and installs any newer build without asking (UpdateCommand.cs:163-164). A
+        //                           reconnect's real check also replaces the fake state (Bootstrapper.cs:916).
         // %TEMP%\mbix-mock-180-dump.txt, one imageMso name a line, is read once: Office's own picture of each is
         // saved as %TEMP%\mbix-mock-180-icons\<name>-32.png and -48.png (the setup mock's routine, #225).
         private System.Windows.Forms.Timer _m180Timer;
@@ -1486,9 +1494,10 @@ namespace mbiXaddin
                     break;
             }
 
-            // Row 1 is a Dark module outside a Developer build; row 3 is a required update.
-            return mbiXaddin.Core.UI.ModuleButtonView.From(module, developerBuild: _m180Row != "1", blocked: _m180Row == "3",
-                status: status, entryAccess: access);
+            // Row 1 is a Dark module outside a Developer build; row 3 is a required update, named by the file or published
+            // through update=required and read from main's latch (review 4, P2).
+            return mbiXaddin.Core.UI.ModuleButtonView.From(module, developerBuild: _m180Row != "1",
+                blocked: _m180Row == "3" || _requiredUpdateLock.IsLocked, status: status, entryAccess: access);
         }
 
         private void Mock180Draw(mbiXaddin.Core.UI.ModuleRibbonView view)
