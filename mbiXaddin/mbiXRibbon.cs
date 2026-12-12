@@ -1324,13 +1324,16 @@ namespace mbiXaddin
         //   dialog=<id>#<n>         shows one dialog when <n> changes: placeholder, firstfail, failed-missing,
         //                           failed-mismatch, failed-start, open-failed
         //   opening=<ms>            how long a press shows row 6 before its outcome [1200]
+        //   update=required | installing | uptodate
+        //                           publishes that update state through main's AddinState, once per value, so main's own
+        //                           owners, the latch and the sweep act on it (review 3, N2: row 59, the toggle locked)
         // %TEMP%\mbix-mock-180-dump.txt, one imageMso name a line, is read once: Office's own picture of each is
         // saved as %TEMP%\mbix-mock-180-icons\<name>-32.png and -48.png (the setup mock's routine, #225).
         private System.Windows.Forms.Timer _m180Timer;
         private string _m180Text;
         private bool _m180Dumped, _m180InTick, _m180Busy, _m180Loaded;
         private string _m180Row = "9", _m180Press = "placeholder", _m180Retry = "fail";
-        private string _m180Reason, _m180Dialog, _m180Place = "module";
+        private string _m180Reason, _m180Dialog, _m180Place = "module", _m180Update;
         private string _m180Label = "StationX";
         private int _m180OpeningMs = 1200;
 
@@ -1417,6 +1420,21 @@ namespace mbiXaddin
             string select = Get("select", null);
             if (string.Equals(select, "module", StringComparison.OrdinalIgnoreCase)) ActivateTabSafely(this.tabModule);
             else if (string.Equals(select, "ratex", StringComparison.OrdinalIgnoreCase)) ActivateTabSafely(this.tabRateX);
+
+            // update=: an update state published through main's AddinState (review 3 on #180, N2), once per value. The
+            // version is fake and nothing downloads it: only the update button installs, and the session never presses it.
+            string update = Get("update", null);
+            if (update != null && update != _m180Update && _state != null)
+            {
+                _m180Update = update;
+                if (string.Equals(update, "required", StringComparison.OrdinalIgnoreCase))
+                    _state.SetUpdateResult(new global::mbiXaddin.Core.Updates.UpdateAvailability(
+                        "9.9.9.9", "https://example.invalid/mock-180", "MOCK #180", null, isRequired: true));
+                else if (string.Equals(update, "installing", StringComparison.OrdinalIgnoreCase))
+                    _state.SetUpdateStatus(global::mbiXaddin.Core.UpdateStatus.Installing);
+                else if (string.Equals(update, "uptodate", StringComparison.OrdinalIgnoreCase))
+                    _state.SetUpdateStatus(global::mbiXaddin.Core.UpdateStatus.UpToDate);
+            }
 
             _logger?.LogWarning("MOCK #180: live keys " + string.Join(" ", keys.Select(p => p.Key + "=" + p.Value)), "ModuleMock");
 

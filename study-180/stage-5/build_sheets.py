@@ -95,9 +95,10 @@ shown here (1, 2, 7 and 8) are on stage 4's sheet 1; rows 7 and 8 leave the word
          'row 3 sentence approved on 2026-12-09, so they are drawn for your review; a change goes through #296 U4.'),
     cell(fig(P + 'r04-tip.png', 1.0, TIP(26) + BTN(3)), '<b>Row 4, switched off, no reason sent.</b> The default '
          'sentence: "Opens StationX when it\'s switched back on."'),
-    cell(fig(P + 'r04-arabic.png', 1.0, TIP(52)), '<b>Row 4 with an Arabic reason.</b> Office lays every tip out left to '
-         'right: each Arabic run reads right to left, but the runs stand left to right around "StationX", so the '
-         'sentence reads out of order from the right edge (row 52, R6; review 2, F1).'),
+    cell(fig(P + 'r04-arabic.png', 1.0, TIP(52)), '<b>Row 4 with an Arabic reason.</b> An English Office lays every tip out '
+         'left to right: each Arabic run reads right to left, but the runs stand left to right around "StationX", so the '
+         'sentence reads out of order from the right edge (row 52, R6; review 2, F1). Office in a right-to-left display '
+         'language wasn\'t drawn (review 3, N4).'),
     cell(fig(P + 'r05-tip.png', 1.0, TIP(27) + BTN(3)), '<b>Row 5, failed for the session.</b> Unavailable; three '
          'lines, the longest tip.'),
     cell(fig(P + 'r05r-tip.png', 1.0, TIP(28)), '<b>Row 5 with a retry pending</b> (#274). Available, with its own '
