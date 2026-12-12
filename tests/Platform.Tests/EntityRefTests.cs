@@ -1,5 +1,6 @@
 using System;
 using mbi.platform;
+using mbi.platform.editing;
 using Xunit;
 
 namespace Platform.Tests
@@ -34,11 +35,13 @@ namespace Platform.Tests
 
         [Theory]
         [InlineData("pile", "P-01", "pile", "P-01", true)]
-        [InlineData("pile", "P-01", "pile", "p-01", false)]
+        [InlineData("pile", "P-01", "pile", "p-01", true)]
+        [InlineData("row", "supports/A1", "row", "SUPPORTS/a1", true)]
+        [InlineData("pile", "P-01", "pile", "P-02", false)]
+        [InlineData("pile", "P-01", "pile", "P-01 ", false)]
         [InlineData("pile", "P-01", "Pile", "P-01", false)]
         [InlineData("pile", "P-01", "bar", "P-01", false)]
-        [InlineData("row", "supports/A1", "row", "supports/A1", true)]
-        public void References_compare_their_kind_and_key_as_exact_text(string kind1, string key1, string kind2, string key2, bool equal)
+        public void References_compare_their_kind_as_exact_text_and_their_key_as_row_keys_do(string kind1, string key1, string kind2, string key2, bool equal)
         {
             var left = new EntityRef(kind1, key1);
             var right = new EntityRef(kind2, key2);
@@ -49,6 +52,23 @@ namespace Platform.Tests
             Assert.Equal(equal, left.Equals((object)right));
             if (equal)
                 Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
+        // The key has one rule, the table reader's: a finding about a row and the shape drawn for it must meet whenever
+        // the reader takes their keys for one row.
+        [Theory]
+        [InlineData("A1", "a1")]
+        [InlineData("SEC06/38", "sec06/38")]
+        [InlineData("A1", "A2")]
+        [InlineData("A1", " A1")]
+        [InlineData("\u0130", "i")]
+        public void Keys_compare_as_the_table_reader_compares_row_keys(string key1, string key2)
+        {
+            bool sameRow = TableReading.KeyComparer.Equals(key1, key2);
+
+            Assert.Equal(sameRow, new EntityRef("row", key1) == new EntityRef("row", key2));
+            if (sameRow)
+                Assert.Equal(new EntityRef("row", key1).GetHashCode(), new EntityRef("row", key2).GetHashCode());
         }
 
         [Fact]
