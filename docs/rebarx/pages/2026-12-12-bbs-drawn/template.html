@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>جدول الثني بالرسم: ما يكتبه RebarX في ورقة الـ BBS</title>
+<meta name="claude:search" content="A drawn question page for a pile reinforcement module in Excel: the bar bending schedule (BBS) sheet drawn as Excel shows it at 100 %, with its stamp, summary, schedule table and masses by bar size and by pile type, computed from the module's model for two pile types, one of them stopped by an Error. Three choices (what the sheet shows while an Error stands, how bar marks are numbered, which columns) redraw the sheet when pressed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineer's question sheet, calm and exact, the same family as RebarX's input tables page
+   IDEA the BBS sheet as Excel shows it after a press, with the example project's own numbers
+   PICTURE one sheet at 100 %: stamp, summary, schedule and masses, redrawn as the three choices change
+   COLOUR the RebarX question sheet's palette for the page; the sheet keeps Excel's white grid and a default-like table blue
+   TYPE IBM Plex Sans Arabic for the page; Aptos, Calibri or Segoe UI inside the sheet, as Excel
+   LAYOUT choices bar above the sheet; the sheet full width; questions as cards with side-by-side drawings; one column under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--warn:light-dark(#b42318,#ff9b8f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,46px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(30px,4.2vw,44px);line-height:1.15;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(21px,2.5vw,27px);line-height:1.3;margin:0 0 12px;font-weight:700;text-wrap:balance}
+h3{font-size:18px;margin:0 0 8px;font-weight:700}
+p{margin:0 0 12px;max-width:76ch}
+.lead{font-size:17px}.spec{color:var(--mut);font-size:15px}
+a{color:var(--acc)}
+.choose{display:grid;gap:12px;margin-top:18px}
+.qrow{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:center}
+.qrow b{font-size:15px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:600}
+.seg button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.rec{color:var(--ok);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:12px 0 0}
+/* The sheet, as Excel draws it: always light, as cells are */
+.xlw{direction:ltr;color-scheme:light;background:#fff;color:#1f1f1f;border:1px solid #c8c8c8;border-radius:6px;overflow:hidden;font:13px/1.2 Aptos,Calibri,"Segoe UI",Arial,sans-serif}
+.nb{display:flex;gap:8px;align-items:center;padding:5px 6px;border-bottom:1px solid #d4d4d4;background:#f8f8f8}
+.nb .box{border:1px solid #c8c8c8;background:#fff;padding:2px 8px;min-width:170px;white-space:nowrap}
+.nb .fx{color:#666;font-style:italic}
+.gridbox{overflow:auto}
+table.xl{border-collapse:collapse;white-space:nowrap}
+.xl th,.xl td{border:1px solid #e1e1e1;height:22px;padding:2px 6px}
+.xl td{min-width:64px;background:#fff}
+.xl thead th{position:sticky;top:0;background:#f3f3f3;color:#555;font-weight:400;border-color:#d4d4d4;z-index:3}
+.xl th.rn{background:#f3f3f3;color:#555;font-weight:400;text-align:center;border-color:#d4d4d4;min-width:32px}
+.xl td.sp{position:relative}
+.xl td.sp span{position:absolute;left:6px;top:50%;transform:translateY(-50%);white-space:nowrap}
+.xl td.ttl{font-size:15px;font-weight:700}.xl td.mut{color:#555}.xl td.ph span{font-style:italic;color:#666}
+.xl td.bold{font-weight:700}
+.xl td.h{background:#2f5597;color:#fff;font-weight:700;border-color:#2f5597}
+.xl td.n{text-align:right}
+.xl tr.band td.v{background:#dde6f3}
+.xl td.nc{color:#9a1c12;font-weight:700}
+.xl tr.tot td.v{font-weight:700;border-top:2px solid #2f5597}
+.tabs{display:flex;gap:2px;overflow-x:auto;background:#f0f0f0;border-top:1px solid #d4d4d4;padding:0 4px}
+.tab{padding:5px 10px;white-space:nowrap;color:#444;flex:none}
+.tab.on{background:#fff;color:#107c41;font-weight:700;border-bottom:2px solid #107c41}
+.qs{display:grid;gap:18px}
+.q{border:1px solid var(--line);border-radius:12px;padding:16px}
+.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px;margin-top:10px}
+.opt>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.opt h4{margin:0 0 4px;font-size:16px}
+.opt p{font-size:15px;margin:0 0 6px}
+.pro{color:var(--ok)}.con{color:var(--warn)}
+.cmp{display:grid;gap:10px;margin-top:12px}
+.cmp .lab{font-size:14px;color:var(--mut);margin-bottom:4px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:10px}
+ul.fixed{margin:0;padding-inline-start:20px}ul.fixed li{margin-bottom:6px;max-width:90ch}
+ul.fixed ul{margin:4px 0 0;padding-inline-start:20px}
+code,bdi.en{direction:ltr;unicode-bidi:isolate}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){.qrow{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>جدول الثني بالرسم: ما يكتبه RebarX في ورقة الـ BBS</h1>
+<p class="lead">خطتك تضع هذه الصفحة قبل R3، الجزء الذي يكتب ورقة الـ BBS (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>). ونقلتَ إليها البند 13 عن ترقيم العلامات («ينتقل إلى صفحة الـ BBS (مُوصى به)»). ترسم الصفحة الورقة كما يعرضها Excel بتكبير 100 %، بأرقام النموذج.</p>
+<p class="spec">في المشروع نوعان: P1 هو مثال الدراسة، وP2 نوع ثانٍ أضفناه هنا. منطقة حلزون P2 تنتهي عند 11000 مم وقفصه 12000 مم، فيقف حلزونه بالخطأ Z-01. أمامك ثلاثة أسئلة، والمُوصى به أولاً. اضغط أي خيار فيُعاد رسم الورقة به، والزر الأول يبدّل المثال بين وجود الخطأ وغيابه.</p>
+<div class="choose" id="choose"></div>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap">
+<h2>ورقة الـ BBS بعد الضغط</h2>
+<div id="sheet"></div>
+<p class="legend"><span>الأزرق: صف عناوين جدول Excel</span><span>الرمادي المائل: قيمة يكتبها الختم، موصوفة لا محسوبة</span><span>الأحمر: رقم القاعدة التي أوقفت أسياخاً</span><span>نصوص الملخص مسودة، وصياغتها لخطة الرسائل (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/296">#296</a>)</span></p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>الأسئلة الثلاثة</h2>
+<div class="qs">
+
+<article class="q"><h3>1. ما تكتبه الورقة حين يقف خطأ</h3>
+<p>الخطأ (Error) يوقف نوع سيخ في نوع خوازيق، فلا تُحسب أسياخه. في المثال يقف حلزون P2، وتُحسب أسياخه الطولية وحلقاته. والتنبيه (Warning) لا يوقف شيئاً، ويُعدّ في الملخص فقط.</p>
+<div class="opt">
+<div><h4>كل نوع خوازيق كامل أو غائب <span class="rec">(مُوصى به)</span></h4><p>النوع الذي فيه خطأ لا يُكتب في الجدول، ويُذكر في الملخص بسطر فيه أخطاؤه. وتُكتب الأنواع الأخرى كاملة.</p><p class="pro">الخطأ يعني أن مدخلات النوع لم تستقر، وإصلاحه قد يغيّر أسياخه الأخرى. فالخطأ Z-01 في P2 يُصلح بمدّ منطقة الحلزون إلى {{SPIRAL_TO}} مم، أو بتقصير القفص إلى {{CAGE_TO}} مم، والثاني يغيّر طول P2-01 من {{LEN_BEFORE}} إلى {{LEN_AFTER}} مم. ولا يوقف خطأ نوعٍ الأنواعَ الأخرى.</p><p class="con">حتى يُصلح الخطأ لا تحمل الورقة شيئاً من أسياخ النوع المتوقف، ولا من وزنه.</p></div>
+<div><h4>الأسياخ المحسوبة، وسطر لكل نوع سيخ متوقف</h4><p>كما يعرض تقرير StationX قيمة لم تُحسب: خانات فارغة، ورقم القاعدة تحت Not calculated، ولا صفر أبداً (<code>STATIONX-DESIGN.md</code> 4.6).</p><p class="pro">أكثر المعلومات على الورقة، وهو اختيار StationX نفسه.</p><p class="con">قد تُقص أسياخ يغيّرها الإصلاح، مثل P2-01. وعلامات الأسياخ بعد النوع المتوقف تتحرك ما دام الخطأ قائماً (السؤال 2).</p></div>
+<div><h4>لا جدول حتى تُصلح كل الأخطاء</h4><p>تحمل الورقة الختم والملخص بالأخطاء فقط.</p><p class="pro">أبسط قاعدة: ما يُطبع هو المشروع كله.</p><p class="con">خطأ في نوع واحد يوقف أسياخ كل الأنواع، ومدخلاتها مستقرة.</p></div>
+</div>
+<div class="cmp" id="cmp1"></div>
+</article>
+
+<article class="q"><h3>2. ترقيم علامات الأسياخ</h3>
+<p>هذا هو البند 13 من <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/298">#298</a>. ولا يمكن ترك فجوة بقدر علامات نوع السيخ المتوقف، لأن الخطأ الذي يوقفه هو في الغالب ما يخفي عددها (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7578058764">#310</a>). ولا تحتاج النافذة إلى علامات ثابتة، فالتحديد المحفوظ بعلامة السيخ يُقرأ من جديد مع كل نسخة من الرسم (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231#issuecomment-7565739264">#231</a>).</p>
+<div class="opt">
+<div><h4>سلسلة واحدة لكل نوع خوازيق، كما يرقّم القلب اليوم <span class="rec">(مُوصى به)</span></h4><p>من P1-01 إلى P1-08: الطولي، ثم الحلزون، ثم الحلقات.</p><p class="pro">علامات قصيرة. ومع الخيار الأول أو الثالث في السؤال 1 لا تظهر على الورقة علامة تحركت أبداً.</p><p class="con">مع الخيار الثاني تتقدم العلامات التي بعد النوع المتوقف: حلقات P2 تصير P2-02 بدل P2-04 حتى يُصلح الخطأ.</p></div>
+<div><h4>سلسلة لكل نوع سيخ</h4><p>P2-L01 للطولي، وP2-S01 للحلزون، وP2-R01 للحلقات.</p><p class="pro">نوع سيخ متوقف لا يحرّك علامات غيره.</p><p class="con">علامات أطول، وبشكل جديد.</p></div>
+</div>
+<div class="cmp" id="cmp2"></div>
+</article>
+
+<article class="q"><h3>3. أعمدة الجدول</h3>
+<p>أول مكتبة أشكال هي BS 8666:2005، كما اخترتَ («هنبدا بهذه المكتبة 8666:2005 الان»، <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231#issuecomment-7494277697">#231</a>). الأعمدة هنا بأسمائها الشائعة في جداول الثني، وتُراجع على نسختك من المواصفة.</p>
+<div class="opt">
+<div><h4>أعمدة جدول الثني المعتادة، ومعها الوزن <span class="rec">(مُوصى به)</span></h4><p>Member، وBar mark، وType and size، وعدد العناصر، والعدد في كل عنصر، والعدد الكلي، والطول، وShape code، وA وB وC، والوزن.</p><p class="pro">ما يتوقع المصنّع أن يقرأه.</p><p class="con">مكان كل سيخ على طول القفص ليس في الورقة، فهو في رسم النافذة.</p></div>
+<div><h4>كل ما يحسبه القلب</h4><p>الأعمدة نفسها، ومعها نوع السيخ، ومن وإلى على طول القفص، ووزن المتر، ووزن السيخ الواحد.</p><p class="pro">كل رقم يحسبه القلب مطبوع على الورقة.</p><p class="con">ورقة أعرض.</p></div>
+</div>
+<div class="cmp" id="cmp3"></div>
+</article>
+
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ثابت، وليس سؤالاً</h2>
+<ul class="fixed">
+<li><b>اسم الورقة والجداول:</b> «RebarX BBS»، كأوراق نتائج StationX التي تبدأ باسم المنتج (4.6). وكل جدول على الورقة جدول Excel، فيُصفّى ويُشار إليه باسمه (4.6)، مثل <bdi class="en">RebarX_BBS</bdi>.</li>
+<li><b>الختم:</b>
+  <ul>
+    <li>يكتبه كاتب أوراق النتائج في الـ shell، وهو الجزء P3 (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/303">#303</a>). ولا يكتب فوق ورقة بلا ختم مقروء، بل يكتب باسم جديد؛</li>
+    <li>صفوفه هنا من تصميم أوراق نتائج StationX (4.6)، بلا صفّين: اسم المشروع، لأن جداول RebarX لا تحمله، وسماحية المطابقة، وهي لـ StationX؛</li>
+    <li>وقيمه في الرسم موصوفة لا محسوبة.</li>
+  </ul></li>
+<li><b>متى تُكتب:</b>
+  <ul>
+    <li>عند الضغط فقط، لأن كل كتابة تمسح قائمة التراجع في Excel (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231#issuecomment-7566616853">#231</a>)؛</li>
+    <li>وتُعاد كتابتها في مكانها في الضغطة التالية (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>)، فتبقى صيغ الأوراق الأخرى التي تشير إليها؛ ولا تُجمَّد صفوفها، لأن الكاتب لا ينشّط الورقة (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/303">#303</a>)؛</li>
+    <li>والمدخلات هي المصدر الوحيد، والورقة للطباعة، وعند فتح الملف من جديد يُعاد الحساب («يعيد الحساب من المدخلات (مُوصى به)»، <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231#issuecomment-7563325153">#231</a>).</li>
+  </ul></li>
+<li><b>العناوين والوحدات:</b> العناوين كلمات بلا وحدات، والوحدات في سطر تحت عنوان الجدول، كما اخترتَ لجداول الإدخال (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7584260191">#310</a>).</li>
+<li><b>الوزن:</b> d²/162 كجم للمتر، قاعدة ملف Excel الخاص بك (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231#issuecomment-7507993291">#231</a>، البند 9). والأطوال مقرّبة لأعلى إلى مليمتر كامل، كما يقرّبها القلب (<code>Results.cs</code>). وتحت الجدول وزن كل قطر لطلب الحديد، ووزن كل نوع خوازيق.</li>
+<li><b>الحلقات:</b> ليس لها رمز شكل ولا أبعاد في BS 8666 بعد، فخاناتها فارغة. يُحدَّد ذلك حين تُقرأ نسختك من المواصفة (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231#issuecomment-7507993291">#231</a>، البند 8)، وحتى ذلك الحين تبقى سطور الحلقات بلا رمز شكل.</li>
+<li><b>حرف نوع السيخ:</b> T هنا من الصفحة نفسها، كما تكتبه ملاحظات الدراسة، وليس قراراً. يُختار الحرف حين تُقرأ نسختك من المواصفة.</li>
+<li><b>الألوان والخطوط وإعداد الطباعة والكلمات:</b> تأتي في دراسة التصميم الكاملة قبل النشر (إجابتك 4 على <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>). الأزرق هنا شبيه بنمط جدول Excel الافتراضي، وليس قراراً.</li>
+</ul>
+<p class="spec" style="margin-top:14px">بُنيت الصفحة بـ <code>build.py</code> بجانبها:
+<br>• الجدول من <code>schedule()</code> في <code>tools/rebarx/pile_model.py</code>: حالة <code>example-p1</code>، ونوع P2 تضيفه الصفحة ثلاث مرات: كما أُدخل، وبحلزون ينقصه 1000 مم، وبقفص قُصّر إلى حيث ينتهي حلزونه؛
+<br>• أسماء القواعد من <code>modules/rebarx/mbi.rebarx.core/Issues.cs</code> على main <bdi class="en">2ff4558</bdi>.
+<br>ويتوقف البناء إن أعطى النموذج أرقاماً غير التي تقولها الصفحة.</p>
+</div></section>
+</main>
+
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const BASE = {view: 'err', err: 'type', marks: 'type', cols: 'usual'};
+const S = {...BASE};
+const Q = [
+  ['view', 'المثال', [['err', 'مع خطأ في P2'], ['ok', 'بلا أخطاء']]],
+  ['err', 'حين يقف خطأ', [['type', 'كل نوع خوازيق كامل أو غائب', 1], ['bars', 'الأسياخ المحسوبة وسطر للمتوقف'], ['none', 'لا جدول حتى تُصلح الأخطاء']]],
+  ['marks', 'ترقيم العلامات', [['type', 'سلسلة لكل نوع خوازيق', 1], ['role', 'سلسلة لكل نوع سيخ']]],
+  ['cols', 'الأعمدة', [['usual', 'أعمدة جدول الثني المعتادة', 1], ['full', 'كل ما يحسبه القلب']]],
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const ROLES = ['longitudinal', 'spiral', 'ring'];
+const ROLE = {longitudinal: 'Longitudinal', spiral: 'Spiral', ring: 'Ring'};
+const COLS = {
+  usual: ['member', 'mark', 'size', 'members', 'each', 'total', 'length', 'code', 'A', 'B', 'C', 'kg'],
+  full: ['member', 'mark', 'role', 'size', 'members', 'each', 'total', 'length', 'code', 'A', 'B', 'C', 'from', 'to', 'kgPerM', 'kgEach', 'kg'],
+};
+const HEAD = {member: 'Member', mark: 'Bar mark', role: 'Bar type', size: 'Type and size', members: 'No. of members',
+  each: 'No. in each', total: 'Total no.', length: 'Length', code: 'Shape code', A: 'A', B: 'B', C: 'C', from: 'From',
+  to: 'To', kgPerM: 'Mass per metre', kgEach: 'Mass each', kg: 'Mass', nc: 'Not calculated'};
+const TEXT = new Set(['member', 'mark', 'role', 'size', 'code', 'nc']);
+const SHEETS = ['RebarX Settings', 'RebarX Pile types', 'RebarX Longitudinal zones', 'RebarX Spiral zones', 'RebarX Ring zones', 'RebarX Piles', 'RebarX BBS'];
+const STAMP = [['Calculated', '(local time with its UTC offset, ISO 8601)'], ['Input fingerprint', "(64 hex digits: RebarX's six tables as read)"],
+  ['Output fingerprint', "(64 hex digits: this sheet's values as read back)"], ['Versions', '(module, calculation and table layout versions)'],
+  ['Workbook', "(the workbook's name)"]];
+const fmt = n => Math.round(n).toLocaleString('en-US');
+
+function value(k, t, b, st) {
+  switch (k) {
+    case 'member': return t.mark;
+    case 'mark': return st.marks === 'role' ? b.markRole : b.mark;
+    case 'role': return ROLE[b.role];
+    case 'size': return 'T' + b.bar;
+    case 'members': return t.piles;
+    case 'each': return b.perPile;
+    case 'total': return b.total;
+    case 'length': return b.length;
+    case 'code': return b.code || '';
+    case 'A': return b.A == null ? '' : Math.round(b.A);
+    case 'B': return b.B == null ? '' : Math.round(b.B);
+    case 'C': return b.C == null ? '' : b.C.toFixed(2);
+    case 'from': return Math.round(b.frm);
+    case 'to': return Math.round(b.to);
+    case 'kgPerM': return b.kgPerM.toFixed(3);
+    case 'kgEach': return b.kgEach.toFixed(2);
+    case 'kg': return b.kgTotal.toFixed(1);
+  }
+  return '';
+}
+
+// A bar type the Errors stopped, with their rule ids: "Spiral (Z-01)".
+const stoppedBy = (c, t, role) => ROLE[role] + ' (' + c.issues.filter(i => i.severity === 'Error' && i.type === t.mark && i.role === role)
+  .map(i => i.rule).join(', ') + ')';
+const stoppedText = (c, t) => t.stopped.map(r => stoppedBy(c, t, r)).join('; ');
+const hasError = c => c.issues.some(i => i.severity === 'Error');
+// A pile type the choice leaves out of the sheet: under the first, a type with an Error; under the third, every type.
+const absent = (c, st, t) => hasError(c) && (st.err === 'none' || (st.err === 'type' && t.stopped.length > 0));
+
+// The schedule's lines under the choices: each a bar, or a bar type the Errors stopped.
+function lines(c, st, only) {
+  const out = [];
+  for (const t of c.types) {
+    if ((only && !only.includes(t.mark)) || absent(c, st, t)) continue;
+    for (const role of ROLES) {
+      if (t.stopped.includes(role)) out.push({t, role});
+      else for (const b of t.bars.filter(x => x.role === role)) out.push({t, b});
+    }
+  }
+  return out;
+}
+
+function summary(c, st) {
+  const n = s => c.issues.filter(i => i.severity === s).length;
+  const out = ['Errors ' + n('Error') + ' · Warnings ' + n('Warning') + ' · Info ' + n('Info')];
+  if (!hasError(c)) out.push('Every pile type is complete.');
+  for (const i of c.issues.filter(x => x.severity === 'Error')) {
+    const what = i.rule + ' ' + i.words + ' (' + D.tables[i.role] + ', ' + fmt(i.from) + ' to ' + fmt(i.to) + ' mm ' + i.problem + ')';
+    out.push(st.err === 'type' ? i.type + ' is not written: ' + what + '.'
+      : st.err === 'bars' ? i.type + ' ' + i.role + ' is not calculated: ' + what + '.'
+      : 'No bar is written while an Error stands: ' + i.type + ', ' + what + '.');
+  }
+  return out;
+}
+
+// One grid row: cells of {t, c} or a run-on text in column A.
+const run = (text, c) => ({spill: text, c: c || ''});
+
+function sheet(c, st, o = {}) {
+  const cols = (o.cols || COLS[st.cols]).concat(st.err === 'bars' && hasError(c) ? ['nc'] : []);
+  const L = lines(c, st, o.only);
+  const rows = [];
+  if (o.stamp !== false) {
+    rows.push(run('RebarX results', 'ttl'));
+    for (const [k, v] of STAMP) rows.push({cells: [{t: k, c: 'sp'}, {t: ''}, {t: v, c: 'sp ph'}]});
+    rows.push(run('Written by RebarX and rewritten whole at each press. Edits here are lost.', 'mut'));
+    rows.push({cells: []});
+  }
+  if (o.summary !== false) {
+    rows.push(run('Summary', 'ttl'));
+    summary(c, st).forEach((s, i) => rows.push(run(s, i > 0 && hasError(c) ? 'nc' : '')));    // the counts, then each Error
+    rows.push({cells: []});
+  }
+  if (o.lines !== false) {
+    rows.push(run('Bar bending schedule', 'ttl'));
+    rows.push(run('Lengths and dimensions in mm; masses in kg. For shape 77, A is the outside diameter, B the pitch and C the turns.', 'mut'));
+  }
+  rows.push({cells: cols.map(k => ({t: HEAD[k], c: 'h'}))});
+  (L.length ? L : [null]).forEach((x, j) => rows.push({band: j % 2 === 0, cells: cols.map(k => {
+    if (!x) return {t: '', c: 'v'};
+    if (x.b) return {t: value(k, x.t, x.b, st), c: 'v' + (TEXT.has(k) ? '' : ' n')};
+    // A stopped bar type: only what the inputs say, and its rule ids under "Not calculated" (STATIONX-DESIGN 4.6).
+    const known = {member: x.t.mark, role: ROLE[x.role], members: x.t.piles, nc: stoppedBy(c, x.t, x.role)};
+    return {t: known[k] == null ? '' : known[k], c: 'v' + (k === 'nc' ? ' nc' : TEXT.has(k) ? '' : ' n')};
+  })}));
+  if (o.weights !== false) {
+    // While an Error stands, the totals hold only what is written, and say so.
+    const total = hasError(c) ? 'Total written' : 'Total';
+    const bySize = {};
+    for (const x of L.filter(x => x.b)) bySize[x.b.bar] = (bySize[x.b.bar] || 0) + x.b.kgTotal;
+    const sizes = Object.keys(bySize).map(Number).sort((a, b) => a - b);
+    rows.push({cells: []}, run('Mass by bar size', 'ttl'), {cells: [{t: 'Type and size', c: 'h'}, {t: 'Mass', c: 'h'}]});
+    (sizes.length ? sizes : [null]).forEach((d, j) => rows.push({band: j % 2 === 0, cells: d == null ? [{t: '', c: 'v'}, {t: '', c: 'v'}]
+      : [{t: 'T' + d, c: 'v'}, {t: bySize[d].toFixed(1), c: 'v n'}]}));
+    if (sizes.length) rows.push({tot: true, cells: [{t: total, c: 'v'}, {t: sizes.reduce((s, d) => s + bySize[d], 0).toFixed(1), c: 'v n'}]});
+    // Every pile type has a row, except under the third choice while an Error stands; a type left out has empty masses.
+    const types = st.err === 'none' && hasError(c) ? [] : c.types;
+    const nc = hasError(c) && st.err !== 'none';
+    const head = ['Member', 'No. of members', 'Mass per pile', 'Mass'].concat(nc ? ['Not calculated'] : []);
+    rows.push({cells: []}, run('Mass by pile type', 'ttl'), {cells: head.map(t => ({t, c: 'h'}))});
+    (types.length ? types : [null]).forEach((t, j) => rows.push({band: j % 2 === 0, cells: t == null ? head.map(() => ({t: '', c: 'v'}))
+      : [{t: t.mark, c: 'v'}, {t: t.piles, c: 'v n'}, {t: absent(c, st, t) ? '' : t.kgPerPile.toFixed(1), c: 'v n'},
+        {t: absent(c, st, t) ? '' : t.kgTotal.toFixed(1), c: 'v n'}].concat(nc ? [{t: stoppedText(c, t), c: 'v nc'}] : [])}));
+    if (types.length) rows.push({tot: true, cells: [{t: total, c: 'v'}, {t: '', c: 'v'}, {t: '', c: 'v'},
+      {t: types.filter(t => !absent(c, st, t)).reduce((s, t) => s + t.kgTotal, 0).toFixed(1), c: 'v n'}].concat(nc ? [{t: '', c: 'v'}] : [])});
+  }
+  const width = Math.max(cols.length, 3);
+  let h = '<div class="xlw">';
+  if (o.nb !== false) h += '<div class="nb"><span class="box">RebarX_BBS</span><span class="fx">fx</span></div>';
+  h += '<div class="gridbox"><table class="xl" aria-label="Sheet RebarX BBS"><thead><tr><th class="rn"></th>'
+    + Array.from({length: width}, (_, k) => '<th>' + LET[k] + '</th>').join('') + '</tr></thead><tbody>';
+  rows.forEach((row, i) => {
+    let cells;
+    if (row.spill != null) cells = [{t: row.spill, c: 'sp ' + row.c}];
+    else cells = row.cells;
+    h += '<tr class="' + (row.band ? 'band' : '') + (row.tot ? ' tot' : '') + '"><th class="rn">' + (i + 1) + '</th>';
+    for (let k = 0; k < width; k++) {
+      const cell = Object.assign({t: '', c: ''}, cells[k]);
+      h += cell.c.split(' ').includes('sp') ? '<td class="' + cell.c + '"><span>' + esc(cell.t) + '</span></td>'
+        : '<td class="' + cell.c + '">' + esc(cell.t) + '</td>';
+    }
+    h += '</tr>';
+  });
+  h += '</tbody></table></div>';
+  if (o.tabs !== false) h += '<div class="tabs">' + SHEETS.map(s => '<span class="tab' + (s === 'RebarX BBS' ? ' on' : '') + '">' + esc(s) + '</span>').join('') + '</div>';
+  return h + '</div>';
+}
+
+function draw() {
+  document.getElementById('sheet').innerHTML = sheet(D[S.view], S);
+  for (const [k] of Q) for (const b of document.querySelectorAll('[data-q="' + k + '"]'))
+    b.setAttribute('aria-pressed', String(b.dataset.v === S[k]));
+}
+
+const lab = (txt, html) => '<div><div class="lab">' + esc(txt) + '</div>' + html + '</div>';
+document.getElementById('choose').innerHTML = Q.map(([k, title, opts]) => '<div class="qrow"><b>' + esc(title)
+  + '</b><div class="seg" role="group" aria-label="' + esc(title) + '">' + opts.map(([v, txt, rec]) => '<button type="button" data-q="'
+  + k + '" data-v="' + v + '" aria-pressed="false">' + esc(txt) + (rec ? ' <span class="rec">(مُوصى به)</span>' : '')
+  + '</button>').join('') + '</div></div>').join('');
+document.getElementById('choose').addEventListener('click', e => {
+  const b = e.target.closest('button[data-q]');
+  if (!b) return;
+  S[b.dataset.q] = b.dataset.v;
+  draw();
+});
+// The comparisons keep the columns that tell the options apart.
+const bare = {stamp: false, weights: false, tabs: false, nb: false, lines: false, cols: ['member', 'mark', 'size', 'each', 'total', 'length']};
+document.getElementById('cmp1').innerHTML = '<div class="pair">' + Q[1][2].map(([v, txt]) => lab(txt + ': سطور P2 في الملخص والجدول',
+  sheet(D.err, {...BASE, err: v}, {...bare, only: ['P2']}))).join('') + '</div>';
+document.getElementById('cmp2').innerHTML = '<div class="pair">' + Q[2][2].map(([v, txt]) => lab(txt + ': P2 بلا خطأ، ثم مع الخطأ وأسياخه المحسوبة مكتوبة',
+  sheet(D.ok, {...BASE, marks: v}, {...bare, summary: false, only: ['P2']}) + '<div style="height:8px"></div>'
+  + sheet(D.err, {...BASE, marks: v, err: 'bars'}, {...bare, summary: false, only: ['P2']}))).join('') + '</div>';
+document.getElementById('cmp3').innerHTML = Q[3][2].map(([v, txt]) => lab(txt + ': أسياخ P1',
+  sheet(D.ok, {...BASE, cols: v}, {...bare, cols: null, summary: false, only: ['P1']}))).join('');
+draw();
+}
+</script>
+</body>
+</html>
