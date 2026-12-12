@@ -239,6 +239,35 @@ namespace Platform.Tests.Editing
             Assert.Equal(2, table.Problems.Count(p => p.Kind == TableProblemKind.DuplicateKey));
         }
 
+        [Theory]
+        [InlineData("0.1", "0.2", 0.1, "0.1")]
+        [InlineData("8.0", "9.0", 8.0, "8.0")]
+        [InlineData("1E3", "2E3", 1000.0, "1e3")]
+        public void A_choice_key_is_the_choice_it_stands_for(string choice, string other, double typed, string text)
+        {
+            // A number matches a choice by value (P1a), so a key in a choice column is the choice: a typed 0.1, whose G17
+            // text is "0.10000000000000001", and the text "0.1" are one key (#314, design 3.6.3 and 4.2.3).
+            var schema = new TableSchema("grades", "RebarX_Grades", new[] { "Grade" }, new[]
+            {
+                new ColumnSpec("Grade", ColumnType.Choice, required: true, choices: new[] { choice, other }),
+                new ColumnSpec("Length", ColumnType.Number, required: true),
+            }, new TableSheetLayout("Grades"));
+            TableSnapshot table = TableReading.Read(schema, Table(new object[] { "Grade", "Length" }, Row(typed, 1.0), Row(text, 2.0)),
+                                                    TextHasher.Instance);
+
+            Assert.Equal(new[] { choice, choice }, table.Rows.Select(row => row.Key));
+            Assert.Equal(2, table.Problems.Count(p => p.Kind == TableProblemKind.DuplicateKey));
+            Assert.Equal("The key '" + choice + "' is also on row 3.", table.Problems[0].Message);
+        }
+
+        [Fact]
+        public void A_choice_key_is_written_in_the_choices_own_spelling()
+        {
+            TableSnapshot table = Piles.Read(Piles.Schema(null, "Support"), Piles.Headers,
+                                             Row("P1", 1.0, null, null, " pier "), Row("P2", 2.0, null, null, "ABUTMENT"));
+            Assert.Equal(new[] { "Pier", "Abutment" }, table.Rows.Select(row => row.Key));
+        }
+
         [Fact]
         public void A_key_repeated_on_many_rows_names_five_and_counts_the_rest()
         {

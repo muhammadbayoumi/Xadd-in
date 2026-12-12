@@ -44,6 +44,21 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Rows_sort_by_the_bits_of_their_key_cells_never_by_how_a_number_is_spelled()
+        {
+            // A 32-bit .NET Framework process misrounds G17's last digit for some numbers: 14725.413 reads 14725.413000000001
+            // there and 14725.413 in a 64-bit one, so ordering by the key's text would make 32-bit and 64-bit Excel disagree
+            // (#314). The expected text was written by hand, with the bits computed outside .NET (Python's struct).
+            Assert.Equal("mbi.table-fingerprint/1\nid\tpiles\nheader\tMark\t1\nheader\tLength\t1\n"
+                         + "row\tn4028000000000000\tn3ff0000000000000\n"
+                         + "row\tn40ccc2b4dd2f1aa0\tn4000000000000000\n"
+                         + "row\tt10\tn4008000000000000\n"
+                         + "row\tt14725.4130\tn4010000000000000\n",
+                         PrintUnder(new object[] { "Mark", "Length" },
+                                    Row("10", 3.0), Row(14725.413, 2.0), Row("14725.4130", 4.0), Row(12.0, 1.0)));
+        }
+
+        [Fact]
         public void A_sort_changes_nothing_even_among_rows_that_share_a_key()
         {
             Assert.Equal(Print(Row("P1", 1.0), Row("p1", 2.0), Row("P1", 3.0)),

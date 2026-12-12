@@ -22,11 +22,12 @@ namespace mbi.platform.editing
         }
 
         /// <summary>
-        /// The row's key, built from its key columns in the schema's order: text trimmed, a number in G17 with the
-        /// invariant culture, TRUE or FALSE. The parts of a key of several columns are joined by U+001F, each with a
-        /// backslash doubled and a U+001F written as \x1F. "" when a key cell is blank or holds an error, when a key
-        /// column is missing, and always in a table of one row. Keys compare with <see cref="TableReading.KeyComparer"/>.
-        /// Rows are known by their key, never by position, because sorting and inserting move them (design 3.6.3).
+        /// The row's key, built from its key columns in the schema's order: in a choice column the choice the cell stands
+        /// for, in the choice's own spelling; otherwise text trimmed, a number in G17 with the invariant culture, TRUE or
+        /// FALSE. The parts of a key of several columns are joined by U+001F, each with a backslash doubled and a U+001F
+        /// written as \x1F. "" when a key cell is blank or holds an error, when a key column is missing, and always in a
+        /// table of one row. Keys compare with <see cref="TableReading.KeyComparer"/>. Rows are known by their key, never
+        /// by position, because sorting and inserting move them (design 3.6.3).
         /// </summary>
         public string Key { get; }
 

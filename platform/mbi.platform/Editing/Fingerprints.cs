@@ -9,11 +9,12 @@ namespace mbi.platform.editing
 {
     /// <summary>
     /// The fingerprints of design 3.6.6 (SR-f). A table's covers its id, the headers the schema knows that the table has,
-    /// in schema order, and its rows sorted by key, each value as a type tag plus, for a number, its IEEE 754 binary64
-    /// bits in hexadecimal with -0 as +0 and, for text, its characters escaped. Bits need no formatting, so nothing
-    /// depends on culture or on "R". A sort, a column move or a user's extra column changes nothing; a value moved by one
-    /// unit in the last place changes it. The workbook's covers the table fingerprints in table id order. The first line
-    /// of each hashed text names its format, so a later format can never be mistaken for this one.
+    /// in schema order, and its rows sorted by key (by the tokens of their key cells, never by the key's text), each value
+    /// as a type tag plus, for a number, its IEEE 754 binary64 bits in hexadecimal with -0 as +0 and, for text, its
+    /// characters escaped. Bits need no formatting, so nothing depends on culture, on "R" or on whether the process is
+    /// 32-bit. A sort, a column move or a user's extra column changes nothing; a value moved by one unit in the last place
+    /// changes it. The workbook's covers the table fingerprints in table id order. The first line of each hashed text names
+    /// its format, so a later format can never be mistaken for this one.
     /// </summary>
     internal static class Fingerprints
     {
@@ -54,12 +55,17 @@ namespace mbi.platform.editing
                     .Append(columnsUnder[column.Header].ToString(CultureInfo.InvariantCulture)).Append('\n');
             }
 
-            IEnumerable<KeyValuePair<string, string>> lines = rows
-                .Select(row => new KeyValuePair<string, string>(row.Key, RowLine(row, known)))
-                .OrderBy(pair => pair.Key, TableReading.KeyComparer)
-                .ThenBy(pair => pair.Value, StringComparer.Ordinal);
-            foreach (KeyValuePair<string, string> line in lines)
-                text.Append("row").Append(line.Value).Append('\n');
+            // Rows sort by the tokens of their key cells, then by the whole line; never by the key's text, whose G17 spelling
+            // of a number differs between a 32-bit and a 64-bit .NET Framework process for some numbers (#314).
+            List<string> knownHeaders = known.Select(column => column.Header).ToList();
+            List<string> keyHeaders = schema.KeyHeaders.Where(header => columnsUnder.ContainsKey(header)).ToList();
+            IEnumerable<string> lines = rows
+                .Select(row => new KeyValuePair<string, string>(Tokens(row, keyHeaders), Tokens(row, knownHeaders)))
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .ThenBy(pair => pair.Value, StringComparer.Ordinal)
+                .Select(pair => pair.Value);
+            foreach (string line in lines)
+                text.Append("row").Append(line).Append('\n');
 
             return text.ToString();
         }
@@ -99,11 +105,11 @@ namespace mbi.platform.editing
             return escaped.ToString();
         }
 
-        private static string RowLine(RowSnapshot row, IReadOnlyList<ColumnSpec> known)
+        private static string Tokens(RowSnapshot row, IEnumerable<string> headers)
         {
             var line = new StringBuilder();
-            foreach (ColumnSpec column in known)
-                line.Append('\t').Append(Token(row[column.Header]));
+            foreach (string header in headers)
+                line.Append('\t').Append(Token(row[header]));
             return line.ToString();
         }
 

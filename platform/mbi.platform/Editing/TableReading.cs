@@ -16,7 +16,13 @@ namespace mbi.platform.editing
     /// </summary>
     public static class TableReading
     {
-        /// <summary>How keys compare: ordinally and ignoring case, as headers and choices are matched.</summary>
+        /// <summary>
+        /// How keys compare: ordinally and ignoring case, as headers and text choices are matched. In a choice column a key's
+        /// part is the choice the cell stands for, so a typed 0.1 and the text "0.1" are one key there. In any other column
+        /// a number's part is its G17 text: a typed whole number and its text are one key, but a typed decimal and its text
+        /// often are not (1.1 against "1.1"), and for some numbers G17's last digit differs between a 32-bit and a 64-bit
+        /// .NET Framework process. Whether those should be one key is the owner's question on #314.
+        /// </summary>
         public static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
 
         private const char KeySeparator = '\u001F';
@@ -98,7 +104,7 @@ namespace mbi.platform.editing
                 }
                 if (blank) continue;
 
-                string key = KeyOf(cells, keyColumns);
+                string key = KeyOf(cells, keyColumns, specs);
                 var found = new List<TableProblem>();
                 for (int c = 0; c < columnCount; c++)
                 {
@@ -141,7 +147,7 @@ namespace mbi.platform.editing
             return key.Replace(KeySeparator.ToString(), " / ");
         }
 
-        private static string KeyOf(CellValue[] cells, int[] keyColumns)
+        private static string KeyOf(CellValue[] cells, int[] keyColumns, ColumnSpec[] specs)
         {
             if (keyColumns.Length == 0) return string.Empty;
 
@@ -151,7 +157,11 @@ namespace mbi.platform.editing
                 if (keyColumns[k] < 0) return string.Empty;
                 CellValue cell = cells[keyColumns[k]];
                 if (cell.IsBlank || cell.Kind == CellKind.Error) return string.Empty;
-                parts[k] = cell.ToString().Trim();
+
+                // The one rule for what a choice cell stands for is FindChoice's; a cell that stands for none keeps its text.
+                ColumnSpec spec = specs[keyColumns[k]];
+                string choice = spec.Type == ColumnType.Choice ? spec.FindChoice(cell) : null;
+                parts[k] = choice ?? cell.ToString().Trim();
             }
 
             if (parts.Length == 1) return parts[0];
