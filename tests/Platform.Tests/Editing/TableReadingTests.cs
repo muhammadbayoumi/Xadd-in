@@ -91,12 +91,24 @@ namespace Platform.Tests.Editing
         [InlineData(-2147483648.0, true)]
         [InlineData(2147483647.0, true)]
         [InlineData(2147483648.0, false)]
+        [InlineData(-2147483649.0, false)]
         [InlineData(2.5, false)]
         [InlineData(3e9, false)]
+        [InlineData(-3e9, false)]
         public void An_integer_column_takes_whole_numbers_that_fit_an_int(double value, bool fine)
         {
             TableSnapshot table = Piles.Read(Row("P1", 1.0, value));
             Assert.Equal(fine, !table.Problems.Any());
+        }
+
+        [Fact]
+        public void A_number_column_refuses_TRUE_and_a_whole_number_column_refuses_text_and_TRUE()
+        {
+            // A number stored as text and a TRUE from a formula reach these columns as typed; the module must never read
+            // them as 0 (#314, tests T1).
+            Assert.Equal("Length", Only(Piles.Read(Row("P1", true)), TableProblemKind.WrongType).Header);
+            Assert.Equal("Count", Only(Piles.Read(Row("P1", 1.0, "3")), TableProblemKind.WrongType).Header);
+            Assert.Equal("Count", Only(Piles.Read(Row("P1", 1.0, true)), TableProblemKind.WrongType).Header);
         }
 
         [Fact]
@@ -119,12 +131,13 @@ namespace Platform.Tests.Editing
         [Fact]
         public void An_error_cell_is_a_finding_in_any_column_and_the_row_is_kept()
         {
-            TableSnapshot table = Piles.Read(Row("P1", Error(2007), Error(2042), Error(2015), Error(2023)));
+            TableSnapshot table = Piles.Read(Row("P1", Error(2007), Error(2042), Error(2015), Error(2023)), Row(Error(2042), 1.0));
 
-            Assert.Equal(new[] { "Length", "Count", "Active", "Support" },
+            Assert.Equal(new[] { "Length", "Count", "Active", "Support", "Mark" },
                          table.Problems.Select(p => { Assert.Equal(TableProblemKind.ErrorValue, p.Kind); return p.Header; }));
             Assert.Contains("#DIV/0!", table.Problems[0].Message);
             Assert.Equal(2007, table.Rows[0]["Length"].ErrorCode);
+            Assert.Equal(2042, table.Rows[1]["Mark"].ErrorCode);   // a Text column too, the type of every key here (#314, N1)
         }
 
         [Fact]
@@ -155,6 +168,28 @@ namespace Platform.Tests.Editing
             Assert.Equal("RX-L01", own.RuleId);
             Assert.Equal("A pile has a length.", own.Message);
             Assert.Equal("P2", own.Key);
+            Assert.Equal("P4", Only(table, TableProblemKind.MissingValue).Key);
+            Assert.Equal("P5", Only(table, TableProblemKind.ErrorValue).Key);
+        }
+
+        [Fact]
+        public void A_check_on_a_text_column_never_sees_a_blank_or_an_error()
+        {
+            // A Text column takes any kind, so only the blank and error rules stand between a check and a null Text: the
+            // check runs only on a value that is not blank and passed the type check (ColumnSpec.Check; #314, tests T3).
+            var seen = new List<CellValue>();
+            var schema = new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, new[]
+            {
+                new ColumnSpec("Mark", ColumnType.Text, required: true),
+                new ColumnSpec("Note", ColumnType.Text, required: false, check: value => { seen.Add(value); return null; }),
+            }, new TableSheetLayout("Piles"));
+
+            TableSnapshot table = TableReading.Read(schema,
+                Table(new object[] { "Mark", "Note" }, Row("P1", "fine"), Row("P2", null), Row("P3", Error(2042))), TextHasher.Instance);
+
+            Assert.Equal(new[] { "fine" }, seen.Select(v => v.Text));
+            Assert.Equal("P3", Only(table, TableProblemKind.ErrorValue).Key);
+            Assert.Single(table.Problems);                                        // optional and blank: nothing
         }
 
         [Fact]

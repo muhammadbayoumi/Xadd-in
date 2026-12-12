@@ -157,6 +157,25 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Rows_sort_by_key_ordinally_so_no_culture_moves_them()
+        {
+            // en-US puts a1 before A-2 and Turkish puts I2 before i1, so a culture's order would give one table two
+            // fingerprints (#314, tests N2). The expected texts were written by hand; the bits come from Python's struct.
+            object[][] rows = { Row("i1", 1.0), Row("B1", 2.0), Row("I2", 3.0), Row("a1", 4.0), Row("A-2", 5.0) };
+            string expected = "mbi.table-fingerprint/1\nid\tpiles\nheader\tMark\t1\nheader\tLength\t1\n"
+                              + "row\ttA-2\tn4014000000000000\nrow\ttB1\tn4000000000000000\nrow\ttI2\tn4008000000000000\n"
+                              + "row\tta1\tn4010000000000000\nrow\tti1\tn3ff0000000000000\n";
+            foreach (string culture in new[] { "en-US", "tr-TR", "de-DE" })
+                Assert.Equal(expected, Under.Culture(culture, () => PrintUnder(new object[] { "Mark", "Length" }, rows)));
+
+            // By key, not by the line: keyed by Length, B (2.0) comes before A (3.0) although its line sorts after.
+            Assert.Equal("mbi.table-fingerprint/1\nid\tpiles\nheader\tMark\t1\nheader\tLength\t1\n"
+                         + "row\ttB\tn4000000000000000\nrow\ttA\tn4008000000000000\n",
+                         TableReading.Read(Piles.Schema(null, "Length"), Table(new object[] { "Mark", "Length" }, Row("A", 3.0), Row("B", 2.0)),
+                                           TextHasher.Instance).Fingerprint);
+        }
+
+        [Fact]
         public void The_workbook_fingerprint_follows_its_tables_in_table_id_order()
         {
             TableSnapshot a = TableReading.Read(Piles.Schema(), Table(Headers, Row("P1", 1.0)), TextHasher.Instance);
