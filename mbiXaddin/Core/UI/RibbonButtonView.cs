@@ -238,7 +238,7 @@ namespace mbiXaddin.Core.UI
             {
                 // Required update hard-locks everything; never show a (misleading) tier here.
                 label = LicenseLabels.Locked;
-                screenTip = "Locked — update the add-in first";
+                screenTip = RequiredUpdateCopy.ButtonTip;
             }
             else if (pending)
             {
@@ -379,7 +379,7 @@ namespace mbiXaddin.Core.UI
         {
             // Disabled/busy states first (order matters — blocked/boot/running win over connectivity).
             if (blocked)
-                return new RibbonButtonView(DataLabels.Locked, "Locked — update the add-in first", false);
+                return new RibbonButtonView(DataLabels.Locked, RequiredUpdateCopy.ButtonTip, false);
             if (!dataReady)
                 return new RibbonButtonView(DataLabels.Loading, "System Initializing", false);
             if (running)
@@ -491,6 +491,13 @@ namespace mbiXaddin.Core.UI
     public static class RequiredUpdateCopy
     {
         /// <summary>
+        /// The screen tip the License, Data and Icons buttons, and each module's button, show while a required update
+        /// disables them (design 2.5.5, row 3): one constant, so they say the same thing. The Assets button says its own
+        /// words (AssetButtonView.Locked); whether it takes these is the owner's call (#297).
+        /// </summary>
+        public const string ButtonTip = "Locked — update the add-in first";
+
+        /// <summary>
         /// The panel heading — the SAME words as the button, deliberately. A required update and a
         /// "Critical Update" are one state (<c>UpdatePhaseResolver</c> maps isUpdateRequired straight
         /// to <see cref="UpdateButtonPhase.CriticalUpdate"/>), and it used to be called "Update
@@ -561,8 +568,9 @@ namespace mbiXaddin.Core.UI
 
     /// <summary>
     /// Coarse presentation phase for the Update button, computed by UpdateCommand from the snapshot.
-    /// Kept separate from UpdateStatus (which lives in the non-linkable AddinState.cs) so this view is
-    /// net8-linkable. NOTE: NotChecked (Idle, online, ready) is DISTINCT from UpToDate (a real
+    /// Kept separate from UpdateStatus so this view was net8-linkable while UpdateStatus lived in
+    /// AddinState.cs, which could not then be linked; UpdateStatus is now in Core/Updates/UpdateDomain.cs.
+    /// NOTE: NotChecked (Idle, online, ready) is DISTINCT from UpToDate (a real
     /// server-verified no-update) — the button must never claim "Up to Date" without a verification.
     /// </summary>
     public enum UpdateButtonPhase
@@ -710,7 +718,7 @@ namespace mbiXaddin.Core.UI
             if (blocked)
             {
                 // A required add-in update blocks the whole ribbon (parity with License/Data).
-                label = IconLabels.Locked; screenTip = "Locked — update the add-in first";
+                label = IconLabels.Locked; screenTip = RequiredUpdateCopy.ButtonTip;
             }
             else if (state == IconSyncStatus.Checking)
             {

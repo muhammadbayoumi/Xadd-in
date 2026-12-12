@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أسئلة RebarX بالرسم</title>
+<meta name="claude:search" content="A sheet of structural shop drawings that explains six open design questions for a pile reinforcement schedule. The reader compares options drawn side by side: pile cage elevations, cross sections at a lap, ring and spiral layouts, and bar schedule tables. It looks like an engineering drawing sheet with coloured bars on white paper, or a blueprint at night.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineer's question sheet, calm and exact
+   IDEA a structural shop-drawing sheet: elevation, sections, bar schedule
+   PICTURE the example pile's cage elevation with sections A, B, C through the lap
+   COLOUR white paper, blueprint navy at night; bars by size: T25 blue, T20 orange, rings violet; red marks a measure
+   TYPE IBM Plex Sans Arabic 700 for titles, 400 for text
+   LAYOUT the sheet first (elevation beside its sections); each question a band with its options side by side; one column under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--conc:light-dark(#eef1f4,#14304f);--t25:light-dark(#1f4fd1,#86a8ff);--t20:light-dark(#d9480f,#ff9f63);--ring:light-dark(#7a3db8,#cfa8f5);--sp:light-dark(#5f6b78,#a9b7c8);--warn:light-dark(#c92a2a,#ff8f8f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(32px,4.4vw,46px);line-height:1.1;letter-spacing:-.01em;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(22px,2.6vw,28px);line-height:1.25;margin:0 0 12px;font-weight:700;text-wrap:balance}
+h3{font-size:18px;margin:26px 0 10px;font-weight:600}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:17px}
+.spec{color:var(--mut);font-size:15px}
+.sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px;align-items:start;margin-top:18px}
+.secs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px}
+svg{display:block;width:100%;height:auto}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.lb{font:600 12.5px "IBM Plex Sans Arabic",Arial,sans-serif;fill:var(--ink);direction:ltr}
+.mut{fill:var(--mut)}
+.val{fill:var(--warn);font-size:14px;font-weight:700}
+.note{fill:var(--warn)}
+.t25t,.t25f{fill:var(--t25)}
+.t20t,.t20f{fill:var(--t20)}
+.conc{fill:var(--conc);stroke:var(--line);stroke-width:1}
+line.cut{stroke:var(--ink);stroke-width:1.5}
+line.hat{stroke:var(--t20);stroke-width:1.4;opacity:.55}
+line.ring{stroke:var(--ring);stroke-width:2.6}
+line.t25{stroke:var(--t25)}
+line.t20{stroke:var(--t20)}
+line.sec{stroke:var(--mut);stroke-width:1.2;stroke-dasharray:6 4}
+line.tick{stroke:var(--mut);stroke-width:1}
+.sp{stroke:var(--sp)}
+line.back{stroke-dasharray:4 3;opacity:.7}
+line.dim{stroke:var(--warn);stroke-width:1.6}
+line.lead{stroke:var(--mut);stroke-width:.8}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin:8px 0 6px}
+figure{margin:0}
+.opt{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--bg)}
+.opt.rec{border:2px solid var(--t25)}
+.opt svg{max-width:360px;margin-inline:auto}
+figcaption{font-size:15px;margin-top:6px}
+.badge{display:inline-block;font-size:13px;font-weight:700;color:var(--t25);margin-inline-end:6px}
+.answered{border-inline-start:4px solid var(--ring);background:var(--panel);padding:12px 14px;border-radius:4px;margin-top:18px}
+ol.ch{margin:6px 0 12px;padding-inline-start:22px;max-width:76ch}
+ol.ch li{margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 14px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:start;white-space:nowrap}
+th{font-weight:600;color:var(--mut)}
+td.n{text-align:left;font-variant-numeric:tabular-nums;direction:ltr}
+.q{border-top:1px solid var(--line)}
+.src{font-size:14px;color:var(--mut)}
+.src a{color:var(--t25)}
+@media(max-width:860px){.sheet{grid-template-columns:minmax(0,1fr)}.sheet>.card:first-child{max-width:380px}}
+@media(max-width:600px){.secs{grid-template-columns:minmax(0,1fr)}.secs .card{max-width:340px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>أسئلة RebarX بالرسم</h1>
+<p class="lead">ستة أسئلة ما زالت تنتظر جوابك، كلها على خازوق واحد. كل رسم ورقم هنا خرج من نموذج RebarX نفسه، فما تراه هو ما سيُجدوَل. اقرأ القسم، ثم أجب في نافذة الأسئلة في المحادثة.</p>
+<p class="spec">المثال، وهو للشرح فقط: الخازوق <bdi>P1</bdi>، قطره 1000 مم، غطاؤه 75 مم، حلزونه <bdi>T10</bdi> فقطره الداخلي 830 مم. القفص 12 م من منسوب القطع، والتراكب الطولي 40 قطراً، والكانات <bdi>T16</bdi> كل 2.50 م، والسيخ التجاري 12 م. المناسيب بالمتر من رأس القفص.</p>
+<div class="sheet">
+<figure class="card">{{SHEET}}</figure>
+<div>
+<div class="secs"><figure class="card">{{SECA}}</figure><figure class="card">{{SECB}}</figure><figure class="card">{{SECC}}</figure></div>
+<p style="margin-top:12px">قفص <bdi>P1</bdi> كما يجدوله RebarX اليوم: <bdi>20T25</bdi> من رأس القفص حتى 7.00 م، ثم <bdi>20T20</bdi> من 6.00 م إلى القاع. منطقة التراكب من 6.00 إلى 7.00 م مظلّلة. القطاعات A وB وC هي موضوع القسم 2، والرقم الأحمر في كل قطاع هو التباعد الصافي بالمم.</p>
+</div>
+</div>
+<h3>جدول التسليح لهذا القفص، كما يخرجه النموذج</h3>
+{{BBS}}
+<div class="answered"><strong>أجبتَ اليوم عن سؤالين، وسُجّلا:</strong> الفحص F-01 يقيس الكانة على «قطر الثني الأدنى من BS 8666»، ولآخر سيخ «حد أدنى للتراكب 300 مم (مُوصى به)». يُبنى الاثنان في PR لاحق.</div>
+</div></header>
+
+<section class="band q" id="defaults"><div class="wrap">
+<h2>1. الخانة الفارغة في Settings: أي اختيار يُطبَّق؟</h2>
+<p>قرّرتَ أن تكون هذه اختيارات في جدول Settings. إن كتب المستخدم قيمة في الخانة طُبِّقت كما كتبها. السؤال هنا عن الخانة التي يتركها فارغة فقط، فهذان هما القراران اللذان لم تقل فيهما ماذا يحدث عندها.</p>
+<h3>القرار 1: طول التراكب حين يتغيّر مقاس السيخ</h3>
+<p><bdi>20T25</bdi> حتى 6.00 م، ثم <bdi>20T20</bdi>. تنزل أسياخ <bdi>T25</bdi> بطول تراكب بعد 6.00 م، وهذا القرار يحدد التراكب بقطر أي السيخين يُحسب.</p>
+<div class="opts">{{D1}}</div>
+<h3>القرار 3: من أين تبدأ الأسياخ المضافة حين يزيد العدد</h3>
+<p><bdi>10T25</bdi> حتى 6.00 م، ثم <bdi>20T25</bdi> إلى القاع، فتُضاف عشرة أسياخ عند 6.00 م.</p>
+<div class="opts">{{D3}}</div>
+<h3>إن تُركت خانة القرار فارغة، فالاختيارات ثلاثة:</h3>
+<ol class="ch">
+<li><strong>يُطبَّق الخيار الموصى به (موصى به).</strong> النتيجة هي الرسمان المعلَّمان «الخيار الموصى به» أعلاه. هكذا قلتَ في القرار 2: «الموصى به يبقى default»، وهكذا بُني #266.</li>
+<li><strong>تُرفض الخانة الفارغة.</strong> يظهر خطأ <bdi>V-01</bdi> على الخانة، ولا تُجدوَل أسياخ الأنواع التي تحتاج هذا القرار حتى يملأها المستخدم.</li>
+<li><strong>يُطبَّق الخيار الآخر.</strong> النتيجة هي الرسمان المعلَّمان «الخيار الآخر».</li>
+</ol>
+</div></section>
+
+<section class="band q" id="s01"><div class="wrap">
+<h2>2. التباعد الصافي <bdi>S-01</bdi> داخل التراكب</h2>
+<p><bdi>S-01</bdi> تحذير يظهر حين يقلّ الصافي بين سيخين متجاورين عن الحد الأدنى المكتوب في Settings، ولا يوقف شيئاً. في القطاع A يمر <bdi>20T25</bdi> فالصافي {{C25}} مم، وفي القطاع C يمر <bdi>20T20</bdi> فالصافي {{C20}} مم. أما القطاع B فهو داخل التراكب، ويمر فيه الأربعون معاً: كل <bdi>T25</bdi> بجانبه <bdi>T20</bdi> ملاصق له. اليوم لا يُفحص القطاع B.</p>
+<div class="opts">{{B2SEC}}</div>
+<p>الخيار 3: لا يُفحص القطاع B، كما الآن.</p>
+<div class="scroll"><table><thead><tr><th>الخيار</th><th>الصافي في B مم</th><th>بحد أدنى 100 مم</th><th>بحد أدنى 75 مم</th></tr></thead><tbody>
+<tr><td>1. الزوج المتراكب وحدة واحدة (موصى به)</td><td class="n">{{CPAIR}}</td><td>تحذير <bdi>S-01</bdi></td><td>لا شيء</td></tr>
+<tr><td>2. كل سيخ وحده</td><td class="n">{{C40}}</td><td>تحذير <bdi>S-01</bdi></td><td>تحذير <bdi>S-01</bdi></td></tr>
+<tr><td>3. لا يُفحص</td><td class="n">—</td><td>لا شيء</td><td>لا شيء</td></tr>
+</tbody></table></div>
+<p><strong>لماذا الخيار 1:</strong> هكذا تعامل ACI 318-19 وصلة التراكب المتلامسة. التباعد بينها وبين ما يجاورها يُشترط كما يُشترط لسيخ مفرد (§25.2.1). هذا من مصادر ثانوية، ونص الكود نفسه لم أقرأه.</p>
+</div></section>
+
+<section class="band q" id="rings"><div class="wrap">
+<h2>3. توزيع الكانات على طول القفص</h2>
+<p>كانات <bdi>T16</bdi> كل 2.50 م على قفص طوله 12 م. اليوم تُعدّ من رأس القفص بالتباعد بالضبط. لم أجد بنداً في كود يحسم هذه المسألة.</p>
+<div class="opts">{{RINGS}}</div>
+<p><strong>لماذا الأول:</strong> العدد = (الطول ÷ التباعد) + 1، مقرّباً لأعلى، هو العدّ الشائع في جداول التسليح. بهذا العدّ يبقى التباعد المكتوب حداً أقصى، ولا يبقى قاع القفص بلا كانة. طول الكانة {{RINGLEN}} مم في الحالات الثلاث.</p>
+</div></section>
+
+<section class="band q" id="spiral"><div class="wrap">
+<h2>4. لفات الحلزون عند الطرفين</h2>
+<p>اليوم: عدد اللفات = (To − From) ÷ الخطوة = 12000 ÷ 150 = 80 لفة. يطلب ACI 318-19 لفة ونصفاً إضافية عند كل طرف لتثبيت الحلزون (§25.7.3.4، من مصادر ثانوية)، وملفك لا يضيفها.</p>
+<div class="opts">{{HELIX}}</div>
+</div></section>
+
+<section class="band q" id="settings"><div class="wrap">
+<h2>5. خانتان في Settings تخالفان المسودة</h2>
+<div class="scroll"><table><thead><tr><th>الخانة</th><th>في المسودة</th><th>كما بُنيت</th></tr></thead><tbody>
+<tr><td>طول السيخ التجاري</td><td>لكل نوع خازوق</td><td>قيمة واحدة للمشروع كله</td></tr>
+<tr><td>الحد الأدنى للتباعد الصافي</td><td>ليست فيها</td><td>خانة يقرؤها <bdi>S-01</bdi></td></tr>
+</tbody></table></div>
+<ol class="ch">
+<li><strong>تبقيان كما بُنيتا (موصى به).</strong> السيخ التجاري يأتي عادة بطول واحد للمشروع كله، والحد الأدنى للتباعد يحتاجه <bdi>S-01</bdi> ويختلف بمقاس الركام وبالكود.</li>
+<li><strong>طول السيخ التجاري لكل نوع.</strong> يُضاف عمود إلى جدول الأنواع.</li>
+<li><strong>الحد الأدنى للتباعد رقم ثابت.</strong> تُحذف الخانة، ويُستخدم رقم من الكود.</li>
+</ol>
+</div></section>
+
+<section class="band q" id="rounding"><div class="wrap">
+<h2>6. تقريب الأطوال في الجدول</h2>
+<p>اليوم يُقرَّب كل طول لأعلى إلى أقرب مم صحيح، ولم يكن هذا على قائمتك. نموذج جدول BS 8666 يكتب طول السيخ بمضاعفات 25 مم (من مصادر ثانوية).</p>
+{{TBL8}}
+<ol class="ch">
+<li><strong>مم صحيح الآن، و25 مم مع مكتبة BS 8666 (موصى به).</strong> يبقى v0.1 صغيراً كما طلبت، وتأتي قاعدة التقريب مع أشكال BS 8666 معاً.</li>
+<li><strong>لأعلى إلى 25 مم من الآن.</strong> يتغيّر كل طول وكل وزن، ومعها ملف الحالات المرجعية.</li>
+<li><strong>مم صحيح دائماً.</strong> لا تغيير، ولا مع المكتبة.</li>
+</ol>
+</div></section>
+
+<footer class="band q"><div class="wrap src">
+<p>الأرقام والرسوم من <bdi>tools/rebarx/pile_model.py</bdi> على الفرع <bdi>claude/rebarx-core-part3</bdi>. المصادر الثانوية: <a href="https://help.idecad.com/ideCAD/splices">ideCAD، وصلات التراكب في ACI 318-19</a>؛ <a href="https://open-exam-prep.com/study-guides/icc-reinforced-concrete-inspector/framing-seismic/columns-compression-detailing">دليل دراسة لتفاصيل الأعمدة والحلزون</a>؛ <a href="https://open-exam-prep.com/study-guides/icc-reinforced-concrete-inspector/rebar-splices/lap-splices-tension-compression">دليل دراسة لأطوال التراكب</a>.</p>
+</div></footer>
+</body>
+</html>
