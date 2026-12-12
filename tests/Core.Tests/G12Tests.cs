@@ -42,9 +42,9 @@ namespace Core.Tests
         // or not, then its value if it has one on that line.
         private static readonly Regex KeyLine = new Regex("^ {6}(- |  )(['\"]?)([A-Za-z][A-Za-z0-9_-]*)\\2:(?: (.*))?$");
 
-        // GitHub's status check functions. An if: that calls one loses the implicit success(), so its step can run after a
-        // step before it has failed.
-        private static readonly Regex StatusFunction = new Regex("\\b(always|success|failure|cancelled)\\s*\\(");
+        // GitHub's status check functions, in any letter case. An if: that calls one loses the implicit success(), so its
+        // step can run after a step before it has failed.
+        private static readonly Regex StatusFunction = new Regex("\\b(always|success|failure|cancelled)\\s*\\(", RegexOptions.IgnoreCase);
 
         public enum Outcome { Plain, Warning, Failure }
 
@@ -195,7 +195,8 @@ namespace Core.Tests
 
         // G12's failure stops a release only while each step after it keeps Actions' implicit success(). An if: that calls
         // a status function runs its step whatever G12 said, as ${{ !cancelled() && ... }} or success() || ... would. Only
-        // the two steps that clean up after every run, and publish nothing, may call one (#308's tests re-review).
+        // the two steps that clean up after every run may call one: they remove the signing certificate and write the
+        // run's summary (#308's tests re-review).
         [Fact]
         public void No_step_after_G12_runs_once_a_step_has_failed_but_the_two_that_clean_up()
         {
@@ -441,12 +442,21 @@ namespace Core.Tests
             public string Value(string key) => Pairs.Where(p => p.Key == key).Select(p => p.Value).FirstOrDefault();
         }
 
-        // release.yml's steps, written as it writes them: block style, each key on its own line, and a value that goes on
-        // over deeper lines, which are joined to it. A key is read as the key it is, quoted or not. A line the reader
-        // cannot place fails the test, so no step is passed unread.
+        // The steps of release.yml's one job, written as it writes them: block style, each key on its own line, and a value
+        // that goes on over deeper lines, which are joined to it. A key is read as the key it is, quoted or not. A second
+        // job, or a line the reader cannot place, fails the test, so no step is passed unread.
         private static Step[] ReleaseSteps()
         {
             string[] lines = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "release.yml")).Replace("\r\n", "\n").Split('\n');
+            int jobs = Array.IndexOf(lines, "jobs:");
+            Assert.True(jobs >= 0, "release.yml has no 'jobs:' line.");
+            string[] jobIds = lines.Skip(jobs + 1)
+                .TakeWhile(line => line.Length == 0 || line[0] == ' ' || line[0] == '#')
+                .Where(line => Regex.IsMatch(line, "^  [^ #]"))
+                .Select(line => Regex.Match(line, "^  (['\"]?)([^'\":\\s]+)\\1:").Groups[2].Value)
+                .ToArray();
+            Assert.True(jobIds.SequenceEqual(new[] { "release" }),
+                "release.yml has jobs besides release, whose steps these tests read: " + string.Join(", ", jobIds) + ".");
             int start = Array.IndexOf(lines, "    steps:");
             Assert.True(start >= 0, "release.yml has no '    steps:' line for its job.");
             var steps = new List<Step>();
