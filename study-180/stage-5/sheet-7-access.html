@@ -1,0 +1,60 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sheet 7 · Keyboard, assistive technology, themes, scale and widths</title><style>
+body{margin:0;padding:20px;font-family:'Segoe UI',sans-serif;background:#fff;color:#1b1b1b;width:1920px}
+h1{font-size:26px;font-weight:600;margin:0 0 4px} .sub{font-size:15px;color:#555;margin:0 0 14px;max-width:1880px}
+h2{font-size:21px;font-weight:600;margin:24px 0 8px}
+.fig{position:relative;display:inline-block;border:1px solid #c8c8c8;line-height:0;overflow:visible}
+.fig img{display:block} .crop{overflow:hidden;position:relative}
+.mk{position:absolute;min-width:28px;height:28px;line-height:28px;padding:0 4px;box-sizing:border-box;border-radius:14px;
+    background:#c4005a;color:#fff;font-size:14px;font-weight:700;text-align:center;
+    box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.45)}
+.cap{font-size:15px;color:#333;margin:4px 0 14px;line-height:1.35} .cap b{color:#000}
+.grid{display:grid;gap:10px 28px;align-items:start}
+table{border-collapse:collapse;font-size:15px;margin:8px 0 6px} th,td{border:1px solid #cfcfcf;padding:6px 10px;
+    text-align:left;vertical-align:top} th{background:#f3f3f3;font-weight:600}
+.note{font-size:15px;color:#333;margin:8px 0 14px;line-height:1.35;max-width:1500px}
+code{font-family:Consolas,monospace;font-size:14px}
+</style></head><body><h1>Sheet 7 · Keyboard, assistive technology, themes, scale and widths</h1><p class="sub">Excel's development build of the mock at 4069a53, drawing the button through main's ModuleButtonView with the study's words; 150 % (144 DPI) and Office theme White unless named; picture session 3, 2026-12-12. Each magenta marker is a row of the stage 5 reference sheet on #180. The user name and the account initials are hidden.</p>
+<h2>Keyboard</h2>
+<div class="grid" style="grid-template-columns:825px 1fr"><div><div class="fig" style="width:825px;height:165px"><img src="pictures/keytips-tabs-module.png" style="width:825px;height:165px"><span class="mk" style="left:7px;top:7px">48</span></div><p class="cap"><b>Alt.</b> Office gives the add-in's tabs Y-KeyTips: RateX Y1, Module Y2, Help Y3.</p></div><div><div class="fig" style="width:825px;height:165px"><img src="pictures/keytips-tabs-nomodule.png" style="width:825px;height:165px"><span class="mk" style="left:7px;top:7px">48</span></div><p class="cap"><b>Without the Module tab</b> Help keeps Y3: nothing shifts.</p></div><div><div class="fig" style="width:885px;height:165px"><img src="pictures/keytips-module-button.png" style="width:885px;height:165px"><span class="mk" style="left:7px;top:7px">48</span></div><p class="cap"><b>Alt, Y2.</b> The StationX button's KeyTip is Office's "Y"; the Module toggle's is Y4. The add-in assigns none, against Microsoft's "Assign access keys to all ribbon tabs and commands" and its rule against keys that start with J, Y or Z (cmd-ribbons.md:571, :588): filed as its own issue (row 48).</p></div><div><div class="fig" style="width:495px;height:225px"><img src="pictures/focus-dimmed.png" style="width:495px;height:225px"><span class="mk" style="left:70px;top:38px">49</span></div><p class="cap"><b>Arrow-key focus on the dimmed button</b> (row 5). Focus reaches it, and Office opens no tip on keyboard focus; the reason reaches a screen reader as the button's description (below, row 49).</p></div></div>
+<h2>What assistive technology reads (rows 50 and 51)</h2>
+<table>
+<tr><th>Read with</th><th>StationX, row 5 (dimmed)</th><th>Office's own Paste (dimmed), for comparison</th></tr>
+<tr><td>UI Automation, the button (<code>NetUIRibbonButton</code>)</td><td>name "StationX"; enabled: no; full
+description: its tip, "Opens StationX after you restart Excel; if it still fails, reinstall mbiX add-in."; access key
+"Alt, Y 2, Y"</td><td>name "Paste"; enabled: no; full description: its tip, "Add content on the Clipboard to your
+document."; access key none</td></tr>
+<tr><td>MSAA, the button</td><td>push button; unavailable, focused, focusable; shortcut "Alt, Y 2, Y"</td><td>split
+button; unavailable; shortcut Ctrl+V</td></tr>
+<tr><td>UI Automation, the focused element (<code>NetUIProxyButton</code>)</td><td>enabled: yes; no description</td>
+<td>enabled: yes; no description</td></tr>
+<tr><td>UI Automation, the Error dialog (row 41)</td><td colspan="2">a window with no name (its title bar text is
+empty), one pane, one button "OK". The title and the message aren't exposed</td></tr>
+</table>
+<p class="note">The button exposes what Office's own dimmed buttons expose: the dimmed state and the tip, on the button
+itself; the focus proxy reads the same for both. No finding. The dialogs expose only "OK": a screen reader meets an
+unnamed window. That is #88 item 1 (High), measured here on the module dialogs and posted there; b4's dialogs take
+the family as it stands (row 36).</p>
+<h2>Themes (rows 43 and 54)</h2>
+<div class="grid" style="grid-template-columns:repeat(4, 420px)"><div><div class="fig" style="width:420px;height:165px"><div class="crop" style="width:420px;height:165px"><img src="pictures/contrast-r09-ribbon.png" style="position:absolute;left:0px;top:0px;width:825px;height:165px"></div><span class="mk" style="left:76px;top:49px">54</span></div><p class="cap"><b>Night sky</b>, a Windows contrast theme: Office draws row 9's label in the theme's text colour...</p></div><div><div class="fig" style="width:420px;height:165px"><div class="crop" style="width:420px;height:165px"><img src="pictures/contrast-r05-ribbon.png" style="position:absolute;left:0px;top:0px;width:825px;height:165px"></div><span class="mk" style="left:76px;top:49px">54</span></div><p class="cap">...and row 5's in its disabled colour.</p></div><div><div class="fig" style="width:418px;height:203px"><div class="crop" style="width:418px;height:203px"><img src="pictures/contrast-info.png" style="position:absolute;left:-110px;top:-157px;width:638px;height:371px"></div><span class="mk" style="left:9px;top:9px">54</span></div><p class="cap"><b>The dialogs under Night sky</b> keep their own light colours: #88 item 7 (no high-contrast support), measured here.</p></div><div><div class="fig" style="width:418px;height:203px"><div class="crop" style="width:418px;height:203px"><img src="pictures/contrast-error.png" style="position:absolute;left:-110px;top:-157px;width:638px;height:371px"></div><span class="mk" style="left:9px;top:9px">54</span></div><p class="cap">Error, under Night sky. The Warning is the same (pictures folder).</p></div><div><div class="fig" style="width:418px;height:203px"><div class="crop" style="width:418px;height:203px"><img src="pictures/sysdark-warning.png" style="position:absolute;left:-110px;top:-157px;width:638px;height:371px"></div><span class="mk" style="left:9px;top:9px">43</span></div><p class="cap"><b>Office on "Use system setting", Windows dark</b> (R20): Excel dark, the Warning light.</p></div><div><div class="fig" style="width:418px;height:203px"><div class="crop" style="width:418px;height:203px"><img src="pictures/sysdark-error.png" style="position:absolute;left:-110px;top:-157px;width:638px;height:371px"></div><span class="mk" style="left:9px;top:9px">43</span></div><p class="cap">The same for the Error.</p></div><div><div class="fig" style="width:418px;height:203px"><div class="crop" style="width:418px;height:203px"><img src="pictures/syslight-warning.png" style="position:absolute;left:-110px;top:-157px;width:638px;height:371px"></div><span class="mk" style="left:9px;top:9px">43</span></div><p class="cap"><b>Windows light:</b> Excel and the dialogs light. Information and Error: pictures folder.</p></div><div><div class="fig" style="width:418px;height:203px"><div class="crop" style="width:418px;height:203px"><img src="pictures/syslight-info.png" style="position:absolute;left:-110px;top:-157px;width:638px;height:371px"></div><span class="mk" style="left:9px;top:9px">43</span></div><p class="cap">Information, Windows light.</p></div></div>
+<h2>Display scale (row 55)</h2>
+<div class="grid" style="grid-template-columns:repeat(4, 420px)"><div><div class="fig" style="width:420px;height:260px"><div class="crop" style="width:420px;height:260px"><img src="pictures/s100-info.png" style="position:absolute;left:-340px;top:-330px;width:1100px;height:640px"></div><span class="mk" style="left:6px;top:6px">55</span></div><p class="cap"><b>Information at 100 %</b>, set while Excel ran.</p></div><div><div class="fig" style="width:420px;height:218px"><div class="crop" style="width:420px;height:218px"><img src="pictures/s100-warning.png" style="position:absolute;left:-252px;top:-277px;width:924px;height:538px"></div><span class="mk" style="left:3px;top:3px">55</span></div><p class="cap">Warning at 100 %.</p></div><div><div class="fig" style="width:420px;height:218px"><div class="crop" style="width:420px;height:218px"><img src="pictures/s100-error.png" style="position:absolute;left:-252px;top:-277px;width:924px;height:538px"></div><span class="mk" style="left:3px;top:3px">55</span></div><p class="cap">Error at 100 %.</p></div><div><div class="fig" style="width:420px;height:260px"><div class="crop" style="width:420px;height:260px"><img src="pictures/s100-live-info.png" style="position:absolute;left:-340px;top:-320px;width:1100px;height:640px"></div><span class="mk" style="left:6px;top:6px">55</span></div><p class="cap">The first press after the change (Office on "Use system setting"): drawn crisply at the new scale, because each dialog is made at its press.</p></div></div>
+<h2>Where Office folds RateX's groups (row 53)</h2>
+<p class="note">Window widths in physical pixels on a 1,920 px screen, in brackets the logical pixels at 150 %; the
+Console group hidden, as in a public build (R2). The Module toggle costs about 50 logical pixels, so each step comes
+that much sooner. A maximized Excel is 1,280 logical pixels wide here, so every group stays open with or without the
+toggle.</p>
+<table>
+<tr><th>Step (the first width of the next, narrower layout)</th><th>150 %, no toggle (row 1)</th><th>150 %, toggle
+(row 9)</th><th>100 %, no toggle</th><th>100 %, toggle</th></tr>
+<tr><td>1. "mbiX add-in" folds, into Office's default blue circle (#226)</td><td>1,800 (1,200)</td><td>1,875 (1,250)</td>
+<td>1,203 to 1,198</td><td>1,253 to 1,249</td></tr>
+<tr><td>2. Hydrocarbon and Energy Hub folds</td><td>1,678 (1,119)</td><td>1,755 (1,170)</td><td>1,125 to 1,121</td>
+<td>1,177 to 1,171</td></tr>
+<tr><td>3. Resources and Procurement fold</td><td>1,618 (1,079)</td><td>1,695 (1,130)</td><td>1,078</td><td>1,128</td></tr>
+<tr><td>4. Region folds</td><td>1,478 (985)</td><td>1,553 (1,035)</td><td>985</td><td>1,035</td></tr>
+<tr><td>5. Profile folds, the Module toggle into its popup; narrower windows scroll the groups</td><td>1,320 (880)</td>
+<td>1,397 (931)</td><td>883</td><td>933</td></tr>
+<tr><td>The ribbon hides</td><td>435 (290)</td><td>435 (290)</td><td colspan="2">below 400, not reached</td></tr>
+</table>
+<div class="grid" style="grid-template-columns:940px 940px"><div><div class="fig" style="width:938px;height:106px"><img src="pictures/width150-r09-w1877.png" style="width:938px;height:106px"><span class="mk" style="left:736px;top:16px">53</span></div><p class="cap"><b>1,877 px, row 9:</b> every group open, the toggle in its own column of Profile.</p></div><div><div class="fig" style="width:938px;height:106px"><img src="pictures/width150-r09-w1875.png" style="width:938px;height:106px"><span class="mk" style="left:721px;top:16px">53</span></div><p class="cap"><b>1,875 px:</b> "mbiX add-in" folds first.</p></div></div>
+</body></html>
