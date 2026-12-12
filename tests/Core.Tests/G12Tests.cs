@@ -15,8 +15,9 @@ namespace Core.Tests
     /// <summary>
     /// Guard G12 (design 2.3.2 and 2.9): a release fails when the module system's DLLs are not in the package within
     /// their budgets (D-M9). No release runs on a pull request, so these tests run G12's script, tools/release-g12.ps1,
-    /// with Windows PowerShell on publish outputs built here, and hold the step of release.yml that calls it. They read
-    /// what G12 reports, never its text, so a row left out of its table or a total it does not add up fails them.
+    /// with Windows PowerShell on publish outputs built here. They hold the step of release.yml that calls it, and the
+    /// steps after it, so its failure stops a release. They read what G12 reports, never its text, so a row left out of
+    /// its table or a total it does not add up fails them.
     /// </summary>
     public class G12Tests
     {
@@ -36,6 +37,14 @@ namespace Core.Tests
 
         // A row's line, as G12 reports one under 80 % of its budget: "<row>: <total> of <budget> bytes".
         private static readonly Regex RowLineShape = new Regex("^[^:\\s]+: [0-9,]+ of [0-9,]+ bytes$");
+
+        // A key line of a release step: "      - " before its first key and eight spaces before each other, the key quoted
+        // or not, then its value if it has one on that line.
+        private static readonly Regex KeyLine = new Regex("^ {6}(- |  )(['\"]?)([A-Za-z][A-Za-z0-9_-]*)\\2:(?: (.*))?$");
+
+        // GitHub's status check functions. An if: that calls one loses the implicit success(), so its step can run after a
+        // step before it has failed.
+        private static readonly Regex StatusFunction = new Regex("\\b(always|success|failure|cancelled)\\s*\\(");
 
         public enum Outcome { Plain, Warning, Failure }
 
@@ -170,18 +179,36 @@ namespace Core.Tests
         [Fact]
         public void The_release_runs_the_script_on_every_run_once_the_package_is_built_and_before_anything_is_published()
         {
-            string workflow = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "release.yml")).Replace("\r\n", "\n");
-            int g12 = StepAt(workflow, G12Step);
-            int next = workflow.IndexOf("\n      - name: ", g12 + 1, StringComparison.Ordinal);
-            string[] step = workflow.Substring(g12 + 1, (next < 0 ? workflow.Length : next) - g12 - 1).Split('\n');
+            Step[] steps = ReleaseSteps();
+            int g12 = IndexOf(steps, G12Step);
 
-            Assert.True(StepAt(workflow, "Package") < g12, "G12 reads the package and its manifest, so it must run after the Package step.");
-            Assert.True(g12 < StepAt(workflow, "Create the release in every delivery repo"), "G12 must run before the release is created.");
-            // The step's own if: would leave G12 out of dry runs or releases, and continue-on-error: would let a release
-            // publish past its failure. A dry run reaches every step, because the publishing steps skip themselves.
-            Assert.DoesNotContain(step, line => Regex.IsMatch(line, "^\\s+(if|continue-on-error)\\s*:"));
-            Assert.Contains("        shell: pwsh", step);
-            Assert.Contains(@"        run: ./tools/release-g12.ps1 -ApplicationFiles 'mbiXaddin\bin\Release\app.publish\Application Files' -Package '${{ steps.pkg.outputs.zip }}'", step);
+            Assert.True(IndexOf(steps, "Package") < g12, "G12 reads the package and its manifest, so it must run after the Package step.");
+            Assert.True(g12 < IndexOf(steps, "Create the release in every delivery repo"), "G12 must run before the release is created.");
+            // These three keys and no other, quoted or not. The step's own if: would leave G12 out of dry runs or releases,
+            // continue-on-error: would let a release publish past its failure, and any other key is one these tests have
+            // not weighed. A dry run reaches every step, because the publishing steps skip themselves.
+            Assert.Equal(new[] { "name", "run", "shell" }, steps[g12].Keys.OrderBy(k => k, StringComparer.Ordinal));
+            Assert.Equal("pwsh", steps[g12].Value("shell"));
+            Assert.Equal(@"./tools/release-g12.ps1 -ApplicationFiles 'mbiXaddin\bin\Release\app.publish\Application Files' -Package '${{ steps.pkg.outputs.zip }}'",
+                steps[g12].Value("run"));
+        }
+
+        // G12's failure stops a release only while each step after it keeps Actions' implicit success(). An if: that calls
+        // a status function runs its step whatever G12 said, as ${{ !cancelled() && ... }} or success() || ... would. Only
+        // the two steps that clean up after every run, and publish nothing, may call one (#308's tests re-review).
+        [Fact]
+        public void No_step_after_G12_runs_once_a_step_has_failed_but_the_two_that_clean_up()
+        {
+            Step[] steps = ReleaseSteps();
+            Step[] after = steps.Skip(IndexOf(steps, G12Step) + 1).ToArray();
+            string[] cleanUp = { "Remove the signing certificate", "Summary" };
+
+            Assert.NotNull(after[IndexOf(after, "Create the release in every delivery repo")].Value("if"));
+            string[] runAnyway = after
+                .Where(step => !cleanUp.Contains(step.Name) && step.Pairs.Any(p => p.Key == "if" && StatusFunction.IsMatch(p.Value)))
+                .Select(step => step.Name)
+                .ToArray();
+            Assert.True(runAnyway.Length == 0, "These steps run after G12 even when it has failed: " + string.Join("; ", runAnyway) + ".");
         }
 
         public static IEnumerable<object[]> ShippedAssemblies()
@@ -402,10 +429,56 @@ namespace Core.Tests
             }
         }
 
-        // The step whose name is exactly this, so a step named after it, or one that only begins the same way, is not taken.
-        private static int StepAt(string workflow, string name)
+        // A step of release.yml's job: its keys in order, each with its value.
+        private sealed class Step
         {
-            int at = workflow.IndexOf("\n      - name: " + name + "\n", StringComparison.Ordinal);
+            public readonly List<KeyValuePair<string, string>> Pairs = new List<KeyValuePair<string, string>>();
+
+            public IEnumerable<string> Keys => Pairs.Select(p => p.Key);
+
+            public string Name => Value("name");
+
+            public string Value(string key) => Pairs.Where(p => p.Key == key).Select(p => p.Value).FirstOrDefault();
+        }
+
+        // release.yml's steps, written as it writes them: block style, each key on its own line, and a value that goes on
+        // over deeper lines, which are joined to it. A key is read as the key it is, quoted or not. A line the reader
+        // cannot place fails the test, so no step is passed unread.
+        private static Step[] ReleaseSteps()
+        {
+            string[] lines = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "release.yml")).Replace("\r\n", "\n").Split('\n');
+            int start = Array.IndexOf(lines, "    steps:");
+            Assert.True(start >= 0, "release.yml has no '    steps:' line for its job.");
+            var steps = new List<Step>();
+            for (int i = start + 1; i < lines.Length; i++)
+            {
+                string text = lines[i].TrimStart();
+                int indent = lines[i].Length - text.Length;
+                if (text.Length == 0 || text.StartsWith("#", StringComparison.Ordinal))
+                    continue;
+                if (indent < 6)
+                    break;
+                if (indent > 8 && steps.Count > 0)
+                {
+                    List<KeyValuePair<string, string>> pairs = steps[steps.Count - 1].Pairs;
+                    KeyValuePair<string, string> last = pairs[pairs.Count - 1];
+                    pairs[pairs.Count - 1] = new KeyValuePair<string, string>(last.Key, last.Value + "\n" + text);
+                    continue;
+                }
+                Match key = KeyLine.Match(lines[i]);
+                Assert.True(key.Success, "The reader of release.yml's steps cannot read line " + (i + 1) + ": " + lines[i]);
+                if (key.Groups[1].Value == "- ")
+                    steps.Add(new Step());
+                Assert.True(steps.Count > 0, "release.yml's steps do not begin with a step, at line " + (i + 1) + ".");
+                steps[steps.Count - 1].Pairs.Add(new KeyValuePair<string, string>(key.Groups[3].Value, key.Groups[4].Value.Trim()));
+            }
+            return steps.ToArray();
+        }
+
+        // The step whose name is exactly this, so a step named after it, or one that only begins the same way, is not taken.
+        private static int IndexOf(Step[] steps, string name)
+        {
+            int at = Array.FindIndex(steps, step => step.Name == name);
             Assert.True(at >= 0, "release.yml has no step named '" + name + "'.");
             return at;
         }
