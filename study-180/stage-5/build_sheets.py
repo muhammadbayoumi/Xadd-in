@@ -95,8 +95,9 @@ shown here (1, 2, 7 and 8) are on stage 4's sheet 1; rows 7 and 8 leave the word
          'row 3 sentence approved on 2026-12-09, so they are drawn for your review; a change goes through #296 U4.'),
     cell(fig(P + 'r04-tip.png', 1.0, TIP(26) + BTN(3)), '<b>Row 4, switched off, no reason sent.</b> The default '
          'sentence: "Opens StationX when it\'s switched back on."'),
-    cell(fig(P + 'r04-arabic.png', 1.0, TIP(52)), '<b>Row 4 with an Arabic reason</b>, shown as written: the words in '
-         'right-to-left order, the lines aligned left as Office lays out every tip (R6).'),
+    cell(fig(P + 'r04-arabic.png', 1.0, TIP(52)), '<b>Row 4 with an Arabic reason.</b> Office lays every tip out left to '
+         'right: each Arabic run reads right to left, but the runs stand left to right around "StationX", so the '
+         'sentence reads out of order from the right edge (row 52, R6; review 2, F1).'),
     cell(fig(P + 'r05-tip.png', 1.0, TIP(27) + BTN(3)), '<b>Row 5, failed for the session.</b> Unavailable; three '
          'lines, the longest tip.'),
     cell(fig(P + 'r05r-tip.png', 1.0, TIP(28)), '<b>Row 5 with a retry pending</b> (#274). Available, with its own '
@@ -148,14 +149,16 @@ sheet6 = page("Sheet 6 · Every press answered, wherever it comes from", f"""
     'the dialog opened centred over Excel, in front of it. The path where Excel refuses <code>Application.Hwnd</code> '
     'and the dialog is left unowned (<code>DialogHelper.GetExcelOwner</code>) wasn\'t met in any of these busy states; '
     'the code already records that trade-off and why it logs at Debug (<code>DialogHelper.cs:363-368</code>). No '
-    'finding.</div>',
+    'finding. <b>The button behind an open answer</b> reads dimmed in the cell-edit and late-answer pictures and '
+    'ready in the others, though the mock draws row 9 before each dialog: Office repaints the ribbon late. Whether '
+    'it repaints at OK, in cell edit above all, is SP-M4\'s measure (#127; rows 29 and 57).</div>',
 ])}
 <h2>The toggle inside the folded Profile group, and row 12 side by side</h2>
 {grid('500px 500px 1fr', [
     cell(fig(P + 'popup-toggle-on.png', 0.75, [(56, 318, 226)]), '<b>The Module toggle pressed inside the folded '
          'Profile popup</b> (a 1,100 px window)...'),
     cell(fig(P + 'popup-toggle-off.png', 0.75, [(56, 248, 66)]), '...hides the tab and closes the popup; RateX stays '
-         'selected (row 56, R24).'),
+         'selected (row 56, R24). Only the release is drawn, not the press that shows the tab from the popup.'),
     '',
 ])}
 {grid('830px 1fr', [
@@ -211,12 +214,13 @@ sheet7 = page("Sheet 7 · Keyboard, assistive technology, themes, scale and widt
     cell(fig(P + 'keytips-tabs-nomodule.png', 0.75, [(48, 28, 28)]), '<b>Without the Module tab</b> Help keeps Y3: '
          'nothing shifts.'),
     cell(fig(P + 'keytips-module-button.png', 0.75, [(48, 28, 28)]), '<b>Alt, Y2.</b> The StationX button\'s KeyTip '
-         'is Office\'s "Y"; the Module toggle\'s is Y4. The add-in assigns none, against Microsoft\'s "Assign access '
+         'is Office\'s "Y". The Module toggle\'s, noted in the session as Y4, is in no picture. The add-in assigns none, against Microsoft\'s "Assign access '
          'keys to all ribbon tabs and commands" and its rule against keys that start with J, Y or Z (cmd-ribbons.md:571, '
          ':588): filed as its own issue (row 48).'),
     cell(fig(P + 'focus-dimmed.png', 0.75, [(49, 112, 70)]), '<b>Arrow-key focus on the dimmed button</b> (row 5). '
-         'Focus reaches it, and Office opens no tip on keyboard focus; the reason reaches a screen reader as the '
-         'button\'s description (below, row 49).'),
+         'Focus reaches it, and Office opens no tip on keyboard focus, so a keyboard user who can see doesn\'t learn '
+         'the reason. UI Automation reads the reason as the button\'s full description (below, row 50); no screen '
+         'reader was run.'),
 ])}
 <h2>What assistive technology reads (rows 50 and 51)</h2>
 {UIA}
@@ -248,13 +252,15 @@ the family as it stands (row 36).</p>
     cell(crop(P + 's100-warning.png', 300, 330, 500, 260, 0.84, [(55, 20, 20)]), 'Warning at 100 %.'),
     cell(crop(P + 's100-error.png', 300, 330, 500, 260, 0.84, [(55, 20, 20)]), 'Error at 100 %.'),
     cell(crop(P + 's100-live-info.png', 340, 320, 420, 260, 1.0, [(55, 20, 20)]), 'The first press after the change '
-         '(Office on "Use system setting"): drawn crisply at the new scale, because each dialog is made at its press.'),
+         '(Office on "Use system setting"): drawn crisply at the new scale, because each dialog is made at its press. '
+         'A dialog left open across the change isn\'t drawn; #88 item 9 applies to it (row 55; review 2, F4).'),
 ])}
 <h2>Where Office folds RateX's groups (row 53)</h2>
 <p class="note">Window widths in physical pixels on a 1,920 px screen, in brackets the logical pixels at 150 %; the
 Console group hidden, as in a public build (R2). The Module toggle costs about 50 logical pixels, so each step comes
 that much sooner. A maximized Excel is 1,280 logical pixels wide here, so every group stays open with or without the
-toggle.</p>
+toggle, by 30 logical pixels with it. The toggle had no image (row 4): its step is measured again once the images are
+picked, before the widths go into the profile (review 2, O5).</p>
 {WIDTHS}
 {grid('940px 940px', [
     cell(fig(P + 'width150-r09-w1877.png', 0.5, [(53, 1500, 60)]), '<b>1,877 px, row 9:</b> every group open, the '
