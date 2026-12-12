@@ -1343,6 +1343,7 @@ namespace mbiXaddin
         private string _m180Row = "9", _m180Press = "placeholder", _m180Retry = "fail";
         private string _m180Reason, _m180Dialog, _m180Place = "module", _m180Update;
         private string _m180Label = "StationX";
+        private string _m180DrawnLabel, _m180DrawnTip;   // what Mock180Draw last wrote (review 5, V4)
         private int _m180OpeningMs = 1200;
 
         private void StartMock180()
@@ -1523,15 +1524,26 @@ namespace mbiXaddin
             bool enabled = view.Button.Enabled;
             string tip = RibbonText.Clamp(view.Button.ScreenTip);
             string label = RibbonText.Clamp(_m180Label);   // label= overrides the descriptor's name for the label pictures
-            this.btnStationX.Label = label;
-            this.btnStationX.ScreenTip = label;
-            this.btnStationX.SuperTip = tip;
+            // Review 5 (V4): the texts are written only when they change, as RenderSetupGroup writes only a new view (its
+            // _lastSetupView check). A state notification, one per table during a data sync, then can't rewrite a tip
+            // under the pointer, and the log keeps one line per change drawn.
+            bool textChanged = label != _m180DrawnLabel || tip != _m180DrawnTip;
+            bool enabledChanged = this.btnStationX.Enabled != enabled || this.btnStationXRateX.Enabled != enabled;
+            if (textChanged)
+            {
+                this.btnStationX.Label = label;
+                this.btnStationX.ScreenTip = label;
+                this.btnStationX.SuperTip = tip;
+                this.btnStationXRateX.Label = label;
+                this.btnStationXRateX.ScreenTip = label;
+                this.btnStationXRateX.SuperTip = tip;
+                _m180DrawnLabel = label;
+                _m180DrawnTip = tip;
+            }
             if (this.btnStationX.Enabled != enabled) this.btnStationX.Enabled = enabled;
-            this.btnStationXRateX.Label = label;
-            this.btnStationXRateX.ScreenTip = label;
-            this.btnStationXRateX.SuperTip = tip;
             if (this.btnStationXRateX.Enabled != enabled) this.btnStationXRateX.Enabled = enabled;
-            _logger?.LogWarning("MOCK #180: row " + _m180Row + " drawn as " + view, "ModuleMock");
+            if (textChanged || enabledChanged)
+                _logger?.LogWarning("MOCK #180: row " + _m180Row + " drawn as " + view, "ModuleMock");
         }
 
         private void tglShowTabModule_Click(object sender, RibbonControlEventArgs e)
