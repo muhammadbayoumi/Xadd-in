@@ -5,6 +5,8 @@
     x64 and as x86 (32-bit Excel). CiX86Leg asks CI for the x86 run: the same AnyCPU build in a 32-bit test host
     (.github/workflows/ci.yml). The platform builds for net48 only, so there is no net8.0 leg.
     Locally: dotnet test -c Release, then the run setting RunConfiguration.TargetPlatform=x86.
+
+    HashUtility.cs is linked so that the fingerprints are hashed here exactly as the host hashes them (design 3.6.6).
   -->
 
   <PropertyGroup>
@@ -24,6 +26,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
   </ItemGroup>
 
 </Project>

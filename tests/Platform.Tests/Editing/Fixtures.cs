@@ -3,9 +3,27 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbiXaddin.Core;
 
 namespace Platform.Tests.Editing
 {
+    /// <summary>The host's hasher, as the host will build it: HashUtility behind IContentHasher (design 3.6.6).</summary>
+    internal sealed class Sha256Hasher : IContentHasher
+    {
+        public static readonly Sha256Hasher Instance = new Sha256Hasher();
+
+        public string Sha256Hex(string text) => HashUtility.Sha256Hex(text);
+    }
+
+    /// <summary>A hasher that answers with the text it was given, so a failing comparison shows what was hashed.</summary>
+    internal sealed class TextHasher : IContentHasher
+    {
+        public static readonly TextHasher Instance = new TextHasher();
+
+        public string Sha256Hex(string text) => text;
+    }
+
     /// <summary>Tables shaped as Excel gives them (SP-E1 Q8, #128).</summary>
     internal static class Sheet
     {
@@ -41,6 +59,31 @@ namespace Platform.Tests.Editing
         }
 
         public static object[] Row(params object[] cells) => cells;
+    }
+
+    /// <summary>The schema most tests read against: a pile table keyed by its mark.</summary>
+    internal static class Piles
+    {
+        public static readonly object[] Headers = { "Mark", "Length", "Count", "Active", "Support" };
+
+        public static TableSchema Schema(Func<CellValue, ValueProblem> lengthCheck = null, params string[] keys)
+        {
+            return new TableSchema("piles", "RebarX_Piles", keys.Length == 0 ? new[] { "Mark" } : keys, new[]
+            {
+                new ColumnSpec("Mark", ColumnType.Text, required: true),
+                new ColumnSpec("Length", ColumnType.Number, required: true, unit: "m", numberFormat: "0.000", check: lengthCheck),
+                new ColumnSpec("Count", ColumnType.Integer, required: false, numberFormat: "0"),
+                new ColumnSpec("Active", ColumnType.Boolean, required: false),
+                new ColumnSpec("Support", ColumnType.Choice, required: false, choices: new[] { "Abutment", "Pier" }),
+            }, new TableSheetLayout("Piles", "Piles", "One row per pile."));
+        }
+
+        public static TableSnapshot Read(params object[][] rows) => Read(Schema(), Headers, rows);
+
+        public static TableSnapshot Read(TableSchema schema, object[] headers, params object[][] rows)
+        {
+            return TableReading.Read(schema, Sheet.Table(headers, rows), TextHasher.Instance);
+        }
     }
 
     /// <summary>Runs code under another culture, so a test can show the culture changes nothing.</summary>
