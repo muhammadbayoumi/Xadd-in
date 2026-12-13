@@ -157,6 +157,42 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1", "7", "2.5", "", "TRUE" }, types.Rows.Select(r => r.Key));
         }
 
+        /// <summary>
+        /// #315: whether two rows name one pile type, or one pile, is decided twice: by the platform's key rule
+        /// (<see cref="RowSnapshot.Key"/>, compared ignoring case) and by the core, which trims a mark and compares it
+        /// ignoring case. The mapping keeps the mark as the cell shows it, because a zone's and a pile's Type are no
+        /// single-column key, so it holds the two to each other here instead: two rows repeat a key to the platform
+        /// exactly when they repeat a mark to the core, over trimmed text, case, and a number or TRUE typed as a mark.
+        /// </summary>
+        [Theory]
+        [InlineData("P1", " p1 ", true)]
+        [InlineData("P1", "P2", false)]
+        [InlineData("P1", "P 1", false)]
+        [InlineData(7, "7", true)]
+        [InlineData(7, "7.0", false)]
+        [InlineData(0.1, "0.1", false)]
+        [InlineData(2.5, " 2.5 ", true)]
+        [InlineData(true, "true", true)]
+        [InlineData(-2146826246, -2146826246, false)]
+        [InlineData("  ", "  ", false)]
+        public void Two_rows_are_one_mark_to_the_core_exactly_when_the_platform_reads_them_as_one_key(object first, object second, bool repeated)
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row(first, 1200, 75, 18000, 12), Sheet.Row(second, 1200, 75, 18000, 12));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row(first, "P1"), Sheet.Row(second, "P1"));
+            IReadOnlyList<Issue> issues = PileSchedule.Build(PileInput.Read(Example.Workbook(types, piles)).Project).Issues;
+
+            Assert.Equal(new[] { repeated, repeated }, new[]
+            {
+                types.Problems.Any(p => p.RuleId == TableRuleIds.DuplicateKey),
+                issues.Any(i => i.RuleId == PileRules.TypeMarkRepeated),
+            });
+            Assert.Equal(new[] { repeated, repeated }, new[]
+            {
+                piles.Problems.Any(p => p.RuleId == TableRuleIds.DuplicateKey),
+                issues.Any(i => i.RuleId == PileRules.PileMarkRepeated),
+            });
+        }
+
         [Fact]
         public void A_piles_coordinates_and_levels_may_be_left_blank_but_not_left_unreadable()
         {
