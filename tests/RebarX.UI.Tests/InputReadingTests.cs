@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
@@ -219,40 +220,74 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// A coordinate or level the platform calls blank (empty, a formula's "", spaces) is not given; anything else that is
-        /// not a number, TRUE and FALSE and an error included, reaches the core as NaN, so V-01 refuses it.
+        /// A pile's coordinate or level the platform calls blank (empty, a formula's "", spaces) is not given: it reaches the
+        /// core as null, and nothing reports it, since the four columns are optional. Anything else that is not a number
+        /// (TRUE, FALSE, an error, text) reaches the core as NaN, and the platform reports its cell. The core refuses such a
+        /// level by V-01; such a coordinate only leaves its pile out of P-04's count (the core's <c>HasCoordinates</c>), so
+        /// the platform's finding is its only report (#335's re-review, T1).
         /// </summary>
         [Fact]
         public void A_piles_coordinate_or_level_is_not_given_only_when_blank()
         {
             object[] blanks = { null, "", "   " };
-            object[] unreadable = { true, false, Sheet.Error(2042), "-2.5", "x" };
-            string[] columns = { PileTables.X, PileTables.Y, PileTables.CutOff, PileTables.Toe };
-
-            foreach (string column in columns)
+            var unreadable = new (object Value, string Rule)[]
             {
+                (true, TableRuleIds.WrongType), (false, TableRuleIds.WrongType), (Sheet.Error(2042), TableRuleIds.ErrorValue),
+                ("-2.5", TableRuleIds.WrongType), ("x", TableRuleIds.WrongType),
+            };
+
+            foreach (string column in new[] { PileTables.X, PileTables.Y, PileTables.CutOff, PileTables.Toe })
+            {
+                string header = RebarXTables.HeaderOf(PileTables.Piles, column);
+                bool level = column == PileTables.CutOff || column == PileTables.Toe;
                 foreach (object blank in blanks)
-                    Assert.True(ReadAs(column, blank) == null, column + " holding '" + blank + "' should be not given");
-                foreach (object value in unreadable)
+                    Assert.Equal(header + ": not given | platform: | core:", ReadAs(column, blank));
+                foreach (var (value, rule) in unreadable)
                 {
-                    double? read = ReadAs(column, value);
-                    Assert.True(read.HasValue && double.IsNaN(read.Value), column + " holding " + value + " should be NaN");
+                    Assert.Equal(header + ": NaN | platform: " + rule + " " + header + " 5 | core:" + (level ? " " + PileRules.ValueImpossible : ""),
+                                 ReadAs(column, value));
                 }
             }
 
-            double? ReadAs(string column, object value)
+            // The example's piles with one cell of the first changed: what reaches the core, what the platform reports on
+            // the table, and the rules the core raises on that cell.
+            string ReadAs(string column, object value)
             {
-                object[] row = { "A1", "P1", null, null, null, null };
-                row[RebarXTables.CoreColumns(PileTables.Piles).ToList().IndexOf(column)] = value;
-                PileRow pile = PileInput.Read(Sheet.Workbook(Sheet.Read(RebarXTables.Piles, row))).Project.Piles.Single();
-                switch (column)
-                {
-                    case PileTables.X: return pile.X;
-                    case PileTables.Y: return pile.Y;
-                    case PileTables.CutOff: return pile.CutOff;
-                    default: return pile.Toe;
-                }
+                object[][] rows = Example.Rows()[PileTables.Piles];
+                rows[0][RebarXTables.CoreColumns(PileTables.Piles).ToList().IndexOf(column)] = value;
+                TableSnapshot piles = Sheet.Read(RebarXTables.Piles, rows);
+                PileInput input = PileInput.Read(Example.Workbook(piles));
+                PileRow pile = input.Project.Piles.First();
+                double? read = column == PileTables.X ? pile.X : column == PileTables.Y ? pile.Y : column == PileTables.CutOff ? pile.CutOff : pile.Toe;
+                IEnumerable<string> core = PileSchedule.Build(input.Project).Issues
+                    .Where(i => i.Cells.Any(c => c.Table == PileTables.Piles && c.Row == 0 && c.Column == column)).Select(i => i.RuleId);
+
+                string shown = read == null ? "not given" : double.IsNaN(read.Value) ? "NaN" : read.Value.ToString(CultureInfo.InvariantCulture);
+                return RebarXTables.HeaderOf(PileTables.Piles, column) + ": " + shown
+                       + " | platform:" + string.Concat(piles.Problems.Select(p => " " + p.RuleId + " " + p.Header + " " + p.SheetRow))
+                       + " | core:" + string.Concat(core.Select(rule => " " + rule));
             }
+        }
+
+        /// <summary>
+        /// Each of the Settings row's numbers is read from its own cell. Every other read types the same 60 in all three laps,
+        /// so a lap read from another lap's cell would pass them all (#335's re-review, T2).
+        /// </summary>
+        [Fact]
+        public void Each_settings_number_is_read_from_its_own_cell()
+        {
+            IReadOnlyList<string> core = RebarXTables.CoreColumns(PileTables.Settings);
+            object[] row = Example.SettingsRow();
+            row[core.ToList().IndexOf(PileTables.StockLength)] = 11000.0;
+            row[core.ToList().IndexOf(PileTables.LapLongitudinal)] = 40.0;
+            row[core.ToList().IndexOf(PileTables.LapSpiral)] = 50.0;
+            row[core.ToList().IndexOf(PileTables.LapRing)] = 60.0;
+            row[core.ToList().IndexOf(PileTables.MinClearSpacing)] = 90.0;
+
+            PileSettings settings = PileInput.Read(Example.Workbook(Example.Settings(row))).Project.Settings;
+
+            Assert.Equal(new[] { 11000.0, 40.0, 50.0, 60.0, 90.0 },
+                         new[] { settings.StockLength, settings.LapLongitudinal, settings.LapSpiral, settings.LapRing, settings.MinClearSpacing });
         }
 
         /// <summary>
