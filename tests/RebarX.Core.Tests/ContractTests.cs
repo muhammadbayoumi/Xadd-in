@@ -51,6 +51,8 @@ namespace RebarX.Core.Tests
                 { "Pitch", "Pitch" },
                 { "Spacing", "Spacing" },
                 { "Pile", "Pile" },
+                { "X", "X" },
+                { "Y", "Y" },
                 { "CutOff", "CutOff" },
                 { "Toe", "Toe" },
             };
