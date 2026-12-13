@@ -32,4 +32,9 @@
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The scene pictures (SH-5a, #141): fixtures that ScenePictureTests compares a fresh drawing against. -->
+    <EmbeddedResource Include="Drawing\Pictures\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
