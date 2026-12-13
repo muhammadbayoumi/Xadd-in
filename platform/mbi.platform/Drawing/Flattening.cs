@@ -21,7 +21,11 @@ namespace mbi.platform.drawing
         /// <param name="startAngle">Where it starts, in radians, within <see cref="Scene.MostAngle"/>.</param>
         /// <param name="sweepAngle">How far it turns, not 0 and at most a full turn either way, as <see cref="drawing.Arc.SweepAngle"/> takes it.</param>
         /// <param name="view">The view it is drawn in, whose larger scale decides how far a chord strays.</param>
-        /// <param name="window">The rectangle of the scene the arc is clipped to afterwards.</param>
+        /// <param name="window">
+        /// The rectangle of the scene the arc is clipped to afterwards: the view's own, grown by a margin
+        /// (<see cref="ViewTransform.VisibleWorld"/>). The arc is halved only inside it, so a window far larger than the
+        /// device costs points the device never shows.
+        /// </param>
         /// <param name="tolerancePixels">How far, in device pixels, a chord may stray from the arc where it shows; at least <see cref="SmallestTolerance"/>.</param>
         /// <exception cref="ArgumentNullException">The view is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A number is out of range.</exception>

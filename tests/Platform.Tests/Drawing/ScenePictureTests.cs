@@ -59,7 +59,7 @@ namespace Platform.Tests.Drawing
                 case "arcs":
                     return (Arcs(), 24, "Arcs: the nine cases of the arc-bounds test, each in the rectangle of its ends and quadrant points");
                 case "polygons":
-                    return (Polygons(), 28, "Polygons: holes by the even-odd rule, a loop outside the outer one, a fill alone, a stroke alone");
+                    return (Polygons(), 28, "Polygons: holes by the even-odd rule; a loop outside the outer one, which that rule fills; a fill alone; a stroke alone");
                 case "markers-labels-symbols":
                     return (MarkersLabelsSymbols(), 40, "Markers, labels and symbols: sized in the world they have bounds; sized on screen, a point");
                 case "piles-on-grid":
