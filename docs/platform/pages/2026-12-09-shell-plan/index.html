@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>خطة الـ shell بالرسم</title>
+<meta name="claude:search" content="صفحة تشرح خطة بناء الـ shell في Xadd-in: من يبني كل قطعة، وبأي ترتيب، وما تنتظره، وما يراه المالك بعد كل قطعة. فيها رسم أعمدة لكل جلسة يشبه برنامج تنفيذ مشروع، وجداول للقطع بأحجامها بالأسطر، وأربعة أسئلة باختيارات والموصى به أولاً.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE plain words for a structural engineer who is not a programmer; conclusion first
+   IDEA a site programme: one column per crew, work in order from top to bottom, arrows that wait
+   PICTURE five sessions as columns, with the owner's two milestones as blue diamonds
+   COLOUR AND TYPE white ground, deep violet bands for the shell, ultramarine for the recommended, orange for RebarX; IBM Plex Sans Arabic
+   LAYOUT the programme beside how to read it, then the pieces, then the four questions */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1220);--ink:light-dark(#14110f,#e7ebf3);--mut:light-dark(#5b6270,#a4adbd);--line:light-dark(#cdd2da,#2f3a52);--hd:light-dark(#2d1a5c,#1c1240);--blue:light-dark(#1d2bd8,#8f9bff);--bfill:light-dark(#eceefd,#171d4a);--violet:light-dark(#6d34b0,#c9a6f2);--vfill:light-dark(#f3ecfb,#22183f);--orange:light-dark(#b4440f,#ffa06a);--ofill:light-dark(#fdf1e9,#35200f);--gfill:light-dark(#f0f2f5,#18213a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin-inline:auto}
+.top,.foot{background:var(--hd);color:#fff}
+.top .spec,.foot{color:#d6cbf2}
+h1{font-size:clamp(32px,4.4vw,46px);line-height:1.25;margin:0 0 14px;font-weight:700;text-wrap:balance;max-width:24ch}
+h2{font-size:clamp(22px,2.6vw,27px);line-height:1.35;margin:0 0 14px;font-weight:700;text-wrap:balance}
+h3{font-size:17px;margin:16px 0 4px;font-weight:700}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:17.5px;max-width:66ch}.spec{font-size:14.5px}
+.q{border-top:1px solid var(--line)}
+.ltr{direction:ltr;unicode-bidi:isolate}
+.scroll{overflow-x:auto}
+.prog{display:grid;grid-template-columns:minmax(0,660px) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+@media(max-width:1020px){.prog{grid-template-columns:minmax(0,1fr)}}
+.chart{min-width:600px;max-width:660px;margin:0}
+.chart svg{display:block;width:100%;height:auto;color:var(--ink)}
+.chart text{fill:currentColor;text-anchor:middle;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif}
+.chart .lt{font-size:14px;font-weight:700}.chart .t{font-size:13px;font-weight:700}.chart .s{font-size:12px}
+.chart .m{fill:var(--mut)}.chart .tb{fill:var(--blue)}.chart .tv{fill:var(--violet)}.chart .to{fill:var(--orange)}
+.sep line{stroke:var(--line);stroke-width:1}.tint{fill:var(--violet);opacity:.07}
+.bg rect{fill:var(--gfill);stroke:var(--line);stroke-width:1.5}
+.bv rect{fill:var(--vfill);stroke:var(--violet);stroke-width:2}
+.bd rect{fill:var(--vfill);stroke:var(--violet);stroke-width:2;stroke-dasharray:6 4}
+.bo rect{fill:var(--ofill);stroke:var(--orange);stroke-width:1.5}
+.rv{fill:none;stroke:var(--blue);stroke-width:2;stroke-dasharray:3 4}
+.dia{fill:var(--blue)}.mk{fill:currentColor}
+.ar path{fill:none;stroke:currentColor;stroke-width:1.5;opacity:.75}
+.arv{fill:none;stroke:var(--violet);stroke-width:1.5;stroke-dasharray:4 3}
+figcaption{color:var(--mut);font-size:14.5px;margin-top:8px}
+.read ul{margin:0 0 6px;padding-inline-start:20px}.read li{margin-bottom:5px}
+.read h3:first-child{margin-top:0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:8px 0 14px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:start;vertical-align:top}
+th{font-weight:600;color:var(--mut)}
+td.id{white-space:nowrap;font-weight:700;color:var(--violet)}
+td.n{white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin:10px 0 16px}
+.card{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h3{margin-top:0}.card ul{margin:0;padding-inline-start:20px}.card li{margin-bottom:6px}
+.card.win{background:var(--gfill)}.card.sh{border:2px solid var(--violet);background:var(--vfill)}
+.note{border-inline-start:4px solid var(--violet);background:var(--vfill);padding:10px 14px;border-radius:4px;margin:14px 0;max-width:80ch}
+.asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.ask{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.ask h3{margin-top:0}.ask ul{margin:4px 0 8px;padding-inline-start:20px}
+.opt{border-radius:8px;padding:9px 12px;margin:8px 0;border:1px solid var(--line)}
+.opt.rec{border:2.5px solid var(--blue);background:var(--bfill)}
+.opt b{display:block}
+.badge{display:inline-block;font-size:13px;font-weight:700;color:var(--blue);border:1.5px solid var(--blue);border-radius:14px;padding:0 10px;margin-inline-start:6px}
+.small{font-size:14px;color:var(--mut)}
+.foot p{max-width:none}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>تبدأ مراجعتك لـ RebarX بعد ثلاث قطع صغيرة، ويُنشر بعد أن يُبنى الـ shell</h1>
+<p class="lead">لا يُبنى شيء قبل موافقتك. القطع الثلاث الأولى قارئ الجداول وكاتب شيت BBS، وتُبنى في مكانها النهائي فلا تُرمى. بعدها الـ shell الذي يُنشر فيه RebarX، موزّعاً على جلسات تعمل في الوقت نفسه بدل 37 إلى 54 يوماً واحدة بعد الأخرى.</p>
+<p class="spec">المصدر: تصميم المنصة <span class="ltr">docs/stationx/STATIONX-DESIGN.md</span>، وقراراتك على <span class="ltr">#231</span>، وقياسات Excel على <span class="ltr">#128</span>. الأحجام بالأسطر تقدير هذه الجلسة، والأيام تقدير التصميم. <span class="ltr">2026-12-09</span>.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>خمس جلسات تعمل في الوقت نفسه، والأسهم تقول من ينتظر من</h2>
+<div class="prog">
+<div class="scroll"><figure class="chart">
+<svg viewBox="0 0 640 660" role="img" aria-label="رسم من خمسة أعمدة، عمود لكل جلسة: النافذة، وM1، وهذه الجلسة، وRebarX، والرسم. القطع مرتبة من أعلى إلى أسفل، والسهم يعني ينتظر. تبدأ مراجعتك بعد b4 وP3 وزر RebarX، ويُنشر RebarX بعد H2 والنافذة المرئية واللوحة.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="tint" x="258" y="10" width="124" height="642"/>
+<g class="sep"><line x1="506" y1="10" x2="506" y2="652"/><line x1="382" y1="10" x2="382" y2="652"/><line x1="258" y1="10" x2="258" y2="652"/><line x1="134" y1="10" x2="134" y2="652"/><line x1="10" y1="52" x2="630" y2="52"/></g>
+<text class="lt" x="568" y="30">جلسة النافذة</text><text class="lt" x="444" y="30">جلسة M1</text><text class="lt tv" x="320" y="30">هذه الجلسة</text><text class="lt to" x="196" y="30">جلسة RebarX</text><text class="lt tv" x="72" y="30">جلسة الرسم</text><text class="s m" x="72" y="46">إن وافقت</text>
+<g class="bg">
+<rect x="514" y="60" width="108" height="38" rx="6"/><rect x="514" y="110" width="108" height="88" rx="6"/><rect x="514" y="310" width="108" height="138" rx="6"/>
+<rect x="390" y="60" width="108" height="38" rx="6"/><rect x="390" y="110" width="108" height="38" rx="6"/><rect x="390" y="160" width="108" height="38" rx="6"/><rect x="390" y="260" width="108" height="38" rx="6"/>
+</g>
+<g class="bv">
+<rect x="266" y="60" width="108" height="38" rx="6"/><rect x="266" y="210" width="108" height="38" rx="6"/><rect x="266" y="260" width="108" height="38" rx="6"/><rect x="266" y="310" width="108" height="38" rx="6"/><rect x="266" y="360" width="108" height="38" rx="6"/><rect x="266" y="410" width="108" height="38" rx="6"/><rect x="266" y="460" width="108" height="38" rx="6"/><rect x="266" y="510" width="108" height="38" rx="6"/>
+</g>
+<g class="bo"><rect x="142" y="60" width="108" height="38" rx="6"/><rect x="142" y="110" width="108" height="138" rx="6"/><rect x="142" y="360" width="108" height="38" rx="6"/><rect x="142" y="560" width="108" height="38" rx="6"/></g>
+<rect class="rv" x="142" y="410" width="108" height="138" rx="10"/>
+<g class="bd"><rect x="18" y="110" width="108" height="38" rx="6"/><rect x="18" y="160" width="108" height="38" rx="6"/><rect x="18" y="210" width="108" height="38" rx="6"/><rect x="18" y="260" width="108" height="88" rx="6"/></g>
+<text class="t" x="568" y="76">الجزء 3</text><text class="s" x="568" y="91">المقاسات: دُمج</text>
+<text class="t" x="568" y="140">الجزء 5</text><text class="s" x="568" y="160">ينتظر قائمة</text><text class="s" x="568" y="176">الأزرار</text>
+<text class="t" x="568" y="350">النافذة المرئية</text><text class="s" x="568" y="372">العنوان والقائمة</text><text class="s" x="568" y="388">واللوحات</text><text class="s m" x="568" y="410">للتأكيد معها</text>
+<text class="t" x="444" y="76">b1</text><text class="s" x="444" y="91">في المراجعة</text>
+<text class="t" x="444" y="126">b2</text><text class="s" x="444" y="141">الحزمة</text>
+<text class="t" x="444" y="176">b3</text><text class="s" x="444" y="191">الجسر</text>
+<text class="s m" x="452" y="233">ينتظر دراسة</text>
+<text class="t" x="444" y="276">b4</text><text class="s" x="444" y="291">زر الشريط</text>
+<text class="t" x="320" y="76">P1</text><text class="s" x="320" y="91">أنواع الجداول</text>
+<text class="s m" x="320" y="160">ينتظر b3</text>
+<text class="t" x="320" y="226">P2</text><text class="s" x="320" y="241">القارئ</text>
+<text class="t" x="320" y="276">P3</text><text class="s" x="320" y="291">كاتب BBS</text>
+<text class="t" x="320" y="326">SP-S</text><text class="s" x="320" y="341">تجربة في Excel</text>
+<text class="t" x="320" y="376">SH-1a</text><text class="s" x="320" y="391">قلب الـ shell</text>
+<text class="t" x="320" y="426">SH-1b</text><text class="s" x="320" y="441">جهة الـ add-in</text>
+<text class="t" x="320" y="476">H1</text><text class="s" x="320" y="491">ربط النافذة</text>
+<text class="t" x="320" y="526">H2</text><text class="s" x="320" y="541">محتوى الـ module</text>
+<text class="t" x="196" y="76">#282</text><text class="s" x="196" y="91">الجزء 4: دُمج</text>
+<text class="t" x="196" y="140">النافذة المؤقتة</text><text class="s" x="196" y="160">جدول BBS</text><text class="s" x="196" y="176">والرسم والقالب</text><text class="s tv" x="196" y="202">الرسم على SH-5a</text><text class="s m" x="196" y="218">إن وافقت</text>
+<text class="t" x="196" y="376">زر RebarX</text><text class="s" x="196" y="391">بعد b4 وP3</text>
+<path class="dia" d="M196 424l8 8l-8 8l-8-8z"/><text class="t tb" x="196" y="464">تبدأ مراجعتك</text><text class="s tb" x="196" y="486">على حالات</text><text class="s tb" x="196" y="502">مختلفة</text>
+<text class="t" x="196" y="576">الانتقال</text><text class="s" x="196" y="591">إلى الـ shell</text>
+<path class="dia" d="M196 614l8 8l-8 8l-8-8z"/><text class="t tb" x="196" y="649">يُنشر RebarX</text>
+<text class="t" x="72" y="126">SH-5a</text><text class="s" x="72" y="141">المشهد</text>
+<text class="t" x="72" y="176">SH-5b</text><text class="s" x="72" y="191">الاختيار بالنقر</text>
+<text class="t" x="72" y="226">تصميم اللوحة</text><text class="s" x="72" y="241">في المعرض</text>
+<text class="t" x="72" y="292">اللوحة</text><text class="s" x="72" y="312">تكبير وتحريك</text><text class="s" x="72" y="328">وملاءمة</text>
+<g class="ar"><path d="M398 198V229H375" marker-end="url(#ah)"/><path d="M266 279H170V359" marker-end="url(#ah)"/><path d="M398 298V304H222V359" marker-end="url(#ah)"/><path d="M530 448V479H375" marker-end="url(#ah)"/><path d="M300 548V579H251" marker-end="url(#ah)"/><path d="M72 348V579H141" marker-end="url(#ah)"/></g>
+<path class="arv" d="M126 129H142"/>
+</svg>
+<figcaption>عمود لكل جلسة، والقطع مرتبة من أعلى إلى أسفل بالترتيب لا بالتاريخ. السهم يعني «ينتظر». الصناديق المتقطعة جلسة ثانية لا تبدأ إلا بموافقتك (السؤال 2).</figcaption>
+</figure></div>
+<div class="read">
+<h3>كيف يُقرأ</h3>
+<ul>
+<li>كل عمود جلسة واحدة، تعمل قطعة بعد قطعة. البنفسجي هذه الجلسة.</li>
+<li>المعيّنان الأزرقان موعداك: بداية مراجعتك، ونشر RebarX.</li>
+<li>الخط المتقطع بين SH-5a والنافذة المؤقتة يعني أن رسم RebarX يُبنى على رسم المنصة، فينتقل كما هو.</li>
+</ul>
+<h3>تبدأ مراجعتك حين تكتمل ثلاثة أشياء</h3>
+<ul>
+<li><b>b4</b> من جلسة M1: زر الشريط الذي يفتح أي module.</li>
+<li><b>P1 وP2 وP3</b> من هذه الجلسة: قارئ الجداول وكاتب شيت BBS.</li>
+<li><b>زر RebarX</b> من جلسة RebarX، يمر بالزر والقارئ والكاتب.</li>
+</ul>
+<h3>يُنشر RebarX حين ينتقل إلى نافذة الـ shell</h3>
+<ul>
+<li><b>H1 وH2</b> من هذه الجلسة: النافذة مربوطة بملفها، ومحتوى RebarX في أجزائها.</li>
+<li><b>النافذة المرئية</b>: من يبنيها يُتفق عليه مع جلسة النافذة ويُعرض عليك قبل H1.</li>
+<li><b>اللوحة</b>: مكان الرسم في النافذة.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band q"><div class="wrap">
+<h2>ثلاث قطع تبدأ بها مراجعتك، وتبقى في مكانها بعد ذلك</h2>
+<p>RebarX يقرأ ستة جداول تكتبها في Excel: Settings وPileTypes وLongitudinalZones وSpiralZones وRingZones وPiles. ويكتب شيت BBS. هذه القطع الثلاث تُبنى في مكانها النهائي في المنصة. لا يُرمى منها لاحقاً إلا بابان صغيران يعطيان RebarX القارئ والكاتب في نسخة المطوّر وحدها.</p>
+<table class="stack">
+<thead><tr><th>القطعة</th><th>ما هي، بكلمات بسيطة</th><th>الحجم</th><th>تنتظر</th><th>ماذا تراه بعدها</th></tr></thead>
+<tbody>
+<tr><td class="id">P1</td><td>كيف يفهم الـ add-in جدولاً: الأعمدة وأنواعها، والصفوف، والخلية الفارغة أو الخاطئة، وبصمة تتغير إذا تغيّر أي رقم في الجدول.</td><td class="n"><span class="ltr">750–1,000</span> سطر</td><td>لا شيء</td><td>لا شيء في Excel؛ اختباراتها في CI</td></tr>
+<tr><td class="id">P2</td><td>قارئ الجداول: يجد الجدول باسمه في الملف الذي ضغطت منه الزر، ويقرؤه مرة واحدة. القراءة لا تمسح سجل Ctrl+Z، وقد ثبت هذا بالقياس في Excel على <span class="ltr">#128</span>. يرفض ملف Protected View.</td><td class="n"><span class="ltr">350–500</span> سطر</td><td>P1، وb3 من جلسة M1</td><td>حين يوجد زر RebarX: يقرأ RebarX جداولك الستة</td></tr>
+<tr><td class="id">P3</td><td>كاتب شيت النتائج: يكتب شيت BBS وعليه ختم فيه وقت الكتابة وبصمة المدخلات، ويعيد كتابته في مكانه فلا تنكسر معادلة تشير إليه، ولا يكتب أبداً فوق شيت بلا ختم.</td><td class="n"><span class="ltr">750–950</span> سطر</td><td>P2</td><td>شيت BBS مكتوباً، ثم معاد الكتابة، ثم في معاينة الطباعة</td></tr>
+</tbody></table>
+<p class="small">كل كتابة من الـ add-in تمسح سجل Ctrl+Z في Excel، وهذا ثمن يعرفه التصميم (D-S5). القراءة لا تمسحه.</p>
+</div></section>
+
+<section class="band q"><div class="wrap">
+<h2>الـ shell: جلسة النافذة تغطي شكله، والباقي على حارتين</h2>
+<p>التصميم يعدّ لهذا ست قطع: 37 إلى 54 يوماً واحدة بعد الأخرى. جزء كبير منها تغطيه جلسة النافذة، والباقي يتوزع على هذه الجلسة وجلسة الرسم.</p>
+<div class="grid">
+<div class="card win"><h3>تغطيه جلسة النافذة</h3><ul>
+<li>شكل النافذة كله بالأدوار والمقاسات التي وافقت عليها: شريط العنوان المرسوم، والقائمة الجانبية، والمنطقة الرئيسية، واللوحة الجانبية وتبويباتها، وسطر الحالة، ولوحة النشاط. المقاسات دُمجت اليوم (<span class="ltr">#281</span>).</li>
+<li>الرجوع والتقدم بين الصفحات، وقاعدة الأزرار.</li>
+<li>من يبني النافذة المرئية نفسها: يُتفق عليه مع جلسة النافذة ويُعرض عليك.</li>
+</ul></div>
+<div class="card sh"><h3>يبقى للـ shell</h3><ul>
+<li><b>SP-S</b>: تجربة داخل Excel لا تُدمج: لوحة المفاتيح في نافذة داخل Excel، والوضوح على شاشات بدقات مختلفة، وما يحدث عند إغلاق الملف أو Excel، وكلفة الرسم. نتائجها على <span class="ltr">#131</span>.</li>
+<li><b>SH-1</b> (جزءان): أي module مفتوح لأي ملف، وطريق الـ module إليه، وحصر أخطائه في مكانها، والعمل في الخلفية دون تجميد Excel.</li>
+<li><b>H1</b>: النافذة تتبع ملفها، وتختفي مع تصغيره، وتُغلق معه، وتتذكر مكانها وحجمها.</li>
+<li><b>H2</b>: محتوى RebarX في أجزاء النافذة: صفحاته في القائمة، وأمر الكتابة الرئيسي في شريط العنوان، والرسم والتحذيرات في تبويبات اللوحة الجانبية، والعمل الطويل في لوحة النشاط.</li>
+<li><b>SH-5</b> (جزءان) و<b>اللوحة</b>: الخطوط والدوائر والنصوص بإحداثيات دقيقة، ثم مكان الرسم في النافذة: تكبير بعجلة الفأرة، وتحريك، وملاءمة.</li>
+</ul></div>
+</div>
+<table class="stack">
+<thead><tr><th>القطعة</th><th>الجلسة</th><th>الحجم</th><th>تنتظر</th><th>ماذا تراه بعدها</th></tr></thead>
+<tbody>
+<tr><td class="id">SP-S</td><td>هذه الجلسة</td><td class="n">لا تُدمج؛ <span class="ltr">7–9</span> أيام في التصميم</td><td>P3، وإذنك بتجارب مرئية في Excel</td><td>سجل التجربة</td></tr>
+<tr><td class="id">SH-1a</td><td>هذه الجلسة</td><td class="n"><span class="ltr">800–1,000</span> سطر</td><td>SP-S</td><td>لا شيء؛ اختبارات في CI</td></tr>
+<tr><td class="id">SH-1b</td><td>هذه الجلسة</td><td class="n"><span class="ltr">500–800</span> سطر</td><td>SH-1a، وb3</td><td>لا شيء؛ اختبارات في CI</td></tr>
+<tr><td class="id">H1</td><td>هذه الجلسة</td><td class="n"><span class="ltr">700–1,000</span> سطر</td><td>SH-1b، والنافذة المرئية، وSP-S</td><td>في Excel: نافذة module تجريبي تتبع ملفها</td></tr>
+<tr><td class="id">H2</td><td>هذه الجلسة</td><td class="n"><span class="ltr">600–900</span> سطر</td><td>H1، وقرار الأزرار <span class="ltr">#262</span></td><td>في Excel: محتوى module داخل أجزاء النافذة</td></tr>
+<tr><td class="id">SH-5a</td><td>جلسة الرسم</td><td class="n"><span class="ltr">600–800</span> سطر</td><td>لا شيء</td><td>صور SVG من الاختبارات في الـ PR</td></tr>
+<tr><td class="id">SH-5b</td><td>جلسة الرسم</td><td class="n"><span class="ltr">400–600</span> سطر</td><td>SH-5a</td><td>لا شيء؛ اختبارات في CI</td></tr>
+<tr><td class="id">اللوحة</td><td>جلسة الرسم</td><td class="n"><span class="ltr">700–1,000</span> سطر</td><td>SH-5a، ومراحل تصميمها في المعرض</td><td>في المعرض: رسم تجريبي يُكبَّر ويُحرَّك</td></tr>
+</tbody></table>
+<div class="note">قطعة واحدة مفتوحة في كل جلسة، كما قلت لجلسة النافذة: «ادمج ما ينتهى لا تبدا جديد حتى ينتهى دمج القديم». لذلك يأتي التوازي من جلسات منفصلة فقط. كل قطعة تمر بالمراجعة قبل دمجها، وكل قطعة فوق 1,000 سطر تُقسم قبل المراجعة.</div>
+</div></section>
+
+<section class="band q"><div class="wrap">
+<h2>أربعة أسئلة، والموصى به أولاً</h2>
+<div class="asks">
+<div class="ask"><h3>س1. الخطة</h3>
+<div class="opt rec"><b>أوافق على الخطة، وتبدأ هذه الجلسة بـ P1 الآن <span class="badge">موصى به</span></b>تبدأ قطع المراجعة فوراً. تقسيم النافذة مع جلسة النافذة يُعرض عليك قبل H1.</div>
+<div class="opt"><b>أوافق على قطع المراجعة الثلاث فقط الآن</b>يعود إليك باقي الخطة بعد الاتفاق مع جلسة النافذة.</div>
+</div>
+<div class="ask"><h3>س2. من يبني الرسم</h3>
+<div class="opt rec"><b>جلسة ثانية تبني قلب الرسم واللوحة الآن <span class="badge">موصى به</span></b>يُبنى رسم RebarX مرة واحدة على رسم المنصة، فينتقل إلى نافذة الـ shell كما هو. العيب: جلسة أخرى تعمل.</div>
+<div class="opt"><b>هذه الجلسة تبنيه بعد P3</b>جلسة أقل. لكن RebarX يرسم في النافذة المؤقتة بطريقته، ثم يُنقل رسمه إلى رسم المنصة لاحقاً، فيُعاد بعض العمل.</div>
+</div>
+<div class="ask"><h3>س3. نافذة RebarX مفتوحة وعدّلت جدولاً في Excel، في النسخة المنشورة</h3>
+<div class="opt rec"><b>تتحدث حين تضغط زر RebarX أو «تحديث» <span class="badge">موصى به للنسخة الأولى</span></b>أصغر، فيُنشر أسرع. التحديث وحده يأتي في نسخة لاحقة.</div>
+<div class="opt"><b>تتحدث وحدها بعد كل تعديل</b>يحتاج قبل النشر جزءاً من SH-4: متابعة تعديلات الشيت، <span class="ltr">300–500</span> سطر تقديراً.</div>
+</div>
+<div class="ask"><h3>س4. نقاط صغيرة قررتها الخطة حيث التصميم صامت</h3>
+<ul>
+<li>فحوص Excel على <span class="ltr">64-bit</span> الآن، و<span class="ltr">32-bit</span> لاحقاً على issue خاص، كما وافقت لـ M1.</li>
+<li>القارئ والكاتب يُعطيان لـ RebarX في نسخة المطوّر وحدها، ويُزال البابان حين ينتقل إلى الـ shell.</li>
+<li>لا تجميد للصفوف في شيت BBS الآن، لأنه يحتاج تفعيل الشيت أمامك.</li>
+<li>جدول من صف واحد، مثل Settings، يُقبل بلا عمود مفتاح.</li>
+<li>SP-S في هذه الجلسة بعد P3، إلا إن أخذت جلسة النافذة تجارب لوحة المفاتيح والوضوح لنافذتها.</li>
+<li>الملف الذي ضغطت منه الزر يصل إلى الـ module: تضيفه هذه الجلسة بعد b4، فقد تركته جلسة M1 فارغاً عن قصد.</li>
+</ul>
+<div class="opt rec"><b>اقبلها كما هي <span class="badge">موصى به</span></b></div>
+<div class="opt"><b>أريد مراجعتها واحدة واحدة</b></div>
+</div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap small">
+<p dir="ltr">STATIONX-DESIGN.md: CR-M1 :287-291 · 2.3.1 :326-357 · X2 :791 · G7 :831 · 3.6.1 :1248-1317 · 3.6.3 :1333-1342 · 3.6.6 :1440-1448 · 3.6.9 :1508-1540 · SX-W :2617-2630 · SP-S :2638-2645 · SH-1 :2671-2677 · SH-5 :2704-2706 · ST :2714-2717 · SH-6 :2719-2724 · SH-10 :2746-2748 · D-S5 :3006 · 6.4 :3089.</p>
+<p>قراراتك على <span class="ltr">#231</span>: <span class="ltr">issuecomment-7563874891</span> و<span class="ltr">-7563325153</span>. قياسات Excel: <span class="ltr">#128</span> (<span class="ltr">2026-12-06</span>، <span class="ltr">64-bit</span>). خطة M1: <span class="ltr">#127 -7562301136</span>. أدوار النافذة: <span class="ltr">oxygen#5 -7507608871</span>.</p>
+</div></footer>
+</body>
+</html>
