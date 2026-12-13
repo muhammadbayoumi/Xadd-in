@@ -15,8 +15,9 @@
 # Limits:
 # - The right -Margin px are left out of the comparison. Office draws the scroll button it clips a tab behind in
 #   about the last 95 px at 150 %, so the default doesn't find that width; and as frames are saved only at the
-#   changes found, they can't show where it starts either. Run again over a narrow range with -Margin 80 or less
-#   (#180's stage 4 found 1290 -> 1289 that way).
+#   changes found, they can't show where it starts either. Run again over a narrow range with -Margin 40 to 80
+#   (#180's stage 4 found 1290 -> 1289 that way). Below 40, at 150 %, the ribbon's right edge differs between two
+#   widths of one layout by more than the noise limit, so the sweep would report a change that isn't there.
 # - The screen rows kept (-Top, -Bottom) and compared (-CompareTop, -CompareBottom, counted from -Top) are set for
 #   Excel at 150 % on a display 1920 px wide. #180 used the same rows at 100 %, where the compared rows hold the
 #   ribbon's lower half, the formula bar and the column headers. Check them against w-<From>.png when the scale,

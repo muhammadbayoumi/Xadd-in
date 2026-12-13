@@ -82,7 +82,7 @@ user.
 | **Sheets Xadd-in writes** | result sheets (StationX's Report and Points first) and the tables a module creates in the user's workbook | Excel running the development build. Excel draws a sheet; Xadd-in decides its content, its order, its formats and its page setup. Not on record — how each state is reached in the development build; the first study of a sheet writes it here. |
 
 **How the ribbon's states are reached in the development build.** The first ribbon study
-wrote this (#180, 2026-12-10 to 2026-12-12); a later study adds each state it reaches.
+wrote this (#180, 2026-12-10 to 2026-12-13); a later study adds each state it reaches.
 
 **Every picture** hides the Windows user name, which Office shows as the Profile group's
 label, and the account's initials in Excel's title bar (#180's stages 3 to 5), and the
@@ -90,7 +90,9 @@ subscription button's tip (the rule #180 was given with its task; this line is i
 record). When a session drives Excel by computer use on the owner's machine, a hover opens
 a ribbon tip only on the left half of the screen, so a tip for a control on the right is
 drawn with Excel's window moved left, partly off the screen (x = -1,250, 1,942 px wide, at
-150 %; #237, comment 7541453275, and #225, comment 7562262848).
+150 %; #237, comment 7541453275, and #225, comment 7562262848). Crop each such picture at
+Excel's inner edge, because the desktop shows beside the window (#225, comment 7562262848,
+MF1).
 
 **Excel's own states** are reached by hand, two of them with a mock's help (below):
 
@@ -123,7 +125,8 @@ mock's own comment lists its keys.
 
 Of the states in `docs/RibbonButtonStates.md`, two kinds have been drawn: the icon button
 while icons download, through #237's mock (#237, comment 7541453275), and the licence and
-data buttons locked by a required update, through #180's (sheet 8, 2026-12-13). Its key
+data buttons locked by a required update, through #180's (sheet 8, 2026-12-13, in #180's
+stage 5 record). Its key
 `update=required` publishes a required, fake version (9.9.9.9) through the product's own
 state, so main's latch and sweep act on it as on a real one; `update=installing` and
 `update=uptodate` move it on. Never press the update button while it is set: the press
@@ -225,7 +228,8 @@ add-in" is folded even with Excel maximized; Hydrocarbon and Energy Hub folds at
 Resources and Procurement at 1,783, Region at 1,643 and Profile at 1,485, and at 1,289
 Office clips RateX behind a scroll button (found with `-Margin` below 100). Not on record —
 the width at which Office clips the public layout (at 150 %, between Profile's fold and
-437 px: the sweep's `-Margin` left the scroll button out); RateX's widths once the toggle
+437 px; at 100 %, between Profile's fold and 400 px: the sweep's `-Margin` left the scroll
+button out); RateX's widths once the toggle
 has its image, which moves its steps (#180); the Module tab's at 100 % (at 150 % its
 StationX group never folds, and the whole ribbon hides at 435: #180's stage 4); and the
 "mbi" tab's.
