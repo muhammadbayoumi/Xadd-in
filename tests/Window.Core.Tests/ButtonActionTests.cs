@@ -74,7 +74,8 @@ namespace Window.Core.Tests
         public void A_job_that_cannot_act_now_without_words_still_says_why()
         {
             // Back at the first page: the history says it cannot move, and gives no words of its own.
-            var back = NavigationButtons.Back(new NavigationHistory());
+            var history = new NavigationHistory();
+            var back = new ButtonPart("A1", row => row.Id == NavigationButtons.BackId ? NavigationButtons.Back(history) : null)[NavigationButtons.BackId];
             var slot = new ButtonSlot(ButtonScope.PerProduct, "e1.retry", "rotate-cw", new ButtonAction(Nothing, () => false));
 
             Assert.Equal(InactiveReason.CannotActNow, back.Reason);

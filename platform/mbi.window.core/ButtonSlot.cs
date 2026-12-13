@@ -13,8 +13,8 @@ namespace mbi.window.core
     /// <item><description>a product may add a new button of its own beside the buttons already there.</description></item>
     /// </list>
     /// A place carries the first three: <see cref="LeaveOut"/>, <see cref="Hide"/>, and <c>Put</c>, which may
-    /// change the id too where the name changes with the job. The fourth adds a place, so it belongs to the parts that
-    /// hold the places (#267).
+    /// change the id too where the name changes with the job. The fourth adds a place, which a <see cref="ButtonPart"/>
+    /// holds where the list puts it (<see cref="ButtonPart.AddOwn"/>, #267).
     /// <para>
     /// The window's buttons have one model, the owner's answer of 2026-12-10 (#262, option B): what the button in a
     /// place does is a <see cref="ButtonAction"/>, so an inactive button says why (<see cref="Reason"/>), and a button
