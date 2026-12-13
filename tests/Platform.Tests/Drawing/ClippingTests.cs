@@ -105,6 +105,32 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void A_closed_polyline_is_joined_through_its_first_point_only_where_its_first_piece_starts_there()
+        {
+            // The last segment ends at the first point, which rounding at a billion metres puts on the rectangle's edge;
+            // the first segment finds it 2^-52 m outside, and starts its piece on the edge. The pieces stay apart.
+            double past = 1 + Math.Pow(2, -52);
+            IReadOnlyList<Point2> closed = new[] { P(past, 0), P(0, 0), P(-1e9, 0) };
+
+            IReadOnlyList<IReadOnlyList<Point2>> pieces = Clipping.Polyline(closed, true, new Bounds(-10, -10, 1, 10));
+
+            Assert.Equal(2, pieces.Count);
+            Assert.Equal(P(1, 0), pieces[0][0]);
+            Assert.Equal(P(past, 0), pieces[1][pieces[1].Count - 1]);
+        }
+
+        [Fact]
+        public void A_line_that_touches_the_rectangle_only_at_a_corner_comes_back_as_that_point()
+        {
+            // The rectangle holds its edges, as Bounds does. Each line meets the corner where it enters and leaves at once,
+            // the leaving edge tested first in one and last in the other.
+            var square = new Bounds(0, 0, 1, 1);
+
+            Assert.Equal(new[] { P(1, 0), P(1, 0) }, Assert.Single(Clipping.Polyline(new[] { P(0, -1), P(2, 1) }, false, square)));
+            Assert.Equal(new[] { P(1, 1), P(1, 1) }, Assert.Single(Clipping.Polyline(new[] { P(2, 0), P(0, 2) }, false, square)));
+        }
+
+        [Fact]
         public void An_open_polyline_through_the_rectangle_twice_comes_back_as_two_pieces_with_its_inside_points_kept()
         {
             IReadOnlyList<Point2> zigzag = new[] { P(-1, 1), P(2, 1), P(2, 5), P(-1, 5), P(-1, 5.5), P(1, 5.5) };
@@ -148,6 +174,7 @@ namespace Platform.Tests.Drawing
         public void Clipping_refuses_a_missing_list_and_neighbours_too_far_apart_for_their_difference()
         {
             IReadOnlyList<Point2> far = new[] { P(-double.MaxValue, 0), P(double.MaxValue, 0), P(0, 1) };
+            IReadOnlyList<Point2> farUp = new[] { P(0, double.MaxValue), P(0, -double.MaxValue), P(1, 0) };
 
             Assert.Equal("points", Assert.Throws<ArgumentNullException>(() => Clipping.Polyline(null, false, Bounds.Empty)).ParamName);
             Assert.Equal("loop", Assert.Throws<ArgumentNullException>(() => Clipping.Loop(null, Bounds.Empty)).ParamName);
@@ -155,6 +182,8 @@ namespace Platform.Tests.Drawing
             Assert.Equal("points", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Polyline(far, false, Bounds.Empty)).ParamName);
             Assert.Equal("loop", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Loop(far, new Bounds(0, 0, 1, 1))).ParamName);
             Assert.Equal("loop", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Loop(far, Bounds.Empty)).ParamName);
+            Assert.Equal("points", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Polyline(farUp, false, new Bounds(0, 0, 1, 1))).ParamName);
+            Assert.Equal("loop", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Loop(farUp, new Bounds(0, 0, 1, 1))).ParamName);
         }
 
         internal static Bounds RandomWindow(Random random)

@@ -8,6 +8,7 @@ namespace mbi.platform.drawing
     /// coordinates stay small at any zoom and GDI+ never meets a very large one. Clip to the view grown by a margin wider
     /// than any stroke, and the cut ends and the edges an area gains along the rectangle stay off screen. Any finite
     /// points are taken whose neighbours are less than <see cref="double.MaxValue"/> apart on each axis, as a scene's are.
+    /// Inside and outside are decided in double, so a point within rounding of an edge may come back on either side of it.
     /// </summary>
     public static class Clipping
     {
