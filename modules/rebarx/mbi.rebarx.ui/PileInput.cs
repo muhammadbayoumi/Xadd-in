@@ -17,8 +17,9 @@ namespace mbi.rebarx.ui
     /// - a mark as Excel shows it, a number in it as the platform writes its key, and an error as "";
     /// - an option left blank as its choice numbered 0, the recommended one (#278 item 11), and an option that holds none
     ///   of its choices as a number outside them, which V-01 refuses, so a mistyped option never becomes the default.
-    /// The platform reports the same cells in its own words; that both speak of one cell is the messages plan's to settle
-    /// (#296), as it is for a repeated key.
+    /// The platform reports some of the same cells in its own words, such as a blank lap. The owner chose one finding per
+    /// cell, the platform's with the core's folded under it, repeated keys included; R3 builds it, where findings are
+    /// first shown (#335 issuecomment-7671650049, #334).
     /// </summary>
     public sealed class PileInput
     {
@@ -80,7 +81,7 @@ namespace mbi.rebarx.ui
         /// The cell an issue cites (<see cref="Issue.Cells"/>), or <c>null</c> for <see cref="SourceRef.None"/>. A table
         /// and a column are the core's names; one the tables do not hold is the core's mistake, and throws
         /// <see cref="KeyNotFoundException"/>. A row the read does not hold, such as the Settings row of a table without
-        /// one, names its table alone.
+        /// one, names its table and, when the issue names one, its column, with <see cref="InputCell.SheetRow"/> 0 and no key.
         /// </summary>
         public InputCell Find(SourceRef source)
         {
@@ -159,13 +160,13 @@ namespace mbi.rebarx.ui
         public int SheetRow { get; }
 
         /// <summary>
-        /// The row's key, as the platform built it (<see cref="RowSnapshot.Key"/>): "" for a row whose key cell is blank and
-        /// for the Settings row; <c>null</c> when <see cref="SheetRow"/> is 0. A row is found again by its key and its sheet
+        /// The row's key, as the platform built it (<see cref="RowSnapshot.Key"/>): "" for a row whose key cell is blank or
+        /// holds an error, and for the Settings row; <c>null</c> when <see cref="SheetRow"/> is 0. A row is found again by its key and its sheet
         /// row together, since a key can be blank or shared.
         /// </summary>
         public string Key { get; }
 
-        /// <summary>The column's header; <c>null</c> when the cell names a whole row or table.</summary>
+        /// <summary>The column's header; <c>null</c> when the issue names no column, as for a whole row or table.</summary>
         public string Header { get; }
     }
 }

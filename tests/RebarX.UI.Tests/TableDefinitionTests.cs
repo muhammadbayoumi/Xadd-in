@@ -100,26 +100,49 @@ namespace RebarX.UI.Tests
                 Assert.Equal(expected[table.TableId], table.Columns.Select(Describe));
 
                 // The platform writes no unit into the sheet and the owner chose none in the headers, so the units
-                // sentence carries them; and no number format is set before the design study.
-                Assert.All(table.Columns, c => Assert.Null(c.NumberFormat));
+                // sentence carries them.
                 Assert.All(table.Columns, c => Assert.Null(c.Check));
             }
         }
 
+        /// <summary>
+        /// The number formats creation sets, as the input tables' page draws them (<c>shown</c> in its template.html): a
+        /// pile's coordinates to three decimals of a metre, its levels to two, every other column General. The design sets
+        /// formats once, at creation (4.2.3), so a table created without them would keep none (#335's gate, S3).
+        /// </summary>
         [Fact]
-        public void Each_description_line_ends_with_its_tables_units()
+        public void Creation_sets_the_number_formats_the_page_draws_and_no_other()
+        {
+            Assert.Equal(new[] { "Piles Easting 0.000", "Piles Northing 0.000", "Piles Cut-off 0.00", "Piles Toe 0.00" },
+                         RebarXTables.All.SelectMany(t => t.Columns.Where(c => c.NumberFormat != null)
+                                                                   .Select(c => t.TableId + " " + c.Header + " " + c.NumberFormat)));
+        }
+
+        /// <summary>
+        /// Each description line: the page's lead, then its table's units. A lead names a column by the header the table
+        /// gives it, so a header the design study renames cannot leave its old words in a line (#335's gate, S6); the
+        /// words themselves are pinned by <see cref="Each_column_has_the_owners_header_kind_unit_and_choices"/>.
+        /// </summary>
+        [Fact]
+        public void Each_description_line_names_its_columns_by_their_headers_and_ends_with_its_tables_units()
         {
             string[] expected =
             {
                 "The project's numbers: one row. Units: millimetres; laps in bar diameters (Ø).",
-                "One row for each pile type. Its Type starts every bar mark, such as P1-04. Units: millimetres.",
-                "Each zone of a type's longitudinal bars, from From to To, measured down from the top of the cage. Units: millimetres.",
-                "Each zone of a type's spiral, from From to To, measured down from the top of the cage. Units: millimetres.",
-                "Each zone of a type's rings, from From to To, measured down from the top of the cage. Units: millimetres.",
-                "One row for each pile, for the shop drawing. The schedule counts each type's Pile count. Units: metres.",
+                "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
+                    + " starts every bar mark, such as P1-04. Units: millimetres.",
+                Zones(PileTables.Longitudinal, "longitudinal bars"),
+                Zones(PileTables.Spiral, "spiral"),
+                Zones(PileTables.Rings, "rings"),
+                "One row for each pile, for the shop drawing. The schedule counts each type's "
+                    + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount) + ". Units: metres.",
             };
 
             Assert.Equal(expected, RebarXTables.All.Select(t => t.Layout.Description));
+
+            string Zones(string table, string bars)
+                => "Each zone of a type's " + bars + ", from " + RebarXTables.HeaderOf(table, PileTables.From) + " to "
+                   + RebarXTables.HeaderOf(table, PileTables.To) + ", measured down from the top of the cage. Units: millimetres.";
         }
 
         /// <summary>
@@ -202,16 +225,23 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// The owner's answer 1: the laps are required, so the read that ends the creation reports each blank lap until the
-        /// engineer types it, and nothing else.
+        /// engineer types it, and nothing else. Each blank lap is reported by the platform (value.missing) and by the core
+        /// (V-01), on the same cell: the two findings R3 shows as one, the core's folded under the platform's (the owner's
+        /// answer, #335 issuecomment-7671650049; #334).
         /// </summary>
         [Fact]
-        public void The_read_after_creation_reports_the_three_blank_laps_and_nothing_else()
+        public void The_read_after_creation_reports_each_blank_lap_from_the_platform_and_from_the_core_and_nothing_else()
         {
             IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
             TableSnapshot read = Sheet.Read(RebarXTables.Settings, RebarXTables.Settings.Columns.Select(c => Value2(start[c.Header])).ToArray());
+            PileInput input = PileInput.Read(Sheet.Workbook(read));
+            IReadOnlyList<Issue> issues = PileSchedule.Build(input.Project).Issues
+                                                      .Where(i => i.Cells.Any(c => c.Table == PileTables.Settings)).ToList();
 
-            Assert.Equal(new[] { "value.missing Longitudinal lap 5", "value.missing Spiral lap 5", "value.missing Ring lap 5" },
-                         read.Problems.Select(p => p.RuleId + " " + p.Header + " " + p.SheetRow));
+            string[] laps = { "Longitudinal lap 5", "Spiral lap 5", "Ring lap 5" };
+            Assert.Equal(laps.Select(lap => "value.missing " + lap), read.Problems.Select(p => p.RuleId + " " + p.Header + " " + p.SheetRow));
+            Assert.Equal(laps.Select(lap => PileRules.ValueImpossible + " " + lap),
+                         issues.SelectMany(i => i.Cells.Select(c => input.Find(c)).Select(cell => i.RuleId + " " + cell.Header + " " + cell.SheetRow)));
         }
 
         private static string Describe(ColumnSpec column)

@@ -38,10 +38,17 @@ namespace RebarX.UI.Tests
         /// headers would win the call Read(schema, oneRow) and take that row for the headers.
         /// </summary>
         public static TableSnapshot ReadUnder(TableSchema schema, object[] headers, params object[][] rows)
+            => ReadAs(schema, schema.DefaultName, headers, rows);
+
+        /// <summary>Reads a table found under another Excel name than the one it is created with, as a renamed table is.</summary>
+        public static TableSnapshot ReadNamed(TableSchema schema, string excelName, params object[][] rows)
+            => ReadAs(schema, excelName, schema.Columns.Select(c => (object)c.Header).ToArray(), rows);
+
+        private static TableSnapshot ReadAs(TableSchema schema, string excelName, object[] headers, object[][] rows)
         {
             object[][] full = rows.Select(r => r.Select(AsValue2).Concat(Enumerable.Repeat<object>(null, Math.Max(0, headers.Length - r.Length))).ToArray())
                                   .ToArray();
-            var raw = new RawTable(schema.DefaultName, HeaderRow, headers.Length, Block(new[] { headers }), full.Length,
+            var raw = new RawTable(excelName, HeaderRow, headers.Length, Block(new[] { headers }), full.Length,
                                    full.Length == 0 ? null : Block(full), full.Length == 0 ? null : (object)false);
             return TableReading.Read(schema, raw, TextHasher.Instance);
         }

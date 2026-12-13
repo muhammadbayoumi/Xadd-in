@@ -16,8 +16,10 @@ namespace mbi.rebarx.ui
     /// - headers in words with no unit, the units in the sheet's description line (answer 2);
     /// - the six options as a list of words, a blank option cell taking the recommended choice (answer 3);
     /// - creation writing the Settings row alone, its laps blank (answer 1).
-    /// The header words, the description lines and every style are the page's, which the design study settles before
-    /// publishing (#310, answer 4).
+    /// The header words, the description lines, and the colours, fonts and print setup are the page's, which the design
+    /// study settles before publishing (#310, answer 4). The number formats are set when a table is created, as the page
+    /// draws them (design 4.2.7, step 2): the design sets them once, at creation (4.2.3), so a table created without them
+    /// would keep none.
     ///
     /// Each table is the core's table of the same name, and each column carries the core's name of it
     /// (<see cref="PileTables"/>), so a core issue finds its cell (<see cref="PileInput.Find"/>).
@@ -27,6 +29,46 @@ namespace mbi.rebarx.ui
         private const string Millimetres = "mm";
         private const string BarDiameters = "Ø";
         private const string Metres = "m";
+
+        /// <summary>
+        /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
+        /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
+        /// </summary>
+        private const string Coordinate = "0.000";
+        private const string Level = "0.00";
+
+        /// <summary>
+        /// Each column's header and unit by the core's name of it, one entry per name, as the input tables' page has them
+        /// (its <c>COLUMNS</c>, in docs/rebarx/pages/2026-12-10-input-tables-drawn/build.py). A name two tables share, such
+        /// as Type or Bar, has one header, and a description line takes the header of each column it names from here, so a
+        /// header the design study renames changes everywhere at once. An option's header is its name in words
+        /// (<see cref="Option{T}"/>).
+        /// </summary>
+        private static readonly Dictionary<string, (string Header, string Unit)> Named =
+            new Dictionary<string, (string Header, string Unit)>(StringComparer.Ordinal)
+            {
+                [PileTables.StockLength] = ("Stock length", Millimetres),
+                [PileTables.LapLongitudinal] = ("Longitudinal lap", BarDiameters),
+                [PileTables.LapSpiral] = ("Spiral lap", BarDiameters),
+                [PileTables.LapRing] = ("Ring lap", BarDiameters),
+                [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
+                [PileTables.Type] = ("Type", null),
+                [PileTables.Diameter] = ("Diameter", Millimetres),
+                [PileTables.Cover] = ("Cover", Millimetres),
+                [PileTables.CageLength] = ("Cage length", Millimetres),
+                [PileTables.PileCount] = ("Pile count", null),
+                [PileTables.From] = ("From", Millimetres),
+                [PileTables.To] = ("To", Millimetres),
+                [PileTables.Count] = ("Count", null),
+                [PileTables.Bar] = ("Bar", Millimetres),
+                [PileTables.Pitch] = ("Pitch", Millimetres),
+                [PileTables.Spacing] = ("Spacing", Millimetres),
+                [PileTables.Pile] = ("Pile", null),
+                [PileTables.X] = ("Easting", Metres),
+                [PileTables.Y] = ("Northing", Metres),
+                [PileTables.CutOff] = ("Cut-off", Metres),
+                [PileTables.Toe] = ("Toe", Metres),
+            };
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -42,11 +84,11 @@ namespace mbi.rebarx.ui
         {
             Settings = Add(PileTables.Settings, "The project's numbers: one row.", new Column[]
             {
-                Number(PileTables.StockLength, "Stock length", Millimetres, CellValue.FromNumber(PileSettings.DefaultStockLength)),
-                Number(PileTables.LapLongitudinal, "Longitudinal lap", BarDiameters),
-                Number(PileTables.LapSpiral, "Spiral lap", BarDiameters),
-                Number(PileTables.LapRing, "Ring lap", BarDiameters),
-                Number(PileTables.MinClearSpacing, "Minimum clear spacing", Millimetres, CellValue.FromNumber(PileSettings.DefaultMinClearSpacing)),
+                Number(PileTables.StockLength, CellValue.FromNumber(PileSettings.DefaultStockLength)),
+                Number(PileTables.LapLongitudinal),
+                Number(PileTables.LapSpiral),
+                Number(PileTables.LapRing),
+                Number(PileTables.MinClearSpacing, CellValue.FromNumber(PileSettings.DefaultMinClearSpacing)),
                 Option<SizeChangeLapBar>(PileTables.SizeChangeLapBar),
                 Option<SizeChangeLapPosition>(PileTables.SizeChangeLapPosition),
                 Option<AddedBarsStart>(PileTables.AddedBarsStart),
@@ -55,35 +97,32 @@ namespace mbi.rebarx.ui
                 Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
             });
 
-            PileTypes = Add(PileTables.Types, "One row for each pile type. Its Type starts every bar mark, such as P1-04.", new[]
+            PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04.", new[]
             {
-                Mark(PileTables.Type, "Type"),
-                Number(PileTables.Diameter, "Diameter", Millimetres),
-                Number(PileTables.Cover, "Cover", Millimetres),
-                Number(PileTables.CageLength, "Cage length", Millimetres),
-                Number(PileTables.PileCount, "Pile count", null),
+                Mark(PileTables.Type),
+                Number(PileTables.Diameter),
+                Number(PileTables.Cover),
+                Number(PileTables.CageLength),
+                Number(PileTables.PileCount),
             }, PileTables.Type);
 
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),
-                                    ZoneColumns(Number(PileTables.Count, "Count", null), Number(PileTables.Bar, "Bar", Millimetres)),
-                                    PileTables.Type, PileTables.From);
+                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar)), PileTables.Type, PileTables.From);
 
             SpiralZones = Add(PileTables.Spiral, Zones("spiral"),
-                              ZoneColumns(Number(PileTables.Bar, "Bar", Millimetres), Number(PileTables.Pitch, "Pitch", Millimetres)),
-                              PileTables.Type, PileTables.From);
+                              ZoneColumns(Number(PileTables.Bar), Number(PileTables.Pitch)), PileTables.Type, PileTables.From);
 
             RingZones = Add(PileTables.Rings, Zones("rings"),
-                            ZoneColumns(Number(PileTables.Bar, "Bar", Millimetres), Number(PileTables.Spacing, "Spacing", Millimetres)),
-                            PileTables.Type, PileTables.From);
+                            ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, PileTables.From);
 
-            Piles = Add(PileTables.Piles, "One row for each pile, for the shop drawing. The schedule counts each type's Pile count.", new[]
+            Piles = Add(PileTables.Piles, "One row for each pile, for the shop drawing. The schedule counts each type's " + Header(PileTables.PileCount) + ".", new[]
             {
-                Mark(PileTables.Pile, "Pile"),
-                Mark(PileTables.Type, "Type"),
-                Number(PileTables.X, "Easting", Metres, required: false),
-                Number(PileTables.Y, "Northing", Metres, required: false),
-                Number(PileTables.CutOff, "Cut-off", Metres, required: false),
-                Number(PileTables.Toe, "Toe", Metres, required: false),
+                Mark(PileTables.Pile),
+                Mark(PileTables.Type),
+                Number(PileTables.X, required: false, format: Coordinate),
+                Number(PileTables.Y, required: false, format: Coordinate),
+                Number(PileTables.CutOff, required: false, format: Level),
+                Number(PileTables.Toe, required: false, format: Level),
             }, PileTables.Pile);
 
             All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
@@ -183,21 +222,21 @@ namespace mbi.rebarx.ui
             return schema;
         }
 
-        private static string Zones(string bars) => "Each zone of a type's " + bars + ", from From to To, measured down from the top of the cage.";
+        private static string Zones(string bars)
+            => "Each zone of a type's " + bars + ", from " + Header(PileTables.From) + " to " + Header(PileTables.To) + ", measured down from the top of the cage.";
 
         private static Column[] ZoneColumns(Column first, Column second)
         {
-            return new[]
-            {
-                Mark(PileTables.Type, "Type"), Number(PileTables.From, "From", Millimetres), Number(PileTables.To, "To", Millimetres),
-                first, second,
-            };
+            return new[] { Mark(PileTables.Type), Number(PileTables.From), Number(PileTables.To), first, second };
         }
 
-        private static Column Mark(string core, string header) => new Column(core, new ColumnSpec(header, ColumnType.Text, required: true));
+        /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>
+        private static string Header(string core) => Named[core].Header;
 
-        private static Column Number(string core, string header, string unit, CellValue start = default(CellValue), bool required = true)
-            => new Column(core, new ColumnSpec(header, ColumnType.Number, required, unit), start);
+        private static Column Mark(string core) => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: true));
+
+        private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);
 
         /// <summary>
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the

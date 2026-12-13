@@ -38,7 +38,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[] { "0 P1", "1 P2" }, input.Project.Types.Select(t => t.Row + " " + t.Mark));
             Issue issue = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ValueImpossible);
-            Assert.Equal("RebarX_PileTypes 7 'P2' Diameter", Describe(input.Find(issue.Cells.Single())));
+            Assert.Equal("PileTypes RebarX_PileTypes 7 'P2' Diameter", Describe(input.Find(issue.Cells.Single())));
         }
 
         [Fact]
@@ -53,7 +53,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1", "", "P2" }, input.Project.Types.Select(t => t.Mark));
             Issue issue = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutMark);
             InputCell cell = input.Find(issue.Cells.Single());
-            Assert.Equal("RebarX_PileTypes 6 '' Type", Describe(cell));
+            Assert.Equal("PileTypes RebarX_PileTypes 6 '' Type", Describe(cell));
 
             // The platform's own finding on that cell names the same row, key and column, so the two can be shown together.
             TableProblem missing = types.Problems.Single(p => p.RuleId == TableRuleIds.MissingKey);
@@ -70,15 +70,27 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(input.Project).Issues
                 .Single(i => i.RuleId == PileRules.ValueImpossible && i.Cells.Any(c => c.Column == PileTables.LapSpiral));
             InputCell cell = input.Find(issue.Cells.Single(c => c.Column == PileTables.LapSpiral));
-            Assert.Equal("RebarX_Settings 5 '' Spiral lap", Describe(cell));
+            Assert.Equal("Settings RebarX_Settings 5 '' Spiral lap", Describe(cell));
             Assert.Equal(Place(cell), Place(settings.Problems.Single(p => p.RuleId == TableRuleIds.MissingValue)));
         }
 
-        [Fact]
-        public void A_blank_option_takes_the_recommended_choice()
+        /// <summary>
+        /// The owner's answer 3: a blank option takes the recommended choice. Blank is the platform's word for it: empty, a
+        /// formula's "" and spaces alike, so the core never refuses a cell the platform calls blank and reports nothing on.
+        /// </summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void A_blank_option_takes_the_recommended_choice(object blank)
         {
-            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(Sheet.Row(12000, 60, 60, 60, 100))));
+            object[] row = Example.SettingsRow();
+            foreach (string option in Options.All.Keys)
+                row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(option)] = blank;
+            TableSnapshot settings = Example.Settings(row);
+            PileInput input = PileInput.Read(Sheet.Workbook(settings));
 
+            Assert.Empty(settings.Problems);
             Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
         }
 
@@ -129,7 +141,7 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = PileSchedule.Build(input.Project);
             Issue issue = schedule.Issues.Single();
             Assert.Equal(PileRules.ValueImpossible + " Error", issue.RuleId + " " + issue.Severity);
-            Assert.Equal("RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
+            Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
             Assert.Contains(BarRole.Ring, schedule.Types.Single().Blocked);
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
         }
@@ -206,6 +218,59 @@ namespace RebarX.UI.Tests
             Assert.Equal(-20.5, pile.Toe);
         }
 
+        /// <summary>
+        /// A coordinate or level the platform calls blank (empty, a formula's "", spaces) is not given; anything else that is
+        /// not a number, TRUE and FALSE and an error included, reaches the core as NaN, so V-01 refuses it.
+        /// </summary>
+        [Fact]
+        public void A_piles_coordinate_or_level_is_not_given_only_when_blank()
+        {
+            object[] blanks = { null, "", "   " };
+            object[] unreadable = { true, false, Sheet.Error(2042), "-2.5", "x" };
+            string[] columns = { PileTables.X, PileTables.Y, PileTables.CutOff, PileTables.Toe };
+
+            foreach (string column in columns)
+            {
+                foreach (object blank in blanks)
+                    Assert.True(ReadAs(column, blank) == null, column + " holding '" + blank + "' should be not given");
+                foreach (object value in unreadable)
+                {
+                    double? read = ReadAs(column, value);
+                    Assert.True(read.HasValue && double.IsNaN(read.Value), column + " holding " + value + " should be NaN");
+                }
+            }
+
+            double? ReadAs(string column, object value)
+            {
+                object[] row = { "A1", "P1", null, null, null, null };
+                row[RebarXTables.CoreColumns(PileTables.Piles).ToList().IndexOf(column)] = value;
+                PileRow pile = PileInput.Read(Sheet.Workbook(Sheet.Read(RebarXTables.Piles, row))).Project.Piles.Single();
+                switch (column)
+                {
+                    case PileTables.X: return pile.X;
+                    case PileTables.Y: return pile.Y;
+                    case PileTables.CutOff: return pile.CutOff;
+                    default: return pile.Toe;
+                }
+            }
+        }
+
+        /// <summary>
+        /// A cell names its table as the read found it, for a row and for a row the read does not hold; only a table the
+        /// read lacks is named as it is created.
+        /// </summary>
+        [Fact]
+        public void A_cell_names_its_table_as_the_read_found_it()
+        {
+            TableSnapshot types = Sheet.ReadNamed(RebarXTables.PileTypes, "Table3", Example.Rows()[PileTables.Types]);
+            PileInput input = PileInput.Read(Example.Workbook(types));
+
+            Assert.Equal("PileTypes Table3 5 'P1' Diameter", Describe(input.Find(new SourceRef(PileTables.Types, 0, PileTables.Diameter))));
+            Assert.Equal("PileTypes Table3 0 null Diameter", Describe(input.Find(new SourceRef(PileTables.Types, 99, PileTables.Diameter))));
+            Assert.Equal("PileTypes RebarX_PileTypes 0 null Diameter",
+                         Describe(PileInput.Read(Sheet.Workbook()).Find(new SourceRef(PileTables.Types, 0, PileTables.Diameter))));
+        }
+
         [Fact]
         public void A_column_the_table_lacks_reads_as_blank_cells()
         {
@@ -218,7 +283,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_table_the_read_lacks_is_empty_and_its_cells_name_the_table_alone()
+        public void A_table_the_read_lacks_is_empty_and_its_cells_name_their_table_and_column_with_no_row()
         {
             PileInput input = PileInput.Read(Sheet.Workbook());
 
@@ -229,8 +294,8 @@ namespace RebarX.UI.Tests
             Assert.Empty(input.Project.Piles);
             Assert.True(double.IsNaN(input.Project.Settings.StockLength));
             Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
-            Assert.Equal("RebarX_Settings 0 null Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
-            Assert.Equal("RebarX_Piles 0 null null", Describe(input.Find(new SourceRef(PileTables.Piles, -1, null))));
+            Assert.Equal("Settings RebarX_Settings 0 null Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
+            Assert.Equal("Piles RebarX_Piles 0 null null", Describe(input.Find(new SourceRef(PileTables.Piles, -1, null))));
         }
 
         [Fact]
@@ -242,7 +307,7 @@ namespace RebarX.UI.Tests
             Assert.True(double.IsNaN(input.Project.Settings.LapLongitudinal));
             Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
             Assert.Equal(TableRuleIds.WrongRowCount, settings.Problems.Single().RuleId);
-            Assert.Equal("RebarX_Settings 0 null Longitudinal lap",
+            Assert.Equal("Settings RebarX_Settings 0 null Longitudinal lap",
                          Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.LapLongitudinal))));
         }
 
@@ -254,7 +319,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(12000, input.Project.Settings.StockLength);
             Assert.Equal(TableRuleIds.WrongRowCount, settings.Problems.Single().RuleId);
-            Assert.Equal("RebarX_Settings 5 '' Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
+            Assert.Equal("Settings RebarX_Settings 5 '' Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
         }
 
         [Fact]
@@ -263,9 +328,9 @@ namespace RebarX.UI.Tests
             PileInput input = PileInput.Read(Example.Workbook());
 
             Assert.Null(input.Find(SourceRef.None));
-            Assert.Equal("RebarX_LongitudinalZones 0 null null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, -1, null))));
-            Assert.Equal("RebarX_LongitudinalZones 6 'P1 / 10000' null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, null))));
-            Assert.Equal("RebarX_LongitudinalZones 0 null To", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 2, PileTables.To))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, -1, null))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 10000' null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, null))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null To", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 2, PileTables.To))));
             Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef("Types", 0, null)));
             Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef(PileTables.Types, 0, PileTables.Pitch)));
             Assert.Throws<ArgumentNullException>(() => PileInput.Read(null));
@@ -311,8 +376,8 @@ namespace RebarX.UI.Tests
             return row;
         }
 
-        /// <summary>A cell as its table, its sheet row, its key as a person reads it, and its header.</summary>
-        private static string Describe(InputCell cell) => cell.ExcelName + " " + Place(cell.SheetRow, cell.Key, cell.Header);
+        /// <summary>A cell as its table's id and Excel name, its sheet row, its key as a person reads it, and its header.</summary>
+        private static string Describe(InputCell cell) => cell.TableId + " " + cell.ExcelName + " " + Place(cell.SheetRow, cell.Key, cell.Header);
 
         /// <summary>A platform finding as the same three: where a finding and a core issue meet.</summary>
         private static string Place(TableProblem problem) => Place(problem.SheetRow, problem.Key, problem.Header);
