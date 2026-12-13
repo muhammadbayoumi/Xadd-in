@@ -18,15 +18,15 @@ namespace mbi.platform.drawing
         /// <param name="version">The fingerprint of the inputs the scene was built from.</param>
         /// <exception cref="ArgumentNullException"><paramref name="layers"/> is null.</exception>
         /// <exception cref="ArgumentException">A layer is null, two layers share an id, or the version is null, empty or white space.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The exaggeration is not a finite number over 0.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate of the origin passes <see cref="MostCoordinate"/>, or the exaggeration is not within <see cref="MostExaggeration"/> of 1.</exception>
         public Scene(Point2 localOrigin, IReadOnlyList<Layer> layers, double verticalExaggeration, string version)
         {
             Layers = Require.Items(layers, nameof(layers));
             string repeated = Layers.GroupBy(layer => layer.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).FirstOrDefault();
             if (repeated != null) throw new ArgumentException("Two layers have the id \"" + repeated + "\".", nameof(layers));
 
-            LocalOrigin = localOrigin;
-            VerticalExaggeration = Require.Positive(verticalExaggeration, nameof(verticalExaggeration));
+            LocalOrigin = Require.Point(localOrigin, nameof(localOrigin));
+            VerticalExaggeration = Require.Exaggeration(verticalExaggeration, nameof(verticalExaggeration));
             Version = Require.Text(version, nameof(version));
             Extents = Layers.Aggregate(Bounds.Empty, (bounds, layer) => bounds.Union(layer.Bounds));
         }
@@ -45,5 +45,30 @@ namespace mbi.platform.drawing
 
         /// <summary>The union of every primitive's bounds; empty for a scene with none.</summary>
         public Bounds Extents { get; }
+
+        /// <summary>
+        /// The largest coordinate a scene's points take, in metres either way: its origin, and every point, centre and
+        /// anchor of its shapes. This session's own limit (#338 item 6): grid coordinates are about 2.7e6 m, and at 1e9 m a
+        /// double still places a point within 1.2e-7 m.
+        /// </summary>
+        public const double MostCoordinate = 1e9;
+
+        /// <summary>
+        /// The largest size a scene takes, in its own unit: a stroke's width, a radius, and the size of a marker, a label or
+        /// a symbol. This session's own limit, the same number as <see cref="MostCoordinate"/>.
+        /// </summary>
+        public const double MostSize = 1e9;
+
+        /// <summary>
+        /// The largest angle a scene takes, in radians either way: about 160,000 turns. This session's own limit: past about
+        /// 1e19, .NET Framework's <c>Math.Cos</c> and <c>Math.Sin</c> return their argument (#331 issuecomment-7667505571).
+        /// </summary>
+        public const double MostAngle = 1e6;
+
+        /// <summary>
+        /// How far from 1 a vertical exaggeration may be, either way: from 1e-6 to 1e6. This session's own limit, far past
+        /// the concept's 2 and a pile elevation's 0.3.
+        /// </summary>
+        public const double MostExaggeration = 1e6;
     }
 }

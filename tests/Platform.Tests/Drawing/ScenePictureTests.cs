@@ -18,7 +18,7 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class ScenePictureTests
     {
-        private const string WriteVariable = "MBI_WRITE_PICTURES";
+        internal const string WriteVariable = "MBI_WRITE_PICTURES";
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private static readonly StrokeStyle Thin = new StrokeStyle("drawing.structure", LineKind.Solid, 1.5, SizeUnit.Device);
         private static readonly StrokeStyle Hair = new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device);
@@ -36,6 +36,12 @@ namespace Platform.Tests.Drawing
             string drawn = SvgPicture.Draw(scene, pixelsPerMetre, caption);
             new XmlDocument().LoadXml(drawn);   // well formed, so a browser draws it
 
+            WriteOrCompare(name, drawn);
+        }
+
+        /// <summary>Writes the picture with <see cref="WriteVariable"/> set; compares it with the committed one otherwise.</summary>
+        internal static void WriteOrCompare(string name, string drawn)
+        {
             string folder = Environment.GetEnvironmentVariable(WriteVariable);
             if (!string.IsNullOrEmpty(folder))
             {
@@ -59,7 +65,7 @@ namespace Platform.Tests.Drawing
                 case "piles-on-grid":
                     return (PilesOnGrid(), 40, "Piles on grid coordinates: the module takes the local origin off in double, so the scene holds small numbers");
                 case "pile-elevation":
-                    return (PileElevation(), 90, "Pile P1's elevation, 12 m drawn at vertical exaggeration 0.3; the lap filled translucent, as 8.1 allows");
+                    return (PileElevation(), 90, "Pile P1's elevation, 12 m drawn at vertical exaggeration 0.3; the lap filled translucent, as 8.1 allows; the lap's label, sized in metres, keeps its shape");
                 default:
                     throw new ArgumentOutOfRangeException(nameof(name), name, "No such picture.");
             }
@@ -152,7 +158,7 @@ namespace Platform.Tests.Drawing
             }, 1, "picture:markers-labels-symbols");
         }
 
-        private static Scene PilesOnGrid()
+        internal static Scene PilesOnGrid()
         {
             // As a module builds it (design-shell.md 8.1): the origin is taken off in double before any primitive exists.
             var origin = new Point2(2_700_000, 1_234_000);
@@ -192,7 +198,7 @@ namespace Platform.Tests.Drawing
             }, 1, "picture:piles-on-grid");
         }
 
-        private static Scene PileElevation()
+        internal static Scene PileElevation()
         {
             // Pile P1 of RebarX's pages: 12 m, 20T25 from 0.00 to 7.00 and 20T20 from 6.00 to 12.00, lapped 1 m. The bars
             // are drawn apart, as the pages draw them, so the lap shows; the elevation's depths run down, y up.
@@ -218,6 +224,8 @@ namespace Platform.Tests.Drawing
                 new Label(new EntityRef("section", "A"), P(-0.72, -3), "A", 15, SizeUnit.Device, LabelAlignment.MiddleRight, 0, "drawing.annotation"),
                 Note(P(0, -1.5), "20T25", LabelAlignment.Centre),
                 Note(P(0, -6.5), "20T20", LabelAlignment.Centre),
+                // Sized in metres, it is drawn at the scale across and keeps its shape at 0.3 (#141 part 2, decision 2).
+                new Label(new EntityRef("lap", "P1-1"), P(0.62, -6.5), "lap 1.00 m", 0.12, SizeUnit.World, LabelAlignment.MiddleLeft, 0, "drawing.annotation"),
             };
             foreach (double depth in new[] { 0.0, 6, 7, 12 })
             {

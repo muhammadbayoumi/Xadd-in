@@ -36,15 +36,15 @@ namespace mbi.platform.drawing
         /// <summary>Creates a stroke.</summary>
         /// <param name="role">The colour role, such as "drawing.structure".</param>
         /// <param name="kind">Solid, dashed or dash-dot.</param>
-        /// <param name="width">The width, over 0, in <paramref name="unit"/>.</param>
+        /// <param name="width">The width, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>.</param>
         /// <param name="unit">The unit of <paramref name="width"/>.</param>
         /// <exception cref="System.ArgumentException">The role is null, empty or white space.</exception>
-        /// <exception cref="System.ArgumentOutOfRangeException">The width is not a finite number over 0, or an enum value is undefined.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException">The width is not a finite number over 0 and at most <see cref="Scene.MostSize"/>, or an enum value is undefined.</exception>
         public StrokeStyle(string role, LineKind kind, double width, SizeUnit unit)
         {
             Role = Require.Text(role, nameof(role));
             Kind = Require.Defined(kind, nameof(kind));
-            Width = Require.Positive(width, nameof(width));
+            Width = Require.Size(width, nameof(width));
             Unit = Require.Defined(unit, nameof(unit));
         }
 

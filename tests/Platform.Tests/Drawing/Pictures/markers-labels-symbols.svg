@@ -2,10 +2,10 @@
 <title>Markers, labels and symbols: sized in the world they have bounds; sized on screen, a point</title>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <g data-layer="markers" data-role="drawing.bar" data-hit-priority="2">
-<ellipse cx="52" cy="316" rx="20" ry="20" fill="#b4441b" data-role="drawing.bar" data-entity="marker:dot-world"/>
-<ellipse cx="52" cy="220" rx="4" ry="4" fill="#b4441b" data-role="drawing.bar" data-entity="marker:dot-screen"/>
-<ellipse cx="132" cy="316" rx="20" ry="20" fill="none" stroke="#b4441b" stroke-width="1" data-role="drawing.bar" data-entity="marker:ring-world"/>
-<ellipse cx="132" cy="220" rx="4" ry="4" fill="none" stroke="#b4441b" stroke-width="1" data-role="drawing.bar" data-entity="marker:ring-screen"/>
+<circle cx="52" cy="316" r="20" fill="#b4441b" data-role="drawing.bar" data-entity="marker:dot-world"/>
+<circle cx="52" cy="220" r="4" fill="#b4441b" data-role="drawing.bar" data-entity="marker:dot-screen"/>
+<circle cx="132" cy="316" r="20" fill="none" stroke="#b4441b" stroke-width="1" data-role="drawing.bar" data-entity="marker:ring-world"/>
+<circle cx="132" cy="220" r="4" fill="none" stroke="#b4441b" stroke-width="1" data-role="drawing.bar" data-entity="marker:ring-screen"/>
 <path d="M192 316H232M212 296V336" stroke="#b4441b" stroke-width="1" data-role="drawing.bar" data-entity="marker:cross-world"/>
 <path d="M208 220H216M212 216V224" stroke="#b4441b" stroke-width="1" data-role="drawing.bar" data-entity="marker:cross-screen"/>
 </g>

@@ -45,23 +45,23 @@ namespace mbi.platform.drawing
         /// <param name="entity">What the label stands for; empty for drawing only.</param>
         /// <param name="anchor">The point the label is placed at.</param>
         /// <param name="text">The text; one line, or several separated by line feeds.</param>
-        /// <param name="size">The text's height, over 0, in <paramref name="unit"/>.</param>
+        /// <param name="size">The text's em size, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>: the size of the font it is drawn with.</param>
         /// <param name="unit">The unit of <paramref name="size"/>.</param>
         /// <param name="alignment">Which point of the label's box sits on the anchor.</param>
         /// <param name="angle">The direction the text runs in, in radians, counter-clockwise from the x axis.</param>
         /// <param name="role">The colour role.</param>
         /// <exception cref="ArgumentException">The text or the role is null, empty or white space.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The size is not over 0, the angle is not finite, or an enum value is undefined.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate of the anchor passes <see cref="Scene.MostCoordinate"/>, the size is out of range, the angle is not finite or passes <see cref="Scene.MostAngle"/>, or an enum value is undefined.</exception>
         public Label(EntityRef entity, Point2 anchor, string text, double size, SizeUnit unit, LabelAlignment alignment,
                      double angle, string role)
-            : base(entity, WorldBounds(anchor, Require.Text(text, nameof(text)), Require.Positive(size, nameof(size)), Require.Defined(unit, nameof(unit))))
+            : base(entity, WorldBounds(Require.Point(anchor, nameof(anchor)), Require.Text(text, nameof(text)), Require.Size(size, nameof(size)), Require.Defined(unit, nameof(unit))))
         {
             Anchor = anchor;
             Text = text;
             Size = size;
             Unit = unit;
             Alignment = Require.Defined(alignment, nameof(alignment));
-            Angle = Require.Finite(angle, nameof(angle));
+            Angle = Require.Angle(angle, nameof(angle));
             Role = Require.Text(role, nameof(role));
         }
 
@@ -71,7 +71,7 @@ namespace mbi.platform.drawing
         /// <summary>The text.</summary>
         public string Text { get; }
 
-        /// <summary>The text's height, in <see cref="Unit"/>.</summary>
+        /// <summary>The text's em size, in <see cref="Unit"/>: the size of the font it is drawn with, not the height of its capitals.</summary>
         public double Size { get; }
 
         /// <summary>The unit of <see cref="Size"/>.</summary>
@@ -86,10 +86,14 @@ namespace mbi.platform.drawing
         /// <summary>The colour role.</summary>
         public string Role { get; }
 
+        internal override double DeviceReach(ViewTransform view) => view.PixelsOf(Reach(Text, Size), Unit);
+
         /// <summary>
         /// How far from its anchor a label may reach, in its own unit, measured without a font: the diagonal of a box
-        /// <see cref="EmsPerCharacter"/> text heights wide per character of its longest line, and
-        /// <see cref="EmsPerLine"/> text heights tall per line. The anchor is a point of that box, so no glyph lies further.
+        /// <see cref="EmsPerCharacter"/> ems wide per character of its longest line, and <see cref="EmsPerLine"/> ems tall
+        /// per line. The anchor is a point of that box. The allowance holds for Latin letters, digits and the usual
+        /// signs, which advance at most 1.36 em in Segoe UI, Arial and Tahoma; a rare wide glyph, such as U+2E3B,
+        /// can reach further. For common text the box is far larger than the text, which costs fit and picking a little.
         /// </summary>
         internal static double Reach(string text, double size)
         {
@@ -100,12 +104,15 @@ namespace mbi.platform.drawing
         }
 
         /// <summary>
-        /// Text heights per character, an upper bound on a glyph's advance. This session's own allowance: the widest
-        /// common glyphs advance about one text height, and bounds a little too large cost only a little drawing.
+        /// Ems per character, an upper bound on a common glyph's advance. This session's own allowance: the widest common
+        /// glyphs (W, M, the em dash, %) advance 1.13 to 1.36 em in Segoe UI, Arial and Tahoma (#331 issuecomment-7671385060).
         /// </summary>
         internal const double EmsPerCharacter = 1.5;
 
-        /// <summary>Text heights per line, an upper bound on line spacing. This session's own allowance, as above.</summary>
+        /// <summary>
+        /// Ems per line, an upper bound on line spacing. This session's own allowance: GDI+ spaces lines 1.330, 1.150 and
+        /// 1.207 em apart in Segoe UI, Arial and Tahoma (#331 issuecomment-7667505571).
+        /// </summary>
         internal const double EmsPerLine = 1.5;
 
         private static Bounds WorldBounds(Point2 anchor, string text, double size, SizeUnit unit)

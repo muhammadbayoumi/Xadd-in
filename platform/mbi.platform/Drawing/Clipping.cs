@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+
+namespace mbi.platform.drawing
+{
+    /// <summary>
+    /// Lines and areas cut to a rectangle of the scene before they are converted (design-shell.md 8.2), so device
+    /// coordinates stay small at any zoom and GDI+ never meets a very large one. Clip to the view grown by a margin wider
+    /// than any stroke, and the cut ends and the edges an area gains along the rectangle stay off screen. Any finite
+    /// points are taken whose neighbours are less than <see cref="double.MaxValue"/> apart on each axis, as a scene's are.
+    /// </summary>
+    public static class Clipping
+    {
+        /// <summary>
+        /// The pieces of a polyline inside a rectangle, in order, each of two or more points. A closed polyline that the
+        /// rectangle cuts comes back as open pieces; one the rectangle holds whole comes back as one piece, its first point
+        /// repeated at the end, to be drawn closed so its first corner is joined like the others. Fewer than two points
+        /// give no piece.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Two neighbouring points are <see cref="double.MaxValue"/> or more apart on an axis.</exception>
+        public static IReadOnlyList<IReadOnlyList<Point2>> Polyline(IReadOnlyList<Point2> points, bool closed, Bounds window)
+        {
+            if (points == null) throw new ArgumentNullException(nameof(points));
+            int segments = points.Count < 2 ? 0 : closed ? points.Count : points.Count - 1;
+            for (int i = 0; i < segments; i++) Run(points[i], points[(i + 1) % points.Count], nameof(points));
+            var pieces = new List<List<Point2>>();
+            List<Point2> piece = null;
+            for (int i = 0; i < segments && !window.IsEmpty; i++)
+            {
+                Point2 a = points[i], b = points[(i + 1) % points.Count];
+                if (!Segment(a, b, window, out Point2 from, out Point2 to))
+                {
+                    piece = null;
+                    continue;
+                }
+                if (piece == null || from != a)
+                {
+                    piece = new List<Point2> { from };
+                    pieces.Add(piece);
+                }
+                piece.Add(to);
+                if (to != b) piece = null;
+            }
+
+            // A closed polyline cut by the rectangle: its last piece runs on into its first through the first point.
+            if (closed && pieces.Count > 1 && pieces[0][0] == points[0] && piece != null && piece[piece.Count - 1] == points[0])
+            {
+                piece.AddRange(pieces[0].GetRange(1, pieces[0].Count - 1));
+                pieces.RemoveAt(0);
+            }
+            return pieces.ConvertAll(p => (IReadOnlyList<Point2>)p.AsReadOnly());
+        }
+
+        /// <summary>
+        /// A closed loop cut to a rectangle (Sutherland and Hodgman): the loop of the part inside, which may run along the
+        /// rectangle's edges; empty when no part of the loop's area is inside. Clip each loop of a polygon the same way and
+        /// fill by the even-odd rule, and the holes stay holes.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="loop"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Two neighbouring points are <see cref="double.MaxValue"/> or more apart on an axis.</exception>
+        public static IReadOnlyList<Point2> Loop(IReadOnlyList<Point2> loop, Bounds window)
+        {
+            if (loop == null) throw new ArgumentNullException(nameof(loop));
+            for (int i = 0; i < loop.Count; i++) Run(loop[i], loop[(i + 1) % loop.Count], nameof(loop));
+            if (window.IsEmpty) return new Point2[0];
+            var result = new List<Point2>(loop);
+            result = Cut(result, p => p.X >= window.MinX, (a, b) => AtX(a, b, window.MinX));
+            result = Cut(result, p => p.X <= window.MaxX, (a, b) => AtX(a, b, window.MaxX));
+            result = Cut(result, p => p.Y >= window.MinY, (a, b) => AtY(a, b, window.MinY));
+            result = Cut(result, p => p.Y <= window.MaxY, (a, b) => AtY(a, b, window.MaxY));
+            return result.Count >= 3 ? result.AsReadOnly() : (IReadOnlyList<Point2>)new Point2[0];
+        }
+
+        /// <summary>
+        /// The part of segment a–b inside the rectangle (Liang and Barsky), its ends exactly a and b wherever those are
+        /// inside; false when no part is inside.
+        /// </summary>
+        internal static bool Segment(Point2 a, Point2 b, Bounds window, out Point2 from, out Point2 to)
+        {
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double enter = 0, leave = 1;
+            bool inside = Edge(-dx, a.X - window.MinX, ref enter, ref leave)
+                          && Edge(dx, window.MaxX - a.X, ref enter, ref leave)
+                          && Edge(-dy, a.Y - window.MinY, ref enter, ref leave)
+                          && Edge(dy, window.MaxY - a.Y, ref enter, ref leave);
+            from = inside && enter > 0 ? new Point2(a.X + enter * dx, a.Y + enter * dy) : a;
+            to = inside && leave < 1 ? new Point2(a.X + leave * dx, a.Y + leave * dy) : b;
+            return inside;
+        }
+
+        /// <summary>Refuses two neighbouring points whose difference is not finite, where a crossing could not be computed.</summary>
+        private static void Run(Point2 a, Point2 b, string name)
+        {
+            if (double.IsInfinity(b.X - a.X) || double.IsInfinity(b.Y - a.Y))
+                throw new ArgumentOutOfRangeException(name, "Two neighbouring points are " + a + " and " + b + ", too far apart for their difference to be finite.");
+        }
+
+        /// <summary>One edge's test: <paramref name="p"/> is the segment's run towards the outside, <paramref name="q"/> the room inside.</summary>
+        private static bool Edge(double p, double q, ref double enter, ref double leave)
+        {
+            if (p == 0) return q >= 0;
+            double t = q / p;
+            if (p < 0)
+            {
+                if (t > leave) return false;
+                if (t > enter) enter = t;
+            }
+            else
+            {
+                if (t < enter) return false;
+                if (t < leave) leave = t;
+            }
+            return true;
+        }
+
+        private static List<Point2> Cut(List<Point2> loop, Func<Point2, bool> keeps, Func<Point2, Point2, Point2> crossing)
+        {
+            var result = new List<Point2>(loop.Count + 4);
+            for (int i = 0; i < loop.Count; i++)
+            {
+                Point2 current = loop[i], previous = loop[(i + loop.Count - 1) % loop.Count];
+                if (keeps(current))
+                {
+                    if (!keeps(previous)) result.Add(crossing(previous, current));
+                    result.Add(current);
+                }
+                else if (keeps(previous))
+                {
+                    result.Add(crossing(previous, current));
+                }
+            }
+            return result;
+        }
+
+        private static Point2 AtX(Point2 a, Point2 b, double x) => new Point2(x, a.Y + (b.Y - a.Y) * (x - a.X) / (b.X - a.X));
+
+        private static Point2 AtY(Point2 a, Point2 b, double y) => new Point2(a.X + (b.X - a.X) * (y - a.Y) / (b.Y - a.Y), y);
+    }
+}
