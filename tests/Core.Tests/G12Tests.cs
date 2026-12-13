@@ -16,12 +16,18 @@ namespace Core.Tests
     /// Guard G12 (design 2.3.2 and 2.9): a release fails when the module system's DLLs are not in the package within
     /// their budgets (D-M9). No release runs on a pull request, so these tests run G12's script, tools/release-g12.ps1,
     /// with Windows PowerShell on publish outputs built here. They hold the step of release.yml that calls it, and the
-    /// steps after it, so its failure stops a release. They read what G12 reports, never its text, so a row left out of
-    /// its table or a total it does not add up fails them.
+    /// steps around it, so G12 runs before anything is published and its failure stops a release. They read what G12
+    /// reports, never its text, so a row left out of its table or a total it does not add up fails them.
     /// </summary>
     public class G12Tests
     {
         private const string G12Step = "Guard - G12, the module assemblies are packaged within their budgets";
+
+        private const string G12Command = @"./tools/release-g12.ps1 -ApplicationFiles 'mbiXaddin\bin\Release\app.publish\Application Files' -Package '${{ steps.pkg.outputs.zip }}'";
+
+        private const string CreateStep = "Create the release in every delivery repo";
+
+        private const string RewriteStep = "Rewrite version.json in every delivery repo";
 
         // D-M9's budget for mbi.platform, which no catalogue descriptor carries (design 2.3.2).
         private const long PlatformBudget = 750000;
@@ -45,6 +51,10 @@ namespace Core.Tests
         // GitHub's status check functions, in any letter case. An if: that calls one loses the implicit success(), so its
         // step can run after a step before it has failed.
         private static readonly Regex StatusFunction = new Regex("\\b(always|success|failure|cancelled)\\s*\\(", RegexOptions.IgnoreCase);
+
+        // The dry-run flag as an if: reads it, steps.ver.outputs.dry or the run's dry_run input: a whole word in any letter
+        // case, so a name that only holds the letters, as FOUNDRY does, is not taken for it.
+        private static readonly Regex DryRunFlag = new Regex("\\bdry(_run)?\\b", RegexOptions.IgnoreCase);
 
         public enum Outcome { Plain, Warning, Failure }
 
@@ -177,40 +187,259 @@ namespace Core.Tests
         }
 
         [Fact]
-        public void The_release_runs_the_script_on_every_run_once_the_package_is_built_and_before_anything_is_published()
+        public void The_release_runs_G12_on_every_run_once_the_package_is_built_and_publishes_nothing_before_it_or_after_it_fails()
         {
-            Step[] steps = ReleaseSteps();
-            int g12 = IndexOf(steps, G12Step);
+            string[] problems = ReleaseProblems(File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "release.yml")));
 
-            Assert.True(IndexOf(steps, "Package") < g12, "G12 reads the package and its manifest, so it must run after the Package step.");
-            Assert.True(g12 < IndexOf(steps, "Create the release in every delivery repo"), "G12 must run before the release is created.");
-            // These three keys and no other, quoted or not. The step's own if: would leave G12 out of dry runs or releases,
-            // continue-on-error: would let a release publish past its failure, and any other key is one these tests have
-            // not weighed. A dry run reaches every step, because the publishing steps skip themselves.
-            Assert.Equal(new[] { "name", "run", "shell" }, steps[g12].Keys.OrderBy(k => k, StringComparer.Ordinal));
-            Assert.Equal("pwsh", steps[g12].Value("shell"));
-            Assert.Equal(@"./tools/release-g12.ps1 -ApplicationFiles 'mbiXaddin\bin\Release\app.publish\Application Files' -Package '${{ steps.pkg.outputs.zip }}'",
-                steps[g12].Value("run"));
+            Assert.True(problems.Length == 0, string.Join("\n", problems));
         }
 
-        // G12's failure stops a release only while each step after it keeps Actions' implicit success(). An if: that calls
-        // a status function runs its step whatever G12 said, as ${{ !cancelled() && ... }} or success() || ... would. Only
-        // the two steps that clean up after every run may call one: they remove the signing certificate and write the
-        // run's summary (#308's tests re-review).
-        [Fact]
-        public void No_step_after_G12_runs_once_a_step_has_failed_but_the_two_that_clean_up()
+        [Theory]
+        [MemberData(nameof(PlantedWorkflows))]
+        public void The_release_checks_pass_only_a_workflow_that_keeps_G12_in_its_place(string shape, string workflow, string[] expected)
         {
-            Step[] steps = ReleaseSteps();
-            Step[] after = steps.Skip(IndexOf(steps, G12Step) + 1).ToArray();
-            string[] cleanUp = { "Remove the signing certificate", "Summary" };
+            string[] problems = ReleaseProblems(workflow);
 
-            Assert.NotNull(after[IndexOf(after, "Create the release in every delivery repo")].Value("if"));
-            string[] runAnyway = after
-                .Where(step => !cleanUp.Contains(step.Name) && step.Pairs.Any(p => p.Key == "if" && StatusFunction.IsMatch(p.Value)))
+            Assert.True(expected.SequenceEqual(problems),
+                shape + ": expected [" + string.Join(" | ", expected) + "], found [" + string.Join(" | ", problems) + "].");
+        }
+
+        // release.yml's shape, cut down to the steps the checks read, then each shape they must find wrong: one for each
+        // branch of the reader and for each rule (#308's tests review 3). A shape the reader cannot read is a problem at the
+        // line it stops on.
+        public static IEnumerable<object[]> PlantedWorkflows()
+        {
+            var none = new string[0];
+            yield return Planted("as release.yml writes it", Workflow(Plain()), none);
+            yield return Planted("with G12's keys quoted and spaced out", Workflow(Replaced(Plain(), G12Step,
+                "      - 'name': " + G12Step, "        \"shell\":   pwsh", "        'run': " + G12Command)), none);
+            yield return Planted("with keys of its job after its steps",
+                Workflow(Plain(), "    timeout-minutes: 60", "    env:", "      CONFIGURATION: Release"), none);
+            yield return Planted("with a step before G12 whose if: only holds the letters of dry", Workflow(Inserted(Plain(), G12Step,
+                StepLines("Restore the foundry tools", "        if: env.FOUNDRY != ''", "        shell: pwsh", "        run: dotnet tool restore"))), none);
+
+            // The reader.
+            yield return Planted("with no jobs", "name: Release\non:\n  workflow_dispatch:\n", new[] { "release.yml has no 'jobs:' line." });
+            yield return Planted("with a second job", Workflow(Plain(),
+                    "  notify:", "    needs: release", "    if: always()", "    runs-on: ubuntu-latest", "    steps:", "      - run: gh release create v0 x.zip"),
+                new[] { "release.yml must have one job, release, whose steps these tests read; it has release, notify." });
+            yield return Planted("with a job that has no steps",
+                "name: Release\non:\n  workflow_dispatch:\njobs:\n  release:\n    uses: ./.github/workflows/build.yml\n",
+                new[] { "release.yml has no '    steps:' line for its job." });
+            string wide = Workflow(Inserted(Plain(), "Stop here (dry run)", "      -   name: Publish whatever G12 said",
+                "          if: ${{ !cancelled() && steps.ver.outputs.dry != 'true' }}", "          run: gh release create"));
+            yield return Planted("with a step written with three spaces after its dash", wide,
+                new[] { CannotRead(wide, "      -   name: Publish whatever G12 said") });
+            string spaced = Workflow(Replaced(Plain(), CreateStep,
+                StepLines(CreateStep, "        if : steps.ver.outputs.dry != 'true'", "        shell: pwsh", "        run: gh release create")));
+            yield return Planted("with an if: that has a space before its colon", spaced,
+                new[] { CannotRead(spaced, "        if : steps.ver.outputs.dry != 'true'") });
+            string deep = Workflow(new[] { new[] { "          run: echo" } }.Concat(Plain()));
+            yield return Planted("with a deeper line before the first step", deep, new[] { CannotRead(deep, "          run: echo") });
+            string headless = Workflow(Replaced(Plain(), "Read addinVersion", "        name: Read addinVersion", "        id: ver", "        run: echo"));
+            yield return Planted("with steps that do not begin with a step", headless,
+                new[] { "release.yml's steps do not begin with a step, at line " + LineOf(headless, "        name: Read addinVersion") + "." });
+
+            // Where G12 runs.
+            yield return Planted("with a step only named like G12", Workflow(Replaced(Plain(), G12Step,
+                StepLines(G12Step + " (old)", "        shell: pwsh", "        run: " + G12Command))),
+                new[] { "release.yml has no step named '" + G12Step + "'." });
+            yield return Planted("with no step named Package", Workflow(Replaced(Plain(), "Package",
+                StepLines("Package the add-in", "        id: pkg", "        shell: pwsh", "        run: echo"))),
+                new[] { "release.yml has no step named 'Package'." });
+            yield return Planted("with G12 before the package is built", Workflow(Moved(Plain(), G12Step, "Package")),
+                new[] { "G12 reads the package and its manifest, so it must run after the Package step." });
+            yield return Planted("with no step named for creating the release", Workflow(Replaced(Plain(), CreateStep,
+                StepLines("Create the GitHub release", "        if: steps.ver.outputs.dry != 'true'", "        shell: pwsh", "        run: gh release create"))),
+                new[] { "release.yml has no step named '" + CreateStep + "'." });
+            yield return Planted("with G12 after the release is created", Workflow(Moved(Plain(), G12Step, RewriteStep)),
+                new[] { "G12 must run before the release is created.", PublishedBeforeG12("Stop here (dry run)", CreateStep) });
+            yield return Planted("with a step that publishes before G12", Workflow(Inserted(Plain(), G12Step, StepLines("Upload the package to the update mirror",
+                    "        if: steps.ver.outputs.dry != 'true'", "        shell: pwsh", "        run: gh release upload"))),
+                new[] { PublishedBeforeG12("Upload the package to the update mirror") });
+            yield return Planted("with a step that publishes moved before G12", Workflow(Moved(Plain(), RewriteStep, G12Step)),
+                new[] { PublishedBeforeG12(RewriteStep) });
+            yield return Planted("with a step before G12 that reads the run's dry_run input", Workflow(Inserted(Plain(), G12Step,
+                    StepLines("Upload the package to the update mirror", "        if: ${{ !inputs.dry_run }}", "        shell: pwsh", "        run: gh release upload"))),
+                new[] { PublishedBeforeG12("Upload the package to the update mirror") });
+            yield return Planted("with a step before G12 that reads the flag in capitals", Workflow(Inserted(Plain(), G12Step,
+                    StepLines("Upload the package to the update mirror", "        if: env.DRY_RUN != 'true'", "        shell: pwsh", "        run: gh release upload"))),
+                new[] { PublishedBeforeG12("Upload the package to the update mirror") });
+            yield return Planted("with the release created on a dry run too", Workflow(Replaced(Plain(), CreateStep,
+                StepLines(CreateStep, "        shell: pwsh", "        run: gh release create"))),
+                new[] { "'" + CreateStep + "' has no if:, so a dry run would create the release." });
+
+            // G12's own step.
+            yield return Planted("with G12 given an if: of its own", Workflow(Replaced(Plain(), G12Step,
+                StepLines(G12Step, "        if: steps.ver.outputs.dry != 'true'", "        shell: pwsh", "        run: " + G12Command))),
+                new[] { "G12's step must have the keys name, shell and run, and no other; it has name, if, shell, run." });
+            yield return Planted("with G12 allowed to fail", Workflow(Replaced(Plain(), G12Step,
+                StepLines(G12Step, "        shell: pwsh", "        run: " + G12Command, "        continue-on-error: true"))),
+                new[] { "G12's step must have the keys name, shell and run, and no other; it has name, shell, run, continue-on-error." });
+            yield return Planted("with G12 in another shell", Workflow(Replaced(Plain(), G12Step,
+                StepLines(G12Step, "        shell: powershell", "        run: " + G12Command))),
+                new[] { "G12's step must run in pwsh, not powershell." });
+            string otherInputs = "./tools/release-g12.ps1 -ApplicationFiles 'publish' -Package '${{ steps.pkg.outputs.zip }}'";
+            yield return Planted("with G12 given other inputs", Workflow(Replaced(Plain(), G12Step,
+                StepLines(G12Step, "        shell: pwsh", "        run: " + otherInputs))),
+                new[] { "G12's step must run " + G12Command + ", not " + otherInputs + "." });
+
+            // The steps after G12.
+            yield return Planted("with always() in another letter case", Workflow(Replaced(Plain(), CreateStep,
+                StepLines(CreateStep, "        if: ${{ Always() && steps.ver.outputs.dry != 'true' }}", "        shell: pwsh", "        run: gh release create"))),
+                new[] { RunAfterG12Failed(CreateStep) });
+            yield return Planted("with success() in an if:", Workflow(Replaced(Plain(), RewriteStep,
+                StepLines(RewriteStep, "        if: success() || steps.ver.outputs.dry != 'true'", "        shell: pwsh", "        run: gh api"))),
+                new[] { RunAfterG12Failed(RewriteStep) });
+            yield return Planted("with a step that runs on failure()", Workflow(Inserted(Plain(), "Remove the signing certificate",
+                StepLines("Tell the owner the release failed", "        if: failure()", "        shell: pwsh", "        run: Write-Host 'The release failed.'"))),
+                new[] { RunAfterG12Failed("Tell the owner the release failed") });
+            yield return Planted("with !cancelled() on a deeper line", Workflow(Replaced(Plain(), CreateStep, StepLines(CreateStep,
+                "        if: >-", "          ${{ !cancelled() && steps.ver.outputs.dry != 'true' }}", "        shell: pwsh", "        run: gh release create"))),
+                new[] { RunAfterG12Failed(CreateStep) });
+            yield return Planted("with a quoted if:", Workflow(Replaced(Plain(), CreateStep,
+                StepLines(CreateStep, "        \"if\": ${{ always() && steps.ver.outputs.dry != 'true' }}", "        shell: pwsh", "        run: gh release create"))),
+                new[] { RunAfterG12Failed(CreateStep) });
+            yield return Planted("with a step that cleans up under another name", Workflow(Replaced(Plain(), "Summary",
+                StepLines("Write the summary", "        if: always()", "        shell: pwsh", "        run: echo"))),
+                new[] { RunAfterG12Failed("Write the summary") });
+        }
+
+        private static object[] Planted(string shape, string workflow, string[] problems) => new object[] { shape, workflow, problems };
+
+        // The steps the checks read, each as release.yml writes it: the step that reads the run's dry_run input, Package,
+        // G12 under its comment, the dry-run stop, two of the steps that publish, and the two that clean up.
+        private static List<string[]> Plain() => new List<string[]>
+        {
+            StepLines("Read addinVersion", "        id: ver", "        shell: pwsh", "        run: |",
+                "          \"dry=${{ inputs.dry_run || false }}\" >> $env:GITHUB_OUTPUT"),
+            StepLines("Package", "        id: pkg", "        shell: pwsh", "        run: |", "          # The zip and its digest.",
+                "          \"zip=$zip\" >> $env:GITHUB_OUTPUT"),
+            new[] { "      # G12: the module assemblies are packaged within their budgets.", "      - name: " + G12Step, "        shell: pwsh", "        run: " + G12Command },
+            StepLines("Stop here (dry run)", "        if: steps.ver.outputs.dry == 'true'", "        shell: pwsh", "        run: Write-Host 'Dry run, nothing published.'"),
+            StepLines(CreateStep, "        if: steps.ver.outputs.dry != 'true'", "        shell: pwsh", "        run: gh release create"),
+            StepLines(RewriteStep, "        if: steps.ver.outputs.dry != 'true'", "        shell: pwsh", "        run: gh api"),
+            StepLines("Remove the signing certificate", "        if: always()", "        shell: pwsh", "        run: Remove-Item"),
+            StepLines("Summary", "        if: always()", "        shell: pwsh", "        run: |", "          $s | Out-File $env:GITHUB_STEP_SUMMARY -Append"),
+        };
+
+        private static string[] StepLines(string name, params string[] keys) => new[] { "      - name: " + name }.Concat(keys).ToArray();
+
+        // A workflow of these steps, each followed by a blank line as in release.yml, and then these lines.
+        private static string Workflow(IEnumerable<string[]> steps, params string[] after)
+            => string.Join("\n", new[] { "name: Release", "on:", "  workflow_dispatch:", "jobs:", "  release:", "    runs-on: windows-2022", "    steps:" }
+                .Concat(steps.SelectMany(step => step.Concat(new[] { "" })))
+                .Concat(after)) + "\n";
+
+        // The steps, with the one named replaced by these lines.
+        private static List<string[]> Replaced(List<string[]> steps, string name, params string[] lines)
+        {
+            steps[PlantedAt(steps, name)] = lines;
+            return steps;
+        }
+
+        // The steps, with these lines as a step just before the one named.
+        private static List<string[]> Inserted(List<string[]> steps, string before, params string[] lines)
+        {
+            steps.Insert(PlantedAt(steps, before), lines);
+            return steps;
+        }
+
+        // The steps, with the one named moved to just before the other.
+        private static List<string[]> Moved(List<string[]> steps, string name, string before)
+        {
+            string[] moved = steps[PlantedAt(steps, name)];
+            steps.Remove(moved);
+            return Inserted(steps, before, moved);
+        }
+
+        private static int PlantedAt(List<string[]> steps, string name)
+        {
+            int at = steps.FindIndex(step => step.Contains("      - name: " + name));
+            Assert.True(at >= 0, "No planted step is named " + name + ".");
+            return at;
+        }
+
+        private static string CannotRead(string workflow, string line)
+            => "The reader of release.yml's steps cannot read line " + LineOf(workflow, line) + ": " + line;
+
+        private static int LineOf(string workflow, string line)
+        {
+            int at = Array.IndexOf(workflow.Split('\n'), line);
+            Assert.True(at >= 0, "The planted workflow has no line '" + line + "'.");
+            return at + 1;
+        }
+
+        private static string PublishedBeforeG12(params string[] steps)
+            => "These steps read the dry-run flag, so they publish or say the build was verified, yet run before G12: " + string.Join("; ", steps) + ".";
+
+        private static string RunAfterG12Failed(params string[] steps)
+            => "These steps run after G12 even when it has failed: " + string.Join("; ", steps) + ".";
+
+        // What keeps release.yml from running G12 on every run once the package is built and before anything is published,
+        // and from publishing anything once G12 has failed; empty when nothing does.
+        // - G12 runs after Package, which builds what it reads; before the step that creates the release; and before every
+        //   step whose if: reads the dry-run flag. The steps that publish skip themselves on a dry run that way, and the
+        //   dry-run stop says the build was verified (#308's adversary on tests review 3).
+        // - G12's step has the keys name, shell and run, and no other, quoted or not. An if: of its own would leave G12 out
+        //   of dry runs or releases, continue-on-error: would let a release publish past its failure, and any other key is
+        //   one these tests have not weighed. It runs the script in pwsh on the publish output and the package.
+        // - The step that creates the release has an if:, so a dry run skips it.
+        // - No step after G12 but the two that clean up after every run calls a status function in its if:. One that does
+        //   loses Actions' implicit success(), so it runs whatever G12 said, as ${{ !cancelled() && ... }} or
+        //   success() || ... would. The two remove the signing certificate and write the run's summary (#308's tests
+        //   re-review).
+        private static string[] ReleaseProblems(string workflow)
+        {
+            Step[] steps;
+            try
+            {
+                steps = ReleaseSteps(workflow);
+            }
+            catch (InvalidDataException unread)
+            {
+                return new[] { unread.Message };
+            }
+
+            int g12 = IndexOf(steps, G12Step);
+            if (g12 < 0)
+                return new[] { "release.yml has no step named '" + G12Step + "'." };
+            var problems = new List<string>();
+            int package = IndexOf(steps, "Package");
+            if (package < 0)
+                problems.Add("release.yml has no step named 'Package'.");
+            else if (package > g12)
+                problems.Add("G12 reads the package and its manifest, so it must run after the Package step.");
+            int create = IndexOf(steps, CreateStep);
+            if (create < 0)
+                problems.Add("release.yml has no step named '" + CreateStep + "'.");
+            else if (create < g12)
+                problems.Add("G12 must run before the release is created.");
+            else if (steps[create].Value("if") == null)
+                problems.Add("'" + CreateStep + "' has no if:, so a dry run would create the release.");
+            string[] early = steps.Take(g12).Where(step => Ifs(step).Any(value => DryRunFlag.IsMatch(value))).Select(step => step.Name).ToArray();
+            if (early.Length > 0)
+                problems.Add(PublishedBeforeG12(early));
+
+            Step guard = steps[g12];
+            if (!guard.Keys.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(new[] { "name", "run", "shell" }))
+                problems.Add("G12's step must have the keys name, shell and run, and no other; it has " + string.Join(", ", guard.Keys) + ".");
+            if (guard.Value("shell") != "pwsh")
+                problems.Add("G12's step must run in pwsh, not " + (guard.Value("shell") ?? "the default shell") + ".");
+            if (guard.Value("run") != G12Command)
+                problems.Add("G12's step must run " + G12Command + ", not " + (guard.Value("run") ?? "nothing") + ".");
+
+            string[] cleanUp = { "Remove the signing certificate", "Summary" };
+            string[] runAnyway = steps.Skip(g12 + 1)
+                .Where(step => !cleanUp.Contains(step.Name) && Ifs(step).Any(value => StatusFunction.IsMatch(value)))
                 .Select(step => step.Name)
                 .ToArray();
-            Assert.True(runAnyway.Length == 0, "These steps run after G12 even when it has failed: " + string.Join("; ", runAnyway) + ".");
+            if (runAnyway.Length > 0)
+                problems.Add(RunAfterG12Failed(runAnyway));
+            return problems.ToArray();
         }
+
+        private static IEnumerable<string> Ifs(Step step) => step.Pairs.Where(p => p.Key == "if").Select(p => p.Value);
 
         public static IEnumerable<object[]> ShippedAssemblies()
             => ExpectedRows().SelectMany(row => row.Assemblies).Select(assembly => new object[] { assembly });
@@ -444,21 +673,24 @@ namespace Core.Tests
 
         // The steps of release.yml's one job, written as it writes them: block style, each key on its own line, and a value
         // that goes on over deeper lines, which are joined to it. A key is read as the key it is, quoted or not. A second
-        // job, or a line the reader cannot place, fails the test, so no step is passed unread.
-        private static Step[] ReleaseSteps()
+        // job, or a line the reader cannot place, throws, so no step is passed unread.
+        private static Step[] ReleaseSteps(string workflow)
         {
-            string[] lines = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "release.yml")).Replace("\r\n", "\n").Split('\n');
+            string[] lines = workflow.Replace("\r\n", "\n").Split('\n');
             int jobs = Array.IndexOf(lines, "jobs:");
-            Assert.True(jobs >= 0, "release.yml has no 'jobs:' line.");
+            if (jobs < 0)
+                throw new InvalidDataException("release.yml has no 'jobs:' line.");
             string[] jobIds = lines.Skip(jobs + 1)
                 .TakeWhile(line => line.Length == 0 || line[0] == ' ' || line[0] == '#')
                 .Where(line => Regex.IsMatch(line, "^  [^ #]"))
                 .Select(line => Regex.Match(line, "^  (['\"]?)([^'\":\\s]+)\\1:").Groups[2].Value)
                 .ToArray();
-            Assert.True(jobIds.SequenceEqual(new[] { "release" }),
-                "release.yml has jobs besides release, whose steps these tests read: " + string.Join(", ", jobIds) + ".");
+            if (!jobIds.SequenceEqual(new[] { "release" }))
+                throw new InvalidDataException("release.yml must have one job, release, whose steps these tests read; it has "
+                    + (jobIds.Length == 0 ? "none" : string.Join(", ", jobIds)) + ".");
             int start = Array.IndexOf(lines, "    steps:");
-            Assert.True(start >= 0, "release.yml has no '    steps:' line for its job.");
+            if (start < 0)
+                throw new InvalidDataException("release.yml has no '    steps:' line for its job.");
             var steps = new List<Step>();
             for (int i = start + 1; i < lines.Length; i++)
             {
@@ -476,22 +708,20 @@ namespace Core.Tests
                     continue;
                 }
                 Match key = KeyLine.Match(lines[i]);
-                Assert.True(key.Success, "The reader of release.yml's steps cannot read line " + (i + 1) + ": " + lines[i]);
+                if (!key.Success)
+                    throw new InvalidDataException("The reader of release.yml's steps cannot read line " + (i + 1) + ": " + lines[i]);
                 if (key.Groups[1].Value == "- ")
                     steps.Add(new Step());
-                Assert.True(steps.Count > 0, "release.yml's steps do not begin with a step, at line " + (i + 1) + ".");
+                if (steps.Count == 0)
+                    throw new InvalidDataException("release.yml's steps do not begin with a step, at line " + (i + 1) + ".");
                 steps[steps.Count - 1].Pairs.Add(new KeyValuePair<string, string>(key.Groups[3].Value, key.Groups[4].Value.Trim()));
             }
             return steps.ToArray();
         }
 
-        // The step whose name is exactly this, so a step named after it, or one that only begins the same way, is not taken.
-        private static int IndexOf(Step[] steps, string name)
-        {
-            int at = Array.FindIndex(steps, step => step.Name == name);
-            Assert.True(at >= 0, "release.yml has no step named '" + name + "'.");
-            return at;
-        }
+        // The index of the step whose name is exactly this, or -1: a step named after it, or one that only begins the same
+        // way, is not taken.
+        private static int IndexOf(Step[] steps, string name) => Array.FindIndex(steps, step => step.Name == name);
 
         private static string RepoRoot()
         {
