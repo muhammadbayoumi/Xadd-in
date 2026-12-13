@@ -292,7 +292,7 @@ never pressed: under a required update a press runs a real check and installs an
          'control but the update button and the setup group, the Module toggle with them (row 59). License and Data '
          'switch to their locked words. The folded groups, "mbiX add-in" (which holds the update button) and '
          '"Console", are Office\'s own group buttons and stay live.'),
-    cell(fig(P + 'r59-c-toggle-tip.png', 0.85, TIP8(59, 520)), '<b>The dimmed toggle keeps its ready tip</b>, '
+    cell(fig(P + 'r59-c-toggle-tip.png', 0.85, [(59, 520, 230)]),'<b>The dimmed toggle keeps its ready tip</b>, '
          '"Shows the Module tab and takes you to it." The plain controls the sweep dims keep tips that describe a '
          'control that works: noted on #296 under U4 (row 59).'),
     cell(fig(P + 'r59-e-button-tip.png', 0.85, TIP8(25, 340)), '<b>The Module tab under the lock.</b> The mock '
@@ -301,9 +301,11 @@ never pressed: under a required update a press runs a real check and installs an
          'latch has seen the update (rows 25 and 59; review 4, P2).'),
     cell(fig(P + 'r59-h-installing.png', RIB, TOG(59)), '<b>RateX during the install</b> (<code>update=installing'
          '</code>): License and Data show their ready labels, "Premium" and "No Changes", while the sweep keeps them '
-         'dimmed. That is #322, drawn. The toggle stays dimmed.'),
-    cell(fig(P + 'r59-g-installing-tip.png', 0.85, TIP8(25, 340)), '<b>The button during the install:</b> the flag '
-         'drops, the latch holds, so the button keeps row 3\'s words until the release (row 25).'),
+         'dimmed. That is #322, drawn. The toggle stays dimmed, and Office draws it unpressed although the Module '
+         'tab is shown: it can\'t hide the tab until the release (row 59).'),
+    cell(fig(P + 'r59-g-installing-tip.png', 0.85, TIP8(25, 340)), '<b>The button during the install:</b> the same '
+         'to the pixel as the lock above, since only the latch decides what the Module tab shows: the flag drops, the '
+         'latch holds (row 25). RateX, at its left, taken 20 s later, shows the install.'),
     cell(fig(P + 'r59-i-released.png', RIB, TOG(59)), '<b>The release</b> (<code>update=uptodate</code>): every '
          'control comes back. The toggle comes back enabled, pressed because the tab is shown: it has no '
          '<code>Enabled</code> owner, so the release restores it (row 59).'),
