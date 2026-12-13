@@ -203,7 +203,7 @@ namespace mbi.platform.editing
 
         /// <summary>
         /// Reads a stamp from the <c>Value2</c> of A1:C6, as Excel gives it. <c>null</c> when the sheet does not carry the
-        /// module's stamp, so it is not the module's sheet: A1 is not exactly the title, or a value in C2:C6 does not read
+        /// module's stamp, so it is not the module's sheet: A1 is not exactly the title, or a value in C2:C6 is not exactly
         /// as the stamp writes it. The labels in column A are not read.
         /// </summary>
         public static ResultStampRead TryRead(object stampValue2, string title)
@@ -214,7 +214,8 @@ namespace mbi.platform.editing
             if (!(cells[0, 0] is string a1) || !string.Equals(a1, title, StringComparison.Ordinal)) return null;
             if (!(cells[1, 2] is string time)
                 || !DateTimeOffset.TryParseExact(time, ResultStamp.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None,
-                                                 out DateTimeOffset calculated))
+                                                 out DateTimeOffset calculated)
+                || calculated.ToString(ResultStamp.TimeFormat, CultureInfo.InvariantCulture) != time)
                 return null;
             if (!(cells[2, 2] is string input) || !ResultStamp.IsSha256Hex(input)) return null;
             if (!(cells[3, 2] is string output) || !ResultStamp.IsSha256Hex(output)) return null;
@@ -241,8 +242,9 @@ namespace mbi.platform.editing
 
             string module = parts[0].Substring(ResultStamp.ModulePrefix.Length);
             if (!ResultStamp.IsVersion(module)) return false;
-            if (!int.TryParse(parts[1].Substring(ResultStamp.CalculationPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture,
-                              out calculationVersion))
+            string calculation = parts[1].Substring(ResultStamp.CalculationPrefix.Length);
+            if (!int.TryParse(calculation, NumberStyles.None, CultureInfo.InvariantCulture, out calculationVersion)
+                || calculationVersion.ToString(CultureInfo.InvariantCulture) != calculation)
                 return false;
             string[] others = parts.Skip(2).ToArray();
             if (!others.All(ResultStamp.IsVersion)) return false;

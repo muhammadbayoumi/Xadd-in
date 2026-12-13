@@ -34,6 +34,19 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void The_host_s_hasher_gives_fingerprints_the_stamp_takes_and_reads_back()
+        {
+            // The stamp takes a fingerprint only as 64 lowercase hexadecimal digits: the shape HashUtility gives the host.
+            string output = Of(Schedule());
+            string input = Sha256Hasher.Instance.Sha256Hex("the module's tables");
+            var stamp = new ResultStamp(Bbs.Title, Bbs.Calculated, input, "0.1.0", 1, "Piles.xlsx", Bbs.Note);
+
+            ResultStampRead read = ResultStampRead.TryRead(Bbs.StampValue2(stamp, output), Bbs.Title);
+            Assert.Equal(input, read.InputFingerprint);
+            Assert.Equal(output, read.OutputFingerprint);
+        }
+
+        [Fact]
         public void The_same_cells_give_the_same_fingerprint_under_any_culture()
         {
             string fingerprint = Of(Schedule());

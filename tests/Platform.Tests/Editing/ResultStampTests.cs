@@ -175,6 +175,8 @@ namespace Platform.Tests.Editing
             new object[] { 2, "2026-12-13 09:30:15+02:00" },
             new object[] { 2, "2026-12-13T09:30+02:00" },
             new object[] { 2, " 2026-12-13T09:30:15+02:00" },
+            new object[] { 2, "2026-12-13T09:30:15+2:00" },                // not as the stamp writes the offset
+            new object[] { 2, "2026-12-13T9:30:15+02:00" },
             new object[] { 2, null },
             new object[] { 3, Input.ToUpperInvariant() },
             new object[] { 3, Input.Substring(1) },
@@ -186,6 +188,7 @@ namespace Platform.Tests.Editing
             new object[] { 5, "module 0.1.0; calculation -1" },
             new object[] { 5, "module 0.1.0; calculation x" },
             new object[] { 5, "module 0.1.0; calculation 1.0" },
+            new object[] { 5, "module 0.1.0; calculation 01" },            // the number reads, but not as written
             new object[] { 5, "module  ; calculation 1" },
             new object[] { 5, "module 0.1.0;calculation 1" },
             new object[] { 5, "version 0.1.0; calculation 1" },
