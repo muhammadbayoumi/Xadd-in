@@ -1,0 +1,47 @@
+// Run with node test.cjs. No network or installed packages required.
+const fs = require("node:fs");
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+const code = fs.readFileSync(require("node:path").join(__dirname,"model.js"),"utf8");
+const {detail,initial,examples,cuts} = vm.runInNewContext(code + "\n;({detail,initial,examples,cuts})");
+const run = values=>detail({...initial,...values});
+const near = (a,b)=>assert(Math.abs(a-b)<1e-8, a+" vs "+b);
+const d=run({});
+assert(!d.held);
+assert.equal(d.shaft,12000);
+near(d.capBottom,-2.6);
+near(d.capTop,-1.4);
+near(d.end,-14.425);
+near(d.tip,-1.6);
+assert.equal(d.available,1000);
+assert.equal(d.need,0);
+assert.equal(d.space,100);
+assert.equal(d.before.sum,11925);
+assert.equal(d.after.last,2025);
+assert.equal(d.after.sum,14025);
+near(d.after.metres-d.before.metres,25.2);
+near(d.after.kg-d.before.kg,25.2*Math.PI*0.01**2*7850);
+assert.equal(run(examples.shallow).space,-150);
+assert.equal(run(examples.short).need,-200);
+assert.equal(run(examples.shift).need,-100);
+for(const k of ["deeper","shift","shallow"]) near(run(examples[k]).after.kg,d.after.kg);
+assert.equal(run(examples.noSplice).after.n,1);
+assert.equal(run({depth:1100}).held,false);
+assert.equal(run({depth:1099}).held,true);
+assert.equal(run({ld:901}).held,true);
+assert.equal(run({setback:76}).body,11924);
+assert.equal(run({projection:75,ld:75}).after.n,1);
+assert.equal(run({projection:76,ld:76}).after.n,2);
+assert.equal(detail({...initial,dia:25},"table").rate,3.854);
+near(run({dia:25}).rate,7850*Math.PI*0.025**2/4);
+for(const bad of [{toe:initial.cut},{lap:6000},{critical:900},{setback:12000},{depth:100},{ld:NaN},{qty:1.2},{density:-2}])assert(run(bad).error);
+let tested=0;
+for(const s of [6000,9000,12000])for(const l of [500,1000,1200])for(let r=1;r<=60000;r+=23){
+    const x=cuts(r,s,l);
+    assert(x.last>0&&x.last<=s);
+    assert.equal(x.sum,x.full*s+x.last);
+    assert.equal(x.sum-(x.n-1)*l,r);
+    assert((x.n-1)*s-Math.max(0,x.n-2)*l<r);
+    tested++;
+}
+console.log("D1 geometry, mass, invalid inputs and "+tested+" stock-cut cases passed.");

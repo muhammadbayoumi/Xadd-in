@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RebarX · Pile Head &amp; Toe Detailing</title><style>
+:root{color-scheme:light;--ink:#172a35;--sub:#516574;--dim:#5b707d;--line:#d7e0e3;--paper:#fff;--field:#f4f7f8;--accent:#006b5d;--ld:#885017;--soft:#e5f4ef;--bad:#a02f20;--alert:#fff0e9;--rxInk:var(--ink);--rxSub:var(--sub);--rxEdge:#aabac4;--rxPaper:var(--paper);--rxSteel:#006e68;--rxLd:#b65a18;--rxBad:var(--bad);--rxConcrete:#eef2f5}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f5;color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main,header>div{max-width:1240px;margin:auto;padding:0 32px}
+header{background:var(--paper);border-bottom:1px solid var(--line)}
+header>div,.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+header>div{min-height:64px}
+header strong{font-size:20px;letter-spacing:-.9px} header strong b{color:var(--accent)}header span{border-left:1px solid var(--line);margin-left:16px;padding-left:16px;color:var(--sub)}
+button,input,select{color:inherit;font:inherit}
+button,a,select,summary{cursor:pointer}
+button,select,input{background:var(--paper);border:1px solid #c7d3d8;border-radius:7px;padding:8px 11px;max-width:100%}
+button:hover,select:hover,summary:hover{background:var(--field)}button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #319d90;outline-offset:3px}
+input[type=number],table,.numeral,svg{font-variant-numeric:tabular-nums}
+input,select{width:100%;min-width:0}
+h1,h2,h3,h4,p{margin:0}h1{font-size:clamp(26px,3.4vw,38px);letter-spacing:-1.35px;font-weight:650;line-height:1.2}
+h2{font-size:21px;line-height:1.35;letter-spacing:-.48px}h3{font-size:17px;line-height:1.4;letter-spacing:-.25px}
+a{color:var(--accent);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}
+small,.small,.muted{color:var(--sub);font-size:13px}small{display:block}code{font:14px/1.6 Consolas,monospace;overflow-wrap:anywhere}
+.intro{margin:27px 0 20px}.intro p{margin-top:7px;color:var(--sub)}
+.eyebrow{text-transform:uppercase;letter-spacing:1.5px;font-size:11px;font-weight:700;color:var(--accent);margin-bottom:7px}
+nav{display:flex;flex-wrap:wrap;gap:20px;border-bottom:1px solid #c4d2d6;margin-bottom:18px}
+nav button{padding:8px 0 12px;background:none;border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--sub);font-weight:600}
+nav button.current{color:var(--accent);border-color:var(--accent)}
+[hidden]{display:none!important}.panes{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:18px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:13px;padding:22px;background:var(--paper);min-width:0}
+.stack{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.pad{margin-top:16px}.t8{margin-top:8px}.t4{margin-top:4px}.space{margin-bottom:16px}
+#fig{font-size:13px}#fig svg{display:block}
+.pill{font-weight:600;font-size:12px;display:inline-block;border-radius:5px;padding:4px 8px;background:var(--soft);color:var(--accent)}
+.pill.hold,.warn{background:var(--alert);color:var(--bad)}
+form,fieldset{padding:0;border:none;margin:0;min-width:0}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-size:13px;font-weight:600;min-width:0}
+label input,label select{margin-top:4px;font-weight:400;font-size:15px}
+.info{background:var(--field);padding:13px 15px;border-radius:8px;font-size:14px}
+div.note{border-left:3px solid var(--accent);padding:10px 13px;background:var(--soft);font-size:14px}
+.note.warn,.warn{border-color:var(--bad);background:var(--alert)}
+details{border-top:1px solid var(--line)}
+summary{padding:12px 0;font-weight:600}details>div:last-child{margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;border-block:1px solid var(--line);padding:12px 0}
+.stats strong{display:block;font-weight:600;font-size:21px;letter-spacing:-.5px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--sub)}
+.legend b{color:var(--rxSteel)}.legend .orange{color:var(--rxLd)}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);text-align:left;vertical-align:top;padding:10px 8px}
+th{color:var(--dim);font-size:12px;font-weight:600;background:var(--field)}td:first-child{font-weight:600}
+.values td:not(:first-child),.values th:not(:first-child){text-align:right;white-space:nowrap}
+td{overflow-wrap:anywhere}
+.primary{color:#fff;background:var(--accent);border-color:var(--accent);font-weight:600}
+.primary:hover{background:#00584c}
+.slim{font-size:13px;padding:6px 10px}
+nav button span{font-variant-numeric:tabular-nums;opacity:.75;margin-right:4px}
+.rule{border-top:1px solid var(--line);padding-top:14px}
+.menu{border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 5px 18px #143b4510}
+.pick{display:flex;align-items:center;gap:10px;padding:11px 12px;font-size:15px;width:100%;text-align:left;background:transparent;border:0}
+.pick .name{font-weight:500}.pick .ref{color:var(--dim);font-size:13px;flex:1}
+.arrow{margin-left:auto;color:var(--sub);display:inline-flex;align-items:center;justify-content:center;font-size:19px;line-height:21px}
+button[aria-expanded=true] .arrow{transform:rotate(90deg)}.pick[aria-expanded=true],.picked{background:#f0f4f4}
+.option{display:flex;align-items:center;gap:4px;margin-top:3px;border-radius:7px}.option:hover{background:var(--field)}
+.option .pick{flex:1;min-width:0}.option button.open{padding:9px 12px;background:transparent;border:0}
+.dot{width:15px;height:15px;border-radius:50%;border:1px solid #95a6ae;flex:none}
+.picked .dot{border:4px solid var(--accent)}
+.excerpt{padding:13px;background:var(--field);border-radius:7px;margin:4px 7px 9px;font-size:14px}
+blockquote{margin:10px 0;padding-left:13px;border-left:2px solid var(--accent);font-family:Georgia,serif;font-size:17px}
+.source{padding:13px 0;border-bottom:1px solid var(--line)}.source p{margin:5px 0}
+#sourceGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+.sourcetag{color:var(--dim);font-size:12px;font-weight:500}
+.math{font-family:Cambria,Georgia,serif;font-size:19px;line-height:1.35}
+.foot{padding:19px 0 30px;font-size:13px;color:var(--sub)}
+@media(max-width:940px){main,header>div{padding-inline:18px}.panes{grid-template-columns:1fr}.panel{padding:18px}#fig{max-width:668px;margin:auto}}
+@media(max-width:550px){main,header>div{padding-inline:10px}header>div{padding-block:10px}header span{display:none}.intro{margin:20px 0 10px}nav{gap:12px}nav button{font-size:14px}nav button span{display:none}.panel{padding:14px}.stats{gap:7px}.stats strong{font-size:17px}#fig{font-size:11.5px}#sourceGrid{grid-template-columns:1fr}.pick{flex-wrap:wrap;gap:4px 8px}.pick .ref{flex-basis:100%}.pick>.arrow{position:relative}.fields{gap:9px}.fields label{display:flex;flex-direction:column;justify-content:space-between}h2{font-size:19px}.bigtable{min-width:585px}.values{min-width:410px}}
+@media print{body{background:white;font-size:10pt}main,header>div{padding:0}header button,nav,.screen{display:none}.panel{border:0;padding:8px}.panes{grid-template-columns:1fr 1fr}.panel,table,details{break-inside:avoid}.tablewrap{overflow:visible}#fig{font-size:11px}*{print-color-adjust:exact}}
+</style></head>
+<body><header><div><div><strong>Rebar<b>X</b></strong><span>Detailing study &nbsp; / &nbsp; D1</span></div>
+<div class="row"><label>Study project <select style="display:inline;width:auto;margin:0;padding-block:5px" id="project"><option value="a">A · ACI example</option><option value="b">B · Project detail</option></select></label><a class="slim" href="INPUTS.md">Input study</a><button class="slim" id="print">Print view</button></div></div></header>
+<main>
+<div class="row intro"><div><div class="eyebrow">Design study &nbsp; · &nbsp; 13 December 2026</div><h1>Pile Head &amp; Toe Detailing</h1>
+<p>Trace a straight bar from the toe into the pile cap and see what changes in the schedule.</p></div>
+<label>Project reference<select id="profile"><option value="aci">ACI 318-19 · Example</option><option value="project">Project specification</option><option value="none">No reference selected</option></select></label></div>
+<nav aria-label="Study views"><button data-view="section" class="current" aria-pressed="true"><span>01</span>Section &amp; BBS</button><button data-view="defaults" aria-pressed="false"><span>02</span>Inputs &amp; defaults</button><button data-view="sources" aria-pressed="false"><span>03</span>Sources</button></nav>
+<div id="custom" hidden class="panel space"><div class="fields"><label>Project document &amp; revision<input id="documentRef" placeholder="Enter document ID and revision"></label><label>Clause or detail reference<input id="clauseRef" placeholder="Enter clause, page or drawing number"></label></div><small class="t8">Project entries are unverified until checked against the approved document. No ACI value carries over automatically.</small></div>
+<section id="section" class="stack">
+<div class="panes">
+<div class="panel">
+<div class="row"><h2>Longitudinal section</h2><span class="pill" id="badge"></span></div>
+<div class="legend t8"><b>P · Bar projection</b><b class="orange">Ld · Required length</b><span>Dashed line · Tip limit</span></div>
+<div id="fig"></div>
+<div class="stats numeral" id="geo"></div>
+<p class="small t8" id="offsetText"></p><p class="small t8">D1 is a synthetic full-length cage. The critical section starts at cut-off unless shifted upward in the advanced inputs. The shaft is shortened in the view. Bar count is schematic. All dimensions are examples for testing.</p>
+</div>
+<div class="panel">
+<div class="row"><h2>Test the detail</h2><button id="reset" class="slim">Reset D1</button></div>
+<label class="pad">Scenario<select id="preset"><option value="base">D1 · Straight extension</option><option value="shallow">Shallow cap · insufficient room</option><option value="short">Short projection · Ld unmet</option><option value="deeper">Deeper cap · same bars</option><option value="longer">Longer Ld and projection</option><option value="noSplice">Shorter pile · no new splice</option><option value="shift">Raised critical section · same cuts</option><option value="custom" disabled>Edited values</option></select></label>
+<div class="fields pad" id="basic"></div>
+<details class="pad"><summary>Critical section, offsets and bar group</summary><div class="fields" id="advanced"></div><small>Top reserve covers the space assigned to cover, cap steel and clearance. Toe offset is measured upward to this bar end. Use the approved detail, not radial cover. Lap is an independent test input.</small></details>
+<div class="note" id="fit" aria-live="polite"></div>
+<div class="small pad">Ld comes from the engineer’s approved calculation for the selected anchorage detail. Changing cap depth changes space. It never sets Ld or extends the bar automatically. <a href="#sources" data-jump="sources">See basis</a></div>
+<details class="pad"><summary>Levels and dimension checks</summary><div id="levelForm"></div></details>
+</div></div>
+<div class="panel" id="bbs">
+<div class="row"><div><div class="eyebrow">Before and after · longitudinal steel only</div><h2>Bar bending schedule</h2></div><span class="pill" id="bbsTag"></span></div>
+<div id="compare" class="pad"></div>
+<div id="cutList" class="pad"></div>
+<p class="small pad">Mass changes and totals use unrounded values. Displayed rows may differ by 0.01 kg when added. Stock splits follow the current RebarX arithmetic. They do not locate or approve splices. Check splice zones, staggering, congestion, confinement, cover, development and construction sequence separately. A hold prevents use of the affected detail. No fabrication schedule is issued.</p>
+</div>
+<div class="panel">
+<div class="row"><h2>Mass from diameter and length</h2><span class="sourcetag">Nominal cross section</span></div>
+<div class="panes pad"><div class="stack"><div class="info"><div class="math">A = π (d / 1,000)² / 4</div><div class="math t8">μ = ρ A &nbsp; · &nbsp; M = μ Σ (qᵢ ℓᵢ / 1,000)</div><p class="small t8">d and cut length ℓ in mm · A in m² · density ρ in kg/m³ · μ in kg/m · quantity q in pieces · M in kg.</p></div>
+<div class="fields"><label>Mass basis<select id="method"><option value="area">Area × density</option><option value="table">Published table</option></select></label><div id="densityField"></div></div>
+</div><div><div id="massText"></div>
+<details class="pad"><summary>Source and rounding</summary><div>For a circular nominal cross section, multiply area by density. The published rates come from a separate materials example, independent of the ACI selection. Keep full precision until the total. <a href="#sources" data-jump="sources">CS2:2012 §1.4.1, Note 4 and Table 2</a>.</div></details></div></div>
+</div>
+</section>
+<section id="defaults" class="stack" hidden>
+<div class="panes">
+<div class="panel stack">
+<div><div class="eyebrow">Settings preview</div><h2>Spiral end turns</h2><p class="muted t4">Choose a row to change the setting. Open its arrow to inspect the source.</p></div>
+<div class="menu">
+<button type="button" class="pick" id="picker" aria-expanded="true" aria-controls="opts"><span class="name">Spiral end turns</span><span class="ref" id="choice"></span><span class="arrow" aria-hidden="true">›</span></button>
+<div id="opts"></div></div>
+<div id="reasonBox" hidden><label>Reason and supporting detail<input id="reason" placeholder="Record the project instruction or comparison purpose"></label></div>
+<div class="note" id="turnStatus" aria-live="polite"></div>
+<div class="row"><button id="restore" class="slim">Reset to profile</button><span class="small">Preview only · no workbook changes</span></div>
+<div class="info" id="turnCalc"></div>
+<small>The turn setting applies only to the spiral example. It does not change the longitudinal BBS on the first page.</small>
+</div>
+<div class="panel stack">
+<div><div class="eyebrow">Project setup</div><h2>Enter once, reuse by type</h2></div>
+<div><h3>1 &nbsp; Select the project reference</h3><p class="t4">Record the adopted code, edition, amendments and project detail. Show an applicable value beside its source. An unverified rule stays unresolved.</p></div>
+<div class="rule"><h3>2 &nbsp; Start with the pile type</h3><p class="t4">Enter type, quantity, diameter, radial cover, cage extent, longitudinal bars and spiral. Start with a single zone. Add rows only where reinforcement changes.</p></div>
+<div class="rule"><h3>3 &nbsp; Ask only for missing detail</h3><p class="t4">For head and toe checks, add the levels, cap dimensions, end offsets and approved anchorage. Share values across matching piles. Keep coordinates for the drawing.</p></div>
+<div class="info">Do not ask for both end levels and the derived length. An independent check value may be supplied. Flag any conflict before output.</div>
+<small>Proposed workflow · <a href="INPUTS.md">Full input register and acceptance tests</a></small>
+</div></div>
+<div class="panel"><h2>What is essential?</h2>
+<p class="small t8">Proposed groups for discussion. The signed project detail determines which values may be inherited.</p>
+<div class="tablewrap pad"><table class="bigtable"><thead><tr><th>When</th><th>Information</th><th>Proposed behavior</th><th>Origin</th></tr></thead><tbody>
+<tr><td>Project</td><td>Code edition, specification revision, bar supply, lap rules, mass basis</td><td>Confirm once. Reuse on matching details. Surface conflicts with project instructions.</td><td>Approved documents</td></tr>
+<tr><td>Each type</td><td>Type ID, pile count, diameter, radial cover, length basis, longitudinal layout, spiral</td><td>Single-zone entry first. Split only on a change in count, diameter or pitch.</td><td>Reinforcement drawing</td></tr>
+<tr><td>Conditional</td><td>Rings, extra zones, varying levels, coordinates, pile IDs</td><td>Ask when applicable. A missing location cannot silently change the pile count.</td><td>Layout and pile schedule</td></tr>
+<tr><td>Head and toe</td><td>Cut-off, toe, embedment, cap depth, end reserves, reference section, required Ld, actual projection</td><td>Request a shared detail once. Missing values leave the check pending. Never infer Ld from depth.</td><td>Engineer’s detail and calculation</td></tr>
+<tr><td>Calculated</td><td>Pile length, clear space, tip levels, total run, stock cuts, quantity and mass</td><td>Show values with formulas and dependencies. Keep the source of each operand.</td><td>Geometry and selected rule</td></tr>
+</tbody></table></div>
+<details class="pad"><summary>Current first-run defaults and proposed safeguards</summary><div class="stack">
+<p>R1 starts with 12,000 mm stock, 100 mm minimum clear spacing and six choices. These are project starting values. The three lap cells are blank and required. The sample lap does not transfer to new projects.</p>
+<div class="tablewrap"><table class="bigtable"><thead><tr><th>Setting</th><th>Current starting choice</th><th>Source</th></tr></thead><tbody id="current"></tbody></table></div>
+<p>For each override, retain old value, new value, units, scope, reason, author, time, reference revision and dependent outputs. Reject a silent downgrade of a mandatory rule. A project exception needs an applicable approved basis. Keep old results traceable if a profile changes.</p>
+</div></details></div></section>
+<section id="sources" class="stack" hidden>
+<div class="panel"><div class="eyebrow">Evidence register</div><h2>What supports each value?</h2>
+<p class="t8">The ACI example demonstrates a reference lookup. It does not select a legally governing code. No sample dimension is a prescribed minimum. Check the adopted edition, jurisdiction, applicable clauses and approved drawings before use.</p>
+<div id="sourceGrid"></div></div>
+<div class="panel stack"><h2>Data contract for a sourced setting</h2>
+<p>Each option records the document, edition, jurisdiction, clause, page, applicability, value, units, formula, link, verification date and rights to display the text. The arrow opens the permitted wording. If a clause is unavailable, display the citation and request the authorized text. Keep project notes separate from the clause.</p>
+<details><summary>Scope limits and release checks</summary><div>The test detail assumes a full-length, straight, continuous bar line with the critical section at cut-off. A shifted section changes the development check. A partial cage needs its own termination elevation. Hooks, headed bars, couplers, tension versus compression, seismic conditions, lap location, changes of bar size and clashes require their own reviewed rules. No automatic bend, shortening, or hook is introduced. Do not project the spiral or rings by the longitudinal projection unless a separate detail requires it.</div></details>
+</div></section>
+<div class="foot row"><span>Two sample projects · Edits last until the page closes or reloads.</span><span>RebarX · Independent study D1 · Geometry and quantities only</span><a href="#sources" data-jump="sources">View sources and limits</a></div>
+</main>
+<script>
+/* MODEL */
+/* SECTION */
+/* APP */
+</script></body></html>
