@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace mbi.window.core
 {
@@ -26,7 +27,6 @@ namespace mbi.window.core
     public sealed class ButtonSlot
     {
         private ButtonAction _action;
-        private ButtonRun _running;
         private bool _hidden;
         private bool _leftOut;
 
@@ -39,8 +39,8 @@ namespace mbi.window.core
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="scope"/> is neither fixed nor per product.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or <paramref name="canPress"/>
-        /// is given without a job.
+        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, <paramref name="press"/> is an
+        /// async method, or <paramref name="canPress"/> is given without a job.
         /// </exception>
         public ButtonSlot(ButtonScope scope, string id, string glyph, Action press = null, Func<bool> canPress = null)
         {
@@ -48,6 +48,23 @@ namespace mbi.window.core
             RequireButton(id, glyph);
             Scope = scope;
             Set(id, glyph, ToAction(press, canPress));
+        }
+
+        /// <summary>
+        /// Refuses, when the code is built, a job that returns a task, as <see cref="ButtonAction"/> does: give such work
+        /// as a <see cref="ButtonAction"/> that runs in the background. A null job with a condition binds here too, and a
+        /// condition needs a job anyway.
+        /// </summary>
+        /// <param name="scope">Whether a product may change the place.</param>
+        /// <param name="id">The button's id.</param>
+        /// <param name="glyph">The button's glyph, or null.</param>
+        /// <param name="press">The job that returns a task.</param>
+        /// <param name="canPress">Whether it can act now.</param>
+        /// <exception cref="ArgumentException">Always, where code reaches it without the compiler.</exception>
+        [Obsolete(ButtonAction.WorkThatWaits, true)]
+        public ButtonSlot(ButtonScope scope, string id, string glyph, Func<Task> press, Func<bool> canPress = null)
+            : this(scope, id, glyph, ButtonAction.RefuseWorkThatWaits(nameof(press)))
+        {
         }
 
         /// <summary>Makes a place with its scope and the button that starts in it, given what the button does.</summary>
@@ -75,6 +92,15 @@ namespace mbi.window.core
         /// <summary>The glyph of the button in this place now, or null.</summary>
         public string Glyph { get; private set; }
 
+        /// <summary>
+        /// What the button in this place does now, or null while its use is not decided. Where it asks first, the window
+        /// keeps the action whose confirm text it shows, and hands that same action to <see cref="PressConfirmed"/>.
+        /// </summary>
+        public ButtonAction Action
+        {
+            get { return _action; }
+        }
+
         /// <summary>How the window draws this place now.</summary>
         public ButtonState State
         {
@@ -99,8 +125,8 @@ namespace mbi.window.core
 
         /// <summary>
         /// The condition's own words for why the job cannot act now, or null: where the condition says yes or gives no
-        /// words, where there is no job, and while the button is hidden or left out. The window says its own words for
-        /// the other reasons: a use not decided yet, and work still running.
+        /// words (none, or only white space), where there is no job, and while the button is hidden or left out. The
+        /// window says its own words for the other reasons: a use not decided yet, and work still running.
         /// </summary>
         public string ReasonText
         {
@@ -131,13 +157,13 @@ namespace mbi.window.core
         }
 
         /// <summary>
-        /// The last run of this place's background work, running or ended, or null: before its first press, and after a
-        /// product puts a button in the place. The run carries on when the place changes. While it runs, the button
-        /// cannot act.
+        /// The last run of the background work of the action in this place, running or ended, or null before its first
+        /// press. The run is the action's, not the place's: it carries on when the place changes, comes back when the
+        /// action is put back, and keeps the action's button inactive wherever it is put while it runs.
         /// </summary>
         public ButtonRun Running
         {
-            get { return _running; }
+            get { return _action == null ? null : _action.LastRun; }
         }
 
         /// <summary>
@@ -153,20 +179,26 @@ namespace mbi.window.core
             if (State != ButtonState.Active)
                 return false;
             if (_action.ConfirmText != null)
-                throw new InvalidOperationException("The button '" + Id + "' asks first: the window shows its confirm text, then calls PressConfirmed.");
+                throw new InvalidOperationException("The button '" + Id + "' asks first: the window shows its action's confirm text, then hands that action to PressConfirmed.");
             Run();
             return true;
         }
 
         /// <summary>
-        /// Does the button's job, or starts its work, if it is active, once the user has answered yes to its confirm
-        /// text. The window's confirm (G2) calls it.
+        /// Does the job of the action the user was asked about, or starts its work, once the user has answered yes to its
+        /// confirm text: if the place still holds that action and the button is active. The window's confirm (G2) calls
+        /// it. While the question is open, the window's thread still runs other work, which may put another action in the
+        /// place; the yes then runs nothing, since it was not given to that action.
         /// </summary>
+        /// <param name="asked">The action whose confirm text the window showed, as <see cref="Action"/> gave it.</param>
         /// <returns>Whether the job ran or the work started.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="asked"/> is null.</exception>
         /// <exception cref="InvalidOperationException">The button's work returned no task.</exception>
-        public bool PressConfirmed()
+        public bool PressConfirmed(ButtonAction asked)
         {
-            if (State != ButtonState.Active)
+            if (asked == null)
+                throw new ArgumentNullException(nameof(asked));
+            if (!ReferenceEquals(asked, _action) || State != ButtonState.Active)
                 return false;
             Run();
             return true;
@@ -183,8 +215,8 @@ namespace mbi.window.core
         /// <exception cref="InvalidOperationException">The place is fixed.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or <paramref name="canPress"/>
-        /// is given without a job.
+        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, <paramref name="press"/> is an
+        /// async method, or <paramref name="canPress"/> is given without a job.
         /// </exception>
         public void Put(string id, string glyph, Action press = null, Func<bool> canPress = null)
         {
@@ -192,6 +224,22 @@ namespace mbi.window.core
             RequireButton(id, glyph);
             Set(id, glyph, ToAction(press, canPress));
             _leftOut = false;
+        }
+
+        /// <summary>
+        /// Refuses, when the code is built, a job that returns a task, as <see cref="ButtonAction"/> does: give such work
+        /// as a <see cref="ButtonAction"/> that runs in the background. A null job with a condition binds here too, and a
+        /// condition needs a job anyway.
+        /// </summary>
+        /// <param name="id">The id of the button put here.</param>
+        /// <param name="glyph">Its glyph, or null.</param>
+        /// <param name="press">The job that returns a task.</param>
+        /// <param name="canPress">Whether it can act now.</param>
+        /// <exception cref="ArgumentException">Always, where code reaches it without the compiler.</exception>
+        [Obsolete(ButtonAction.WorkThatWaits, true)]
+        public void Put(string id, string glyph, Func<Task> press, Func<bool> canPress = null)
+        {
+            ButtonAction.RefuseWorkThatWaits(nameof(press));
         }
 
         /// <summary>
@@ -246,20 +294,15 @@ namespace mbi.window.core
         {
             if (_action == null)
                 return InactiveReason.NotDecided;
-            if (IsRunning() || !_action.CanRun())
+            if (_action.IsRunning || !_action.CanRun())
                 return InactiveReason.CannotActNow;
             return InactiveReason.None;
-        }
-
-        private bool IsRunning()
-        {
-            return _running != null && _running.IsRunning;
         }
 
         private void Run()
         {
             if (_action.RunsInBackground)
-                _running = _action.Start();
+                _action.Start();
             else
                 _action.Run();
         }
@@ -269,7 +312,6 @@ namespace mbi.window.core
             Id = id;
             Glyph = glyph;
             _action = action;
-            _running = null;
         }
 
         private void RequirePerProduct()
@@ -305,7 +347,7 @@ namespace mbi.window.core
         {
             if (press == null && canPress != null)
                 throw new ArgumentException("A condition needs a job to act on.", nameof(canPress));
-            return press == null ? null : new ButtonAction(press, canPress);
+            return press == null ? null : new ButtonAction(ButtonAction.RequireJob(press, nameof(press)), canPress);
         }
     }
 }

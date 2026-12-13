@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,35 +17,71 @@ namespace mbi.window.core
     /// <item><description>a shortcut;</description></item>
     /// <item><description>in place of a job, work that runs in the background, with progress and Cancel.</description></item>
     /// </list>
-    /// A job runs at once, on the window's thread. Work starts there and returns its task; its long part leaves the thread
-    /// through the host's background runner (design-shell 12), never a thread of the core's own (guard G13). Immutable: a
-    /// product changes a per-product place by putting another action in it.
+    /// A job runs at once, on the window's thread. A job that awaits, or that calls work returning a task, is refused: the
+    /// window would take it as done at its first wait, and a failure after the wait would end the process or be lost, out
+    /// of the press's reach. Such work is background work: it starts on the window's thread and returns its task, and its
+    /// long part leaves the thread through the host's background runner (design-shell 12), never a thread of the core's
+    /// own (guard G13). What an action does never changes: a product changes a per-product place by putting another
+    /// action in it.
+    /// <para>
+    /// An action keeps the last run of its work, as the shell design keeps an action's running state (design-shell 5.4).
+    /// So its work runs once at a time wherever the action is put: in two places at once, or put back in a place while it
+    /// still runs. The run is set and read on the window's UI thread, as the places are. It belongs to this object, not
+    /// to what the object does: an action built again from the same data starts with no run. So whoever builds the
+    /// actions, as part 6 builds a page's from data, keeps the object while its work may run.
+    /// </para>
     /// </summary>
     public sealed class ButtonAction
     {
+        // The words of both refusals of a job that waits: the build's, and the one of a job that is an async method.
+        internal const string WorkThatWaits = "A job runs at once on the window's thread. Work that awaits, or returns a "
+            + "task, is background work: give it a token and a progress reporter, and return its task.";
+
         private readonly Action _run;
         private readonly Func<CancellationToken, IProgress<double>, Task> _work;
         private readonly Func<bool> _canRun;
         private readonly Func<string> _whyNot;
+        private ButtonRun _lastRun;
 
         /// <summary>An action whose job runs at once, on the window's thread.</summary>
         /// <param name="run">The job.</param>
         /// <param name="canRun">Whether the job can act now, or null when it always can.</param>
         /// <param name="whyNot">
         /// The words that say why it cannot act now, asked only while it cannot, or null to leave them to the window.
+        /// Words that are empty or only white space count as none.
         /// </param>
         /// <param name="emphasis">How strongly the window draws the button.</param>
         /// <param name="confirmText">The question the window asks before the job runs, or null where it runs at once.</param>
         /// <param name="shortcut">The key that presses the button, or null.</param>
         /// <exception cref="ArgumentNullException"><paramref name="run"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="whyNot"/> is given without a condition, or <paramref name="confirmText"/> is empty or only white
-        /// space.
+        /// <paramref name="run"/> is an async method, <paramref name="whyNot"/> is given without a condition, or
+        /// <paramref name="confirmText"/> is empty or only white space.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="emphasis"/> is not one of the three.</exception>
         public ButtonAction(Action run, Func<bool> canRun = null, Func<string> whyNot = null,
             ButtonEmphasis emphasis = ButtonEmphasis.Secondary, string confirmText = null, ButtonShortcut shortcut = null)
-            : this(run ?? throw new ArgumentNullException(nameof(run)), null, canRun, whyNot, emphasis, confirmText, shortcut)
+            : this(RequireJob(run, nameof(run)), null, canRun, whyNot, emphasis, confirmText, shortcut)
+        {
+        }
+
+        /// <summary>
+        /// Refuses, when the code is built, a job that returns a task: an async lambda, or a call to work that returns a
+        /// task. The window would take it as done at its first wait, and a failure after the wait would end the process or
+        /// be lost. Give it as background work, which takes a token and a progress reporter and returns its task. A job
+        /// that does nothing but throw is refused here too, since the compiler prefers a delegate that returns a value.
+        /// </summary>
+        /// <param name="run">The job that returns a task.</param>
+        /// <param name="canRun">Whether it can act now.</param>
+        /// <param name="whyNot">The words that say why it cannot act now.</param>
+        /// <param name="emphasis">How strongly the window draws the button.</param>
+        /// <param name="confirmText">The question the window asks first.</param>
+        /// <param name="shortcut">The key that presses the button.</param>
+        /// <exception cref="ArgumentException">Always, where code reaches it without the compiler.</exception>
+        [Obsolete(WorkThatWaits, true)]
+        public ButtonAction(Func<Task> run, Func<bool> canRun = null, Func<string> whyNot = null,
+            ButtonEmphasis emphasis = ButtonEmphasis.Secondary, string confirmText = null, ButtonShortcut shortcut = null)
+            : this(RefuseWorkThatWaits(nameof(run)), null, canRun, whyNot, emphasis, confirmText, shortcut)
         {
         }
 
@@ -56,6 +93,7 @@ namespace mbi.window.core
         /// <param name="canRun">Whether the work can start now, or null when it always can.</param>
         /// <param name="whyNot">
         /// The words that say why it cannot start now, asked only while it cannot, or null to leave them to the window.
+        /// Words that are empty or only white space count as none.
         /// </param>
         /// <param name="emphasis">How strongly the window draws the button.</param>
         /// <param name="confirmText">The question the window asks before the work starts, or null where it starts at once.</param>
@@ -111,9 +149,22 @@ namespace mbi.window.core
             return _canRun == null || _canRun();
         }
 
+        // The last run of the work, running or ended, or null before the work's first start.
+        internal ButtonRun LastRun
+        {
+            get { return _lastRun; }
+        }
+
+        internal bool IsRunning
+        {
+            get { return _lastRun != null && _lastRun.IsRunning; }
+        }
+
         internal string WhyNot()
         {
-            return _whyNot == null ? null : _whyNot();
+            // Null is the one way to say there are no words, so blank words are read as none.
+            string words = _whyNot == null ? null : _whyNot();
+            return string.IsNullOrWhiteSpace(words) ? null : words;
         }
 
         internal void Run()
@@ -121,9 +172,30 @@ namespace mbi.window.core
             _run();
         }
 
-        internal ButtonRun Start()
+        internal void Start()
         {
-            return ButtonRun.Start(_work);
+            // Work that throws, or returns no task, leaves the last run as it was.
+            _lastRun = ButtonRun.Start(_work);
+        }
+
+        // A job given as a delegate: a place's job as well as an action's.
+        internal static Action RequireJob(Action run, string name)
+        {
+            if (run == null)
+                throw new ArgumentNullException(name);
+            // An async lambda or method given as a job is async void, which the build cannot refuse when it comes as a
+            // method's name or in a variable. The compiler marks every async method with this attribute.
+            foreach (Delegate job in run.GetInvocationList())
+            {
+                if (job.Method.IsDefined(typeof(AsyncStateMachineAttribute), false))
+                    throw new ArgumentException(WorkThatWaits, name);
+            }
+            return run;
+        }
+
+        internal static Action RefuseWorkThatWaits(string name)
+        {
+            throw new ArgumentException(WorkThatWaits, name);
         }
     }
 }

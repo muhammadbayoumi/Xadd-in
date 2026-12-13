@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.window.core;
@@ -16,6 +19,18 @@ namespace Window.Core.Tests
     {
         private static readonly Action Nothing = () => { };
 
+        // An async void method, given as a job by its name. No test calls it.
+        private static async void WritesLater()
+        {
+            await Task.Yield();
+        }
+
+        private static ArgumentException RefusalOf(Action reflected)
+        {
+            var thrown = Assert.Throws<TargetInvocationException>(reflected);
+            return Assert.IsType<ArgumentException>(thrown.InnerException);
+        }
+
         [Fact]
         public void A_button_whose_use_is_not_decided_says_so()
         {
@@ -27,8 +42,8 @@ namespace Window.Core.Tests
                 Assert.Equal(ButtonState.Inactive, slot.State);
                 Assert.Equal(InactiveReason.NotDecided, slot.Reason);
                 Assert.Null(slot.ReasonText);
+                Assert.Null(slot.Action);
                 Assert.False(slot.Press());
-                Assert.False(slot.PressConfirmed());
             }
         }
 
@@ -66,6 +81,19 @@ namespace Window.Core.Tests
             Assert.Null(back.ReasonText);
             Assert.Equal(InactiveReason.CannotActNow, slot.Reason);
             Assert.Null(slot.ReasonText);
+        }
+
+        [Fact]
+        public void Blank_words_count_as_no_words()
+        {
+            foreach (string blank in new[] { "", "   ", "\t" })
+            {
+                var retry = new ButtonSlot(ButtonScope.PerProduct, "e1.retry", "rotate-cw",
+                    new ButtonAction(Nothing, () => false, () => blank));
+
+                Assert.Equal(InactiveReason.CannotActNow, retry.Reason);
+                Assert.Null(retry.ReasonText);
+            }
         }
 
         [Fact]
@@ -128,6 +156,58 @@ namespace Window.Core.Tests
             Assert.Equal("run", Assert.Throws<ArgumentNullException>(() => new ButtonAction((Action)null)).ParamName);
             Assert.Equal("work", Assert.Throws<ArgumentNullException>(
                 () => new ButtonAction((Func<CancellationToken, IProgress<double>, Task>)null)).ParamName);
+        }
+
+        [Fact]
+        public void A_job_that_returns_a_task_fails_the_build()
+        {
+            // An async lambda, or a call that returns a task, binds to these three, and using one fails the build.
+            // Reached without the compiler, as here by reflection, each refuses its job as well.
+            Func<Task> waits = () => Task.CompletedTask;
+            ConstructorInfo action = typeof(ButtonAction).GetConstructor(new[] { typeof(Func<Task>), typeof(Func<bool>),
+                typeof(Func<string>), typeof(ButtonEmphasis), typeof(string), typeof(ButtonShortcut) });
+            ConstructorInfo place = typeof(ButtonSlot).GetConstructor(new[] { typeof(ButtonScope), typeof(string),
+                typeof(string), typeof(Func<Task>), typeof(Func<bool>) });
+            MethodInfo put = typeof(ButtonSlot).GetMethod("Put",
+                new[] { typeof(string), typeof(string), typeof(Func<Task>), typeof(Func<bool>) });
+
+            foreach (MethodBase refuser in new MethodBase[] { action, place, put })
+            {
+                Assert.NotNull(refuser);
+                var obsolete = refuser.GetCustomAttribute<ObsoleteAttribute>();
+                Assert.True(obsolete != null && obsolete.IsError, refuser + " must fail the build.");
+            }
+
+            var slot = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null, Nothing);
+            Assert.Equal("run", RefusalOf(
+                () => action.Invoke(new object[] { waits, null, null, ButtonEmphasis.Secondary, null, null })).ParamName);
+            Assert.Equal("press", RefusalOf(
+                () => place.Invoke(new object[] { ButtonScope.PerProduct, "rebarx.write-schedule", null, waits, null })).ParamName);
+            Assert.Equal("press", RefusalOf(
+                () => put.Invoke(slot, new object[] { "rebarx.codes", "book-open", waits, null })).ParamName);
+            Assert.Equal("rebarx.write-schedule", slot.Id);
+        }
+
+        [Fact]
+        public void A_job_that_is_an_async_method_is_refused()
+        {
+            // An async method given as a job, through a variable or by its name, is async void, which the build lets
+            // through: the press would end at its first wait, and a failure after it would end the process.
+            Action awaits = async () => await Task.Yield();
+            Action awaitsFirst = awaits;
+            awaitsFirst += Nothing;
+
+            foreach (Action job in new Action[] { awaits, WritesLater, awaitsFirst })
+            {
+                Assert.Equal("run", Assert.Throws<ArgumentException>(() => new ButtonAction(job)).ParamName);
+                Assert.Equal("press", Assert.Throws<ArgumentException>(
+                    () => new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null, job)).ParamName);
+
+                var slot = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null, Nothing);
+                Assert.Equal("press", Assert.Throws<ArgumentException>(
+                    () => slot.Put("rebarx.codes", "book-open", job)).ParamName);
+                Assert.Equal("rebarx.write-schedule", slot.Id);
+            }
         }
 
         [Fact]
@@ -211,6 +291,22 @@ namespace Window.Core.Tests
 
             Assert.Equal(InactiveReason.NotDecided, slot.Reason);
             Assert.Null(slot.ConfirmText);
+
+            var write = new ButtonShortcut(ConsoleKey.F5);
+            var work = new ButtonAction((t, p) => new TaskCompletionSource<bool>().Task,
+                emphasis: ButtonEmphasis.Primary, confirmText: "Write it?", shortcut: write);
+            Assert.Equal(ButtonEmphasis.Primary, work.Emphasis);
+            Assert.Equal("Write it?", work.ConfirmText);
+            Assert.Equal(write, work.Shortcut);
+
+            slot.Put("rebarx.write-schedule", null, work);
+
+            Assert.Same(work, slot.Action);
+            Assert.Equal(ButtonEmphasis.Primary, slot.Emphasis);
+            Assert.Equal("Write it?", slot.ConfirmText);
+            Assert.Equal(write, slot.Shortcut);
+            Assert.True(slot.PressConfirmed(work));
+            Assert.True(slot.Running.IsRunning);
         }
 
         [Fact]
@@ -244,7 +340,9 @@ namespace Window.Core.Tests
             Assert.Throws<InvalidOperationException>(() => delete.Press());
             Assert.Equal(0, deleted);
 
-            Assert.True(delete.PressConfirmed());
+            ButtonAction asked = delete.Action;
+            Assert.Equal("Delete it?", asked.ConfirmText);
+            Assert.True(delete.PressConfirmed(asked));
             Assert.Equal(1, deleted);
         }
 
@@ -255,18 +353,19 @@ namespace Window.Core.Tests
             bool can = false;
             var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
                 new ButtonAction(() => deleted++, () => can, confirmText: "Delete it?"));
+            ButtonAction asked = delete.Action;
 
-            Assert.False(delete.PressConfirmed());
+            Assert.False(delete.PressConfirmed(asked));
             Assert.False(delete.Press());
 
             can = true;
             delete.Hide();
-            Assert.False(delete.PressConfirmed());
+            Assert.False(delete.PressConfirmed(asked));
             Assert.False(delete.Press());
 
             delete.Show();
             delete.LeaveOut();
-            Assert.False(delete.PressConfirmed());
+            Assert.False(delete.PressConfirmed(asked));
             Assert.False(delete.Press());
             Assert.Equal(0, deleted);
         }
@@ -278,8 +377,92 @@ namespace Window.Core.Tests
             var settings = new ButtonSlot(ButtonScope.Fixed, "g4.settings", "settings", new ButtonAction(() => pressed++));
 
             Assert.True(settings.Press());
-            Assert.True(settings.PressConfirmed());
+            Assert.True(settings.PressConfirmed(settings.Action));
             Assert.Equal(2, pressed);
+        }
+
+        [Fact]
+        public void A_yes_runs_only_the_action_the_user_was_asked_about()
+        {
+            var deleted = new List<string>();
+            var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
+                new ButtonAction(() => deleted.Add("page A's item"), emphasis: ButtonEmphasis.Destructive, confirmText: "Delete it?"));
+            ButtonAction asked = delete.Action;
+
+            // While the question is open, the window's thread runs other work: another page puts its own item's action
+            // in the place, with the same words.
+            delete.Put("g1.delete", "trash-2",
+                new ButtonAction(() => deleted.Add("page B's item"), emphasis: ButtonEmphasis.Destructive, confirmText: "Delete it?"));
+            Assert.Equal(asked.ConfirmText, delete.ConfirmText);
+
+            Assert.False(delete.PressConfirmed(asked));
+            Assert.Empty(deleted);
+        }
+
+        [Fact]
+        public void A_yes_never_runs_an_action_whose_question_was_not_shown()
+        {
+            int deleted = 0;
+            int overwritten = 0;
+            var main = new ButtonSlot(ButtonScope.PerProduct, "a2.main", null,
+                new ButtonAction(() => deleted++, emphasis: ButtonEmphasis.Destructive, confirmText: "Delete the project?"));
+            ButtonAction asked = main.Action;
+
+            main.Put("a2.main", null, new ButtonAction(() => overwritten++, emphasis: ButtonEmphasis.Destructive,
+                confirmText: "Overwrite every result sheet?"));
+            Assert.False(main.PressConfirmed(asked));
+            main.Put("a2.main", null, new ButtonAction(() => overwritten++));
+            Assert.False(main.PressConfirmed(asked));
+            Assert.Equal(0, deleted);
+            Assert.Equal(0, overwritten);
+
+            // Put back, the action the user was asked about takes the yes.
+            main.Put("a2.main", null, asked);
+            Assert.True(main.PressConfirmed(asked));
+            Assert.Equal(1, deleted);
+            Assert.Equal(0, overwritten);
+        }
+
+        [Fact]
+        public void A_yes_needs_the_action_it_answers()
+        {
+            var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
+                new ButtonAction(Nothing, confirmText: "Delete it?"));
+
+            Assert.Equal("asked", Assert.Throws<ArgumentNullException>(() => delete.PressConfirmed(null)).ParamName);
+        }
+
+        [Fact]
+        public void Background_work_with_a_confirm_text_starts_only_once_confirmed()
+        {
+            int started = 0;
+            var write = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
+                new ButtonAction((t, p) => { started++; return new TaskCompletionSource<bool>().Task; },
+                    confirmText: "Overwrite the schedule?"));
+            ButtonAction asked = write.Action;
+
+            Assert.Equal("Overwrite the schedule?", write.ConfirmText);
+            Assert.Throws<InvalidOperationException>(() => write.Press());
+            Assert.Equal(0, started);
+
+            Assert.True(write.PressConfirmed(asked));
+            Assert.True(write.Running.IsRunning);
+            Assert.False(write.PressConfirmed(asked));
+            Assert.Equal(1, started);
+        }
+
+        [Fact]
+        public void A_confirm_text_is_asked_whatever_the_emphasis()
+        {
+            int ran = 0;
+            var reset = new ButtonSlot(ButtonScope.PerProduct, "g1.reset", "rotate-ccw",
+                new ButtonAction(() => ran++, confirmText: "Reset the page?"));
+
+            Assert.Equal(ButtonEmphasis.Secondary, reset.Emphasis);
+            Assert.Throws<InvalidOperationException>(() => reset.Press());
+            Assert.Equal(0, ran);
+            Assert.True(reset.PressConfirmed(reset.Action));
+            Assert.Equal(1, ran);
         }
 
         [Fact]
@@ -356,7 +539,7 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Progress_is_a_fraction_from_0_to_1()
+        public void Progress_is_held_to_0_to_1_and_a_report_that_is_not_a_number_changes_nothing()
         {
             IProgress<double> progress = null;
             var write = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
@@ -364,13 +547,79 @@ namespace Window.Core.Tests
             write.Press();
             var run = write.Running;
 
-            progress.Report(0);
-            Assert.Equal(0.0, run.Progress);
+            progress.Report(double.NaN);
+            Assert.Null(run.Progress);
 
-            foreach (var wrong in new[] { -0.01, 1.01, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
-                Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => progress.Report(wrong)).ParamName);
+            progress.Report(0.5);
+            progress.Report(double.NaN);
+            Assert.Equal(0.5, run.Progress);
 
+            progress.Report(1.01);
+            Assert.Equal(1.0, run.Progress);
+            progress.Report(-0.01);
             Assert.Equal(0.0, run.Progress);
+            progress.Report(double.PositiveInfinity);
+            Assert.Equal(1.0, run.Progress);
+            progress.Report(double.NegativeInfinity);
+            Assert.Equal(0.0, run.Progress);
+            Assert.True(run.IsRunning);
+        }
+
+        [Fact]
+        public void Work_whose_steps_add_up_a_hair_past_1_ends_as_done()
+        {
+            // A hundred steps of 1/100 add up to a hair more than 1, which the work reports at its last row.
+            double sum = 0;
+            for (int row = 0; row < 100; row++)
+                sum += 1.0 / 100;
+            Assert.True(sum > 1);
+
+            var write = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
+                new ButtonAction((t, p) =>
+                {
+                    double done = 0;
+                    for (int row = 0; row < 100; row++)
+                    {
+                        done += 1.0 / 100;
+                        p.Report(done);
+                    }
+                    return Task.CompletedTask;
+                }));
+
+            Assert.True(write.Press());
+
+            Assert.Equal(TaskStatus.RanToCompletion, write.Running.Task.Status);
+            Assert.Equal(1.0, write.Running.Progress);
+        }
+
+        [Fact]
+        public void Progress_reads_back_as_reported_to_within_a_billionth()
+        {
+            IProgress<double> progress = null;
+            var write = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
+                new ButtonAction((t, p) => { progress = p; return new TaskCompletionSource<bool>().Task; }));
+            write.Press();
+            var run = write.Running;
+
+            foreach (double reported in new[] { 0.1, 1 / 3.0, 0.999999 })
+            {
+                progress.Report(reported);
+                Assert.InRange(run.Progress.Value, reported - 1e-9, reported + 1e-9);
+            }
+        }
+
+        [Fact]
+        public void A_run_holds_no_field_wider_than_4_bytes()
+        {
+            // In 32-bit Excel the runtime aligns an object's fields to 4 bytes, so a wider field may straddle a cache
+            // line, and each locked write across a line locks the bus (#330's merge gate). A reference is pointer-sized
+            // and pointer-aligned, so it never straddles one.
+            var wide = typeof(ButtonRun).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(f => f.FieldType == typeof(long) || f.FieldType == typeof(ulong)
+                    || f.FieldType == typeof(double) || f.FieldType == typeof(decimal))
+                .Select(f => f.Name);
+
+            Assert.Empty(wide);
         }
 
         [Fact]
@@ -512,6 +761,54 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void Work_still_running_keeps_its_button_inactive_when_its_action_is_put_back()
+        {
+            int started = 0;
+            var done = new TaskCompletionSource<bool>();
+            var write = new ButtonAction((t, p) => { started++; return done.Task; }, emphasis: ButtonEmphasis.Primary);
+            var main = new ButtonSlot(ButtonScope.PerProduct, "a2.main", null, write);
+            Assert.True(main.Press());
+            var run = main.Running;
+
+            // The user opens another page, whose main action fills the place, and comes back while the work runs.
+            main.Put("a2.main", null, new ButtonAction(Nothing));
+            Assert.Equal(ButtonState.Active, main.State);
+            main.Put("a2.main", null, write);
+
+            Assert.Same(run, main.Running);
+            Assert.Equal(ButtonState.Inactive, main.State);
+            Assert.Equal(InactiveReason.CannotActNow, main.Reason);
+            Assert.False(main.Press());
+            Assert.Equal(1, started);
+
+            done.SetResult(true);
+            Assert.Equal(ButtonState.Active, main.State);
+            Assert.True(main.Press());
+            Assert.Equal(2, started);
+        }
+
+        [Fact]
+        public void Work_running_from_one_place_keeps_its_button_inactive_in_another()
+        {
+            int started = 0;
+            var done = new TaskCompletionSource<bool>();
+            var write = new ButtonAction((t, p) => { started++; return done.Task; });
+            var main = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null, write);
+            var item = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null, write);
+
+            Assert.True(main.Press());
+
+            Assert.Same(main.Running, item.Running);
+            Assert.Equal(ButtonState.Inactive, item.State);
+            Assert.Equal(InactiveReason.CannotActNow, item.Reason);
+            Assert.False(item.Press());
+            Assert.Equal(1, started);
+
+            done.SetResult(true);
+            Assert.Equal(ButtonState.Active, item.State);
+        }
+
+        [Fact]
         public void A_running_job_keeps_its_place_inactive_while_hidden_and_shown_again()
         {
             var done = new TaskCompletionSource<bool>();
@@ -539,6 +836,7 @@ namespace Window.Core.Tests
             Assert.Equal(ConsoleModifiers.Control | ConsoleModifiers.Shift, activity.Modifiers);
             Assert.Equal(ConsoleKey.F5, refresh.Key);
             Assert.Equal((ConsoleModifiers)0, refresh.Modifiers);
+            Assert.Equal(ConsoleModifiers.Alt, new ButtonShortcut(ConsoleKey.F4, ConsoleModifiers.Alt).Modifiers);
 
             var same = new ButtonShortcut(ConsoleKey.A, ConsoleModifiers.Shift | ConsoleModifiers.Control);
             Assert.Equal(activity, same);
@@ -553,7 +851,13 @@ namespace Window.Core.Tests
             Assert.NotEqual(activity, new ButtonShortcut(ConsoleKey.B, ConsoleModifiers.Control | ConsoleModifiers.Shift));
             Assert.False(activity.Equals(null));
             Assert.False(activity == null);
+            Assert.False(null == activity);
+            Assert.True(null != activity);
             Assert.True((ButtonShortcut)null == null);
+
+            Assert.True(activity.Equals((object)same));
+            Assert.False(activity.Equals((object)other));
+            Assert.False(activity.Equals((object)"Ctrl+Shift+A"));
         }
 
         [Fact]
