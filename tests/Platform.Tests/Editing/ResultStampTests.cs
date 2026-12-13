@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using mbi.platform.editing;
+using Xunit;
+using static Platform.Tests.Editing.Bbs;
+
+namespace Platform.Tests.Editing
+{
+    public class ResultStampTests
+    {
+        private static readonly KeyValuePair<string, string> Tolerance = new KeyValuePair<string, string>("Matching tolerance", "5 mm");
+
+        [Fact]
+        public void The_stamp_fills_A1_then_a_label_in_A_and_its_value_in_C_then_the_note()
+        {
+            ResultStamp stamp = Stamp(Tolerance);
+            string[,] cells = stamp.Cells(Output);
+
+            Assert.Equal(8, stamp.RowCount);
+            Assert.Equal(8, cells.GetLength(0));
+            Assert.Equal(3, cells.GetLength(1));
+            string[][] expected =
+            {
+                new[] { "RebarX results", null, null },
+                new[] { "Calculated", null, "2026-12-13T09:30:15+02:00" },
+                new[] { "Input fingerprint", null, Input },
+                new[] { "Output fingerprint", null, Output },
+                new[] { "Versions", null, "module 0.1.0; calculation 1; table layout 1" },
+                new[] { "Workbook", null, "Piles.xlsx" },
+                new[] { "Matching tolerance", null, "5 mm" },
+                new[] { Note, null, null },
+            };
+            for (int r = 0; r < expected.Length; r++)
+            {
+                for (int c = 0; c < 3; c++)
+                    Assert.True(expected[r][c] == cells[r, c], "cell " + r + "," + c + ": " + cells[r, c]);
+            }
+            Assert.Equal(new[] { "Calculated", "Input fingerprint", "Output fingerprint", "Versions", "Workbook" }, ResultStamp.PlatformLabels);
+            Assert.Equal(7, Stamp().RowCount);
+        }
+
+        [Theory]
+        [InlineData("en-US")]
+        [InlineData("de-DE")]
+        [InlineData("ar-SA")]
+        [InlineData("th-TH")]
+        [InlineData("fa-IR")]
+        public void The_time_is_ISO_8601_to_the_second_with_its_offset_under_any_culture(string culture)
+        {
+            var precise = new DateTimeOffset(2026, 12, 13, 9, 30, 15, 987, TimeSpan.FromHours(2));
+            string text = Under.Culture(culture,
+                () => new ResultStamp(Title, precise, Input, "0.1.0", 1, "Piles.xlsx", Note).Cells(Output)[1, 2]);
+            Assert.Equal("2026-12-13T09:30:15+02:00", text);
+        }
+
+        [Fact]
+        public void The_offset_is_written_as_it_is_and_the_time_kept_to_the_second()
+        {
+            var india = new DateTimeOffset(2026, 1, 2, 3, 4, 5, 600, new TimeSpan(-5, -30, 0));
+            ResultStamp stamp = new ResultStamp(Title, india, Input, "0.1.0", 1, "Piles.xlsx", Note);
+            Assert.Equal("2026-01-02T03:04:05-05:30", stamp.Cells(Output)[1, 2]);
+            Assert.Equal(new DateTimeOffset(2026, 1, 2, 3, 4, 5, new TimeSpan(-5, -30, 0)), stamp.Calculated);
+            Assert.Equal(new TimeSpan(-5, -30, 0), stamp.Calculated.Offset);
+
+            var utc = new DateTimeOffset(2026, 12, 13, 7, 30, 15, TimeSpan.Zero);
+            Assert.Equal("2026-12-13T07:30:15+00:00", new ResultStamp(Title, utc, Input, "0.1.0", 1, "Piles.xlsx", Note).Cells(Output)[1, 2]);
+        }
+
+        [Fact]
+        public void The_output_fingerprint_is_a_SHA_256_as_the_host_s_hasher_gives_it()
+        {
+            ResultStamp stamp = Stamp();
+            Assert.Throws<ArgumentException>(() => stamp.Cells(Output.ToUpperInvariant()));
+            Assert.Throws<ArgumentException>(() => stamp.Cells(Output.Substring(1)));
+            Assert.Throws<ArgumentException>(() => stamp.Cells(Output + "0"));
+            Assert.Throws<ArgumentException>(() => stamp.Cells(Output.Substring(1) + "g"));
+            Assert.Throws<ArgumentException>(() => stamp.Cells(null));
+            Assert.Equal(new string('0', 64), stamp.Cells(new string('0', 64))[3, 2]);
+        }
+
+        [Fact]
+        public void The_stamp_refuses_what_it_could_not_write_or_read_back()
+        {
+            Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, Input.ToUpperInvariant(), "0.1.0", 1, "P.xlsx", Note));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, Input.Substring(2), "0.1.0", 1, "P.xlsx", Note));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, null, "0.1.0", 1, "P.xlsx", Note));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, Input, "0.1;0", 1, "P.xlsx", Note));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, Input, " ", 1, "P.xlsx", Note));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ResultStamp(Title, Calculated, Input, "0.1.0", -1, "P.xlsx", Note));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(" ", Calculated, Input, "0.1.0", 1, "P.xlsx", Note));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, Input, "0.1.0", 1, " ", Note));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "P.xlsx", null));
+            Assert.Throws<ArgumentException>(() => Stamp(new KeyValuePair<string, string>(" ", "5 mm")));
+            Assert.Throws<ArgumentException>(() => Stamp(new KeyValuePair<string, string>("Tolerance", null)));
+            Assert.Throws<ArgumentException>(() => Stamp(new KeyValuePair<string, string>("Tolerance", new string('x', 32768))));
+            Assert.Throws<ArgumentException>(() => new ResultStamp(new string('x', 32768), Calculated, Input, "0.1.0", 1, "P.xlsx", Note));
+            Assert.Equal("", Stamp(new KeyValuePair<string, string>("Tolerance", "")).ModuleRows[0].Value);
+            Assert.Equal(0, new ResultStamp(Title, Calculated, Input, "0.1.0", 0, "P.xlsx", Note).CalculationVersion);
+        }
+
+        [Fact]
+        public void The_versions_row_carries_the_module_s_further_versions_after_the_two()
+        {
+            string[] further = { "table layout 1", "template T-01 2" };
+            var stamp = new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "Piles.xlsx", Note, further);
+            further[0] = "changed after the stamp was made";
+
+            Assert.Equal("module 0.1.0; calculation 1; table layout 1; template T-01 2", stamp.Cells(Output)[4, 2]);
+            Assert.Equal(new[] { "table layout 1", "template T-01 2" }, stamp.OtherVersions);
+
+            var plain = new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "Piles.xlsx", Note);
+            Assert.Equal("module 0.1.0; calculation 1", plain.Cells(Output)[4, 2]);
+            Assert.Empty(plain.OtherVersions);
+        }
+
+        [Fact]
+        public void A_further_version_is_text_without_a_semicolon_and_the_whole_row_fits_a_cell()
+        {
+            foreach (string bad in new[] { null, "", " ", "layout;1", ";" })
+            {
+                ArgumentException refused = Assert.Throws<ArgumentException>(
+                    () => new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "P.xlsx", Note, new[] { "table layout 1", bad }));
+                Assert.Equal("otherVersions", refused.ParamName);
+            }
+
+            // "module " + the version + "; calculation 1" fills a cell's 32,767 characters at a version of 32,745.
+            Assert.Equal(32767, new ResultStamp(Title, Calculated, Input, new string('x', 32745), 1, "P.xlsx", Note).Cells(Output)[4, 2].Length);
+            Assert.Equal("moduleVersion",
+                Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, Input, new string('x', 32746), 1, "P.xlsx", Note)).ParamName);
+
+            // "module 0.1.0; calculation 1" is 27 characters, so "; " and one further version fill the cell at 32,738.
+            Assert.Equal(32767,
+                new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "P.xlsx", Note, new[] { new string('x', 32738) }).Cells(Output)[4, 2].Length);
+            Assert.Equal("otherVersions", Assert.Throws<ArgumentException>(
+                () => new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "P.xlsx", Note, new[] { new string('x', 32739) })).ParamName);
+        }
+
+        [Fact]
+        public void What_the_stamp_writes_reads_back()
+        {
+            var stamp = new ResultStamp(Title, Calculated, Input, "0.1.0 beta", 3, "Piles (copy).xlsx", Note, new[] { "table layout 2", "template T-01 4" },
+                                        new[] { Tolerance });
+            ResultStampRead read = ResultStampRead.TryRead(StampValue2(stamp), Title);
+
+            Assert.NotNull(read);
+            Assert.Equal(Calculated, read.Calculated);
+            Assert.Equal(TimeSpan.FromHours(2), read.Calculated.Offset);
+            Assert.Equal(Input, read.InputFingerprint);
+            Assert.Equal(Output, read.OutputFingerprint);
+            Assert.Equal("0.1.0 beta", read.ModuleVersion);
+            Assert.Equal(3, read.CalculationVersion);
+            Assert.Equal(new[] { "table layout 2", "template T-01 4" }, read.OtherVersions);
+            Assert.Equal("Piles (copy).xlsx", read.WorkbookName);
+
+            Assert.Empty(ResultStampRead.TryRead(StampValue2(new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "P.xlsx", Note)), Title).OtherVersions);
+        }
+
+        [Theory]
+        [InlineData("RebarX results ")]
+        [InlineData(" RebarX results")]
+        [InlineData("rebarx results")]
+        [InlineData("StationX results")]
+        [InlineData(1.0)]
+        [InlineData(null)]
+        public void A_sheet_is_the_module_s_only_when_A1_holds_exactly_its_title(object a1)
+        {
+            Assert.NotNull(ResultStampRead.TryRead(StampValue2(Stamp()), Title));
+            Assert.Null(ResultStampRead.TryRead(With(StampValue2(Stamp()), 1, 1, a1), Title));
+        }
+
+        public static IEnumerable<object[]> Corruptions => new[]
+        {
+            new object[] { 2, 46004.39 },                                  // Excel turned the time into a date
+            new object[] { 2, "2026-12-13T09:30:15" },                     // no offset
+            new object[] { 2, "2026-12-13 09:30:15+02:00" },
+            new object[] { 2, "2026-12-13T09:30+02:00" },
+            new object[] { 2, " 2026-12-13T09:30:15+02:00" },
+            new object[] { 2, null },
+            new object[] { 3, Input.ToUpperInvariant() },
+            new object[] { 3, Input.Substring(1) },
+            new object[] { 3, 1.5 },
+            new object[] { 4, Output + "0" },
+            new object[] { 4, null },
+            new object[] { 5, "module 0.1.0" },
+            new object[] { 5, "calculation 1; module 0.1.0" },
+            new object[] { 5, "module 0.1.0; calculation -1" },
+            new object[] { 5, "module 0.1.0; calculation x" },
+            new object[] { 5, "module 0.1.0; calculation 1.0" },
+            new object[] { 5, "module  ; calculation 1" },
+            new object[] { 5, "module 0.1.0;calculation 1" },
+            new object[] { 5, "version 0.1.0; calculation 1" },
+            new object[] { 5, "module 0.1.0; layout part 12" },
+            new object[] { 5, "module 0.1;0; calculation 1" },             // a semicolon the writer refuses
+            new object[] { 5, "module 0.1.0; calculation 1; " },           // a blank further version
+            new object[] { 5, "module 0.1.0; calculation 1; layout;1" },
+            new object[] { 5, 1.0 },
+            new object[] { 6, null },
+            new object[] { 6, "  " },
+            new object[] { 6, 7.0 },
+        };
+
+        [Theory]
+        [MemberData(nameof(Corruptions))]
+        public void A_value_that_does_not_read_as_the_stamp_writes_it_makes_the_sheet_another_s(int row, object value)
+        {
+            Assert.Null(ResultStampRead.TryRead(With(StampValue2(Stamp()), row, 3, value), Title));
+        }
+
+        [Fact]
+        public void The_reader_goes_by_position_and_lets_a_later_stamp_add_version_parts()
+        {
+            object[,] value2 = StampValue2(Stamp());
+            for (int row = 2; row <= 6; row++)
+                value2 = With(value2, row, 1, "Label " + row);
+            value2 = With(value2, 5, 3, "module 0.2.0; calculation 2; layout 1");
+            value2 = With(value2, 3, 2, "a note in B");
+
+            ResultStampRead read = ResultStampRead.TryRead(value2, Title);
+            Assert.NotNull(read);
+            Assert.Equal("0.2.0", read.ModuleVersion);
+            Assert.Equal(2, read.CalculationVersion);
+            Assert.Equal(new[] { "layout 1" }, read.OtherVersions);
+        }
+
+        [Fact]
+        public void The_reader_takes_A1_to_C6_as_Excel_gives_them()
+        {
+            object[,] oneBased = StampValue2(Stamp());
+            var zeroBased = new object[6, 3];
+            for (int r = 0; r < 6; r++)
+            {
+                for (int c = 0; c < 3; c++)
+                    zeroBased[r, c] = oneBased[r + 1, c + 1];
+            }
+            Assert.NotNull(ResultStampRead.TryRead(zeroBased, Title));
+
+            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(new object[5, 3], Title));
+            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(new object[6, 2], Title));
+            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead("RebarX results", Title));
+            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(oneBased, " "));
+            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(oneBased, null));
+        }
+    }
+}
