@@ -77,19 +77,22 @@ user.
 
 | Surface | What it holds | Harness |
 |---|---|---|
-| **The Excel ribbon** | Xadd-in's tabs, groups, controls and menus, drawn by Office from the Ribbon Designer and the data-driven menus | Excel running the development build. The states a control can take are in `docs/RibbonButtonStates.md`; how each state is reached in the development build follows this table. |
+| **The Excel ribbon** | Xadd-in's tabs, groups, controls and menus, drawn by Office from the Ribbon Designer and the data-driven menus | Excel running the development build. The states a control can take are in `docs/RibbonButtonStates.md`; how the states drawn so far were reached follows this table. |
 | **WinForms surfaces** | the mbi.platform window and the module sections it hosts (StationX first); the dialog family; the Log Viewer; the task-pane views (the task pane's own frame is Excel's) | **The gallery, `mbi.gallery.exe`: the owner's choice (#142).** It lives in this repository, `tools/gallery/mbi.gallery.csproj` (#173), and builds with `dotnet build tools/gallery/mbi.gallery.csproj -c Release`, x64 by default and x86 with `-p:Platform=x86`. It opens the shipped parts on .NET Framework 4.8, in a process whose manifest declares what `EXCEL.EXE` declares. Every state is a named scenario (`tools/gallery/Scenario.cs`: surface, state, sizes, open, settle, markers), built through the surface's public API with the project's sample data and the product's own strings (the dialogs' buzz switch, set by reflection, is the one exception today: #199), and listed once in `tools/gallery/ScenarioCatalog.cs`; a surface's study adds its scenarios before its first picture. With no argument the gallery opens a picker of every scenario. `mbi.gallery.exe --capture <folder>` opens each scenario over a neutral backdrop and copies it from the screen, so the frame, the shadow and any open menu, list, tooltip or dialog are in the picture. It saves a PNG per scenario with numbered markers, the marker sheet `markers.md`, and `capture.json`, which records the Windows build, the DPI awareness, each monitor's scale and each picture's result; it exits 0 only when every picture was taken settled. The same scenarios run as tests in CI (`tests/Gallery.Tests`, at 100 %). Today it holds the dialog family's eight scenarios, one per case of `DialogHelper.RunVisualTest()`, in the light theme. Not built yet, beside SH-6 (#144): the theme selector, text snapshots, layout invariants, contrast tests, the state guard, and `--check` for local runs at 150 % and 200 % (#142). What only Excel shows stays with Excel running the development build: keyboard handling on Excel's message loop, the window's owner (minimising, closing, switching workbooks), Office's theme as Office reports it, Office's "Optimize for compatibility" mode, and Excel busy. Not on record — how each state that only Excel shows is reached in the development build: these, and any of section 4's states the gallery cannot build; the first study that needs one writes it here. |
 | **Sheets Xadd-in writes** | result sheets (StationX's Report and Points first) and the tables a module creates in the user's workbook | Excel running the development build. Excel draws a sheet; Xadd-in decides its content, its order, its formats and its page setup. Not on record — how each state is reached in the development build; the first study of a sheet writes it here. |
 
 **How the ribbon's states are reached in the development build.** The first ribbon study
 wrote this (#180, 2026-12-10 to 2026-12-12); a later study adds each state it reaches.
 
-**Every picture** masks the Windows user name, which Office shows as the Profile group's
-label, and the subscription button's tip. On the owner's machine a hover opens a ribbon tip
-only on the left half of the screen, so a tip for a control on the right is drawn with
-Excel's window moved left, partly off the screen (x = -1,250, 1,942 px wide, at 150 %).
+**Every picture** hides the Windows user name, which Office shows as the Profile group's
+label, and the account's initials in Excel's title bar (#180's stages 3 to 5), and the
+subscription button's tip (the rule #180 was given with its task; this line is its first
+record). When a session drives Excel by computer use on the owner's machine, a hover opens
+a ribbon tip only on the left half of the screen, so a tip for a control on the right is
+drawn with Excel's window moved left, partly off the screen (x = -1,250, 1,942 px wide, at
+150 %; #237, comment 7541453275, and #225, comment 7562262848).
 
-**Excel's own states** are reached by hand:
+**Excel's own states** are reached by hand, two of them with a mock's help (below):
 
 | State | How it is reached |
 |---|---|
@@ -99,28 +102,34 @@ Excel's window moved left, partly off the screen (x = -1,250, 1,942 px wide, at 
 | Protected View | a workbook marked as downloaded from the internet |
 | A group folded into its popup | the window narrowed past the group's width (section 4) |
 | KeyTips; keyboard focus | Alt, then the tab's KeyTip; the arrow keys |
-| A tip open across a change | the tip opened by a hover, then the change made |
-| An answer that arrives late | a press that waits, then a new workbook (Ctrl+N) or another app brought to the front |
+| A tip open across a change | the tip opened by a hover, then the change made; a change to Xadd-in's own state goes through the mock (#180's `row=`) |
+| An answer that arrives late | a press made to wait (#180's `opening=<ms>`), then a new workbook (Ctrl+N) or another app brought to the front |
 | What assistive technology reads | UI Automation, read natively through `UIAutomationCore.dll`, and MSAA |
 | Office's theme | File > Account > Office Theme |
 | Windows' light mode, a contrast theme, a display scale | Windows Settings: Personalization > Colors; Accessibility > Contrast themes; System > Display > Scale; with Office on "Use system setting". Each is put back afterwards |
 
-**Xadd-in's own states** are reached through a mock: a branch that never merges adds a
-timer on Excel's thread that reads a state file in `%TEMP%` and shows the state it names
-through the product's own views. The mock's own comment lists its keys.
+**Xadd-in's own states** are reached through a mock: a branch that never merges reads a
+state file in `%TEMP%` and shows the state it names through the product's own views. The
+mock's own comment lists its keys.
 
-- #180's, `mock/180-module-tab`, reads `mbix-mock-module.txt`: the Module toggle's, tab's
-  and button's states, each dialog, a press that waits (`opening=<ms>`), and a public
-  build's layout, with the Console group hidden (`console=0`).
+- #180's, `mock/180-module-tab`, reads `mbix-mock-module.txt` twice a second on Excel's
+  thread, so a state changes while Excel runs: the Module toggle's, tab's and button's
+  states, each dialog, a press that waits (`opening=<ms>`), a required update (`update=`,
+  below), and a public build's layout, with the Console group hidden (`console=0`).
 - #225's and #237's, `mock/225-refused-save` and `mock/237-bar-lines`: the first-run
-  setup's states; their records list the keys.
+  setup's states. The first reads `mbix-mock-setup-state.txt` once, as the ribbon starts,
+  so each state takes an Excel start; the second also switches some states live, from
+  `mbix-mock-live.txt`. Their records list the keys.
 
-Not on record — how the states in `docs/RibbonButtonStates.md` are reached: no study has
-drawn the licence's, the data's, the update's or the icons' yet. For a required update,
-#180's mock has a key, `update=required`, that publishes a required, fake version through
-the product's own state; it has not been run in Excel yet. While it is set, a press on the
-update button runs a real check and installs any newer build without asking
-(`UpdateCommand.cs:163-164`). Also not on record — how Office is put in a right-to-left
+Of the states in `docs/RibbonButtonStates.md`, two kinds have been drawn: the icon button
+while icons download, through #237's mock (#237, comment 7541453275), and the licence and
+data buttons locked by a required update, through #180's (sheet 8, 2026-12-13). Its key
+`update=required` publishes a required, fake version (9.9.9.9) through the product's own
+state, so main's latch and sweep act on it as on a real one; `update=installing` and
+`update=uptodate` move it on. Never press the update button while it is set: the press
+runs a real check and installs any newer build without asking (`UpdateCommand.cs:163-164`),
+and a reconnect's real check replaces the fake state (`Bootstrapper.cs:916`). Not on
+record — how the file's other states are reached; and how Office is put in a right-to-left
 display language (section 4's states).
 
 **Shared components and tokens.** Today the dialog family's authored files are the shared
@@ -193,25 +202,33 @@ short:
 layout (the Console group hidden), on main at `1787aba` with #180's mock at `4069a53`, where
 the Module toggle has no image yet, on a display 1,920 px wide. Each is the first width, in
 physical px, at which the group has folded; at 150 % the logical width follows in brackets.
-In a range, Office changes the layout at more than one width.
+A width is the script's W: Excel draws 8 px less at 150 % and 2 px less at 100 %, the rest
+being the window's edges.
 
 | The group that folds | 150 %, no Module toggle | 150 %, the toggle | 100 %, no toggle | 100 %, the toggle |
 |---|---|---|---|---|
-| mbiX add-in | 1,800 (1,200) | 1,875 (1,250) | 1,203 to 1,198 | 1,253 to 1,249 |
-| Hydrocarbon and Energy Hub | 1,678 (1,119) | 1,755 (1,170) | 1,125 to 1,121 | 1,177 to 1,171 |
+| mbiX add-in | 1,800 (1,200) | 1,875 (1,250) | 1,198 | 1,249 |
+| Hydrocarbon and Energy Hub | 1,678 (1,119) | 1,755 (1,170) | 1,121 | 1,171 |
 | Resources and Procurement | 1,618 (1,079) | 1,695 (1,130) | 1,078 | 1,128 |
 | Region | 1,478 (985) | 1,553 (1,035) | 985 | 1,035 |
 | Profile; the toggle goes into its popup | 1,320 (880) | 1,397 (931) | 883 | 933 |
 | The whole ribbon hides | 435 (290) | 435 (290) | below 400, not reached | below 400, not reached |
 
-Excel maximized keeps every group open at both scales, at 150 % by 30 logical px with the
-toggle. In a development build's layout, with the Console group shown and the toggle on, at
+At 100 %, in the few px before each of the first two folds (from 1,203 and from 1,125
+without the toggle, from 1,253 and from 1,177 with it), Office narrows the spacing and cuts
+the label "Hydrocarbon and Energy Hub" to "Hydrocarbon and Energy H…": a cut label, a state
+of its own. At 150 % the sweep found none. Excel maximized keeps every group open at both
+scales, at 150 % by about 35 logical px with the toggle. In a development build's layout,
+with the Console group shown and the toggle on, at
 150 % (#180's stage 4, 2026-12-10, main at `bf5ca4c` with the mock at `48ff76d`), "mbiX
 add-in" is folded even with Excel maximized; Hydrocarbon and Energy Hub folds at 1,843 px,
 Resources and Procurement at 1,783, Region at 1,643 and Profile at 1,485, and at 1,289
-Office clips RateX behind a scroll button. Not on record — RateX's widths once the toggle
-has its image, which moves its steps (#180); and the widths of the Module tab and the
-"mbi" tab.
+Office clips RateX behind a scroll button (found with `-Margin` below 100). Not on record —
+the width at which Office clips the public layout (at 150 %, between Profile's fold and
+437 px: the sweep's `-Margin` left the scroll button out); RateX's widths once the toggle
+has its image, which moves its steps (#180); the Module tab's at 100 % (at 150 % its
+StationX group never folds, and the whole ribbon hides at 435: #180's stage 4); and the
+"mbi" tab's.
 
 **Themes.** Xadd-in follows Office's theme (Oxygen `decisions/0012`). Every Office choice
 counts: Colorful, White, Dark Gray, Black, and "Use system setting" with Windows in light

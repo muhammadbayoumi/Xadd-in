@@ -6,20 +6,25 @@
 #   powershell.exe -ExecutionPolicy Bypass -File tools\ribbon\sweep-fold-widths.ps1 -Test    # do two captures agree?
 #
 # Excel must be running and in front, with the tab to measure selected, on a display at the scale to measure.
-# For each visible width W (physical px) Excel is restored at (-7,0), W+14 wide, the ribbon is captured through
+# For each width W (physical px; see the limits) Excel is restored at (-7,0), W+14 wide, the ribbon is captured through
 # PrintWindow until two captures agree, and its body is compared with the previous width's over their common
 # left part. A coarse pass runs from -From down to -To by -Step; each step that changed is bisected to -Tol px.
 # Saves w-<W>.png on both sides of every change, and widths.tsv (last width of a layout, first width of the next).
 # Excel is left restored at the last width; maximize it afterwards.
 #
 # Limits:
-# - The right -Margin px are left out. Office clips a tab it can't fold further there, behind a scroll button,
-#   so that width isn't found here: read it from the pictures.
+# - The right -Margin px are left out of the comparison. Office draws the scroll button it clips a tab behind in
+#   about the last 95 px at 150 %, so the default doesn't find that width; and as frames are saved only at the
+#   changes found, they can't show where it starts either. Run again over a narrow range with -Margin 80 or less
+#   (#180's stage 4 found 1290 -> 1289 that way).
 # - The screen rows kept (-Top, -Bottom) and compared (-CompareTop, -CompareBottom, counted from -Top) are set for
 #   Excel at 150 % on a display 1920 px wide. #180 used the same rows at 100 %, where the compared rows hold the
 #   ribbon's lower half, the formula bar and the column headers. Check them against w-<From>.png when the scale,
 #   the display or Office's layout differs.
 # - The window is 1015 physical px high.
+# - W is the width meant to be seen: the window is W+14 wide, for two 7 px edges. On #180's display Excel drew
+#   8 px less at 150 % and 2 px less at 100 %; the rest is the window's edge, black in the frames.
+# - The frames show the Windows user name (the Profile group's label): never post one unmasked.
 param([string]$OutDir, [int]$From = 1920, [int]$To = 400, [int]$Step = 20, [int]$Tol = 2, [int]$Margin = 140, [int]$MaxChanges = 0,
       [int]$Top = 70, [int]$Bottom = 282, [int]$CompareTop = 48, [int]$CompareBottom = 188, [switch]$Test)
 Add-Type -ReferencedAssemblies System.Drawing @"
