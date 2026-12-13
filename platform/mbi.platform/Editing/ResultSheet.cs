@@ -187,20 +187,18 @@ namespace mbi.platform.editing
     }
 
     /// <summary>
-    /// A module's result sheet (design 3.6.9 and 4.6): its stamp, then its blocks.
+    /// A module's result sheet (design 3.6.9 and 4.6): its set's stamp, then its blocks.
     /// The last block holds a table, so a rewrite always knows where the results end.
     /// </summary>
     public sealed class ResultSheet
     {
         /// <summary>Creates a sheet. Its name keeps Excel's rules, and no two of its tables share a name, ignoring case.</summary>
         /// <param name="name">The sheet's name, such as "RebarX BBS".</param>
-        /// <param name="stamp">The stamp it opens with.</param>
         /// <param name="blocks">Its blocks, in order, the last one with a table.</param>
         /// <param name="pageSetup">How it prints; portrait, one page wide, when <c>null</c>.</param>
-        public ResultSheet(string name, ResultStamp stamp, IReadOnlyList<ResultBlock> blocks, ResultPageSetup pageSetup = null)
+        public ResultSheet(string name, IReadOnlyList<ResultBlock> blocks, ResultPageSetup pageSetup = null)
         {
             ExcelNames.CheckSheetName(name, nameof(name));
-            if (stamp == null) throw new ArgumentNullException(nameof(stamp));
             if (blocks == null || blocks.Count == 0) throw new ArgumentException("A result sheet needs at least one block.", nameof(blocks));
             if (blocks.Any(b => b == null)) throw new ArgumentException("A block is missing.", nameof(blocks));
             if (blocks[blocks.Count - 1].Table == null)
@@ -218,16 +216,12 @@ namespace mbi.platform.editing
                 throw new ArgumentException("The header to repeat belongs to none of the sheet's tables.", nameof(pageSetup));
 
             Name = name;
-            Stamp = stamp;
             Blocks = blocks.ToList().AsReadOnly();
             PageSetup = pageSetup;
         }
 
         /// <summary>The sheet's name.</summary>
         public string Name { get; }
-
-        /// <summary>The stamp it opens with.</summary>
-        public ResultStamp Stamp { get; }
 
         /// <summary>Its blocks, in order.</summary>
         public IReadOnlyList<ResultBlock> Blocks { get; }
@@ -239,12 +233,15 @@ namespace mbi.platform.editing
         public IEnumerable<ResultTable> Tables => Blocks.Where(b => b.Table != null).Select(b => b.Table);
     }
 
-    /// <summary>The result sheets a module writes in one run (design 3.6.9).</summary>
+    /// <summary>The result sheets a module writes in one run, and the one stamp they all open with (design 3.6.9 and 4.6).</summary>
     public sealed class ResultSheetSet
     {
         /// <summary>Creates a set. No two sheets share a name, and no two tables in it do, since a table's name is unique in the workbook.</summary>
-        public ResultSheetSet(IReadOnlyList<ResultSheet> sheets)
+        /// <param name="stamp">The run's stamp, which every sheet opens with; each sheet adds its own output fingerprint when written.</param>
+        /// <param name="sheets">The sheets, in the order they are written.</param>
+        public ResultSheetSet(ResultStamp stamp, IReadOnlyList<ResultSheet> sheets)
         {
+            if (stamp == null) throw new ArgumentNullException(nameof(stamp));
             if (sheets == null || sheets.Count == 0) throw new ArgumentException("A set needs at least one sheet.", nameof(sheets));
             if (sheets.Any(s => s == null)) throw new ArgumentException("A sheet is missing.", nameof(sheets));
 
@@ -260,8 +257,12 @@ namespace mbi.platform.editing
                 }
             }
 
+            Stamp = stamp;
             Sheets = sheets.ToList().AsReadOnly();
         }
+
+        /// <summary>The run's stamp, which every sheet opens with.</summary>
+        public ResultStamp Stamp { get; }
 
         /// <summary>The sheets, in the order they are written.</summary>
         public IReadOnlyList<ResultSheet> Sheets { get; }

@@ -30,13 +30,15 @@ namespace mbi.platform.editing
         // The Versions row's text, as Cells writes it.
         private readonly string versions;
 
-        /// <summary>Creates a stamp. The output fingerprint is not part of it: it is known only once the values are read back.</summary>
+        /// <summary>
+        /// Creates a stamp. The fingerprints are not part of it: the input fingerprint is the one the write checks against
+        /// the tables (design 3.6.9), and the output fingerprint is known only once the values are read back.
+        /// </summary>
         /// <param name="title">The module's title for its results, such as "RebarX results", in A1. A sheet is the module's
-        /// only when its A1 holds exactly this text.</param>
+        /// only when its A1 holds exactly this text (design 4.6, row 1: the sheet's identity marker), so the title stays
+        /// as it is once the module has written a sheet.</param>
         /// <param name="calculated">When the results were calculated, kept to the second; from the module's UI layer, since
         /// the core has no clock.</param>
-        /// <param name="inputFingerprint">The workbook fingerprint of the tables the results come from: 64 lowercase
-        /// hexadecimal digits.</param>
         /// <param name="moduleVersion">The module's version, without a semicolon.</param>
         /// <param name="calculationVersion">The module's calculation version, raised when the same inputs may give other results.</param>
         /// <param name="workbookName">The workbook's name when written.</param>
@@ -44,12 +46,10 @@ namespace mbi.platform.editing
         /// <param name="otherVersions">The module's further versions, written after the calculation version, such as
         /// "table layout 1" (design 4.6, row 6): each without a semicolon.</param>
         /// <param name="moduleRows">The module's own rows, label and value, written after the platform's five.</param>
-        public ResultStamp(string title, DateTimeOffset calculated, string inputFingerprint, string moduleVersion, int calculationVersion,
+        public ResultStamp(string title, DateTimeOffset calculated, string moduleVersion, int calculationVersion,
                            string workbookName, string note, IReadOnlyList<string> otherVersions = null,
                            IReadOnlyList<KeyValuePair<string, string>> moduleRows = null)
         {
-            if (!IsSha256Hex(inputFingerprint))
-                throw new ArgumentException("The input fingerprint is 64 lowercase hexadecimal digits.", nameof(inputFingerprint));
             if (!IsVersion(moduleVersion))
                 throw new ArgumentException("A module version is required, without a semicolon.", nameof(moduleVersion));
             if (calculationVersion < 0) throw new ArgumentOutOfRangeException(nameof(calculationVersion));
@@ -72,7 +72,6 @@ namespace mbi.platform.editing
 
             Title = Required(title, nameof(title));
             Calculated = calculated.AddTicks(-(calculated.Ticks % TimeSpan.TicksPerSecond));
-            InputFingerprint = inputFingerprint;
             ModuleVersion = moduleVersion;
             CalculationVersion = calculationVersion;
             OtherVersions = Array.AsReadOnly(others);
@@ -86,9 +85,6 @@ namespace mbi.platform.editing
 
         /// <summary>When the results were calculated, to the second.</summary>
         public DateTimeOffset Calculated { get; }
-
-        /// <summary>The workbook fingerprint of the tables the results come from.</summary>
-        public string InputFingerprint { get; }
 
         /// <summary>The module's version.</summary>
         public string ModuleVersion { get; }
@@ -112,16 +108,22 @@ namespace mbi.platform.editing
         public int RowCount => 7 + ModuleRows.Count;
 
         /// <summary>
-        /// The stamp's cells, <see cref="RowCount"/> rows by three columns (A, B and C), with the output fingerprint in row 4:
+        /// The stamp's cells, <see cref="RowCount"/> rows by three columns (A, B and C), with the fingerprints in rows 3 and 4:
         /// <c>null</c> where a cell stays empty. Every value is text, and is written as text, into cells formatted "@"
         /// first: a fingerprint of digits alone, or a workbook named "2026", would otherwise become a number.
         /// </summary>
-        public string[,] Cells(string outputFingerprint)
+        /// <param name="inputFingerprint">The workbook fingerprint of the tables the results come from, as the write checked
+        /// it against what the tables hold (design 3.6.9): 64 lowercase hexadecimal digits.</param>
+        /// <param name="outputFingerprint">The fingerprint of the sheet's table values as read back: 64 lowercase
+        /// hexadecimal digits.</param>
+        public string[,] Cells(string inputFingerprint, string outputFingerprint)
         {
+            if (!IsSha256Hex(inputFingerprint))
+                throw new ArgumentException("The input fingerprint is 64 lowercase hexadecimal digits.", nameof(inputFingerprint));
             if (!IsSha256Hex(outputFingerprint))
                 throw new ArgumentException("The output fingerprint is 64 lowercase hexadecimal digits.", nameof(outputFingerprint));
 
-            string[] values = { Calculated.ToString(TimeFormat, CultureInfo.InvariantCulture), InputFingerprint, outputFingerprint, versions, WorkbookName };
+            string[] values = { Calculated.ToString(TimeFormat, CultureInfo.InvariantCulture), inputFingerprint, outputFingerprint, versions, WorkbookName };
 
             var cells = new string[RowCount, 3];
             cells[0, 0] = Title;
@@ -202,16 +204,22 @@ namespace mbi.platform.editing
         public string WorkbookName { get; }
 
         /// <summary>
-        /// Reads a stamp from the <c>Value2</c> of A1:C6, as Excel gives it. <c>null</c> when the sheet does not carry the
-        /// module's stamp, so it is not the module's sheet: A1 is not exactly the title, or a value in C2:C6 is not exactly
-        /// as the stamp writes it. The labels in column A are not read.
+        /// Reads a stamp from the <c>Value2</c> of A1:C6, as Excel gives it (design 3.6.9, Inspect). <c>null</c> when the sheet
+        /// carries no readable stamp of the module's: A1 is not exactly the title, so the sheet is another's (R-05); or A1 is
+        /// the title but a value in C2:C6 is not exactly as the stamp writes it, so the module's stamp cannot be read (R-04).
+        /// A1 is read exactly, as the sheet's identity marker (design 4.6, row 1); the labels in A2:A6 are not read.
         /// </summary>
-        public static ResultStampRead TryRead(object stampValue2, string title)
+        /// <param name="stampValue2">The <c>Value2</c> of A1:C6.</param>
+        /// <param name="title">The module's title for its results.</param>
+        /// <param name="owned">Whether A1 holds exactly the title, so the sheet is the module's, its stamp read or not.</param>
+        public static ResultStampRead TryRead(object stampValue2, string title, out bool owned)
         {
+            owned = false;
             if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("The module's title is required.", nameof(title));
             object[,] cells = ExcelValues.ToGrid(stampValue2, Rows, Columns, nameof(stampValue2));
 
             if (!(cells[0, 0] is string a1) || !string.Equals(a1, title, StringComparison.Ordinal)) return null;
+            owned = true;
             if (!(cells[1, 2] is string time)
                 || !DateTimeOffset.TryParseExact(time, ResultStamp.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None,
                                                  out DateTimeOffset calculated)

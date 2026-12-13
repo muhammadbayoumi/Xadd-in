@@ -26,7 +26,7 @@ namespace Platform.Tests.Editing
         public static readonly IReadOnlyList<string> Layout = new[] { "table layout 1" };
 
         public static ResultStamp Stamp(params KeyValuePair<string, string>[] moduleRows) =>
-            new ResultStamp(Title, Calculated, Input, "0.1.0", 1, "Piles.xlsx", Note, Layout, moduleRows);
+            new ResultStamp(Title, Calculated, "0.1.0", 1, "Piles.xlsx", Note, Layout, moduleRows);
 
         /// <summary>A table of a text Member column and a number Mass column, with a total row when asked.</summary>
         public static ResultTable Table(string name, int rows, bool total = false)
@@ -37,10 +37,9 @@ namespace Platform.Tests.Editing
         }
 
         /// <summary>The BBS sheet: a summary, the schedule, then the masses by bar size and by pile type, each with a total row.</summary>
-        public static ResultSheet BbsSheet(int summaryLines = 2, int scheduleRows = 10, int bySize = 2, int byType = 3, ResultStamp stamp = null,
-                                        string name = "RebarX BBS")
+        public static ResultSheet BbsSheet(int summaryLines = 2, int scheduleRows = 10, int bySize = 2, int byType = 3, string name = "RebarX BBS")
         {
-            return new ResultSheet(name, stamp ?? Stamp(), new[]
+            return new ResultSheet(name, new[]
             {
                 new ResultBlock("Summary", Enumerable.Range(1, summaryLines).Select(i => "Line " + i).ToList()),
                 new ResultBlock("Bar bending schedule", new[] { "Lengths and dimensions in mm; masses in kg." }, Table("RebarX_BBS", scheduleRows)),
@@ -50,9 +49,9 @@ namespace Platform.Tests.Editing
         }
 
         /// <summary>The Value2 of A1:C6 of a sheet that carries the stamp, as Excel gives it back: a 1-based object[,].</summary>
-        public static object[,] StampValue2(ResultStamp stamp, string output = null)
+        public static object[,] StampValue2(ResultStamp stamp, string input = null, string output = null)
         {
-            string[,] cells = stamp.Cells(output ?? Output);
+            string[,] cells = stamp.Cells(input ?? Input, output ?? Output);
             return Sheet.Block(Enumerable.Range(0, ResultStampRead.Rows).Select(r => new object[] { cells[r, 0], cells[r, 1], cells[r, 2] }).ToArray());
         }
 

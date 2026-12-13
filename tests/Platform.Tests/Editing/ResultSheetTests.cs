@@ -107,7 +107,7 @@ namespace Platform.Tests.Editing
         public void A_result_sheet_keeps_the_same_name_rule_as_an_input_sheet(string name)
         {
             Assert.Throws<ArgumentException>(() => new TableSheetLayout(name));
-            Assert.Throws<ArgumentException>(() => new ResultSheet(name, Stamp(), new[] { new ResultBlock("Schedule", null, Bbs.Table("RebarX_T", 1)) }));
+            Assert.Throws<ArgumentException>(() => new ResultSheet(name, new[] { new ResultBlock("Schedule", null, Bbs.Table("RebarX_T", 1)) }));
         }
 
         [Fact]
@@ -126,13 +126,12 @@ namespace Platform.Tests.Editing
             ResultBlock schedule = new ResultBlock("Schedule", null, Bbs.Table("RebarX_BBS", 2));
             ResultBlock again = new ResultBlock("Again", null, Bbs.Table("rebarx_bbs", 1));
 
-            Assert.Equal(2, new ResultSheet("RebarX BBS", Stamp(), new[] { lines, schedule }).Blocks.Count);
-            Assert.StartsWith("The last block holds a table", Refused(() => new ResultSheet("RebarX BBS", Stamp(), new[] { schedule, lines })));
-            Assert.StartsWith("Two tables are named 'rebarx_bbs'.", Refused(() => new ResultSheet("RebarX BBS", Stamp(), new[] { schedule, again })));
-            Assert.Throws<ArgumentException>(() => new ResultSheet("RebarX BBS", Stamp(), new ResultBlock[0]));
-            Assert.Throws<ArgumentException>(() => new ResultSheet("RebarX BBS", Stamp(), null));
-            Assert.Throws<ArgumentException>(() => new ResultSheet("RebarX BBS", Stamp(), new[] { schedule, null }));
-            Assert.Throws<ArgumentNullException>(() => new ResultSheet("RebarX BBS", null, new[] { schedule }));
+            Assert.Equal(2, new ResultSheet("RebarX BBS", new[] { lines, schedule }).Blocks.Count);
+            Assert.StartsWith("The last block holds a table", Refused(() => new ResultSheet("RebarX BBS", new[] { schedule, lines })));
+            Assert.StartsWith("Two tables are named 'rebarx_bbs'.", Refused(() => new ResultSheet("RebarX BBS", new[] { schedule, again })));
+            Assert.Throws<ArgumentException>(() => new ResultSheet("RebarX BBS", new ResultBlock[0]));
+            Assert.Throws<ArgumentException>(() => new ResultSheet("RebarX BBS", null));
+            Assert.Throws<ArgumentException>(() => new ResultSheet("RebarX BBS", new[] { schedule, null }));
 
             ResultSheet sheet = BbsSheet();
             Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize", "RebarX_MassByType" }, sheet.Tables.Select(t => t.Name));
@@ -143,16 +142,16 @@ namespace Platform.Tests.Editing
         {
             ResultBlock[] blocks = { new ResultBlock("Schedule", null, Bbs.Table("RebarX_BBS", 2)) };
             var landscape = new ResultPageSetup(ResultOrientation.Landscape, false, "rebarx_bbs");
-            ResultSheet sheet = new ResultSheet("RebarX BBS", Stamp(), blocks, landscape);
+            ResultSheet sheet = new ResultSheet("RebarX BBS", blocks, landscape);
             Assert.Same(landscape, sheet.PageSetup);
             Assert.Equal(ResultOrientation.Landscape, sheet.PageSetup.Orientation);
             Assert.False(sheet.PageSetup.FitToPageWidth);
 
             Assert.StartsWith("The header to repeat belongs to none of the sheet's tables.",
-                Refused(() => new ResultSheet("RebarX BBS", Stamp(), blocks, new ResultPageSetup(repeatHeaderOf: "RebarX_Other"))));
+                Refused(() => new ResultSheet("RebarX BBS", blocks, new ResultPageSetup(repeatHeaderOf: "RebarX_Other"))));
             Assert.Throws<ArgumentOutOfRangeException>(() => new ResultPageSetup((ResultOrientation)2));
 
-            ResultPageSetup standard = new ResultSheet("RebarX BBS", Stamp(), blocks).PageSetup;
+            ResultPageSetup standard = new ResultSheet("RebarX BBS", blocks).PageSetup;
             Assert.Equal(ResultOrientation.Portrait, standard.Orientation);
             Assert.True(standard.FitToPageWidth);
             Assert.Null(standard.RepeatHeaderOf);
@@ -162,15 +161,23 @@ namespace Platform.Tests.Editing
         public void A_set_names_each_sheet_once_and_each_table_once_across_its_sheets()
         {
             ResultSheet bbs = BbsSheet();
-            ResultSheet other = new ResultSheet("RebarX Masses", Stamp(), new[] { new ResultBlock("Masses", null, Bbs.Table("RebarX_Masses", 1)) });
-            Assert.Equal(new[] { bbs, other }, new ResultSheetSet(new[] { bbs, other }).Sheets);
+            ResultSheet other = new ResultSheet("RebarX Masses", new[] { new ResultBlock("Masses", null, Bbs.Table("RebarX_Masses", 1)) });
+            Assert.Equal(new[] { bbs, other }, new ResultSheetSet(Stamp(), new[] { bbs, other }).Sheets);
 
-            Assert.StartsWith("Two sheets are named 'rebarx bbs'.", Refused(() => new ResultSheetSet(new[] { bbs, BbsSheet(name: "rebarx bbs") })));
-            ResultSheet clash = new ResultSheet("RebarX Masses", Stamp(), new[] { new ResultBlock("Masses", null, Bbs.Table("REBARX_BBS", 1)) });
-            Assert.StartsWith("Two sheets hold a table named 'REBARX_BBS'.", Refused(() => new ResultSheetSet(new[] { bbs, clash })));
-            Assert.Throws<ArgumentException>(() => new ResultSheetSet(new ResultSheet[0]));
-            Assert.Throws<ArgumentException>(() => new ResultSheetSet(null));
-            Assert.Throws<ArgumentException>(() => new ResultSheetSet(new[] { bbs, null }));
+            Assert.StartsWith("Two sheets are named 'rebarx bbs'.", Refused(() => new ResultSheetSet(Stamp(), new[] { bbs, BbsSheet(name: "rebarx bbs") })));
+            ResultSheet clash = new ResultSheet("RebarX Masses", new[] { new ResultBlock("Masses", null, Bbs.Table("REBARX_BBS", 1)) });
+            Assert.StartsWith("Two sheets hold a table named 'REBARX_BBS'.", Refused(() => new ResultSheetSet(Stamp(), new[] { bbs, clash })));
+            Assert.Throws<ArgumentException>(() => new ResultSheetSet(Stamp(), new ResultSheet[0]));
+            Assert.Throws<ArgumentException>(() => new ResultSheetSet(Stamp(), null));
+            Assert.Throws<ArgumentException>(() => new ResultSheetSet(Stamp(), new[] { bbs, null }));
+        }
+
+        [Fact]
+        public void A_set_carries_the_one_stamp_every_sheet_of_the_run_opens_with()
+        {
+            ResultStamp stamp = Stamp();
+            Assert.Same(stamp, new ResultSheetSet(stamp, new[] { BbsSheet() }).Stamp);
+            Assert.Equal("stamp", Assert.Throws<ArgumentNullException>(() => new ResultSheetSet(null, new[] { BbsSheet() })).ParamName);
         }
 
         [Fact]
@@ -211,9 +218,9 @@ namespace Platform.Tests.Editing
             var lines = new[] { "One" };
             var block = new ResultBlock("Schedule", lines, table);
             var blocks = new List<ResultBlock> { block };
-            var sheet = new ResultSheet("RebarX BBS", Stamp(), blocks);
+            var sheet = new ResultSheet("RebarX BBS", blocks);
             var sheets = new List<ResultSheet> { sheet };
-            var set = new ResultSheetSet(sheets);
+            var set = new ResultSheetSet(Stamp(), sheets);
 
             columns.Clear();
             row[0] = T("P9");

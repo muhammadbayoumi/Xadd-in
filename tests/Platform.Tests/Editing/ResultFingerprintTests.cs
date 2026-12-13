@@ -39,9 +39,9 @@ namespace Platform.Tests.Editing
             // The stamp takes a fingerprint only as 64 lowercase hexadecimal digits: the shape HashUtility gives the host.
             string output = Of(Schedule());
             string input = Sha256Hasher.Instance.Sha256Hex("the module's tables");
-            var stamp = new ResultStamp(Bbs.Title, Bbs.Calculated, input, "0.1.0", 1, "Piles.xlsx", Bbs.Note);
+            var stamp = new ResultStamp(Bbs.Title, Bbs.Calculated, "0.1.0", 1, "Piles.xlsx", Bbs.Note);
 
-            ResultStampRead read = ResultStampRead.TryRead(Bbs.StampValue2(stamp, output), Bbs.Title);
+            ResultStampRead read = ResultStampRead.TryRead(Bbs.StampValue2(stamp, input, output), Bbs.Title, out _);
             Assert.Equal(input, read.InputFingerprint);
             Assert.Equal(output, read.OutputFingerprint);
         }
