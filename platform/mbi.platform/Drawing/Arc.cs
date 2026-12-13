@@ -9,16 +9,22 @@ namespace mbi.platform.drawing
     public sealed class Arc : Primitive
     {
         /// <summary>Creates an arc.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">The radius is not over 0, an angle is not finite, or the sweep is 0 or more than a full turn.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The radius is not over 0, an angle is not finite, or the sweep is 0 or passes a full turn by more than a relative 1e-9.</exception>
         /// <exception cref="ArgumentException">The stroke is empty.</exception>
         public Arc(EntityRef entity, Point2 centre, double radius, double startAngle, double sweepAngle, StrokeStyle stroke)
-            : base(entity, BoundsOf(centre, Require.Positive(radius, nameof(radius)), Require.Finite(startAngle, nameof(startAngle)), Sweep(sweepAngle)))
+            : this(entity, Require.Stroke(stroke, nameof(stroke)), centre, Require.Positive(radius, nameof(radius)),
+                   Require.Finite(startAngle, nameof(startAngle)), Sweep(sweepAngle))
+        {
+        }
+
+        private Arc(EntityRef entity, StrokeStyle stroke, Point2 centre, double radius, double startAngle, double sweepAngle)
+            : base(entity, BoundsOf(centre, radius, startAngle, sweepAngle))
         {
             Centre = centre;
             Radius = radius;
             StartAngle = startAngle;
             SweepAngle = sweepAngle;
-            Stroke = Require.Stroke(stroke, nameof(stroke));
+            Stroke = stroke;
         }
 
         /// <summary>The centre.</summary>
@@ -30,7 +36,10 @@ namespace mbi.platform.drawing
         /// <summary>Where the arc starts, in radians.</summary>
         public double StartAngle { get; }
 
-        /// <summary>How far it turns, in radians: positive counter-clockwise, at most a full turn either way.</summary>
+        /// <summary>
+        /// How far it turns, in radians: positive counter-clockwise, at most a full turn either way. A sweep given up to a
+        /// relative 1e-9 past a full turn, as a computed full circle can be, is kept as the full turn.
+        /// </summary>
         public double SweepAngle { get; }
 
         /// <summary>How the arc is drawn.</summary>
@@ -65,12 +74,20 @@ namespace mbi.platform.drawing
         /// <summary>A full turn, 2π radians.</summary>
         internal const double FullTurn = 2 * Math.PI;
 
+        /// <summary>
+        /// The largest sweep taken as a full turn: a full turn and a relative 1e-9 more. A full circle computed as a length
+        /// over its radius can land a few units in the last place past 2π. StationX's core lets a full circle through with
+        /// the same relative 1e-9 (<c>HorizontalAlignment.MostTurn</c>), so an element it accepts can always be drawn. G7 keeps
+        /// the two from sharing one constant, so a test in Modules.Tests (<c>TwinRuleTests</c>) holds them together.
+        /// </summary>
+        internal const double MostSweep = FullTurn * (1 + 1e-9);
+
         private static double Sweep(double sweepAngle)
         {
             Require.Finite(sweepAngle, nameof(sweepAngle));
-            if (sweepAngle == 0 || Math.Abs(sweepAngle) > FullTurn)
+            if (sweepAngle == 0 || Math.Abs(sweepAngle) > MostSweep)
                 throw new ArgumentOutOfRangeException(nameof(sweepAngle), sweepAngle, "The sweep is not 0 and at most a full turn either way.");
-            return sweepAngle;
+            return Math.Max(-FullTurn, Math.Min(FullTurn, sweepAngle));
         }
     }
 }

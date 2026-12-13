@@ -40,6 +40,8 @@ namespace Platform.Tests.Drawing
             Assert.Equal(new Point2(1, 2), new Point2(1, 2));
             Assert.True(new Point2(1, 2) == new Point2(1, 2));
             Assert.True(new Point2(1, 2) != new Point2(2, 1));
+            Assert.NotEqual(new Point2(1, 2), new Point2(0, 2));
+            Assert.NotEqual(new Point2(1, 2), new Point2(1, 3));
             Assert.Equal(new Point2(0.0, 0.0), new Point2(-0.0, -0.0));
             Assert.Equal(new Point2(0.0, 0.0).GetHashCode(), new Point2(-0.0, -0.0).GetHashCode());
             Assert.False(new Point2(1, 2).Equals("(1, 2)"));
@@ -85,9 +87,11 @@ namespace Platform.Tests.Drawing
             Assert.False(unit.Intersects(empty));
             Assert.False(empty.Contains(empty));
             Assert.False(unit.Contains(empty));
+            Assert.False(empty.Contains(Bounds.Of(new Point2(0, 0))));
             Assert.Equal(unit, empty.Union(unit));
             Assert.Equal(unit, unit.Union(empty));
             Assert.Equal(empty, empty.Inflate(1, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => empty.Inflate(double.NaN, 0));
             Assert.Equal("[empty]", empty.ToString());
             Assert.Throws<InvalidOperationException>(() => empty.MinX);
             Assert.Throws<InvalidOperationException>(() => empty.MaxY);
@@ -115,7 +119,11 @@ namespace Platform.Tests.Drawing
         [InlineData(1, 0, 0, 1, "maxX")]
         [InlineData(0, 1, 1, 0, "maxY")]
         [InlineData(double.NaN, 0, 1, 1, "minX")]
+        [InlineData(0, double.NaN, 1, 1, "minY")]
+        [InlineData(0, double.NegativeInfinity, 1, 1, "minY")]
         [InlineData(0, 0, double.PositiveInfinity, 1, "maxX")]
+        [InlineData(0, 0, 1, double.NaN, "maxY")]
+        [InlineData(0, 0, 1, double.PositiveInfinity, "maxY")]
         public void A_rectangle_refuses_edges_out_of_order_or_not_finite(double minX, double minY, double maxX, double maxY, string parameter)
         {
             var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => new Bounds(minX, minY, maxX, maxY));
@@ -135,15 +143,20 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void Rectangles_that_touch_at_an_edge_or_a_corner_meet()
+        public void Rectangles_meet_when_they_touch_on_any_side_and_not_when_apart_on_any_side()
         {
             var a = new Bounds(0, 0, 1, 1);
 
-            Assert.True(a.Intersects(new Bounds(1, 0, 2, 1)));
-            Assert.True(a.Intersects(new Bounds(1, 1, 2, 2)));
+            Assert.True(a.Intersects(new Bounds(1, 0, 2, 1)));     // touching on the right
+            Assert.True(a.Intersects(new Bounds(-1, 0, 0, 1)));    // on the left
+            Assert.True(a.Intersects(new Bounds(0, 1, 1, 2)));     // above
+            Assert.True(a.Intersects(new Bounds(0, -1, 1, 0)));    // below
+            Assert.True(a.Intersects(new Bounds(1, 1, 2, 2)));     // at a corner
             Assert.True(a.Intersects(new Bounds(0.25, 0.25, 0.5, 0.5)));
-            Assert.False(a.Intersects(new Bounds(1.000001, 0, 2, 1)));
-            Assert.False(a.Intersects(new Bounds(0, -2, 1, -0.000001)));
+            Assert.False(a.Intersects(new Bounds(1.000001, 0, 2, 1)));     // apart on the right
+            Assert.False(a.Intersects(new Bounds(-2, 0, -0.000001, 1)));   // on the left
+            Assert.False(a.Intersects(new Bounds(0, 1.000001, 1, 2)));     // above
+            Assert.False(a.Intersects(new Bounds(0, -2, 1, -0.000001)));   // below
         }
 
         [Fact]
@@ -153,10 +166,16 @@ namespace Platform.Tests.Drawing
 
             Assert.True(a.Contains(new Point2(0, 0)));
             Assert.True(a.Contains(new Point2(2, 1)));
-            Assert.False(a.Contains(new Point2(2.0000001, 1)));
+            Assert.False(a.Contains(new Point2(2.0000001, 1)));   // outside on the right
+            Assert.False(a.Contains(new Point2(-0.1, 0.5)));      // on the left
+            Assert.False(a.Contains(new Point2(1, 1.1)));         // above
+            Assert.False(a.Contains(new Point2(1, -0.1)));        // below
             Assert.True(a.Contains(a));
             Assert.True(a.Contains(new Bounds(0.5, 0.5, 2, 1)));
-            Assert.False(a.Contains(new Bounds(0.5, 0.5, 2.5, 1)));
+            Assert.False(a.Contains(new Bounds(0.5, 0.5, 2.5, 1)));   // reaching out on the right
+            Assert.False(a.Contains(new Bounds(-0.5, 0.5, 1, 1)));    // on the left
+            Assert.False(a.Contains(new Bounds(0.5, 0.5, 1, 1.5)));   // above
+            Assert.False(a.Contains(new Bounds(0.5, -0.5, 1, 1)));    // below
         }
 
         [Fact]
@@ -165,7 +184,8 @@ namespace Platform.Tests.Drawing
             Assert.Equal(new Bounds(-1, -2, 3, 5), new Bounds(0, 0, 2, 3).Inflate(1, 2));
             Assert.Equal(new Bounds(0, 0, 2, 3), new Bounds(0, 0, 2, 3).Inflate(0, 0));
             Assert.Throws<ArgumentOutOfRangeException>(() => new Bounds(0, 0, 2, 3).Inflate(-1, 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new Bounds(0, 0, 2, 3).Inflate(0, double.NaN));
+            var nan = Assert.Throws<ArgumentOutOfRangeException>(() => new Bounds(0, 0, 2, 3).Inflate(0, double.NaN));
+            Assert.Equal("dy", nan.ParamName);
         }
 
         [Fact]
@@ -174,6 +194,9 @@ namespace Platform.Tests.Drawing
             Assert.Equal(new Bounds(0, 0, 1, 1), new Bounds(0, 0, 1, 1));
             Assert.Equal(new Bounds(0, 0, 1, 1).GetHashCode(), new Bounds(0, 0, 1, 1).GetHashCode());
             Assert.True(new Bounds(0, 0, 1, 1) != new Bounds(0, 0, 1, 2));
+            Assert.NotEqual(new Bounds(0, 0, 1, 1), new Bounds(-1, 0, 1, 1));
+            Assert.NotEqual(new Bounds(0, 0, 1, 1), new Bounds(0, -1, 1, 1));
+            Assert.NotEqual(new Bounds(0, 0, 1, 1), new Bounds(0, 0, 2, 1));
             Assert.True(new Bounds(0, 0, 0, 0) != Bounds.Empty);
             Assert.False(new Bounds(0, 0, 1, 1).Equals((object)null));
         }

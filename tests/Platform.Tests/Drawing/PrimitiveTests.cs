@@ -137,8 +137,19 @@ namespace Platform.Tests.Drawing
                 { 0, 270, 8, 18, 12, 22 },                // three quarters, its ends on two quadrant points
             };
 
+        // More cases, kept out of ArcCases so that the picture still draws its nine: a quadrant point strictly inside
+        // the sweep, a start past a full turn, and a half drawn clockwise.
+        public static TheoryData<double, double, double, double, double, double> MoreArcCases =>
+            new TheoryData<double, double, double, double, double, double>
+            {
+                { 180, 180, 8, 18, 12, 20 },              // the lower half, through the bottom point
+                { 405, 90, 8.585786437626905, 21.414213562373096, 11.414213562373096, 22 },    // over the top, started past a turn
+                { 270, -180, 8, 18, 10, 22 },             // the left half, clockwise
+            };
+
         [Theory]
         [MemberData(nameof(ArcCases))]
+        [MemberData(nameof(MoreArcCases))]
         public void An_arc_lies_in_the_rectangle_of_its_ends_and_the_quadrant_points_it_passes(
             double startDegrees, double sweepDegrees, double minX, double minY, double maxX, double maxY)
         {
@@ -150,25 +161,71 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void An_arc_needs_a_radius_and_a_sweep_of_at_most_a_full_turn()
+        public void An_arc_needs_a_radius_finite_angles_and_a_sweep_of_at_most_a_full_turn_either_way()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 0, 0, 1, Line));
             Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, 0, 0, Line));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, 0, 2 * Math.PI + 1e-9, Line));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, double.NaN, 1, Line));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, 0, double.PositiveInfinity, Line));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, 0, 2 * Math.PI * (1 + 2e-9), Line));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, 0, -2 * Math.PI * (1 + 2e-9), Line));
+            Assert.Equal("startAngle", Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, double.NaN, 1, Line)).ParamName);
+            Assert.Equal("startAngle", Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, double.NaN, 2 * Math.PI, Line)).ParamName);
+            Assert.Equal("sweepAngle", Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, 0, double.NaN, Line)).ParamName);
+            Assert.Equal("sweepAngle", Assert.Throws<ArgumentOutOfRangeException>(() => new Arc(Pile, P(0, 0), 1, 0, double.PositiveInfinity, Line)).ParamName);
             Assert.Throws<ArgumentException>(() => new Arc(Pile, P(0, 0), 1, 0, 1, default(StrokeStyle)));
             Assert.Equal(new Bounds(-1, -1, 1, 1), new Arc(Pile, P(0, 0), 1, 0, -2 * Math.PI, Line).Bounds);
         }
 
+        [Theory]
+        [InlineData(13)]
+        [InlineData(26)]
+        [InlineData(47)]
+        public void An_arc_keeps_a_full_turn_computed_as_a_length_over_its_radius_as_a_full_turn(double radius)
+        {
+            double sweep = 2 * Math.PI * radius / radius;
+            Assert.True(sweep > 2 * Math.PI, "The computed turn lands past 2π, or the case tests nothing.");
+
+            var forward = new Arc(Pile, P(0, 0), radius, 0, sweep, Line);
+            var back = new Arc(Pile, P(0, 0), radius, 0, -sweep, Line);
+
+            Assert.Equal(2 * Math.PI, forward.SweepAngle);
+            Assert.Equal(-2 * Math.PI, back.SweepAngle);
+            Assert.Equal(new Bounds(-radius, -radius, radius, radius), forward.Bounds);
+            Assert.Equal(new Bounds(-radius, -radius, radius, radius), back.Bounds);
+        }
+
         [Fact]
-        public void A_marker_sized_in_the_world_lies_in_its_size_and_one_sized_on_screen_at_its_point()
+        public void An_arc_takes_a_sweep_a_relative_billionth_past_a_full_turn_as_the_full_turn()
+        {
+            Assert.Equal(2 * Math.PI, new Arc(Pile, P(0, 0), 1, 0, 2 * Math.PI * (1 + 1e-9), Line).SweepAngle);
+            Assert.Equal(-2 * Math.PI, new Arc(Pile, P(0, 0), 1, 0, -2 * Math.PI * (1 + 1e-9), Line).SweepAngle);
+            Assert.Equal(1.5, new Arc(Pile, P(0, 0), 1, 0, 1.5, Line).SweepAngle);
+        }
+
+        [Theory]
+        [InlineData(SizeUnit.Device)]
+        [InlineData(SizeUnit.Paper)]
+        [InlineData(SizeUnit.World)]
+        public void A_strokes_width_adds_nothing_to_its_shapes_bounds_in_any_unit(SizeUnit unit)
+        {
+            var stroke = new StrokeStyle("drawing.bar", LineKind.Solid, 0.5, unit);
+            IReadOnlyList<Point2> corner = new[] { P(0, 0), P(10, 0), P(10, 4) };
+            IReadOnlyList<Point2> square = new[] { P(0, 0), P(4, 0), P(4, 4), P(0, 4) };
+
+            Assert.Equal(new Bounds(0, 0, 10, 4), new Polyline(Pile, corner, false, stroke).Bounds);
+            Assert.Equal(new Bounds(0, 0, 4, 4), new Polygon(Pile, square, null, null, stroke).Bounds);
+            Assert.Equal(new Bounds(0, 0, 4, 4), new Polygon(Pile, square, null, "drawing.concrete", stroke).Bounds);
+            Assert.Equal(new Bounds(-1, -1, 1, 1), new Arc(Pile, P(0, 0), 1, 0, 2 * Math.PI, stroke).Bounds);
+        }
+
+        [Fact]
+        public void A_marker_sized_in_the_world_lies_in_its_size_and_one_sized_on_screen_or_paper_at_its_point()
         {
             var bar = new Marker(new EntityRef("bar", "P1-02"), P(0.3, 0.2), MarkerKind.Dot, 0.025, SizeUnit.World, "drawing.bar");
             var mark = new Marker(default(EntityRef), P(5, 5), MarkerKind.Cross, 8, SizeUnit.Device, "drawing.annotation");
 
             AssertBounds(new Bounds(0.2875, 0.1875, 0.3125, 0.2125), bar.Bounds, 1e-15);
             Assert.Equal(Bounds.Of(P(5, 5)), mark.Bounds);
+            Assert.Equal(Bounds.Of(P(5, 5)), new Marker(Pile, P(5, 5), MarkerKind.Ring, 3, SizeUnit.Paper, "r").Bounds);
             Assert.True(mark.Entity.IsEmpty);
             Assert.Equal(MarkerKind.Cross, mark.Kind);
             Assert.Equal(8, mark.Size);
@@ -203,6 +260,7 @@ namespace Platform.Tests.Drawing
         [Theory]
         [InlineData("20T25", 0.25, 1)]           // one line of 5 characters
         [InlineData("+10T25\nP1-02", 0.25, 2)]   // two lines, the longest of 6 characters
+        [InlineData("P1\n+10T25", 0.25, 2)]      // two lines, the longest not the first
         public void A_label_sized_in_the_world_lies_in_a_box_no_glyph_can_leave(string text, double size, int lines)
         {
             var label = new Label(Pile, P(10, 10), text, size, SizeUnit.World, LabelAlignment.TopLeft, 1, "r");
@@ -222,6 +280,7 @@ namespace Platform.Tests.Drawing
             Assert.Throws<ArgumentOutOfRangeException>(() => new Label(Pile, P(0, 0), "a", 0, SizeUnit.Device, LabelAlignment.Centre, 0, "r"));
             Assert.Throws<ArgumentOutOfRangeException>(() => new Label(Pile, P(0, 0), "a", 1, SizeUnit.Device, LabelAlignment.Centre, double.NaN, "r"));
             Assert.Throws<ArgumentOutOfRangeException>(() => new Label(Pile, P(0, 0), "a", 1, SizeUnit.Device, (LabelAlignment)9, 0, "r"));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new Label(Pile, P(0, 0), "a", 1, (SizeUnit)3, LabelAlignment.Centre, 0, "r"));
             Assert.Throws<ArgumentException>(() => new Label(Pile, P(0, 0), "a", 1, SizeUnit.Device, LabelAlignment.Centre, 0, null));
         }
 
