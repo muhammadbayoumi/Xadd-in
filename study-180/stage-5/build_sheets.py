@@ -1,6 +1,7 @@
 """Builds #180's stage 5 sheets from ./pictures (MOCK, never merges).
 
-Run from this folder: python -I build_sheets.py   -> sheet-5-words.html, sheet-6-presses.html, sheet-7-access.html.
+Run from this folder: python -I build_sheets.py   -> sheet-5-words.html, sheet-6-presses.html, sheet-7-access.html,
+sheet-8-update.html. Sheet 8 (row 59) comes from picture session 4 at 19b9f72, 2026-12-13, and names its own build.
 Render each with headless Edge, 1960 px wide, scale factor 1, at the height of its content (as stage 4's sheets).
 
 Pictures: Excel's development build of the mock at 4069a53, which draws the StationX button through main's
@@ -73,9 +74,9 @@ def grid(cols, cells):
     return f'<div class="grid" style="grid-template-columns:{cols}">{"".join(cells)}</div>'
 
 
-def page(title, body):
+def page(title, body, sub=SUB):
     return (f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>{html.escape(title)}</title><style>{CSS}</style>'
-            f'</head><body><h1>{html.escape(title)}</h1><p class="sub">{SUB}</p>{body}</body></html>')
+            f'</head><body><h1>{html.escape(title)}</h1><p class="sub">{sub}</p>{body}</body></html>')
 
 
 P = 'pictures/'
@@ -270,7 +271,48 @@ picked, before the widths go into the profile (review 2, O5).</p>
 ])}
 """)
 
-SHEETS = [('sheet-5-words', sheet5), ('sheet-6-presses', sheet6), ('sheet-7-access', sheet7)]
+# ---------------------------------------------------------------------------------------------- sheet 8
+SUB8 = ("Excel's development build of the mock at 19b9f72 (main's code at 1787aba with the study's controls), 150 % "
+        "(144 DPI), Office theme White, the Developer layout; picture session 4, 2026-12-13. Ribbons are from Excel's "
+        "window (PrintWindow), tips from the screen (BitBlt). Each magenta marker is a row of the stage 5 reference sheet "
+        "on #180. The Windows user name is hidden.")
+RIB = 940 / 1920                        # a 1,920 px ribbon picture in a 940 px column
+TOG = lambda n: [(n, 250, 108)]         # under the Module toggle in a ribbon picture
+TIP8 = lambda n, x: [(n, x, 130)]       # beside the tip in a 1,100 x 420 tip picture
+
+sheet8 = page("Sheet 8 · Row 59: the Module toggle and button under a required update", f"""
+<p class="note">Review 3 (N2) asked for the toggle under a required update. The mock's <code>update=</code> key
+publishes one through main's own state, with a fake version (9.9.9.9), so main's latch and its sweep act on it as on a
+real one. The sweep is the product's own behaviour, so row 59 records it and proposes nothing. The update button was
+never pressed: under a required update a press runs a real check and installs any newer build without asking.</p>
+{grid('940px 940px', [
+    cell(fig(P + 'r59-a-ready.png', RIB, TOG(5)), '<b>Before:</b> row 9, ready. The Module toggle and every control '
+         'are live.'),
+    cell(fig(P + 'r59-b-required.png', RIB, TOG(59)), '<b>A required update.</b> Main\'s sweep dims every enabled '
+         'control but the update button and the setup group, the Module toggle with them (row 59). License and Data '
+         'switch to their locked words. The folded groups, "mbiX add-in" (which holds the update button) and '
+         '"Console", are Office\'s own group buttons and stay live.'),
+    cell(fig(P + 'r59-c-toggle-tip.png', 0.85, TIP8(59, 520)), '<b>The dimmed toggle keeps its ready tip</b>, '
+         '"Shows the Module tab and takes you to it." The plain controls the sweep dims keep tips that describe a '
+         'control that works: noted on #296 under U4 (row 59).'),
+    cell(fig(P + 'r59-e-button-tip.png', 0.85, TIP8(25, 340)), '<b>The Module tab under the lock.</b> The mock '
+         'shows the tab through its own key; in the product, a tab shown before the lock. The file still names row 9, '
+         'yet the button shows row 3\'s words, "Locked — update the add-in first", taken from main\'s latch after the '
+         'latch has seen the update (rows 25 and 59; review 4, P2).'),
+    cell(fig(P + 'r59-h-installing.png', RIB, TOG(59)), '<b>RateX during the install</b> (<code>update=installing'
+         '</code>): License and Data show their ready labels, "Premium" and "No Changes", while the sweep keeps them '
+         'dimmed. That is #322, drawn. The toggle stays dimmed.'),
+    cell(fig(P + 'r59-g-installing-tip.png', 0.85, TIP8(25, 340)), '<b>The button during the install:</b> the flag '
+         'drops, the latch holds, so the button keeps row 3\'s words until the release (row 25).'),
+    cell(fig(P + 'r59-i-released.png', RIB, TOG(59)), '<b>The release</b> (<code>update=uptodate</code>): every '
+         'control comes back. The toggle comes back enabled, pressed because the tab is shown: it has no '
+         '<code>Enabled</code> owner, so the release restores it (row 59).'),
+    cell(fig(P + 'r59-j-released-tip.png', 0.85, TIP8(24, 340)), '<b>The button after the release:</b> row 9\'s '
+         'ready words again.'),
+])}
+""", SUB8)
+
+SHEETS = [('sheet-5-words', sheet5), ('sheet-6-presses', sheet6), ('sheet-7-access', sheet7), ('sheet-8-update', sheet8)]
 if __name__ == '__main__':
     for name, text in SHEETS:
         with open(os.path.join(HERE, name + '.html'), 'w', encoding='utf-8', newline='\n') as f:
