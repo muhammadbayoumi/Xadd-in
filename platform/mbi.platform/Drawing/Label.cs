@@ -92,8 +92,9 @@ namespace mbi.platform.drawing
         /// How far from its anchor a label may reach, in its own unit, measured without a font: the diagonal of a box
         /// <see cref="EmsPerCharacter"/> ems wide per character of its longest line, and <see cref="EmsPerLine"/> ems tall
         /// per line. The anchor is a point of that box. The allowance holds for Latin letters, digits and the usual
-        /// signs, which advance at most 1.36 em in Segoe UI, Arial and Tahoma; a rare wide glyph, such as U+2E3B,
-        /// can reach further. For common text the box is far larger than the text, which costs fit and picking a little.
+        /// signs: alone, each measures at most 1.36 em wide in Segoe UI, Arial and Tahoma, with the padding of GDI+'s
+        /// default format. A rare wide glyph, such as U+2E3B, can reach further. For common text the box is far larger
+        /// than the text, which costs fit and picking a little.
         /// </summary>
         internal static double Reach(string text, double size)
         {
@@ -104,14 +105,16 @@ namespace mbi.platform.drawing
         }
 
         /// <summary>
-        /// Ems per character, an upper bound on a common glyph's advance. This session's own allowance: the widest common
-        /// glyphs (W, M, the em dash, %) advance 1.13 to 1.36 em in Segoe UI, Arial and Tahoma (#331 issuecomment-7671385060).
+        /// Ems per character, an upper bound on the width of a common glyph. This session's own allowance: alone, the widest
+        /// common glyphs (W, M, the em dash, %) measure 1.13 to 1.36 em wide in Segoe UI, Arial and Tahoma, with the
+        /// padding of GDI+'s default format (#331 issuecomment-7671385060).
         /// </summary>
         internal const double EmsPerCharacter = 1.5;
 
         /// <summary>
         /// Ems per line, an upper bound on line spacing. This session's own allowance: GDI+ spaces lines 1.330, 1.150 and
-        /// 1.207 em apart in Segoe UI, Arial and Tahoma (#331 issuecomment-7667505571).
+        /// 1.207 em apart in Segoe UI, Arial and Tahoma (#331 issuecomment-7667505571), and its default format lays one
+        /// line of Segoe UI out 1.455 em tall, the tallest of the three.
         /// </summary>
         internal const double EmsPerLine = 1.5;
 
