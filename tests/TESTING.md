@@ -57,6 +57,7 @@ repair lifts its decision into a pure class first**, and tests that. Done during
 | `RsaSignatureVerifier`, `LicenseSignature` | whether an RSA signature over a text verifies against a PEM public key, and the licence's key and the text its signature covers (U-2, #135); `LicenseSignatureWiringGuardTests` holds `LicenseService` to them | `Core.Tests`, `Sync.Tests` |
 | `ModuleCatalog`, `ModuleStatus`, `ModuleAccessPolicy`, `StartupAudit` | what the host knows about each module without loading it, held consistent (G18) and with one owner per control (G4's pure half); a module's status in the state; who may press a module's button, where the switch never grants and Free never locks (G2, G3); which `mbi.` assemblies were loaded before any press asked for them (G1a's pure half). M1 part (b), design 2.2.1, 2.4.1, 2.4.2, 2.5.6 and 2.7 | `Core.Tests` |
 | `ModuleButtonView` | what a module's group and button show, first match wins (G14, design 2.5.5, row 5 as #274 amends it), and that the switch never grants there either (G2) | `UI.Tests` |
+| `ModuleRuntimeMap` | how `mbi.platform.modules` runtime states map onto host `ModuleRuntimeStatus`, each `ModuleFailureReason`'s lowercase code, and the per-session dialog deduplication key (G8, M1 part (b3), design 2.4.4, 2.5.6) | `Modules.Tests` |
 
 Coverage then grows where there is real pain, and never blocks a release.
 
@@ -73,6 +74,8 @@ not even produce CS1998 here. Each is now a source-scanning test:
 | `TelemetryPayloadThreadTests` | a telemetry payload built at the call site, which evaluates it on the UI thread |
 | `BootTimeoutGuardTests` | a boot timeout that is declared but never applied, or long enough to read as a hang |
 | `ModuleCodeRuleGuardTests` (G13) | in `platform/` and `modules/`, which run inside Excel: a thread, pool work (`ThreadPool`, `Task.Run`, `Task.Factory.StartNew`) or threading timer of the module's own; an `async void` other than `ModuleGuard.Fire`, and an async lambda subscribed to an event; `Thread.Sleep` and the blocking waits (`.Wait`, `WaitAll`, `WaitAny`, `WaitOne`); `Environment.FailFast`; `unsafe`, `DllImport` and `extern` (design 2.9, 2.6.2, 2.6.3) |
+| `StartupAuditWiringGuardTests` (G1a wiring) | a `FinalizeStartup` that stops calling `StartupAudit.Unexpected` with `AppDomain.CurrentDomain.GetAssemblies()` and `ModuleSession.ActivatedIds`, or stops logging an Error when unexpected `mbi.*` assemblies are loaded at start-up (M1 part (b3), design 2.4.1, 2.4.2, 2.9) |
+| `PlatformBridgeFolderRuleGuardTests` (G1c) | any file under `mbiXaddin/` outside `PlatformBridge/` that names an `mbi.*` type or a type declared in `PlatformBridge/`, except `UI/Modules/ModuleSession.cs` calling `ModuleBridge`; `ThisAddIn.cs`, `Bootstrapper.cs` and `AddinServices.cs` may name neither. Self-tested on synthetic text (M1 part (b3), design 2.4.2 rule L5, 2.9) |
 
 A source scanner has one failure mode — matching nothing and passing forever — so each carries a test
 that the scanner still recognises the shape it hunts. The async guard's widening also fails unless its

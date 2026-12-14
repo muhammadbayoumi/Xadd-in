@@ -34,6 +34,9 @@
     <!-- The one list of the folders whose code runs inside Excel beside the add-in. Modules.Tests, Sync.Tests and
          Core.Tests each link it, so their three guards cannot hold different folders. -->
     <Compile Include="..\Shared\ModuleCodeFolders.cs" Link="Shared\ModuleCodeFolders.cs" />
+    <!-- Pure host enum and bridge map, linked so guard G8 holds both enums and every mapping. -->
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="Host\ModuleStatus.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ModuleRuntimeMap.cs" Link="Host\ModuleRuntimeMap.cs" />
   </ItemGroup>
 
 </Project>
