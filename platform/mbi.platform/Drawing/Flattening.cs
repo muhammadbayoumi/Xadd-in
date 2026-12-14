@@ -42,7 +42,7 @@ namespace mbi.platform.drawing
                 throw new ArgumentOutOfRangeException(nameof(tolerancePixels), tolerancePixels, "The tolerance is at least " + SmallestTolerance + " pixel.");
 
             return Turn(centre, radius, startAngle, sweepAngle, window,
-                        tolerancePixels / (view.Scale * Math.Max(1, view.VerticalExaggeration))).AsReadOnly();
+                        tolerancePixels / Math.Max(view.Scale, view.ScaleUp)).AsReadOnly();
         }
 
         /// <summary>
