@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using mbi.platform;
@@ -8,7 +9,7 @@ using Xunit;
 namespace Platform.Tests.Drawing
 {
     /// <summary>
-    /// Hit-testing (design-shell.md 8.3): how far a point lies from what a marker, a label or a symbol draws
+    /// Hit-testing (design-shell.md 8.3): how far a point lies from what a shape of any kind draws
     /// (<see cref="HitTesting.Distance"/>), in device pixels, at grid coordinates and under exaggerations of 0.3, 1
     /// and 2. A size in metres keeps its shape under an exaggeration, drawn at the scale across (#141 part 2's
     /// decision 2), and a label is never squashed. Every distance expected here was worked out by hand.
@@ -17,6 +18,9 @@ namespace Platform.Tests.Drawing
     {
         private static readonly Point2 Grid = new Point2(2_700_100.125, 1_234_050.25);
         private static readonly Size Screen = new Size(640, 480);
+
+        /// <summary>2 device-independent pixels wide: 2 px at 96 DPI, so half its width is 1 px.</summary>
+        private static readonly StrokeStyle Pen = new StrokeStyle("drawing.structure", LineKind.Solid, 2, SizeUnit.Device);
 
         [Fact]
         public void ScaleUp_is_the_scale_times_the_exaggeration()
@@ -174,6 +178,131 @@ namespace Platform.Tests.Drawing
             Assert.Equal(0, Far(north, view, 0, -36), 3);
         }
 
+        [Theory]
+        [InlineData(0.3)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void A_polyline_is_measured_from_its_segments_less_half_its_width(double ve)
+        {
+            // The corner (0, 0), (40, 0), (40, 30) px, open, drawn 2 px wide: h = 1 at every exaggeration. (20, 5) is 5 px
+            // off the first segment and (45, 15) 5 px off the second; (-3, 4) is 5 px from the first point and (50, 40) is
+            // 10 times the square root of 2 px from the last. (20, 0.5) is half a pixel off a segment, so inside the pen,
+            // and (20, 15) is 15 px from both.
+            var view = new ViewTransform(100_000, ve, Grid, Screen, 96);
+
+            Assert.Equal(4, Far(Corner(view, false), view, 20, 5), 3);
+            Assert.Equal(4, Far(Corner(view, false), view, 45, 15), 3);
+            Assert.Equal(4, Far(Corner(view, false), view, -3, 4), 3);
+            Assert.Equal(13.142, Far(Corner(view, false), view, 50, 40), 3);
+            Assert.Equal(0, Far(Corner(view, false), view, 20, 0.5), 3);
+            Assert.Equal(14, Far(Corner(view, false), view, 20, 15), 3);
+        }
+
+        [Fact]
+        public void A_closed_polyline_counts_its_closing_segment()
+        {
+            // The corner closed, so a third segment runs from (40, 30) back to (0, 0): it passes through (20, 15), and
+            // (12, 15) is (40 * 15 - 30 * 12) / 50 = 4.8 px from it. Open, (12, 15) is 15 px from the first segment.
+            var view = new ViewTransform(100_000, 1, Grid, Screen, 96);
+
+            Assert.Equal(0, Far(Corner(view, true), view, 20, 15), 3);
+            Assert.Equal(3.8, Far(Corner(view, true), view, 12, 15), 3);
+            Assert.Equal(14, Far(Corner(view, false), view, 12, 15), 3);
+        }
+
+        [Theory]
+        [InlineData(0.3)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void A_filled_polygon_is_zero_inside_and_its_holes_are_not(double ve)
+        {
+            // A square from (0, 0) to (40, 40) px with a hole from (10, 10) to (30, 30), filled and drawn 2 px wide. The
+            // fill holds (5, 5) and (35, 20), so both are 0. It does not hold the hole: its walls are 10 px from its
+            // centre (20, 20) and half a pixel from (20, 10.5). (50, 20) is 10 px outside the square.
+            var view = new ViewTransform(100_000, ve, Grid, Screen, 96);
+            var area = Square(view, "drawing.concrete", Pen);
+
+            Assert.Equal(0, Far(area, view, 5, 5), 3);
+            Assert.Equal(9, Far(area, view, 20, 20), 3);
+            Assert.Equal(9, Far(area, view, 50, 20), 3);
+            Assert.Equal(0, Far(area, view, 20, 10.5), 3);
+            Assert.Equal(0, Far(area, view, 35, 20), 3);
+        }
+
+        [Fact]
+        public void A_polygon_without_a_stroke_or_without_a_fill()
+        {
+            // The same square and hole at an exaggeration of 1: with a fill and no stroke nothing is taken off the 10 px
+            // to a wall; with a stroke and no fill the inside is measured from the outer loop like the outside.
+            var view = new ViewTransform(100_000, 1, Grid, Screen, 96);
+
+            Assert.Equal(10, Far(Square(view, "drawing.concrete", null), view, 50, 20), 3);
+            Assert.Equal(10, Far(Square(view, "drawing.concrete", null), view, 20, 20), 3);
+            Assert.Equal(4, Far(Square(view, null, Pen), view, 5, 5), 3);
+            Assert.Equal(9, Far(Square(view, null, Pen), view, 20, 20), 3);
+        }
+
+        [Fact]
+        public void An_arc_is_measured_from_its_curve()
+        {
+            // A quarter turn of 30 px, from the angle 0 to a right angle, its centre on Grid and drawn 2 px wide. Its
+            // centre is a radius from the curve, and so 30 - 1; (40, 0) is 10 px from its start (30, 0); (21.2132,
+            // 21.2132) is 30 times the square root of a half from the centre, so on the curve; (35.3553, 35.3553) is 50
+            // times that, so 20 px outside it; (-30, 0) is 30 times the square root of 2 from its end (0, 30); and
+            // (3000, 0) is 2970 px from its start, far outside any window a view would give a flattening.
+            var view = new ViewTransform(100_000, 1, Grid, Screen, 96);
+            Arc arc = Quarter(view);
+
+            Assert.InRange(Far(arc, view, 0, 0), 29 - 0.02, 29 + 0.02);
+            Assert.InRange(Far(arc, view, 40, 0), 9 - 0.02, 9 + 0.02);
+            Assert.InRange(Far(arc, view, 21.2132, 21.2132), 0 - 0.02, 0 + 0.02);
+            Assert.InRange(Far(arc, view, 35.3553, 35.3553), 19 - 0.02, 19 + 0.02);
+            Assert.InRange(Far(arc, view, -30, 0), 41.426 - 0.02, 41.426 + 0.02);
+            Assert.InRange(Far(arc, view, 3000, 0), 2969 - 0.02, 2969 + 0.02);
+        }
+
+        [Theory]
+        [InlineData(2, 0, 0, 29)]
+        [InlineData(2, 0, 70, 9)]
+        [InlineData(2, 40, 0, 9)]
+        [InlineData(0.5, 0, 0, 14)]
+        public void An_arc_is_drawn_exaggerated(double ve, double u, double v, double expected)
+        {
+            // The quarter turn, 30 px across and 30 * ve px up on the device: its start stays at (30, 0), and its end is
+            // (0, 60) at an exaggeration of 2 and (0, 15) at 0.5.
+            var view = new ViewTransform(100_000, ve, Grid, Screen, 96);
+
+            Assert.InRange(Far(Quarter(view), view, u, v), expected - 0.02, expected + 0.02);
+        }
+
+        [Theory]
+        [InlineData(SizeUnit.Device, 0.3)]
+        [InlineData(SizeUnit.Device, 1)]
+        [InlineData(SizeUnit.Device, 2)]
+        [InlineData(SizeUnit.Paper, 0.3)]
+        [InlineData(SizeUnit.Paper, 1)]
+        [InlineData(SizeUnit.Paper, 2)]
+        [InlineData(SizeUnit.World, 0.3)]
+        [InlineData(SizeUnit.World, 1)]
+        [InlineData(SizeUnit.World, 2)]
+        public void Distance_measures_every_kind_of_shape(SizeUnit unit, double ve)
+        {
+            var view = new ViewTransform(50, ve, Grid, Screen, 96);
+            List<Type> kinds = typeof(Primitive).Assembly.GetTypes()
+                .Where(t => t.IsSubclassOf(typeof(Primitive)) && !t.IsAbstract).OrderBy(t => t.Name).ToList();
+            IReadOnlyList<Primitive> samples = KindSamples.All(unit, Grid);
+            var point = new Point2(Grid.X + 0.5, Grid.Y + 0.5);
+
+            Assert.Equal(kinds, samples.Select(sample => sample.GetType()).Distinct().OrderBy(t => t.Name).ToList());
+            foreach (Primitive sample in samples)
+            {
+                double distance = HitTesting.Distance(sample, view, point, Box);
+
+                Assert.True(!double.IsNaN(distance) && !double.IsInfinity(distance) && distance >= 0,
+                            sample.GetType().Name + " in " + unit + " at " + ve + " gives " + distance + ".");
+            }
+        }
+
         [Fact]
         public void Distance_refuses_what_it_cannot_measure()
         {
@@ -193,6 +322,25 @@ namespace Platform.Tests.Drawing
         /// <summary>How far that point is from the shape, with the test's box should the shape be a label.</summary>
         private static double Far(Primitive shape, ViewTransform view, double u, double v)
             => HitTesting.Distance(shape, view, At(view, u, v), Box);
+
+        /// <summary>The polyline through (0, 0), (40, 0) and (40, 30) px, drawn with <see cref="Pen"/>, open or closed.</summary>
+        private static Polyline Corner(ViewTransform view, bool closed)
+            => new Polyline(new EntityRef("t", "line"), new[] { At(view, 0, 0), At(view, 40, 0), At(view, 40, 30) }, closed, Pen);
+
+        /// <summary>
+        /// The area between a square from (0, 0) to (40, 40) px and a hole from (10, 10) to (30, 30), each loop from its
+        /// lower left corner, filled with <paramref name="fill"/> and drawn with <paramref name="stroke"/>; either may be
+        /// null.
+        /// </summary>
+        private static Polygon Square(ViewTransform view, string fill, StrokeStyle? stroke)
+            => new Polygon(new EntityRef("t", "area"),
+                           new[] { At(view, 0, 0), At(view, 40, 0), At(view, 40, 40), At(view, 0, 40) },
+                           new IReadOnlyList<Point2>[] { new[] { At(view, 10, 10), At(view, 30, 10), At(view, 30, 30), At(view, 10, 30) } },
+                           fill, stroke);
+
+        /// <summary>A quarter turn of 30 px from the angle 0, its centre on <see cref="Grid"/>, drawn with <see cref="Pen"/>.</summary>
+        private static Arc Quarter(ViewTransform view)
+            => new Arc(new EntityRef("t", "arc"), At(view, 0, 0), 30 / view.Scale, 0, Math.PI / 2, Pen);
 
         /// <summary>
         /// The test's canvas: a label's box is half an em wide for each character of its longest line, and one and a
