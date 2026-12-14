@@ -6,9 +6,9 @@ using Xunit;
 namespace Window.Core.Tests
 {
     /// <summary>
-    /// A page and a group of pages as the window core's data (#306, part 6a): what they keep, and what they refuse. The
-    /// rules of an id, a glyph and an emphasis are the place's (ButtonSlot, ButtonAction): a page's action goes through
-    /// them and keeps only its own.
+    /// A page, an element and a group as the window core's data (#306, part 6a): what they keep, and what they refuse.
+    /// A page's action carries the product's own words for it, its label. The rules of an id, a glyph and an emphasis
+    /// are the place's (ButtonSlot, ButtonAction): a page's action goes through them and keeps only its own.
     /// </summary>
     public class WindowPageTests
     {
@@ -42,8 +42,8 @@ namespace Window.Core.Tests
         [Fact]
         public void A_page_keeps_its_title_its_main_action_and_its_other_actions_in_order()
         {
-            var write = new PageAction("rebarx.write-schedule", "pencil", MainJob());
-            var export = new PageAction("rebarx.export-dxf", "download", null);
+            var write = new PageAction("rebarx.write-schedule", "Write schedule", "pencil", MainJob());
+            var export = new PageAction("rebarx.export-dxf", "Export DXF", "download", null);
             var page = new WindowPage("rebarx.piles", "Piles", new[] { write, export }, "rebarx.issues");
 
             Assert.Equal("rebarx.piles", page.Id);
@@ -60,8 +60,8 @@ namespace Window.Core.Tests
         {
             var error = Assert.Throws<ArgumentException>(() => new WindowPage("rebarx.piles", "Piles", new[]
             {
-                new PageAction("rebarx.write-schedule", null, MainJob()),
-                new PageAction("rebarx.import", null, MainJob()),
+                new PageAction("rebarx.write-schedule", "Write schedule", null, MainJob()),
+                new PageAction("rebarx.import", "Import", null, MainJob()),
             }));
 
             Assert.Equal("actions", error.ParamName);
@@ -71,8 +71,8 @@ namespace Window.Core.Tests
         [Fact]
         public void A_page_with_no_main_action_has_none()
         {
-            var export = new PageAction("rebarx.export-dxf", null, Job());
-            var delete = new PageAction("rebarx.delete", null, DestructiveJob());
+            var export = new PageAction("rebarx.export-dxf", "Export DXF", null, Job());
+            var delete = new PageAction("rebarx.delete", "Delete", null, DestructiveJob());
             var page = new WindowPage("rebarx.piles", "Piles", new[] { export, delete });
 
             Assert.Null(page.MainAction);
@@ -84,39 +84,56 @@ namespace Window.Core.Tests
         [Fact]
         public void A_page_action_takes_no_id_of_the_window_s_list()
         {
-            Assert.Throws<ArgumentException>(() => new PageAction("a2.main", null, null));
-            Assert.Throws<ArgumentException>(() => new PageAction("g1.export", null, null));
+            Assert.Throws<ArgumentException>(() => new PageAction("a2.main", "Main", null, null));
+            Assert.Throws<ArgumentException>(() => new PageAction("g1.export", "Export", null, null));
         }
 
         [Fact]
         public void A_page_action_without_its_action_is_not_main()
         {
-            Assert.False(new PageAction("rebarx.export-dxf", null, null).IsMain);
-            Assert.False(new PageAction("rebarx.export-dxf", null, Job()).IsMain);
-            Assert.False(new PageAction("rebarx.delete", null, DestructiveJob()).IsMain);
-            Assert.True(new PageAction("rebarx.write-schedule", null, MainJob()).IsMain);
+            Assert.False(new PageAction("rebarx.export-dxf", "Export DXF", null, null).IsMain);
+            Assert.False(new PageAction("rebarx.export-dxf", "Export DXF", null, Job()).IsMain);
+            Assert.False(new PageAction("rebarx.delete", "Delete", null, DestructiveJob()).IsMain);
+            Assert.True(new PageAction("rebarx.write-schedule", "Write schedule", null, MainJob()).IsMain);
         }
 
         [Fact]
         public void A_page_action_keeps_its_id_its_glyph_and_its_action()
         {
             var job = Job();
-            var action = new PageAction("rebarx.write-schedule", "pencil", job);
+            var action = new PageAction("rebarx.write-schedule", "Write schedule", "pencil", job);
 
             Assert.Equal("rebarx.write-schedule", action.Id);
             Assert.Equal("pencil", action.Glyph);
             Assert.Same(job, action.Action);
-            Assert.Null(new PageAction("rebarx.export-dxf", null, null).Glyph);
+            Assert.Null(new PageAction("rebarx.export-dxf", "Export DXF", null, null).Glyph);
+        }
+
+        [Fact]
+        public void A_page_action_keeps_its_label()
+        {
+            var write = new PageAction("rebarx.write-schedule", "Write schedule", "pencil", MainJob());
+            var export = new PageAction("rebarx.export-dxf", "Export DXF", null, null);
+
+            Assert.Equal("Write schedule", write.Label);
+            Assert.Equal("Export DXF", export.Label);
         }
 
         [Fact]
         public void A_page_action_refuses_a_null_or_blank_id_and_a_blank_glyph()
         {
-            Assert.Throws<ArgumentNullException>(() => new PageAction(null, null, null));
-            Assert.Throws<ArgumentException>(() => new PageAction("", null, null));
-            Assert.Throws<ArgumentException>(() => new PageAction(" ", null, null));
-            Assert.Throws<ArgumentException>(() => new PageAction("rebarx.export-dxf", "", null));
-            Assert.Throws<ArgumentException>(() => new PageAction("rebarx.export-dxf", " ", null));
+            Assert.Throws<ArgumentNullException>(() => new PageAction(null, "Export DXF", null, null));
+            Assert.Throws<ArgumentException>(() => new PageAction("", "Export DXF", null, null));
+            Assert.Throws<ArgumentException>(() => new PageAction(" ", "Export DXF", null, null));
+            Assert.Throws<ArgumentException>(() => new PageAction("rebarx.export-dxf", "Export DXF", "", null));
+            Assert.Throws<ArgumentException>(() => new PageAction("rebarx.export-dxf", "Export DXF", " ", null));
+        }
+
+        [Theory]
+        [MemberData(nameof(NullAndBlankTexts))]
+        public void A_page_action_refuses_a_null_or_blank_label(string text, Type exception)
+        {
+            Assert.Throws(exception, () => new PageAction("rebarx.write-schedule", text, "pencil", MainJob()));
         }
 
         [Theory]
@@ -140,8 +157,8 @@ namespace Window.Core.Tests
         {
             var error = Assert.Throws<ArgumentException>(() => new WindowPage("rebarx.piles", "Piles", new[]
             {
-                new PageAction("rebarx.export-dxf", null, Job()),
-                new PageAction("rebarx.export-dxf", null, null),
+                new PageAction("rebarx.export-dxf", "Export DXF", null, Job()),
+                new PageAction("rebarx.export-dxf", "Export DXF", null, null),
             }));
 
             Assert.Equal("actions", error.ParamName);
@@ -153,8 +170,8 @@ namespace Window.Core.Tests
         {
             var page = new WindowPage("rebarx.piles", "Piles", new[]
             {
-                new PageAction("rebarx.a", null, null),
-                new PageAction("REBARX.A", null, null),
+                new PageAction("rebarx.a", "First", null, null),
+                new PageAction("REBARX.A", "Second", null, null),
             });
 
             Assert.Equal(2, page.OtherActions.Count);
@@ -187,13 +204,90 @@ namespace Window.Core.Tests
         [Fact]
         public void A_page_copies_the_actions_it_was_given()
         {
-            var export = new PageAction("rebarx.export-dxf", null, null);
+            var export = new PageAction("rebarx.export-dxf", "Export DXF", null, null);
             var actions = new List<PageAction> { export };
             var page = new WindowPage("rebarx.piles", "Piles", actions);
-            actions.Add(new PageAction("rebarx.delete", null, null));
+            actions.Add(new PageAction("rebarx.delete", "Delete", null, null));
 
             var other = Assert.Single(page.OtherActions);
             Assert.Same(export, other);
+        }
+
+        [Fact]
+        public void An_element_keeps_its_pages_in_order_and_finds_one_by_id()
+        {
+            var first = new WindowPage("rebarx.a", "First");
+            var second = new WindowPage("rebarx.b", "Second");
+            var element = new PageElement("rebarx.piles", "Piles", new[] { first, second });
+
+            Assert.Equal("rebarx.piles", element.Id);
+            Assert.Equal("Piles", element.Title);
+            Assert.Equal(new[] { first, second }, element.Pages);
+            Assert.Same(second, element["rebarx.b"]);
+            Assert.Null(element["nope"]);
+            Assert.Null(element["REBARX.A"]);
+            Assert.Null(element[null]);
+        }
+
+        [Fact]
+        public void An_element_tells_page_ids_apart_by_letter_case()
+        {
+            var element = new PageElement("rebarx.piles", "Piles", new[]
+            {
+                new WindowPage("rebarx.a", "First"),
+                new WindowPage("REBARX.A", "Second"),
+            });
+
+            Assert.Equal(2, element.Pages.Count);
+        }
+
+        [Fact]
+        public void An_element_refuses_null_pages_a_null_page_and_two_pages_with_one_id()
+        {
+            var missing = Assert.Throws<ArgumentNullException>(
+                () => new PageElement("rebarx.piles", "Piles", null));
+            var entry = Assert.Throws<ArgumentException>(
+                () => new PageElement("rebarx.piles", "Piles", new WindowPage[] { null }));
+            var twice = Assert.Throws<ArgumentException>(
+                () => new PageElement("rebarx.piles", "Piles", new[]
+                {
+                    new WindowPage("rebarx.piles", "Piles"),
+                    new WindowPage("rebarx.piles", "Piles, again"),
+                }));
+
+            Assert.Equal("pages", missing.ParamName);
+            Assert.Equal("pages", entry.ParamName);
+            Assert.Equal("pages", twice.ParamName);
+            Assert.Contains("rebarx.piles", twice.Message);
+        }
+
+        [Theory]
+        [MemberData(nameof(NullAndBlankTexts))]
+        public void An_element_refuses_a_null_or_blank_id_or_title(string text, Type exception)
+        {
+            Assert.Throws(exception, () => new PageElement(text, "Piles", new WindowPage[0]));
+            Assert.Throws(exception, () => new PageElement("rebarx.piles", text, new WindowPage[0]));
+        }
+
+        [Fact]
+        public void An_element_copies_the_pages_it_was_given()
+        {
+            var piles = new WindowPage("rebarx.piles", "Piles");
+            var pages = new List<WindowPage> { piles };
+            var element = new PageElement("rebarx.piles", "Piles", pages);
+            pages.Add(new WindowPage("rebarx.bars", "Bars"));
+
+            var only = Assert.Single(element.Pages);
+            Assert.Same(piles, only);
+        }
+
+        [Fact]
+        public void An_empty_element_is_allowed()
+        {
+            var element = new PageElement("rebarx.piles", "Piles", new WindowPage[0]);
+
+            Assert.Empty(element.Pages);
+            Assert.Null(element["rebarx.piles.inputs"]);
         }
 
         [Fact]
@@ -201,12 +295,13 @@ namespace Window.Core.Tests
         {
             var piles = new WindowPage("rebarx.piles", "Piles");
             var bars = new WindowPage("rebarx.bars", "Bars");
-            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles, bars });
+            var element = new PageElement("rebarx.piles", "Piles", new[] { piles, bars });
+            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { element });
 
             Assert.Equal("rebarx", group.Id);
             Assert.Equal("RebarX", group.Title);
             Assert.Equal(PageGroupKind.Module, group.Kind);
-            Assert.Equal(new[] { piles, bars }, group.Pages);
+            Assert.Equal(new[] { piles, bars }, group.Elements[0].Pages);
             Assert.Same(bars, group["rebarx.bars"]);
             Assert.Null(group["nope"]);
             Assert.Null(group["REBARX.BARS"]);
@@ -214,59 +309,96 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void A_group_copies_the_pages_it_was_given()
+        public void A_group_holds_two_elements_and_finds_a_page_in_either()
         {
-            var piles = new WindowPage("rebarx.piles", "Piles");
-            var pages = new List<WindowPage> { piles };
-            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, pages);
-            pages.Add(new WindowPage("rebarx.bars", "Bars"));
+            var inputs = new WindowPage("rebarx.piles.inputs", "Inputs");
+            var bars = new WindowPage("rebarx.piles.bars", "Bars");
+            var raftInputs = new WindowPage("rebarx.rafts.inputs", "Inputs");
+            var piles = new PageElement("rebarx.piles", "Piles", new[] { inputs, bars });
+            var rafts = new PageElement("rebarx.rafts", "Rafts", new[] { raftInputs });
+            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles, rafts });
 
-            Assert.Single(group.Pages);
+            Assert.Equal(new[] { piles, rafts }, group.Elements);
+            Assert.Same(raftInputs, group["rebarx.rafts.inputs"]);
+            Assert.Same(bars, group["rebarx.piles.bars"]);
+            Assert.Same(piles, group.ElementOf("rebarx.piles.bars"));
+            Assert.Same(rafts, group.ElementOf("rebarx.rafts.inputs"));
+            Assert.Null(group.ElementOf("nope"));
         }
 
         [Fact]
-        public void A_group_refuses_two_pages_with_one_id()
+        public void A_group_copies_the_elements_it_was_given()
+        {
+            var piles = new PageElement(
+                "rebarx.piles", "Piles", new[] { new WindowPage("rebarx.piles.inputs", "Inputs") });
+            var elements = new List<PageElement> { piles };
+            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, elements);
+            elements.Add(
+                new PageElement("rebarx.rafts", "Rafts", new[] { new WindowPage("rebarx.rafts.inputs", "Inputs") }));
+
+            var only = Assert.Single(group.Elements);
+            Assert.Same(piles, only);
+        }
+
+        [Fact]
+        public void A_group_refuses_one_page_id_in_two_elements()
+        {
+            var piles = new PageElement(
+                "rebarx.piles", "Piles", new[] { new WindowPage("rebarx.piles.inputs", "Inputs") });
+            var rafts = new PageElement(
+                "rebarx.rafts", "Rafts", new[] { new WindowPage("rebarx.piles.inputs", "Inputs, again") });
+
+            var error = Assert.Throws<ArgumentException>(
+                () => new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles, rafts }));
+
+            Assert.Equal("elements", error.ParamName);
+            Assert.Contains("rebarx.piles.inputs", error.Message);
+        }
+
+        [Fact]
+        public void A_group_refuses_two_elements_with_one_id()
         {
             var error = Assert.Throws<ArgumentException>(
                 () => new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
                 {
-                    new WindowPage("rebarx.piles", "Piles"),
-                    new WindowPage("rebarx.piles", "Piles, again"),
+                    new PageElement("rebarx.piles", "Piles", new WindowPage[0]),
+                    new PageElement("rebarx.piles", "Piles, again", new WindowPage[0]),
                 }));
 
-            Assert.Equal("pages", error.ParamName);
+            Assert.Equal("elements", error.ParamName);
             Assert.Contains("rebarx.piles", error.Message);
         }
 
         [Fact]
         public void A_group_tells_page_ids_apart_by_letter_case()
         {
-            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+            var element = new PageElement("rebarx.piles", "Piles", new[]
             {
                 new WindowPage("rebarx.a", "First"),
                 new WindowPage("REBARX.A", "Second"),
             });
+            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { element });
 
-            Assert.Equal(2, group.Pages.Count);
+            Assert.Equal(2, group.Elements[0].Pages.Count);
         }
 
         [Fact]
-        public void A_group_refuses_null_pages_and_a_null_page()
+        public void A_group_refuses_null_elements_and_a_null_element()
         {
             var missing = Assert.Throws<ArgumentNullException>(
                 () => new PageGroup("rebarx", "RebarX", PageGroupKind.Module, null));
             var entry = Assert.Throws<ArgumentException>(
-                () => new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new WindowPage[] { null }));
+                () => new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new PageElement[] { null }));
 
-            Assert.Equal("pages", missing.ParamName);
-            Assert.Equal("pages", entry.ParamName);
+            Assert.Equal("elements", missing.ParamName);
+            Assert.Equal("elements", entry.ParamName);
         }
 
         [Fact]
         public void A_group_refuses_an_undefined_kind()
         {
             var error = Assert.Throws<ArgumentOutOfRangeException>(
-                () => new PageGroup("rebarx", "RebarX", (PageGroupKind)7, new WindowPage[0]));
+                () => new PageGroup("rebarx", "RebarX", (PageGroupKind)7, new PageElement[0]));
 
             Assert.Equal("kind", error.ParamName);
         }
@@ -275,18 +407,19 @@ namespace Window.Core.Tests
         [MemberData(nameof(NullAndBlankTexts))]
         public void A_group_refuses_a_null_or_blank_id_or_title(string text, Type exception)
         {
-            Assert.Throws(exception, () => new PageGroup(text, "RebarX", PageGroupKind.Module, new WindowPage[0]));
-            Assert.Throws(exception, () => new PageGroup("rebarx", text, PageGroupKind.Module, new WindowPage[0]));
+            Assert.Throws(exception, () => new PageGroup(text, "RebarX", PageGroupKind.Module, new PageElement[0]));
+            Assert.Throws(exception, () => new PageGroup("rebarx", text, PageGroupKind.Module, new PageElement[0]));
         }
 
         [Fact]
         public void An_empty_group_is_allowed()
         {
-            var group = new PageGroup("tools", "Tools", PageGroupKind.Tools, new WindowPage[0]);
+            var group = new PageGroup("tools", "Tools", PageGroupKind.Tools, new PageElement[0]);
 
             Assert.Equal(PageGroupKind.Tools, group.Kind);
-            Assert.Empty(group.Pages);
+            Assert.Empty(group.Elements);
             Assert.Null(group["tools.settings"]);
+            Assert.Null(group.ElementOf("tools.settings"));
         }
     }
 }
