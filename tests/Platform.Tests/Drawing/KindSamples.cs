@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using mbi.platform;
 using mbi.platform.drawing;
 
@@ -9,9 +12,9 @@ namespace Platform.Tests.Drawing
     /// <summary>
     /// One shape of each kind of primitive, so every consumer is tested with every kind (#338 item 2), and how far each is
     /// drawn past its geometry by the drawing rules: half a stroke's width (round joins, flat caps), a marker's half size
-    /// and half its one-DIP outline, a label's glyphs, a symbol's size. A size in metres keeps its shape under a vertical
-    /// exaggeration. These distances come from the rules, not from <c>DeviceReach</c>, so the culling tests can hold the
-    /// reach to them.
+    /// and half its one-DIP outline, a label's glyphs, a symbol's drawing, measured from
+    /// <see cref="SvgPicture.SymbolAt"/>. A size in metres keeps its shape under a vertical exaggeration. These distances
+    /// come from the rules, not from <c>DeviceReach</c>, so the culling tests can hold the reach to them.
     /// </summary>
     internal static class KindSamples
     {
@@ -26,8 +29,11 @@ namespace Platform.Tests.Drawing
                 new Polygon(Entity("polygon"), new[] { P(0, 0), P(2, 0), P(2, 2) }, null, "drawing.concrete", stroke),
                 new Arc(Entity("arc"), P(0, 0), 1.5, 0.3, 4, stroke),
                 new Marker(Entity("marker"), P(0, 0), MarkerKind.Ring, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
+                new Marker(Entity("dot"), P(0, 0), MarkerKind.Dot, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
+                new Marker(Entity("cross"), P(0, 0), MarkerKind.Cross, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Label(Entity("label"), P(0, 0), "P1\n20T25", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomLeft, 0.5, "drawing.annotation"),
                 new Symbol(Entity("symbol"), SymbolKind.NorthArrow, P(0, 0), 24),
+                new Symbol(Entity("scale-bar"), SymbolKind.ScaleBar, P(0, 0), 24),
             };
         }
 
@@ -54,11 +60,62 @@ namespace Platform.Tests.Drawing
                     double width = lines.Max(line => line.Length) * 1.36 * em, height = lines.Length * 1.33 * em;
                     return Math.Sqrt(width * width + height * height);
                 case Symbol symbol:
-                    return symbol.Size * view.Dpi / 96;
+                    // Measured from the drawing itself, as no rule bounds it, so a letter, tick or label drawn past the
+                    // size is seen here.
+                    return SymbolDrawn(symbol, view);
                 default:
                     throw new InvalidOperationException("No drawing rule for " + primitive.GetType().Name + ".");
             }
         }
+
+        /// <summary>
+        /// How far the symbol draws from its anchor along either axis, in device pixels: the largest of what
+        /// <see cref="SvgPicture.SymbolAt"/> writes for it at (0, 0). A path counts every pair of its <c>d</c>, each
+        /// coordinate's absolute value grown by half the stroke's width when it has one. A text counts |x - w / 2|,
+        /// |x + w / 2|, |y - f| and |y + 0.3 f|, with x and y its anchor, f its font size and w its textLength.
+        /// </summary>
+        private static double SymbolDrawn(Symbol symbol, ViewTransform view)
+        {
+            var svg = new StringBuilder();
+            SvgPicture.SymbolAt(svg, 0, 0, symbol.Size * view.Dpi / 96, 1, symbol);
+
+            double reach = 0;
+            foreach (Match element in Regex.Matches(svg.ToString(), @"<(path|text)\b[^>]*>"))
+            {
+                Dictionary<string, string> attributes = Attributes(element.Value);
+                if (element.Groups[1].Value == "path")
+                {
+                    double[] d = Numbers(attributes["d"]);
+                    if (d.Length == 0 || d.Length % 2 != 0)
+                        throw new InvalidOperationException("Expected coordinate pairs in path d: " + attributes["d"]);
+                    double half = attributes.ContainsKey("stroke-width") ? Numbers(attributes["stroke-width"])[0] / 2 : 0;
+                    for (int i = 0; i < d.Length; i += 2)
+                        reach = Math.Max(reach, Math.Max(Math.Abs(d[i]), Math.Abs(d[i + 1])) + half);
+                }
+                else
+                {
+                    double x = Numbers(attributes["x"])[0], y = Numbers(attributes["y"])[0];
+                    double f = Numbers(attributes["font-size"])[0], w = Numbers(attributes["textLength"])[0];
+                    reach = Math.Max(reach, Math.Max(Math.Abs(x - w / 2), Math.Abs(x + w / 2)));
+                    reach = Math.Max(reach, Math.Max(Math.Abs(y - f), Math.Abs(y + 0.3 * f)));
+                }
+            }
+
+            if (reach == 0)
+                throw new InvalidOperationException("SymbolAt drew nothing for " + symbol.Kind + ".");
+            return reach;
+        }
+
+        private static Dictionary<string, string> Attributes(string element)
+        {
+            var attributes = new Dictionary<string, string>();
+            foreach (Match attribute in Regex.Matches(element, @"([\w-]+)=""([^""]*)"""))
+                attributes[attribute.Groups[1].Value] = attribute.Groups[2].Value;
+            return attributes;
+        }
+
+        private static double[] Numbers(string value) => Regex.Matches(value, @"-?\d+(\.\d+)?")
+            .Cast<Match>().Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
 
         /// <summary>The geometry the drawn distance is measured from: the points' rectangle, or the anchor.</summary>
         public static Bounds Geometry(Primitive primitive)

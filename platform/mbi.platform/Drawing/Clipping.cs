@@ -8,8 +8,9 @@ namespace mbi.platform.drawing
     /// Lines and areas cut to a rectangle of the scene before they are converted (design-shell.md 8.2): cut to the view
     /// grown by at most <see cref="ViewTransform.MostMargin"/>, their device coordinates stay inside the range GDI+ draws,
     /// at any zoom (<see cref="ViewTransform.ToDevice"/>). Clip to the view grown by a margin wider than any stroke, and
-    /// the cut ends and the edges an area gains along the rectangle stay off screen. Any finite points are taken whose
-    /// neighbours are less than <see cref="double.MaxValue"/> apart on each axis, as a scene's are. Inside and outside
+    /// the cut ends and the edges an area gains along the rectangle stay off screen. It takes points and a window whose
+    /// coordinates are within <see cref="double.MaxValue"/> / 2 either way, as a scene's are, so no two points it works
+    /// with, the crossings it makes included, are too far apart for their difference to be finite. Inside and outside
     /// are decided in double, so a point within rounding of an edge may come back on either side of it.
     /// </summary>
     public static class Clipping
@@ -57,11 +58,11 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// A closed loop cut to a rectangle (Sutherland and Hodgman): the loop of the part inside, which may run along the
-        /// rectangle's edges. It is empty when the loop has fewer than three points or lies wholly outside. A loop that meets
-        /// the rectangle only along an edge or at a corner comes back as a loop of no area there: a fill leaves it blank, and
-        /// a stroke draws it in the margin, off screen. A loop the rectangle holds whole comes back as it is, the same list
-        /// when that list is read-only. Clip each loop of a polygon the same way and fill by the even-odd rule, and the holes
-        /// stay holes.
+        /// rectangle's edges. It is empty when the loop has fewer than three points or lies wholly beyond one edge of the
+        /// rectangle. A loop that meets the rectangle only along an edge or at a corner, or winds round it without entering it,
+        /// can come back as a loop of no area along the rectangle's edges: a fill leaves it blank, and a stroke draws it in the
+        /// margin, off screen. A loop the rectangle holds whole comes back as it is, the same list when that list is
+        /// read-only. Clip each loop of a polygon the same way and fill by the even-odd rule, and the holes stay holes.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="loop"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Two neighbouring points are <see cref="double.MaxValue"/> or more apart on an axis.</exception>

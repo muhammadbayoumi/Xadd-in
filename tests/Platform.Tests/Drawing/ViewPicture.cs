@@ -157,19 +157,21 @@ namespace Platform.Tests.Drawing
         }
 
         /// <summary>
-        /// A marker sized in metres, which a deep zoom can make far larger than the device: its circle flattened and its
-        /// lines clipped like any other, so no device number grows with the zoom.
+        /// A marker sized in metres, which keeps its shape under the vertical exaggeration (#141 part 2, decision 2), and
+        /// which a deep zoom can make far larger than the device: its circle flattened and its lines clipped like any other,
+        /// so no device number grows with the zoom.
         /// </summary>
         private static int WorldMarker(StringBuilder svg, ViewTransform view, Bounds window, Marker marker)
         {
-            double r = marker.Size / 2;
+            double r = marker.Size / 2, ve = view.VerticalExaggeration;
             var outline = new StrokeStyle(marker.Role, LineKind.Solid, Marker.OutlineWidth, SizeUnit.Device);
             if (marker.Kind == MarkerKind.Cross)
             {
+                // Sized in metres, the cross is as tall on the device as it is wide: its upright arm is r / ve each way.
                 foreach (Point2[] line in new[]
                 {
                     new[] { new Point2(marker.Point.X - r, marker.Point.Y), new Point2(marker.Point.X + r, marker.Point.Y) },
-                    new[] { new Point2(marker.Point.X, marker.Point.Y - r), new Point2(marker.Point.X, marker.Point.Y + r) },
+                    new[] { new Point2(marker.Point.X, marker.Point.Y - r / ve), new Point2(marker.Point.X, marker.Point.Y + r / ve) },
                 })
                 {
                     foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line, false, window))
@@ -181,7 +183,7 @@ namespace Platform.Tests.Drawing
                 return 0;
             }
 
-            IReadOnlyList<Point2> circle = Flattening.Arc(marker.Point, r, 0, 2 * Math.PI, view, window, Tolerance);
+            IReadOnlyList<Point2> circle = Flattening.Round(marker.Point, r, view, window, Tolerance);
             if (marker.Kind == MarkerKind.Ring)
             {
                 foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(circle, false, window))

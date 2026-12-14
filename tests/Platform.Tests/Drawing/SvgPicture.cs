@@ -245,7 +245,10 @@ namespace Platform.Tests.Drawing
             svg.Append("</text>\n");
         }
 
-        /// <summary>A symbol at (x, y), <paramref name="s"/> pixels in size; a scale bar is labelled <paramref name="metres"/> long.</summary>
+        /// <summary>
+        /// A symbol at (x, y), <paramref name="s"/> pixels in size, drawn within <paramref name="s"/> of (x, y) on each
+        /// axis, its letter, ticks and label included; a scale bar is labelled <paramref name="metres"/> long.
+        /// </summary>
         internal static void SymbolAt(StringBuilder svg, double x, double y, double s, double metres, Symbol symbol)
         {
             if (symbol.Kind == SymbolKind.NorthArrow)
@@ -254,8 +257,9 @@ namespace Platform.Tests.Drawing
                    .Append(N(y + s / 2)).Append('L').Append(N(x)).Append(' ').Append(N(y + s / 4)).Append('L').Append(N(x - s / 4))
                    .Append(' ').Append(N(y + s / 2)).Append("Z\" fill=\"#2b2b2b\"");
                 Tail(svg, symbol);
-                svg.Append("<text x=\"").Append(N(x)).Append("\" y=\"").Append(N(y - s / 2 - 3))
-                   .Append("\" font-size=\"11\" text-anchor=\"middle\" fill=\"#2b2b2b\">N</text>\n");
+                svg.Append("<text x=\"").Append(N(x)).Append("\" y=\"").Append(N(y - 0.55 * s)).Append("\" font-size=\"")
+                   .Append(N(0.4 * s)).Append("\" textLength=\"").Append(N(0.3 * s))
+                   .Append("\" lengthAdjust=\"spacingAndGlyphs\" text-anchor=\"middle\" fill=\"#2b2b2b\">N</text>\n");
                 return;
             }
 
@@ -265,12 +269,18 @@ namespace Platform.Tests.Drawing
             }
 
             // A scale bar s pixels long, labelled with the metres those pixels are at the picture's scale.
-            svg.Append("<path d=\"M").Append(N(x)).Append(' ').Append(N(y)).Append('h').Append(N(s)).Append('M').Append(N(x))
-               .Append(' ').Append(N(y - 4)).Append("v8M").Append(N(x + s)).Append(' ').Append(N(y - 4))
-               .Append("v8\" fill=\"none\" stroke=\"#2b2b2b\" stroke-width=\"1.5\"");
+            double pen = Math.Min(1.5, s / 16), tick = s / 6;
+            svg.Append("<path d=\"M").Append(N(x + pen / 2)).Append(' ').Append(N(y))
+               .Append('L').Append(N(x + s - pen / 2)).Append(' ').Append(N(y))
+               .Append('M').Append(N(x + pen / 2)).Append(' ').Append(N(y - tick))
+               .Append('L').Append(N(x + pen / 2)).Append(' ').Append(N(y + tick))
+               .Append('M').Append(N(x + s - pen / 2)).Append(' ').Append(N(y - tick))
+               .Append('L').Append(N(x + s - pen / 2)).Append(' ').Append(N(y + tick))
+               .Append("\" fill=\"none\" stroke=\"#2b2b2b\" stroke-width=\"").Append(N(pen)).Append('"');
             Tail(svg, symbol);
-            svg.Append("<text x=\"").Append(N(x + s / 2)).Append("\" y=\"").Append(N(y - 7))
-               .Append("\" font-size=\"11\" text-anchor=\"middle\" fill=\"#2b2b2b\">").Append(M(metres)).Append(" m</text>\n");
+            svg.Append("<text x=\"").Append(N(x + s / 2)).Append("\" y=\"").Append(N(y - s / 4)).Append("\" font-size=\"")
+               .Append(N(s / 3)).Append("\" textLength=\"").Append(N(s - pen))
+               .Append("\" lengthAdjust=\"spacingAndGlyphs\" text-anchor=\"middle\" fill=\"#2b2b2b\">").Append(M(metres)).Append(" m</text>\n");
         }
 
         /// <summary>A stroke <paramref name="width"/> pixels wide, joined round with flat ends (#141 part 2, decision 1).</summary>

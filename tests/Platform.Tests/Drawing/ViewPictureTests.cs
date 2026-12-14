@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -38,7 +40,7 @@ namespace Platform.Tests.Drawing
             List<string> kinds = typeof(Primitive).Assembly.GetTypes()
                 .Where(t => t.IsSubclassOf(typeof(Primitive)) && !t.IsAbstract).Select(t => t.Name).OrderBy(n => n).ToList();
 
-            List<string> sampled = KindSamples.All(SizeUnit.World, new Point2(0, 0)).Select(p => p.GetType().Name).OrderBy(n => n).ToList();
+            List<string> sampled = KindSamples.All(SizeUnit.World, new Point2(0, 0)).Select(p => p.GetType().Name).Distinct().OrderBy(n => n).ToList();
 
             Assert.Equal(kinds, sampled);
         }
@@ -58,11 +60,49 @@ namespace Platform.Tests.Drawing
 
             new XmlDocument().LoadXml(whole);
             new XmlDocument().LoadXml(through);
-            foreach (string key in new[] { "polyline", "polygon", "arc", "marker", "label", "symbol" })
+            foreach (string key in new[] { "polyline", "polygon", "arc", "marker", "dot", "cross", "label", "symbol", "scale-bar" })
             {
                 Assert.Contains("sample:" + key, whole);
                 Assert.Contains("sample:" + key, through);
             }
+        }
+
+        public static TheoryData<MarkerKind, double> WorldMarkers => new TheoryData<MarkerKind, double>
+        {
+            { MarkerKind.Dot, 0.3 }, { MarkerKind.Dot, 1 }, { MarkerKind.Dot, 2 },
+            { MarkerKind.Ring, 0.3 }, { MarkerKind.Ring, 1 }, { MarkerKind.Ring, 2 },
+            { MarkerKind.Cross, 0.3 }, { MarkerKind.Cross, 1 }, { MarkerKind.Cross, 2 },
+        };
+
+        [Theory]
+        [MemberData(nameof(WorldMarkers))]
+        public void A_world_marker_keeps_its_shape_through_the_view(MarkerKind kind, double ve)
+        {
+            // A marker 1 m in the world is 100 px across and 100 px up on the device at 100 px a metre, whatever the exaggeration.
+            var marker = new Marker(new EntityRef("probe", "mark"), new Point2(0, 0), kind, 1, SizeUnit.World, "drawing.bar");
+            var scene = new Scene(new Point2(0, 0), new[] { new Layer("one", "drawing.bar", new Primitive[] { marker }, 0) }, ve, "probe");
+
+            string drawn = ViewPicture.Draw(scene, new ViewTransform(100, ve, new Point2(0, 0), new Size(400, 400), 96), 8, "probe");
+
+            var xs = new List<double>();
+            var ys = new List<double>();
+            foreach (string line in drawn.Split('\n').Where(l => l.Contains("probe:mark")))
+            {
+                // Its number pairs: in a path's d, or in a polyline's or a polygon's points.
+                Match geometry = Regex.Match(line, @"\b(?:d|points)=""([^""]*)""");
+                Assert.True(geometry.Success, "No geometry attribute on: " + line);
+                MatchCollection numbers = Regex.Matches(geometry.Groups[1].Value, @"-?\d+(\.\d+)?");
+                Assert.True(numbers.Count >= 2 && numbers.Count % 2 == 0, "Expected coordinate pairs on: " + line);
+                for (int i = 0; i < numbers.Count; i += 2)
+                {
+                    xs.Add(double.Parse(numbers[i].Value, CultureInfo.InvariantCulture));
+                    ys.Add(double.Parse(numbers[i + 1].Value, CultureInfo.InvariantCulture));
+                }
+            }
+
+            Assert.NotEmpty(xs);
+            Assert.InRange(xs.Max() - xs.Min(), 99.5, 100.5);
+            Assert.InRange(ys.Max() - ys.Min(), 99.5, 100.5);
         }
 
         private static (Scene, ViewTransform, double, string) View(string name)

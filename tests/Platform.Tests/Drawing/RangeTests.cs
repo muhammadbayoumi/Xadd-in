@@ -122,9 +122,24 @@ namespace Platform.Tests.Drawing
             foreach (double y in values)
             {
                 Point2 p = P(x, y);
-                Exception thrown = Record.Exception(() => new Marker(default(EntityRef), p, MarkerKind.Dot, 1, SizeUnit.Device, "r"));
-                Assert.Equal(Scene.Takes(p), thrown == null);
-                if (thrown != null) Assert.IsType<ArgumentOutOfRangeException>(thrown);
+                var e = default(EntityRef);
+                // Every constructor that takes a point, and the scene's for its origin.
+                foreach (Action build in new Action[]
+                {
+                    () => new Polyline(e, new[] { p, P(0, 0) }, false, Line),
+                    () => new Polygon(e, new[] { p, P(1, 0), P(0, 1) }, null, "r", Line),
+                    () => new Polygon(e, new[] { P(-3, -3), P(3, -3), P(3, 3) }, new[] { new[] { p, P(1, 0), P(0, 1) } }, "r", null),
+                    () => new Arc(e, p, 1, 0, 1, Line),
+                    () => new Marker(e, p, MarkerKind.Dot, 1, SizeUnit.Device, "r"),
+                    () => new Label(e, p, "L", 1, SizeUnit.Device, LabelAlignment.BottomLeft, 0, "r"),
+                    () => new Symbol(e, SymbolKind.NorthArrow, p, 24),
+                    () => new Scene(p, new Layer[0], 1, "v"),
+                })
+                {
+                    Exception thrown = Record.Exception(build);
+                    Assert.Equal(Scene.Takes(p), thrown == null);
+                    if (thrown != null) Assert.IsType<ArgumentOutOfRangeException>(thrown);
+                }
             }
         }
 

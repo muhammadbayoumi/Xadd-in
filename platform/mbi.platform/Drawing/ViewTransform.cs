@@ -46,8 +46,9 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// The largest margin <see cref="VisibleWorld"/> and <see cref="Culling.Visible"/> take, in device pixels: 2^22. This
-        /// session's own limit, half the 2^23 pixels past which GDI+ draws nothing of a line (measured on #357), so a line
-        /// clipped to the view grown by it is still drawn on any device under 2^22 pixels wide.
+        /// session's own limit, half the 2^23 pixels right of or below the device's origin past which GDI+ draws nothing of a
+        /// line (measured on #357), so a line clipped to the view grown by it is still drawn on any device under 2^22 pixels
+        /// on each side.
         /// </summary>
         public const double MostMargin = 4194304;
 
@@ -69,11 +70,12 @@ namespace mbi.platform.drawing
         /// <summary>
         /// Where a point of the scene falls on the device. Clip in the scene first, so the result stays small: far outside
         /// the view, a float loses the point's precision, and past its range the result is infinite. GDI+ draws nothing of a
-        /// line or an area with a point more than about 2^23 (8,388,608) pixels from the device's origin, and throws an
-        /// OverflowException past about 2^30, measured with anti-aliasing on x64 and x86 (#357). A line or an area clipped to
-        /// the view grown by at most <see cref="MostMargin"/> stays well inside that range. Labels, markers and symbols are
-        /// converted unclipped. So the canvas's zoom limit keeps their anchors inside that range, and keeps a label's font
-        /// under 50,000 pixels, the largest that DrawString was measured to draw.
+        /// line or an area with a point more than about 2^23 (8,388,608) pixels right of or below the device's origin, and
+        /// throws an OverflowException for a point more than about 2^30 pixels from it either way, measured with
+        /// anti-aliasing on and off, on x64 and x86 (#357). A line or an area clipped to the view grown by at most
+        /// <see cref="MostMargin"/> stays well inside that range. Labels, markers and symbols are converted unclipped. So the
+        /// canvas's zoom limit keeps their anchors inside that range, and keeps a label's font under 50,000 pixels, the
+        /// largest that DrawString was measured to draw.
         /// </summary>
         public PointF ToDevice(Point2 world)
             => new PointF((float)((world.X - WorldCentre.X) * Scale + Device.Width / 2.0),

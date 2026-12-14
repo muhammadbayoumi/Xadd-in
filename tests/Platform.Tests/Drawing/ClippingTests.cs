@@ -246,6 +246,9 @@ namespace Platform.Tests.Drawing
                 Clipping.Loop(new[] { P(-1, 0), P(0, 1), P(-1, 2) }, window));
             Assert.Equal(new[] { P(0, 0), P(0, 0), P(0, 2), P(0, 2) },
                 Clipping.Loop(new[] { P(-2, 0), P(0, 0), P(0, 2), P(-2, 2) }, window));
+            // One that winds round the rectangle without entering it: a loop of no area along its left edge.
+            Assert.Equal(new[] { P(0, 4), P(0, 0), P(0, 0), P(0, 4) },
+                Clipping.Loop(new[] { P(-2, -2), P(2, -2), P(2, -1), P(-1, -1), P(-1, 5), P(2, 5), P(2, 6), P(-2, 6) }, window));
             Assert.Empty(Clipping.Loop(new[] { P(-1, 1), P(2, 2) }, new Bounds(0, 0, 10, 10)));
         }
 
