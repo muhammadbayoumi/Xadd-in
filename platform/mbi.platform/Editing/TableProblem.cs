@@ -5,8 +5,14 @@ namespace mbi.platform.editing
     /// <summary>What is wrong in a table that was read (design 3.6.3).</summary>
     public enum TableProblemKind
     {
-        /// <summary>A required column is not in the table.</summary>
+        /// <summary>A required column, or a key column even when it is optional, is not in the table.</summary>
         MissingHeader,
+
+        /// <summary>
+        /// An optional column that is not a key is not in the table. A warning, not an error: the read goes on, the
+        /// column's cells read as empty, and the finding names the column, so a renamed header is never silent (#339).
+        /// </summary>
+        MissingOptionalHeader,
 
         /// <summary>Two columns have the same header once trimmed and compared ignoring case.</summary>
         DuplicateHeader,
@@ -44,6 +50,9 @@ namespace mbi.platform.editing
     {
         /// <summary>See <see cref="TableProblemKind.MissingHeader"/>.</summary>
         public const string MissingHeader = "table.missing-header";
+
+        /// <summary>See <see cref="TableProblemKind.MissingOptionalHeader"/>.</summary>
+        public const string MissingOptionalHeader = "table.missing-optional-header";
 
         /// <summary>See <see cref="TableProblemKind.DuplicateHeader"/>.</summary>
         public const string DuplicateHeader = "table.duplicate-header";

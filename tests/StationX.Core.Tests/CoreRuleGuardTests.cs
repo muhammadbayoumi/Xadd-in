@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using mbi.stationx.core;
 using Xunit;
 
@@ -11,8 +12,9 @@ namespace StationX.Core.Tests
 {
     /// <summary>
     /// The core's own rules, where a compiler cannot see them (design 2.3.1, 4.4.1; risk RK16): BCL only, C# 7.3,
-    /// the product's one version, pure (no file, network, clock, randomness or culture), and not yet referenced by
-    /// the add-in. The module system's piece (M1) widens these to every module assembly.
+    /// the product's one version, pure (no file, network, clock, randomness or culture), and named by the add-in's
+    /// project only in the references that package it. The module system's piece (M1) widens these to every module
+    /// assembly.
     /// </summary>
     public class CoreRuleGuardTests
     {
@@ -72,12 +74,70 @@ namespace StationX.Core.Tests
             Assert.DoesNotContain("ProjectReference", csproj);
         }
 
+        // SX-1 kept the core out of the add-in until the module system could load it. M1 part (b2) ships the module with
+        // the add-in (design 2.3.1 and 2.3.2), so the add-in's project now names it, but only in project references into
+        // modules/stationx: never a linked source file, a binary reference or a copied DLL, any of which would put the
+        // module in the add-in's own build. That each of those references is copy-local and under no condition is
+        // ModuleCatalogTests' rule (Core.Tests). Which of the add-in's files may name a module type is G1c's rule
+        // (design 2.9), which M1 part (b3) builds.
         [Fact]
-        public void The_add_in_does_not_reference_the_core_before_the_module_system_loads_it()
+        public void The_add_in_project_names_the_module_only_in_project_references_into_its_folder()
         {
-            string addin = ReadRepoFile("mbiXaddin", "mbiXaddin.csproj");
+            string[] stray = StrayModuleMentions(ReadRepoFile("mbiXaddin", "mbiXaddin.csproj"));
 
-            Assert.DoesNotContain("mbi.stationx", addin, StringComparison.OrdinalIgnoreCase);
+            Assert.True(stray.Length == 0,
+                "The add-in's project names the module outside a project reference into modules/stationx: " + string.Join("; ", stray));
+        }
+
+        [Fact]
+        public void The_project_reader_flags_a_linked_source_a_binary_reference_and_a_copied_dll_but_not_a_project_reference()
+        {
+            const string planted =
+                "<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\n"
+                + "  <!-- mbi.stationx.ui ships with the add-in -->\n"
+                + "  <ItemGroup>\n"
+                + "    <ProjectReference Include=\"..\\modules\\stationx\\mbi.stationx.ui\\mbi.stationx.ui.csproj\"><Name>mbi.stationx.ui</Name></ProjectReference>\n"
+                + "    <Compile Include=\"..\\modules\\stationx\\mbi.stationx.core\\Profile.cs\"><Link>Profile.cs</Link></Compile>\n"
+                + "    <Reference Include=\"mbi.stationx.core\"><HintPath>..\\lib\\core.dll</HintPath></Reference>\n"
+                + "    <Content Include=\"..\\modules\\stationx\\bin\\ui.dll\" />\n"
+                + "    <ProjectReference Include=\"..\\elsewhere\\mbi.stationx.core.csproj\" />\n"
+                + "  </ItemGroup>\n"
+                + "</Project>";
+
+            string[] stray = StrayModuleMentions(planted);
+
+            Assert.Equal(new[] { "Compile", "Reference", "Content", "ProjectReference" }, stray.Select(s => s.Split(' ')[0]).ToArray());
+        }
+
+        /// <summary>What names the module in a project file: its assemblies' prefix, or its folder.</summary>
+        private static readonly string[] ModuleTokens = { "mbi.stationx", @"modules\stationx", "modules/stationx" };
+
+        /// <summary>
+        /// Each element of a project file that names the module and is not inside a project reference into
+        /// modules/stationx, as "element include". Comments are not elements, so they are not read.
+        /// </summary>
+        private static string[] StrayModuleMentions(string project)
+        {
+            return XDocument.Parse(project).Root.DescendantsAndSelf()
+                .Where(e => NamesTheModule(e) && !InsideAModuleReference(e))
+                .Select(e => e.Name.LocalName + " " + ((string)e.Attribute("Include") ?? e.Value.Trim()))
+                .ToArray();
+        }
+
+        /// <summary>The element's own attributes and text, not its children's: each child is judged on its own.</summary>
+        private static bool NamesTheModule(XElement element)
+        {
+            IEnumerable<string> own = element.Attributes().Select(a => a.Value)
+                                             .Concat(element.Nodes().OfType<XText>().Select(t => t.Value));
+            return own.Any(text => ModuleTokens.Any(token => text.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0));
+        }
+
+        private static bool InsideAModuleReference(XElement element)
+        {
+            XElement reference = element.AncestorsAndSelf().FirstOrDefault(e => e.Name.LocalName == "ProjectReference");
+            string include = reference == null ? null : (string)reference.Attribute("Include");
+            return include != null
+                   && include.Replace('/', '\\').StartsWith(@"..\modules\stationx\", StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]

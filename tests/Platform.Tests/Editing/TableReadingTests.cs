@@ -30,16 +30,59 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
-        public void A_missing_required_header_is_a_finding_and_a_missing_optional_one_reads_empty()
+        public void A_missing_column_is_an_error_when_required_and_a_warning_when_optional()
         {
             TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "Mark", "Count" }, Row("P1", 3.0));
 
-            TableProblem missing = Only(table, TableProblemKind.MissingHeader);
-            Assert.Equal("Length", missing.Header);
-            Assert.Equal(0, missing.SheetRow);
-            Assert.Null(missing.Key);
-            Assert.Equal(TableRuleIds.MissingHeader, missing.RuleId);
-            Assert.Equal(CellKind.Empty, table.Rows[0]["Support"].Kind);   // optional and absent: no finding
+            Assert.Equal("table.missing-optional-header", TableRuleIds.MissingOptionalHeader);
+            Assert.Equal(new[]
+            {
+                TableProblemKind.MissingHeader,
+                TableProblemKind.MissingOptionalHeader,
+                TableProblemKind.MissingOptionalHeader,
+            }, table.Problems.Select(p => p.Kind));
+            Assert.Equal(new[]
+            {
+                TableRuleIds.MissingHeader,
+                TableRuleIds.MissingOptionalHeader,
+                TableRuleIds.MissingOptionalHeader,
+            }, table.Problems.Select(p => p.RuleId));
+            Assert.Equal(new[] { "Length", "Active", "Support" }, table.Problems.Select(p => p.Header));
+            Assert.Equal(new[]
+            {
+                "The table has no column 'Length'.",
+                "The table has no column 'Active', so its cells are read as empty.",
+                "The table has no column 'Support', so its cells are read as empty.",
+            }, table.Problems.Select(p => p.Message));
+            Assert.All(table.Problems, p =>
+            {
+                Assert.Equal(0, p.SheetRow);
+                Assert.Null(p.Key);
+            });
+
+            RowSnapshot row = Assert.Single(table.Rows);
+            Assert.Equal(3.0, row["Count"].Number);
+            Assert.Equal(CellKind.Empty, row["Active"].Kind);
+            Assert.Equal(CellKind.Empty, row["Support"].Kind);
+        }
+
+        [Fact]
+        public void A_renamed_optional_header_is_a_warning_under_the_schemas_name()
+        {
+            TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "MARK", " length ", "count", "Active", "Supports" },
+                                             Row("P1", 12.0, 3.0, true, "Pier"));
+
+            TableProblem warning = Assert.Single(table.Problems);
+            Assert.Equal(TableProblemKind.MissingOptionalHeader, warning.Kind);
+            Assert.Equal(TableRuleIds.MissingOptionalHeader, warning.RuleId);
+            Assert.Equal("Support", warning.Header);
+            Assert.Equal("The table has no column 'Support', so its cells are read as empty.", warning.Message);
+            Assert.Equal(0, warning.SheetRow);
+            Assert.Null(warning.Key);
+
+            RowSnapshot row = Assert.Single(table.Rows);
+            Assert.Equal(CellKind.Empty, row["Support"].Kind);
+            Assert.Equal("Pier", row["Supports"].Text);
         }
 
         [Fact]
@@ -213,7 +256,7 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_row_with_something_only_in_a_users_column_is_kept_and_has_no_key()
         {
-            TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "Mark", "Length", "Notes" }, Row(null, null, "to check"));
+            TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "Mark", "Length", "Notes", "Count", "Active", "Support" }, Row(null, null, "to check"));
 
             RowSnapshot row = Assert.Single(table.Rows);
             Assert.Equal("", row.Key);
@@ -330,11 +373,12 @@ namespace Platform.Tests.Editing
             TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "Mark", "Length", "Count", "Count" },
                 Row("P1", "x", 1.5, null), Row(null, 2.0, null, null), Row("P1", Error(2007), null, null));
 
-            Assert.Equal(new[] { TableProblemKind.DuplicateHeader, TableProblemKind.DuplicateKey, TableProblemKind.WrongType,
-                                 TableProblemKind.WrongType, TableProblemKind.MissingKey, TableProblemKind.DuplicateKey,
-                                 TableProblemKind.ErrorValue },
+            Assert.Equal(new[] { TableProblemKind.DuplicateHeader, TableProblemKind.MissingOptionalHeader,
+                                 TableProblemKind.MissingOptionalHeader, TableProblemKind.DuplicateKey,
+                                 TableProblemKind.WrongType, TableProblemKind.WrongType, TableProblemKind.MissingKey,
+                                 TableProblemKind.DuplicateKey, TableProblemKind.ErrorValue },
                          table.Problems.Select(p => p.Kind));
-            Assert.Equal(new[] { 1, 2, 2, 2, 3, 4, 4 }, table.Problems.Select(p => p.SheetRow));
+            Assert.Equal(new[] { 1, 0, 0, 2, 2, 2, 3, 4, 4 }, table.Problems.Select(p => p.SheetRow));
         }
 
         [Fact]

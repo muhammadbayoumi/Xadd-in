@@ -475,17 +475,22 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 7. Zips the publish output, **excluding `setup.exe`** (the ClickOnce bootstrapper — the updater never uses
    it, and dropping it saves ~966 KB).
 8. Computes SHA-256; refuses an empty hash.
-9. Creates a release in **each** delivery repo.
-10. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
-11. Commits the **`mbiX-hub` copy** back to this repo's root `version.json` — the mirror. Warns and moves on
+9. Refuses to continue unless the module system's DLLs are packaged within their budgets (guard **G12**,
+   design 2.3.2). Each catalogue module's assemblies, and `mbi.platform`, must be installed by the application
+   manifest, with a digest, and within its budget. The package may grow at most 15 % over 1.0.1.78's. It warns
+   at 80 % of a budget. A dry run runs it too. Its check is `tools/release-g12.ps1`, which CI runs on manifests
+   it builds.
+10. Creates a release in **each** delivery repo.
+11. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
+12. Commits the **`mbiX-hub` copy** back to this repo's root `version.json` — the mirror. Warns and moves on
     if it cannot; the release is already out by then.
-12. Removes the certificate from the store, whatever happened.
+13. Removes the certificate from the store, whatever happened.
 
 > ### The root `version.json` is a mirror — never edit it by hand
 > It is not read by anything at run time. It exists so `VersionConsistencyTests` can refuse a build that is
-> **below what users already have**, and so the published manifest is reviewable in a diff. Step 11 owns it.
+> **below what users already have**, and so the published manifest is reviewable in a diff. Step 12 owns it.
 >
-> Before step 11 existed nothing wrote it: it sat at 1.0.1.74 while 1.0.1.75, .76 and .77 shipped, and the
+> Before step 12 existed nothing wrote it: it sat at 1.0.1.74 while 1.0.1.75, .76 and .77 shipped, and the
 > floor check kept passing against a three-release-old number — green, and guarding nothing.
 >
 > It mirrors `mbiX-hub`, which is now the only endpoint published to — see [§1](#1-the-two-repositories).
