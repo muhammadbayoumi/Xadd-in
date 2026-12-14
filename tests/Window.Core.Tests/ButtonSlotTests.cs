@@ -336,7 +336,7 @@ namespace Window.Core.Tests
                 Assert.Throws<ArgumentNullException>(() => slot.Put(null, "x", () => { }));
                 Assert.Throws<ArgumentException>(() => slot.Put("   ", "x", () => { }));
                 Assert.Throws<ArgumentException>(() => slot.Put("g4.feedback", "   ", () => { }));
-                Assert.Throws<ArgumentException>(() => slot.Put("g4.feedback", "message-circle", null, () => true));
+                Assert.Throws<ArgumentException>(() => slot.Put("g4.feedback", "message-circle", (Action)null, () => true));
                 Assert.False(slot.Press());
             }
 
@@ -397,13 +397,13 @@ namespace Window.Core.Tests
         public void A_condition_without_a_job_is_refused_and_changes_nothing()
         {
             Assert.Equal("canPress", Assert.Throws<ArgumentException>(
-                () => new ButtonSlot(ButtonScope.Fixed, "a1.back", "chevron-left", null, () => true)).ParamName);
+                () => new ButtonSlot(ButtonScope.Fixed, "a1.back", "chevron-left", (Action)null, () => true)).ParamName);
 
             int pressed = 0;
             var slot = new ButtonSlot(ButtonScope.PerProduct, "g4.usage", "gauge", () => pressed++);
 
             Assert.Equal("canPress", Assert.Throws<ArgumentException>(
-                () => slot.Put("rebarx.codes", "book-open", null, () => true)).ParamName);
+                () => slot.Put("rebarx.codes", "book-open", (Action)null, () => true)).ParamName);
 
             Assert.Equal("g4.usage", slot.Id);
             Assert.Equal("gauge", slot.Glyph);
