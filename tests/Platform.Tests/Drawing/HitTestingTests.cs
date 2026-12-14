@@ -218,7 +218,9 @@ namespace Platform.Tests.Drawing
         {
             // A square from (0, 0) to (40, 40) px with a hole from (10, 10) to (30, 30), filled and drawn 2 px wide. The
             // fill holds (5, 5) and (35, 20), so both are 0. It does not hold the hole: its walls are 10 px from its
-            // centre (20, 20) and half a pixel from (20, 10.5). (50, 20) is 10 px outside the square.
+            // centre (20, 20) and half a pixel from (20, 10.5). (50, 20) is 10 px outside the square. Each loop starts
+            // at its lower left corner, so its closing edge is its left wall: (-5, 5) is 5 px outside the square's and
+            // (15, 20) 5 px inside the hole's, so both are 4, and (5, 20) lies in the fill between the two, so 0.
             var view = new ViewTransform(100_000, ve, Grid, Screen, 96);
             var area = Square(view, "drawing.concrete", Pen);
 
@@ -227,6 +229,9 @@ namespace Platform.Tests.Drawing
             Assert.Equal(9, Far(area, view, 50, 20), 3);
             Assert.Equal(0, Far(area, view, 20, 10.5), 3);
             Assert.Equal(0, Far(area, view, 35, 20), 3);
+            Assert.Equal(4, Far(area, view, -5, 5), 3);
+            Assert.Equal(0, Far(area, view, 5, 20), 3);
+            Assert.Equal(4, Far(area, view, 15, 20), 3);
         }
 
         [Fact]
@@ -259,6 +264,20 @@ namespace Platform.Tests.Drawing
             Assert.InRange(Far(arc, view, 35.3553, 35.3553), 19 - 0.02, 19 + 0.02);
             Assert.InRange(Far(arc, view, -30, 0), 41.426 - 0.02, 41.426 + 0.02);
             Assert.InRange(Far(arc, view, 3000, 0), 2969 - 0.02, 2969 + 0.02);
+        }
+
+        [Fact]
+        public void An_arc_is_flattened_about_the_point_not_its_start()
+        {
+            // A half turn of 30 px under its centre, from the angle π to 2π, with the point on the centre: every point of
+            // the curve is 30 px from it, the start included, so the window, reaching 1 px past the start, takes the whole
+            // arc in, and the answer is 29. Hung on the start (-30, 0) instead, the window would reach only 1 px right of
+            // the centre: the quarter from 7π/4 to 2π would stay one chord, 30 times the cosine of π/8 = 27.716 px from
+            // the centre, and the answer 26.716.
+            var view = new ViewTransform(100_000, 1, Grid, Screen, 96);
+            var arc = new Arc(new EntityRef("t", "arc"), At(view, 0, 0), 30 / view.Scale, Math.PI, Math.PI, Pen);
+
+            Assert.InRange(Far(arc, view, 0, 0), 29 - 0.02, 29 + 0.02);
         }
 
         [Theory]
