@@ -252,12 +252,41 @@ namespace mbi.rebarx.core
         public double To { get; }
     }
 
+    /// <summary>One ring, where it stands in the cage.</summary>
+    public sealed class CageRing
+    {
+        internal CageRing(string mark, double at, double bar, double diameter)
+        {
+            Mark = mark;
+            At = at;
+            Bar = bar;
+            Diameter = diameter;
+        }
+
+        /// <summary>The mark of the ring <see cref="ScheduleBar"/> it is counted in.</summary>
+        public string Mark { get; }
+
+        /// <summary>Its level, mm down from the top of the cage.</summary>
+        public double At { get; }
+
+        /// <summary>Its diameter as a bar, mm.</summary>
+        public double Bar { get; }
+
+        /// <summary>
+        /// Its centre-line diameter, mm: the spiral's inside diameter, less twice the longitudinal bar it sits inside,
+        /// less its own bar.
+        /// </summary>
+        public double Diameter { get; }
+    }
+
     /// <summary>One pile type's bars, or what stopped them.</summary>
     public sealed class PileTypeSchedule
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, int piles, IEnumerable<ScheduleBar> bars,
                                   IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
-                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps)
+                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
+                                  IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
+                                  IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones)
         {
             Row = row;
             Mark = mark;
@@ -267,6 +296,10 @@ namespace mbi.rebarx.core
             SpiralInsideDiameter = spiralInsideDiameter;
             Lines = new ReadOnlyCollection<CageLine>(lines.ToList());
             Laps = new ReadOnlyCollection<CageLap>(laps.ToList());
+            Rings = new ReadOnlyCollection<CageRing>(rings.ToList());
+            LongitudinalZones = new ReadOnlyCollection<LongitudinalZoneRow>(longitudinalZones.ToList());
+            SpiralZones = new ReadOnlyCollection<SpiralZoneRow>(spiralZones.ToList());
+            RingZones = new ReadOnlyCollection<RingZoneRow>(ringZones.ToList());
             double perPile = 0, total = 0;
             foreach (ScheduleBar bar in Bars)
             {
@@ -315,6 +348,30 @@ namespace mbi.rebarx.core
         /// that touch are one. Empty when the longitudinal bars are blocked.
         /// </summary>
         public IReadOnlyList<CageLap> Laps { get; }
+
+        /// <summary>
+        /// Where each ring stands: every ring, top down, with the mark it is counted in and the diameter it is cut to.
+        /// Empty when the ring bars are blocked.
+        /// </summary>
+        public IReadOnlyList<CageRing> Rings { get; }
+
+        /// <summary>
+        /// The type's longitudinal zones: every row the core gave to this type, sorted by where it starts, then by
+        /// where it ends, then by row.
+        /// </summary>
+        public IReadOnlyList<LongitudinalZoneRow> LongitudinalZones { get; }
+
+        /// <summary>
+        /// The type's spiral zones: every row the core gave to this type, sorted by where it starts, then by where it
+        /// ends, then by row.
+        /// </summary>
+        public IReadOnlyList<SpiralZoneRow> SpiralZones { get; }
+
+        /// <summary>
+        /// The type's ring zones: every row the core gave to this type, sorted by where it starts, then by where it
+        /// ends, then by row.
+        /// </summary>
+        public IReadOnlyList<RingZoneRow> RingZones { get; }
 
         /// <summary>The steel in one pile, kg, from the bars computed.</summary>
         public double KgPerPile { get; }
