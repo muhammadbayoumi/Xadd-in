@@ -9,10 +9,12 @@ namespace mbi.platform.editing
 {
     /// <summary>
     /// The pure half of reading a table (design 3.6.3): a <see cref="RawTable"/> becomes a <see cref="TableSnapshot"/>.
-    /// Headers are matched trimmed and ignoring case; a missing required header is a finding, never a guess; a user's own
-    /// columns are kept and never touched; text in a number column is a finding and is never parsed; an error cell is a
-    /// finding; a fully blank row is skipped without one (design 4.2.3). Rows are known by their key: a missing or
-    /// repeated key is a finding, and such rows are told apart by key and sheet row together until it is resolved.
+    /// Headers are matched trimmed and ignoring case; a missing header is a finding, never a guess: a required or key
+    /// column's is <see cref="TableProblemKind.MissingHeader"/>, and an optional column's is the warning
+    /// <see cref="TableProblemKind.MissingOptionalHeader"/>, whose cells read as empty (#339); a user's own columns are
+    /// kept and never touched; text in a number column is a finding and is never parsed; an error cell is a finding; a
+    /// fully blank row is skipped without one (design 4.2.3). Rows are known by their key: a missing or repeated key
+    /// is a finding, and such rows are told apart by key and sheet row together until it is resolved.
     /// </summary>
     public static class TableReading
     {
@@ -69,13 +71,20 @@ namespace mbi.platform.editing
             }
 
             // A key column is needed to tell rows apart, so its absence is a finding even when the column is optional.
+            // Any other optional column's absence is a warning that names it, and its cells read as empty (#339).
             var keyHeaders = new HashSet<string>(schema.KeyHeaders, TableHeaders.Comparer);
             foreach (ColumnSpec column in schema.Columns)
             {
-                if (!columnOf.ContainsKey(column.Header) && (column.Required || keyHeaders.Contains(column.Header)))
+                if (columnOf.ContainsKey(column.Header)) continue;
+                if (column.Required || keyHeaders.Contains(column.Header))
                 {
                     tableProblems.Add(new TableProblem(TableProblemKind.MissingHeader, TableRuleIds.MissingHeader,
                         "The table has no column '" + column.Header + "'.", column.Header));
+                }
+                else
+                {
+                    tableProblems.Add(new TableProblem(TableProblemKind.MissingOptionalHeader, TableRuleIds.MissingOptionalHeader,
+                        "The table has no column '" + column.Header + "', so its cells are read as empty.", column.Header));
                 }
             }
 
