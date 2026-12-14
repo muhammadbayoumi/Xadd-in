@@ -203,7 +203,7 @@ namespace mbiXaddin.Core.UI
         public static bool operator !=(SetupGroupView a, SetupGroupView b) => !a.Equals(b);
     }
 
-    /// <summary>The words of the setup group, in one place (ruling 8A), and which tabs the setup reduces.</summary>
+    /// <summary>What the setup group shows for the coordinator's snapshot, and which tabs the setup reduces.</summary>
     public static class FirstRunSetupView
     {
         /// <summary>When the second line starts explaining the wait (D34, after Studio's cold-load shell).</summary>
