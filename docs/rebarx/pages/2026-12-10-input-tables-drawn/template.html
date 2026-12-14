@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>جداول الإدخال بالرسم: ما ينشئه RebarX في ملف بلا جداوله</title>
+<meta name="claude:search" content="A drawn question page for a pile reinforcement module in Excel: the six input tables the add-in creates in a workbook that lacks them, each sheet drawn as Excel shows it at 100 % with its Name Box, title and description lines, headers, key columns and sheet tabs, filled from the module's example pile. Four choices (the starting rows and laps, header style and units, option cells, the zone tables' key) redraw the sheets when pressed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineer's question sheet, calm and exact, the same family as RebarX's S-01 page
+   IDEA the workbook as Excel shows it right after the add-in creates RebarX's six tables
+   PICTURE the six sheets at 100 %, each with its Name Box, grid, title lines and tabs, redrawn as the four choices change
+   COLOUR the RebarX question sheet's palette for the page; the sheets keep Excel's white grid and a default-like table blue
+   TYPE IBM Plex Sans Arabic for the page; Aptos, Calibri or Segoe UI inside the sheets, as Excel
+   LAYOUT choices bar above the sheets; sheets in two columns that fall to one; questions as cards; one column under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--warn:light-dark(#b42318,#ff9b8f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,46px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(30px,4.2vw,44px);line-height:1.15;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(21px,2.5vw,27px);line-height:1.3;margin:0 0 12px;font-weight:700;text-wrap:balance}
+h3{font-size:18px;margin:0 0 8px;font-weight:700}
+p{margin:0 0 12px;max-width:76ch}
+.lead{font-size:17px}.spec{color:var(--mut);font-size:15px}
+a{color:var(--acc)}
+.choose{display:grid;gap:12px;margin-top:18px}
+.qrow{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:center}
+.qrow b{font-size:15px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:600}
+.seg button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.rec{color:var(--ok);font-weight:600}
+.sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(560px,100%),1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:12px 0 0}
+/* The sheet, as Excel draws it: always light, as cells are */
+.xlw{direction:ltr;color-scheme:light;background:#fff;color:#1f1f1f;border:1px solid #c8c8c8;border-radius:6px;overflow:hidden;font:13px/1.2 Aptos,Calibri,"Segoe UI",Arial,sans-serif}
+.nb{display:flex;gap:8px;align-items:center;padding:5px 6px;border-bottom:1px solid #d4d4d4;background:#f8f8f8}
+.nb .box{border:1px solid #c8c8c8;background:#fff;padding:2px 8px;min-width:170px;white-space:nowrap}
+.nb .fx{color:#666;font-style:italic}
+.gridbox{overflow:auto}.gridbox.tall{max-height:440px}
+table.xl{border-collapse:collapse;white-space:nowrap}
+.xl th,.xl td{border:1px solid #e1e1e1;height:22px;padding:2px 6px}
+.xl td{min-width:64px;background:#fff}
+.xl thead th{position:sticky;top:0;background:#f3f3f3;color:#555;font-weight:400;border-color:#d4d4d4;z-index:3}
+.xl th.rn{background:#f3f3f3;color:#555;font-weight:400;text-align:center;border-color:#d4d4d4;min-width:32px}
+.xl td.title,.xl td.desc{position:relative;border-color:transparent}
+.xl td.title span,.xl td.desc span{position:absolute;left:6px;top:50%;transform:translateY(-50%);white-space:nowrap}
+.xl td.title{font-size:15px;font-weight:700}.xl td.desc{color:#555}.xl td.ln{border-color:transparent}
+.xl td.h{background:#2f5597;color:#fff;font-weight:700;border-color:#2f5597}
+.xl tr.frz td,.xl tr.frz th{border-bottom:2px solid #9a9a9a}
+.xl td.n{text-align:right}
+.xl tr.band td.v{background:#dde6f3}
+.xl td.act{outline:2px solid #107c41;outline-offset:-2px;position:relative;padding-right:24px}
+.xl td.act::after{content:"▾";position:absolute;right:2px;top:2px;width:16px;height:17px;border:1px solid #c8c8c8;background:#f3f3f3;font-size:11px;text-align:center;line-height:16px;color:#333}
+.dd{position:absolute;left:-2px;top:22px;z-index:2;background:#fff;border:1px solid #999;box-shadow:0 2px 6px rgba(0,0,0,.25);min-width:100%;text-align:left}
+.dd div{padding:3px 8px}.dd div.cur{background:#cfe3f7}
+.key{width:12px;height:12px;vertical-align:-1px;margin-left:4px}
+.tabs{display:flex;gap:2px;overflow-x:auto;background:#f0f0f0;border-top:1px solid #d4d4d4;padding:0 4px}
+.tab{padding:5px 10px;white-space:nowrap;color:#444;flex:none}
+.tab.on{background:#fff;color:#107c41;font-weight:700;border-bottom:2px solid #107c41}
+.qs{display:grid;gap:18px}
+.q{border:1px solid var(--line);border-radius:12px;padding:16px}
+.q ol,.q ul{margin:0 0 12px;padding-inline-start:22px}.q li{max-width:90ch}
+.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px;margin-top:10px}
+.opt>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.opt h4{margin:0 0 4px;font-size:16px}
+.opt p{font-size:15px;margin:0 0 6px}
+.pro{color:var(--ok)}.con{color:var(--warn)}
+.cmp{display:grid;gap:10px;margin-top:12px}
+.cmp .lab{font-size:14px;color:var(--mut);margin-bottom:4px}
+ul.fixed{margin:0;padding-inline-start:20px}ul.fixed li{margin-bottom:6px;max-width:90ch}
+code,bdi.en{direction:ltr;unicode-bidi:isolate}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){.qrow{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>جداول الإدخال بالرسم: ما ينشئه RebarX في ملف بلا جداوله</h1>
+<p class="lead">اخترتَ أن تنشئ الإضافة جداول RebarX الستة بنفسها («الإضافة تنشئ الجداول بنفسها»، <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>). هذه الصفحة ترسم ما يجده المهندس بعد الإنشاء، ورقةً ورقة، كما يعرضها Excel بتكبير 100 %، بأرقام مثال الدراسة P1 من النموذج.</p>
+<p class="spec">أمامك أربعة أسئلة، والمُوصى به أولاً. اضغط أي خيار فيُعاد رسم الأوراق الست به. إجاباتك تدخل في تعريفات الجداول الست التي يبنيها R1 (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>).</p>
+<div class="choose" id="choose"></div>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap">
+<h2>الأوراق الست بعد الإنشاء</h2>
+<div class="sheets" id="sheets"></div>
+<p class="legend"><span>الأزرق: صف عناوين الجدول</span><span>الخط الرمادي العريض: الصفوف المثبّتة عند التمرير</span><span>رمز المفتاح: العمود الذي تعرف به المنصة كل صف</span><span>الخانة المحددة بالأخضر: قائمة خيار مفتوحة</span><span>مربع الاسم: اسم جدول Excel</span></p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>الأسئلة الأربعة</h2>
+<div class="qs">
+
+<article class="q"><h3>1. ما يُكتب في الجداول عند الإنشاء</h3>
+<p>خطوات الإنشاء من تصميم المنصة (<code>STATIONX-DESIGN.md</code> 4.2.7):</p>
+<ol>
+<li>فحوص قبل أن يُكتب أي شيء؛</li>
+<li>ثم الأوراق والجداول بعناوينها؛</li>
+<li>ثم الصفوف الافتراضية؛</li>
+<li>ثم قراءة عادية تفتح المشروع بملاحظاته المتوقعة، ولكل ملاحظة إصلاحها.</li>
+</ol>
+<p>السؤال عن الخطوة 3: ما الصفوف التي تُكتب؟</p>
+<div class="opt">
+<div><h4>الإعدادات، والوصلات فارغة <span class="rec">(مُوصى به)</span></h4><p>يُكتب صف الإعدادات وفيه طول السيخ وأقل مسافة صافية والخيارات الستة، وتبقى الوصلات الثلاث فارغة. والجداول الخمسة الأخرى فارغة بعناوينها.</p><p class="pro">لا تدخل رسمَ التصنيع وصلةٌ لم يكتبها المهندس بالكود الذي يعمل به المشروع.</p><p class="con">تفتح القراءة الأولى بملاحظة لكل وصلة فارغة حتى تكتبها. ثم تكتب أول نوع خوازيق ومناطقه بيدك: ستة صفوف لمثال P1.</p></div>
+<div><h4>الإعدادات، والوصلات 60 Ø</h4><p>كالأول، والوصلات الثلاث 60 Ø. وصلة الحلزون 60 Ø هي وصلة ملف Excel الخاص بك (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231">#231</a>). أما الوصلتان الأخريان فهما 60 Ø مثلها في نموذج الدراسة، وهذا اختيار الجلسة بلا مرجع.</p><p class="pro">خطوة أقل.</p><p class="con">قد يطلب كود المشروع وصلة أطول، فتبقى 60 Ø التي لم يخترها أحد دون أي ملاحظة.</p></div>
+<div><h4>الإعدادات ومثال P1</h4><p>كالثاني، ومعه مثال الدراسة: نوع واحد، ومناطقه الخمس، وخوازيقه الأربعة والعشرون.</p><p class="pro">تحسب القراءة التي تختم الإنشاء جدول تسليح P1 كاملاً، بلا ملاحظات.</p><p class="con">إن نُسي المثال في مشروع حقيقي، دخلت خوازيق P1 الأربعة والعشرون في جدول تسليحه.</p></div>
+</div>
+<div class="cmp" id="cmp1"></div>
+</article>
+
+<article class="q"><h3>2. العناوين والوحدات</h3>
+<p>المنصة تعرض وحدة كل عمود في النافذة، ولا تكتبها في الورقة (<code>ColumnSpec.Unit</code>، <a href="https://github.com/muhammadbayoumi/Xadd-in/pull/307">#307</a>). وعناوين StationX بلا وحدات: مفتاح جدول Profile مثلاً هو Station، ووحدته m في وصف العمود (4.2.2). السؤال: هل تُظهر الورقة الوحدة أيضاً، وأين؟</p>
+<div class="opt">
+<div><h4>كلمات، والوحدات في سطر الوصف <span class="rec">(مُوصى به)</span></h4><p>مثل <bdi class="en">Stock length</bdi>. وفي سطر الوصف تحت عنوان الورقة جملة الوحدات، مثل <bdi class="en">Units: millimetres; laps in bar diameters (Ø).</bdi></p><p class="pro">كعناوين StationX، وكما تصنع المنصة. والجملة تُكتب من وحدات الأعمدة نفسها، فلا تُذكر الوحدة في مكانين قد يختلفان.</p><p class="con">الوحدة في سطر فوق الجدول، لا فوق الخانة.</p></div>
+<div><h4>كلمات والوحدة بجانبها</h4><p>مثل <bdi class="en">Stock length (mm)</bdi>.</p><p class="pro">الوحدة فوق الخانة التي تكتب فيها، فلا يختلط المليمتر بالمتر.</p><p class="con">الوحدة مكتوبة في مكانين: العنوان وتعريف العمود. والعنوان يُطابَق نصه كاملاً، فمن يحذف «(mm)» منه يجعل العمود مفقوداً عند القراءة.</p></div>
+<div><h4>أسماء القلب كما هي</h4><p>مثل <bdi class="en">StockLength</bdi>، والوحدات في سطر الوصف.</p><p class="pro">الاسم واحد في الورقة وفي القلب.</p><p class="con">أصعب قراءة، والوحدة بعيدة عن الخانة.</p></div>
+</div>
+<div class="cmp" id="cmp2"></div>
+</article>
+
+<article class="q"><h3>3. خانات الخيارات الستة في الإعدادات</h3>
+<p>للمنصة نوع عمود للاختيار: قيمته كلمة من قائمة، تُطابَق دون اعتبار لحالة الأحرف (<code>ColumnType.Choice</code>، <a href="https://github.com/muhammadbayoumi/Xadd-in/pull/307">#307</a>). وهكذا أعمدة StationX، مثل Type وTurn (4.2.2).</p>
+<div class="opt">
+<div><h4>قائمة كلمات <span class="rec">(مُوصى به)</span></h4><p>قائمة منسدلة بالكلمات، والخيار الافتراضي مكتوب من البداية.</p><p class="pro">ترى أي خيار يعمل، وتختار دون أن تحفظ أرقاماً. والخانة الفارغة تأخذ الخيار المُوصى به، كما أكدتَ (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/278">#278</a>، البند 11).</p><p class="con">خانات أعرض.</p></div>
+<div><h4>أرقام</h4><p>0 و1 و2، والصفر هو الافتراضي.</p><p class="pro">خانات أقصر.</p><p class="con">الرقم لا يقول شيئاً بنفسه. والخيارات الستة لها ثلاثة عشر معنى، لا يتسع لها سطر الوصف.</p></div>
+</div>
+<div class="cmp" id="cmp3"></div>
+</article>
+
+<article class="q"><h3>4. أسماء الجداول ومفاتيحها</h3>
+<p>اتفقنا عليها مع جلسة الـ shell، ولم تُقرّها أنت بعد (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/231#issuecomment-7566616853">#231</a>):</p>
+<ul>
+<li>أسماء جداول Excel على نمط التصميم <code>&lt;Module&gt;_&lt;Table&gt;</code> (3.6.1): <bdi class="en">RebarX_Settings</bdi>، <bdi class="en">RebarX_PileTypes</bdi>، <bdi class="en">RebarX_LongitudinalZones</bdi>، <bdi class="en">RebarX_SpiralZones</bdi>، <bdi class="en">RebarX_RingZones</bdi>، <bdi class="en">RebarX_Piles</bdi>.</li>
+<li>المنصة تعرف الصف بمفتاحه لا بموضعه، لأن الفرز والإدراج يحرّكان الصفوف (3.6.3).</li>
+<li>المفاتيح: لأنواع الخوازيق Type، وللخوازيق Pile. والإعدادات صف واحد بلا مفتاح، كما قبلتَ في <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/303">#303</a>.</li>
+</ul>
+<p>يبقى مفتاح جداول المناطق الثلاثة:</p>
+<div class="opt">
+<div><h4>Type مع From <span class="rec">(مُوصى به)</span></h4><p class="pro">لا يطلب من المهندس عموداً زائداً.</p><p class="con">منطقتان لنوع واحد تبدآن من العمق نفسه تعطيان ملاحظتين لخطأ واحد: ملاحظة المنصة عن المفتاح المكرر، وZ-01 لأن المنطقتين متداخلتان. يُحسم صوتهما مع خطة الرسائل (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/296">#296</a>).</p></div>
+<div><h4>عمود رقم للمنطقة</h4><p>عمود Zone أول كل جدول مناطق، يكتب فيه المهندس رقماً لا يتكرر في الجدول، مثل P1-L1.</p><p class="pro">لا يتغير مفتاح الصف حين تعدّل From.</p><p class="con">عمود زائد يكتبه المهندس لكل منطقة. والرقم المكرر يعطي ملاحظة المنصة كذلك.</p></div>
+</div>
+<div class="cmp" id="cmp4"></div>
+</article>
+
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ثابت، وليس سؤالاً</h2>
+<ul class="fixed">
+<li><b>ورقة لكل جدول:</b> كقرار StationX D-X1 (<code>docs/stationx/STATIONX-DECISIONS.md:102</code>)، وهكذا تنشئ المنصة الجداول (<code>EnsureTables</code>، <code>STATIONX-DESIGN.md</code> 3.6.1).</li>
+<li><b>أسماء الأوراق:</b> اسم المنتج ثم اسم الجدول بالكلمات، مثل <bdi class="en">RebarX Pile types</bdi>، كأوراق StationX (<bdi class="en">StationX Project</bdi> و<bdi class="en">StationX Axis</bdi>، 4.2.2). وسبب التصميم: الأسماء المجردة مثل <bdi class="en">Report</bdi> شائعة في الملفات، ولا تُكتب ورقة فوق ورقة المستخدم أبداً (4.6). والحد 26 حرفاً (4.2.4)، وأطول اسم هنا <bdi class="en">RebarX Longitudinal zones</bdi> بخمسة وعشرين.</li>
+<li><b>فحوص قبل الكتابة:</b> في تصميم المنصة، إن كان في الملف ورقة أو جدول أو اسم معرّف يحمل أحد أسماء الوحدة، توقف الإنشاء قبل أن يُكتب أي شيء، بملاحظة وإصلاحها (4.2.7، الخطوة 1).</li>
+<li><b>ما يُنشأ مع كل جدول:</b> سطر عنوان وسطر وصف فوقه، وصف عناوين مثبّت عند التمرير. وتُضبط صيغ الأرقام وقوائم الخيارات وعرض الأعمدة عند الإنشاء (4.2.7، الخطوة 2). وعنوان كل ورقة في الرسم هو اسمها.</li>
+<li><b>الألوان والخطوط وإعداد الطباعة والكلمات:</b> تأتي في دراسة التصميم الكاملة قبل النشر (إجابتك 4 على <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>). الأزرق هنا شبيه بنمط جدول Excel الافتراضي، وليس قراراً.</li>
+<li><b>القيم الابتدائية في الإعدادات:</b>
+  <ul>
+    <li>طول السيخ 12000 مم: <code>PileSettings.DefaultStockLength</code>؛</li>
+    <li>أقل مسافة صافية 100 مم: <code>DefaultMinClearSpacing</code>، من تفصيلة MNL-66 للخوازيق المحفورة؛</li>
+    <li>الخيارات الستة: الخيار رقم 0 في كل منها، وهو اختيارك المسجل في القلب (<code>ContractTests.cs</code>)؛</li>
+    <li>الوصلات: السؤال الأول.</li>
+  </ul>
+  وتغيّرها أنت لكل مشروع.</li>
+<li><b>مربع الاسم:</b> يعرض في الرسم اسم جدول Excel، كما يعرضه Excel حين يُحدَّد الجدول كله.</li>
+<li><b>الإحداثيات:</b> ليس لعمودي <bdi class="en">Easting</bdi> و<bdi class="en">Northing</bdi> اسم في القلب بعد، ويضيفهما R1 مع تعريفات الجداول الست (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>). وفي المثال يضع النموذج الخوازيق P1 إلى P24 على شبكة 3.6 م، ستة في كل صف.</li>
+</ul>
+<p class="spec" style="margin-top:14px">بُنيت الصفحة بـ <code>build.py</code> بجانبها:
+<br>• الأرقام من حالة <code>example-p1</code> في <code>tools/rebarx/pile_model.py</code>، ومن <code>settings()</code> فيه؛
+<br>• الأسماء والخيارات وأرقامها من <code>modules/rebarx/mbi.rebarx.core/Inputs.cs</code> على main <bdi class="en">1787aba</bdi>.
+<br>ويتوقف البناء إن اختلف أيٌّ منها عما ترسمه الصفحة.</p>
+</div></section>
+</main>
+
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const T = Object.fromEntries(D.tables.map(t => [t.id, t]));
+const BASE = {rows: 'nolaps', headers: 'desc', options: 'words', key: 'pair'};
+const S = {...BASE};
+const Q = [
+  ['rows', 'ما يُكتب عند الإنشاء', [['nolaps', 'الإعدادات، والوصلات فارغة', 1], ['start', 'الإعدادات، والوصلات 60 Ø'], ['example', 'الإعدادات ومثال P1']]],
+  ['headers', 'العناوين والوحدات', [['desc', 'كلمات، والوحدات في سطر الوصف', 1], ['unit', 'كلمات والوحدة بجانبها'], ['core', 'أسماء القلب']]],
+  ['options', 'خانات الخيارات', [['words', 'قائمة كلمات', 1], ['numbers', 'أرقام']]],
+  ['key', 'مفتاح جداول المناطق', [['pair', 'Type مع From', 1], ['id', 'عمود رقم للمنطقة']]],
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const LET = 'ABCDEFGHIJKLMNOP';
+const KEY = '<svg class="key" viewBox="0 0 12 12" role="img" aria-label="key"><circle cx="4" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.6 6H11.2M9.6 6v2.2M11.2 6v1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+const UNIT = {mm: 'millimetres', 'Ø': 'laps in bar diameters (Ø)', m: 'metres'};
+const ZONE = {core: 'Zone', words: 'Zone', unit: null, choices: null};
+
+// What a sheet holds under the choices: its columns, its key and its rows.
+function view(t, st) {
+  const zone = st.key === 'id' && t.zoneIds;
+  const src = t.id === 'settings' ? [st.rows === 'nolaps' ? t.nolaps : t.start] : st.rows === 'example' ? t.example : [];
+  return {
+    cols: zone ? [ZONE].concat(t.columns) : t.columns,
+    keys: zone ? ['Zone'] : t.keys,
+    rows: src.map((r, i) => zone ? [t.zoneIds[i]].concat(r) : r),
+  };
+}
+const header = (c, st) => st.headers === 'core' ? c.core : st.headers === 'unit' && c.unit ? c.words + ' (' + c.unit + ')' : c.words;
+
+function describe(t, st) {
+  let s = t.lead;
+  if (st.key === 'id' && t.zoneIds) s += ' Zone: an id you give each zone, once in the table.';
+  const units = [...new Set(t.columns.map(c => c.unit).filter(Boolean))];
+  if (st.headers !== 'unit' && units.length) s += ' Units: ' + units.map(u => UNIT[u]).join('; ') + '.';
+  if (st.headers === 'unit' && units.includes('Ø')) s += ' Ø: bar diameters.';
+  if (t.id === 'settings' && st.options === 'numbers') s += ' Each option is a number; 0 is the default.';
+  return s;
+}
+
+function shown(c, v, st) {
+  if (v === null || v === undefined) return '';
+  if (c.choices) {
+    const ch = c.choices.find(x => x[0].replace(/ /g, '').toLowerCase() === String(v).toLowerCase());
+    return st.options === 'words' ? ch[0] : String(ch[1]);
+  }
+  if (typeof v !== 'number') return String(v);
+  if (c.core === 'X' || c.core === 'Y') return v.toFixed(3);
+  if (c.core === 'CutOff' || c.core === 'Toe') return v.toFixed(2);
+  return String(v);
+}
+
+function sheet(t, st, o = {}) {
+  const v = view(t, st);
+  const idx = v.cols.map((c, i) => i).filter(i => !o.cols || o.cols.includes(v.cols[i].core));
+  const open = o.open !== undefined ? o.open : t.id === 'settings' ? 'SizeChangeLapBar' : null;
+  const opened = st.options === 'words' && v.rows.length > 0 && idx.some(i => v.cols[i].core === open);
+  let h = '<div class="xlw">';
+  if (o.nb !== false) h += '<div class="nb"><span class="box">' + esc(t.excel) + '</span><span class="fx">fx</span></div>';
+  h += '<div class="gridbox' + (t.id === 'piles' && !o.cols ? ' tall' : '') + '"><table class="xl" aria-label="'
+    + esc('Sheet ' + t.sheet) + '"><thead><tr><th class="rn"></th>' + idx.map((i, k) => '<th>' + LET[k] + '</th>').join('')
+    + '</tr></thead><tbody>';
+  let r = 1;
+  const blank = () => '<tr><th class="rn">' + r++ + '</th>' + idx.map(() => '<td></td>').join('') + '</tr>';
+  // A title or description in column A runs on over the empty cells beside it, as Excel draws it, and widens no column.
+  const spill = (cls, text) => '<tr><th class="rn">' + r++ + '</th><td class="' + cls + '"><span>' + esc(text) + '</span></td>'
+    + idx.slice(1).map(() => '<td class="ln"></td>').join('') + '</tr>';
+  if (o.lines !== false) h += spill('title', t.sheet) + spill('desc', describe(t, st)) + blank();
+  h += '<tr class="frz"><th class="rn">' + r++ + '</th>' + idx.map(i => '<td class="h">' + esc(header(v.cols[i], st))
+    + (v.keys.includes(v.cols[i].core) ? KEY : '') + '</td>').join('') + '</tr>';
+  (v.rows.length ? v.rows : [null]).forEach((row, j) => {
+    h += '<tr class="' + (j % 2 ? '' : 'band') + '"><th class="rn">' + r++ + '</th>' + idx.map(i => {
+      const c = v.cols[i];
+      const val = row ? row[i] : null;
+      const text = shown(c, val, st);
+      const act = opened && row && c.core === open;
+      const num = c.choices ? st.options === 'numbers' : typeof val === 'number';    // Excel puts numbers on the right
+      let cell = esc(text);
+      if (act) cell += '<div class="dd">' + c.choices.map(x => '<div' + (x[0] === text ? ' class="cur"' : '') + '>' + esc(x[0])
+        + '</div>').join('') + '</div>';
+      return '<td class="v' + (num ? ' n' : '') + (act ? ' act' : '') + '">' + cell + '</td>';
+    }).join('') + '</tr>';
+  });
+  for (let k = 0; k < (opened ? 4 : 1); k++) h += blank();    // room for the open list, as Excel shows it over the rows
+  h += '</tbody></table></div>';
+  if (o.tabs !== false) h += '<div class="tabs">' + D.tables.map(x => '<span class="tab' + (x === t ? ' on' : '') + '">'
+    + esc(x.sheet) + '</span>').join('') + '</div>';
+  return h + '</div>';
+}
+
+function draw() {
+  document.getElementById('sheets').innerHTML = D.tables.map(t => '<div class="card"><h3><bdi class="en">' + esc(t.sheet)
+    + '</bdi></h3>' + sheet(t, S) + '</div>').join('');
+  for (const [k] of Q) for (const b of document.querySelectorAll('[data-q="' + k + '"]'))
+    b.setAttribute('aria-pressed', String(b.dataset.v === S[k]));
+  // The frozen rows of the piles' sheet stay put while its rows scroll, as Excel's frozen panes do.
+  for (const tb of document.querySelectorAll('#sheets .gridbox.tall table')) {
+    const rows = [...tb.tBodies[0].rows];
+    for (const tr of rows.slice(0, rows.findIndex(x => x.classList.contains('frz')) + 1))
+      for (const cell of tr.cells) Object.assign(cell.style, {position: 'sticky', top: tr.offsetTop + 'px',
+        zIndex: cell.matches('.title, .desc') ? 2 : 1});    // a title runs on over the cells beside it
+  }
+}
+
+const lab = (txt, html) => '<div><div class="lab">' + esc(txt) + '</div>' + html + '</div>';
+const bare = {tabs: false, nb: false, lines: false};
+document.getElementById('choose').innerHTML = Q.map(([k, title, opts]) => '<div class="qrow"><b>' + esc(title)
+  + '</b><div class="seg" role="group" aria-label="' + esc(title) + '">' + opts.map(([v, txt, rec]) => '<button type="button" data-q="'
+  + k + '" data-v="' + v + '" aria-pressed="false">' + esc(txt) + (rec ? ' <span class="rec">(مُوصى به)</span>' : '')
+  + '</button>').join('') + '</div></div>').join('');
+document.getElementById('choose').addEventListener('click', e => {
+  const b = e.target.closest('button[data-q]');
+  if (!b) return;
+  S[b.dataset.q] = b.dataset.v;
+  draw();
+});
+const five = ['StockLength', 'LapLongitudinal', 'LapSpiral', 'LapRing', 'MinClearSpacing'];
+document.getElementById('cmp1').innerHTML = lab('الإعدادات، والوصلات فارغة', sheet(T.settings, BASE, {...bare, cols: five}))
+  + lab('الإعدادات، والوصلات 60 Ø', sheet(T.settings, {...BASE, rows: 'start'}, {...bare, cols: five}))
+  + lab('ومثال P1: صف ورقة أنواع الخوازيق، وتبقى فارغة في الخيارين الآخرين', sheet(T.types, {...BASE, rows: 'example'}, bare));
+// The pile types' sheet, where all three differ: words, units and names of more than one word.
+document.getElementById('cmp2').innerHTML = Q[1][2].map(([v, txt]) => lab(txt,
+  sheet(T.types, {...BASE, rows: 'example', headers: v}, {tabs: false, nb: false}))).join('');
+document.getElementById('cmp3').innerHTML = lab('قائمة كلمات، والقائمة مفتوحة على توزيع الحلقات',
+  sheet(T.settings, BASE, {...bare, cols: ['SizeChangeLapBar', 'RingDistribution', 'SpiralEndTurns'], open: 'RingDistribution'}))
+  + lab('أرقام', sheet(T.settings, {...BASE, options: 'numbers'}, {...bare, cols: ['SizeChangeLapBar', 'RingDistribution', 'SpiralEndTurns']}));
+document.getElementById('cmp4').innerHTML = lab('Type مع From: المفتاح عمودان موجودان', sheet(T.longitudinal, {...BASE, rows: 'example'}, bare))
+  + lab('عمود رقم للمنطقة: Zone أول الجدول', sheet(T.longitudinal, {...BASE, rows: 'example', key: 'id'}, bare));
+draw();
+}
+</script>
+</body>
+</html>

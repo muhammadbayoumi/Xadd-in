@@ -4,6 +4,7 @@ using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Notifications;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.Setup;
 using mbiXaddin.Core.UI;                   // RequiredUpdateCopy (pane captions/copy)
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
@@ -13,6 +14,7 @@ using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Infrastructure.Setup;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
@@ -50,6 +52,9 @@ namespace mbiXaddin
         private IIconService _iconService;
         private IMetadataRegistry _registry;
         private INotificationCenter _notifications;
+
+        // The first-run setup session's owner (issue #30). The ribbon only renders its snapshot.
+        private IFirstRunSetup _setup;
 
         // The notification feature lives in UI/Notifications: the presenter owns the ribbon control,
         // the notifier turns finished syncs into notices. The ribbon only constructs and forwards.
@@ -156,9 +161,10 @@ namespace mbiXaddin
             // the same fact, and the gap between them is where a whole session's icons went missing.
             bool iconsPainted = ApplyInitialIcons();
 
-            // AFTER ApplyInitialIcons, which is what determines whether this is a first run at all, and
-            // BEFORE subscribing — so the very first state event can already find something to reveal.
-            EnterBootPresentationIfNeeded();
+            // BEFORE subscribing, so the first state event already finds the setup group to render. Whether
+            // this is a first run is the setup record's answer (issue #30), read from disk — not whether the
+            // icons happen to be loaded yet, which raced the icon prewarm.
+            EnterSetupPresentationIfNeeded();
 
             SubscribeToStateChanges(iconsPainted);
 
@@ -205,6 +211,7 @@ namespace mbiXaddin
             _security = AddinServices.Get<ISecurityContext>();
             _export = AddinServices.Get<ExportEngine>();
             _actionRouter = AddinServices.Get<IActionRouter>();
+            _setup = AddinServices.Get<IFirstRunSetup>();
 
             // ── Infrastructure services (may not be ready — safe resolution) ──
             try { _db = AddinServices.Get<LocalDbManager>(); }
@@ -264,231 +271,191 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
-        // First-run boot presentation (Issue 11)
+        // First-run setup group (issue #30)
         // ═══════════════════════════════════════════════════════════
+        //
+        // On a first run the RateX tab shows ONE group, "Setup" (grpFirstRunSetup), and every other group is
+        // hidden until every required download has arrived. The group is the owner's request: a group of
+        // its own, shown only during the first install, instead of surgery inside group2 — so btnSyncIcons
+        // stays the icon lane's button throughout.
+        //
+        // Who decides what: the coordinator (Infrastructure/Setup) owns the session and its snapshot; the
+        // pure FirstRunSetupView turns that snapshot into words and visibility; this region only writes the
+        // result onto three native controls and hides or restores the other groups. Nothing here keeps a
+        // clock: the old 30 s backstop revealed the ribbon mid-download on every weak first run, and the
+        // coordinator's watchdog now ends a stalled setup with Retry instead (rulings 1 and 3).
 
-        /// <summary>Whole groups hidden while the first-run icon download runs. Empty on every later launch.</summary>
-        private readonly System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonGroup>
-            _hiddenGroupsAtBoot = new System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonGroup>();
+        /// <summary>Groups hidden for setup, restored when setup lets go. Empty on every later start.</summary>
+        private readonly List<RibbonGroup> _hiddenGroupsForSetup = new List<RibbonGroup>();
 
-        /// <summary>
-        /// The icon button's own siblings, hidden one by one — the four controls that share its group and
-        /// would otherwise sit beside it wearing blank placeholders.
-        ///
-        /// <para>
-        /// A second list rather than one, because the ribbon object model forces it: RibbonGroup and
-        /// RibbonControl are unrelated interfaces, and their only shared ancestor — RibbonComponent — does
-        /// not declare Visible. Verified by reflection over Microsoft.Office.Tools.Common, not assumed.
-        /// </para>
-        /// </summary>
-        private readonly System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonControl>
-            _hiddenControlsAtBoot = new System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonControl>();
+        /// <summary>The setup group is on screen and this ribbon listens to the coordinator.</summary>
+        private bool _setupPresentationActive;
 
-        /// <summary>True when the ribbon is whole — nothing was reduced, or everything already came back.</summary>
-        private bool NothingIsHiddenAtBoot
-            => _hiddenGroupsAtBoot.Count == 0 && _hiddenControlsAtBoot.Count == 0;
-
-        /// <summary>When the ribbon was reduced, for the time backstop. Null means it never was.</summary>
-        private DateTime? _bootPresentationStartedUtc;
+        /// <summary>The last view written, so an unchanged view costs no COM writes and the click knows its action.</summary>
+        private SetupGroupView? _lastSetupView;
 
         /// <summary>
-        /// The backstop's own clock, and the reason the guaranteed exit is actually guaranteed.
-        ///
-        /// <para>
-        /// Checking elapsed time inside the state handler is not enough: that handler only runs when an
-        /// event ARRIVES. A pipeline that dies, a lane that throws before publishing any state, a machine
-        /// so slow the sync is still going — in every one of those the handler is never called, and a
-        /// time check that is never reached bounds nothing. This fires on the UI thread whether or not
-        /// anything else happens.
-        /// </para>
+        /// On a first run only: hides every group except "Setup" and starts rendering it. "First run" is the
+        /// coordinator's answer from the setup record (ruling 1A), not the icon folder, so a setup interrupted
+        /// after the icons arrived resumes instead of opening a ribbon with no data.
         /// </summary>
-        private System.Windows.Forms.Timer _bootRevealTimer;
-
-        /// <summary>
-        /// On a FIRST run only, reduces the ribbon to the single button that says what is happening, so
-        /// the wait reads as an add-in starting rather than an add-in broken.
-        ///
-        /// <para>
-        /// Two levels, because one is not enough. Every OTHER group is hidden whole — one COM write
-        /// instead of forty, and Office re-flows the tab cleanly. Inside the icon button's OWN group the
-        /// hiding goes per control, because that group holds five buttons and leaving four of them beside
-        /// it, each wearing a blank placeholder, is the same confusing picture in miniature.
-        /// </para>
-        /// </summary>
-        private void EnterBootPresentationIfNeeded()
+        private void EnterSetupPresentationIfNeeded()
         {
-            // IsManifestLoaded, NOT AreIconsReady. Rendering finishes in the background after this runs,
-            // so AreIconsReady is false on every launch — keying on it hid the whole ribbon every time,
-            // which looks exactly like an add-in that failed to install.
-            if (!BootPresentation.ShouldHideUntilReady(_iconService?.IsManifestLoaded == true)) return;
+            if (_setup == null || !_setup.IsSetupNeeded) return;
 
             try
             {
-                var keep = this.btnSyncIcons;
-                var keepGroup = keep?.Parent as Microsoft.Office.Tools.Ribbon.RibbonGroup;
-
-                // No home for the one control that must survive means no safe way to reduce anything:
-                // the loop below would hide all 19 groups including its own, and the user would be left
-                // with an empty tab and no explanation. Ship the old, ugly, working ribbon instead.
-                if (keepGroup == null)
-                {
-                    _logger?.LogWarning(
-                        "Boot presentation skipped: the icon button has no parent group, so there is " +
-                        "nothing that could stay visible to explain the wait.", SourceName);
-                    return;
-                }
-
                 foreach (var tab in this.Tabs)
                     foreach (var group in tab.Groups)
                     {
-                        if (ReferenceEquals(group, keepGroup))
-                        {
-                            HideSiblingsOfTheIconButton(group, keep);
-                            continue;
-                        }
-
+                        if (ReferenceEquals(group, this.grpFirstRunSetup)) continue;
                         if (!group.Visible) continue;
                         group.Visible = false;
-                        _hiddenGroupsAtBoot.Add(group);
+                        _hiddenGroupsForSetup.Add(group);
                     }
 
-                if (NothingIsHiddenAtBoot) return;
-
-                _bootPresentationStartedUtc = DateTime.UtcNow;
-
-                // The independent exit. Ticks on the UI thread regardless of whether any icon state is
-                // ever published, so a lane that dies silently cannot leave the ribbon reduced.
-                _bootRevealTimer = new System.Windows.Forms.Timer
-                {
-                    Interval = (int)BootPresentation.RevealBackstop.TotalMilliseconds
-                };
-                _bootRevealTimer.Tick += (s, e) => RestoreTheReducedRibbon("backstop timer");
-                _bootRevealTimer.Start();
-
-                // Tell the rest of the add-in what the user is looking at, so the one remaining button
-                // can say "Setting Up mbiX..." instead of narrating the icon lane to someone who has no
-                // idea what an icon lane is. Set AFTER the hiding succeeded — this announces a fact, it
-                // does not request one. Safe here: Notify posts to the message loop rather than calling
-                // back synchronously, and the ribbon's own initial push happens later in InitializeRibbonCore.
-                _state?.SetFirstRunSetup(true);
-
                 _logger?.LogInfo(
-                    $"First run: {_hiddenGroupsAtBoot.Count} ribbon group(s) and " +
-                    $"{_hiddenControlsAtBoot.Count} sibling control(s) hidden — only '{keep.Name}' remains, " +
-                    $"about to be captioned '{IconLabels.FirstRun}'. Everything returns on any terminal icon state, " +
-                    $"or after {BootPresentation.RevealBackstop.TotalSeconds:F0}s regardless.", SourceName);
+                    $"First run: {_hiddenGroupsForSetup.Count} ribbon group(s) hidden — only 'Setup' shows until " +
+                    "every required download has arrived (icons, metadata, data).", SourceName);
             }
             catch (Exception ex)
             {
-                // A ribbon that failed to hide is the OLD behaviour, which is survivable. A ribbon left
-                // half-hidden is not — so undo whatever was done before giving up.
-                _logger?.LogWarning($"Boot presentation skipped: {ex.Message}", SourceName);
-                RestoreTheReducedRibbon("hide failed part-way");
+                // A ribbon left half-hidden is worse than one never hidden. Give the hidden groups back and
+                // keep the setup group beside them, so its progress and Retry are still on screen.
+                _logger?.LogWarning($"Setup presentation could not hide the ribbon: {ex.Message}. " +
+                                    "Showing the setup group beside the full ribbon instead.", SourceName);
+                RestoreTheHiddenRibbon(leaveSetup: false, reason: "hide failed part-way");
+            }
+
+            _setupPresentationActive = true;
+            _setup.Changed += OnSetupChanged;
+            RenderSetupGroup();
+        }
+
+        /// <summary>The coordinator's event (ruling 10B). Posted to the UI thread by the coordinator.</summary>
+        private void OnSetupChanged(SetupSnapshot snapshot)
+        {
+            if (!_setupPresentationActive) return;
+
+            try { RenderSetupGroup(); }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Setup group render failed: {ex.Message}", SourceName);
             }
         }
 
         /// <summary>
-        /// Hides everything sharing the icon button's group, so that button is alone on the tab.
-        /// The membership rule itself is pure and proven in <see cref="BootPresentation.SiblingsToHide"/>;
-        /// all that happens here is the COM write and the bookkeeping needed to undo it.
+        /// Writes the current view onto the group, and gives the ribbon back once the view stops holding it.
+        /// Called on every setup snapshot and on every state change (a required update changes the button).
         /// </summary>
-        private void HideSiblingsOfTheIconButton(
-            Microsoft.Office.Tools.Ribbon.RibbonGroup group,
-            Microsoft.Office.Tools.Ribbon.RibbonControl keep)
+        private void RenderSetupGroup()
         {
-            var toHide = BootPresentation.SiblingsToHide(group.Items, keep);
+            if (!_setupPresentationActive || _setup == null) return;
 
-            // Nothing to hide in a group that plainly HAS siblings means the rule refused: the icon button
-            // is not a direct item of it (nested in a box, say). Worth a line — the reduced ribbon will
-            // look wrong to whoever reshapes the designer, and this says why without a debugger.
-            if (toHide.Count == 0 && group.Items.Count > 1)
+            try
             {
-                _logger?.LogDebug(
-                    $"Boot presentation left group '{group.Name}' intact — the icon button is not one of " +
-                    "its direct items, so hiding the rest could have emptied it.", SourceName);
-                return;
-            }
+                var view = FirstRunSetupView.From(_setup.Snapshot, _requiredUpdateLock.IsLocked, CurrentUpdateButton());
 
-            foreach (var control in toHide)
-            {
-                if (!control.Visible) continue;
-                control.Visible = false;
-                _hiddenControlsAtBoot.Add(control);
-            }
-        }
-
-        /// <summary>
-        /// Restores the full ribbon when the icon lane reaches any terminal state, or when the backstop
-        /// expires. Called from the icon-state handler and from the ready latch, so no single source of
-        /// events can strand the reduced view.
-        /// </summary>
-        private void RevealIfBootPresentationIsOver(IconSyncStatus state)
-        {
-            if (NothingIsHiddenAtBoot || _bootPresentationStartedUtc == null) return;
-
-            TimeSpan elapsed = DateTime.UtcNow - _bootPresentationStartedUtc.Value;
-            if (!BootPresentation.ShouldReveal(state, elapsed)) return;
-
-            RestoreTheReducedRibbon(
-                elapsed >= BootPresentation.RevealBackstop
-                    ? $"backstop after {elapsed.TotalSeconds:F0}s — the icon lane never reported"
-                    : $"icon lane reached {state}");
-        }
-
-        private void RestoreTheReducedRibbon(string reason)
-        {
-            // Stop the timer FIRST and unconditionally, so an early reveal cannot leave a timer running
-            // to fire into a session that no longer has anything hidden.
-            if (_bootRevealTimer != null)
-            {
-                try { _bootRevealTimer.Stop(); _bootRevealTimer.Dispose(); }
-                catch (Exception ex)
+                // "Unchanged" is SetupGroupView's own equality over all eight fields, which UI.Tests holds; the first
+                // render compares against null and always writes (merge gate on #80, should fix: a hand-written
+                // six-field copy here could drift from it with every test green).
+                if (_lastSetupView != view)
                 {
-                    // A timer that will not stop is harmless — its Tick finds nothing hidden and returns.
-                    _logger?.LogDebug($"Boot reveal timer teardown: {ex.Message}", SourceName);
+                    var btn = this.btnFirstRunSetup;
+                    btn.Label = RibbonText.Clamp(view.Button.Label);
+                    btn.ScreenTip = RibbonText.Clamp(view.Button.ScreenTip);
+                    btn.SuperTip = RibbonText.Clamp(view.SuperTip);
+                    btn.Enabled = view.Button.Enabled;
+                    if (btn.OfficeImageId != view.ImageMso) btn.OfficeImageId = view.ImageMso;
+
+                    this.lblFirstRunSetupStatus.Label = RibbonText.Clamp(view.StatusLine);
+                    this.lblFirstRunSetupDetail.Label = RibbonText.Clamp(view.DetailLine);
                 }
-                _bootRevealTimer = null;
+
+                if (this.grpFirstRunSetup.Visible != view.GroupVisible) this.grpFirstRunSetup.Visible = view.GroupVisible;
+                _lastSetupView = view;
+
+                // The ONLY way back for the rest of the ribbon: the view releases it on success alone. A
+                // failure never does (ruling 1), and neither does a required update (ruling 4B).
+                if (!view.KeepRibbonHidden) RestoreTheHiddenRibbon(leaveSetup: true, reason: "setup finished");
             }
+            catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
+            {
+                // The next snapshot or state change renders again.
+                _logger?.LogDebug("Setup group render deferred — Excel busy.", SourceName);
+            }
+        }
 
-            if (NothingIsHiddenAtBoot) return;
+        /// <summary>What btnCheckUpdates itself shows now: the setup group borrows it whole for a required update.</summary>
+        private RibbonButtonView CurrentUpdateButton()
+        {
+            var snap = _state?.Snapshot;
+            if (snap == null) return UpdateButtonView.From(UpdateButtonPhase.CriticalUpdate, string.Empty, false);
 
-            // Controls first, then their groups: a control restored inside a still-hidden group is fine,
-            // but the reverse order would briefly show a group whose contents are still coming back.
-            int restored = RestoreEach(_hiddenControlsAtBoot, c => c.Visible = true, "control");
-            restored += RestoreEach(_hiddenGroupsAtBoot, g => g.Visible = true, "group");
-
-            _bootPresentationStartedUtc = null;
-            _logger?.LogInfo($"Ribbon restored ({restored} item(s)) — {reason}.", SourceName);
-
-            // LAST, after the lists are cleared. This publishes a state change, which comes back through
-            // the message loop as another OnGlobalStateChanged — and by then NothingIsHiddenAtBoot is
-            // true, so the re-entry stops at the guard above instead of looping.
-            _state?.SetFirstRunSetup(false);
+            var phase = UpdatePhaseResolver.Resolve(snap.UpdateState, snap.IsUpdateReady, snap.IsOnline, snap.IsUpdateRequired);
+            return UpdateButtonView.From(phase, snap.NewVersion, snap.CanUseUpdates);
         }
 
         /// <summary>
-        /// Shows every item in one hidden-list and empties it, reporting how many actually came back.
-        /// Generic because RibbonGroup and RibbonControl share no ancestor that declares Visible, and
-        /// two hand-copied loops would be two places for the next fix to miss one.
+        /// Shows every hidden group again, once. Each group in its own try: one that refuses must not strand
+        /// the rest.
         /// </summary>
-        private int RestoreEach<T>(System.Collections.Generic.List<T> hidden, Action<T> show, string kind)
+        /// <param name="leaveSetup">
+        /// Setup has finished: stop rendering the group and stop listening to the coordinator. False when the
+        /// hiding itself failed — the group then stays on screen beside the full ribbon.
+        /// </param>
+        private void RestoreTheHiddenRibbon(bool leaveSetup, string reason)
         {
-            int restored = 0;
-
-            foreach (var item in hidden)
+            if (_hiddenGroupsForSetup.Count > 0)
             {
-                // Per-item try: one control that refuses must not strand the other twenty.
-                try { show(item); restored++; }
-                catch (Exception ex)
+                int restored = 0;
+                foreach (var group in _hiddenGroupsForSetup)
                 {
-                    _logger?.LogWarning($"Could not restore a hidden ribbon {kind}: {ex.Message}", SourceName);
+                    try { group.Visible = true; restored++; }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning($"Could not restore a hidden ribbon group: {ex.Message}", SourceName);
+                    }
                 }
+
+                // Cleared either way: a group that would not come back will not on a retry either.
+                _hiddenGroupsForSetup.Clear();
+                _logger?.LogInfo($"Ribbon restored ({restored} group(s)) — {reason}.", SourceName);
             }
 
-            // Cleared either way. An item that would not come back will not come back on a retry, and
-            // keeping it here would make NothingIsHiddenAtBoot lie for the rest of the session.
-            hidden.Clear();
-            return restored;
+            if (leaveSetup) LeaveSetupPresentation();
+        }
+
+        private void LeaveSetupPresentation()
+        {
+            if (!_setupPresentationActive) return;
+            _setupPresentationActive = false;
+            if (_setup != null) _setup.Changed -= OnSetupChanged;
+        }
+
+        private void btnFirstRunSetup_Click(object sender, RibbonControlEventArgs e)
+        {
+            if (_setup == null || _lastSetupView == null) return;
+
+            switch (_lastSetupView.Value.Action)
+            {
+                case SetupButtonAction.Retry:
+                    SafeExecuteAsync(
+                        () => _setup.RetryAsync(),
+                        "FirstRunSetup_Retry_Click", "User retried first-run setup",
+                        "Setup retry");
+                    break;
+
+                case SetupButtonAction.InstallUpdate:
+                    // The same command btnCheckUpdates runs (ruling 4B): one install path, two buttons.
+                    if (_updateCommand == null) return;
+                    SafeExecuteAsync(
+                        () => _updateCommand.ExecuteAsync(),
+                        "FirstRunSetup_Update_Click", "User started the required update from the setup group",
+                        "Update Check",
+                        UpdateErrorMessage);
+                    break;
+            }
         }
 
         /// <summary>
@@ -795,6 +762,14 @@ namespace mbiXaddin
                 {
                     foreach (var tab in this.Tabs)
                         foreach (var group in tab.Groups)
+                        {
+                            // The setup group carries its own update button during a first run (ruling 4B) and
+                            // decides its own Enabled; locking it would lock the user out of the one control that
+                            // installs the update. Skipped whole, by reference, as the first-run hide skips it: the
+                            // Designer is the one list of what the group holds (merge gate on #80, the owner's call
+                            // of 2026-12-05 - a name list here let a control added to the group be locked).
+                            if (ReferenceEquals(group, this.grpFirstRunSetup)) continue;
+
                             foreach (var item in group.Items)
                             {
                                 if (item == this.btnCheckUpdates) continue;
@@ -802,6 +777,7 @@ namespace mbiXaddin
                                 item.Enabled = false;
                                 _blockedControls.Add(item);
                             }
+                        }
                 }
                 else if (_blockedControls.Count > 0)
                 {
@@ -837,6 +813,9 @@ namespace mbiXaddin
                 }
 
                 HandleIconStateTransition(snap);
+
+                // A required update arriving, installing or clearing changes the setup group's button.
+                if (_setupPresentationActive) RenderSetupGroup();
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -858,9 +837,8 @@ namespace mbiXaddin
             //   1. Asking the Policy: should we apply the icons?
             //   2. Updating the local guards (_lastIconStatus, _lastAppliedIconVersion).
             //   3. Executing the apply on the UI thread with protection against re-entrant calls.
-            // The reduced first-run ribbon comes back here — BEFORE the apply decision, so a state that
-            // does not warrant applying icons (Error above all) still ends the reduced view.
-            RevealIfBootPresentationIsOver(snap.IconState);
+            // NOTE: the icon lane no longer ends the first-run presentation. Setup waits for every required
+            // download, not icons alone, and an icon Error must not reveal a ribbon that cannot work (#30).
 
             var decision = IconApplicationPolicy.Decide(
                 previousTrackedStatus: _lastIconStatus,
@@ -1143,6 +1121,10 @@ namespace mbiXaddin
                 "Subscription");
         }
 
+        /// <summary>Shown when the update command throws — from btnCheckUpdates or the setup group's update button.</summary>
+        private const string UpdateErrorMessage =
+            "An unexpected error occurred while checking for updates.\n\nPlease try again later.";
+
         private void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
             if (_updateCommand == null) return;
@@ -1150,7 +1132,7 @@ namespace mbiXaddin
                 () => _updateCommand.ExecuteAsync(),
                 "UpdateCheck_Manual_Click", "User started manual update check",
                 "Update Check",
-                "An unexpected error occurred while checking for updates.\n\nPlease try again later.");
+                UpdateErrorMessage);
         }
 
         private void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
@@ -1183,19 +1165,9 @@ namespace mbiXaddin
             {
                 StopDeferTimer();
 
-                // The first-run backstop, if Excel closes inside the boot window. A WinForms timer owns
-                // a window handle, so leaving it running is a leak in the teardown path that everything
-                // else in this session has been about keeping clean.
-                if (_bootRevealTimer != null)
-                {
-                    try { _bootRevealTimer.Stop(); _bootRevealTimer.Dispose(); }
-                    catch (Exception ex)
-                    {
-                        // Shutdown must not be blocked by a timer that will not close.
-                        _logger?.LogDebug($"Boot reveal timer teardown: {ex.Message}", SourceName);
-                    }
-                    _bootRevealTimer = null;
-                }
+                // The setup group's event, if Excel closes while setup is on screen.
+                if (_setup != null) _setup.Changed -= OnSetupChanged;
+                _setupPresentationActive = false;
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
                 if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A
@@ -1230,6 +1202,7 @@ namespace mbiXaddin
                 _db = null;
                 _export = null;
                 _actionRouter = null;
+                _setup = null;
                 _ribbon = null;
             }
         }

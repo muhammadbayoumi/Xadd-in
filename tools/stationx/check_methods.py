@@ -1,10 +1,11 @@
 """Accuracy of the double-precision methods in sxgeom.py against the 60-digit reference in hiprec.py.
 
 Run from the repository root:  python -I tools/stationx/check_methods.py
-Prints the worst absolute error of each method over a set of cases chosen to stress it; facts-geometry.md 1.3
+Prints the worst absolute error of each method over a set of cases chosen to stress it; facts-geometry.md 1.3 and 1.4
 records the results.
 """
 import collections
+import decimal
 import math
 import os
 import struct
@@ -41,7 +42,9 @@ Measures = collections.namedtuple("Measures", "fresnel clothoids origin")
 
 
 def err(a, b):
-    return abs(float(H.dec(a) - H.dec(b)))
+    da = decimal.Decimal(a) if isinstance(a, float) else H.dec(a)
+    db = decimal.Decimal(b) if isinstance(b, float) else H.dec(b)
+    return abs(float(da - db))
 
 
 def f32(v):

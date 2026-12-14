@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="488" height="573" viewBox="0 0 488 573" font-family="monospace">
+<title>Arcs: the nine cases of the arc-bounds test, each in the rectangle of its ends and quadrant points</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="arcs" data-role="drawing.structure" data-hit-priority="1">
+<polyline points="124,76 123.77,71.3 123.08,66.64 121.93,62.07 120.35,57.63 118.33,53.37 115.91,49.33 113.1,45.55 109.94,42.06 106.45,38.9 102.67,36.09 98.63,33.67 94.37,31.65 89.93,30.07 85.36,28.92 80.7,28.23 76,28" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:1"/>
+<polyline points="277.94,42.06 274.45,38.9 270.67,36.09 266.63,33.67 262.37,31.65 257.93,30.07 253.36,28.92 248.7,28.23 244,28 239.3,28.23 234.64,28.92 230.07,30.07 225.63,31.65 221.37,33.67 217.33,36.09 213.55,38.9 210.06,42.06" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:2"/>
+<polyline points="445.94,109.94 449.1,106.45 451.91,102.67 454.33,98.63 456.35,94.37 457.93,89.93 459.08,85.36 459.77,80.7 460,76 459.77,71.3 459.08,66.64 457.93,62.07 456.35,57.63 454.33,53.37 451.91,49.33 449.1,45.55 445.94,42.06" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:3"/>
+<polyline points="109.94,277.94 113.1,274.45 115.91,270.67 118.33,266.63 120.35,262.37 121.93,257.93 123.08,253.36 123.77,248.7 124,244 123.77,239.3 123.08,234.64 121.93,230.07 120.35,225.63 118.33,221.37 115.91,217.33 113.1,213.55 109.94,210.06" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:4"/>
+<polyline points="244,196 248.7,196.23 253.36,196.92 257.93,198.07 262.37,199.65 266.63,201.67 270.67,204.09 274.45,206.9 277.94,210.06 281.1,213.55 283.91,217.33 286.33,221.37 288.35,225.63 289.93,230.07 291.08,234.64 291.77,239.3 292,244" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:5"/>
+<polyline points="459.27,235.66 458.36,231.58 457.11,227.58" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:6"/>
+<polygon points="124,412 123.77,407.3 123.08,402.64 121.93,398.07 120.35,393.63 118.33,389.37 115.91,385.33 113.1,381.55 109.94,378.06 106.45,374.9 102.67,372.09 98.63,369.67 94.37,367.65 89.93,366.07 85.36,364.92 80.7,364.23 76,364 71.3,364.23 66.64,364.92 62.07,366.07 57.63,367.65 53.37,369.67 49.33,372.09 45.55,374.9 42.06,378.06 38.9,381.55 36.09,385.33 33.67,389.37 31.65,393.63 30.07,398.07 28.92,402.64 28.23,407.3 28,412 28.23,416.7 28.92,421.36 30.07,425.93 31.65,430.37 33.67,434.63 36.09,438.67 38.9,442.45 42.06,445.94 45.55,449.1 49.33,451.91 53.37,454.33 57.63,456.35 62.07,457.93 66.64,459.08 71.3,459.77 76,460 80.7,459.77 85.36,459.08 89.93,457.93 94.37,456.35 98.63,454.33 102.67,451.91 106.45,449.1 109.94,445.94 113.1,442.45 115.91,438.67 118.33,434.63 120.35,430.37 121.93,425.93 123.08,421.36 123.77,416.7" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:7"/>
+<polygon points="285.57,388 287.72,392.19 289.45,396.57 290.75,401.1 291.59,405.73 291.97,410.43 291.9,415.14 291.36,419.82 290.36,424.42 288.92,428.91 287.05,433.23 284.76,437.35 282.08,441.22 279.03,444.81 275.65,448.09 271.96,451.02 268,453.57 263.81,455.72 259.43,457.45 254.9,458.75 250.27,459.59 245.57,459.97 240.86,459.9 236.18,459.36 231.58,458.36 227.09,456.92 222.77,455.05 218.65,452.76 214.78,450.08 211.19,447.03 207.91,443.65 204.98,439.96 202.43,436 200.28,431.81 198.55,427.43 197.25,422.9 196.41,418.27 196.03,413.57 196.1,408.86 196.64,404.18 197.64,399.58 199.08,395.09 200.95,390.77 203.24,386.65 205.92,382.78 208.97,379.19 212.35,375.91 216.04,372.98 220,370.43 224.19,368.28 228.57,366.55 233.1,365.25 237.73,364.41 242.43,364.03 247.14,364.1 251.82,364.64 256.42,365.64 260.91,367.08 265.23,368.95 269.35,371.24 273.22,373.92 276.81,376.97 280.09,380.35 283.02,384.04" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:8"/>
+<polyline points="460,412 459.77,407.3 459.08,402.64 457.93,398.07 456.35,393.63 454.33,389.37 451.91,385.33 449.1,381.55 445.94,378.06 442.45,374.9 438.67,372.09 434.63,369.67 430.37,367.65 425.93,366.07 421.36,364.92 416.7,364.23 412,364 407.3,364.23 402.64,364.92 398.07,366.07 393.63,367.65 389.37,369.67 385.33,372.09 381.55,374.9 378.06,378.06 374.9,381.55 372.09,385.33 369.67,389.37 367.65,393.63 366.07,398.07 364.92,402.64 364.23,407.3 364,412 364.23,416.7 364.92,421.36 366.07,425.93 367.65,430.37 369.67,434.63 372.09,438.67 374.9,442.45 378.06,445.94 381.55,449.1 385.33,451.91 389.37,454.33 393.63,456.35 398.07,457.93 402.64,459.08 407.3,459.77 412,460" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="case:9"/>
+</g>
+<g data-layer="notes" data-role="drawing.annotation" data-hit-priority="0">
+<path d="M73 76H79M76 73V79" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="76" y="138.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="76" dy="0.8em">0° +90°</tspan></text>
+<path d="M241 76H247M244 73V79" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="244" y="138.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="244" dy="0.8em">45° +90°</tspan></text>
+<path d="M409 76H415M412 73V79" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="412" y="138.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="412" dy="0.8em">-45° +90°</tspan></text>
+<path d="M73 244H79M76 241V247" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="76" y="306.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="76" dy="0.8em">315° +90°</tspan></text>
+<path d="M241 244H247M244 241V247" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="244" y="306.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="244" dy="0.8em">90° -90°</tspan></text>
+<path d="M409 244H415M412 241V247" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="412" y="306.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="412" dy="0.8em">10° +10°</tspan></text>
+<path d="M73 412H79M76 409V415" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="76" y="474.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="76" dy="0.8em">0° +360°</tspan></text>
+<path d="M241 412H247M244 409V415" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="244" y="474.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="244" dy="0.8em">30° -360°</tspan></text>
+<path d="M409 412H415M412 409V415" stroke="#2b2b2b" stroke-width="1" data-role="drawing.annotation"/>
+<text x="412" y="474.4" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="412" dy="0.8em">0° +270°</tspan></text>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="76" y="28" width="48" height="48"/>
+<rect x="210.06" y="28" width="67.88" height="14.06"/>
+<rect x="445.94" y="42.06" width="14.06" height="67.88"/>
+<rect x="109.94" y="210.06" width="14.06" height="67.88"/>
+<rect x="244" y="196" width="48" height="48"/>
+<rect x="457.11" y="227.58" width="2.17" height="8.08"/>
+<rect x="28" y="364" width="96" height="96"/>
+<rect x="196" y="364" width="96" height="96"/>
+<rect x="364" y="364" width="96" height="96"/>
+</g>
+<text x="28" y="508.4" font-size="12" fill="#2b2b2b">Arcs: the nine cases of the arc-bounds test, each in the</text>
+<text x="28" y="524.4" font-size="12" fill="#2b2b2b">rectangle of its ends and quadrant points</text>
+<text x="28" y="540.4" font-size="11" fill="#6b6b6b">extents [-2, -16.6 .. 16, 2] m; local origin (0, 0);</text>
+<text x="28" y="556.4" font-size="11" fill="#6b6b6b">vertical exaggeration 1; bounds dashed</text>
+</svg>

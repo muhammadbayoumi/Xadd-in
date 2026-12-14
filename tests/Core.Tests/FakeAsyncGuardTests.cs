@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Tests.Shared;
 using Xunit;
 
 namespace Core.Tests
@@ -28,9 +29,13 @@ namespace Core.Tests
     /// </summary>
     public class FakeAsyncGuardTests
     {
-        /// <summary>Matches an async method signature: `async Task`, `async Task&lt;T&gt;`, `async void`.</summary>
+        /// <summary>
+        /// Matches an async method signature: `async Task`, `async Task&lt;T&gt;`, `async ValueTask`, `async void`, with
+        /// any other modifiers between async and the type, and the type written in full or not.
+        /// </summary>
         private static readonly Regex AsyncSignature = new Regex(
-            @"\basync\s+(Task|ValueTask|void)\b", RegexOptions.Compiled);
+            @"\basync\s+" + CSharpSource.ModifiersAfterAsync +
+            @"(?:(?:global\s*::\s*)?System\s*\.\s*Threading\s*\.\s*Tasks\s*\.\s*)?(Task|ValueTask|void)\b", RegexOptions.Compiled);
 
         /// <summary>
         /// Walks up from the test binaries to the repository root, then into the add-in project. Returns
@@ -139,31 +144,54 @@ namespace Core.Tests
                          && !f.Contains(@"\bin\")
                          && !f.Contains(@"\obj\"));
 
+        /// <summary>
+        /// The module projects beside the add-in, in the folders ModuleCodeFolders names. They run inside Excel too, so
+        /// guard G13 (design 2.9) widens this guard to them.
+        /// </summary>
+        private static IEnumerable<string> ModuleSourceRoots(string addinRoot)
+        {
+            string repository = Path.GetDirectoryName(addinRoot);
+            return ModuleCodeFolders.Names.Select(folder => Path.Combine(repository, folder));
+        }
+
+        /// <summary>Each async method in one file that has no await, as "file:line".</summary>
+        private static IEnumerable<string> Offenders(string file)
+        {
+            string source = BlankComments(File.ReadAllText(file));
+            if (!source.Contains("async")) yield break;
+
+            foreach (Match m in AsyncSignature.Matches(source))
+            {
+                string body = ExtractBody(source, m.Index);
+                if (body == null) continue;                 // declaration only
+                if (body.Contains("await")) continue;       // genuinely asynchronous
+
+                int line = source.Take(m.Index).Count(c => c == '\n') + 1;
+                yield return $"{Path.GetFileName(file)}:{line}";
+            }
+        }
+
         [Fact]
-        public void No_async_method_in_the_addin_is_missing_its_await()
+        public void No_async_method_in_the_addin_or_its_modules_is_missing_its_await()
         {
             string root = FindAddinSourceRoot();
             Assert.True(root != null,
                 "Could not locate the add-in project from the test output directory — the guard would " +
                 "have scanned nothing and passed for the wrong reason.");
 
-            var offenders = new List<string>();
+            var moduleRoots = ModuleSourceRoots(root).ToList();
+            foreach (string moduleRoot in moduleRoots)
+                Assert.True(Directory.Exists(moduleRoot),
+                    $"Expected the module folder {moduleRoot}: without it this guard would scan no module code.");
 
-            foreach (string file in AddinSourceFiles(root))
-            {
-                string source = BlankComments(File.ReadAllText(file));
-                if (!source.Contains("async")) continue;
+            var files = moduleRoots.Prepend(root).SelectMany(AddinSourceFiles).ToList();
 
-                foreach (Match m in AsyncSignature.Matches(source))
-                {
-                    string body = ExtractBody(source, m.Index);
-                    if (body == null) continue;                 // declaration only
-                    if (body.Contains("await")) continue;       // genuinely asynchronous
+            // The scan reads the platform and a module, so the widening cannot pass by reading nothing there.
+            string repository = Path.GetDirectoryName(root);
+            Assert.Contains(Path.Combine(repository, "platform", "mbi.platform", "Modules", "ModuleGuard.cs"), files);
+            Assert.Contains(files, f => f.StartsWith(Path.Combine(repository, "modules") + Path.DirectorySeparatorChar, StringComparison.Ordinal));
 
-                    int line = source.Take(m.Index).Count(c => c == '\n') + 1;
-                    offenders.Add($"{Path.GetFileName(file)}:{line}");
-                }
-            }
+            var offenders = files.SelectMany(Offenders).ToList();
 
             Assert.True(offenders.Count == 0,
                 "These methods are declared async but contain no await, so their whole body runs on the " +
@@ -193,6 +221,26 @@ namespace Core.Tests
 
             Assert.Single(found);
             Assert.Contains("Thread.Sleep", found[0]);
+        }
+
+        [Fact]
+        public void The_scanner_finds_the_shape_whatever_the_order_of_the_modifiers_and_however_the_type_is_spelled()
+        {
+            // C# takes modifiers in any order, and a return type may be written in full: each fake here is the shape.
+            const string sample = @"
+                class C {
+                    private async static Task<bool> Reordered() { return true; }
+                    protected async override Task Overridden() { Thread.Sleep(1); }
+                    private async System.Threading.Tasks.Task Qualified() { Thread.Sleep(1); }
+                    private async global::System.Threading.Tasks.ValueTask Global() { Thread.Sleep(1); }
+                    private async static Task Real() { await Task.Delay(1); }
+                }";
+
+            int found = AsyncSignature.Matches(sample).Cast<Match>()
+                .Select(m => ExtractBody(sample, m.Index))
+                .Count(body => body != null && !body.Contains("await"));
+
+            Assert.Equal(4, found);
         }
 
         [Fact]

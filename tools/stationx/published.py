@@ -20,6 +20,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hiprec as H  # noqa: E402
 import sxgeom as G  # noqa: E402
 
+# 7.1: a clothoid out of a straight into an arc, printed points (northing, easting)
+CLOTHOID_EXAMPLE = {
+    "BP": (-134492.609300, -31243.259760),
+    "KA": (-134462.476634, -31153.264299),
+    "PI": (-134454.532630, -31129.538410),
+    "KE": (-134449.108977, -31118.255675),
+    "CEN": (-134313.917658, -31183.242652),
+    "KE2": (-134408.933782, -31067.173982),
+}
 # 7.2, alignment 1: (id, type, X, Y, dir, R_start, R_end, length); radius + = right, 0 = infinite
 DATASET_ALIGNMENT_1 = [
     (1, "LINE", 452413.9199, 4539456.4010, 0.349924146, 0, 0, 234.719412),
@@ -60,6 +69,17 @@ DATASET_PROFILE_2 = [
     (4, "CIRCULARARC", 577.8683, 49.8646, 2.2487, -0.009973, 0.0, -5000.0),
     (5, "CONSTANTGRADIENT", 627.7329, 200.3636, 2.0, 0.0, 0.0, None),
 ]
+# 7.3: a printed spiral table in US survey feet: its D, Ls and Delta, the R = 5730/D the manual prints, the PI
+# station, and the table's own values
+SPIRAL_TABLE = {
+    "D_deg": 6.0,
+    "Ls_ft": 360.0,
+    "Delta_deg": 100.0,
+    "R_as_printed_ft": 955.0,
+    "PI_station": 12010.54,
+    "printed": {"DE_deg": 10.8, "DF_deg": 3.6, "t": 179.787, "x": 358.718, "y": 22.570, "Q": 5.645, "R+Q": 960.645,
+                "chord CS": 359.432},
+}
 
 
 def kappa_from_dataset(r):
@@ -119,37 +139,31 @@ def check_dataset_profile(name, rows, out):
 
 def check_clothoid_example(out):
     print("\n7.1: Line BP->KA1-1, Spiral (L=37.5, INF->150, ccw, clothoid), Curve R=150 ccw")
-    # printed northing first, then easting
-    BP = (-134492.609300, -31243.259760)
-    KA = (-134462.476634, -31153.264299)
-    PI = (-134454.532630, -31129.538410)
-    KE = (-134449.108977, -31118.255675)
-    CEN = (-134313.917658, -31183.242652)
-    KE2 = (-134408.933782, -31067.173982)
-    e = lambda p: p[1]  # noqa: E731
-    n = lambda p: p[0]  # noqa: E731
-    line_len = math.hypot(e(KA) - e(BP), n(KA) - n(BP))
-    phi0 = math.atan2(n(KA) - n(BP), e(KA) - e(BP))
+    pts = CLOTHOID_EXAMPLE
+    e = lambda k: pts[k][1]  # noqa: E731
+    n = lambda k: pts[k][0]  # noqa: E731
+    line_len = math.hypot(e("KA") - e("BP"), n("KA") - n("BP"))
+    phi0 = math.atan2(n("KA") - n("BP"), e("KA") - e("BP"))
     print("   line length from coordinates %.4f (printed 94.906); heading %.10f rad" % (line_len, phi0))
-    al = G.Alignment(e(KA), n(KA), phi0, 0.0, [G.clothoid(37.5, math.inf, 150.0)])
+    al = G.Alignment(e("KA"), n("KA"), phi0, 0.0, [G.clothoid(37.5, math.inf, 150.0)])
     ee, nn, phi1, _ = al.point(37.5)
     st = G.clothoid_standard(37.5, 150.0)
-    pi_e = e(KA) + st["T_long"] * math.cos(phi0)
-    pi_n = n(KA) + st["T_long"] * math.sin(phi0)
+    pi_e = e("KA") + st["T_long"] * math.cos(phi0)
+    pi_n = n("KA") + st["T_long"] * math.sin(phi0)
     cen_e = ee - 150.0 * math.sin(phi1)
     cen_n = nn + 150.0 * math.cos(phi1)
-    r_ke2 = math.hypot(e(KE2) - cen_e, n(KE2) - cen_n)
+    r_ke2 = math.hypot(e("KE2") - cen_e, n("KE2") - cen_n)
     res = {
-        "KE1-1 dE mm": (ee - e(KE)) * 1000, "KE1-1 dN mm": (nn - n(KE)) * 1000,
-        "PI dE mm": (pi_e - e(PI)) * 1000, "PI dN mm": (pi_n - n(PI)) * 1000,
-        "Center dE mm": (cen_e - e(CEN)) * 1000, "Center dN mm": (cen_n - n(CEN)) * 1000,
+        "KE1-1 dE mm": (ee - e("KE")) * 1000, "KE1-1 dN mm": (nn - n("KE")) * 1000,
+        "PI dE mm": (pi_e - e("PI")) * 1000, "PI dN mm": (pi_n - n("PI")) * 1000,
+        "Center dE mm": (cen_e - e("CEN")) * 1000, "Center dN mm": (cen_n - n("CEN")) * 1000,
         "KE1-2 radius - 150 mm": (r_ke2 - 150.0) * 1000,
     }
     for k, v in res.items():
         print("   %-24s %9.3f" % (k, v))
     # tangent check: heading from KA to PI (printed points) and from PI to KE (printed points)
-    h_in = math.atan2(n(PI) - n(KA), e(PI) - e(KA))
-    h_out = math.atan2(n(KE) - n(PI), e(KE) - e(PI))
+    h_in = math.atan2(n("PI") - n("KA"), e("PI") - e("KA"))
+    h_out = math.atan2(n("KE") - n("PI"), e("KE") - e("PI"))
     print("   printed PI: heading KA->PI - line heading = %.2e rad; heading PI->KE - spiral end heading = %.2e rad"
           % (h_in - phi0, h_out - phi1))
     print("   clothoid: A=%.6f tau=%.10f X=%.6f Y=%.6f T_long=%.6f T_short=%.6f"
@@ -160,11 +174,13 @@ def check_clothoid_example(out):
 
 def check_spiral_table(out):
     print("\n7.3: D = 6 deg 00', Ls = 3.6 stations (360 ft), Delta = 100 deg")
-    pub = {"DE_deg": 10.8, "DF_deg": 3.6, "t": 179.787, "x": 358.718, "y": 22.570, "Q": 5.645, "R+Q": 960.645,
-           "chord CS": 359.432}
-    for label, R in (("R = 5730/D = 955.0 ft (as printed)", 955.0), ("R = 18000/(pi D) = 954.9297 ft (arc definition)",
-                                                                   18000 / (math.pi * 6.0))):
-        st = G.clothoid_standard(360.0, R)
+    pub = SPIRAL_TABLE["printed"]
+    Ls = SPIRAL_TABLE["Ls_ft"]
+    R_printed = SPIRAL_TABLE["R_as_printed_ft"]
+    R_arc = 18000 / (math.pi * SPIRAL_TABLE["D_deg"])
+    for label, R in (("R = 5730/D = 955.0 ft (as printed)", R_printed),
+                     ("R = 18000/(pi D) = 954.9297 ft (arc definition)", R_arc)):
+        st = G.clothoid_standard(Ls, R)
         comp = {"DE_deg": math.degrees(st["tau"]), "DF_deg": math.degrees(st["chord_deflection"]), "t": st["k"],
                 "x": st["X"], "y": st["Y"], "Q": st["p"], "R+Q": R + st["p"], "chord CS": st["chord"]}
         print("   %s" % label)
@@ -174,11 +190,10 @@ def check_spiral_table(out):
             row[k] = {"published": pub[k], "computed": comp[k]}
         out.append({"source": "7.3", "R": R, "values": row})
     # stationing from the printed T
-    R = 955.0
-    st = G.clothoid_standard(360.0, R)
-    T = st["k"] + (R + st["p"]) * math.tan(math.radians(50.0))
+    st = G.clothoid_standard(Ls, R_printed)
+    T = st["k"] + (R_printed + st["p"]) * math.tan(math.radians(SPIRAL_TABLE["Delta_deg"] / 2))
     print("   T = t + (R+Q) tan(Delta/2) = %.4f ft (printed 1324.65); TS = %.2f (printed 10685.89)"
-          % (T, 12010.54 - T))
+          % (T, SPIRAL_TABLE["PI_station"] - T))
 
 
 def main(argv=None):

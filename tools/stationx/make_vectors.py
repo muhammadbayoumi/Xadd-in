@@ -9,6 +9,7 @@ Run from the repository root:  python -I tools/stationx/make_vectors.py [--out D
 Then check_vectors.py and mutation_check.py confirm the files.
 """
 import argparse
+import decimal
 import json
 import math
 import os
@@ -71,7 +72,9 @@ def fl(x):
 
 def note_diff(name, kind, a, b):
     """Track |double - reference| per file and kind."""
-    d = abs(float(H.dec(a) - H.dec(b))) if not isinstance(a, float) or not isinstance(b, float) else abs(a - b)
+    x = decimal.Decimal(a) if isinstance(a, float) else H.dec(a)
+    y = decimal.Decimal(b) if isinstance(b, float) else H.dec(b)
+    d = abs(float(x - y))
     key = (name, kind)
     DIFFS[key] = max(DIFFS.get(key, 0.0), d)
 
@@ -166,7 +169,7 @@ def v_elements(folder):
             std = {"A": fl(H.sqrt(H.dec(R) * H.dec(L))), "tau": fl(tau), "X": fl(x), "Y": fl(y), "p": fl(p),
                    "k": fl(kk), "T_long": fl(tl), "T_short": fl(ts)}
             g = G.clothoid_standard(L, R)
-            for key in ("X", "Y", "p", "k", "T_long", "T_short"):
+            for key in ("A", "X", "Y", "p", "k", "T_long", "T_short"):
                 note_diff("horizontal_elements.json", "length", g[key], std[key])
             case["expected"]["standard_quantities"] = std
             case["expected"]["standard_quantities_note"] = ("tangent frame of the straight end; R = %g; "
@@ -215,6 +218,7 @@ def v_alignment(folder):
     e, n, phi, k = hal.point(hal.s_end)
     starts.append({"station": fl(hal.s_end), "E": fl(e), "N": fl(n), "heading": fl(phi)})
     for st, gst in zip(starts, gal.element_starts()):
+        note_diff(name, "length", gst[0], st["station"])
         note_diff(name, "length", gst[1], st["E"])
         note_diff(name, "length", gst[2], st["N"])
         note_diff(name, "angle", gst[3], st["heading"])
@@ -230,6 +234,7 @@ def v_alignment(folder):
             note_diff(name, "length", ge, e)
             note_diff(name, "length", gn, n)
             note_diff(name, "angle", gphi, phi)
+            note_diff(name, "curvature", gk, k)
             fwd.append({"station": s, "offset": v, "E": fl(e), "N": fl(n), "heading": fl(phi), "curvature": fl(k)})
             gs, gv, info = gal.station_offset(fl(e), fl(n))
             assert gs is not None, (s, v)
@@ -314,7 +319,7 @@ def v_vertical(folder):
                 g2 = (H.dec(spec[i + 1][1]) - H.dec(spec[i][1])) / (H.dec(spec[i + 1][0]) - H.dec(spec[i][0]))
                 cg = H.circ_geometry(s_v, z_v, g1, g2, c[1])
                 gg = G.circular_vc_geometry(s_v, z_v, fl(g1), fl(g2), c[1])
-                for key in ("s_a", "z_a", "s_e", "z_e", "Lh", "T"):
+                for key in ("s_a", "z_a", "s_e", "z_e", "Lh", "T", "arc"):
                     note_diff(name, "length", gg[key], cg[key])
                 # departure of the parabola with the same PVI and L = R |g2 - g1| at the PVI station
                 L = H.dec(c[1]) * abs(g2 - g1)
@@ -451,6 +456,8 @@ def v_placement(folder):
         note_diff(name, "length", gn, n_b)
         note_diff(name, "angle", gpsi, psi)
         _, _, _, _, _, psi_b = H.bridge_axis_point(hal, offset_table, s)
+        gpsi_b = G.bridge_axis_point(gal, law, s)[5]
+        note_diff(name, "angle", gpsi_b, psi_b)
         z_road, _ = H.profile_at(PLACE_PROFILE, s)
         z_ref = z_road + H.rise(xf_rows, s, d) - H.dec(0.06)
         pts = []
@@ -478,7 +485,7 @@ def v_placement(folder):
         r = H.level_comparison(*args)
         g = G.level_comparison(*args)
         for k in r:
-            note_diff(name, "length", g[k], r[k])
+            note_diff("level_comparison.json", "length", g[k], r[k])
         keys = ("z_road", "rise_to_bridge_axis", "surfacing", "depth", "bearing_height", "founding_level",
                 "foundation_thickness", "h_designer")
         lc_cases.append({"id": cid, "source": "analytic", "ref": "facts-geometry.md 5",
@@ -495,21 +502,17 @@ def v_published(folder):
     name = "published_clothoids.json"
     cases = []
     # 7.1: a clothoid out of a straight into an arc, printed northing first
-    BP = (-134492.609300, -31243.259760)
-    KA = (-134462.476634, -31153.264299)
-    PI = (-134454.532630, -31129.538410)
-    KE = (-134449.108977, -31118.255675)
-    CEN = (-134313.917658, -31183.242652)
+    ex = P.CLOTHOID_EXAMPLE
+    en = lambda k: [ex[k][1], ex[k][0]]  # noqa: E731  (the printed point as E, N)
     cases.append({
         "id": IDS["clothoid example"], "source": "published",
         "ref": "facts-geometry.md 7.1: a published clothoid example, a line, a spiral and an arc printed to 1e-6 m",
-        "inputs": {"line_start_BP_EN": [BP[1], BP[0]], "spiral_start_KA_EN": [KA[1], KA[0]],
+        "inputs": {"line_start_BP_EN": en("BP"), "spiral_start_KA_EN": en("KA"),
                    "start_heading_rule": "direction of the line BP -> KA1-1",
                    "spiral": {"length": 37.5, "radiusStart": "INF", "radiusEnd": 150.0, "rot": "ccw",
                               "spiType": "clothoid"}, "curve": {"radius": 150.0, "rot": "ccw"},
                    "printed_order": "northing easting (swapped to E, N here)"},
-        "expected": {"spiral_end_KE_EN": [KE[1], KE[0]], "spiral_PI_EN": [PI[1], PI[0]],
-                     "curve_centre_EN": [CEN[1], CEN[0]]},
+        "expected": {"spiral_end_KE_EN": en("KE"), "spiral_PI_EN": en("PI"), "curve_centre_EN": en("CEN")},
         "tolerance": {"length": {"abs": 5e-6, "why": "printed to 1e-6 m; the start direction comes from two printed "
                                                      "points 94.9 m apart (about 7.5e-9 rad), which moves the "
                                                      "centre, 150 m away, by about 1e-6 m"}},
@@ -530,16 +533,20 @@ def v_published(folder):
                                                         "(7e-9 rad)"}},
             "result_of_this_implementation": {"dE_mm": round((e - b[2]) * 1000, 4),
                                               "dN_mm": round((n - b[3]) * 1000, 4), "dheading": phi - b[4]}})
-    # 7.3: a printed spiral table in US survey feet (loose)
-    st = G.clothoid_standard(360.0, 18000 / (math.pi * 6.0))
+    # 7.3: a printed spiral table in US survey feet (loose); the result is computed from the D and Ls written below
+    D, Ls, pub = P.SPIRAL_TABLE["D_deg"], P.SPIRAL_TABLE["Ls_ft"], P.SPIRAL_TABLE["printed"]
+    R = 18000 / (math.pi * D)
+    st = G.clothoid_standard(Ls, R)
     cases.append({
         "id": IDS["spiral table"], "source": "published",
         "ref": "facts-geometry.md 7.3: a published spiral table in US survey feet, a loose check",
-        "inputs": {"units": "US survey feet", "D_deg": 6.0, "Ls": 360.0,
-                   "R": "18000/(pi*D) = %.6f (US arc definition)" % (18000 / (math.pi * 6.0))},
-        "expected": {"tau_deg": 10.8, "k": 179.787, "chord": 359.432, "X": 358.718, "Y": 22.570, "p": 5.645},
+        "inputs": {"units": "US survey feet", "D_deg": D, "Ls": Ls,
+                   "R": "18000/(pi*D) = %.6f (US arc definition)" % R},
+        "expected": {"tau_deg": pub["DE_deg"], "k": pub["t"], "chord": pub["chord CS"], "X": pub["x"], "Y": pub["y"],
+                     "p": pub["Q"]},
         "tolerance": {"length": {"abs": 0.01, "why": "legacy tables; the printed X and Y are inconsistent with the "
-                                                     "printed chord (sqrt(X^2+Y^2) = 359.427); loose check only"}},
+                                                     "printed chord (sqrt(X^2+Y^2) = %.3f); loose check only"
+                                                     % math.hypot(pub["x"], pub["y"])}},
         "result_of_this_implementation": {"tau_deg": math.degrees(st["tau"]), "k": st["k"], "chord": st["chord"],
                                           "X": st["X"], "Y": st["Y"], "p": st["p"]}})
     write(folder, name, "Published clothoid examples (each with its own printed-precision tolerance)", cases)

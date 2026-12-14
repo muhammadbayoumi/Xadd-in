@@ -433,13 +433,24 @@
     <Compile Include="Core\UI\BuzzPolicy.cs" />
     <Compile Include="Core\UI\CommandDialogCopy.cs" />
     <Compile Include="Core\UI\ViewMenuTree.cs" />
-    <Compile Include="Core\UI\BootPresentation.cs" />
     <Compile Include="Core\Setup\FirstRunSetup.cs" />
     <Compile Include="Core\Setup\SetupSession.cs" />
     <Compile Include="Core\UI\FirstRunSetupView.cs" />
     <Compile Include="Core\UI\MenuFacets.cs" />
     <Compile Include="Core\UI\MenuFacetState.cs" />
     <Compile Include="Core\UI\MenuLayout.cs" />
+    <Compile Include="Core\Modules\ModuleCatalog.cs" />
+    <Compile Include="Core\Modules\ModuleStatus.cs" />
+    <Compile Include="Core\Modules\ModuleAccessPolicy.cs" />
+    <Compile Include="Core\Modules\StartupAudit.cs" />
+    <Compile Include="Core\Modules\ModuleFailureDialog.cs" />
+    <Compile Include="Core\Modules\ModuleActivations.cs" />
+    <Compile Include="PlatformBridge\ModuleRuntimeMap.cs" />
+    <Compile Include="PlatformBridge\ModuleHostAdapter.cs" />
+    <Compile Include="PlatformBridge\ModuleBridge.cs" />
+    <Compile Include="UI\Modules\ModuleSession.cs" />
+    <Compile Include="Core\UI\ModuleButtonView.cs" />
+    <Compile Include="Core\UI\ModuleFailureCopy.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\EndpointCatalog.cs" />
@@ -456,6 +467,8 @@
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Security\LicenseServerTime.cs" />
+    <Compile Include="Infrastructure\Security\LicenseSignature.cs" />
+    <Compile Include="Infrastructure\Security\RsaSignatureVerifier.cs" />
     <Compile Include="Infrastructure\Logging\LogSinks.cs" />
     <Compile Include="Core\Logging\ILoggerService.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
@@ -527,6 +540,25 @@
     <None Include="GUIDE\[Guide] RSALicenseVerificationSetupGuide.md" />
     <None Include="Xmacro-v1.md" />
     <None Include="Xmacro-v2.md" />
+  </ItemGroup>
+  <!-- M1 part (b2), design 2.3.2: the module system's DLLs ship with the add-in. A copy-local project reference is
+       published and listed in the application manifest with its digest, as every copy-local reference is, even one
+       whose types the add-in never names, as it never names mbi.stationx.ui's (design 2.3.1); spike SP-M1 checks
+       both on the release runner. G12 in release.yml fails a release that leaves one out, and ModuleCatalogTests
+       holds this list to the catalogue. -->
+  <ItemGroup>
+    <ProjectReference Include="..\platform\mbi.platform\mbi.platform.csproj">
+      <Name>mbi.platform</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj">
+      <Name>mbi.stationx.core</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj">
+      <Name>mbi.stationx.ui</Name>
+      <Private>True</Private>
+    </ProjectReference>
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
