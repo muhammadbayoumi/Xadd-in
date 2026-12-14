@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1.80",
-  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.80/1.0.1.80.zip",
-  "notes": "- Groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.",
-  "sha256": "76aef4c798b3dce0fb38ebe9e6427e31150d2da814201f73c91f19ca27092bde",
+  "version": "1.0.1.81",
+  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.81/1.0.1.81.zip",
+  "notes": "- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.",
+  "sha256": "50a7897afb10f854475b051339036d99d36f96d60266f72e1aacc8e25eef0260",
   "isRequired": false
 }
