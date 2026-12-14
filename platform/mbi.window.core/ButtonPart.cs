@@ -5,23 +5,27 @@ namespace mbi.window.core
 {
     /// <summary>
     /// One part of the window that holds buttons, coded as the study codes it ("G4"), with its places in order. A place
-    /// is a <see cref="ButtonSlot"/>. The window makes the part from the list (<see cref="WindowButtons"/>): each row that
-    /// is one button has its place, under its row and with the row's scope.
+    /// is a <see cref="ButtonSlot"/>. The window makes the part from the list (<see cref="WindowButtons"/>): each button
+    /// each row names has its place, under its row and with the row's scope.
     /// <para>
     /// A product adds a button of its own beside the window's, as the owner answered on 2026-12-09 (#267): in the six parts
     /// whose list has a row for them, and where the list puts that row, as the owner answered on 2026-12-12
     /// (issuecomment-7651630187). The other parts refuse one. An added button follows the same rule as the window's own:
     /// it is per product, inactive until it is given a job, and it can be hidden or left out.
     /// </para>
+    /// <para>
+    /// No two places in a part share an id, and each id of the window's list belongs to its own row alone, as the owner
+    /// answered on 2026-12-14 (#267, issuecomment-7689255565): <see cref="AddOwn"/> refuses every id of the list, and
+    /// <c>Put</c> refuses any id of the list other than the place's own, which is its row's. Both refuse an id another
+    /// place in the part holds, hidden or left out too. A product's button always has an id of its own.
+    /// </para>
     /// Not thread-safe: the window uses it on its UI thread, as it uses its places.
     /// </summary>
     public sealed class ButtonPart
     {
-        // The window's place under each of the part's rows, in the rows' order, or null where the row is not one button.
-        private readonly ButtonSlot[] _under;
-
-        // The part's row for a product's own, as an index into the rows, or -1 where it has none.
-        private readonly int _ownRow;
+        // The window's places before and after the part's own row, in the table's order.
+        private readonly ButtonSlot[] _beforeOwn;
+        private readonly ButtonSlot[] _afterOwn;
         private readonly List<ButtonSlot> _own = new List<ButtonSlot>();
         private IReadOnlyList<ButtonSlot> _places;
 
@@ -31,12 +35,14 @@ namespace mbi.window.core
         /// </summary>
         /// <param name="code">The part's code, as the list writes it: "A1", "G4".</param>
         /// <param name="actionOf">
-        /// The window's action for a decided button, or null where it has none yet: a product's content gives some their
-        /// action, as a page gives A2 its main action. It is asked once for each row that is one button and is decided.
+        /// The window's action for a decided button, given its id, or null where it has none yet: a product's content gives
+        /// some their action, as a page gives A2 its main action. Until an action arrives, a decided place says
+        /// <see cref="InactiveReason.CannotActNow"/>, never <see cref="InactiveReason.NotDecided"/>. It is asked once for
+        /// each button of each decided row, and for no button whose row is not decided.
         /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="actionOf"/> is null.</exception>
         /// <exception cref="ArgumentException">The list has no part with that code.</exception>
-        public ButtonPart(string code, Func<ButtonRow, ButtonAction> actionOf)
+        public ButtonPart(string code, Func<string, ButtonAction> actionOf)
         {
             if (code == null)
                 throw new ArgumentNullException(nameof(code));
@@ -47,15 +53,29 @@ namespace mbi.window.core
                 throw new ArgumentException("The window's list of buttons (#267) has no part '" + code + "'.", nameof(code));
             Code = code;
             Rows = rows.AsReadOnly();
-            _under = new ButtonSlot[rows.Count];
-            _ownRow = -1;
-            for (int i = 0; i < rows.Count; i++)
+
+            var beforeOwn = new List<ButtonSlot>();
+            var afterOwn = new List<ButtonSlot>();
+            foreach (ButtonRow row in rows)
             {
-                if (rows[i].Own)
-                    _ownRow = i;
-                else if (rows[i].Id != null)
-                    _under[i] = new ButtonSlot(rows[i].Scope, rows[i].Id, rows[i].Glyph, rows[i].Decided ? actionOf(rows[i]) : null);
+                if (row.Own)
+                {
+                    TakesOwn = true;
+                    continue;
+                }
+                List<ButtonSlot> target = TakesOwn ? afterOwn : beforeOwn;
+                foreach (NamedButton button in row.Buttons)
+                {
+                    string rowId = button.Id;
+                    target.Add(new ButtonSlot(row.Scope, rowId, button.Glyph,
+                        row.Decided ? actionOf(rowId) : null,
+                        row.Decided ? InactiveReason.CannotActNow : InactiveReason.NotDecided,
+                        (place, id) => RequirePutId(place, rowId, id)));
+                }
             }
+
+            _beforeOwn = beforeOwn.ToArray();
+            _afterOwn = afterOwn.ToArray();
             Join();
         }
 
@@ -68,10 +88,7 @@ namespace mbi.window.core
         /// <summary>
         /// Whether a product may add a button of its own here: the list gives six parts a row for them (#267).
         /// </summary>
-        public bool TakesOwn
-        {
-            get { return _ownRow >= 0; }
-        }
+        public bool TakesOwn { get; }
 
         /// <summary>
         /// The part's places in the order the window draws them: each button under its row, and a product's own where the
@@ -98,25 +115,25 @@ namespace mbi.window.core
         /// <summary>
         /// Adds a button of the product's own beside the window's buttons, where the list puts it: a product's change.
         /// </summary>
-        /// <param name="id">The button's id, which no place in the part has.</param>
+        /// <param name="id">The button's id: its own, which neither the window's list nor a place in the part has.</param>
         /// <param name="glyph">Its glyph, or null.</param>
         /// <param name="action">What it does, or null while its use is not decided, which draws it inactive.</param>
         /// <returns>The button's place, which the product may then hide, leave out, or give another job.</returns>
         /// <exception cref="InvalidOperationException">The part takes no button of a product's own.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or the part already has a place
-        /// with that id.
+        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, <paramref name="id"/> is one of
+        /// the window's list, or a place in the part has it, hidden or left out too.
         /// </exception>
         public ButtonSlot AddOwn(string id, string glyph, ButtonAction action = null)
         {
             if (!TakesOwn)
                 throw new InvalidOperationException("The part '" + Code + "' takes no button of a product's own (#267).");
-            // The place is made first, so a refused one adds nothing.
-            var place = new ButtonSlot(ButtonScope.PerProduct, id, glyph, action);
-            if (this[id] != null)
-                throw new ArgumentException("The part '" + Code + "' already has a button '" + id + "': a product's own button has an id of its own, "
-                    + "or the product puts its button in that place.", nameof(id));
+            // The place is made first, so a refused one adds nothing. Its check has no row: a product's own never takes a
+            // list id.
+            var place = new ButtonSlot(ButtonScope.PerProduct, id, glyph, action, InactiveReason.NotDecided,
+                (slot, nextId) => RequirePutId(slot, null, nextId));
+            RequirePutId(place, null, id);
             _own.Add(place);
             Join();
             return place;
@@ -132,17 +149,27 @@ namespace mbi.window.core
             Join();
         }
 
+        // The rule the owner answered on 2026-12-14 (#267, issuecomment-7689255565), on every Put and on AddOwn: an id of
+        // the window's list stays on the place it names (ownRowId is null for a product's own), and no two places in the
+        // part share an id. Putting the place's own id back is allowed.
+        private void RequirePutId(ButtonSlot place, string ownRowId, string id)
+        {
+            if (WindowButtons.HasId(id) && id != ownRowId)
+                throw new ArgumentException("The id '" + id + "' is one of the window's list (#267), and belongs to its own row: "
+                    + "a product's button takes an id of its own.", nameof(id));
+            ButtonSlot taken = this[id];
+            if (taken != null && !ReferenceEquals(taken, place))
+                throw new ArgumentException("The part '" + Code + "' already has a button '" + id + "': "
+                    + "a product's button takes an id of its own.", nameof(id));
+        }
+
         // The places in the order the window draws them: down the rows, with the product's own at their row.
         private void Join()
         {
-            var places = new List<ButtonSlot>();
-            for (int i = 0; i < _under.Length; i++)
-            {
-                if (i == _ownRow)
-                    places.AddRange(_own);
-                if (_under[i] != null)
-                    places.Add(_under[i]);
-            }
+            var places = new List<ButtonSlot>(_beforeOwn.Length + _own.Count + _afterOwn.Length);
+            places.AddRange(_beforeOwn);
+            places.AddRange(_own);
+            places.AddRange(_afterOwn);
             _places = places.AsReadOnly();
         }
     }

@@ -16,8 +16,8 @@ namespace Window.Core.Tests
         // A1 as the window builds it, with its history.
         private static ButtonPart A1(NavigationHistory history)
         {
-            return new ButtonPart("A1", row => row.Id == NavigationButtons.BackId ? NavigationButtons.Back(history)
-                                             : row.Id == NavigationButtons.ForwardId ? NavigationButtons.Forward(history) : null);
+            return new ButtonPart("A1", id => id == NavigationButtons.BackId ? NavigationButtons.Back(history)
+                                            : id == NavigationButtons.ForwardId ? NavigationButtons.Forward(history) : null);
         }
 
         [Fact]
@@ -158,13 +158,13 @@ namespace Window.Core.Tests
         [Fact]
         public void A1_holds_the_places_of_back_and_forward_before_the_window_gives_a_history()
         {
-            var a1 = new ButtonPart("A1", row => null);
+            var a1 = new ButtonPart("A1", id => null);
 
             foreach (string id in new[] { NavigationButtons.BackId, NavigationButtons.ForwardId })
             {
                 Assert.Null(a1[id].Action);
                 Assert.Equal(ButtonState.Inactive, a1[id].State);
-                Assert.Equal(InactiveReason.NotDecided, a1[id].Reason);
+                Assert.Equal(InactiveReason.CannotActNow, a1[id].Reason);
                 Assert.False(a1[id].Press());
             }
         }

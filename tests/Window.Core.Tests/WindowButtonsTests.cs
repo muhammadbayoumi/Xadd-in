@@ -8,16 +8,18 @@ namespace Window.Core.Tests
 {
     /// <summary>
     /// The window's own buttons as data: the list the owner accepted on 2026-12-12 (#267, issuecomment-7645586986), with
-    /// the row added the same day for a product's own in the account menu (issuecomment-7651630187). Step 2 of the plan
-    /// #306 asks that the buttons are data in the core, each in its part and with its scope, and that a test holds each
-    /// part's count to the table. The glyphs are the study's (muhammadbayoumi/oxygen#7, drafts/mbi-window/parts/buttons.md).
-    /// The ids are the core's own, since no record holds them: this is where they are pinned.
+    /// the row added the same day for a product's own in the account menu (issuecomment-7651630187) and the owner's
+    /// answer of 2026-12-14 giving each of the 32 buttons named by the nine multi-button rows a place of its own
+    /// (issuecomment-7689255565). Step 2 of the plan #306 asks that the buttons are data in the core, each in its part
+    /// and with its scope, and that a test holds each part's count to the table. The glyphs are the study's
+    /// (muhammadbayoumi/oxygen#7, drafts/mbi-window/parts/buttons.md). The ids are the core's own, since no record holds
+    /// them: this is where they are pinned.
     /// </summary>
     public class WindowButtonsTests
     {
         // #267's table, a line per row in the table's order: the row, its scope and its state as the table gives them,
-        // then what the row is in the core: the id and the glyph of its button, "own" where the row holds a product's
-        // own, or "-" where the row is not one button.
+        // then what the row holds in the core: one or more "id glyph" pairs ("-" where a button has no glyph), "own -"
+        // where the row holds a product's own, or "- -" where the row holds no place.
         private static readonly string[] Table =
         {
             "A1.1 Fixed Inactive a1.menu menu",
@@ -55,12 +57,12 @@ namespace Window.Core.Tests
             "E2.2 PerProduct Active own -",
             "F1.1 Fixed Active f1.close x",
             "F2.1 Fixed Active f2.search search",
-            "F2.2 PerProduct Inactive - -",
+            "F2.2 PerProduct Inactive f2.account user f2.billing credit-card f2.usage gauge",
             "F2.3 Fixed Active f2.appearance palette",
-            "F2.4 Fixed Active - -",
-            "F2.5 PerProduct Inactive - -",
+            "F2.4 Fixed Active f2.accessibility accessibility f2.language globe",
+            "F2.5 PerProduct Inactive f2.your-claude concierge-bell f2.capabilities briefcase f2.notifications bell f2.privacy shield f2.wellbeing heart",
             "F2.6 PerProduct Active own -",
-            "F2.7 PerProduct Inactive - -",
+            "F2.7 PerProduct Inactive f2.plugins unplug f2.code code-xml",
             "F2.8 Fixed Active f2.window app-window",
             "F2.9 Fixed Active f2.about info",
             "F3.1 Fixed Active - -",
@@ -73,9 +75,9 @@ namespace Window.Core.Tests
             "F3.8 Fixed Active - -",
             "G1.1 PerProduct Active - -",
             "G1.2 PerProduct Active own -",
-            "G1.3 PerProduct Inactive - -",
-            "G1.4 PerProduct Inactive - -",
-            "G1.5 PerProduct Inactive - -",
+            "G1.3 PerProduct Inactive g1.share upload g1.export arrow-down-to-line g1.open-in-web external-link",
+            "G1.4 PerProduct Inactive g1.pin pin g1.install-as-app laptop g1.rename pencil g1.duplicate copy",
+            "G1.5 PerProduct Inactive g1.add-to-project archive g1.refresh rotate-cw g1.details info g1.give-feedback megaphone",
             "G1.6 PerProduct Inactive g1.delete trash-2",
             "G2.1 Fixed Active g2.cancel -",
             "G2.2 PerProduct Active g2.action -",
@@ -83,7 +85,7 @@ namespace Window.Core.Tests
             "G4.2 Fixed Active g4.settings settings",
             "G4.3 PerProduct Inactive g4.usage gauge",
             "G4.4 Fixed Active g4.language globe",
-            "G4.5 Fixed Inactive g4.help -",
+            "G4.5 Fixed Inactive g4.help circle-help",
             "G4.6 PerProduct Inactive g4.feedback message-circle",
             "G4.7 PerProduct Inactive g4.upgrade circle-arrow-up",
             "G4.8 PerProduct Inactive g4.get-apps monitor-smartphone",
@@ -96,15 +98,30 @@ namespace Window.Core.Tests
             "G5.5 PerProduct Inactive g5.terminal terminal",
             "G5.6 PerProduct Inactive g5.side-chat messages-square",
             "G5.7 PerProduct Inactive g5.artifacts layers-2",
-            "G6.1 Fixed Inactive - -",
+            "G6.1 Fixed Inactive g6.left panel-left g6.right panel-right g6.top panel-top g6.bottom panel-bottom",
             "G6.2 Fixed Inactive g6.expand maximize-2",
             "G6.3 Fixed Inactive g6.new-window app-window",
-            "G7.1 Fixed Inactive - -",
+            "G7.1 Fixed Inactive g7.file - g7.edit - g7.view - g7.go - g7.help -",
         };
 
         private static string[] Cells(int row)
         {
             return Table[row].Split(' ');
+        }
+
+        private static (string Id, string Glyph)[] ButtonsIn(int row)
+        {
+            string[] cells = Cells(row);
+            if (cells[3] == "-" || cells[3] == "own")
+                return Array.Empty<(string, string)>();
+            Assert.True((cells.Length - 3) % 2 == 0, "Row " + cells[0] + " needs an id and a glyph for each button.");
+            var buttons = new (string, string)[(cells.Length - 3) / 2];
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                string glyph = cells[3 + i * 2 + 1];
+                buttons[i] = (cells[3 + i * 2], glyph == "-" ? null : glyph);
+            }
+            return buttons;
         }
 
         [Fact]
@@ -218,21 +235,37 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void A_row_that_is_one_button_is_known_by_the_id_and_the_glyph_pinned_here()
+        public void Each_named_button_is_known_by_the_id_and_the_glyph_pinned_here()
         {
             for (int i = 0; i < Table.Length; i++)
             {
                 ButtonRow row = WindowButtons.Rows[i];
-                string id = Cells(i)[3];
-                string glyph = Cells(i)[4];
+                (string Id, string Glyph)[] expected = ButtonsIn(i);
 
-                if (id == "-" || id == "own")
+                if (expected.Length == 0)
                     continue;
-                Assert.True(id == row.Id,
-                    "The row " + row.Code + " is '" + row.Id + "' in the core, where this test pins '" + id + "'.");
-                Assert.True((glyph == "-" ? null : glyph) == row.Glyph,
-                    "The button '" + id + "' has the glyph '" + row.Glyph + "' in the core, where the study gives '" + glyph + "'.");
                 Assert.False(row.Own);
+                Assert.True(expected.Length == row.Buttons.Count,
+                    "The row " + row.Code + " names " + row.Buttons.Count + " buttons in the core, where this test pins " + expected.Length + ".");
+                for (int j = 0; j < expected.Length; j++)
+                {
+                    NamedButton button = row.Buttons[j];
+
+                    Assert.True(expected[j].Id == button.Id,
+                        "The row " + row.Code + " button " + j + " is '" + button.Id + "' in the core, where this test pins '" + expected[j].Id + "'.");
+                    Assert.True(expected[j].Glyph == button.Glyph,
+                        "The button '" + expected[j].Id + "' has the glyph '" + button.Glyph + "' in the core, where this test pins '" + (expected[j].Glyph ?? "-") + "'.");
+                }
+                if (expected.Length == 1)
+                {
+                    Assert.Equal(expected[0].Id, row.Id);
+                    Assert.Equal(expected[0].Glyph, row.Glyph);
+                }
+                else
+                {
+                    Assert.Null(row.Id);
+                    Assert.Null(row.Glyph);
+                }
             }
         }
 
@@ -247,30 +280,39 @@ namespace Window.Core.Tests
                 Assert.Equal(ButtonScope.PerProduct, row.Scope);
                 Assert.Null(row.Id);
                 Assert.Null(row.Glyph);
+                Assert.Empty(row.Buttons);
             }
         }
 
         [Fact]
-        public void The_rows_that_are_not_one_button_have_no_id()
+        public void The_twenty_rows_with_no_place_hold_no_buttons_and_no_glyph()
         {
-            // Several buttons, or one for each tab, job or group; a line, as the study says of G1.1 and G4.1; or a
-            // setting. One place cannot hold them, so they take their places when the window draws their part.
+            // Lines (G1.1, G4.1), text for now (E2.1), page content (B1b.1-3, D1.1, D1.2, D5.1-3), settings controls
+            // (F3.1-8) and Windows' own window controls (A3.1): none holds a ButtonSlot of its own.
             var expected = Table.Where(line => line.Split(' ')[3] == "-").Select(line => line.Split(' ')[0]).ToList();
 
-            Assert.Equal(29, expected.Count);
-            var neither = WindowButtons.Rows.Where(row => row.Id == null && !row.Own).ToList();
+            Assert.Equal(20, expected.Count);
+            var noPlace = WindowButtons.Rows.Where(row => row.Buttons.Count == 0 && !row.Own).ToList();
 
-            Assert.Equal(expected, neither.Select(row => row.Code).ToList());
-            Assert.All(neither, row => Assert.Null(row.Glyph));
+            Assert.Equal(expected, noPlace.Select(row => row.Code).ToList());
+            Assert.All(noPlace, row =>
+            {
+                Assert.Null(row.Id);
+                Assert.Null(row.Glyph);
+            });
         }
 
         [Fact]
-        public void The_window_s_45_buttons_have_an_id_each_and_no_two_share_one()
+        public void The_window_s_77_buttons_have_an_id_each_and_no_two_share_one()
         {
-            var withId = WindowButtons.Rows.Where(row => row.Id != null).ToList();
+            var buttons = WindowButtons.Rows.SelectMany(row => row.Buttons, (row, button) => (row, button)).ToList();
 
-            Assert.Equal(45, withId.Count);
-            Assert.Equal(withId.Count, withId.Select(row => row.Id).Distinct().Count());
+            Assert.Equal(77, buttons.Count);
+            Assert.Equal(33, buttons.Count(pair => pair.row.Scope == ButtonScope.Fixed));
+            Assert.Equal(44, buttons.Count(pair => pair.row.Scope == ButtonScope.PerProduct));
+            Assert.Equal(23, buttons.Count(pair => pair.row.Decided));
+            Assert.Equal(54, buttons.Count(pair => !pair.row.Decided));
+            Assert.Equal(buttons.Count, buttons.Select(pair => pair.button.Id).Distinct().Count());
             Assert.Equal(WindowButtons.Rows.Count, WindowButtons.Rows.Select(row => row.Code).Distinct().Count());
         }
 
@@ -278,16 +320,19 @@ namespace Window.Core.Tests
         public void The_ids_are_the_part_in_small_letters_then_the_button_s_name()
         {
             // As part 1 wrote "a1.back" (NavigationButtons.BackId), and as part 2's tests name any button.
-            foreach (ButtonRow row in WindowButtons.Rows.Where(row => row.Id != null))
-                Assert.True(row.Id.StartsWith(row.Part.ToLowerInvariant() + ".", StringComparison.Ordinal),
-                    "The button '" + row.Id + "' is not named after its part " + row.Part + ".");
+            foreach (ButtonRow row in WindowButtons.Rows)
+                foreach (NamedButton button in row.Buttons)
+                    Assert.True(button.Id.StartsWith(row.Part.ToLowerInvariant() + ".", StringComparison.Ordinal),
+                        "The button '" + button.Id + "' is not named after its part " + row.Part + ".");
         }
 
         [Fact]
-        public void The_rows_cannot_be_changed_from_outside()
+        public void The_rows_and_their_buttons_cannot_be_changed_from_outside()
         {
-            Assert.Throws<NotSupportedException>(() => ((IList<ButtonRow>)WindowButtons.Rows).Add(null));
+            Assert.Throws<NotSupportedException>(() => ((IList<ButtonRow>)WindowButtons.Rows)[0] = null);
             Assert.Throws<NotSupportedException>(() => ((IList<string>)WindowButtons.PartCodes)[0] = "X1");
+            Assert.Throws<NotSupportedException>(() => ((IList<NamedButton>)WindowButtons.Rows[0].Buttons)[0] = null);
+            Assert.Throws<NotSupportedException>(() => ((IList<NamedButton>)WindowButtons.Rows.Single(row => row.Code == "F2.2").Buttons)[0] = null);
         }
 
         [Fact]

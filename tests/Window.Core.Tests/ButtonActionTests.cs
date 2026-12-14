@@ -75,7 +75,7 @@ namespace Window.Core.Tests
         {
             // Back at the first page: the history says it cannot move, and gives no words of its own.
             var history = new NavigationHistory();
-            var back = new ButtonPart("A1", row => row.Id == NavigationButtons.BackId ? NavigationButtons.Back(history) : null)[NavigationButtons.BackId];
+            var back = new ButtonPart("A1", id => id == NavigationButtons.BackId ? NavigationButtons.Back(history) : null)[NavigationButtons.BackId];
             var slot = new ButtonSlot(ButtonScope.PerProduct, "e1.retry", "rotate-cw", new ButtonAction(Nothing, () => false));
 
             Assert.Equal(InactiveReason.CannotActNow, back.Reason);

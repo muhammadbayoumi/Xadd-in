@@ -16,7 +16,10 @@ namespace mbi.window.core
         /// </summary>
         NotDecided,
 
-        /// <summary>Its job cannot act now: its condition says no, or its background work is still running.</summary>
+        /// <summary>
+        /// Its job cannot act now: its condition says no, its background work is still running, or a decided place has no
+        /// action yet.
+        /// </summary>
         CannotActNow,
     }
 }

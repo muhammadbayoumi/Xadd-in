@@ -27,8 +27,11 @@ namespace mbi.window.core
     public sealed class ButtonSlot
     {
         private ButtonAction _action;
+        private InactiveReason _reasonWithoutAction;
         private bool _hidden;
         private bool _leftOut;
+
+        private readonly Action<ButtonSlot, string> _checkPutId;
 
         /// <summary>Makes a place with its scope and the button that starts in it, given its job as a delegate.</summary>
         /// <param name="scope">Whether a product may change the place.</param>
@@ -47,6 +50,7 @@ namespace mbi.window.core
             RequireScope(scope);
             RequireButton(id, glyph);
             Scope = scope;
+            _reasonWithoutAction = InactiveReason.NotDecided;
             Set(id, glyph, ToAction(press, canPress));
         }
 
@@ -76,10 +80,21 @@ namespace mbi.window.core
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="id"/> or <paramref name="glyph"/> is empty or only white space.</exception>
         public ButtonSlot(ButtonScope scope, string id, string glyph, ButtonAction action)
+            : this(scope, id, glyph, action, InactiveReason.NotDecided, null)
+        {
+        }
+
+        // Used by ButtonPart, which keeps the ids of its places distinct and each window id on its own row (#267):
+        // the check runs on every Put before the place changes. The reason is CannotActNow where the button is decided and
+        // its action has not arrived.
+        internal ButtonSlot(ButtonScope scope, string id, string glyph, ButtonAction action,
+            InactiveReason reasonWithoutAction, Action<ButtonSlot, string> checkPutId)
         {
             RequireScope(scope);
             RequireButton(id, glyph);
             Scope = scope;
+            _reasonWithoutAction = reasonWithoutAction;
+            _checkPutId = checkPutId;
             Set(id, glyph, action);
         }
 
@@ -93,8 +108,9 @@ namespace mbi.window.core
         public string Glyph { get; private set; }
 
         /// <summary>
-        /// What the button in this place does now, or null while its use is not decided. Where it asks first, the window
-        /// keeps the action whose confirm text it shows, and hands that same action to <see cref="PressConfirmed"/>.
+        /// What the button in this place does now, or null while its use is not decided, or while a decided button's action
+        /// has not arrived. Where it asks first, the window keeps the action whose confirm text it shows, and hands that
+        /// same action to <see cref="PressConfirmed"/>.
         /// </summary>
         public ButtonAction Action
         {
@@ -115,8 +131,8 @@ namespace mbi.window.core
         }
 
         /// <summary>
-        /// Why the button is inactive, which its tooltip and its accessible description say: its use is not decided yet,
-        /// or its job cannot act now. None while it is active, hidden or left out.
+        /// Why the button is inactive, which its tooltip and its accessible description say: its use is not decided yet, or
+        /// its job cannot act now. None while it is active, hidden or left out.
         /// </summary>
         public InactiveReason Reason
         {
@@ -216,13 +232,18 @@ namespace mbi.window.core
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, <paramref name="press"/> is an
-        /// async method, or <paramref name="canPress"/> is given without a job.
+        /// async method, <paramref name="canPress"/> is given without a job, or the place is in a <see cref="ButtonPart"/>
+        /// and <paramref name="id"/> belongs to another row of the window's list or another place in the same part.
         /// </exception>
         public void Put(string id, string glyph, Action press = null, Func<bool> canPress = null)
         {
             RequirePerProduct();
             RequireButton(id, glyph);
-            Set(id, glyph, ToAction(press, canPress));
+            ButtonAction action = ToAction(press, canPress);
+            if (_checkPutId != null)
+                _checkPutId(this, id);
+            Set(id, glyph, action);
+            _reasonWithoutAction = InactiveReason.NotDecided;
             _leftOut = false;
         }
 
@@ -251,12 +272,19 @@ namespace mbi.window.core
         /// <param name="action">What it does, or null while its use is not decided, which draws it inactive.</param>
         /// <exception cref="InvalidOperationException">The place is fixed.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
-        /// <exception cref="ArgumentException"><paramref name="id"/> or <paramref name="glyph"/> is empty or only white space.</exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or the place is in a
+        /// <see cref="ButtonPart"/> and <paramref name="id"/> belongs to another row of the window's list or another place
+        /// in the same part.
+        /// </exception>
         public void Put(string id, string glyph, ButtonAction action)
         {
             RequirePerProduct();
             RequireButton(id, glyph);
+            if (_checkPutId != null)
+                _checkPutId(this, id);
             Set(id, glyph, action);
+            _reasonWithoutAction = InactiveReason.NotDecided;
             _leftOut = false;
         }
 
@@ -293,7 +321,7 @@ namespace mbi.window.core
         private InactiveReason WhyInactive()
         {
             if (_action == null)
-                return InactiveReason.NotDecided;
+                return _reasonWithoutAction;
             if (_action.IsRunning || !_action.CanRun())
                 return InactiveReason.CannotActNow;
             return InactiveReason.None;
@@ -326,18 +354,28 @@ namespace mbi.window.core
                 throw new InvalidOperationException("The button '" + Id + "' was left out: put a button in its place instead.");
         }
 
-        private static void RequireScope(ButtonScope scope)
+        internal static void RequireScope(ButtonScope scope)
         {
             if (scope != ButtonScope.Fixed && scope != ButtonScope.PerProduct)
                 throw new ArgumentOutOfRangeException(nameof(scope), scope, "A place is fixed or per product.");
         }
 
-        private static void RequireButton(string id, string glyph)
+        internal static void RequireButton(string id, string glyph)
         {
             if (id == null)
                 throw new ArgumentNullException(nameof(id));
+            RequireNonBlankId(id);
+            RequireGlyph(glyph);
+        }
+
+        internal static void RequireNonBlankId(string id)
+        {
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("A button needs an id that is not empty.", nameof(id));
+        }
+
+        internal static void RequireGlyph(string glyph)
+        {
             // Null is the one way to say a button has no glyph, so a blank name is refused where it is put.
             if (glyph != null && string.IsNullOrWhiteSpace(glyph))
                 throw new ArgumentException("A glyph is a name, or null where the button has none.", nameof(glyph));
