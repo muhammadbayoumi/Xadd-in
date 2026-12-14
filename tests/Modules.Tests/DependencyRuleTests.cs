@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -30,12 +31,15 @@ namespace Modules.Tests
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
-        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library, and RebarX's core,
-        /// which its own guard (RebarX.Core.Tests' CoreRuleGuardTests) holds to the base library, as StationX's is.
+        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library, and RebarX's two,
+        /// which take StationX's rows: its core, which its own guard (RebarX.Core.Tests' CoreRuleGuardTests) also holds to
+        /// the base library, and its ui (plan #310, part R1). A module's Core and Ui are its own: no module references
+        /// another's (<see cref="No_assembly_references_another_modules_assemblies"/>).
         /// </summary>
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
+            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
             ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing },
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
@@ -67,6 +71,49 @@ namespace Modules.Tests
             Assert.True(broken.Count == 0,
                 assemblyName + " may reference " + string.Join(", ", Rows[assemblyName]) + " only (design 2.3.1), "
                 + "but it references " + string.Join("; ", broken) + ".");
+        }
+
+        /// <summary>
+        /// A module references no other module's assemblies: RebarX is a module apart from StationX, like it, sharing no
+        /// code with it (the owner, #231). The table's Core and Ui columns name any module's, so this holds each to its own:
+        /// an assembly built under modules/x/ may reference only the assemblies built there, and one built elsewhere none.
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(Assemblies))]
+        public void No_assembly_references_another_modules_assemblies(string assemblyName)
+        {
+            IEnumerable<string> references = Assembly.Load(new AssemblyName(assemblyName)).GetReferencedAssemblies().Select(r => r.Name);
+            List<string> foreign = ForeignReferences(assemblyName, references, ModuleAssemblies());
+
+            Assert.True(foreign.Count == 0, assemblyName + " references another module's " + string.Join("; ", foreign) + ".");
+        }
+
+        [Theory]
+        [InlineData("mbi.rebarx.ui", "mscorlib;mbi.platform;mbi.rebarx.core", "")]
+        [InlineData("mbi.rebarx.ui", "mbi.rebarx.core;mbi.stationx.core", "mbi.stationx.core (module stationx)")]
+        [InlineData("mbi.stationx.ui", "MBI.REBARX.CORE", "MBI.REBARX.CORE (module rebarx)")]
+        [InlineData("mbi.platform", "mbi.rebarx.core;mbi.stationx.ui", "mbi.rebarx.core (module rebarx); mbi.stationx.ui (module stationx)")]
+        public void A_reference_to_another_modules_assembly_is_found(string assemblyName, string references, string expected)
+        {
+            var moduleOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["mbi.rebarx.core"] = "rebarx", ["mbi.rebarx.ui"] = "rebarx", ["mbi.stationx.core"] = "stationx", ["mbi.stationx.ui"] = "stationx",
+            };
+
+            Assert.Equal(expected, string.Join("; ", ForeignReferences(assemblyName, references.Split(';'), moduleOf)));
+        }
+
+        [Fact]
+        public void The_modules_are_read_from_their_folders()
+        {
+            Dictionary<string, string> moduleOf = ModuleAssemblies();
+
+            Assert.Equal("rebarx", moduleOf["mbi.rebarx.core"]);
+            Assert.Equal("rebarx", moduleOf["mbi.rebarx.ui"]);
+            Assert.Equal("stationx", moduleOf["mbi.stationx.core"]);
+            Assert.Equal("stationx", moduleOf["mbi.stationx.ui"]);
+            Assert.False(moduleOf.ContainsKey("mbi.platform"));
+            Assert.False(moduleOf.ContainsKey("mbi.window.core"));
         }
 
         [Fact]
@@ -107,6 +154,8 @@ namespace Modules.Tests
         [InlineData("mbi.platform", Column.Platform)]
         [InlineData("mbi.stationx.core", Column.Core)]
         [InlineData("mbi.stationx.ui", Column.Ui)]
+        [InlineData("mbi.rebarx.core", Column.Core)]
+        [InlineData("mbi.rebarx.ui", Column.Ui)]
         [InlineData("mbiXaddin", Column.AddIn)]
         [InlineData("MBIXADDIN", Column.AddIn)]
         [InlineData("mbi.platform.extra", Column.NotInTheTable)]
@@ -222,8 +271,8 @@ namespace Modules.Tests
         public static Column Classify(string name)
         {
             if (Is(name, "mbi.platform")) return Column.Platform;
-            if (Is(name, "mbi.stationx.core")) return Column.Core;
-            if (Is(name, "mbi.stationx.ui")) return Column.Ui;
+            if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
+            if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
             if (Is(name, "mbiXaddin")) return Column.AddIn;
 
             if (Is(name, "office") || Is(name, "stdole") || Is(name, "Extensibility")
@@ -235,6 +284,29 @@ namespace Modules.Tests
             if (BaseLibraryNames.Any(listed => Is(name, listed))) return Column.BaseLibrary;
 
             return Column.NotInTheTable;
+        }
+
+        /// <summary>
+        /// The references of an assembly that belong to a module other than its own, each with that module; an assembly
+        /// that is no module's (the platform's) has none of its own.
+        /// </summary>
+        public static List<string> ForeignReferences(string assemblyName, IEnumerable<string> references, IReadOnlyDictionary<string, string> moduleOf)
+        {
+            moduleOf.TryGetValue(assemblyName, out string own);
+            return references
+                .Where(name => moduleOf.TryGetValue(name, out string module) && !string.Equals(module, own, StringComparison.OrdinalIgnoreCase))
+                .Select(name => name + " (module " + moduleOf[name] + ")")
+                .ToList();
+        }
+
+        /// <summary>The assemblies built under modules/, each with its module: the folder under modules/ its project sits in.</summary>
+        private static Dictionary<string, string> ModuleAssemblies()
+        {
+            string modules = Path.Combine(Repo.Root(), "modules") + Path.DirectorySeparatorChar;
+            return Repo.ProductionProjects()
+                .Where(path => path.StartsWith(modules, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(Repo.AssemblyNameOf, path => path.Substring(modules.Length).Split(Path.DirectorySeparatorChar)[0],
+                              StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>Interop types the compiler copied into the assembly ("embed interop types"), which no reference shows.</summary>
