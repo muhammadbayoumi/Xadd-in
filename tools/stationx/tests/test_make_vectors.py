@@ -128,8 +128,8 @@ class TheRegeneratedVectors(unittest.TestCase):
 
     def test_the_three_cited_files_hold_their_citations(self):
         for name in CITED:
-            old = json.loads(committed(name))["cases"]
-            new = json.loads(self.generated(name))["cases"]
+            old_doc = json.loads(committed(name))
+            old, new = old_doc["cases"], json.loads(self.generated(name))["cases"]
             self.assertEqual([c["id"] for c in old], [c["id"] for c in new], name)
             # every citation held in NEW_REFS belongs to a case of the file
             self.assertEqual(sorted(cid for f, cid in NEW_REFS if f == name),
@@ -142,6 +142,10 @@ class TheRegeneratedVectors(unittest.TestCase):
                 c_old.pop("url", None)
                 c_old["ref"] = c_new["ref"]
                 self.assertEqual(c_old, c_new, where)
+            # and the committed document, with each case's "url" dropped and citation set, is the generated file
+            # byte for byte: a change outside the cases is caught too
+            self.assertEqual(json.dumps(old_doc, indent=1, ensure_ascii=False).encode("utf-8"), self.generated(name),
+                             name)
 
     def test_the_published_cases_come_from_published_py(self):
         """7.1 and 7.3 are typed once, in published.py: each case carries its table's values."""
