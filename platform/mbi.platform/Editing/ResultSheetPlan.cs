@@ -44,7 +44,7 @@ namespace mbi.platform.editing
         public int LastRow { get; }
     }
 
-    /// <summary>A sheet the host found under a name a result sheet wants (design 3.6.9, Inspect), read on Excel's thread.</summary>
+    /// <summary>A sheet the host found, under a name a result sheet wants or holding its tables (design 3.6.9, Inspect), read on Excel's thread.</summary>
     public sealed class ExistingSheet
     {
         /// <summary>Creates what was found.</summary>
@@ -77,6 +77,70 @@ namespace mbi.platform.editing
 
         /// <summary>The last row of its used range.</summary>
         public int LastUsedRow { get; }
+    }
+
+    /// <summary>A table anywhere in the workbook, and the sheet that holds it, read on Excel's thread (design 4.2.4).</summary>
+    public sealed class WorkbookTable
+    {
+        /// <summary>Creates the table's name and sheet.</summary>
+        /// <param name="name">The Excel table's name.</param>
+        /// <param name="sheetName">The name of the sheet that holds it.</param>
+        public WorkbookTable(string name, string sheetName)
+        {
+            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A table name is required.", nameof(name));
+            if (string.IsNullOrWhiteSpace(sheetName)) throw new ArgumentException("A sheet name is required.", nameof(sheetName));
+
+            Name = name;
+            SheetName = sheetName;
+        }
+
+        /// <summary>The Excel table's name.</summary>
+        public string Name { get; }
+
+        /// <summary>The name of the sheet that holds it.</summary>
+        public string SheetName { get; }
+    }
+
+    /// <summary>The workbook's sheets, tables and defined names, read on Excel's thread before a result sheet is planned (design 4.2.4).</summary>
+    public sealed class WorkbookNames
+    {
+        /// <summary>Creates the workbook's names.</summary>
+        /// <param name="sheetNames">The name of every sheet in the workbook, worksheets and chart sheets alike.</param>
+        /// <param name="tables">Every table in the workbook.</param>
+        /// <param name="definedNames">Every defined name, without a sheet's prefix.</param>
+        public WorkbookNames(IReadOnlyCollection<string> sheetNames, IReadOnlyCollection<WorkbookTable> tables, IReadOnlyCollection<string> definedNames)
+        {
+            if (sheetNames == null) throw new ArgumentNullException(nameof(sheetNames));
+            if (tables == null) throw new ArgumentNullException(nameof(tables));
+            if (definedNames == null) throw new ArgumentNullException(nameof(definedNames));
+
+            List<string> sheetList = sheetNames.ToList();
+            List<WorkbookTable> tableList = tables.ToList();
+            List<string> nameList = definedNames.ToList();
+
+            if (sheetList.Any(name => name == null)) throw new ArgumentException("A sheet name is missing.", nameof(sheetNames));
+            if (tableList.Any(t => t == null)) throw new ArgumentException("A table is missing.", nameof(tables));
+            if (nameList.Any(name => name == null)) throw new ArgumentException("A defined name is missing.", nameof(definedNames));
+            if (tableList.Select(t => t.Name).Distinct(ExcelNames.Comparer).Count() != tableList.Count)
+                throw new ArgumentException("A table name repeats, and Excel never repeats one.", nameof(tables));
+
+            var sheets = new HashSet<string>(sheetList, ExcelNames.Comparer);
+            if (tableList.Any(t => !sheets.Contains(t.SheetName)))
+                throw new ArgumentException("A table sits on a sheet the workbook does not have.", nameof(tables));
+
+            SheetNames = sheetList.AsReadOnly();
+            Tables = tableList.AsReadOnly();
+            DefinedNames = nameList.AsReadOnly();
+        }
+
+        /// <summary>The name of every sheet in the workbook, worksheets and chart sheets alike.</summary>
+        public IReadOnlyList<string> SheetNames { get; }
+
+        /// <summary>Every table in the workbook.</summary>
+        public IReadOnlyList<WorkbookTable> Tables { get; }
+
+        /// <summary>Every defined name, without a sheet's prefix.</summary>
+        public IReadOnlyList<string> DefinedNames { get; }
     }
 
     /// <summary>Where one block of a result sheet sits.</summary>
@@ -224,6 +288,57 @@ namespace mbi.platform.editing
         }
     }
 
+    /// <summary>Why a result sheet is not written (design 4.6; the owner's answers on #303).</summary>
+    public enum ResultSheetRefusalKind
+    {
+        /// <summary>
+        /// A table of the result sheet sits on a sheet that is neither its name nor a "Name (n)", or its tables sit on more
+        /// than one of those: the user renamed the sheet or moved a table. Nothing is written until the user renames those
+        /// tables or that sheet, or puts the tables back on one sheet.
+        /// </summary>
+        TablesElsewhere,
+
+        /// <summary>The module's own sheet has no stamp that reads at A1:C6 (R-04). The user is told, and the sheet is rewritten in place only once the user agrees.</summary>
+        StampUnreadable,
+
+        /// <summary>A table of the user's sits in the rows the results fill on the module's own sheet. The user moves it first.</summary>
+        UserTableAmongResults,
+
+        /// <summary>A defined name already holds the name of a table the plan would create (design 4.2.4).</summary>
+        NameTaken,
+
+        /// <summary>Every name from the result sheet's own to "Name (1000)" is another's sheet.</summary>
+        NoFreeName,
+    }
+
+    /// <summary>Why a result sheet is not written, and what is in the way.</summary>
+    public sealed class ResultSheetRefusal
+    {
+        internal ResultSheetRefusal(ResultSheetRefusalKind kind, string sheetName, IEnumerable<WorkbookTable> tables, IEnumerable<string> names)
+        {
+            Kind = kind;
+            SheetName = sheetName;
+            Tables = (tables ?? Enumerable.Empty<WorkbookTable>()).ToList().AsReadOnly();
+            Names = (names ?? Enumerable.Empty<string>()).ToList().AsReadOnly();
+        }
+
+        /// <summary>Why the sheet is not written.</summary>
+        public ResultSheetRefusalKind Kind { get; }
+
+        /// <summary>The module's sheet, as Excel spells it, for <see cref="ResultSheetRefusalKind.StampUnreadable"/> and <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>; <c>null</c> for the others.</summary>
+        public string SheetName { get; }
+
+        /// <summary>
+        /// For <see cref="ResultSheetRefusalKind.TablesElsewhere"/>, the result sheet's tables that sit where they should
+        /// not, each with its sheet, in the result sheet's order. For <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>,
+        /// the user's tables among the results, in the sheet's order. Empty for the others.
+        /// </summary>
+        public IReadOnlyList<WorkbookTable> Tables { get; }
+
+        /// <summary>For <see cref="ResultSheetRefusalKind.NameTaken"/>, the tables the plan would create whose names a defined name holds, in the result sheet's order. Empty for the others.</summary>
+        public IReadOnlyList<string> Names { get; }
+    }
+
     /// <summary>
     /// How a result sheet is written (design 4.6, rewrite rules 2 and 3): to which sheet; whether it is created; and, for
     /// a rewrite in place, the module's tables deleted first, the whole rows then inserted or deleted, and the tables
@@ -236,7 +351,7 @@ namespace mbi.platform.editing
     {
         internal ResultSheetPlan(string sheetName, bool createsSheet, bool isDiverted, ResultStampRead oldStamp,
                                  IEnumerable<string> tablesToDelete, IEnumerable<RowChange> rowChanges, IEnumerable<string> keptTables,
-                                 ResultSheetLayout layout)
+                                 ResultSheetLayout layout, ResultSheetRefusal refusal)
         {
             SheetName = sheetName;
             CreatesSheet = createsSheet;
@@ -246,9 +361,10 @@ namespace mbi.platform.editing
             RowChanges = rowChanges.ToList().AsReadOnly();
             KeptTables = keptTables.ToList().AsReadOnly();
             Layout = layout;
+            Refusal = refusal;
         }
 
-        /// <summary>The sheet written: the result sheet's own name, or the next free "Name (n)" when that is another's sheet.</summary>
+        /// <summary>The sheet written: the module's sheet, found by its tables or its stamp, or else the result sheet's own name or the next free "Name (n)" (R-05).</summary>
         public string SheetName { get; }
 
         /// <summary>Whether the sheet is added; otherwise it is rewritten in place.</summary>
@@ -274,6 +390,9 @@ namespace mbi.platform.editing
 
         /// <summary>Where everything sits once the row changes are made.</summary>
         public ResultSheetLayout Layout { get; }
+
+        /// <summary>Why the sheet is not written; <c>null</c> when the plan can be carried out.</summary>
+        public ResultSheetRefusal Refusal { get; }
     }
 
     /// <summary>Plans the write of a result sheet (design 3.6.9 and 4.6).</summary>
@@ -283,29 +402,79 @@ namespace mbi.platform.editing
         public const int LastNumber = 1000;
 
         /// <summary>
-        /// Plans a result sheet's write. The sheet with its name is rewritten in place when it is the module's: its stamp
-        /// reads under the module's title, and no table but the module's own sits in the rows the results fill. Otherwise,
-        /// "Name (2)", "Name (3)" and on are tried in turn, and the first that is free or the module's takes the results
-        /// (R-05): a free name is added, the module's is rewritten in place. A sheet that is not the module's is never touched.
+        /// Plans a result sheet's write. A table of the sheet on a non-module sheet, or on more than one module sheet,
+        /// refuses <see cref="ResultSheetRefusalKind.TablesElsewhere"/> without inspecting any sheet. A single module sheet
+        /// holding any of the sheet's tables is the module's sheet, whatever other names are free: it is rewritten in place
+        /// when its stamp reads, or refused <see cref="ResultSheetRefusalKind.StampUnreadable"/> otherwise. With no table of
+        /// the sheet anywhere in the workbook, "Name", "Name (2)" and on up to <see cref="LastNumber"/> are tried in turn: a
+        /// free name is added, a taken name whose stamp reads is rewritten in place, a taken name whose A1 holds the title
+        /// refuses <see cref="ResultSheetRefusalKind.StampUnreadable"/>, any other taken name is skipped, and none free
+        /// refuses <see cref="ResultSheetRefusalKind.NoFreeName"/>. A user's table among the results on the module's sheet
+        /// refuses <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>. Before any plan is carried out, every table
+        /// it would create is checked against the workbook's defined names, and a match refuses
+        /// <see cref="ResultSheetRefusalKind.NameTaken"/>.
         /// </summary>
         /// <param name="stamp">The set's stamp, which the sheet opens with.</param>
         /// <param name="sheet">What to write.</param>
-        /// <param name="sheetNames">The name of every sheet in the workbook.</param>
-        /// <param name="inspect">Reads the sheet with a name, on Excel's thread; asked only for names in <paramref name="sheetNames"/>.</param>
-        public static ResultSheetPlan Plan(ResultStamp stamp, ResultSheet sheet, IReadOnlyCollection<string> sheetNames,
+        /// <param name="workbook">The workbook's sheets, tables and defined names.</param>
+        /// <param name="inspect">Reads the sheet with a name, on Excel's thread; asked only for names in <see cref="WorkbookNames.SheetNames"/>, under their spelling there.</param>
+        public static ResultSheetPlan Plan(ResultStamp stamp, ResultSheet sheet, WorkbookNames workbook,
                                            Func<string, ExistingSheet> inspect)
         {
             if (stamp == null) throw new ArgumentNullException(nameof(stamp));
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            if (sheetNames == null) throw new ArgumentNullException(nameof(sheetNames));
+            if (workbook == null) throw new ArgumentNullException(nameof(workbook));
             if (inspect == null) throw new ArgumentNullException(nameof(inspect));
-            if (sheetNames.Any(name => name == null)) throw new ArgumentException("A sheet name is missing.", nameof(sheetNames));
 
             ResultSheetLayout layout = ResultSheetLayout.Of(stamp, sheet);
             var spellings = new Dictionary<string, string>(ExcelNames.Comparer);
-            foreach (string name in sheetNames)
+            foreach (string name in workbook.SheetNames)
             {
                 if (!spellings.ContainsKey(name)) spellings.Add(name, name);
+            }
+
+            var workbookTablesByName = workbook.Tables.ToDictionary(t => t.Name, ExcelNames.Comparer);
+            var heldTables = new List<WorkbookTable>();
+            foreach (ResultTable table in sheet.Tables)
+            {
+                if (workbookTablesByName.TryGetValue(table.Name, out WorkbookTable held))
+                    heldTables.Add(held);
+            }
+
+            if (heldTables.Count > 0)
+            {
+                var holders = new HashSet<string>(ExcelNames.Comparer);
+                var nonModuleHolders = new HashSet<string>(ExcelNames.Comparer);
+                foreach (WorkbookTable held in heldTables)
+                {
+                    if (holders.Add(held.SheetName) && !IsModuleName(sheet.Name, held.SheetName))
+                        nonModuleHolders.Add(held.SheetName);
+                }
+
+                if (nonModuleHolders.Count > 0)
+                {
+                    List<WorkbookTable> elsewhere = heldTables.Where(t => nonModuleHolders.Contains(t.SheetName)).ToList();
+                    return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.TablesElsewhere, null,
+                                                                         elsewhere, Enumerable.Empty<string>()));
+                }
+
+                if (holders.Count > 1)
+                {
+                    return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.TablesElsewhere, null,
+                                                                         heldTables, Enumerable.Empty<string>()));
+                }
+
+                string holderSpelling = spellings[heldTables[0].SheetName];
+                ExistingSheet found = InspectChecked(holderSpelling, workbook, inspect);
+                ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out _);
+                if (read == null)
+                {
+                    return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.StampUnreadable, holderSpelling,
+                                                                         Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
+                }
+
+                ResultSheetPlan plan = Rewrite(sheet, layout, found, holderSpelling, !ExcelNames.Comparer.Equals(holderSpelling, sheet.Name), read);
+                return plan.Refusal != null ? plan : CheckDefinedNames(sheet, layout, workbook, plan);
             }
 
             for (int number = 1; number <= LastNumber; number++)
@@ -313,29 +482,84 @@ namespace mbi.platform.editing
                 string candidate = number == 1 ? sheet.Name : ExcelNames.NumberedSheetName(sheet.Name, number);
                 if (!spellings.TryGetValue(candidate, out string spelling))
                 {
-                    return new ResultSheetPlan(candidate, true, number > 1, null, Enumerable.Empty<string>(), Enumerable.Empty<RowChange>(),
-                                               Enumerable.Empty<string>(), layout);
+                    var added = new ResultSheetPlan(candidate, true, number > 1, null, Enumerable.Empty<string>(),
+                                                    Enumerable.Empty<RowChange>(), Enumerable.Empty<string>(), layout, null);
+                    return CheckDefinedNames(sheet, layout, workbook, added);
                 }
 
-                ExistingSheet found = inspect(spelling);
-                if (found == null || !ExcelNames.Comparer.Equals(found.Name, spelling))
-                    throw new InvalidOperationException("The host gave no sheet named '" + spelling + "', though the workbook has one.");
+                ExistingSheet found = InspectChecked(spelling, workbook, inspect);
+                ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out bool owned);
+                if (read != null)
+                {
+                    ResultSheetPlan plan = Rewrite(sheet, layout, found, spelling, number > 1, read);
+                    return plan.Refusal != null ? plan : CheckDefinedNames(sheet, layout, workbook, plan);
+                }
 
-                ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out _);
-                ResultSheetPlan plan = read == null ? null : TryRewrite(sheet, layout, found, spelling, number > 1, read);
-                if (plan != null) return plan;
+                if (owned)
+                {
+                    return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.StampUnreadable, spelling,
+                                                                         Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
+                }
             }
 
-            throw new InvalidOperationException("Every name from '" + sheet.Name + "' to '"
-                                                + ExcelNames.NumberedSheetName(sheet.Name, LastNumber) + "' is another's sheet.");
+            return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.NoFreeName, null,
+                                                                 Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
         }
 
-        // The plan for rewriting the module's sheet in place, or null when a table of someone else's sits in the rows the
-        // results fill. The module's tables kept are those found from column A in the sheet's order, each under the one
-        // before; the rows are then inserted or deleted segment by segment from the bottom up, so each change leaves the
-        // rows above it where they are, and the stamp's first six rows never move.
-        private static ResultSheetPlan TryRewrite(ResultSheet sheet, ResultSheetLayout layout, ExistingSheet found, string sheetName,
-                                                  bool diverted, ResultStampRead stamp)
+        private static bool IsModuleName(string baseName, string name)
+        {
+            if (ExcelNames.Comparer.Equals(baseName, name)) return true;
+            for (int number = 2; number <= LastNumber; number++)
+            {
+                if (ExcelNames.Comparer.Equals(ExcelNames.NumberedSheetName(baseName, number), name)) return true;
+            }
+            return false;
+        }
+
+        private static ExistingSheet InspectChecked(string spelling, WorkbookNames workbook, Func<string, ExistingSheet> inspect)
+        {
+            ExistingSheet found = inspect(spelling);
+            if (found == null || !ExcelNames.Comparer.Equals(found.Name, spelling))
+                throw new InvalidOperationException("The host gave no sheet named '" + spelling + "', though the workbook has one.");
+
+            var expectedTables = new HashSet<string>(
+                workbook.Tables.Where(t => ExcelNames.Comparer.Equals(t.SheetName, spelling)).Select(t => t.Name),
+                ExcelNames.Comparer);
+            if (!expectedTables.SetEquals(found.Tables.Select(t => t.Name)))
+                throw new InvalidOperationException("The host's tables on '" + spelling + "' differ from the workbook's.");
+
+            return found;
+        }
+
+        private static ResultSheetPlan CheckDefinedNames(ResultSheet sheet, ResultSheetLayout layout, WorkbookNames workbook,
+                                                         ResultSheetPlan plan)
+        {
+            if (workbook.DefinedNames.Count == 0) return plan;
+            var defined = new HashSet<string>(workbook.DefinedNames, ExcelNames.Comparer);
+            var kept = new HashSet<string>(plan.KeptTables, ExcelNames.Comparer);
+            List<string> taken = sheet.Tables
+                .Select(t => t.Name)
+                .Where(name => !kept.Contains(name) && defined.Contains(name))
+                .ToList();
+            if (taken.Count == 0) return plan;
+
+            return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.NameTaken, null,
+                                                                 Enumerable.Empty<WorkbookTable>(), taken));
+        }
+
+        private static ResultSheetPlan Refused(ResultSheet sheet, ResultSheetLayout layout, ResultSheetRefusal refusal)
+        {
+            return new ResultSheetPlan(refusal.SheetName ?? sheet.Name, false, false, null,
+                                       Enumerable.Empty<string>(), Enumerable.Empty<RowChange>(), Enumerable.Empty<string>(),
+                                       layout, refusal);
+        }
+
+        // The plan for rewriting the module's sheet in place, or a UserTableAmongResults refusal when a table of someone
+        // else's sits in the rows the results fill. The module's tables kept are those found from column A in the sheet's
+        // order, each under the one before; the rows are then inserted or deleted segment by segment from the bottom up, so
+        // each change leaves the rows above it where they are, and the stamp's first six rows never move.
+        private static ResultSheetPlan Rewrite(ResultSheet sheet, ResultSheetLayout layout, ExistingSheet found, string sheetName,
+                                               bool diverted, ResultStampRead stamp)
         {
             var onSheet = found.Tables.ToDictionary(t => t.Name, ExcelNames.Comparer);
             var anchors = new List<KeyValuePair<ExistingTable, ResultBlockLayout>>();
@@ -362,7 +586,15 @@ namespace mbi.platform.editing
             // the stamp down is then the module's. A stamp that reads fills row 6, so that row is never above the stamp.
             int oldEnd = anchors.Count > 0 ? anchors[anchors.Count - 1].Key.LastRow : found.LastUsedRow;
             var moduleTables = new HashSet<string>(sheet.Tables.Select(t => t.Name), ExcelNames.Comparer);
-            if (found.Tables.Any(t => !moduleTables.Contains(t.Name) && t.HeaderRow <= oldEnd)) return null;
+            List<WorkbookTable> inTheWay = found.Tables
+                .Where(t => !moduleTables.Contains(t.Name) && t.HeaderRow <= oldEnd)
+                .Select(t => new WorkbookTable(t.Name, sheetName))
+                .ToList();
+            if (inTheWay.Count > 0)
+            {
+                return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.UserTableAmongResults, sheetName,
+                                                                     inTheWay, Enumerable.Empty<string>()));
+            }
 
             // With nothing under the old results, rows added at their foot would move nothing.
             bool nothingBelow = found.LastUsedRow <= oldEnd;
@@ -383,7 +615,7 @@ namespace mbi.platform.editing
             if (top > 0 && !(anchors.Count == 0 && nothingBelow)) changes.Add(RowChange.Insert(ResultStampRead.Rows + 1, top));
             else if (top < 0) changes.Add(RowChange.Delete(layout.StampLastRow + 1, -top));
 
-            return new ResultSheetPlan(sheetName, false, diverted, stamp, toDelete, changes, kept, layout);
+            return new ResultSheetPlan(sheetName, false, diverted, stamp, toDelete, changes, kept, layout, null);
         }
     }
 }

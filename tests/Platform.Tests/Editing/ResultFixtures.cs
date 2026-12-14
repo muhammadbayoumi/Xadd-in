@@ -85,6 +85,12 @@ namespace Platform.Tests.Editing
             new ExistingSheet(name, Sheet.Block(new object[] { "My notes", null, null }, new object[3], new object[3], new object[3], new object[3],
                                            new object[3]), tables, lastUsedRow);
 
+        /// <summary>The workbook's names for a set of sheets: their names, every table on them, and no defined names.</summary>
+        public static WorkbookNames Workbook(params ExistingSheet[] sheets) =>
+            new WorkbookNames(sheets.Select(s => s.Name).ToList(),
+                              sheets.SelectMany(s => s.Tables.Select(t => new WorkbookTable(t.Name, s.Name))).ToList(),
+                              Array.Empty<string>());
+
         /// <summary>Where an old row lands after the row changes, or 0 when a change deleted it.</summary>
         public static int Follow(int row, IEnumerable<RowChange> changes)
         {

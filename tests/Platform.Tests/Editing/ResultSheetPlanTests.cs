@@ -15,7 +15,7 @@ namespace Platform.Tests.Editing
         {
             Dictionary<string, ExistingSheet> byName = existing.ToDictionary(e => e.Name, StringComparer.Ordinal);
             var asked = new List<string>();
-            ResultSheetPlan plan = ResultSheetPlanner.Plan(stamp, sheet, existing.Select(e => e.Name).ToList(), name =>
+            ResultSheetPlan plan = ResultSheetPlanner.Plan(stamp, sheet, Workbook(existing), name =>
             {
                 asked.Add(name);
                 return byName[name];
@@ -25,6 +25,12 @@ namespace Platform.Tests.Editing
 
         private static (ResultSheetPlan Plan, List<string> Asked) PlanWith(ResultSheet sheet, params ExistingSheet[] existing)
             => PlanWith(Stamp(), sheet, existing);
+
+        private static WorkbookNames Sheets(params string[] names) =>
+            new WorkbookNames(names, new WorkbookTable[0], new string[0]);
+
+        private static (string Name, string SheetName)[] TablePairs(ResultSheetRefusal refusal) =>
+            refusal.Tables.Select(t => (t.Name, t.SheetName)).ToArray();
 
         private static string[] Places(ResultSheetLayout layout) =>
             layout.Blocks.Select(b => $"title {b.TitleRow}, lines {b.LineCount}, header {b.HeaderRow}, body {b.BodyRowCount}, total {b.TotalRow}, last {b.LastRow}")
@@ -91,7 +97,7 @@ namespace Platform.Tests.Editing
         public void A_free_name_is_added_without_reading_any_sheet()
         {
             var asked = new List<string>();
-            ResultSheetPlan plan = ResultSheetPlanner.Plan(Stamp(), BbsSheet(), new[] { "Piles", "Settings" }, name =>
+            ResultSheetPlan plan = ResultSheetPlanner.Plan(Stamp(), BbsSheet(), Sheets("Piles", "Settings"), name =>
             {
                 asked.Add(name);
                 throw new InvalidOperationException();
@@ -101,6 +107,7 @@ namespace Platform.Tests.Editing
             Assert.True(plan.CreatesSheet);
             Assert.False(plan.IsDiverted);
             Assert.Null(plan.OldStamp);
+            Assert.Null(plan.Refusal);
             Assert.Empty(plan.RowChanges);
             Assert.Empty(plan.KeptTables);
             Assert.Empty(plan.TablesToDelete);
@@ -131,7 +138,7 @@ namespace Platform.Tests.Editing
             Assert.NotNull(plan.OldStamp);
             Assert.Empty(plan.RowChanges);
             Assert.Equal(3, plan.KeptTables.Count);
-            Assert.Equal(new[] { "rebarx BBS", "rebarx bbs (2)" }, asked);
+            Assert.Equal(new[] { "rebarx bbs (2)" }, asked);
         }
 
         [Fact]
@@ -167,7 +174,16 @@ namespace Platform.Tests.Editing
             ExistingSheet[] taken = new[] { Users("RebarX BBS") }
                 .Concat(Enumerable.Range(2, ResultSheetPlanner.LastNumber - 1).Select(n => Users("RebarX BBS (" + n + ")")))
                 .ToArray();
-            Assert.Throws<InvalidOperationException>(() => PlanWith(BbsSheet(), taken));
+            ResultSheetPlan refused = PlanWith(BbsSheet(), taken).Plan;
+            Assert.NotNull(refused.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.NoFreeName, refused.Refusal.Kind);
+            Assert.Null(refused.Refusal.SheetName);
+            Assert.Empty(refused.Refusal.Tables);
+            Assert.Empty(refused.Refusal.Names);
+            Assert.Equal("RebarX BBS", refused.SheetName);
+            Assert.False(refused.CreatesSheet);
+            Assert.False(refused.IsDiverted);
+            Assert.Null(refused.OldStamp);
 
             ExistingSheet[] allButLast = taken.Take(taken.Length - 1).ToArray();
             Assert.Equal("RebarX BBS (1000)", PlanWith(BbsSheet(), allButLast).Plan.SheetName);
@@ -176,14 +192,14 @@ namespace Platform.Tests.Editing
         [Fact]
         public void The_host_s_answers_are_checked()
         {
-            Assert.Throws<ArgumentNullException>(() => ResultSheetPlanner.Plan(Stamp(), null, new string[0], n => null));
-            Assert.Throws<ArgumentNullException>(() => ResultSheetPlanner.Plan(null, BbsSheet(), new string[0], n => null));
+            Assert.Throws<ArgumentNullException>(() => ResultSheetPlanner.Plan(Stamp(), null, Sheets(), n => null));
+            Assert.Throws<ArgumentNullException>(() => ResultSheetPlanner.Plan(null, BbsSheet(), Sheets(), n => null));
             Assert.Throws<ArgumentNullException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), null, n => null));
-            Assert.Throws<ArgumentNullException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), new string[0], null));
-            Assert.Throws<InvalidOperationException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), new[] { "RebarX BBS" }, n => null));
-            Assert.Throws<InvalidOperationException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), new[] { "RebarX BBS" }, n => Users("Piles")));
-            Assert.Throws<ArgumentException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), new[] { "Piles", null }, n => null));
-            Assert.Equal("RebarX BBS", ResultSheetPlanner.Plan(Stamp(), BbsSheet(), new[] { "Piles", "piles" }, n => null).SheetName);
+            Assert.Throws<ArgumentNullException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), Sheets(), null));
+            Assert.Throws<InvalidOperationException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), Sheets("RebarX BBS"), n => null));
+            Assert.Throws<InvalidOperationException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), Sheets("RebarX BBS"), n => Users("Piles")));
+            Assert.Throws<ArgumentException>(() => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), Sheets("Piles", null), n => null));
+            Assert.Equal("RebarX BBS", ResultSheetPlanner.Plan(Stamp(), BbsSheet(), Sheets("Piles", "piles"), n => null).SheetName);
 
             Assert.Throws<ArgumentException>(() => new ExistingSheet("RebarX BBS", null,
                 new[] { new ExistingTable("RebarX_BBS", 15, 1, 2, 25), new ExistingTable("rebarx_bbs", 30, 1, 2, 35) }, 35));
@@ -264,19 +280,34 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
-        public void A_user_s_table_among_the_results_sends_them_to_the_next_name_but_one_under_them_moves_with_them()
+        public void A_user_s_table_among_the_results_refuses_the_write_but_one_under_them_moves_with_them()
         {
-            var among = PlanWith(BbsSheet(), Written(BbsSheet(), userTables: new ExistingTable("Notes", 20, 6, 2, 22))).Plan;
-            Assert.Equal("RebarX BBS (2)", among.SheetName);
-            Assert.True(among.CreatesSheet);
-            Assert.True(among.IsDiverted);
+            ResultSheetPlan among = PlanWith(BbsSheet(), Written(BbsSheet(), userTables: new ExistingTable("Notes", 20, 6, 2, 22))).Plan;
+            Assert.NotNull(among.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.UserTableAmongResults, among.Refusal.Kind);
+            Assert.Equal("RebarX BBS", among.Refusal.SheetName);
+            Assert.Equal(new[] { ("Notes", "RebarX BBS") }, TablePairs(among.Refusal));
+            Assert.Empty(among.Refusal.Names);
+            Assert.Equal("RebarX BBS", among.SheetName);
+            Assert.False(among.CreatesSheet);
+            Assert.False(among.IsDiverted);
+            Assert.Null(among.OldStamp);
 
             // The results end on row 38, the last row of the last table kept: a header there is among them, one under it is not.
-            Assert.True(PlanWith(BbsSheet(), Written(BbsSheet(), below: 2, userTables: new ExistingTable("Notes", 38, 6, 2, 40))).Plan.CreatesSheet);
-            Assert.False(PlanWith(BbsSheet(), Written(BbsSheet(), below: 2, userTables: new ExistingTable("Notes", 39, 6, 2, 40))).Plan.CreatesSheet);
+            ResultSheetPlan onRow38 = PlanWith(BbsSheet(), Written(BbsSheet(), below: 2, userTables: new ExistingTable("Notes", 38, 6, 2, 40))).Plan;
+            Assert.NotNull(onRow38.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.UserTableAmongResults, onRow38.Refusal.Kind);
+            Assert.Equal("RebarX BBS", onRow38.Refusal.SheetName);
+            Assert.Equal(new[] { ("Notes", "RebarX BBS") }, TablePairs(onRow38.Refusal));
+            Assert.False(onRow38.CreatesSheet);
+
+            ResultSheetPlan onRow39 = PlanWith(BbsSheet(), Written(BbsSheet(), below: 2, userTables: new ExistingTable("Notes", 39, 6, 2, 40))).Plan;
+            Assert.Null(onRow39.Refusal);
+            Assert.False(onRow39.CreatesSheet);
 
             ExistingSheet found = Written(BbsSheet(2, 10, 2, 3), below: 15, userTables: new ExistingTable("Notes", 45, 1, 3, 53));
             ResultSheetPlan under = PlanWith(BbsSheet(4, 10, 2, 3), found).Plan;
+            Assert.Null(under.Refusal);
             Assert.False(under.CreatesSheet);
             Assert.Equal(new[] { RowChange.Insert(7, 2) }, under.RowChanges);
             Assert.Equal(47, Follow(45, under.RowChanges));
@@ -327,9 +358,210 @@ namespace Platform.Tests.Editing
 
             // With no table of the module's to show where its results end, a table of the user's anywhere sits among them.
             ExistingSheet notes = new ExistingSheet("RebarX BBS", stamp, new[] { new ExistingTable("Notes", 60, 1, 2, 70) }, 70);
-            ResultSheetPlan diverted = PlanWith(BbsSheet(), notes).Plan;
-            Assert.Equal("RebarX BBS (2)", diverted.SheetName);
-            Assert.True(diverted.CreatesSheet);
+            ResultSheetPlan refused = PlanWith(BbsSheet(), notes).Plan;
+            Assert.NotNull(refused.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.UserTableAmongResults, refused.Refusal.Kind);
+            Assert.Equal("RebarX BBS", refused.Refusal.SheetName);
+            Assert.Equal(new[] { ("Notes", "RebarX BBS") }, TablePairs(refused.Refusal));
+            Assert.Equal("RebarX BBS", refused.SheetName);
+            Assert.False(refused.CreatesSheet);
+        }
+
+        [Fact]
+        public void The_module_s_sheet_at_2_is_rewritten_even_when_its_own_name_is_free()
+        {
+            var (plan, asked) = PlanWith(BbsSheet(), Users("Piles"), Written(BbsSheet(), name: "RebarX BBS (2)"));
+
+            Assert.Equal("RebarX BBS (2)", plan.SheetName);
+            Assert.False(plan.CreatesSheet);
+            Assert.True(plan.IsDiverted);
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { "RebarX BBS (2)" }, asked);
+        }
+
+        [Fact]
+        public void A_renamed_result_sheet_is_refused_without_inspecting_any_sheet()
+        {
+            var (plan, asked) = PlanWith(BbsSheet(), Written(BbsSheet(), name: "BBS rev A"));
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.TablesElsewhere, plan.Refusal.Kind);
+            Assert.Null(plan.Refusal.SheetName);
+            Assert.Equal(new[]
+            {
+                ("RebarX_BBS", "BBS rev A"),
+                ("RebarX_MassBySize", "BBS rev A"),
+                ("RebarX_MassByType", "BBS rev A"),
+            }, TablePairs(plan.Refusal));
+            Assert.Empty(plan.Refusal.Names);
+            Assert.Equal("RebarX BBS", plan.SheetName);
+            Assert.False(plan.CreatesSheet);
+            Assert.False(plan.IsDiverted);
+            Assert.Null(plan.OldStamp);
+            Assert.Empty(asked);
+        }
+
+        [Fact]
+        public void A_result_table_on_another_sheet_is_refused_without_inspecting_any_sheet()
+        {
+            ExistingSheet written = Written(BbsSheet());
+            ExistingSheet withoutType = new ExistingSheet(written.Name, written.StampValue2,
+                                                          written.Tables.Where(t => t.Name != "RebarX_MassByType").ToList(),
+                                                          written.LastUsedRow);
+            ExistingSheet notes = Users("Notes", 20, new ExistingTable("RebarX_MassByType", 2, 1, 2, 6));
+
+            var (plan, asked) = PlanWith(BbsSheet(), withoutType, notes);
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.TablesElsewhere, plan.Refusal.Kind);
+            Assert.Null(plan.Refusal.SheetName);
+            Assert.Equal(new[] { ("RebarX_MassByType", "Notes") }, TablePairs(plan.Refusal));
+            Assert.Empty(asked);
+        }
+
+        [Fact]
+        public void Result_tables_split_across_two_module_sheets_are_refused_without_inspecting_any_sheet()
+        {
+            ExistingSheet written = Written(BbsSheet());
+            ExistingSheet first = new ExistingSheet("RebarX BBS", written.StampValue2,
+                                                    written.Tables.Where(t => t.Name == "RebarX_BBS").ToList(),
+                                                    written.LastUsedRow);
+            ExistingSheet second = new ExistingSheet("RebarX BBS (2)", written.StampValue2,
+                                                     written.Tables.Where(t => t.Name != "RebarX_BBS").ToList(),
+                                                     written.LastUsedRow);
+
+            var (plan, asked) = PlanWith(BbsSheet(), first, second);
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.TablesElsewhere, plan.Refusal.Kind);
+            Assert.Null(plan.Refusal.SheetName);
+            Assert.Equal(new[]
+            {
+                ("RebarX_BBS", "RebarX BBS"),
+                ("RebarX_MassBySize", "RebarX BBS (2)"),
+                ("RebarX_MassByType", "RebarX BBS (2)"),
+            }, TablePairs(plan.Refusal));
+            Assert.Empty(asked);
+        }
+
+        [Fact]
+        public void An_edited_stamp_on_the_sheet_holding_the_tables_is_refused()
+        {
+            ExistingSheet written = Written(BbsSheet());
+            ExistingSheet edited = new ExistingSheet(written.Name, With(StampValue2(Stamp()), 3, 3, "not a fingerprint"),
+                                                     written.Tables, written.LastUsedRow);
+
+            ResultSheetPlan plan = PlanWith(BbsSheet(), edited).Plan;
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.StampUnreadable, plan.Refusal.Kind);
+            Assert.Equal("RebarX BBS", plan.Refusal.SheetName);
+            Assert.Empty(plan.Refusal.Tables);
+            Assert.Empty(plan.Refusal.Names);
+            Assert.Equal("RebarX BBS", plan.SheetName);
+            Assert.False(plan.CreatesSheet);
+        }
+
+        [Fact]
+        public void A_cleared_A1_on_the_sheet_holding_the_tables_is_still_refused_as_an_unreadable_stamp()
+        {
+            ExistingSheet written = Written(BbsSheet());
+            ExistingSheet cleared = new ExistingSheet(written.Name, With(StampValue2(Stamp()), 1, 1, null),
+                                                      written.Tables, written.LastUsedRow);
+
+            ResultSheetPlan plan = PlanWith(BbsSheet(), cleared).Plan;
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.StampUnreadable, plan.Refusal.Kind);
+            Assert.Equal("RebarX BBS", plan.Refusal.SheetName);
+            Assert.False(plan.CreatesSheet);
+        }
+
+        [Fact]
+        public void A_sheet_whose_A1_is_the_title_with_an_unreadable_stamp_and_no_module_tables_is_refused()
+        {
+            ExistingSheet found = new ExistingSheet("RebarX BBS", With(StampValue2(Stamp()), 3, 3, "not a fingerprint"),
+                                                    new ExistingTable[0], 40);
+
+            ResultSheetPlan plan = PlanWith(BbsSheet(), found).Plan;
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.StampUnreadable, plan.Refusal.Kind);
+            Assert.Equal("RebarX BBS", plan.Refusal.SheetName);
+            Assert.Equal("RebarX BBS", plan.SheetName);
+            Assert.False(plan.CreatesSheet);
+        }
+
+        [Fact]
+        public void A_defined_name_holding_a_table_name_refuses_the_write()
+        {
+            var workbook = new WorkbookNames(new string[0], new WorkbookTable[0], new[] { "rebarx_bbs" });
+
+            ResultSheetPlan plan = ResultSheetPlanner.Plan(Stamp(), BbsSheet(), workbook, n => throw new InvalidOperationException());
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.NameTaken, plan.Refusal.Kind);
+            Assert.Null(plan.Refusal.SheetName);
+            Assert.Empty(plan.Refusal.Tables);
+            Assert.Equal(new[] { "RebarX_BBS" }, plan.Refusal.Names);
+            Assert.Equal("RebarX BBS", plan.SheetName);
+            Assert.False(plan.CreatesSheet);
+            Assert.False(plan.IsDiverted);
+
+            // On a rewrite, only tables the plan would create are checked; kept tables already exist.
+            ExistingSheet written = Written(BbsSheet());
+            ExistingSheet withoutType = new ExistingSheet(written.Name, written.StampValue2,
+                                                          written.Tables.Where(t => t.Name != "RebarX_MassByType").ToList(),
+                                                          written.LastUsedRow);
+            WorkbookTable[] tablesOnSheet = withoutType.Tables.Select(t => new WorkbookTable(t.Name, withoutType.Name)).ToArray();
+
+            var keptOnly = new WorkbookNames(new[] { withoutType.Name }, tablesOnSheet, new[] { "rebarx_bbs" });
+            Assert.Null(ResultSheetPlanner.Plan(Stamp(), BbsSheet(), keptOnly, n => withoutType).Refusal);
+
+            var createdTaken = new WorkbookNames(new[] { withoutType.Name }, tablesOnSheet, new[] { "rebarx_bbs", "rebarx_massbytype" });
+            ResultSheetPlan rewriteRefused = ResultSheetPlanner.Plan(Stamp(), BbsSheet(), createdTaken, n => withoutType);
+            Assert.NotNull(rewriteRefused.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.NameTaken, rewriteRefused.Refusal.Kind);
+            Assert.Equal(new[] { "RebarX_MassByType" }, rewriteRefused.Refusal.Names);
+        }
+
+        [Fact]
+        public void WorkbookTable_and_WorkbookNames_check_their_arguments()
+        {
+            Assert.Throws<ArgumentException>("name", () => new WorkbookTable(null, "RebarX BBS"));
+            Assert.Throws<ArgumentException>("name", () => new WorkbookTable(" ", "RebarX BBS"));
+            Assert.Throws<ArgumentException>("sheetName", () => new WorkbookTable("RebarX_BBS", null));
+            Assert.Throws<ArgumentException>("sheetName", () => new WorkbookTable("RebarX_BBS", " "));
+
+            Assert.Throws<ArgumentNullException>("sheetNames", () => new WorkbookNames(null, new WorkbookTable[0], new string[0]));
+            Assert.Throws<ArgumentNullException>("tables", () => new WorkbookNames(new string[0], null, new string[0]));
+            Assert.Throws<ArgumentNullException>("definedNames", () => new WorkbookNames(new string[0], new WorkbookTable[0], null));
+
+            Assert.Throws<ArgumentException>("sheetNames", () => new WorkbookNames(new[] { "Piles", null }, new WorkbookTable[0], new string[0]));
+            Assert.Throws<ArgumentException>("tables", () => new WorkbookNames(new[] { "Piles" }, new WorkbookTable[] { null }, new string[0]));
+            Assert.Throws<ArgumentException>("definedNames", () => new WorkbookNames(new[] { "Piles" }, new WorkbookTable[0], new string[] { null }));
+            Assert.Throws<ArgumentException>("tables", () => new WorkbookNames(
+                new[] { "RebarX BBS" },
+                new[] { new WorkbookTable("RebarX_BBS", "RebarX BBS"), new WorkbookTable("rebarx_bbs", "RebarX BBS") },
+                new string[0]));
+            Assert.Throws<ArgumentException>("tables", () => new WorkbookNames(
+                new[] { "Piles" },
+                new[] { new WorkbookTable("RebarX_BBS", "RebarX BBS") },
+                new string[0]));
+        }
+
+        [Fact]
+        public void The_host_s_tables_must_match_the_workbook_s()
+        {
+            var workbook = new WorkbookNames(
+                new[] { "RebarX BBS" },
+                new[] { new WorkbookTable("RebarX_BBS", "RebarX BBS") },
+                new string[0]);
+
+            InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+                () => ResultSheetPlanner.Plan(Stamp(), BbsSheet(), workbook, n => Written(BbsSheet())));
+
+            Assert.Equal("The host's tables on 'RebarX BBS' differ from the workbook's.", thrown.Message);
         }
 
         [Fact]
