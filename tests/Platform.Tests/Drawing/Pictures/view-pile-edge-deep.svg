@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="502" viewBox="0 0 560 502" font-family="monospace">
+<title>The edge of pile P4&apos;s 1 m circle at 20,000 px/m, a turn of 62,832 px: its arc, and its disc sized in metres, are halved only where they show and cut at the margin</title>
+<rect width="100%" height="100%" fill="#ececec"/>
+<rect x="40" y="40" width="480" height="320" fill="#ffffff"/>
+<g transform="translate(40 40)">
+<g data-layer="piles">
+<path d="M-12,-12 -12,332 407.87,332 326.24,247.31 240,160 152.69,73.76 64.34,-11.4 63.7,-12Z" fill="#a8a398" data-role="drawing.concrete" data-entity="pile:P4"/>
+<polyline points="407.87,332 326.24,247.31 240,160 152.69,73.76 64.34,-11.4 63.7,-12" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.structure" data-entity="pile:P4"/>
+<text x="-6831.07" y="7231.07" font-size="6000" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="pile:P4"><tspan x="-6831.07" dy="0.35em">P4</tspan></text>
+</g>
+<g data-layer="axes">
+</g>
+</g>
+<rect x="40" y="40" width="480" height="320" fill="none" stroke="#2b2b2b" stroke-width="1"/>
+<rect x="28" y="28" width="504" height="344" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2"/>
+<text x="8" y="406" font-size="12" fill="#2b2b2b">The edge of pile P4&apos;s 1 m circle at 20,000 px/m, a turn of 62,832 px: its</text>
+<text x="8" y="422" font-size="12" fill="#2b2b2b">arc, and its disc sized in metres, are halved only where they show and cut</text>
+<text x="8" y="438" font-size="12" fill="#2b2b2b">at the margin</text>
+<text x="8" y="454" font-size="11" fill="#6b6b6b">scale 20000 px/m, exaggeration 1, centre (103.479, 53.604) m from the</text>
+<text x="8" y="470" font-size="11" fill="#6b6b6b">origin (2700000, 1234000); margin 12 px; 3 shapes drawn, 17 culled; arcs as</text>
+<text x="8" y="486" font-size="11" fill="#6b6b6b">36 chords</text>
+</svg>
