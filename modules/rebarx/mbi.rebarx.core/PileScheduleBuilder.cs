@@ -516,8 +516,17 @@ namespace mbi.rebarx.core
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLap>()
                 : lapStretches.Select(s => new CageLap(s.From, s.To)).ToList();
+            var cageRings = new List<CageRing>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                if (bars[i].Levels == null) continue;
+                foreach (double at in bars[i].Levels)
+                    cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
+            }
             return new PileTypeSchedule(row, type.Mark, type.Piles, schedule, type.Blocked,
-                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps);
+                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
+                                        longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
+                                        ringZones.Cast<RingZoneRow>());
         }
 
         /// <summary>
@@ -984,7 +993,11 @@ namespace mbi.rebarx.core
                 foreach (Stretch piece in sizes.Pieces(zone, positions[zone]))
                 {
                     bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
-                                         null, null, null, piece.From, piece.To));
+                                         null, null, null, piece.From, piece.To)
+                    {
+                        Levels = piece.Levels,
+                        Centre = RingCentre(inner, piece.Bar, zone.Bar),
+                    });
                 }
             }
             return bars;
@@ -993,8 +1006,14 @@ namespace mbi.rebarx.core
         /// <summary>A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap.</summary>
         private int RingLength(double inner, double dl, double dr)
         {
-            double centre = inner - 2 * dl - dr;
+            double centre = RingCentre(inner, dl, dr);
             return BarCutting.RoundUp(Math.PI * centre + LapLength(BarRole.Ring, dr));
+        }
+
+        /// <summary>A ring's centre-line diameter, mm: on the spiral's inside diameter, inside the longitudinal bar it sits inside.</summary>
+        private static double RingCentre(double inner, double dl, double dr)
+        {
+            return inner - 2 * dl - dr;
         }
 
         /// <summary>A bar type's lap, mm: its setting, in bar diameters, times the bar. K-01 and the cutters read it here.</summary>
@@ -1376,6 +1395,9 @@ namespace mbi.rebarx.core
             internal double Bar { get; }
 
             internal int Rings { get; set; }
+
+            /// <summary>For a ring mark, the level of each ring it holds, top down.</summary>
+            internal List<double> Levels { get; } = new List<double>();
         }
 
         /// <summary>The largest longitudinal bar along the cage, stretch by stretch.</summary>
@@ -1436,6 +1458,7 @@ namespace mbi.rebarx.core
                         pieces.Add(piece);
                     }
                     piece.Rings++;
+                    piece.Levels.Add(at);
                 }
                 return pieces;
             }
@@ -1480,6 +1503,12 @@ namespace mbi.rebarx.core
 
             /// <summary>The longitudinal group the bar is cut for; null for the spiral and the rings.</summary>
             internal Group Group { get; set; }
+
+            /// <summary>The levels of the rings the bar holds, top down; null for the longitudinal bars and the spiral.</summary>
+            internal IReadOnlyList<double> Levels { get; set; }
+
+            /// <summary>The rings' centre-line diameter, mm; set when <see cref="Levels"/> is.</summary>
+            internal double Centre { get; set; }
         }
     }
 }
