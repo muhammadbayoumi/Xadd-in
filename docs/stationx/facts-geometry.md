@@ -652,6 +652,10 @@ Shear (section 4.2) against the workbooks' Points sheets, worst residual over th
   section and everything that depends on it; SEC01 to SEC08 carry the same point 38, SECA and SECD do not. Points
   with ΔX = 0 (point 6 typed "S", point 14 typed "N") agree with either side. The other 33 points of SEC06, computed
   for this test anyway, match within 0.4 mm in plan and 0.00 mm in Z.
+- Sample 1's workbook as the owner has it on 2026-12-14 holds the Points of 33 sections, not SEC06 alone: 27 of
+  SEC01 to SEC08, each blocked at point 38 as above, and A1, A2, P1, P2 and SECD twice, none blocked. With point 38
+  left out, every one matches within 0.7 mm in plan and 0.00 mm in Z. `samples.py` prints them all; the table
+  above keeps SEC06 for them, and `sample_bridge1.json` carries SEC06 and A1.
 - Orthogonal sections of bridge 2: the plan residual is the axis point's residual plus the θ deviation times the
   offset (S1: 0.766° at 5.95 m is 79.6 mm; P3 carries its own 43 mm). Z equals the workbook's, because for an
   orthogonal section the shear rule is the workbook's rule.
