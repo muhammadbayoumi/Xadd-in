@@ -229,6 +229,39 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_tab_copies_the_buttons_it_was_given()
+        {
+            var buttons = new List<PageAction> { new PageAction("rebarx.refresh", "Refresh", null, null) };
+            var tab = new SideTab("rebarx.issues", "Issues", buttons);
+            buttons.Add(new PageAction("rebarx.clear", "Clear", null, null));
+
+            Assert.Single(tab.Buttons);
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<PageAction>)tab.Buttons).Add(new PageAction("rebarx.more", "More", null, null)));
+        }
+
+        [Fact]
+        public void A_tab_tells_button_ids_apart_by_letter_case()
+        {
+            var tab = new SideTab("rebarx.issues", "Issues", new[]
+            {
+                new PageAction("rebarx.x", "X", null, null),
+                new PageAction("REBARX.X", "X", null, null),
+            });
+
+            Assert.Equal(2, tab.Buttons.Count);
+        }
+
+        [Fact]
+        public void A_content_with_no_groups_is_allowed()
+        {
+            var content = new WindowContent(new PageGroup[0]);
+
+            Assert.Empty(content.Groups);
+            Assert.Empty(content.Tabs);
+        }
+
+        [Fact]
         public void Lookups_of_an_unknown_id_return_null()
         {
             var content = new WindowContent(new[] { Module("rebarx.issues") }, Tabs());
