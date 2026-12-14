@@ -112,9 +112,9 @@ by two independent algorithms agreeing to 1e-55 m):
 | Quantity | Range tested | Worst error, double |
 |---|---|---|
 | C(z), S(z) by the chained local series | 0.1 ≤ z ≤ 6 | 1.2e-15 |
-| C(z), S(z) by the asymptotic expansion (12 terms) | z = 4, 5, 6 | 7.3e-13, 3.1e-17, 1.2e-16 |
-| Clothoid end point, chained local series | 11 cases: τ up to π, egg-shaped, reverse, R 5000 to 4999, 200 m at R 100 | 2.6e-14 m |
-| The same by 10-point Gauss-Legendre (independent cross-check) | same 11 cases | 1.1e-13 m |
+| C(z), S(z) by the asymptotic expansion (12 terms) | z = 4, 5, 6 | 7.3e-13, 4.4e-17, 1.1e-16 |
+| Clothoid end point, chained local series | 11 cases: τ up to π, egg-shaped, reverse, R 5000 to 4999, 200 m at R 100 | 2.5e-14 m |
+| The same by 10-point Gauss-Legendre (independent cross-check) | same 11 cases | 1.2e-13 m |
 
 For example C(1) = 0.7798934003768229 and S(1) = 0.4382591473903548. Road clothoids keep τ ≤ π (German Wikipedia,
 above, asks programs to allow T up to π), that is z ≤ √2, so no asymptotic branch is needed; chaining also handles
@@ -125,7 +125,7 @@ any length. Precision target in the product: 1e-9 m on element ends is ample aga
 - Store world coordinates as double. A double near N = 2,705,983 m has a spacing of 2^-31 m ≈ 4.7e-10 m, so storage
   is not the problem; the problem is subtracting such numbers and feeding them to trigonometric functions. Compute
   in x = E - E0, y = N - N0 with (E0, N0) the alignment start (or any project origin) and add the origin back only
-  when a result leaves the core. Measured: a clothoid end at UTM size came out within 6.8e-11 m of the 60-digit
+  when a result leaves the core. Measured: a clothoid end at UTM size came out within 1.1e-10 m of the 60-digit
   value (check_methods.py, part 3).
 - GDI+ draws in single precision: `PointF(Single, Single)` ([Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.drawing.pointf?view=netframework-4.8)).
   A float near 2.7e6 m has a spacing of 0.25 m (near 663,000 m, 0.0625 m). The test point drawn without a local

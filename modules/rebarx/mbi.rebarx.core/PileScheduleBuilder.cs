@@ -426,6 +426,7 @@ namespace mbi.rebarx.core
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
             Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
+            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, stockOk);
 
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
             // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
@@ -447,7 +448,7 @@ namespace mbi.rebarx.core
                     else
                         under = rings.ContainsKey(zone) ? sizes.Pieces(zone, rings[zone]).Select(s => s.Bar).ToList() : null;
                     if (under == null || under.Count == 0) continue;
-                    double ringRoom = inner - 2 * under.Max() - zone.Bar;
+                    double ringRoom = RingCentre(inner, under.Max(), zone.Bar);
                     if (ringRoom > 0)
                     {
                         ringsThatFit.Add(new KeyValuePair<PileZoneRow, List<double>>(zone, under));
@@ -489,7 +490,7 @@ namespace mbi.rebarx.core
             if (cageFits && minimumOk)
             {
                 SpacingCheck(type, longZones.Where(z => !type.InvalidZones.Contains(z)), inner);
-                if (_lapSpacingOk && arrangement != null) LapSpacingCheck(type, longZones, arrangement, inner, stockOk);
+                if (_lapSpacingOk && lapStretches != null) LapSpacingCheck(type, longZones, lapStretches);
             }
 
             // The bars of every bar type no Error stopped, in mark order.
@@ -509,8 +510,23 @@ namespace mbi.rebarx.core
                 schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, p.Bar, p.Length, p.PerPile, type.Piles,
                                              p.A, p.B, p.C, p.From, p.To));
             }
+            List<CageLine> cageLines = type.IsBlocked(BarRole.Longitudinal)
+                ? new List<CageLine>()
+                : CageLines(arrangement, bars, schedule);
+            List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
+                ? new List<CageLap>()
+                : lapStretches.Select(s => new CageLap(s.From, s.To)).ToList();
+            var cageRings = new List<CageRing>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                if (bars[i].Levels == null) continue;
+                foreach (double at in bars[i].Levels)
+                    cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
+            }
             return new PileTypeSchedule(row, type.Mark, type.Piles, schedule, type.Blocked,
-                                        spiralKnown && !noRoom ? inner : (double?)null);
+                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
+                                        longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
+                                        ringZones.Cast<RingZoneRow>());
         }
 
         /// <summary>
@@ -641,12 +657,11 @@ namespace mbi.rebarx.core
         /// there: each line's lapped bars as one bar as wide as they are together, or each bar alone
         /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="stockOk"/>, each run whose own bar's lap
         /// cuts it (<see cref="LapCuts"/>) is cut as its bars are, full stock bars from its top; any other run is one bar,
-        /// and its stock-length laps are not found. Neighbouring stretches with a lap are one lap, warned once, at its
-        /// smallest clear spacing.
+        /// and its stock-length laps are not found. Neighbouring stretches with a lap are one lap, at its smallest clear
+        /// spacing.
         /// </summary>
-        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, Arrangement arrangement, double inner, bool stockOk)
+        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, bool stockOk)
         {
-            double minimum = _settings.MinClearSpacing;
             bool pairs = _settings.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             List<List<Piece>> lines = arrangement.Lines
                 .Select(line => line.Runs.SelectMany(run => stockOk && LapCuts(BarRole.Longitudinal, run.Bar)
@@ -703,7 +718,14 @@ namespace mbi.rebarx.core
                 }
                 lap.To = ends[i];
             }
+            return laps;
+        }
 
+        /// <summary>S-01 at the laps <see cref="LapStretches"/> finds: each lap whose smallest clear spacing is below the minimum is warned once.</summary>
+        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, List<LapStretch> laps)
+        {
+            double minimum = _settings.MinClearSpacing;
+            bool pairs = _settings.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             foreach (LapStretch found in laps.Where(l => l.Clear < minimum - Tol))
             {
                 Add(PileRules.ClearSpacing, IssueSeverity.Warning,
@@ -806,15 +828,16 @@ namespace mbi.rebarx.core
         /// <summary>A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it.</summary>
         private static void EndRun(List<Group> groups, Line line, double end)
         {
-            AddRun(groups, line.Start, end, line.Bar);
+            line.Groups.Add(AddRun(groups, line.Start, end, line.Bar));
             line.Runs.Add(new Piece(line.Start, end, line.Bar));
         }
 
-        private static void AddRun(List<Group> groups, double start, double end, double bar)
+        private static Group AddRun(List<Group> groups, double start, double end, double bar)
         {
             Group same = groups.FirstOrDefault(g => Math.Abs(g.Start - start) < Tol && Math.Abs(g.End - end) < Tol && g.Bar == bar);
             if (same != null) same.Lines++;
-            else groups.Add(new Group(start, end, bar));
+            else groups.Add(same = new Group(start, end, bar));
+            return same;
         }
 
         /// <summary>Each run cut from stock bars lapped by its own bar's lap; runs from the top first, the longest first.</summary>
@@ -829,12 +852,48 @@ namespace mbi.rebarx.core
                 {
                     int full = BarCutting.RoundUp(stock);
                     bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, full, group.Lines * cut.FullBars,
-                                         full, null, null, group.Start, group.End));
+                                         full, null, null, group.Start, group.End) { Group = group });
                 }
                 bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, cut.LastLength, group.Lines,
-                                     cut.LastLength, null, null, group.Start, group.End));
+                                     cut.LastLength, null, null, group.Start, group.End) { Group = group });
             }
             return bars;
+        }
+
+        /// <summary>
+        /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
+        /// <see cref="ScheduleBar"/> each is counted in.
+        /// </summary>
+        private List<CageLine> CageLines(Arrangement arrangement, List<Pending> bars, List<ScheduleBar> schedule)
+        {
+            // Each group's marks, in mark order, from the bars it gave (bars[i] is schedule[i]).
+            var marksOf = new Dictionary<Group, List<string>>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                if (bars[i].Group == null) continue;
+                List<string> own;
+                if (!marksOf.TryGetValue(bars[i].Group, out own)) marksOf.Add(bars[i].Group, own = new List<string>());
+                own.Add(schedule[i].Mark);
+            }
+            var lines = new List<CageLine>(arrangement.Lines.Count);
+            foreach (Line line in arrangement.Lines)
+            {
+                var lineBars = new List<CageBar>();
+                for (int r = 0; r < line.Runs.Count; r++)
+                {
+                    Piece run = line.Runs[r];
+                    List<string> marks = marksOf[line.Groups[r]];
+                    List<Piece> pieces = StockPieces(run).ToList();
+                    for (int i = 0; i < pieces.Count; i++)
+                    {
+                        Piece piece = pieces[i];
+                        string mark = i == pieces.Count - 1 ? marks[marks.Count - 1] : marks[0];
+                        lineBars.Add(new CageBar(mark, piece.From, piece.To, piece.Bar));
+                    }
+                }
+                lines.Add(new CageLine(lineBars));
+            }
+            return lines;
         }
 
         /// <summary>
@@ -934,7 +993,11 @@ namespace mbi.rebarx.core
                 foreach (Stretch piece in sizes.Pieces(zone, positions[zone]))
                 {
                     bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
-                                         null, null, null, piece.From, piece.To));
+                                         null, null, null, piece.From, piece.To)
+                    {
+                        Levels = piece.Levels,
+                        Centre = RingCentre(inner, piece.Bar, zone.Bar),
+                    });
                 }
             }
             return bars;
@@ -943,8 +1006,14 @@ namespace mbi.rebarx.core
         /// <summary>A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap.</summary>
         private int RingLength(double inner, double dl, double dr)
         {
-            double centre = inner - 2 * dl - dr;
+            double centre = RingCentre(inner, dl, dr);
             return BarCutting.RoundUp(Math.PI * centre + LapLength(BarRole.Ring, dr));
+        }
+
+        /// <summary>A ring's centre-line diameter, mm: on the spiral's inside diameter, inside the longitudinal bar it sits inside.</summary>
+        private static double RingCentre(double inner, double dl, double dr)
+        {
+            return inner - 2 * dl - dr;
         }
 
         /// <summary>A bar type's lap, mm: its setting, in bar diameters, times the bar. K-01 and the cutters read it here.</summary>
@@ -1251,6 +1320,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The runs the line has ended, top down.</summary>
             internal List<Piece> Runs { get; } = new List<Piece>();
+
+            /// <summary>The group each of <see cref="Runs"/> joined, beside it.</summary>
+            internal List<Group> Groups { get; } = new List<Group>();
         }
 
         /// <summary>One bar's stretch of the cage: a run, or a stock bar cut from it.</summary>
@@ -1323,6 +1395,9 @@ namespace mbi.rebarx.core
             internal double Bar { get; }
 
             internal int Rings { get; set; }
+
+            /// <summary>For a ring mark, the level of each ring it holds, top down.</summary>
+            internal List<double> Levels { get; } = new List<double>();
         }
 
         /// <summary>The largest longitudinal bar along the cage, stretch by stretch.</summary>
@@ -1383,6 +1458,7 @@ namespace mbi.rebarx.core
                         pieces.Add(piece);
                     }
                     piece.Rings++;
+                    piece.Levels.Add(at);
                 }
                 return pieces;
             }
@@ -1424,6 +1500,15 @@ namespace mbi.rebarx.core
             internal double From { get; }
 
             internal double To { get; }
+
+            /// <summary>The longitudinal group the bar is cut for; null for the spiral and the rings.</summary>
+            internal Group Group { get; set; }
+
+            /// <summary>The levels of the rings the bar holds, top down; null for the longitudinal bars and the spiral.</summary>
+            internal IReadOnlyList<double> Levels { get; set; }
+
+            /// <summary>The rings' centre-line diameter, mm; set when <see cref="Levels"/> is.</summary>
+            internal double Centre { get; set; }
         }
     }
 }

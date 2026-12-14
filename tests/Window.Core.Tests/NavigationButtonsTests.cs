@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using mbi.window.core;
 using Xunit;
 
@@ -6,26 +7,33 @@ namespace Window.Core.Tests
 {
     /// <summary>
     /// A1's back and forward: fixed buttons that the history draws (milestone 2, part 2). Each is active while the
-    /// history can move its way, and inactive while it cannot.
+    /// history can move its way, and inactive while it cannot. Since part 5b they are rows A1.3 and A1.4 of the window's
+    /// list (<see cref="WindowButtons"/>): the list holds their place, their scope and their glyph, and the window builds
+    /// A1 from it, giving each the action the history draws.
     /// </summary>
     public class NavigationButtonsTests
     {
-        [Fact]
-        public void Back_and_forward_are_fixed_buttons_with_the_study_s_glyphs()
+        // A1 as the window builds it, with its history.
+        private static ButtonPart A1(NavigationHistory history)
         {
-            var history = new NavigationHistory();
+            return new ButtonPart("A1", id => id == NavigationButtons.BackId ? NavigationButtons.Back(history)
+                                            : id == NavigationButtons.ForwardId ? NavigationButtons.Forward(history) : null);
+        }
 
-            var back = NavigationButtons.Back(history);
-            var forward = NavigationButtons.Forward(history);
+        [Fact]
+        public void Back_and_forward_are_A1_s_rows_3_and_4_fixed_with_the_study_s_glyphs()
+        {
+            ButtonPart a1 = A1(new NavigationHistory());
+            ButtonSlot back = a1[NavigationButtons.BackId];
+            ButtonSlot forward = a1[NavigationButtons.ForwardId];
 
+            Assert.Equal(new[] { "a1.menu", "a1.sidebar-toggle", NavigationButtons.BackId, NavigationButtons.ForwardId, "a1.mode-switch" },
+                a1.Places.Select(place => place.Id));
             Assert.Equal(ButtonScope.Fixed, back.Scope);
             Assert.Equal("a1.back", back.Id);
-            Assert.Equal(NavigationButtons.BackId, back.Id);
             Assert.Equal("chevron-left", back.Glyph);
-
             Assert.Equal(ButtonScope.Fixed, forward.Scope);
             Assert.Equal("a1.forward", forward.Id);
-            Assert.Equal(NavigationButtons.ForwardId, forward.Id);
             Assert.Equal("chevron-right", forward.Glyph);
         }
 
@@ -33,8 +41,8 @@ namespace Window.Core.Tests
         public void Back_and_forward_are_drawn_by_the_history_and_move_it()
         {
             var history = new NavigationHistory();
-            var back = NavigationButtons.Back(history);
-            var forward = NavigationButtons.Forward(history);
+            var back = A1(history)[NavigationButtons.BackId];
+            var forward = A1(history)[NavigationButtons.ForwardId];
 
             Assert.Equal(ButtonState.Inactive, back.State);
             Assert.Equal(ButtonState.Inactive, forward.State);
@@ -69,11 +77,10 @@ namespace Window.Core.Tests
         {
             var history = new NavigationHistory();
             history.Visit("a");
-            var back = NavigationButtons.Back(history);
-            var forward = NavigationButtons.Forward(history);
+            var a1 = A1(history);
 
-            Assert.False(back.Press());
-            Assert.False(forward.Press());
+            Assert.False(a1[NavigationButtons.BackId].Press());
+            Assert.False(a1[NavigationButtons.ForwardId].Press());
 
             Assert.Equal("a", history.Current);
             Assert.False(history.CanGoBack);
@@ -84,16 +91,16 @@ namespace Window.Core.Tests
         public void Forward_goes_inactive_when_a_visit_drops_the_pages_ahead()
         {
             var history = new NavigationHistory();
-            var forward = NavigationButtons.Forward(history);
+            var a1 = A1(history);
             history.Visit("a");
             history.Visit("b");
             history.Back();
-            Assert.Equal(ButtonState.Active, forward.State);
+            Assert.Equal(ButtonState.Active, a1[NavigationButtons.ForwardId].State);
 
             history.Visit("c");
 
-            Assert.Equal(ButtonState.Inactive, forward.State);
-            Assert.False(forward.Press());
+            Assert.Equal(ButtonState.Inactive, a1[NavigationButtons.ForwardId].State);
+            Assert.False(a1[NavigationButtons.ForwardId].Press());
             Assert.Equal("c", history.Current);
         }
 
@@ -103,12 +110,12 @@ namespace Window.Core.Tests
             var history = new NavigationHistory();
             history.Visit("a");
             history.Visit("b");
-            var back = NavigationButtons.Back(history);
-            Assert.Equal(ButtonState.Active, back.State);
+            var a1 = A1(history);
+            Assert.Equal(ButtonState.Active, a1[NavigationButtons.BackId].State);
 
             history.Back();
 
-            Assert.False(back.Press());
+            Assert.False(a1[NavigationButtons.BackId].Press());
             Assert.Equal("a", history.Current);
             Assert.True(history.CanGoForward);
         }
@@ -116,11 +123,12 @@ namespace Window.Core.Tests
         [Fact]
         public void A_product_cannot_change_back_or_forward()
         {
-            var history = new NavigationHistory();
+            var a1 = A1(new NavigationHistory());
 
-            foreach (var button in new[] { NavigationButtons.Back(history), NavigationButtons.Forward(history) })
+            foreach (string id in new[] { NavigationButtons.BackId, NavigationButtons.ForwardId })
             {
-                string id = button.Id;
+                ButtonSlot button = a1[id];
+
                 Assert.Throws<InvalidOperationException>(() => button.Put("rebarx.codes", "book-open", () => { }));
                 Assert.Throws<InvalidOperationException>(() => button.Hide());
                 Assert.Throws<InvalidOperationException>(() => button.Show());
@@ -135,6 +143,30 @@ namespace Window.Core.Tests
         {
             Assert.Equal("history", Assert.Throws<ArgumentNullException>(() => NavigationButtons.Back(null)).ParamName);
             Assert.Equal("history", Assert.Throws<ArgumentNullException>(() => NavigationButtons.Forward(null)).ParamName);
+        }
+
+        [Fact]
+        public void Each_history_has_its_own_actions()
+        {
+            var first = new NavigationHistory();
+            var second = new NavigationHistory();
+
+            Assert.NotSame(NavigationButtons.Back(first), NavigationButtons.Back(second));
+            Assert.NotSame(NavigationButtons.Back(first), NavigationButtons.Forward(first));
+        }
+
+        [Fact]
+        public void A1_holds_the_places_of_back_and_forward_before_the_window_gives_a_history()
+        {
+            var a1 = new ButtonPart("A1", id => null);
+
+            foreach (string id in new[] { NavigationButtons.BackId, NavigationButtons.ForwardId })
+            {
+                Assert.Null(a1[id].Action);
+                Assert.Equal(ButtonState.Inactive, a1[id].State);
+                Assert.Equal(InactiveReason.CannotActNow, a1[id].Reason);
+                Assert.False(a1[id].Press());
+            }
         }
     }
 }

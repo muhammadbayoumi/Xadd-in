@@ -9,11 +9,11 @@ namespace mbi.platform.drawing
     public sealed class Arc : Primitive
     {
         /// <summary>Creates an arc.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">The radius is not over 0, an angle is not finite, or the sweep is 0 or passes a full turn by more than a relative 1e-9.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate of the centre passes <see cref="Scene.MostCoordinate"/>, the radius is not over 0 and at most <see cref="Scene.MostSize"/>, the start is not finite or passes <see cref="Scene.MostAngle"/>, or the sweep is not finite, is 0, or passes a full turn by more than a relative 1e-9.</exception>
         /// <exception cref="ArgumentException">The stroke is empty.</exception>
         public Arc(EntityRef entity, Point2 centre, double radius, double startAngle, double sweepAngle, StrokeStyle stroke)
-            : this(entity, Require.Stroke(stroke, nameof(stroke)), centre, Require.Positive(radius, nameof(radius)),
-                   Require.Finite(startAngle, nameof(startAngle)), Sweep(sweepAngle))
+            : this(entity, Require.Stroke(stroke, nameof(stroke)), Require.Point(centre, nameof(centre)), Require.Size(radius, nameof(radius)),
+                   Require.Angle(startAngle, nameof(startAngle)), Sweep(sweepAngle))
         {
         }
 
@@ -44,6 +44,8 @@ namespace mbi.platform.drawing
 
         /// <summary>How the arc is drawn.</summary>
         public StrokeStyle Stroke { get; }
+
+        internal override double DeviceReach(ViewTransform view) => HalfWidth(Stroke, view);
 
         /// <summary>
         /// The exact rectangle of an arc: its two ends, and each point where it crosses the left, right, top or bottom of
@@ -82,7 +84,8 @@ namespace mbi.platform.drawing
         /// </summary>
         internal const double MostSweep = FullTurn * (1 + 1e-9);
 
-        private static double Sweep(double sweepAngle)
+        /// <summary>The sweep as an arc keeps it: refused unless finite, not 0 and at most <see cref="MostSweep"/> either way; then held to a full turn.</summary>
+        internal static double Sweep(double sweepAngle)
         {
             Require.Finite(sweepAngle, nameof(sweepAngle));
             if (sweepAngle == 0 || Math.Abs(sweepAngle) > MostSweep)
