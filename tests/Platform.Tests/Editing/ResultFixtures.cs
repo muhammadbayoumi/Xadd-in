@@ -62,5 +62,49 @@ namespace Platform.Tests.Editing
             copy[row, column] = value;
             return copy;
         }
+
+        /// <summary>A sheet as the host finds it after a write of <paramref name="sheet"/> under <paramref name="stamp"/>: its stamp, and its tables where the layout put them.</summary>
+        public static ExistingSheet Written(ResultStamp stamp, ResultSheet sheet, string name = null, int below = 0, params ExistingTable[] userTables)
+        {
+            ResultSheetLayout layout = ResultSheetLayout.Of(stamp, sheet);
+            List<ExistingTable> tables = sheet.Blocks
+                .Select((block, i) => (block.Table, Place: layout.Blocks[i]))
+                .Where(x => x.Table != null)
+                .Select(x => new ExistingTable(x.Table.Name, x.Place.HeaderRow, 1, x.Table.Columns.Count, x.Place.LastRow))
+                .Concat(userTables)
+                .ToList();
+            return new ExistingSheet(name ?? sheet.Name, StampValue2(stamp), tables, layout.LastRow + below);
+        }
+
+        /// <summary>The same, under a stamp with no module rows.</summary>
+        public static ExistingSheet Written(ResultSheet sheet, string name = null, int below = 0, params ExistingTable[] userTables)
+            => Written(Stamp(), sheet, name, below, userTables);
+
+        /// <summary>A sheet that is not the module's: something else in A1.</summary>
+        public static ExistingSheet Users(string name, int lastUsedRow = 20, params ExistingTable[] tables) =>
+            new ExistingSheet(name, Sheet.Block(new object[] { "My notes", null, null }, new object[3], new object[3], new object[3], new object[3],
+                                           new object[3]), tables, lastUsedRow);
+
+        /// <summary>Where an old row lands after the row changes, or 0 when a change deleted it.</summary>
+        public static int Follow(int row, IEnumerable<RowChange> changes)
+        {
+            foreach (RowChange change in changes)
+            {
+                if (change.Kind == RowChangeKind.Insert)
+                {
+                    if (row >= change.Row) row += change.Count;
+                }
+                else if (row >= change.Row + change.Count)
+                {
+                    row -= change.Count;
+                }
+                else if (row >= change.Row)
+                {
+                    return 0;
+                }
+            }
+            return row;
+        }
+
     }
 }

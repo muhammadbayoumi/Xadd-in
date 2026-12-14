@@ -187,7 +187,8 @@ namespace mbi.platform.editing
     }
 
     /// <summary>
-    /// A module's result sheet (design 3.6.9 and 4.6): its set's stamp, then its blocks.
+    /// A module's result sheet (design 3.6.9 and 4.6): its set's stamp, then its blocks, laid out by
+    /// <see cref="ResultSheetLayout"/>.
     /// The last block holds a table, so a rewrite always knows where the results end.
     /// </summary>
     public sealed class ResultSheet
