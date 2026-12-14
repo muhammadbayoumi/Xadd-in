@@ -447,7 +447,8 @@ soon as it is merged.
 | **R2, unfinished features merge hidden** | A feature that is not finished merges Developer-only or unwired, so a release never waits for a feature. |
 | **R3, the note is written in the PR** | A PR that changes what users see adds its line, written for users, under `## Unreleased` at the top of `RELEASE_NOTES.md`, and adds that heading if it is not there. A PR whose change users cannot see adds no line. |
 | **R4, what blocks a release** | CI is green, the dry run is green, and the owner has done the 10-minute check on the dry run's package. A check that can only run on the first real update (like #261) goes out with the release. A change to the install or update path blocks the release until its hand checks pass (like #324). |
-| **R5, the version is taken just before the merge** | A PR never carries a version number while it is open or in review. The merging session takes the number only after the gate is clean, from today's `main`. That way two PRs never hold the same number, and none waits for another's. |
+| **R5, the version is taken just before the merge** | A PR never carries a version number while it is open or in review. The merging session takes the number only on its release turn (R6), from today's `main`. That way two PRs never hold the same number. |
+| **R6, one release at a time, by turn** | The owner's answer, 2026-12-14: «إصدار واحد بالدور (مُوصى به)» (#358). A session whose merge gate is clean, with CI green on a head that holds today's `main`, asks the coordinator session for the release turn by SendMessage. The coordinator gives turns in the order PRs became ready. The holder posts `<version> started` on #358, runs [Release at merge](#release-at-merge) from step 1, then posts `<version> is out` there and tells the coordinator, and the next turn starts. A PR that changes no shipped path takes no turn. |
 
 The cost of R1, stated honestly: every release asks every user to restart Excel, including a release
 whose change no user can see.
@@ -457,6 +458,8 @@ whose change no user can see.
 Done by the session that merges a PR that changes a shipped path (R1), after the merge gate
 (`review` skill) is clean, and in this order:
 
+0. **Get the release turn (R6):** ask the coordinator session by SendMessage, and wait for the turn. Then
+   post `<version> started` on #358.
 1. **Bring the head up to today's `main`:** `git fetch origin`, then merge `origin/main` into the head.
 2. **Take the version (R5):** the next number after `main`'s `<addinVersion>`. That is the published
    version, because every release merges its bump. Bump the two files, which must match:
@@ -486,13 +489,13 @@ Done by the session that merges a PR that changes a shipped path (R1), after the
      git push origin v<version>
      ```
 
-   - If `main` gained another release meanwhile, its number is taken: go back to step 1, and take the next
+   - If `main` gained another release meanwhile (one run from the other machine, outside the turns), its number is taken: go back to step 1, and take the next
      one. If `main` gained a shipped-path change without a release, go back to step 1 too, keeping the
      number, so the dry run and the owner's check cover what is merged. A change to no shipped path changes
      nothing here.
 7. **Check what clients receive** (see [§11](#always-check-what-clients-actually-receive)), not the Summary
    step ([#333](https://github.com/muhammadbayoumi/Xadd-in/issues/333)). Then run the after-merge steps on
-   the main checkout, and record the release on #358.
+   the main checkout. Post `<version> is out` on #358, and tell the coordinator, which starts the next turn.
 
 A release with no PR of its own (a re-release, or work merged before this rule) follows the same steps on
 a branch `claude/release-<version>` from `main`.
