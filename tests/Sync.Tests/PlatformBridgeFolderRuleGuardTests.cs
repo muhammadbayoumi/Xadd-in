@@ -10,7 +10,8 @@ namespace Sync.Tests
     /// <summary>
     /// Guard G1c (design 2.4.2 rule L5, 2.9): no file outside <c>mbiXaddin/PlatformBridge/</c> may name an
     /// <c>mbi.*</c> type or a type declared in <c>PlatformBridge/</c>, except <c>ModuleSession.cs</c> calling
-    /// <c>ModuleBridge</c>. <c>ThisAddIn.cs</c>, <c>Bootstrapper.cs</c> and <c>AddinServices.cs</c> name neither.
+    /// <c>ModuleBridge</c>. <c>ThisAddIn.cs</c>, <c>Bootstrapper.cs</c> and <c>AddinServices.cs</c> name neither. And
+    /// <c>ModuleBridge</c>'s public static signatures name host and BCL types only (rule L5; #354, finding S4).
     /// </summary>
     public class PlatformBridgeFolderRuleGuardTests
     {
@@ -80,6 +81,73 @@ namespace Sync.Tests
                 if (Regex.IsMatch(scrubbed, @"\b" + Regex.Escape(bridgeType) + @"\b"))
                 {
                     violations.Add($"{normalized}: names PlatformBridge type '{bridgeType}'");
+                }
+            }
+
+            return violations;
+        }
+
+        private static IReadOnlyCollection<string> DiscoverPlatformTypes(string platformDir)
+        {
+            Assert.True(Directory.Exists(platformDir), $"Missing platform folder: {platformDir}");
+
+            var types = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string file in Directory.EnumerateFiles(platformDir, "*.cs", SearchOption.AllDirectories))
+            {
+                string rel = file.Substring(platformDir.Length).Replace('\\', '/');
+                if (rel.Contains("/bin/") || rel.Contains("/obj/")) continue;
+
+                foreach (Match m in TypeDeclRx.Matches(SourceTextGuard.Scrub(File.ReadAllText(file))))
+                {
+                    types.Add(m.Groups[1].Value);
+                }
+            }
+
+            Assert.Contains("ModuleRuntime", types);
+            Assert.Contains("IModule", types);
+            return types;
+        }
+
+        /// <summary>
+        /// The declaration head of each public static member in scrubbed source: from "public static" to the first
+        /// "{", "=>" or ";" after it, with its whitespace collapsed.
+        /// </summary>
+        private static List<string> PublicStaticHeads(string scrubbed)
+        {
+            var heads = new List<string>();
+            foreach (Match m in Regex.Matches(scrubbed, @"\bpublic\s+static\b"))
+            {
+                int end = scrubbed.Length;
+                foreach (string stop in new[] { "{", "=>", ";" })
+                {
+                    int at = scrubbed.IndexOf(stop, m.Index, StringComparison.Ordinal);
+                    if (at >= 0 && at < end) end = at;
+                }
+
+                heads.Add(Regex.Replace(scrubbed.Substring(m.Index, end - m.Index), @"\s+", " ").Trim());
+            }
+
+            return heads;
+        }
+
+        /// <summary>Each public static head that names an mbi.* type or one of the given types (rule L5).</summary>
+        private static List<string> BridgeSignatureViolations(
+            string scrubbed, IReadOnlyCollection<string> forbiddenTypes)
+        {
+            var violations = new List<string>();
+            foreach (string head in PublicStaticHeads(scrubbed))
+            {
+                foreach (Match m in MbiTypeRx.Matches(head))
+                {
+                    violations.Add($"'{head}' names '{m.Value}'");
+                }
+
+                foreach (string type in forbiddenTypes)
+                {
+                    if (Regex.IsMatch(head, @"\b" + Regex.Escape(type) + @"\b"))
+                    {
+                        violations.Add($"'{head}' names '{type}'");
+                    }
                 }
             }
 
@@ -161,6 +229,45 @@ namespace Sync.Tests
                 "// mbi.platform.modules\nclass ModuleCatalog { const string A = \"mbi.stationx.ui\"; }",
                 bridgeTypes);
             Assert.Empty(okComment);
+        }
+
+        [Fact]
+        public void ModuleBridgePublicSignaturesNameHostAndBclTypesOnly()
+        {
+            string root = SourceTextGuard.RepoRoot();
+            var forbidden = new HashSet<string>(
+                DiscoverBridgeTypes(Path.Combine(root, "mbiXaddin", "PlatformBridge")), StringComparer.Ordinal);
+            forbidden.UnionWith(DiscoverPlatformTypes(Path.Combine(root, "platform")));
+            forbidden.Remove("ModuleBridge");
+
+            string scrubbed = SourceTextGuard.ReadScrubbed("mbiXaddin", "PlatformBridge", "ModuleBridge.cs");
+            List<string> heads = PublicStaticHeads(scrubbed);
+            Assert.Contains(heads, h => h.Contains("OpenAsync("));
+            Assert.Contains(heads, h => h.Contains("ShutdownAll("));
+
+            List<string> violations = BridgeSignatureViolations(scrubbed, forbidden);
+            Assert.True(
+                violations.Count == 0,
+                "L5: ModuleBridge's public signatures name host and BCL types only:\n" + string.Join("\n", violations));
+        }
+
+        [Fact]
+        public void SelfTestCatchesAPlatformTypeInABridgeSignatureButNotInANestedClass()
+        {
+            var forbidden = new[] { "ModuleRuntime", "ModuleHostAdapter" };
+            string planted =
+                "internal static class ModuleBridge {\n" +
+                "    public static Task<bool> OpenAsync(string id, string command, IntPtr owner) { return null; }\n" +
+                "    public static ModuleRuntime RuntimeOf(string moduleId) => null;\n" +
+                "    public static void Watch(mbi.platform.modules.IModule module) { }\n" +
+                "    private sealed class ModuleEntry { public ModuleRuntime Runtime { get; } }\n" +
+                "}";
+
+            List<string> violations = BridgeSignatureViolations(SourceTextGuard.Scrub(planted), forbidden);
+
+            Assert.Equal(2, violations.Count);
+            Assert.Contains(violations, v => v.Contains("RuntimeOf("));
+            Assert.Contains(violations, v => v.Contains("Watch("));
         }
     }
 }
