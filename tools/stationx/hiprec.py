@@ -290,11 +290,8 @@ def profile_at(pvis, s):
                 return z_v + g2 * L2 - g2 * y + r2 * y * y / 2, g2 - r2 * y
         elif c[0] == "circ":
             R = dec(c[1])
-            a1, a2 = atan(g1), atan(g2)
-            dl = a2 - a1
-            T = R * sin(abs(dl) / 2) / cos(abs(dl) / 2)
-            s_a, z_a = s_v - T * cos(a1), z_v - T * sin(a1)
-            s_e = s_v + T * cos(a2)
+            cg = circ_geometry(s_v, z_v, g1, g2, R)
+            a1, dl, s_a, z_a, s_e = cg["a1"], cg["dl"], cg["s_a"], cg["z_a"], cg["s_e"]
             if s_a <= s <= s_e:
                 if dl > 0:
                     s_c, z_c = s_a - R * sin(a1), z_a + R * cos(a1)
@@ -315,8 +312,8 @@ def circ_geometry(s_v, z_v, g1, g2, R):
     a1, a2 = atan(g1), atan(g2)
     dl = a2 - a1
     T = R * sin(abs(dl) / 2) / cos(abs(dl) / 2)
-    return {"T": T, "s_a": s_v - T * cos(a1), "z_a": z_v - T * sin(a1), "s_e": s_v + T * cos(a2),
-            "z_e": z_v + T * sin(a2), "Lh": T * (cos(a1) + cos(a2)), "arc": R * abs(dl)}
+    return {"a1": a1, "dl": dl, "T": T, "s_a": s_v - T * cos(a1), "z_a": z_v - T * sin(a1),
+            "s_e": s_v + T * cos(a2), "z_e": z_v + T * sin(a2), "Lh": T * (cos(a1) + cos(a2)), "arc": R * abs(dl)}
 
 
 def crossfall_rise(ql, qr, crown, v):
@@ -404,9 +401,10 @@ def place_point(al, table, pvis, xrows, s, dX, dY, skew=0, surfacing=0, mode="sh
             s_p, v_p = station_offset(al, e, n, s if s_guess is None else s_guess)
         z_p, _ = profile_at(pvis, s_p)
         return e, n, z_ref + dY + (z_p + rise(xrows, s_p, v_p)) - (z_road + rise(xrows, s, d))
-    # rotate (orthogonal sections, one slope at the axis point)
-    ql, qr, c = crossfall_at(xrows, s)
-    q = ql if d >= c else -qr          # slope along +dX (= + left) at the bridge-axis point
+    # rotate (orthogonal sections, central-difference slope along +dX at the axis point, as sxgeom.place_point)
+    if skew != 0:
+        raise NotImplementedError("rotation is defined here for orthogonal sections only")
+    q = (rise(xrows, s, d + D("0.001")) - rise(xrows, s, d - D("0.001"))) / D("0.002")
     a = atan(q)
     h = dX * cos(a) - dY * sin(a)
     return e_b + h * ux, n_b + h * uy, z_ref + dX * sin(a) + dY * cos(a)

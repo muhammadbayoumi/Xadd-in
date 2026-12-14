@@ -12,7 +12,7 @@ Python 3, standard library only.
 | `sxgeom.py` | The geometry in double precision: horizontal elements and the alignment with its inverse, a secondary axis at an offset, the vertical profile, crossfall, placing a section, the level comparison. Written so that it ports line by line. |
 | `check_vectors.py` | Recomputes every vector file from its inputs with `sxgeom.py` and compares the expected values the C# harness compares, within the file's tolerances, failing what the harness fails. |
 | `hiprec.py` | The same geometry at 60 significant digits (Python's `decimal`), sharing no code with `sxgeom.py`: the reference the expected values come from. |
-| `check_methods.py` | Measures the error of `sxgeom.py`'s methods against `hiprec.py` (facts-geometry.md 1.3 records the results). |
+| `check_methods.py` | Measures the error of `sxgeom.py`'s methods against `hiprec.py` (facts-geometry.md 1.3 and 1.4 record the results). |
 | `mutation_check.py` | Plants one fault at a time in `sxgeom.py`, in memory, and checks that the vectors catch each (facts-geometry.md 9.4). |
 | `circle_vs_parabola.py` | How far a parabola departs from an exact circular vertical curve (facts-geometry.md 2.3). |
 | `published.py` | Computes the published examples of facts-geometry.md section 7 from their printed inputs and prints each result against the printed values. |

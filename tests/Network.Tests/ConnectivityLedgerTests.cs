@@ -220,5 +220,38 @@ namespace Network.Tests
                 ledger.State == Reachability.Offline ||
                 ledger.State == Reachability.Unknown);
         }
+
+        [Fact]
+        public void ReachableReports_CountsEveryAnswer_AndNothingElse()
+        {
+            // A failed setup's check reads this before and after it runs (#194 item 2): only an answer may move it, even
+            // one that changes no state, or a dead connection would read as one that answered.
+            var (ledger, _) = NewLedger();
+            Assert.Equal(0, ledger.ReachableReports);
+
+            ledger.ReportTransportFailure();
+            ledger.ReportNetworkDown();
+            Assert.Equal(0, ledger.ReachableReports);
+
+            ledger.ReportReachable();
+            ledger.ReportReachable();   // already Online: no new state, still an answer
+            Assert.Equal(2, ledger.ReachableReports);
+
+            for (int i = 0; i < OfflineThreshold; i++) ledger.ReportTransportFailure();
+            Assert.Equal(2, ledger.ReachableReports);
+        }
+
+        [Fact]
+        public async Task ReachableReports_LosesNoAnswerUnderConcurrency()
+        {
+            var ledger = new ConnectivityLedger();
+            var tasks = new List<Task>();
+            for (int i = 0; i < 8; i++)
+                tasks.Add(Task.Run(() => { for (int j = 0; j < 2000; j++) ledger.ReportReachable(); }));
+
+            await Task.WhenAll(tasks);
+
+            Assert.Equal(16000, ledger.ReachableReports);
+        }
     }
 }

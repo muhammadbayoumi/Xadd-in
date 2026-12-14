@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace mbiXaddin.Core.Setup
@@ -381,5 +382,102 @@ namespace mbiXaddin.Core.Setup
 
         /// <summary>Anything short of a confirmed connection is worth asking the probe about before downloading.</summary>
         public static bool ShouldProbeFirst(ConnectivityStatus status) => !CanDownload(status);
+
+        /// <summary>
+        /// How long the boot waits for the probe before it decides whether the cloud lanes can run. A first run has
+        /// nothing local to run on, so it waits for the verdict - joining the probe already running - instead of the
+        /// boot's gate, which ended before the probe's own 12 s limit (#66; the owner's ruling of 2026-12-03). An
+        /// ordinary boot keeps its gate and runs on its cache meanwhile; #66 stays open for it.
+        /// </summary>
+        public static TimeSpan BootProbeWait(bool firstRun, TimeSpan ordinaryBootWait) => firstRun ? VerdictWait : ordinaryBootWait;
+
+        /// <summary>
+        /// What the boot logs when a first run cannot start its downloads. <paramref name="waited"/> is how long the boot
+        /// actually waited for the probe, measured: that wait ends as soon as the probe does, often well inside
+        /// <see cref="VerdictWait"/>, so the configured wait is not the time waited (#194, item 4). Null when no probe ran.
+        /// </summary>
+        public static string FirstRunNoConnectionLine(ConnectivityStatus status, TimeSpan? waited)
+        {
+            if (IsProvenOffline(status))
+                return "System is Offline on a first run — setup cannot download anything until the network returns.";
+
+            string after = waited.HasValue
+                ? " after " + waited.Value.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + "s"
+                : "";
+            return "No connection confirmed" + after + " on a first run — setup cannot download anything until one is.";
+        }
+    }
+
+    /// <summary>What one finished check of a failed setup leads to (SetupRecheck.After).</summary>
+    public enum SetupRecheckAction
+    {
+        /// <summary>No answer: check again after the next wait.</summary>
+        CheckAgain,
+
+        /// <summary>An answer after a check that had none: the connection came back, so setup retries by itself.</summary>
+        Retry,
+
+        /// <summary>An answer at the first check: the connection works, so its return is not what setup is missing.</summary>
+        Stop
+    }
+
+    /// <summary>
+    /// The checks a failed setup runs by itself, so that a connection which comes back without a Windows network event
+    /// still retries it (#194 item 2; the owner's decision of 2026-12-07). Each check is the existing probe, run quietly;
+    /// the waits between checks grow, and the checks end as soon as one answers.
+    /// </summary>
+    public static class SetupRecheck
+    {
+        private static readonly TimeSpan[] GrowingWaits =
+        {
+            TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2),
+            TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(8)
+        };
+
+        /// <summary>The wait before every check after the growing ones.</summary>
+        public static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(10);
+
+        /// <summary>How long to wait before the next check, given how many checks this failure has already run.</summary>
+        public static TimeSpan WaitBefore(int checksRun)
+            => checksRun <= 0 ? GrowingWaits[0]
+             : checksRun < GrowingWaits.Length ? GrowingWaits[checksRun]
+             : LongestWait;
+
+        /// <summary>What a finished check means. <paramref name="anEarlierCheckFailed"/>: a check of this failure had no answer.</summary>
+        public static SetupRecheckAction After(bool answered, bool anEarlierCheckFailed)
+            => !answered ? SetupRecheckAction.CheckAgain
+             : anEarlierCheckFailed ? SetupRecheckAction.Retry
+             : SetupRecheckAction.Stop;
+    }
+
+    /// <summary>What a finished boot says about itself: one decision for its log line, Boot.Phase and the startup event.</summary>
+    public enum StartupOutcome
+    {
+        /// <summary>The pipeline ran and nothing holds the ribbon back.</summary>
+        Ready,
+
+        /// <summary>A first run whose setup has not finished: the setup group holds the ribbon back.</summary>
+        SetupPending,
+
+        /// <summary>The pipeline failed on an ordinary start: the add-in runs on whatever is local.</summary>
+        Degraded
+    }
+
+    public static class StartupOutcomes
+    {
+        /// <summary>
+        /// One decision (#68; the owner's ruling of 2026-12-03). FinalizeStartup used to decide twice: its log said
+        /// a first run without its data was not operational, while Boot.Phase and the startup event, both keyed on
+        /// the pipeline alone, called the same boot a success. An unfinished setup is named first: it is what the
+        /// user sees - the setup group and its Retry - whether or not the pipeline itself failed.
+        /// </summary>
+        public static StartupOutcome Of(bool pipelineOk, bool setupFinished)
+            => !setupFinished ? StartupOutcome.SetupPending
+             : pipelineOk ? StartupOutcome.Ready
+             : StartupOutcome.Degraded;
+
+        /// <summary>The detail Addin_Startup_Complete carries: "Success" only for a ready add-in, the outcome's name otherwise.</summary>
+        public static string TelemetryDetail(StartupOutcome outcome)
+            => outcome == StartupOutcome.Ready ? "Success" : outcome.ToString();
     }
 }

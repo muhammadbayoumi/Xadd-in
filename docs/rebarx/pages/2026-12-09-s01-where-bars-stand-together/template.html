@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S-01 بالرسم: أين نفحص المسافة بين الأسياخ</title>
+<meta name="claude:search" content="A drawn question for a pile reinforcement module: where the clear-spacing warning S-01 applies where longitudinal bars stand side by side (the bar-size-change lap, stock-length laps, and stopping bars beside added bars), with cage elevations, sections and the model's own numbers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineer's question sheet, calm and exact
+   IDEA three small shop-drawing sheets, one per place where bars stand side by side, then the choices
+   PICTURE each place's cage elevation beside its section through the place
+   COLOUR the RebarX question sheet's palette: T25 blue, T20 orange, the bar that comes beside it teal, red marks a measure
+   TYPE IBM Plex Sans Arabic 700 for titles, 400 for text
+   LAYOUT places in a grid that falls to one column; options as cards; one column under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--conc:light-dark(#eef1f4,#14304f);--t25:light-dark(#1f4fd1,#86a8ff);--t20:light-dark(#d9480f,#ff9f63);--ad:light-dark(#0b7a75,#6fd6cf);--ring:light-dark(#7a3db8,#cfa8f5);--sp:light-dark(#5f6b78,#a9b7c8);--warn:light-dark(#c92a2a,#ff8f8f);--ok:light-dark(#2b7a3d,#8fd19e)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,46px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(30px,4.2vw,44px);line-height:1.15;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(21px,2.5vw,27px);line-height:1.3;margin:0 0 12px;font-weight:700;text-wrap:balance}
+h3{font-size:18px;margin:0 0 8px;font-weight:700}
+p{margin:0 0 12px;max-width:76ch}
+.lead{font-size:17px}
+.spec{color:var(--mut);font-size:15px}
+.q{border-top:1px solid var(--line)}
+.places{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:16px;margin-top:10px}
+.place{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--bg)}
+.place p{font-size:15.5px}
+.pics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;margin:6px 0}
+.pic{margin:0;border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--bg)}
+svg{display:block;width:100%;height:auto}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.lb{font:600 12.5px "IBM Plex Sans Arabic",Arial,sans-serif;fill:var(--ink);direction:ltr}
+.mut{fill:var(--mut)}
+.val{fill:var(--warn);font-size:14px;font-weight:700}
+.t25f{fill:var(--t25)}.t20f{fill:var(--t20)}.adf{fill:var(--ad)}
+.t25t{fill:var(--t25)}.t20t{fill:var(--t20)}.adt{fill:var(--ad)}
+.conc{fill:var(--conc);stroke:var(--line);stroke-width:1}
+line.cut{stroke:var(--ink);stroke-width:1.5}
+line.hat{stroke:var(--warn);stroke-width:1.3;opacity:.45}
+line.t25{stroke:var(--t25)}line.t20{stroke:var(--t20)}line.ad{stroke:var(--ad)}
+line.sec{stroke:var(--mut);stroke-width:1.2;stroke-dasharray:6 4}
+line.tick{stroke:var(--mut);stroke-width:1}
+.sp{stroke:var(--sp)}
+line.dim{stroke:var(--warn);stroke-width:1.6}
+line.lead{stroke:var(--mut);stroke-width:.8}
+.bars{font-size:14px;color:var(--mut);margin:6px 0 2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:6px 0 8px}
+th,td{border-bottom:1px solid var(--line);padding:6px 7px;text-align:start;vertical-align:top}
+th{font-weight:600;color:var(--mut)}
+td.n{font-variant-numeric:tabular-nums}
+td.y{color:var(--warn);font-weight:700}
+td.no{color:var(--mut)}
+.status{font-weight:600;font-size:15px;margin:4px 0 0}
+.status.done{color:var(--ring)}.status.built{color:var(--t25)}.status.miss{color:var(--warn)}
+.note{border-inline-start:4px solid var(--ring);background:var(--panel);padding:10px 14px;border-radius:4px;margin:14px 0}
+.roads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin:12px 0}
+.road{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg)}
+.road.rec{border:2.5px solid var(--t25)}
+.badge{display:inline-block;font-size:13px;font-weight:700;color:var(--t25);border:1.5px solid var(--t25);border-radius:14px;padding:0 10px;margin-bottom:6px}
+.road h3{font-size:18.5px}
+.pros,.cons{border-radius:6px;padding:8px 12px;margin-top:8px}
+.pros{background:light-dark(#eef7f0,#12301d)}
+.cons{background:light-dark(#fbefef,#341a1f)}
+.pros b{color:var(--ok)}.cons b{color:var(--warn)}
+.pros ul,.cons ul{margin:4px 0 0;padding-inline-start:20px}
+.pros li,.cons li{margin-bottom:5px}
+ul.plain{padding-inline-start:22px;max-width:80ch}
+ul.plain li{margin-bottom:8px}
+.src{font-size:13.5px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:5px 4px}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>S-01 بالرسم: أين نفحص المسافة بين الأسياخ؟</h1>
+<p class="lead">S-01 تحذير يظهر حين تقل المسافة الصافية بين سيخين طوليين متجاورين عن الحد الأدنى في الإعدادات، حتى تجد الخرسانة طريقها بين الأسياخ. في صفحة الأسئلة السابقة اخترت أن يُفحص S-01 عند التراكب، وأن يُعدّ كل زوج متراكب سيخاً واحداً بعرض السيخين معاً. تلك الصفحة رسمت مكاناً واحداً: التراكب حيث يتغير قطر السيخ. لكن الأسياخ تتجاور في مكانين آخرين أيضاً. هنا الأماكن الثلاثة على الخازوق نفسه، ثم السؤال: أين يحذّر S-01؟</p>
+<p class="spec">المثال للشرح فقط: خازوق قطره 1000 مم وغطاؤه 75 مم وحلزونه <bdi>T10</bdi>، فقطره الداخلي 830 مم. التراكب الطولي 40 قطراً، والسيخ التجاري 12 م، والحد الأدنى للمسافة الصافية 100 مم. المناسيب بالمتر من رأس القفص. كل رقم ورسم هنا خرج من نموذج RebarX نفسه (<bdi>tools/rebarx/pile_model.py</bdi>).</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>1. الأماكن الثلاثة التي تتجاور فيها الأسياخ</h2>
+<div class="places">{{PLACES}}</div>
+<div class="note">{{SAFE}}</div>
+</div></section>
+
+<section class="band q"><div class="wrap">
+<h2>2. الخيارات</h2>
+{{MATRIX}}
+<div class="roads">{{OPTIONS}}</div>
+<p>في الخيارات الثلاثة يبقى العدّ كما اخترت في عمود <bdi>LapClearSpacing</bdi> من الإعدادات: كل زوج سيخاً واحداً بعرض السيخين (الافتراضي)، أو كل سيخ وحده.</p>
+</div></section>
+
+<section class="band q"><div class="wrap">
+<h2>3. ما يتغير في RebarX مع كل خيار</h2>
+<ul class="plain">
+<li><b>الخيار 1:</b> السيخ المضاف يقف في مكان السيخ الذي توقف قبله، فيرى S-01 السيخين متجاورين حيث يتداخلان، كما يرى التراكب. يتغير ذلك في RebarX وفي النموذج معاً، ويُضاف مثال إلى ملف الأمثلة، ثم تُراجَع أجزاء #282 التي تغيرت.</li>
+<li><b>الخيار 2:</b> لا يُقطَّع السيخ إلى أطواله التجارية عند فحص S-01، فلا يُرى تراكب السيخ التجاري. تُعاد كتابة ثلاثة اختبارات ومثالين في ملف الأمثلة.</li>
+<li><b>الخيار 3:</b> لا يتغير الحساب. يُصحَّح فقط ما كُتب في السجل من أن S-01 لا يفوته تحذير.</li>
+</ul>
+<p class="src">جوابك السابق: <bdi>#231 issuecomment-7550283817</bdi>. ملاحظتا المراجعة على <bdi>#282</bdi>: المتطلبات <bdi>issuecomment-7562894309</bdi>، وجودة الكود <bdi>issuecomment-7562896065</bdi>. الحساب: <bdi>PileScheduleBuilder.cs</bdi> (<bdi>LapSpacingCheck</bdi>، <bdi>LongitudinalRuns</bdi>)، و<bdi>pile_model.py</bdi> (<bdi>runs</bdi>، <bdi>lap_spacing</bdi>). الحد الأدنى 100 مم هو القيمة الافتراضية في الإعدادات، ومصدرها تفصيلة الخازوق المحفور في <bdi>MNL-66</bdi>.</p>
+</div></section>
+
+</body>
+</html>

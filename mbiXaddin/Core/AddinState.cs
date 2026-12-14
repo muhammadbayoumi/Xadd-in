@@ -5,6 +5,7 @@ using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Updates;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Modules; // ModuleStatus - each module's status (design 2.5.6)
 using mbiXaddin.Core.UI;      // UserActionTracker - the pure ref-counting this service publishes
 using System;
 using System.Collections.Generic;
@@ -30,9 +31,9 @@ namespace mbiXaddin.Core
     // NOTE: UpdateStatus was moved to Core/Updates/UpdateStatus.cs (same namespace) so it is net8-linkable
     // for the phase-resolver tests (13A).
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
-    // with the rest of the pure icon logic, so it can be linked into the net8 test projects. This
-    // file (AddinState.cs) pulls in Infrastructure/Licensing usings that make it un-linkable, which
-    // previously blocked unit-testing the icon policy.
+    // with the rest of the pure icon logic, so it can be linked into the net8 test projects. It moved
+    // when this file could not be linked. This file now links into UI.Tests with
+    // Core/Entities/DataSyncReport.cs, where AddinStateModulesTests holds the module map (M1 part (b1)).
 
     public sealed class LicenseSyncState
     {
@@ -123,14 +124,9 @@ namespace mbiXaddin.Core
         public bool IsIconReady { get; set; } = false;
         public bool IsAssetReady { get; set; } = false;
 
-        /// <summary>
-        /// The ribbon is currently reduced to its single first-run button (see BootPresentation).
-        /// Published here rather than derived, so the button's LABEL and the ribbon's VISIBILITY are one
-        /// fact with one owner. The obvious derivation — "no local icon manifest" — is wrong in the case
-        /// that matters: a failed first download never writes a manifest, so the ribbon would come back
-        /// while the button stayed frozen on the setup caption forever.
-        /// </summary>
-        public bool IsFirstRunSetup { get; set; } = false;
+        // NOTE: the first-run flag that lived here moved to its one owner, the
+        // FirstRunSetupCoordinator, which publishes its own snapshot to the ribbon (issue #30, rulings 5A
+        // and 10B). Two copies of one fact is the defect this file's history already records.
 
         // ── License ──
         public LicenseSyncState LicenseCheck { get; set; } = LicenseSyncState.NotChecked;
@@ -165,6 +161,10 @@ namespace mbiXaddin.Core
         // ── Managed assets (delivery-only: fetch and verify, gates nothing) ──
         public AssetSyncState AssetSync { get; set; } = new AssetSyncState(AssetSyncStatus.Idle);
 
+        // ── Modules (design 2.5.6) ──
+        // Keyed by module id. The map is replaced on each write and never changed, so a clone and a snapshot share it.
+        public IReadOnlyDictionary<string, ModuleStatus> Modules { get; set; } = ModuleStatuses.None;
+
         // ── Extra ──
         public Dictionary<string, string> Extra { get; set; }
             = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -186,7 +186,6 @@ namespace mbiXaddin.Core
                 IsUpdateReady = IsUpdateReady,
                 IsIconReady = IsIconReady,
                 IsAssetReady = IsAssetReady,
-                IsFirstRunSetup = IsFirstRunSetup,
                 LicenseCheck = LicenseCheck,
                 User = User,
                 DataSync = DataSync,
@@ -208,6 +207,7 @@ namespace mbiXaddin.Core
                 IconsMissing = IconsMissing,
                 IconsOrphan = IconsOrphan,
                 AssetSync = AssetSync,
+                Modules = Modules,
                 Extra = new Dictionary<string, string>(Extra, StringComparer.OrdinalIgnoreCase)
             };
         }
@@ -262,14 +262,6 @@ namespace mbiXaddin.Core
         /// </summary>
         public bool IsAssetReady { get; }
 
-        /// <summary>
-        /// The ribbon is reduced to its single first-run button. Read by the icon button so its caption
-        /// describes the add-in starting up rather than whichever icon-lane state happens to be current
-        /// — during a first run the user has no context for "Checking Icons..." and no other control to
-        /// read it against.
-        /// </summary>
-        public bool IsFirstRunSetup { get; }
-
         // ── License ──
         public LicenseSyncState LicenseCheck { get; }
         public UserProfile User { get; }
@@ -305,6 +297,14 @@ namespace mbiXaddin.Core
 
         // ── Managed assets ──
         public AssetSyncState AssetSync { get; }
+
+        // ── Modules ──
+
+        /// <summary>
+        /// Each module's status, keyed by module id (design 2.5.6). A module with no entry has not been pressed: read it
+        /// through <see cref="ModuleStatuses.Of"/>, which gives <see cref="ModuleStatus.Initial"/> for it.
+        /// </summary>
+        public IReadOnlyDictionary<string, ModuleStatus> Modules { get; }
 
         // ── Extra ──
         public IReadOnlyDictionary<string, string> Extra { get; }
@@ -382,7 +382,6 @@ namespace mbiXaddin.Core
             IsUpdateReady = s.IsUpdateReady;
             IsIconReady = s.IsIconReady;
             IsAssetReady = s.IsAssetReady;
-            IsFirstRunSetup = s.IsFirstRunSetup;
 
             LicenseCheck = s.LicenseCheck;
             User = s.User;
@@ -405,6 +404,7 @@ namespace mbiXaddin.Core
             IconsMissing = s.IconsMissing;
             IconsOrphan = s.IconsOrphan;
             AssetSync = s.AssetSync;
+            Modules = s.Modules;
             Extra = new ReadOnlyDictionary<string, string>(
                 new Dictionary<string, string>(s.Extra, StringComparer.OrdinalIgnoreCase));
         }
@@ -436,13 +436,6 @@ namespace mbiXaddin.Core
         void SetConnectivity(ConnectivityStatus status, string error = null);
 
         void SetNetworkRecovery(bool active);
-
-        /// <summary>
-        /// Announces that the ribbon has been reduced to its single first-run button, or restored.
-        /// Called by the ribbon — the only component that knows — so the icon button's caption and the
-        /// ribbon's shape can never disagree.
-        /// </summary>
-        void SetFirstRunSetup(bool active);
         void SetLaneReady(BootLane lane);
         void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null);
         void SetDataSync(DataSyncStatus status, string error = null, DataSyncReport report = null);
@@ -469,6 +462,12 @@ namespace mbiXaddin.Core
         /// </summary>
         void SetAssetSync(
             AssetSyncStatus status, string version = null, int downloaded = 0, int failed = 0, string error = null);
+
+        /// <summary>
+        /// Publishes one module's status (design 2.5.6). The bridge writes it, through the module session, at each change
+        /// of the module's runtime state.
+        /// </summary>
+        void SetModuleStatus(string moduleId, ModuleStatus status);
     }
 
     // ==============================================================================
@@ -523,8 +522,6 @@ namespace mbiXaddin.Core
             => Update(s => s.Connectivity = status);
 
         public void SetNetworkRecovery(bool active) => Update(s => s.IsRecoveringNetwork = active);
-
-        public void SetFirstRunSetup(bool active) => Update(s => s.IsFirstRunSetup = active);
 
         /// <summary>Marks a background boot lane as having finished its first pass, so its button can enable.</summary>
         public void SetLaneReady(BootLane lane) => Update(s =>
@@ -621,6 +618,11 @@ namespace mbiXaddin.Core
                 // Sticky: only a caller that actually learned a version overwrites it.
                 version ?? s.AssetSync?.Version,
                 downloaded, failed, error));
+
+        // ── Modules ───────────────────────────────────────────────
+
+        public void SetModuleStatus(string moduleId, ModuleStatus status)
+            => Update(s => s.Modules = ModuleStatuses.With(s.Modules, moduleId, status));
 
         // ── Extra ─────────────────────────────────────────────────
 

@@ -16,8 +16,8 @@ namespace Network.Tests
     /// <summary>
     /// The byte meter the first-run stall watchdog reads (issue #30, the owner's decision 6B: one counter
     /// on the shared HttpClient). "No byte progress for 30 seconds" is only as true as this count, so it
-    /// is proven against each way the add-in reads a body: buffered (GetBytesAsync, icons), streamed
-    /// (DownloadToFileAsync, data), and read in a loop (GetAsync, metadata).
+    /// is proven against each way the add-in reads a body: buffered (ReadAsStringAsync on an error body),
+    /// streamed (DownloadToFileAsync, data), and read in a loop (GetAsync, metadata; GetBytesAsync, icons).
     /// </summary>
     public class TransferMeterTests
     {
@@ -138,12 +138,13 @@ namespace Network.Tests
         [Fact]
         public async Task A_buffered_read_is_counted_and_the_body_is_intact()
         {
-            // GetBytesAsync (icons, assets) asks HttpClient to buffer the whole response.
+            // Nothing in the add-in buffers inside SendAsync any more (#194, item 1: it put the whole body
+            // under HttpClient.Timeout), but a caller that does must still be counted, and only once.
             var meter = new TransferMeter();
             var body = Body(50_000);
 
-            // The same calls GetBytesAsync makes: ResponseContentRead (HttpClient buffers the body inside
-            // SendAsync), then ReadAsByteArrayAsync on the buffered content. Counted once, not twice.
+            // ResponseContentRead (HttpClient buffers the body inside SendAsync), then ReadAsByteArrayAsync
+            // on the buffered content. Counted once, not twice.
             using (var client = Client(meter, _ => Ok(body)))
             using (var response = await client.GetAsync("https://raw.example/icons/a.png", HttpCompletionOption.ResponseContentRead))
             {

@@ -174,6 +174,7 @@ StationX entry:
 |---|---|
 | `Id`, `DisplayName` | `"stationx"`, `"StationX"` |
 | `AssemblyName`, `EntryTypeName` | `"mbi.stationx.ui"`, `"mbi.stationx.ui.StationXModule"` |
+| `Assemblies` | `"mbi.stationx.ui"`, `"mbi.stationx.core"`: the module's own DLLs; the start-up audit allows them once the module is activated, and G12 finds them in the package (the owner, #127, 2026-12-09). The entry assembly comes first (#290) |
 | `ContractMajor` | 1 |
 | `GroupControl`, `Commands` | `"grpStationX"`; one command `"open"` on button `"btnStationX"`, needing capability `"stationx.core"` |
 | `Capabilities` | `"stationx.core"`, default minimum tier `LicenseTier.Free` (the host's enum, `mbiXaddin/Core/Licensing/UserProfile.cs:35-41`) |
@@ -184,7 +185,7 @@ StationX entry:
 
 #### 2.2.2 The module side (`mbi.platform`, namespace `mbi.platform.modules`)
 
-Unchanged from MS 1.3:
+From MS 1.3, with the comments on `Initialize` and `Shutdown` as #276 decided:
 
 ```csharp
 namespace mbi.platform.modules
@@ -223,9 +224,12 @@ namespace mbi.platform.modules
     public interface IModule
     {
         ModuleIdentity Identity { get; }
-        void Initialize(IModuleHost host);       // once per session, UI thread, inside the guard; a throw marks it Failed
+        void Initialize(IModuleHost host);       // once per instance, UI thread, inside the guard; a throw marks it Failed
+                                                 // and that instance gets no Shutdown, so it undoes its own work before
+                                                 // throwing: the next press may build one new instance (2.4.4; #276)
         Task RunEntryAsync(EntryContext context, CancellationToken cancellationToken);
-        void Shutdown();                         // once; must not throw and must not wait (2.6.2)
+        void Shutdown();                         // once, on an instance whose Initialize returned; must not throw and
+                                                 // must not wait (2.6.2)
     }
 }
 ```
@@ -370,7 +374,11 @@ the module by name. Fallbacks: the DLLs as `Content` items, as `SQLite.Interop.d
 if only the fourth point fails, one `NoInlining` host factory names the entry type.
 
 Guard **G12**, a new step in `.github/workflows/release.yml` after publish (CR-S17 adds it to piece M1's scope), fails
-the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %).
+the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %). Its check is
+`tools/release-g12.ps1`, which CI runs on manifests it builds (`G12Tests`). The package may grow at most 15 % over the
+1.0.1.78 release zip's 6,006,604 bytes (MS 2.5). M1 part (b2) reads that growth as the package's budget, so its warning
+comes at 12 %: 80 % of the whole limit would be below 1.0.1.78's own package. The owner is asked to confirm that
+reading (#179).
 
 A module binds to the package versions the host ships (one default load context, one `mbiXaddin.dll.config`); a new
 package or a different version is a host release and an owner decision, and a clash is a trigger for the separate
@@ -400,7 +408,8 @@ add-in (MS 2.4). No native code in modules in phases 1 and 2.
 | L7 | Shutdown and the kill switch reach `ModuleBridge` only when `ModuleSession` recorded an activation this session | otherwise closing Excel would load `mbi.platform` to stop nothing |
 
 The rules are proved three ways: G1a, a runtime audit at the end of `FinalizeStartup` that calls a pure
-`StartupAudit.Unexpected(loadedNames, activatedIds)` and logs one Error (which reaches telemetry); G1c, the source
+`StartupAudit.Unexpected(loadedNames, activatedIds)` and logs one Error (which reaches telemetry), allowing an activated
+module's own assemblies (2.2.1, `Assemblies`) and, once any module is activated, `mbi.platform`; G1c, the source
 guard for L1, L2 and L5; and spike SP-M4 inside Excel, 32-bit and 64-bit. MS's child-domain test G1b is dropped: it
 runs only the pure host files, whose stray reference the compiler and G1c already catch, and never the ribbon or the
 bootstrapper where a real early load would come from (CR-O2).
@@ -573,13 +582,17 @@ entryAccess)` (`mbiXaddin/Core/UI/ModuleButtonView.cs`), first match wins:
 |---|---|---|---|
 | 1 | Dark stage and not a Developer build (`LogSinks.cs:50`), unless remote release under D-M3 | hidden | |
 | 2 | switch `Off` and D-M4 chose "hide" (not the default) | hidden | |
-| 3 | blocked by a required update (`AddinState.cs:322`) | visible | disabled, "update the add-in first" (`RibbonButtonView.cs:236`) |
+| 3 | blocked by a required update (`AddinState.cs:335`) | visible | disabled, "update the add-in first" (`RequiredUpdateCopy.ButtonTip`, the words the License, Data and Icons buttons show when the update disables them; the Assets button's own words are #297) |
 | 4 | switch `Off` (default D-M4) | visible | disabled; the row's reason or a default |
-| 5 | runtime `Failed` | visible | disabled; "restart Excel" |
+| 5 | runtime `Failed` and no retry pending | visible | disabled; "restart Excel" |
 | 6 | runtime `Loading` | visible | disabled; busy |
 | 7 | access `Pending` (a paid capability before the licence lane is ready) | visible | disabled; "checking your plan" |
 | 8 | access `Locked` | visible | enabled; a click shows the plan teaser (`RibbonContentBuilder.cs:372-386`) |
 | 9 | otherwise | visible | enabled |
+
+Row 5 takes the one `Initialize` retry of 2.4.4 into account: it does not hold while the retry is pending, so the button
+stays enabled for the press that retries, unless another row holds, and only the second failure disables it (the owner
+kept the retry on 2026-12-09, #274). `ModuleStatus.RetryPending` (2.5.6) carries the fact from `ModuleRuntime.RetryPending`.
 
 Owners: the toggle's `Visible` by `ApplyModuleTabPolicy` (new, called from `ApplyStateToControls`); its `Checked` by the
 user, reset only by `CollapseModuleTabIfEmpty`; `tabModule.Visible` only by `SetTabShown`; the group and button by
@@ -601,6 +614,7 @@ public enum ModuleSwitchState { Unknown, None, On, Off }
 public sealed class ModuleStatus
 {
     public ModuleRuntimeStatus Runtime { get; }  public string FailureReason { get; }   // "assembly-missing" ...
+    public bool RetryPending { get; }            // Failed, and the next press tries once more (2.4.4; #274)
     public ModuleSwitchState Switch { get; }     public string SwitchReason { get; }
     public bool UncleanExit { get; }             // piece M2, the marker of 2.6.4 (renamed from CrashSuspected)
 }
@@ -1334,12 +1348,13 @@ falls through to "choose the table".
 
 One `HeaderRowRange.Value2`, one `DataBodyRange.Value2` and one `DataBodyRange.HasFormula` read per table, on Excel's
 thread, into a snapshot that holds no COM object (`facts-excel.md` 1.5). Then, in pure code: headers matched trimmed and
-case-insensitive, a missing required header a finding, never a guess, extra columns kept and never touched; numbers as
-`double` (Value2 page, Remarks), text in a number column a finding and never parsed with the thread's culture
-(`facts-excel.md` 3.8), an error cell a finding; the shapes `Value2` returns (a scalar, a 1-based array, `null`)
-normalised in one place, unverified until the Excel spike (`facts-excel.md` 7.2 Q8). Rows are identified by their key,
-never by position, because sorting and inserting move them (`facts-excel.md` 2.3); a missing or duplicate key is a
-finding, and rows that share a key are addressed by key and sheet row together until it is resolved.
+case-insensitive, a missing header a finding, never a guess (an error for a required or key column; for an optional one,
+a warning that names it, its cells read as empty, #339), extra columns kept and never touched; numbers as `double`
+(Value2 page, Remarks), text in a number column a finding and never parsed with the thread's culture (`facts-excel.md`
+3.8), an error cell a finding; the shapes `Value2` returns (a scalar, a 1-based array, `null`) normalised in one place,
+unverified until the Excel spike (`facts-excel.md` 7.2 Q8). Rows are identified by their key, never by position, because
+sorting and inserting move them (`facts-excel.md` 2.3); a missing or duplicate key is a finding, and rows that share a
+key are addressed by key and sheet row together until it is resolved.
 
 #### 3.6.4 Writing every edit at once
 
@@ -1504,6 +1519,9 @@ submits edit batches (renumbering, converting formulas to values), and a structu
 that it cannot be undone in the window. A `Navigate` fix goes to a cell or field and changes nothing. One model, shown
 in several places, never copied: the sidebar's counts, the review section's finding cards with the passed count, row
 tints and badges in tables, highlighted shapes in drawings, and the status bar's counts, announced politely.
+
+A missing optional column (`table.missing-optional-header`, 3.6.3) is a `Warning`: the read goes on, and that column's
+cells read as empty (#339).
 
 #### 3.6.9 Result sheets (CR-M1, SR-j)
 

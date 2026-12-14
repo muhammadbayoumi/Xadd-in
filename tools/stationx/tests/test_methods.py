@@ -1,10 +1,11 @@
 """The double-precision methods of sxgeom.py against the 60-digit reference of hiprec.py, and that reference on its own.
 
-docs/stationx/facts-geometry.md 1.3 records the worst errors measured: 1.2e-15 for C and S by the chained series,
-2.6e-14 m and 1.1e-13 m for a clothoid's end by the chained series and by the quadrature, and two reference
-algorithms that agree to 1e-55 m. Each bound below is that figure with at most a factor of two to spare. Where a
-method could be swapped for a more exact one unseen, a lower bound holds its own error too.
+docs/stationx/facts-geometry.md 1.3 and 1.4 record the worst errors measured. Each measure below is held between
+one tenth of its figure and twice its figure (with the quadrature lower bound kept at 5e-14 and single precision
+without a local origin kept above 1e-2), except the double at survey coordinates, which is held below half the
+spacing of doubles at the start point's northing (math.ulp(ORIGIN_CASE[1]) / 2) and above 1e-11.
 """
+import decimal
 import math
 import unittest
 
@@ -21,39 +22,61 @@ class TheMeasuredPrecision(unittest.TestCase):
 
     def test_fresnel_by_the_chained_series(self):
         self.assertEqual(list(CM.FRESNEL_Z), [r.z for r in self.m.fresnel])
-        self.assertLess(max(r.series for r in self.m.fresnel), 2e-15)
+        worst = max(r.series for r in self.m.fresnel)
+        self.assertGreater(worst, 1.2e-16)
+        self.assertLess(worst, 2.4e-15)
 
     def test_fresnel_by_the_asymptotic_series_where_it_is_measured(self):
         asymptotic = {r.z: r.asymptotic for r in self.m.fresnel if r.asymptotic is not None}
         self.assertEqual([4.0, 5.0, 6.0], sorted(asymptotic))
-        self.assertLess(asymptotic[4.0], 1.5e-12)      # 7.3e-13: twelve terms are few at z = 4
-        self.assertLess(asymptotic[5.0], 1e-16)
-        self.assertLess(asymptotic[6.0], 2.5e-16)
+        self.assertGreater(asymptotic[4.0], 7.3e-14)
+        self.assertLess(asymptotic[4.0], 1.46e-12)     # 7.3e-13: twelve terms are few at z = 4
+        self.assertGreater(asymptotic[5.0], 4.4e-18)
+        self.assertLess(asymptotic[5.0], 8.8e-17)
+        self.assertGreater(asymptotic[6.0], 1.1e-17)
+        self.assertLess(asymptotic[6.0], 2.2e-16)
 
     def test_a_clothoids_end_by_the_chained_series(self):
         self.assertEqual(11, len(self.m.clothoids))
-        self.assertLess(max(r.series for r in self.m.clothoids), 5e-14)
+        worst = max(r.series for r in self.m.clothoids)
+        self.assertGreater(worst, 2.5e-15)
+        self.assertLess(worst, 5e-14)
 
     def test_a_clothoids_end_by_the_quadrature(self):
         worst = max(r.quadrature for r in self.m.clothoids)
-        self.assertLess(worst, 2.5e-13)
+        self.assertLess(worst, 2.4e-13)
         self.assertGreater(worst, 5e-14)        # the quadrature's own error: twice the chained series' at least
 
     def test_the_two_reference_algorithms_agree(self):
         worst = max(r.reference for r in self.m.clothoids)
-        self.assertLess(worst, 1e-54)
-        self.assertGreater(worst, 0.0)          # two algorithms, not one compared with itself
+        self.assertLess(worst, 2.4e-55)
+        self.assertGreater(worst, 1.2e-56)      # two algorithms, not one compared with itself
 
     def test_a_local_origin_keeps_survey_coordinates_exact(self):
-        # 7e-11 m in double with the origin subtracted first; centimetres in single precision without it
-        self.assertLess(max(self.m.origin["double"]), 1e-10)
-        self.assertGreater(max(self.m.origin["single"]), 1e-2)
-        self.assertLess(max(self.m.origin["single_local"]), 1e-5)
+        # 1.1e-10 m in double with the origin subtracted first; centimetres in single precision without it
+        double_err = max(self.m.origin["double"])
+        self.assertGreater(double_err, 1e-11)
+        self.assertLess(double_err, math.ulp(CM.ORIGIN_CASE[1]) / 2)
+        single_err = max(self.m.origin["single"])
+        self.assertGreater(single_err, 1e-2)
+        self.assertLess(single_err, 5.4e-2)
+        single_local_err = max(self.m.origin["single_local"])
+        self.assertGreater(single_local_err, 1.5e-7)
+        self.assertLess(single_local_err, 3e-6)
 
     def test_main_prints_the_three_measures(self):
         text = CM.report(self.m)
         for heading in ("1. Fresnel integrals", "2. Clothoid segments", "3. Local origin"):
             self.assertIn(heading, text)
+
+    def test_err_measures_the_exact_double(self):
+        # the double nearest 0.1 exceeds exact 0.1 by about 5.55e-18; through repr the difference would be 0
+        diff = CM.err(0.1, decimal.Decimal("0.1"))
+        self.assertGreater(diff, 5e-18)
+        self.assertLess(diff, 6e-18)
+        self.assertEqual(diff, CM.err(decimal.Decimal("0.1"), 0.1))
+        self.assertEqual(0.0, CM.err(decimal.Decimal("0.5"), decimal.Decimal("0.5")))
+        self.assertEqual(0.0, CM.err(0.5, 0.5))
 
 
 class TheSecondMethods(unittest.TestCase):

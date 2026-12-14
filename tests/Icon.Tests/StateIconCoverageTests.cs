@@ -25,16 +25,6 @@ namespace Icon.Tests
         // Tier names double as labels (LicenseButtonView uses the tier as the label when active).
         private static readonly string[] Tiers = { "Free", "Standard", "Premium", "Admin" };
 
-        /// <summary>
-        /// Labels that are deliberately NOT StateIcons keys. Exactly one, and the reason is the whole
-        /// point: the first-run caption renders with a live progress bar appended
-        /// ("Setting Up mbiX... [■■■■□□□□□□] 40%"), so no fixed key could ever equal it. That state
-        /// names its icon through IconStates.FirstRun instead. Any OTHER entry added here is almost
-        /// certainly a bug being suppressed rather than a rule being stated.
-        /// </summary>
-        private static readonly HashSet<string> LabelsKeyedByStateInstead =
-            new HashSet<string>(StringComparer.Ordinal) { "Setting Up mbiX..." };
-
         private static readonly Dictionary<string, string> ControlOfLabelClass =
             new Dictionary<string, string>
             {
@@ -56,9 +46,8 @@ namespace Icon.Tests
                 { "NotificationStates", "mnuNotifications" },
                 { "AssetStates",        "btnSyncAssets"    },
 
-                // btnSyncIcons is the one control fed by BOTH schemes: every state is label-keyed
-                // except the first-run caption, which carries a live percentage no fixed key can equal.
-                { "IconStates",         "btnSyncIcons"     },
+                // btnSyncIcons is label-keyed only. It used to be fed by both schemes because the first-run
+                // caption carried a live percentage; that caption now belongs to the "Setup" group (#30).
             };
 
         private static string RepoRoot()
@@ -162,7 +151,6 @@ namespace Icon.Tests
 
                 foreach (string missing in labels[kv.Key]
                              .Except(icons[kv.Value])
-                             .Except(LabelsKeyedByStateInstead)
                              .OrderBy(x => x))
                     problems.Add($"{kv.Value}: label \"{missing}\" has no StateIcons entry — it will fall back silently.");
             }
@@ -228,23 +216,29 @@ namespace Icon.Tests
 
 
         [Fact]
-        public void TheFirstRunCaption_IsNamedByItsState_NotByItsLabel()
+        public void TheIconButton_CarriesNoFirstRunKeyAnyMore()
         {
-            // The first-run caption renders as "Setting Up mbiX... [■■■■□□□□□□] 40%", so a key spelling
-            // the bare label could never match it — the icon would silently fall back to the control's
-            // default forever, with nothing in the log. It is keyed by an explicit STATE instead, which
-            // IconCommand passes and the audit replays, exactly like btnSyncAssets and mnuNotifications.
+            // The first-run caption moved to the "Setup" group (issue #30). A key left behind is dead
+            // weight the manifest would keep shipping to every client.
             var icons = StateIconsByControlWithValues();
 
             Assert.True(icons.TryGetValue("btnSyncIcons", out var states),
                 "icons_map.json has no entry for btnSyncIcons.");
-
-            Assert.True(states.ContainsKey("firstrun"),
-                "btnSyncIcons lost its 'firstrun' StateIcons key, so the first-run icon can never resolve.");
-
+            Assert.False(states.ContainsKey("firstrun"),
+                "btnSyncIcons still carries the 'firstrun' StateIcons key, but the icon button no longer has a first-run state.");
             Assert.False(states.ContainsKey("Setting Up mbiX..."),
-                "The first-run LABEL is back as a StateIcons key. It can never match — the rendered " +
-                "caption always carries a progress bar — so any file behind it would never be shown.");
+                "btnSyncIcons still carries the old first-run caption as a StateIcons key.");
+        }
+
+        [Fact]
+        public void TheSetupGroup_NeedsNoDownloadedIcon()
+        {
+            // The setup button is on screen precisely when no icon set exists yet, so a manifest entry for
+            // it could never be honoured on the one run it matters. It wears an Office image instead
+            // (design reference R7). Adding it here would be a promise the first run cannot keep.
+            var icons = StateIconsByControlWithValues();
+            Assert.False(icons.ContainsKey("btnFirstRunSetup"),
+                "icons_map.json binds btnFirstRunSetup to a downloaded icon, which does not exist on a first run.");
         }
 
         private static Dictionary<string, Dictionary<string, string>> StateIconsByControlWithValues()
