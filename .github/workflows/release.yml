@@ -11,10 +11,10 @@
 #   Settings > Actions > Runners with the labels: self-hosted, windows.
 #
 # WHY A TAG AND NOT EVERY PUSH:
-#   Every release asks every user to restart Excel, so a release is its own act. The session that merges
-#   a change to a shipped path releases it as part of that merge, by the owner's rules R1 and R5 (#358,
-#   docs/RELEASE-AUTOMATION.md section 7, "Release at merge"). The tag waits for the owner's 10-minute
-#   check. Clients learn of a release from version.json, never from a merge.
+#   Every release asks every user to restart Excel, so a release is its own act. It is cut only when the
+#   owner asks, by the release session (#358, docs/RELEASE-AUTOMATION.md section 7, "Cut a release"), and
+#   a merge never releases. The tag waits for the owner's 10-minute check. Clients learn of a release
+#   from version.json, never from a merge.
 #
 # REQUIRED SECRET:
 #   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on muhammadbayoumi/mbiX-hub.
@@ -276,13 +276,13 @@ jobs:
                   if ($l -match '^##\s') {
                       if ($seen) { break }
                       $seen = $true
-                      # R3 (#358): PRs collect their lines under '## Unreleased', and the merging session
-                      # renames that heading to the version just before the merge. A top heading that is not this version means the
+                      # R3 (#358): PRs collect their lines under '## Unreleased', and the release branch
+                      # renames that heading to the version. A top heading that is not this version means the
                       # rename was missed, and the notes would ship under the wrong name or not at all.
                       $want = '## ${{ steps.ver.outputs.version }}'
                       # A dry run of a feature branch has no release heading yet, so it only warns.
                       if ($l.Trim() -ne $want) {
-                          $msg = "RELEASE_NOTES.md's top heading is '$($l.Trim())', not '$want'. Rename it before the merge (docs/RELEASE-AUTOMATION.md, Release at merge)."
+                          $msg = "RELEASE_NOTES.md's top heading is '$($l.Trim())', not '$want'. Rename it on the release branch (docs/RELEASE-AUTOMATION.md, Cut a release)."
                           if ('${{ steps.ver.outputs.dry }}' -eq 'true') { Write-Host "::warning::$msg" } else { throw $msg }
                       }
                       continue
