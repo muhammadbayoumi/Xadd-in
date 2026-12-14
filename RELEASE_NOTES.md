@@ -14,10 +14,6 @@ before the merge. A release fails when its top heading is not its version. The s
 
 ---
 
-## 1.0.1.87
-
-- Nothing you use changes in this update.
-
 ## 1.0.1.86
 
 - Nothing you use changes in this update.
