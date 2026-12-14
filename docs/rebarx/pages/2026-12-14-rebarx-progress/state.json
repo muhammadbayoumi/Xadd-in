@@ -1,5 +1,5 @@
 {
-  "updated": "14 ديسمبر 2026، الساعة 18:49",
+  "updated": "14 ديسمبر 2026، الساعة 20:31",
   "finish": "ضغطة واحدة على زر RebarX تقرأ جداول الإدخال الستة في ملفك، وتبني جدول الحديد، وتكتب ورقة BBS، وتفتح RebarX في نافذة mbi بالرسم وقائمة الأسياخ والمشاكل.",
   "order": "الترتيب كما في الخطة: R0 ثم R1 ثم R2، ثم R3 وR5 وبهما أول ضغطة لك، ثم R4 حين تتسع له نافذة mbi.",
   "parts": [
@@ -23,16 +23,16 @@
       "id": "R2",
       "name": "الرسم من الحسابات: المقاطع والواجهة",
       "state": "doing",
-      "note": "3 مهام من 6",
-      "share": 0.5,
+      "note": "4 مهام من 6",
+      "share": 0.6666666666666666,
       "ref": "الخطة",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7690083367"
     },
     {
       "id": "R3",
       "name": "ورقة BBS في ملف Excel",
-      "state": "waiting",
-      "note": "ينتظر P3b",
+      "state": "todo",
+      "note": "يبدأ بعد R2، فقد دُمج P3b",
       "ref": "PR #370",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
     },
@@ -81,16 +81,16 @@
     {
       "id": "R2d",
       "name": "رسم المقطع العرضي",
-      "state": "doing",
-      "note": "GLM يبنيه الآن",
-      "ref": "#404",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/404"
+      "state": "done",
+      "note": "دُمج",
+      "ref": "PR #415",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/415"
     },
     {
       "id": "R2e",
       "name": "رسم الواجهة (الرسم الطولي)",
-      "state": "todo",
-      "note": "بعد R2d"
+      "state": "doing",
+      "note": "أكتب مهمتها لـ GLM"
     },
     {
       "id": "R2f",
@@ -101,19 +101,14 @@
   ],
   "now": [
     {
-      "text": "R2d، رسم المقطع العرضي: GLM يبنيه، ثم أراجعه وأدمجه. ترى صوره الثلاث في الـ PR.",
-      "ref": "#404",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/404"
+      "text": "R2e، رسم الواجهة (الرسم الطولي) من الحسابات: أكتب مهمتها لـ GLM الآن، بعد دمج رسم المقطع العرضي R2d.",
+      "ref": "#310",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7707948798"
     },
     {
-      "text": "P3b، كتابة جداول النتائج: الجولة الثالثة والأخيرة عند GLM، في جلسة المنصّة.",
-      "ref": "PR #370",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
-    },
-    {
-      "text": "SH-5b، النقر على أشكال الرسم واختيارها: خطته على #141 أربع مهام لـ GLM، أولاها إيجاد أقرب شكل إلى نقرة الماوس، وتبدأ حين يفرغ GLM.",
-      "ref": "#408",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/408"
+      "text": "SH-5b، النقر على أشكال الرسم واختيارها: أولى مهامه الأربع دُمجت، والثانية، إيجاد أقرب خط أو مساحة أو قوس، يبنيها GLM الآن في جلسة جديدة للمهام الثلاث الباقية.",
+      "ref": "#423",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/423"
     }
   ],
   "waits": [
@@ -134,8 +129,8 @@
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
         },
         {
-          "state": "doing",
-          "text": "P3b، مكان ورقة النتائج وخطة إعادة كتابتها: الجولة الثالثة عند GLM",
+          "state": "done",
+          "text": "P3b، مكان ورقة النتائج وخطة إعادة كتابتها: دُمج 14 ديسمبر",
           "ref": "PR #370",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
         }
@@ -146,16 +141,16 @@
       "title": "زر RebarX",
       "items": [
         {
-          "state": "waiting",
-          "text": "b3، الجسر بين المنصّة والوحدة: مفتوح",
+          "state": "done",
+          "text": "b3، الجسر بين المنصّة والوحدة: دُمج 14 ديسمبر",
           "ref": "PR #354",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/354"
         },
         {
-          "state": "todo",
-          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): بعد b3",
+          "state": "waiting",
+          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): التالي، بعد فحصك في Excel",
           "ref": "#127",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127#issuecomment-7705971071"
         },
         {
           "state": "todo",
@@ -177,13 +172,13 @@
         },
         {
           "state": "doing",
-          "text": "لوحة الرسم: SH-5a دُمج، وSH-5b قُسّم إلى أربع مهام لـ GLM أولاها #408، ثم اللوحة نفسها",
+          "text": "لوحة الرسم: SH-5a دُمج، وأولى مهام SH-5b الأربع دُمجت (PR #418)، ثم الثلاث الباقية، ثم اللوحة نفسها",
           "ref": "#141",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/141"
         },
         {
           "state": "todo",
-          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد P3b وSP-S وSH-1a وSH-1b وH1",
+          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، فقد دُمج P3b",
           "ref": "#303",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
         },
@@ -196,5 +191,5 @@
       ]
     }
   ],
-  "you": "لا قرار في RebarX ينتظرك الآن. القادم إليك: صور R2d الثلاث في الـ PR، بعد أن أراجعه."
+  "you": "لا قرار في RebarX ينتظرك الآن. دُمج رسم المقطع العرضي، وأرسلتُ لك صورته الرابعة: ثلاثة أسياخ متلاصقة في خط واحد."
 }
