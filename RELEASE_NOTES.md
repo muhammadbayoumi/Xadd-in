@@ -9,6 +9,24 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.79
+
+- A first start that shows what it is doing. After you install, a "Setup" group on the ribbon shows a
+  progress bar while the icons and data download, and says how long it waited. If the setup cannot
+  finish, it checks the connection again by itself, quietly, and carries on once the connection answers.
+- A slow connection no longer fails a download that is still moving. A request is given up only after a
+  full minute with nothing received. Cancelling while it connects is now a cancel, not an error that gets
+  retried.
+- The add-in stops flickering between online and offline. It lets the connection settle before it
+  decides, and the first check to answer decides.
+- The status bar at the bottom of Excel always ends on the latest message. Earlier messages no longer
+  overwrite it.
+- Dialogs no longer make a sound as they close.
+- A button you clicked while offline no longer tells you to wait before you can click it again.
+- The ribbon's dialogs open more reliably.
+- If your licence arrives late, for example on a slow connection, the add-in now fetches the current data
+  instead of using a remembered copy.
+
 ## 1.0.1.78
 
 - Subscribe shows the real plans again. That window had been saying "No plans available" on every

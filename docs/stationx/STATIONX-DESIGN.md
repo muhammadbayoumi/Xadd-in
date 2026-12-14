@@ -374,7 +374,11 @@ the module by name. Fallbacks: the DLLs as `Content` items, as `SQLite.Interop.d
 if only the fourth point fails, one `NoInlining` host factory names the entry type.
 
 Guard **G12**, a new step in `.github/workflows/release.yml` after publish (CR-S17 adds it to piece M1's scope), fails
-the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %).
+the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %). Its check is
+`tools/release-g12.ps1`, which CI runs on manifests it builds (`G12Tests`). The package may grow at most 15 % over the
+1.0.1.78 release zip's 6,006,604 bytes (MS 2.5). M1 part (b2) reads that growth as the package's budget, so its warning
+comes at 12 %: 80 % of the whole limit would be below 1.0.1.78's own package. The owner is asked to confirm that
+reading (#179).
 
 A module binds to the package versions the host ships (one default load context, one `mbiXaddin.dll.config`); a new
 package or a different version is a host release and an owner decision, and a clash is a trigger for the separate
@@ -1344,12 +1348,13 @@ falls through to "choose the table".
 
 One `HeaderRowRange.Value2`, one `DataBodyRange.Value2` and one `DataBodyRange.HasFormula` read per table, on Excel's
 thread, into a snapshot that holds no COM object (`facts-excel.md` 1.5). Then, in pure code: headers matched trimmed and
-case-insensitive, a missing required header a finding, never a guess, extra columns kept and never touched; numbers as
-`double` (Value2 page, Remarks), text in a number column a finding and never parsed with the thread's culture
-(`facts-excel.md` 3.8), an error cell a finding; the shapes `Value2` returns (a scalar, a 1-based array, `null`)
-normalised in one place, unverified until the Excel spike (`facts-excel.md` 7.2 Q8). Rows are identified by their key,
-never by position, because sorting and inserting move them (`facts-excel.md` 2.3); a missing or duplicate key is a
-finding, and rows that share a key are addressed by key and sheet row together until it is resolved.
+case-insensitive, a missing header a finding, never a guess (an error for a required or key column; for an optional one,
+a warning that names it, its cells read as empty, #339), extra columns kept and never touched; numbers as `double`
+(Value2 page, Remarks), text in a number column a finding and never parsed with the thread's culture (`facts-excel.md`
+3.8), an error cell a finding; the shapes `Value2` returns (a scalar, a 1-based array, `null`) normalised in one place,
+unverified until the Excel spike (`facts-excel.md` 7.2 Q8). Rows are identified by their key, never by position, because
+sorting and inserting move them (`facts-excel.md` 2.3); a missing or duplicate key is a finding, and rows that share a
+key are addressed by key and sheet row together until it is resolved.
 
 #### 3.6.4 Writing every edit at once
 
@@ -1514,6 +1519,9 @@ submits edit batches (renumbering, converting formulas to values), and a structu
 that it cannot be undone in the window. A `Navigate` fix goes to a cell or field and changes nothing. One model, shown
 in several places, never copied: the sidebar's counts, the review section's finding cards with the passed count, row
 tints and badges in tables, highlighted shapes in drawings, and the status bar's counts, announced politely.
+
+A missing optional column (`table.missing-optional-header`, 3.6.3) is a `Warning`: the read goes on, and that column's
+cells read as empty (#339).
 
 #### 3.6.9 Result sheets (CR-M1, SR-j)
 
