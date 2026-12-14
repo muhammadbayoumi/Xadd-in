@@ -10,9 +10,11 @@ namespace UI.Tests
 {
     /// <summary>
     /// Guard G14 (design 2.5.5 and 2.9): what a module's group and button show, first match wins, with row 5 as the
-    /// owner's answer on #274 amends it ("runtime Failed and no retry pending"). Each row's test makes its condition
-    /// hold, every row above it fail, and every row below it hold too where it can, so a view that checks a lower row
-    /// first gives the lower row's answer. Then the view's half of guard G2: the switch never grants.
+    /// owner's answer on #274 amends it ("runtime Failed and no retry pending") and row 8a for the retry it keeps. Each
+    /// row's test makes its condition hold, every row above it fail, and every row below it hold too where it can, so a
+    /// view that checks a lower row first gives the lower row's answer. The tip's title is the button's label and its
+    /// body the state's sentence, in the words the Module tab study approved (#180, 2026-12-13). Then the view's half of
+    /// guard G2: the switch never grants.
     /// </summary>
     public class ModuleButtonViewTests
     {
@@ -78,7 +80,8 @@ namespace UI.Tests
                 Dark, true, true, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.Off, "Paused"), Access(ModuleAccess.Pending));
 
             AssertView(view, ModuleButtonState.Blocked, true, false);
-            Assert.Equal(RequiredUpdateCopy.ButtonTip, view.Button.ScreenTip);
+            Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
+            Assert.Equal(RequiredUpdateCopy.ButtonTip, view.SuperTip);
 
             AssertView(
                 ModuleButtonView.From(Released, false, true, Status(ModuleRuntimeStatus.Loading), Access(ModuleAccess.Locked)),
@@ -92,7 +95,8 @@ namespace UI.Tests
                 Dark, true, false, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.Off, "Paused for maintenance"), Access(ModuleAccess.Pending));
 
             AssertView(view, ModuleButtonState.SwitchedOff, true, false);
-            Assert.Equal("Paused for maintenance", view.Button.ScreenTip);
+            Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
+            Assert.Equal("Paused for maintenance", view.SuperTip);
         }
 
         [Fact]
@@ -130,11 +134,17 @@ namespace UI.Tests
         {
             ModuleRibbonView noReason = ModuleButtonView.From(
                 Dark, true, false, Status(ModuleRuntimeStatus.NotLoaded, false, ModuleSwitchState.Off), Access(ModuleAccess.Off));
+            ModuleRibbonView blankReason = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.NotLoaded, false, ModuleSwitchState.Off, "   "), Access(ModuleAccess.Off));
             ModuleRibbonView longReason = ModuleButtonView.From(
                 Dark, true, false, Status(ModuleRuntimeStatus.NotLoaded, false, ModuleSwitchState.Off, new string('x', 2000)), Access(ModuleAccess.Off));
 
-            Assert.Equal(ModuleButtonCopy.SwitchedOff(Dark.DisplayName), noReason.Button.ScreenTip);
-            Assert.Equal(RibbonText.MaxLength, longReason.Button.ScreenTip.Length);
+            Assert.Equal(Dark.DisplayName, noReason.Button.ScreenTip);
+            Assert.Equal("Opens StationX when it's switched back on.", noReason.SuperTip);
+            Assert.Equal(Dark.DisplayName, blankReason.Button.ScreenTip);
+            Assert.Equal("Opens StationX when it's switched back on.", blankReason.SuperTip);
+            Assert.Equal(Dark.DisplayName, longReason.Button.ScreenTip);
+            Assert.Equal(RibbonText.MaxLength, longReason.SuperTip.Length);
         }
 
         [Fact]
@@ -146,7 +156,8 @@ namespace UI.Tests
                     Dark, true, false, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.On), Access(access));
 
                 AssertView(view, ModuleButtonState.Failed, true, false);
-                Assert.Contains("Restart Excel", view.Button.ScreenTip);
+                Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
+                Assert.Equal("Opens StationX after you restart Excel; if it still fails, reinstall mbiX add-in.", view.SuperTip);
             }
         }
 
@@ -155,7 +166,7 @@ namespace UI.Tests
         {
             ModuleStatus retrying = Status(ModuleRuntimeStatus.Failed, true, ModuleSwitchState.None);
 
-            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
+            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Enabled)), ModuleButtonState.RetryPending, true, true);
             AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Locked)), ModuleButtonState.Locked, true, true);
             AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Pending)), ModuleButtonState.CheckingPlan, true, false);
         }
@@ -165,9 +176,15 @@ namespace UI.Tests
         {
             foreach (ModuleAccess access in LowerRowAccesses)
             {
-                AssertView(
-                    ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Loading, false, ModuleSwitchState.On), Access(access)),
-                    ModuleButtonState.Opening, true, false);
+                ModuleRibbonView view = ModuleButtonView.From(
+                    Dark, true, false, Status(ModuleRuntimeStatus.Loading, false, ModuleSwitchState.On), Access(access));
+
+                AssertView(view, ModuleButtonState.Opening, true, false);
+                Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
+                Assert.Equal("Opening StationX...", view.SuperTip);
+                Assert.Equal((char)0x2E, view.SuperTip[view.SuperTip.Length - 3]);
+                Assert.Equal((char)0x2E, view.SuperTip[view.SuperTip.Length - 2]);
+                Assert.Equal((char)0x2E, view.SuperTip[view.SuperTip.Length - 1]);
             }
         }
 
@@ -188,11 +205,42 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void Row_8a_a_module_Failed_with_its_retry_pending_reads_as_RetryPending_and_still_yields_to_the_rows_above()
+        {
+            ModuleStatus retrying = Status(ModuleRuntimeStatus.Failed, true, ModuleSwitchState.On);
+
+            ModuleRibbonView retryView = ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Enabled));
+            AssertView(retryView, ModuleButtonState.RetryPending, true, true);
+            Assert.Equal(Dark.DisplayName, retryView.Button.ScreenTip);
+            Assert.Equal("Tries once more to start StationX, which didn't start last time.", retryView.SuperTip);
+
+            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Locked)), ModuleButtonState.Locked, true, true);
+            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Pending)), ModuleButtonState.CheckingPlan, true, false);
+            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Off)), ModuleButtonState.SwitchedOff, true, false);
+
+            ModuleStatus retryingOff = Status(ModuleRuntimeStatus.Failed, true, ModuleSwitchState.Off);
+            AssertView(ModuleButtonView.From(Dark, true, false, retryingOff, Access(ModuleAccess.Enabled)), ModuleButtonState.SwitchedOff, true, false);
+
+            AssertView(ModuleButtonView.From(Dark, true, true, retrying, Access(ModuleAccess.Enabled)), ModuleButtonState.Blocked, true, false);
+        }
+
+        [Fact]
         public void Row_9_otherwise_the_button_is_enabled()
         {
             AssertView(ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.NotLoaded), Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
             AssertView(ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
             AssertView(ModuleButtonView.From(Released, false, false, Status(ModuleRuntimeStatus.NotLoaded), Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
+        }
+
+        [Fact]
+        public void Retry_pending_on_a_Ready_module_is_dropped_by_the_status_so_the_button_reads_as_Ready()
+        {
+            ModuleRibbonView view = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.Ready, true, ModuleSwitchState.On), Access(ModuleAccess.Enabled));
+
+            AssertView(view, ModuleButtonState.Ready, true, true);
+            Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
+            Assert.Equal(ModuleButtonCopy.Open(Dark.DisplayName), view.SuperTip);
         }
 
         [Fact]
@@ -235,10 +283,36 @@ namespace UI.Tests
                 Assert.Equal(view.State != ModuleButtonState.Hidden, view.GroupVisible);
                 if (view.GroupVisible)
                 {
-                    Assert.False(string.IsNullOrEmpty(view.Button.ScreenTip));
-                    Assert.True(view.Button.ScreenTip.Length <= RibbonText.MaxLength);
+                    Assert.Equal(module.DisplayName, view.Button.ScreenTip);
+                    Assert.False(string.IsNullOrEmpty(view.SuperTip));
+                    Assert.True(view.SuperTip.Length <= RibbonText.MaxLength);
+                }
+                else
+                {
+                    Assert.Null(view.Button.ScreenTip);
+                    Assert.Null(view.SuperTip);
                 }
             }
+        }
+
+        [Fact]
+        public void Views_that_differ_only_in_SuperTip_are_not_equal()
+        {
+            RibbonButtonView button = new RibbonButtonView("StationX", "StationX", true);
+            ModuleRibbonView first = new ModuleRibbonView(true, ModuleButtonState.Ready, button, "First tip.");
+            ModuleRibbonView second = new ModuleRibbonView(true, ModuleButtonState.Ready, button, "Second tip.");
+            ModuleRibbonView sameAsFirst = new ModuleRibbonView(true, ModuleButtonState.Ready, button, "First tip.");
+            ModuleRibbonView withNullTip = new ModuleRibbonView(true, ModuleButtonState.Ready, button, null);
+
+            Assert.NotEqual(first, second);
+            Assert.False(first.Equals(second));
+            Assert.False(first.Equals((object)second));
+            Assert.NotEqual(first, withNullTip);
+            Assert.Equal(first, sameAsFirst);
+            Assert.Equal(first.GetHashCode(), sameAsFirst.GetHashCode());
+            Assert.Equal(withNullTip.GetHashCode(), new ModuleRibbonView(true, ModuleButtonState.Ready, button, null).GetHashCode());
+            Assert.EndsWith(", \"First tip.\"", first.ToString(), StringComparison.Ordinal);
+            Assert.EndsWith(", \"\"", withNullTip.ToString(), StringComparison.Ordinal);
         }
 
         [Fact]
