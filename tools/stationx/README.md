@@ -30,6 +30,10 @@ It writes every file but the two samples, which need the sample workbooks, into 
 `vectors/` folder (`--out DIR` writes them elsewhere), then prints the largest difference between `sxgeom.py` and
 `hiprec.py` per file and kind. `check_vectors.py` and `mutation_check.py` then confirm the files.
 
+The default output folder is the committed one, `tests/StationX.Core.Tests/vectors/`. The tests compare the generated
+files with git's copy of them (`HEAD`), so running the generator does not hide a difference. `--out <folder>`
+regenerates them without touching the committed files.
+
 Five files come out byte for byte as committed. In `fresnel.json`, `vertical.json` and `published_clothoids.json`
 only the citations differ: each case's `ref` points to a section of facts-geometry.md, and no `url` is written.
 The ids of the published cases stay as committed, because the C# harness chooses how to check a published case by

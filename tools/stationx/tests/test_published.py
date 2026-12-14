@@ -83,7 +83,13 @@ class TheJsonOutput(unittest.TestCase):
                           "7.2 alignment 2 profile", "7.3"}, {r["source"] for r in rows})
 
     def test_main_without_json_writes_nothing(self):
-        code, _ = quietly(P.main, [])
+        # main is told no folder, so a file it writes lands in the working folder: make that this one.
+        back = os.getcwd()
+        os.chdir(self.folder)
+        try:
+            code, _ = quietly(P.main, [])
+        finally:
+            os.chdir(back)
         self.assertEqual(0, code)
         self.assertEqual([], os.listdir(self.folder))
 

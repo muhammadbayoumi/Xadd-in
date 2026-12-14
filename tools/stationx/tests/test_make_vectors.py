@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -19,16 +20,28 @@ SAME = ("alignment.json", "crossfall.json", "horizontal_elements.json", "level_c
 CITED = ("fresnel.json", "published_clothoids.json", "vertical.json")
 
 
+# The repository root, three folders up from this file: tools/stationx/tests/.
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 def committed(name):
-    """The committed file as git stores it, with LF line ends (a Windows working copy may have CRLF)."""
-    with open(os.path.join(CV.VECTORS, name), "rb") as fh:
-        return fh.read().replace(b"\r\n", b"\n")
+    """The committed file as git stores it at HEAD, with LF line ends (a Windows working copy may have CRLF).
+
+    It is not read from the folder on disk: that is the generator's default output, so a file there may be one the
+    generator has just rewritten.
+    """
+    return subprocess.run(["git", "-C", ROOT, "show", "HEAD:tests/StationX.Core.Tests/vectors/" + name],
+                          capture_output=True, check=True).stdout
 
 
 class TheRegeneratedVectors(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        # The committed files are read with git. Without it there is nothing to compare the generated files with.
+        if shutil.which("git") is None or subprocess.run(["git", "-C", ROOT, "rev-parse", "--git-dir"],
+                                                         capture_output=True).returncode != 0:
+            raise unittest.SkipTest("git is needed to read the committed vectors")
         cls.folder = tempfile.mkdtemp(prefix="stationx-make-")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
