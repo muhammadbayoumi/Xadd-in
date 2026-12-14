@@ -14,6 +14,8 @@ namespace mbi.window.core
     /// </summary>
     public sealed class StatusItem
     {
+        private const string WordsRequiredMessage = "A status item needs words that are not empty.";
+
         private string text;
         private StatusTone tone;
 
@@ -50,13 +52,8 @@ namespace mbi.window.core
                     "The id '" + id + "' is one of the window's list (#267): a status item takes an id of its own.",
                     nameof(id));
             }
-            CoreText.Require(text, nameof(text), "A status item needs words that are not empty.");
-            if (!Enum.IsDefined(typeof(StatusTone), tone))
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(tone), tone,
-                    "An item of the status line is neutral, information, a warning, an error or a success.");
-            }
+            CoreText.Require(text, nameof(text), WordsRequiredMessage);
+            RequireTone(tone, nameof(tone));
             if (opensTab != null && string.IsNullOrWhiteSpace(opensTab))
             {
                 throw new ArgumentException(
@@ -90,7 +87,7 @@ namespace mbi.window.core
             get { return text; }
             set
             {
-                CoreText.Require(value, nameof(value), "A status item needs words that are not empty.");
+                CoreText.Require(value, nameof(value), WordsRequiredMessage);
                 text = value;
             }
         }
@@ -104,12 +101,7 @@ namespace mbi.window.core
             get { return tone; }
             set
             {
-                if (!Enum.IsDefined(typeof(StatusTone), value))
-                {
-                    throw new ArgumentOutOfRangeException(
-                        nameof(value), value,
-                        "An item of the status line is neutral, information, a warning, an error or a success.");
-                }
+                RequireTone(value, nameof(value));
                 tone = value;
             }
         }
@@ -129,6 +121,16 @@ namespace mbi.window.core
         public bool Opens
         {
             get { return OpensTab != null || OpensPage != null; }
+        }
+
+        private static void RequireTone(StatusTone tone, string name)
+        {
+            if (!Enum.IsDefined(typeof(StatusTone), tone))
+            {
+                throw new ArgumentOutOfRangeException(
+                    name, tone,
+                    "An item of the status line is neutral, information, a warning, an error or a success.");
+            }
         }
     }
 }

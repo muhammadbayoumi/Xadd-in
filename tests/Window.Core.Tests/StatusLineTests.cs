@@ -120,6 +120,16 @@ namespace Window.Core.Tests
             Assert.False(source.Opens);
         }
 
+        [Fact]
+        public void A_status_item_that_opens_a_page_opens()
+        {
+            var page = new StatusItem("rebarx.workbook", "Piles", opensPage: "rebarx.piles.inputs");
+
+            Assert.True(page.Opens);
+            Assert.Equal("rebarx.piles.inputs", page.OpensPage);
+            Assert.Null(page.OpensTab);
+        }
+
         [Theory]
         [MemberData(nameof(NullAndBlankTexts))]
         public void A_status_item_refuses_a_null_or_blank_id_or_text(string text, Type exception)
