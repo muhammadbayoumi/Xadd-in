@@ -58,8 +58,8 @@ namespace mbiXaddin.Core.Assets
     /// this one does not, because icons report per-file progress and this channel has no such phase.
     ///
     /// Declared here rather than in AddinState.cs for the same reason IconSyncStatus lives in
-    /// IconDomain.cs — AddinState.cs pulls usings that cannot be linked into the net8 test projects,
-    /// and AssetButtonView.From has to be testable.
+    /// IconDomain.cs: AssetButtonView.From has to be testable, and no net8 test project linked
+    /// AddinState.cs when this was written. UI.Tests links it since M1 part (b1).
     /// </summary>
     public enum AssetSyncStatus
     {

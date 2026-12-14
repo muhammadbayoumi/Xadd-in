@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.gallery: the harness for Xadd-in's WinForms surfaces (#142; docs/stationx/harness-study.md 10-11).
+
+    - It opens the parts the add-in ships, never copies of them: the dialog family is linked below the way the
+      test projects link sources, because the add-in's legacy VSTO project cannot be referenced.
+    - .NET Framework 4.8 WinForms, the runtime Excel loads the add-in on. A net8 render is not the shipped part
+      (harness-study 2.2).
+    - app.manifest declares what EXCEL.EXE declares, so a window here gets the DPI awareness it gets in Excel.
+    - C# 7.3, the add-in's own level: a linked file that uses newer syntax fails here as it would in the add-in.
+    - x64 by default, as Office is installed on this machine; build with -p:Platform=x86 for 32-bit Excel's view.
+    - Run with no argument for the picker, or with capture and a folder for every scenario's picture (Program.cs).
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.gallery</RootNamespace>
+    <AssemblyName>mbi.gallery</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;x86</Platforms>
+    <PlatformTarget Condition="'$(Platform)' == 'x86'">x86</PlatformTarget>
+    <PlatformTarget Condition="'$(Platform)' != 'x86'">x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Writes capture.json; the version every other project in the repository pins. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gallery.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The shipped dialog family (design profile, section 3: the shared WinForms parts). -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\DialogTheme.cs" Link="Shipped\DialogTheme.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\FluentDialog.cs" Link="Shipped\FluentDialog.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\FluentButton.cs" Link="Shipped\FluentButton.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\ModernDialog.cs" Link="Shipped\ModernDialog.cs" />
+    <!-- What FluentDialog itself compiles against: the buzz decision and the product name it signs with. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\BuzzPolicy.cs" Link="Shipped\BuzzPolicy.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Shipped\Identity.cs" />
+  </ItemGroup>
+
+</Project>

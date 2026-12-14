@@ -50,7 +50,6 @@
          decision surface that can make a document disappear is testable without a ribbon. -->
     <!-- View lists: how SYS_EXPORT_VIEWS rows are grouped and ordered into a menu. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\ViewMenuTree.cs" Link="ViewMenuTree.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\UI\BootPresentation.cs" Link="BootPresentation.cs" />
     <!-- The first-run setup group (issue #30): the required list, the setup record, the stall
          watchdog, the combined progress, and what the "Setup" group shows. All pure, so the rules
          that decide whether a new user ever gets their ribbon are proven without Office. -->
@@ -77,6 +76,18 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Security\LicenseServerTime.cs" Link="LicenseServerTime.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Constants\SyncStatus.cs" Link="SyncStatus.cs" />
     <Compile Include="..\..\mbiXaddin\UI\TaskPane\EtlStyles.cs" Link="EtlStyles.cs" />
+    <!-- G14: a module's ribbon view (M1 part (b), design 2.5.5) and what it reads: the catalogue, a module's status,
+         the access decision, and LicenseTier from UserProfile.cs. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\ModuleButtonView.cs" Link="ModuleButtonView.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleCatalog.cs" Link="ModuleCatalog.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="ModuleStatus.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleAccessPolicy.cs" Link="ModuleAccessPolicy.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
+    <!-- The state's half of M1 part (b1), design 2.5.6: the state service itself, so AddinStateModulesTests can hold the
+         module map in every snapshot, its one setter under the state's lock, and its one post to the UI thread. It
+         reads one more pure file, the data sync report. -->
+    <Compile Include="..\..\mbiXaddin\Core\AddinState.cs" Link="AddinState.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Entities\DataSyncReport.cs" Link="DataSyncReport.cs" />
   </ItemGroup>
 
 </Project>

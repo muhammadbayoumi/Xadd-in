@@ -32,12 +32,17 @@ namespace mbiXaddin.Infrastructure.Network
 
     public interface IHttpClientService
     {
+        /// <param name="quiet">
+        /// A failure is logged as a warning instead of an error and starts no deep diagnostic. For the checks a failed
+        /// setup runs every few minutes (#194 item 2): every error reaches telemetry, which takes 50 a session.
+        /// </param>
         Task<ApiResponse> GetAsync(
             string url,
             IStatusScope scope = null,
             bool bypassCache = true,
             CancellationToken ct = default,
-            TimeSpan? timeout = null);
+            TimeSpan? timeout = null,
+            bool quiet = false);
 
         Task<ApiResponse> PostAsync(
             string url,
@@ -135,6 +140,16 @@ namespace mbiXaddin.Infrastructure.Network
         // (Developer mode) — the concrete evidence that a black-holed family is being raced past.
         internal static Action<string> HandlerLog;
 
+        // The one patience number for a request (issue #194, item 1). The server must start answering
+        // within it (HttpClient.Timeout - every call reads with ResponseHeadersRead, so on .NET Framework the
+        // client's timeout ends at the headers), and no body may go this long without a byte (the byte
+        // meter's no-data limit, TransferMeter.cs). A slow body that keeps moving is never cut, however long
+        // it takes: decision 3 on #30 makes a download fail "when progress stops", not when it is slow.
+        private const int NoDataSeconds = 60;
+        private static readonly TimeSpan NoDataLimit = TimeSpan.FromSeconds(NoDataSeconds);
+        private static readonly string NoDataTimeoutMessage =
+            $"TIMEOUT ERROR: the server sent nothing for {NoDataSeconds}s. Possible Proxy or Firewall block.";
+
         private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
         // ODC: every request outcome is reported here so connectivity is derived from real traffic
@@ -192,10 +207,11 @@ namespace mbiXaddin.Infrastructure.Network
 
                 // The byte meter goes in front of everything, so it sees every body whichever handler
                 // fetched it and however the caller reads it. The first-run setup watchdog reads it to tell
-                // a slow download from a stalled one (issue #30, ruling 6B; TransferMeter.cs).
-                _client = new HttpClient(new TransferCountingHandler(TransferMeter.Shared, inner))
+                // a slow download from a stalled one (issue #30, ruling 6B; TransferMeter.cs), and it ends a
+                // body that sends nothing for NoDataLimit.
+                _client = new HttpClient(new TransferCountingHandler(TransferMeter.Shared, inner, NoDataLimit))
                 {
-                    Timeout = TimeSpan.FromSeconds(60)
+                    Timeout = NoDataLimit
                 };
 
                 // NOTE: default CacheControl headers kept permissive-only here.
@@ -304,13 +320,14 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         public Task<ApiResponse> GetAsync(
-            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default, TimeSpan? timeout = null)
-            => ExecuteAsync(HttpMethod.Get, url, null, scope, bypassCache, ct, timeout);
+            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default, TimeSpan? timeout = null,
+            bool quiet = false)
+            => ExecuteAsync(HttpMethod.Get, url, null, scope, bypassCache, ct, timeout, quiet);
 
         public Task<ApiResponse> PostAsync(
             string url, string payload, IStatusScope scope = null, CancellationToken ct = default)
             // POST: caching irrelevant; always bypassCache:true (no-op for POST anyway).
-            => ExecuteAsync(HttpMethod.Post, url, payload, scope, bypassCache: true, ct: ct, timeout: null);
+            => ExecuteAsync(HttpMethod.Post, url, payload, scope, bypassCache: true, ct: ct, timeout: null, quiet: false);
 
         public async Task<string> DownloadStringAsync(
             string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default)
@@ -343,18 +360,21 @@ namespace mbiXaddin.Infrastructure.Network
                 {
                     int busyStatus;
 
+                    // ResponseHeadersRead, never ResponseContentRead: buffering inside SendAsync puts the whole
+                    // body under HttpClient.Timeout, and on the proxied path that cut an icon still arriving
+                    // at 60s (issue #194, item 1). The body is read in a loop instead, where the no-data
+                    // limit applies and ct ends a pending read.
                     using (var request = CreateRequest(HttpMethod.Get, url, payload: null, bypassCache: bypassCache))
-                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false))
+                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                     {
                         // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
                         ReportReachableIfCritical(url);
 
                         if (response.IsSuccessStatusCode)
                         {
-                            // NOTE: ReadAsByteArrayAsync() has no CancellationToken overload on .NET Framework 4.8.
-                            // The token is honored on SendAsync above; payload read itself is bounded by the
-                            // 60s HttpClient.Timeout. This is the best available pattern on this TFM.
-                            byte[] data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                            byte[] data;
+                            using (var body = await ReadBodyAsync(response.Content, scope: null, ct: ct).ConfigureAwait(false))
+                                data = body.ToArray();
                             return ApiBytesResponse.Ok(data, (int)response.StatusCode);
                         }
 
@@ -374,12 +394,10 @@ namespace mbiXaddin.Infrastructure.Network
                 }
                 catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
                 {
-                    // 2. Occurs when HttpClient times out. Often indicates a proxy/firewall block in corporate networks.
-                    string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
-
-                    _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    // 2. No answer, or a body gone silent, for NoDataLimit. Often a proxy/firewall block in corporate networks.
+                    _logger?.LogError($"[{NoDataTimeoutMessage}] URL: {url}", ex, SourceName);
                     await ReportTransportFailureAsync(url).ConfigureAwait(false);
-                    return ApiBytesResponse.Fail($"Connection Timeout: {timeoutMsg}");
+                    return ApiBytesResponse.Fail($"Connection Timeout: {NoDataTimeoutMessage}");
                 }
                 catch (Exception ex)
                 {
@@ -453,10 +471,9 @@ namespace mbiXaddin.Infrastructure.Network
                 catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
                 {
                     TryDeletePartialFile(destinationPath);
-                    string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
-                    _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    _logger?.LogError($"[{NoDataTimeoutMessage}] URL: {url}", ex, SourceName);
                     await ReportTransportFailureAsync(url).ConfigureAwait(false);
-                    return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
+                    return ApiResponse.Fail($"Connection Timeout: {NoDataTimeoutMessage}");
                 }
                 catch (Exception ex)
                 {
@@ -485,7 +502,7 @@ namespace mbiXaddin.Infrastructure.Network
 
         private async Task<ApiResponse> ExecuteAsync(
             HttpMethod method, string url, string payload, IStatusScope scope, bool bypassCache,
-            CancellationToken ct, TimeSpan? timeout)
+            CancellationToken ct, TimeSpan? timeout, bool quiet)
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
 
@@ -534,7 +551,8 @@ namespace mbiXaddin.Infrastructure.Network
 
                             if (!IsRetryable(response.StatusCode) || i == MaxRetries)
                             {
-                                // NOTE: ReadAsStringAsync has no CT overload on .NET FW 4.8 — see GetBytesAsync comment.
+                                // NOTE: ReadAsStringAsync has no CT overload on .NET FW 4.8, so ct cannot end this
+                                // read; the byte meter's no-data limit still does if the server goes silent.
                                 string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
                                 // The body is DIAGNOSTIC material and goes to the log; the caller gets a
@@ -577,13 +595,14 @@ namespace mbiXaddin.Infrastructure.Network
                     }
                     catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
                     {
-                        // 2. Timed out — the short per-request timeout OR the shared 60s client timeout.
+                        // 2. Timed out — the short per-request timeout OR the shared no-data limit.
                         //    Often a proxy/firewall block on corporate networks, or a cold-start stall.
-                        int secs = (int)(timeout?.TotalSeconds ?? _client.Timeout.TotalSeconds);
-                        string timeoutMsg = $"TIMEOUT ERROR: no response within {secs}s. Possible Proxy or Firewall block.";
+                        string timeoutMsg = timeoutCts != null && timeoutCts.IsCancellationRequested
+                            ? $"TIMEOUT ERROR: no response within {(int)timeout.Value.TotalSeconds}s. Possible Proxy or Firewall block."
+                            : NoDataTimeoutMessage;
 
-                        _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
-                        await ReportTransportFailureAsync(url).ConfigureAwait(false);
+                        LogRequestFailure(quiet, $"[{timeoutMsg}] URL: {url}", ex);
+                        await ReportTransportFailureAsync(url, diagnose: !quiet).ConfigureAwait(false);
                         return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
                     }
                     catch (Exception ex)
@@ -600,8 +619,8 @@ namespace mbiXaddin.Infrastructure.Network
                             continue;
                         }
 
-                        _logger?.LogError($"HTTP Request Final Failure [{url}]", ex, SourceName);
-                        await ReportTransportFailureAsync(url).ConfigureAwait(false);
+                        LogRequestFailure(quiet, $"HTTP Request Final Failure [{url}]", ex);
+                        await ReportTransportFailureAsync(url, diagnose: !quiet).ConfigureAwait(false);
                         return ApiResponse.Fail($"Connection Failed: {fullError}");
                     }
                 }
@@ -611,6 +630,17 @@ namespace mbiXaddin.Infrastructure.Network
             {
                 timeoutCts?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// A failed request is an error, and every error reaches telemetry - except a quiet request's (#194 item 2). A
+        /// failed setup checks the connection every few minutes, and through a long outage its failures would use up the
+        /// 50 reports a session allows, so later real errors would never reach us.
+        /// </summary>
+        private void LogRequestFailure(bool quiet, string message, Exception ex)
+        {
+            if (quiet) _logger?.LogWarning($"{message} — {ex.GetType().Name}: {ex.Message}", SourceName);
+            else _logger?.LogError(message, ex, SourceName);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -726,6 +756,22 @@ namespace mbiXaddin.Infrastructure.Network
 
         private async Task<string> ReadStreamAsync(HttpContent content, IStatusScope scope, CancellationToken ct)
         {
+            using (var ms = await ReadBodyAsync(content, scope, ct).ConfigureAwait(false))
+            {
+                // GetBuffer() + Length avoids the full copy that ToArray() makes.
+                // Safe here: MemoryStream is disposed by the using-block immediately after
+                // this call, so no external code can hold a reference to the internal buffer.
+                return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
+            }
+        }
+
+        /// <summary>
+        /// Reads a whole response body into memory in 8 KB reads. Each read goes through the byte meter's
+        /// stream, so a body that goes silent fails at the no-data limit and ct ends a pending read.
+        /// The caller disposes the returned stream.
+        /// </summary>
+        private async Task<MemoryStream> ReadBodyAsync(HttpContent content, IStatusScope scope, CancellationToken ct)
+        {
             long? totalSize = content.Headers.ContentLength;
 
             // Pre-size MemoryStream if Content-Length is known — avoids O(log n) doubling
@@ -737,13 +783,16 @@ namespace mbiXaddin.Infrastructure.Network
             if (totalSize.HasValue && totalSize.Value > 0 && totalSize.Value <= PreSizeCapBytes)
             {
                 initialCapacity = (int)totalSize.Value;
-                _logger?.LogDebug(
-                    $"Pre-sized response buffer: {initialCapacity / 1024d / 1024d:F1} MB",
-                    SourceName);
+                // From 1 MB only: GetBytesAsync reads every icon file through here, and a line per icon
+                // reading "0.0 MB" would bury the log.
+                if (initialCapacity >= 1024 * 1024)
+                    _logger?.LogDebug(
+                        $"Pre-sized response buffer: {initialCapacity / 1024d / 1024d:F1} MB",
+                        SourceName);
             }
 
+            var ms = initialCapacity > 0 ? new MemoryStream(initialCapacity) : new MemoryStream();
             using (var stream = await content.ReadAsStreamAsync().ConfigureAwait(false))
-            using (var ms = initialCapacity > 0 ? new MemoryStream(initialCapacity) : new MemoryStream())
             {
                 var buffer = new byte[8192];
                 long totalRead = 0;
@@ -769,12 +818,8 @@ namespace mbiXaddin.Infrastructure.Network
                         lastUpdate = DateTime.Now;
                     }
                 }
-
-                // GetBuffer() + Length avoids the full copy that ToArray() makes.
-                // Safe here: MemoryStream is disposed by the using-block immediately after
-                // this call, so no external code can hold a reference to the internal buffer.
-                return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             }
+            return ms;
         }
 
         /// <summary>
@@ -867,7 +912,7 @@ namespace mbiXaddin.Infrastructure.Network
         /// backend counts toward Offline (see <see cref="ReportsConnectivity"/>); a non-critical GitHub
         /// failure still runs the diagnostic (useful) but does NOT flip the verdict.
         /// </summary>
-        private async Task ReportTransportFailureAsync(string url)
+        private async Task ReportTransportFailureAsync(string url, bool diagnose = true)
         {
             if (ReportsConnectivity(url))
             {
@@ -880,7 +925,9 @@ namespace mbiXaddin.Infrastructure.Network
             {
                 _logger?.LogDebug($"Transport failure on non-critical endpoint — not counted toward Offline. [{url}]", SourceName);
             }
-            await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
+
+            // A quiet request still counts toward Offline above; it only skips the diagnostic, which logs errors of its own.
+            if (diagnose) await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
         }
 
         /// <summary>
