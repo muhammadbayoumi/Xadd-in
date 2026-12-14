@@ -203,6 +203,26 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_run_that_joins_an_older_group_keeps_that_groups_marks()
+        {
+            // Two lines stop at 11200, running their lap to the bottom to form (0, 12000), then return from 10700 and
+            // stop at 11800 to form (10700, 12000). The six full-length lines then join (0, 12000), the older group.
+            var input = new Input().WithLongitudinal(0, 11200, 8, 20, 11200, 11500, 6, 20, 11500, 11800, 8, 20, 11800, 12000, 6, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(8, p1.Lines.Count);
+            for (int i = 0; i < 2; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20), ("P1-02", 10700, 12000, 20));
+            for (int i = 2; i < 8; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20));
+            ExpectLaps(p1.Laps, (10700, 12000));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
         public void A_bar_added_where_one_stopped_keeps_its_own_mark()
         {
             var input = new Input
