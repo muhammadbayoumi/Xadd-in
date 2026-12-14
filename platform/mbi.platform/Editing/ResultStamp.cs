@@ -227,7 +227,8 @@ namespace mbi.platform.editing
         /// Reads a stamp from the <c>Value2</c> of A1:C7, as Excel gives it (design 3.6.9, Inspect). <c>null</c> when the sheet
         /// carries no readable stamp of the module's: A1 is not exactly the title, so the sheet is another's (R-05); or A1 is
         /// the title but a value in C2:C7 is not exactly as the stamp writes it, so the module's stamp cannot be read (R-04).
-        /// A1 is read exactly, as the sheet's identity marker (design 4.6, row 1); the labels in A2:A7 are not read.
+        /// A1 is read exactly, as the sheet's identity marker (design 4.6, row 1); the labels in A2:A7 are not read. A sheet
+        /// written before row 7 existed does not read: it is rewritten in place, with no results row, once the user agrees.
         /// </summary>
         /// <param name="stampValue2">The <c>Value2</c> of A1:C7.</param>
         /// <param name="title">The module's title for its results.</param>

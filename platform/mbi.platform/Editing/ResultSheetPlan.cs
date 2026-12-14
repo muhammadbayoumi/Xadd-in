@@ -602,9 +602,9 @@ namespace mbi.platform.editing
         /// module's with other columns than it writes refuses <see cref="ResultSheetRefusalKind.ColumnsDiffer"/>, and a sheet
         /// with none of its tables <see cref="ResultSheetRefusalKind.NoModuleTables"/>, until the user agrees
         /// (<see cref="ResultSheetAgreements.RecreateChangedTables"/>, <see cref="ResultSheetAgreements.RewriteWithoutTables"/>).
-        /// On the module's sheet, a table of the module's that is not where the module wrote it, off column A, in the stamp's
-        /// rows, out of the blocks' order or below the old results' last row, refuses <see cref="ResultSheetRefusalKind.TablesMoved"/>
-        /// first, whatever the user agreed.
+        /// Once the module's sheet is rewritten, a table of the module's on it that is not where the module wrote it, off
+        /// column A, in the stamp's rows, out of the blocks' order or below the old results' last row, refuses
+        /// <see cref="ResultSheetRefusalKind.TablesMoved"/> before any other refusal of the rewrite, whatever the user agreed.
         /// Before any plan is carried out, every name it gives a table is checked against the workbook's defined names, and
         /// a match refuses <see cref="ResultSheetRefusalKind.NameTaken"/>.
         /// </summary>
