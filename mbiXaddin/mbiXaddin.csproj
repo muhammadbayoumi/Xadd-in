@@ -444,6 +444,7 @@
     <Compile Include="Core\Modules\ModuleAccessPolicy.cs" />
     <Compile Include="Core\Modules\StartupAudit.cs" />
     <Compile Include="Core\Modules\ModuleFailureDialog.cs" />
+    <Compile Include="Core\Modules\ModuleActivations.cs" />
     <Compile Include="PlatformBridge\ModuleRuntimeMap.cs" />
     <Compile Include="PlatformBridge\ModuleHostAdapter.cs" />
     <Compile Include="PlatformBridge\ModuleBridge.cs" />

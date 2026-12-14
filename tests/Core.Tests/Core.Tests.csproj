@@ -145,6 +145,7 @@
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="ModuleStatus.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleAccessPolicy.cs" Link="ModuleAccessPolicy.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\StartupAudit.cs" Link="StartupAudit.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleActivations.cs" Link="ModuleActivations.cs" />
   </ItemGroup>
 
   <ItemGroup>
