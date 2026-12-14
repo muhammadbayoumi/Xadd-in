@@ -4,11 +4,11 @@ using System.Collections.Generic;
 namespace mbi.window.core
 {
     /// <summary>
-    /// What one product puts in the window (#306, part 6): its groups for the window's list's B1b, and the tabs it
-    /// supplies to the side pane. A content is checked once, when it is made: each group and each tab has its own id,
-    /// a page's id names it across the window, and a page opens only with a tab the product supplies. The core holds
-    /// it as data, set and read on the window's UI thread; the shell's adapter fills it from a module's
-    /// <c>IShellContent</c> (#136, issuecomment-7703763471).
+    /// What one product puts in the window (#306, part 6): its groups for the window's list's B1b, the tabs it
+    /// supplies to the side pane, and its own items at the end of the status line (E2). A content is checked once,
+    /// when it is made: each group and each tab has its own id, a page's id names it across the window, and a page
+    /// opens only with a tab the product supplies. The core holds it as data, made and read on the window's UI
+    /// thread; the shell's adapter fills it from a module's <c>IShellContent</c> (#136, issuecomment-7703763471).
     /// </summary>
     public sealed class WindowContent
     {
@@ -21,13 +21,22 @@ namespace mbi.window.core
         /// The tabs the product supplies to the side pane, in the order it shows them, or null where it supplies
         /// none. Every page that opens with a tab finds that tab among them.
         /// </param>
+        /// <param name="statusItems">
+        /// The product's own items at the end of the status line (E2), in the order the line shows them, or null
+        /// where it has none. Every item opens only a tab or a page that is among the content's.
+        /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="groups"/> is null.</exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="groups"/> holds a null entry, two groups with one id or two groups for the tools, or two
         /// pages with one id in any element of any group; <paramref name="tabs"/> holds a null entry or two tabs with
-        /// one id; or a page opens with a tab that is not among <paramref name="tabs"/>.
+        /// one id; a page opens with a tab that is not among <paramref name="tabs"/>; <paramref name="statusItems"/>
+        /// holds a null entry, two items with one id, or an item that opens a tab or a page the product does not
+        /// supply.
         /// </exception>
-        public WindowContent(IEnumerable<PageGroup> groups, IEnumerable<SideTab> tabs = null)
+        public WindowContent(
+            IEnumerable<PageGroup> groups,
+            IEnumerable<SideTab> tabs = null,
+            IEnumerable<StatusItem> statusItems = null)
         {
             if (groups == null)
                 throw new ArgumentNullException(nameof(groups));
@@ -99,8 +108,40 @@ namespace mbi.window.core
                 }
             }
 
+            var itemCopy = new List<StatusItem>();
+            var itemIds = new HashSet<string>(StringComparer.Ordinal);
+            if (statusItems != null)
+            {
+                // An item opens only what the product supplies: the window opens that tab or that page when the item
+                // is pressed (the owner's answer of 2026-12-14, #306).
+                foreach (StatusItem item in statusItems)
+                {
+                    if (item == null)
+                        throw new ArgumentException("A status item of a content is not null.", nameof(statusItems));
+                    if (!itemIds.Add(item.Id))
+                    {
+                        throw new ArgumentException(
+                            "Two status items have the id '" + item.Id + "'.", nameof(statusItems));
+                    }
+                    if (item.OpensTab != null && !tabIds.Contains(item.OpensTab))
+                    {
+                        throw new ArgumentException(
+                            "The status item '" + item.Id + "' opens the tab '" + item.OpensTab
+                            + "', which the product does not supply (#306).", nameof(statusItems));
+                    }
+                    if (item.OpensPage != null && !pageIds.Contains(item.OpensPage))
+                    {
+                        throw new ArgumentException(
+                            "The status item '" + item.Id + "' opens the page '" + item.OpensPage
+                            + "', which the product does not supply (#306).", nameof(statusItems));
+                    }
+                    itemCopy.Add(item);
+                }
+            }
+
             Groups = groupCopy.AsReadOnly();
             Tabs = tabCopy.AsReadOnly();
+            StatusItems = itemCopy.AsReadOnly();
         }
 
         /// <summary>The product's groups for B1b, in the order given.</summary>
@@ -108,6 +149,9 @@ namespace mbi.window.core
 
         /// <summary>The tabs the product supplies to the side pane, in the order given.</summary>
         public IReadOnlyList<SideTab> Tabs { get; }
+
+        /// <summary>The product's own items at the end of the status line (E2), in the order given.</summary>
+        public IReadOnlyList<StatusItem> StatusItems { get; }
 
         /// <summary>
         /// The page with that id in any element of any group, compared letter by letter, or null where the content has
@@ -151,6 +195,21 @@ namespace mbi.window.core
             {
                 if (string.Equals(tab.Id, id, StringComparison.Ordinal))
                     return tab;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The status item with that id, compared letter by letter, or null where the product has none, or where the
+        /// id is null.
+        /// </summary>
+        /// <param name="id">The item's id.</param>
+        public StatusItem Status(string id)
+        {
+            foreach (StatusItem item in StatusItems)
+            {
+                if (string.Equals(item.Id, id, StringComparison.Ordinal))
+                    return item;
             }
             return null;
         }
