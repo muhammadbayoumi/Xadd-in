@@ -1,0 +1,391 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Xml;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
+using Platform.Tests.Drawing;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// A pile type's cross-section as a scene (plan #310, part R2d), and the bar roles. Every schedule is built through the
+    /// core's public API, so each size and place checked here is the core's computation.
+    /// </summary>
+    public class SectionSceneTests
+    {
+        private const string Bar1 = "drawing.bar.1";
+        private const string Bar2 = "drawing.bar.2";
+        private const string Bar4 = "drawing.bar.4";
+
+        [Fact]
+        public void A_section_draws_the_pile_spiral_ring_and_bars_from_the_core()
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Uniform();
+            Scene scene = SectionScene.Draw(type, At(cuts, 0, "A", 6000), "v1");
+
+            Assert.Single(cuts);
+            Assert.Equal(1, scene.VerticalExaggeration);
+            Assert.Equal("v1", scene.Version);
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("ring", PileRoles.Ring, 1),
+                ("bar.1", Bar1, 2));
+
+            Layer concrete = Layer(scene, "concrete");
+            Assert.Equal(2, concrete.Primitives.Count);
+            AssertDot((Marker)concrete.Primitives[0], 0, 0, 1, PileRoles.Concrete, "type", "P1");
+            AssertCircle((Arc)concrete.Primitives[1], 0.5, PileRoles.Concrete, 1, "type", "P1");
+
+            AssertCircle(Circle(scene, "spiral"), (850 - 10) / 2000.0, PileRoles.Spiral, 1.4, "bar", "P1-02");
+            AssertCircle(Circle(scene, "ring"), 774 / 2000.0, PileRoles.Ring, 1.6, "bar", "P1-04");
+
+            // Sixteen bars of T20, the first at the top and then clockwise.
+            Marker[] bars = Dots(scene, "bar.1");
+            Assert.Equal(16, bars.Length);
+            for (int k = 0; k < bars.Length; k++)
+            {
+                (double x, double y) = Place(k, bars.Length, 0.405, 0);
+                AssertDot(bars[k], x, y, 0.02, Bar1, "bar", "P1-01");
+            }
+
+            AssertDot(bars[0], 0, 0.405, 0.02, Bar1, "bar", "P1-01");
+            AssertDot(bars[4], 0.405, 0, 0.02, Bar1, "bar", "P1-01");
+            AssertDot(bars[8], 0, -0.405, 0.02, Bar1, "bar", "P1-01");
+            AssertDot(bars[12], -0.405, 0, 0.02, Bar1, "bar", "P1-01");
+        }
+
+        [Fact]
+        public void A_cut_through_a_stock_lap_draws_both_bars_of_each_line_touching()
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = StockLap();
+            Assert.Equal(2, cuts.Count);
+
+            // Above the lap, each line has one bar.
+            Scene above = SectionScene.Draw(type, At(cuts, 0, "A", 2400), "v1");
+            Marker[] single = Dots(above, "bar.1");
+            Assert.Equal(16, single.Length);
+            for (int k = 0; k < single.Length; k++)
+            {
+                (double x, double y) = Place(k, single.Length, 0.405, 0);
+                AssertDot(single[k], x, y, 0.02, Bar1, "bar", "P1-01");
+            }
+
+            AssertCircle(Circle(above, "spiral"), 0.42, PileRoles.Spiral, 1.4, "bar", "P1-03");
+
+            // In the lap, 11.20 m to 12.00 m, each line has two: P1-01 then P1-02, side by side and touching.
+            Scene lap = SectionScene.Draw(type, At(cuts, 1, "B", 11400), "v1");
+            AssertLayers(lap, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1),
+                ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2));
+            Marker[] pairs = Dots(lap, "bar.1");
+            Assert.Equal(32, pairs.Length);
+            double turn = Math.Asin(((0.02 + 0.02) / 4) / 0.405);     // how far each bar lies off its line's place
+            for (int k = 0; k < 16; k++)
+            {
+                (double x, double y) = Place(k, 16, 0.405, turn);
+                AssertDot(pairs[2 * k], x, y, 0.02, Bar1, "bar", "P1-01");
+                (x, y) = Place(k, 16, 0.405, -turn);
+                AssertDot(pairs[2 * k + 1], x, y, 0.02, Bar1, "bar", "P1-02");
+            }
+
+            double y0 = Math.Sqrt(Math.Pow(0.405, 2) - Math.Pow(0.01, 2));
+            AssertDot(pairs[0], -0.01, y0, 0.02, Bar1, "bar", "P1-01");
+            AssertDot(pairs[1], 0.01, y0, 0.02, Bar1, "bar", "P1-02");
+            Assert.Equal(0.02, Distance(pairs[0], pairs[1]), 6);      // a bar's size apart: the two touch
+            AssertDot(pairs[8], y0, 0.01, 0.02, Bar1, "bar", "P1-01");
+            AssertDot(pairs[9], y0, -0.01, 0.02, Bar1, "bar", "P1-02");
+
+            AssertCircle(Circle(lap, "spiral"), 0.42, PileRoles.Spiral, 1.4, "bar", "P1-05");
+            AssertCircle(Circle(lap, "ring"), 0.387, PileRoles.Ring, 1.6, "bar", "P1-07");
+        }
+
+        [Fact]
+        public void Each_bar_size_keeps_its_role_in_every_section()
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = SizeChange();
+            Assert.Equal(3, cuts.Count);
+
+            // A: the T25 alone, with the rings inside it.
+            Scene a = SectionScene.Draw(type, At(cuts, 0, "A", 3000), "v1");
+            AssertLayers(a, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("ring", PileRoles.Ring, 1),
+                ("bar.1", Bar1, 2));
+            Marker[] t25 = Dots(a, "bar.1");
+            Assert.Equal(16, t25.Length);
+            for (int k = 0; k < t25.Length; k++)
+            {
+                (double x, double y) = Place(k, t25.Length, 0.4025, 0);
+                AssertDot(t25[k], x, y, 0.025, Bar1, "bar", "P1-01");
+            }
+
+            AssertCircle(Circle(a, "ring"), 764 / 2000.0, PileRoles.Ring, 1.6, "bar", "P1-07");
+
+            // B: in the lap, 6.00 m to 7.00 m, the T25 and the T20 each in its own role's layer.
+            Scene b = SectionScene.Draw(type, At(cuts, 1, "B", 6800), "v1");
+            AssertLayers(b, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("ring", PileRoles.Ring, 1),
+                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2));
+            Marker[] upper = Dots(b, "bar.1"), lower = Dots(b, "bar.2");
+            Assert.Equal(16, upper.Length);
+            Assert.Equal(16, lower.Length);
+            double turn = Math.Asin(((0.025 + 0.02) / 4) / 0.4025);
+            for (int k = 0; k < 16; k++)
+            {
+                (double x, double y) = Place(k, 16, 0.4025, turn);
+                AssertDot(upper[k], x, y, 0.025, Bar1, "bar", "P1-01");
+                (x, y) = Place(k, 16, 0.4025, -turn);
+                AssertDot(lower[k], x, y, 0.02, Bar2, "bar", "P1-02");
+            }
+
+            double y0 = Math.Sqrt(Math.Pow(0.4025, 2) - Math.Pow(0.01125, 2));
+            AssertDot(upper[0], -0.01125, y0, 0.025, Bar1, "bar", "P1-01");
+            AssertDot(lower[0], 0.01125, y0, 0.02, Bar2, "bar", "P1-02");
+            AssertCircle(Circle(b, "ring"), 764 / 2000.0, PileRoles.Ring, 1.6, "bar", "P1-07");
+
+            // C: the T20 alone, so there is no bar.1 layer.
+            Scene c = SectionScene.Draw(type, At(cuts, 2, "C", 9800), "v1");
+            AssertLayers(c, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("ring", PileRoles.Ring, 1),
+                ("bar.2", Bar2, 2));
+            Marker[] t20 = Dots(c, "bar.2");
+            Assert.Equal(16, t20.Length);
+            for (int k = 0; k < t20.Length; k++)
+            {
+                (double x, double y) = Place(k, t20.Length, 0.405, 0);
+                AssertDot(t20[k], x, y, 0.02, Bar2, "bar", "P1-02");
+            }
+
+            AssertCircle(Circle(c, "spiral"), 0.42, PileRoles.Spiral, 1.4, "bar", "P1-05");
+            AssertCircle(Circle(c, "ring"), 774 / 2000.0, PileRoles.Ring, 1.6, "bar", "P1-08");
+        }
+
+        [Fact]
+        public void A_section_with_no_ring_zone_has_no_ring_layer()
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Uniform(rings: new RingZoneRow[0]);
+
+            Scene scene = SectionScene.Draw(type, Assert.Single(cuts), "v1");
+
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("bar.1", Bar1, 2));
+        }
+
+        [Fact]
+        public void A_type_with_blocked_bars_is_not_drawn()
+        {
+            PileSchedule schedule = Schedule(Pile, SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+            PileTypeSchedule type = Assert.Single(schedule.Types);
+            Assert.Equal(new[] { BarRole.Ring }, type.Blocked);
+            Issue v01 = Assert.Single(schedule.Issues);
+            Assert.Equal((PileRules.ValueImpossible, IssueSeverity.Error), (v01.RuleId, v01.Severity));
+            SectionCut cut = Assert.Single(Cuts(type));
+
+            Assert.Throws<ArgumentException>(() => SectionScene.Draw(type, cut, "v1"));
+        }
+
+        [Fact]
+        public void A_null_type_or_cut_is_refused()
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Uniform();
+
+            Assert.Throws<ArgumentNullException>(() => SectionScene.Draw(null, cuts[0], "v1"));
+            Assert.Throws<ArgumentNullException>(() => SectionScene.Draw(type, null, "v1"));
+            Assert.Throws<ArgumentNullException>(() => PileRoles.Bar(null, 20));
+        }
+
+        [Fact]
+        public void Bar_roles_follow_the_types_sizes_largest_first()
+        {
+            (PileTypeSchedule type, _) = SizeChange();
+            Assert.Equal("drawing.bar.1", PileRoles.Bar(type, 25));
+            Assert.Equal("drawing.bar.2", PileRoles.Bar(type, 20));
+            Assert.Throws<ArgumentException>(() => PileRoles.Bar(type, 16));
+
+            // Five sizes: one S-01 Warning at the lap of T32 and T28, and no Error; the fifth takes the fourth's role.
+            PileSchedule five = Schedule(Pile, FiveZones(), Spiral, Rings);
+            Issue s01 = Assert.Single(five.Issues);
+            Assert.Equal((PileRules.ClearSpacing, IssueSeverity.Warning), (s01.RuleId, s01.Severity));
+            Assert.True(five.IsComplete);
+            PileTypeSchedule varying = Assert.Single(five.Types);
+
+            Assert.Equal(new[] { "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4", "drawing.bar.4" },
+                new[] { 32, 28, 25, 20, 16 }.Select(size => PileRoles.Bar(varying, size)));
+        }
+
+        [Fact]
+        public void A_fifth_size_is_drawn_in_the_fourth_role_s_layer()
+        {
+            // The spiral changes pitch at 10.00 m, so a cut falls in the lap of the fourth size and the fifth, 9.60 m to 10.40 m.
+            PileSchedule schedule = Schedule(Pile, FiveZones(),
+                                             new[] { new SpiralZoneRow(0, "P1", 0, 10000, 10, 150), new SpiralZoneRow(1, "P1", 10000, 12000, 10, 100) },
+                                             Rings);
+            Assert.True(schedule.IsComplete);
+            PileTypeSchedule type = Assert.Single(schedule.Types);
+            IReadOnlyList<SectionCut> cuts = Cuts(type);
+            Assert.Equal(6, cuts.Count);
+
+            Scene scene = SectionScene.Draw(type, At(cuts, 4, "E", 9800), "v1");
+
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("ring", PileRoles.Ring, 1),
+                ("bar.4", Bar4, 2));
+            Marker[] dots = Dots(scene, "bar.4");
+            Assert.Equal(32, dots.Length);
+            double turn = Math.Asin(((0.02 + 0.016) / 4) / 0.405);
+            for (int k = 0; k < 16; k++)
+            {
+                (double x, double y) = Place(k, 16, 0.405, turn);
+                AssertDot(dots[2 * k], x, y, 0.02, Bar4, "bar", "P1-04");
+                (x, y) = Place(k, 16, 0.405, -turn);
+                AssertDot(dots[2 * k + 1], x, y, 0.016, Bar4, "bar", "P1-05");
+            }
+        }
+
+        [Fact]
+        public void The_sections_match_their_pictures()
+        {
+            AssertPicture("rebarx-section-default", Uniform(), 0, "P1, section A at 6.000 m");
+            AssertPicture("rebarx-section-stock-lap", StockLap(), 1, "P1, section B at 11.400 m, through a lap");
+            AssertPicture("rebarx-section-size-change", SizeChange(), 1, "P1, section B at 6.800 m, T25 lapping T20");
+        }
+
+        // ---- The inputs ----------------------------------------------------------------------------------------
+
+        /// <summary>The defaults of the tests: one pile type P1, and one zone of each kind over its 12 m cage.</summary>
+        private static readonly PileTypeRow Pile = new PileTypeRow(0, "P1", 1000, 75, 12000, 2);
+        private static readonly LongitudinalZoneRow[] SixteenT20 = { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) };
+        private static readonly SpiralZoneRow[] Spiral = { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) };
+        private static readonly RingZoneRow[] Rings = { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) };
+
+        /// <summary>The defaults: 16T20, T10@150 and T16@2500 over a 12 m cage of a 1000 mm pile.</summary>
+        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) Uniform(RingZoneRow[] rings = null)
+        {
+            return Sectioned(Schedule(Pile, SixteenT20, Spiral, rings ?? Rings));
+        }
+
+        /// <summary>An 18 m cage of 16T20, cut from 12 m stock: each line is P1-01 from 0 to 12.00 m, then P1-02 from 11.20 m.</summary>
+        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) StockLap()
+        {
+            return Sectioned(Schedule(new PileTypeRow(0, "P1", 1000, 75, 18000, 2), new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
+                                      new[] { new SpiralZoneRow(0, "P1", 0, 4800, 10, 150), new SpiralZoneRow(1, "P1", 4800, 18000, 10, 100) },
+                                      new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.5));
+        }
+
+        /// <summary>16T25 over the first 6 m and 16T20 over the last 6 m: each line is P1-01 T25 from 0 to 7.00 m, then P1-02 T20 from 6.00 m.</summary>
+        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) SizeChange()
+        {
+            return Sectioned(Schedule(Pile,
+                                      new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 20) },
+                                      new[] { new SpiralZoneRow(0, "P1", 0, 7600, 10, 150), new SpiralZoneRow(1, "P1", 7600, 12000, 10, 100) },
+                                      Rings));
+        }
+
+        /// <summary>Five zones of 16 bars over a 12 m cage, 2.40 m each: T32, T28, T25, T20, then T16.</summary>
+        private static LongitudinalZoneRow[] FiveZones()
+        {
+            return new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 2400, 16, 32),
+                new LongitudinalZoneRow(1, "P1", 2400, 4800, 16, 28),
+                new LongitudinalZoneRow(2, "P1", 4800, 7200, 16, 25),
+                new LongitudinalZoneRow(3, "P1", 7200, 9600, 16, 20),
+                new LongitudinalZoneRow(4, "P1", 9600, 12000, 16, 16),
+            };
+        }
+
+        /// <summary>
+        /// Builds type P1's schedule through the core's public API with the settings and the two piles of the tests; the piles
+        /// stand 3.6 m apart on a grid.
+        /// </summary>
+        private static PileSchedule Schedule(PileTypeRow type, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
+                                             RingZoneRow[] rings, double toe = -14.5)
+        {
+            var project = new PileProject(new PileSettings(12000, 40, 60, 40, 100), new[] { type }, longitudinal, spiral, rings,
+                                          new[] { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, toe) });
+            return PileSchedule.Build(project);
+        }
+
+        /// <summary>The schedule's one type and its cuts; the schedule holds no issue.</summary>
+        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) Sectioned(PileSchedule schedule)
+        {
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule type = Assert.Single(schedule.Types);
+            return (type, Cuts(type));
+        }
+
+        private static IReadOnlyList<SectionCut> Cuts(PileTypeSchedule type)
+        {
+            return PileSections.Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones);
+        }
+
+        // ---- The assertions ------------------------------------------------------------------------------------
+
+        /// <summary>The cut at an index, held to its letter and its level in mm.</summary>
+        private static SectionCut At(IReadOnlyList<SectionCut> cuts, int index, string letter, double at)
+        {
+            Assert.Equal(letter, cuts[index].Letter);
+            Assert.Equal(at, cuts[index].At, 6);
+            return cuts[index];
+        }
+
+        /// <summary>The scene's layers in order: each id, with its role and its hit priority.</summary>
+        private static void AssertLayers(Scene scene, params (string Id, string Role, int Priority)[] expected)
+        {
+            Assert.Equal(expected.Select(layer => layer.Id), scene.Layers.Select(layer => layer.Id));
+            Assert.Equal(expected.Select(layer => layer.Role), scene.Layers.Select(layer => layer.Role));
+            Assert.Equal(expected.Select(layer => layer.Priority), scene.Layers.Select(layer => layer.HitPriority));
+        }
+
+        private static Layer Layer(Scene scene, string id) => scene.Layers.Single(layer => layer.Id == id);
+
+        /// <summary>The dots of a layer, in drawing order; the layer holds dots alone.</summary>
+        private static Marker[] Dots(Scene scene, string id)
+        {
+            IReadOnlyList<Primitive> primitives = Layer(scene, id).Primitives;
+            Assert.All(primitives, primitive => Assert.IsType<Marker>(primitive));
+            return primitives.Cast<Marker>().ToArray();
+        }
+
+        /// <summary>The one circle of a layer.</summary>
+        private static Arc Circle(Scene scene, string id) => Assert.IsType<Arc>(Assert.Single(Layer(scene, id).Primitives));
+
+        /// <summary>A dot at a place: in metres to 6 places, its size, its role, and what it stands for.</summary>
+        private static void AssertDot(Marker dot, double x, double y, double size, string role, string kind, string key)
+        {
+            Assert.Equal(MarkerKind.Dot, dot.Kind);
+            Assert.Equal(x, dot.Point.X, 6);
+            Assert.Equal(y, dot.Point.Y, 6);
+            Assert.Equal(size, dot.Size, 6);
+            Assert.Equal(SizeUnit.World, dot.Unit);
+            Assert.Equal(role, dot.Role);
+            Assert.Equal(new EntityRef(kind, key), dot.Entity);
+        }
+
+        /// <summary>A circle about the pile's axis: its radius in metres to 6 places, its stroke, and what it stands for.</summary>
+        private static void AssertCircle(Arc circle, double radius, string role, double width, string kind, string key)
+        {
+            Assert.Equal(0.0, circle.Centre.X, 6);
+            Assert.Equal(0.0, circle.Centre.Y, 6);
+            Assert.Equal(radius, circle.Radius, 6);
+            Assert.Equal(0.0, circle.StartAngle, 6);
+            Assert.Equal(2 * Math.PI, circle.SweepAngle, 6);
+            Assert.Equal((role, LineKind.Solid, width, SizeUnit.Device), (circle.Stroke.Role, circle.Stroke.Kind, circle.Stroke.Width, circle.Stroke.Unit));
+            Assert.Equal(new EntityRef(kind, key), circle.Entity);
+        }
+
+        /// <summary>Where place k of n lies on a circle of a radius: at the top, then clockwise, turned by an offset in radians.</summary>
+        private static (double X, double Y) Place(int k, int n, double radius, double turn)
+        {
+            double angle = Math.PI / 2 - 2 * Math.PI * k / n + turn;
+            return (radius * Math.Cos(angle), radius * Math.Sin(angle));
+        }
+
+        private static double Distance(Marker a, Marker b) =>
+            Math.Sqrt(Math.Pow(a.Point.X - b.Point.X, 2) + Math.Pow(a.Point.Y - b.Point.Y, 2));
+
+        /// <summary>Draws a cut's scene as its picture, 400 picture pixels to the metre, and holds it to the picture committed under a name.</summary>
+        private static void AssertPicture(string name, (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) built, int index, string caption)
+        {
+            string drawn = SvgPicture.Draw(SectionScene.Draw(built.Type, built.Cuts[index], "v1"), 400, caption);
+            new XmlDocument().LoadXml(drawn);   // well formed, so a browser draws it
+
+            PictureCheck.WriteOrCompare(name, drawn);
+        }
+    }
+}
