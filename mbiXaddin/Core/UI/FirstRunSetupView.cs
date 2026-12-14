@@ -4,6 +4,7 @@
  * --------------------------------------------------------------------------------------------------------
  * What the first-run "Setup" group shows (issue #30; design reference D33, D34; the owner's word table,
  * ruling 8A). Pure: the ribbon adapts the result onto three native controls and writes nothing else.
+ * ShouldReduceTab says which tabs the setup reduces: every tab but the Module tab (design 2.5.5, G15).
  *
  *   grpFirstRunSetup  "Setup"            — the same title in every state; set in mbiXRibbon.Designer.cs
  *   btnFirstRunSetup  large button       — "Setting up..." (disabled) / "Retry setup" / the update button
@@ -18,6 +19,7 @@
 
 using System;
 using System.Globalization;
+using mbiXaddin.Core.Modules;
 using mbiXaddin.Core.Setup;
 
 namespace mbiXaddin.Core.UI
@@ -201,6 +203,7 @@ namespace mbiXaddin.Core.UI
         public static bool operator !=(SetupGroupView a, SetupGroupView b) => !a.Equals(b);
     }
 
+    /// <summary>The words of the setup group, in one place (ruling 8A), and which tabs the setup reduces.</summary>
     public static class FirstRunSetupView
     {
         /// <summary>When the second line starts explaining the wait (D34, after Studio's cold-load shell).</summary>
@@ -258,5 +261,12 @@ namespace mbiXaddin.Core.UI
                 statusLine: ProgressBarText.Bracketed(setup.Percent),
                 detailLine: setup.Elapsed >= LongWaitAfter ? SetupCopy.LongWaitDetail : SetupCopy.DownloadingDetail);
         }
+
+        /// <summary>
+        /// Whether the first-run setup hides the groups of the tab named <paramref name="tabName"/>: every tab but the
+        /// Module tab, whose group and button only the module system writes (design 2.5.5, guard G15).
+        /// </summary>
+        public static bool ShouldReduceTab(string tabName)
+            => !string.Equals(tabName, ModuleCatalog.TabControl, StringComparison.Ordinal);
     }
 }
