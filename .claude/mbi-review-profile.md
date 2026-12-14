@@ -1,6 +1,6 @@
 # Review profile — mbiXaddin
 
-The project's half of the `review` skill. The skill is the same file in every project and
+The project's half of the `mbi-review` skill. The skill is the same file in every project and
 carries the dimensions, the ranks, the gate and the budget. This carries what it cannot
 know, and nothing else.
 

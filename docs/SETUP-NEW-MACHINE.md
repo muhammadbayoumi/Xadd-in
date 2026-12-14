@@ -273,4 +273,4 @@ The service reads its environment once, when it starts.
 
 Any machine can now start a release by pushing a tag. When to release, and the steps from the version
 bump to the tag, are in one place: [RELEASE-AUTOMATION.md](RELEASE-AUTOMATION.md) §7, "When to release"
-and "Cut a release".
+and "Release at merge".
