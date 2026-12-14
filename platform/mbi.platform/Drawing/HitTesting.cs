@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 
 namespace mbi.platform.drawing
@@ -18,7 +19,7 @@ namespace mbi.platform.drawing
     public static class HitTesting
     {
         /// <summary>How far, in device pixels, the point is from what the shape draws in the view; 0 on it.</summary>
-        /// <param name="shape">The shape: a <see cref="Marker"/>, a <see cref="Label"/> or a <see cref="Symbol"/>.</param>
+        /// <param name="shape">The shape, of any kind.</param>
         /// <param name="view">The view the shape is drawn in.</param>
         /// <param name="point">A point of the scene, each coordinate within <see cref="Scene.MostCoordinate"/>.</param>
         /// <param name="measure">How the canvas measures a label's text. It is asked only for a label, but never null.</param>
@@ -26,7 +27,9 @@ namespace mbi.platform.drawing
         /// <remarks>
         /// A label's box is the size `measure` gives, its alignment point on the anchor, turned by its direction on the
         /// device about the anchor, as Graphics.DrawString places text at a point with a StringFormat's Alignment and
-        /// LineAlignment; it is never squashed.
+        /// LineAlignment; it is never squashed. Strokes are measured from their centre lines less half their width, so ends
+        /// and corners count as round: a flat end is reached up to half the pen's width early. A filled area is 0 inside by
+        /// the even-odd rule. An arc is measured on its chords, flattened to 0.01 pixel near the point.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The shape, the view or the measure is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of the point passes <see cref="Scene.MostCoordinate"/>.</exception>
@@ -43,6 +46,9 @@ namespace mbi.platform.drawing
                 case Marker marker: return MarkerDistance(marker, point, view);
                 case Label label: return LabelDistance(label, point, view, measure);
                 case Symbol symbol: return SymbolDistance(symbol, point, view);
+                case Polyline line: return PolylineDistance(line, point, view);
+                case Polygon area: return PolygonDistance(area, point, view);
+                case Arc arc: return ArcDistance(arc, point, view);
                 default: throw new InvalidOperationException("No hit test for " + shape.GetType().Name + ".");
             }
         }
@@ -115,6 +121,99 @@ namespace mbi.platform.drawing
             Offsets(point, symbol.Anchor, view, out u, out v);
             double s = view.PixelsOf(symbol.Size, SizeUnit.Device);
             return Hypot(Math.Max(Math.Abs(u) - s, 0), Math.Max(Math.Abs(v) - s, 0));
+        }
+
+        /// <summary>
+        /// How far the point is from a polyline: from its centre line, each segment from point to point and the closing one
+        /// where it is closed, less half its stroke's width.
+        /// </summary>
+        private static double PolylineDistance(Polyline line, Point2 point, ViewTransform view)
+            => Math.Max(0, PathDistance(line.Points, line.Closed, point, view) - Primitive.HalfWidth(line.Stroke, view));
+
+        /// <summary>
+        /// How far the point is from a polygon: 0 where its fill holds the point (<see cref="Holds"/>); otherwise from the
+        /// centre lines of its loops, the outer one and each hole, less half its stroke's width, which is 0 with no stroke.
+        /// </summary>
+        private static double PolygonDistance(Polygon area, Point2 point, ViewTransform view)
+        {
+            if (area.FillRole != null && Holds(area, point))
+                return 0;
+
+            double least = PathDistance(area.Outer, true, point, view);
+            foreach (IReadOnlyList<Point2> hole in area.Holes)
+                least = Math.Min(least, PathDistance(hole, true, point, view));
+            return Math.Max(0, least - Primitive.HalfWidth(area.Stroke, view));
+        }
+
+        /// <summary>
+        /// Whether an area's fill holds the point, by the even-odd rule over every loop, the outer one and each hole, each
+        /// taken closed: the answer flips for each edge from p to q whose ends lie on different sides of the point's level,
+        /// where the edge crosses that level right of the point. In the scene's own coordinates, as the exaggeration turns
+        /// no inside into an outside.
+        /// </summary>
+        private static bool Holds(Polygon area, Point2 point)
+        {
+            bool inside = false;
+            for (int loop = 0; loop <= area.Holes.Count; loop++)
+            {
+                // Loop 0 is the outer one; those after it are the holes.
+                IReadOnlyList<Point2> points = loop == 0 ? area.Outer : area.Holes[loop - 1];
+                for (int i = 0; i < points.Count; i++)
+                {
+                    // The edge from p to q, the last point's back to the first.
+                    Point2 p = points[i], q = points[i + 1 == points.Count ? 0 : i + 1];
+                    if ((p.Y > point.Y) != (q.Y > point.Y)
+                        && point.X < p.X + (point.Y - p.Y) * (q.X - p.X) / (q.Y - p.Y))
+                        inside = !inside;
+                }
+            }
+            return inside;
+        }
+
+        /// <summary>
+        /// How far the point is from an arc, measured on its chords, less half its stroke's width. The arc is flattened to
+        /// 0.01 pixel only inside a window reaching 1 pixel more than the distance from the point to the arc's start: the
+        /// start is on the arc, so that distance bounds the arc's own from above, and every chord left coarse lies outside
+        /// the window, further still. So the answer is within 0.01 pixel of the arc at any range.
+        /// </summary>
+        private static double ArcDistance(Arc arc, Point2 point, ViewTransform view)
+        {
+            double h = Primitive.HalfWidth(arc.Stroke, view);
+            Point2 start = Arc.PointAt(arc.Centre, arc.Radius, arc.StartAngle);
+            double toStart = SegmentDistance(point, start, start, view);
+            Bounds window = Bounds.Of(point).Inflate((toStart + 1) / view.Scale, (toStart + 1) / view.ScaleUp);
+            IReadOnlyList<Point2> points = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, view, window,
+                                                          Flattening.SmallestTolerance);
+            return Math.Max(0, PathDistance(points, false, point, view) - h);
+        }
+
+        /// <summary>
+        /// How far the point is from the segment from <paramref name="a"/> to <paramref name="b"/> on the device: the
+        /// length of what is left of the offset to <paramref name="a"/> once its part along the segment is taken away, that
+        /// part held to the segment's length. A segment of no length is a point.
+        /// </summary>
+        private static double SegmentDistance(Point2 point, Point2 a, Point2 b, ViewTransform view)
+        {
+            double pu, pv, du, dv;
+            Offsets(point, a, view, out pu, out pv);
+            Offsets(b, a, view, out du, out dv);
+            double square = du * du + dv * dv;
+            double t = square > 0 ? Math.Max(0, Math.Min(1, (pu * du + pv * dv) / square)) : 0;
+            return Hypot(pu - t * du, pv - t * dv);
+        }
+
+        /// <summary>
+        /// How far the point is from a path's centre line on the device: the least of its segments' distances, from each
+        /// point to the next, and from the last point back to the first where the path is closed.
+        /// </summary>
+        private static double PathDistance(IReadOnlyList<Point2> points, bool closed, Point2 point, ViewTransform view)
+        {
+            double least = double.PositiveInfinity;
+            for (int i = 1; i < points.Count; i++)
+                least = Math.Min(least, SegmentDistance(point, points[i - 1], points[i], view));
+            if (closed)
+                least = Math.Min(least, SegmentDistance(point, points[points.Count - 1], points[0], view));
+            return least;
         }
 
         /// <summary>

@@ -435,53 +435,62 @@ installed on your machine**.
 
 Remove the `ForceRefresh` flags once the change has gone out, or those icons re-download on every sync.
 
-### When to release: the owner's four rules
+### When to release: the owner's rules
 
-Decided by the owner on 2026-12-13, with the answers quoted word for word on
-[#358](https://github.com/muhammadbayoumi/Xadd-in/issues/358). The aim is that a change reaches users as
-soon as it is merged.
+Recorded word for word on [#358](https://github.com/muhammadbayoumi/Xadd-in/issues/358). On 2026-12-14
+the owner replaced the earlier rules (a release after every merge, then one release per turn) with this:
+«… خلى الاصدارات لجلسة منفصلة … بحيث نقدر نعمل اصدار عندما انا اطلب وليس مع كل pr».
 
 | rule | what it says |
 |---|---|
-| **R1, when** | Every merge to `main` that changes what users get starts a release. That means `mbiXaddin/**`, a DLL the add-in ships, or the package. A merge that lands while a release is still in progress goes out with it: merge `main` into the release PR, and run the dry run again. |
+| **R1, when** | A release is cut **only when the owner asks for one**, by the release session, following [Cut a release](#cut-a-release). Merging a PR never releases it: a PR takes no version number, and its session does not bump, tag or run `release.yml`. |
 | **R2, unfinished features merge hidden** | A feature that is not finished merges Developer-only or unwired, so a release never waits for a feature. |
 | **R3, the note is written in the PR** | A PR that changes what users see adds its line, written for users, under `## Unreleased` at the top of `RELEASE_NOTES.md`, and adds that heading if it is not there. A PR whose change users cannot see adds no line. |
 | **R4, what blocks a release** | CI is green, the dry run is green, and the owner has done the 10-minute check on the dry run's package. A check that can only run on the first real update (like #261) goes out with the release. A change to the install or update path blocks the release until its hand checks pass (like #324). |
 
-The cost of R1, stated honestly: every release asks every user to restart Excel, including a release
-whose change no user can see.
+**The shipped paths** are `mbiXaddin/**` and the projects the add-in references (`mbiXaddin.csproj`'s
+`ProjectReference`s: today `platform/mbi.platform`, `modules/stationx/mbi.stationx.core` and
+`mbi.stationx.ui`). Only changes there reach users, so they decide what a release carries and what its
+check covers.
 
 ### Cut a release
 
-1. Branch from `main` as `claude/release-<version>`.
-2. Bump the version in **two files**. They must match:
+Done by the release session when the owner asks:
+
+1. **Branch from today's `main`** as `claude/release-<version>`. The version is the next number after
+   `main`'s `<addinVersion>`.
+2. **Bump the two files.** They must match:
 
    | file | what to change |
    |---|---|
    | `Directory.Build.props` | `<addinVersion>` |
    | `mbiXaddin/Properties/AssemblyInfo.cs` | `AssemblyVersion` **and** `AssemblyFileVersion` |
 
-3. In `RELEASE_NOTES.md`, rename `## Unreleased` to `## <version>`. Do not add a new `## Unreleased`: the
-   next PR that has a line for users adds it back. If no PR wrote a line, write one that says so:
-   "Nothing you use changes in this update."
-   **This text is shown to end users word for word.** No file paths, no commit hashes, no internal names.
-   On a tag, `release.yml` fails if the top heading is not `## <version>`.
-4. Open the PR, then run the dry run on its branch:
+3. **The notes:** in `RELEASE_NOTES.md`, rename `## Unreleased` to `## <version>`. If there is no
+   `## Unreleased`, write `## <version>` with one line that says so: "Nothing you use changes in this
+   update." **This text is shown to end users word for word.** No file paths, no commit hashes, no internal
+   names. On a tag, `release.yml` fails if the top heading is not `## <version>`.
+4. **Open the PR, then run the dry run** on its branch:
 
    ```bash
    gh workflow run release.yml --ref claude/release-<version> -f dry_run=true
    ```
 
-5. Give the owner the dry run's artifact (`mbiXaddin-<version>`) and the check list (R4).
-6. On the owner's word, merge the PR and tag the merge commit:
+5. **The owner's check (R4):** give the owner the dry run's artifact (`mbiXaddin-<version>`) and the check
+   list, built from what changed on the shipped paths since the last tag. Wait for their word, and for
+   green CI on this exact head.
+6. **Merge and tag:** `git fetch origin` again. If `main` gained a shipped-path change since the dry run,
+   merge `main` into the branch and run the dry run and the check again. Otherwise merge with
+   `--match-head-commit <head>`, then tag the merge commit:
 
    ```bash
    git tag -a v<version> -m "<version>" <merge commit>
    git push origin v<version>
    ```
 
-7. Check what clients receive (see [§11](#always-check-what-clients-actually-receive)), not the Summary step
-   ([#333](https://github.com/muhammadbayoumi/Xadd-in/issues/333)). Then record the release on #358.
+7. **Check what clients receive** (see [§11](#always-check-what-clients-actually-receive)), not the Summary
+   step ([#333](https://github.com/muhammadbayoumi/Xadd-in/issues/333)). Then run the after-merge steps on
+   the main checkout, and record the release on #358.
 
 > Forgetting one of the two version files cannot ship: `VersionConsistencyTests` fails the build, and
 > `release.yml` compares the **built DLL's** version against the tag before publishing.

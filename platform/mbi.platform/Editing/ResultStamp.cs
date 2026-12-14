@@ -7,20 +7,23 @@ namespace mbi.platform.editing
 {
     /// <summary>
     /// The stamp a result sheet opens with (design 4.6; facts-excel.md 6.5), as RebarX's BBS page draws it: the module's
-    /// title in A1, the platform's five rows, the module's own rows, each with its label in column A and its value in
+    /// title in A1, the platform's six rows, the module's own rows, each with its label in column A and its value in
     /// column C, then a note. Every value is text, so no date format, regional order or number format changes it.
     /// </summary>
     public sealed class ResultStamp
     {
         /// <summary>
-        /// The labels of rows 2 to 6 (draft words). The reader goes by position, never by label, so a label can change
+        /// The labels of rows 2 to 7 (draft words). The reader goes by position, never by label, so a label can change
         /// without making an older stamp unreadable.
         /// </summary>
         public static readonly IReadOnlyList<string> PlatformLabels =
-            Array.AsReadOnly(new[] { "Calculated", "Input fingerprint", "Output fingerprint", "Versions", "Workbook" });
+            Array.AsReadOnly(new[] { "Calculated", "Input fingerprint", "Output fingerprint", "Versions", "Workbook", "Results end" });
 
         // The time as ISO 8601 text with its UTC offset, to the second: 2026-12-03T14:05:12+03:00 (design 4.6, row 3).
         internal const string TimeFormat = "yyyy-MM-dd'T'HH:mm:sszzz";
+
+        // The rows every stamp has, before the module's own: the title, the platform's six and the note.
+        internal const int OwnRows = 8;
 
         // The Versions row: "module 0.1.0; calculation 1", then the module's further versions (design 4.6, row 6).
         internal const string ModulePrefix = "module ";
@@ -45,7 +48,7 @@ namespace mbi.platform.editing
         /// <param name="note">The line under the stamp, such as "Written by RebarX and rewritten whole at each press. Edits here are lost."</param>
         /// <param name="otherVersions">The module's further versions, written after the calculation version, such as
         /// "table layout 1" (design 4.6, row 6): each without a semicolon.</param>
-        /// <param name="moduleRows">The module's own rows, label and value, written after the platform's five.</param>
+        /// <param name="moduleRows">The module's own rows, label and value, written after the platform's six.</param>
         public ResultStamp(string title, DateTimeOffset calculated, string moduleVersion, int calculationVersion,
                            string workbookName, string note, IReadOnlyList<string> otherVersions = null,
                            IReadOnlyList<KeyValuePair<string, string>> moduleRows = null)
@@ -101,29 +104,39 @@ namespace mbi.platform.editing
         /// <summary>The line under the stamp.</summary>
         public string Note { get; }
 
-        /// <summary>The module's own rows, after the platform's five.</summary>
+        /// <summary>The module's own rows, after the platform's six.</summary>
         public IReadOnlyList<KeyValuePair<string, string>> ModuleRows { get; }
 
-        /// <summary>The rows the stamp fills from row 1: the title, the platform's five, the module's own and the note.</summary>
-        public int RowCount => 7 + ModuleRows.Count;
+        /// <summary>The rows the stamp fills from row 1: the title, the platform's six, the module's own and the note.</summary>
+        public int RowCount => OwnRows + ModuleRows.Count;
 
         /// <summary>
-        /// The stamp's cells, <see cref="RowCount"/> rows by three columns (A, B and C), with the fingerprints in rows 3 and 4:
-        /// <c>null</c> where a cell stays empty. Every value is text, and is written as text, into cells formatted "@"
-        /// first: a fingerprint of digits alone, or a workbook named "2026", would otherwise become a number.
+        /// The stamp's cells, <see cref="RowCount"/> rows by three columns (A, B and C), with the fingerprints in rows 3 and 4
+        /// and the results' last row in row 7: <c>null</c> where a cell stays empty. Every value is text, and is written as
+        /// text, into cells formatted "@" first: a fingerprint of digits alone, or a workbook named "2026", would otherwise
+        /// become a number.
         /// </summary>
         /// <param name="inputFingerprint">The workbook fingerprint of the tables the results come from, as the write checked
         /// it against what the tables hold (design 3.6.9): 64 lowercase hexadecimal digits.</param>
         /// <param name="outputFingerprint">The fingerprint of the sheet's table values as read back: 64 lowercase
         /// hexadecimal digits.</param>
-        public string[,] Cells(string inputFingerprint, string outputFingerprint)
+        /// <param name="resultsLastRow">Where the results end: the <see cref="ResultSheetLayout.LastRow"/> of the sheet's
+        /// layout in <see cref="ResultSheetPlan.Layout"/>, which the host passes. The next write reads it back
+        /// (<see cref="ResultStampRead.ResultsLastRow"/>), so it knows where this one ended.</param>
+        public string[,] Cells(string inputFingerprint, string outputFingerprint, int resultsLastRow)
         {
             if (!IsSha256Hex(inputFingerprint))
                 throw new ArgumentException("The input fingerprint is 64 lowercase hexadecimal digits.", nameof(inputFingerprint));
             if (!IsSha256Hex(outputFingerprint))
                 throw new ArgumentException("The output fingerprint is 64 lowercase hexadecimal digits.", nameof(outputFingerprint));
+            if (resultsLastRow <= RowCount || resultsLastRow > RawTable.LastSheetRow)
+                throw new ArgumentOutOfRangeException(nameof(resultsLastRow), "The results end under the stamp, on a row the sheet has.");
 
-            string[] values = { Calculated.ToString(TimeFormat, CultureInfo.InvariantCulture), inputFingerprint, outputFingerprint, versions, WorkbookName };
+            string[] values =
+            {
+                Calculated.ToString(TimeFormat, CultureInfo.InvariantCulture), inputFingerprint, outputFingerprint, versions, WorkbookName,
+                resultsLastRow.ToString(CultureInfo.InvariantCulture),
+            };
 
             var cells = new string[RowCount, 3];
             cells[0, 0] = Title;
@@ -134,8 +147,8 @@ namespace mbi.platform.editing
             }
             for (int i = 0; i < ModuleRows.Count; i++)
             {
-                cells[1 + values.Length + i, 0] = ModuleRows[i].Key;
-                cells[1 + values.Length + i, 2] = ModuleRows[i].Value;
+                cells[1 + PlatformLabels.Count + i, 0] = ModuleRows[i].Key;
+                cells[1 + PlatformLabels.Count + i, 2] = ModuleRows[i].Value;
             }
             cells[RowCount - 1, 0] = Note;
             return cells;
@@ -164,14 +177,14 @@ namespace mbi.platform.editing
     /// <summary>What a result sheet's stamp says, read back from the sheet (design 3.6.9, Inspect; 4.6, R-01 and R-02).</summary>
     public sealed class ResultStampRead
     {
-        /// <summary>The rows the reader needs: A1 to C6.</summary>
-        public const int Rows = 6;
+        /// <summary>The rows the reader needs: A1 to C7.</summary>
+        public const int Rows = 7;
 
         /// <summary>The columns the reader needs: A to C.</summary>
         public const int Columns = 3;
 
         private ResultStampRead(DateTimeOffset calculated, string inputFingerprint, string outputFingerprint, string moduleVersion,
-                                int calculationVersion, IReadOnlyList<string> otherVersions, string workbookName)
+                                int calculationVersion, IReadOnlyList<string> otherVersions, string workbookName, int resultsLastRow)
         {
             Calculated = calculated;
             InputFingerprint = inputFingerprint;
@@ -180,6 +193,7 @@ namespace mbi.platform.editing
             CalculationVersion = calculationVersion;
             OtherVersions = otherVersions;
             WorkbookName = workbookName;
+            ResultsLastRow = resultsLastRow;
         }
 
         /// <summary>When the results were calculated.</summary>
@@ -204,12 +218,19 @@ namespace mbi.platform.editing
         public string WorkbookName { get; }
 
         /// <summary>
-        /// Reads a stamp from the <c>Value2</c> of A1:C6, as Excel gives it (design 3.6.9, Inspect). <c>null</c> when the sheet
-        /// carries no readable stamp of the module's: A1 is not exactly the title, so the sheet is another's (R-05); or A1 is
-        /// the title but a value in C2:C6 is not exactly as the stamp writes it, so the module's stamp cannot be read (R-04).
-        /// A1 is read exactly, as the sheet's identity marker (design 4.6, row 1); the labels in A2:A6 are not read.
+        /// The results' last row as written (row 7): the layout's when the sheet was written. It says where the module's
+        /// last write ended, so a table of the module's below it was moved there since.
         /// </summary>
-        /// <param name="stampValue2">The <c>Value2</c> of A1:C6.</param>
+        public int ResultsLastRow { get; }
+
+        /// <summary>
+        /// Reads a stamp from the <c>Value2</c> of A1:C7, as Excel gives it (design 3.6.9, Inspect). <c>null</c> when the sheet
+        /// carries no readable stamp of the module's: A1 is not exactly the title, so the sheet is another's (R-05); or A1 is
+        /// the title but a value in C2:C7 is not exactly as the stamp writes it, so the module's stamp cannot be read (R-04).
+        /// A1 is read exactly, as the sheet's identity marker (design 4.6, row 1); the labels in A2:A7 are not read. A sheet
+        /// written before row 7 existed does not read: it is rewritten in place, with no results row, once the user agrees.
+        /// </summary>
+        /// <param name="stampValue2">The <c>Value2</c> of A1:C7.</param>
         /// <param name="title">The module's title for its results.</param>
         /// <param name="owned">Whether A1 holds exactly the title, so the sheet is the module's, its stamp read or not.</param>
         public static ResultStampRead TryRead(object stampValue2, string title, out bool owned)
@@ -231,8 +252,19 @@ namespace mbi.platform.editing
                 || !TryReadVersions(versions, out string moduleVersion, out int calculationVersion, out IReadOnlyList<string> otherVersions))
                 return null;
             if (!(cells[5, 2] is string workbook) || string.IsNullOrWhiteSpace(workbook)) return null;
+            if (!(cells[6, 2] is string resultsEnd) || !TryReadResultsLastRow(resultsEnd, out int resultsLastRow)) return null;
 
-            return new ResultStampRead(calculated, input, output, moduleVersion, calculationVersion, otherVersions, workbook);
+            return new ResultStampRead(calculated, input, output, moduleVersion, calculationVersion, otherVersions, workbook, resultsLastRow);
+        }
+
+        // The results' last row, as Cells writes it: digits alone, without a leading zero, and from the first row under the
+        // shortest stamp to a sheet's last row.
+        private static bool TryReadResultsLastRow(string text, out int resultsLastRow)
+        {
+            resultsLastRow = 0;
+            if (text.Length == 0 || text[0] == '0' || !text.All(ch => ch >= '0' && ch <= '9')) return false;
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out resultsLastRow)
+                && resultsLastRow >= ResultStamp.OwnRows && resultsLastRow <= RawTable.LastSheetRow;
         }
 
         // "module 0.1.0; calculation 1", then the module's further versions, each as the stamp writes it.
