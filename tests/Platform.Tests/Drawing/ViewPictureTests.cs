@@ -31,7 +31,7 @@ namespace Platform.Tests.Drawing
             string drawn = ViewPicture.Draw(scene, view, margin, caption);
             new XmlDocument().LoadXml(drawn);
 
-            ScenePictureTests.WriteOrCompare(name, drawn);
+            PictureCheck.WriteOrCompare(name, drawn);
         }
 
         [Fact]
