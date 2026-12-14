@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 
 namespace mbi.platform.drawing
 {
     /// <summary>
-    /// Lines and areas cut to a rectangle of the scene before they are converted (design-shell.md 8.2), so device
-    /// coordinates stay small at any zoom and GDI+ never meets a very large one. Clip to the view grown by a margin wider
-    /// than any stroke, and the cut ends and the edges an area gains along the rectangle stay off screen. Any finite
-    /// points are taken whose neighbours are less than <see cref="double.MaxValue"/> apart on each axis, as a scene's are.
-    /// Inside and outside are decided in double, so a point within rounding of an edge may come back on either side of it.
+    /// Lines and areas cut to a rectangle of the scene before they are converted (design-shell.md 8.2): cut to the view
+    /// grown by at most <see cref="ViewTransform.MostMargin"/>, their device coordinates stay inside the range GDI+ draws,
+    /// at any zoom (<see cref="ViewTransform.ToDevice"/>). Clip to the view grown by a margin wider than any stroke, and
+    /// the cut ends and the edges an area gains along the rectangle stay off screen. Any finite points are taken whose
+    /// neighbours are less than <see cref="double.MaxValue"/> apart on each axis, as a scene's are. Inside and outside
+    /// are decided in double, so a point within rounding of an edge may come back on either side of it.
     /// </summary>
     public static class Clipping
     {
@@ -55,8 +57,11 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// A closed loop cut to a rectangle (Sutherland and Hodgman): the loop of the part inside, which may run along the
-        /// rectangle's edges; empty when no part of the loop's area is inside. Clip each loop of a polygon the same way and
-        /// fill by the even-odd rule, and the holes stay holes.
+        /// rectangle's edges. It is empty when the loop has fewer than three points or lies wholly outside. A loop that meets
+        /// the rectangle only along an edge or at a corner comes back as a loop of no area there: a fill leaves it blank, and
+        /// a stroke draws it in the margin, off screen. A loop the rectangle holds whole comes back as it is, the same list
+        /// when that list is read-only. Clip each loop of a polygon the same way and fill by the even-odd rule, and the holes
+        /// stay holes.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="loop"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Two neighbouring points are <see cref="double.MaxValue"/> or more apart on an axis.</exception>
@@ -65,11 +70,18 @@ namespace mbi.platform.drawing
             if (loop == null) throw new ArgumentNullException(nameof(loop));
             for (int i = 0; i < loop.Count; i++) Run(loop[i], loop[(i + 1) % loop.Count], nameof(loop));
             if (window.IsEmpty) return new Point2[0];
-            var result = new List<Point2>(loop);
-            result = Cut(result, p => p.X >= window.MinX, (a, b) => AtX(a, b, window.MinX));
-            result = Cut(result, p => p.X <= window.MaxX, (a, b) => AtX(a, b, window.MaxX));
-            result = Cut(result, p => p.Y >= window.MinY, (a, b) => AtY(a, b, window.MinY));
-            result = Cut(result, p => p.Y <= window.MaxY, (a, b) => AtY(a, b, window.MaxY));
+            if (loop.Count < 3) return new Point2[0];
+            if (Holds(window, loop))
+            {
+                if (loop is ReadOnlyCollection<Point2>) return loop;
+                var copy = new Point2[loop.Count];
+                for (int i = 0; i < loop.Count; i++) copy[i] = loop[i];
+                return Array.AsReadOnly(copy);
+            }
+            List<Point2> result = Cut(loop, Side.Left, window);
+            result = Cut(result, Side.Right, window);
+            result = Cut(result, Side.Bottom, window);
+            result = Cut(result, Side.Top, window);
             return result.Count >= 3 ? result.AsReadOnly() : (IReadOnlyList<Point2>)new Point2[0];
         }
 
@@ -115,27 +127,65 @@ namespace mbi.platform.drawing
             return true;
         }
 
-        private static List<Point2> Cut(List<Point2> loop, Func<Point2, bool> keeps, Func<Point2, Point2, Point2> crossing)
+        private enum Side { Left, Right, Bottom, Top }
+
+        private static bool Keeps(Point2 point, Side side, Bounds window)
+        {
+            switch (side)
+            {
+                case Side.Left: return point.X >= window.MinX;
+                case Side.Right: return point.X <= window.MaxX;
+                case Side.Bottom: return point.Y >= window.MinY;
+                case Side.Top: return point.Y <= window.MaxY;
+                default: throw new ArgumentOutOfRangeException(nameof(side), side, "No such side.");
+            }
+        }
+
+        private static Point2 Crossing(Point2 a, Point2 b, Side side, Bounds window)
+        {
+            switch (side)
+            {
+                case Side.Left: return AtX(a, b, window.MinX);
+                case Side.Right: return AtX(a, b, window.MaxX);
+                case Side.Bottom: return AtY(a, b, window.MinY);
+                case Side.Top: return AtY(a, b, window.MaxY);
+                default: throw new ArgumentOutOfRangeException(nameof(side), side, "No such side.");
+            }
+        }
+
+        private static bool Holds(Bounds window, IReadOnlyList<Point2> points)
+        {
+            for (int i = 0; i < points.Count; i++)
+            {
+                Point2 p = points[i];
+                if (!(Keeps(p, Side.Left, window) && Keeps(p, Side.Right, window)
+                      && Keeps(p, Side.Bottom, window) && Keeps(p, Side.Top, window)))
+                    return false;
+            }
+            return true;
+        }
+
+        private static List<Point2> Cut(IReadOnlyList<Point2> loop, Side side, Bounds window)
         {
             var result = new List<Point2>(loop.Count + 4);
             for (int i = 0; i < loop.Count; i++)
             {
                 Point2 current = loop[i], previous = loop[(i + loop.Count - 1) % loop.Count];
-                if (keeps(current))
+                if (Keeps(current, side, window))
                 {
-                    if (!keeps(previous)) result.Add(crossing(previous, current));
+                    if (!Keeps(previous, side, window)) result.Add(Crossing(previous, current, side, window));
                     result.Add(current);
                 }
-                else if (keeps(previous))
+                else if (Keeps(previous, side, window))
                 {
-                    result.Add(crossing(previous, current));
+                    result.Add(Crossing(previous, current, side, window));
                 }
             }
             return result;
         }
 
-        private static Point2 AtX(Point2 a, Point2 b, double x) => new Point2(x, a.Y + (b.Y - a.Y) * (x - a.X) / (b.X - a.X));
+        private static Point2 AtX(Point2 a, Point2 b, double x) => new Point2(x, a.Y + (b.Y - a.Y) * ((x - a.X) / (b.X - a.X)));
 
-        private static Point2 AtY(Point2 a, Point2 b, double y) => new Point2(a.X + (b.X - a.X) * (y - a.Y) / (b.Y - a.Y), y);
+        private static Point2 AtY(Point2 a, Point2 b, double y) => new Point2(a.X + (b.X - a.X) * ((y - a.Y) / (b.Y - a.Y)), y);
     }
 }

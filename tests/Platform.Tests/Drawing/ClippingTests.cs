@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
+using mbi.platform;
 using mbi.platform.drawing;
 using Xunit;
 
@@ -184,6 +187,119 @@ namespace Platform.Tests.Drawing
             Assert.Equal("loop", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Loop(far, Bounds.Empty)).ParamName);
             Assert.Equal("points", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Polyline(farUp, false, new Bounds(0, 0, 1, 1))).ParamName);
             Assert.Equal("loop", Assert.Throws<ArgumentOutOfRangeException>(() => Clipping.Loop(farUp, new Bounds(0, 0, 1, 1))).ParamName);
+        }
+
+        [Fact]
+        public void A_loop_whose_neighbours_are_far_apart_is_cut_without_overflow()
+        {
+            IReadOnlyList<Point2> cutX = Clipping.Loop(
+                new[] { P(0, 0), P(1e200, 1e200), P(0, 1e200) },
+                new Bounds(1e150, 0, 1e201, 1e201));
+            AssertNearPoints(new[] { P(1e150, 1e150), P(1e200, 1e200), P(1e150, 1e200) }, cutX);
+
+            IReadOnlyList<Point2> cutY = Clipping.Loop(
+                new[] { P(0, 0), P(1e200, 1e200), P(1e200, 0) },
+                new Bounds(0, 1e150, 1e201, 1e201));
+            AssertNearPoints(new[] { P(1e150, 1e150), P(1e200, 1e200), P(1e200, 1e150) }, cutY);
+        }
+
+        public static IEnumerable<object[]> SlantedLoops()
+        {
+            var cases = new (Point2[] Loop, Bounds Window, double Area, Point2? Crossing)[]
+            {
+                (new[] { P(2, -1), P(5, 2), P(2, 5), P(-1, 2) }, new Bounds(0, 0, 4, 4), 14, null),
+                (new[] { P(-2, 0), P(2, 0), P(2, 4) }, new Bounds(0, -10, 10, 10), 6, P(0, 2)),
+                (new[] { P(0, -2), P(0, 2), P(4, 2) }, new Bounds(-10, 0, 10, 10), 6, P(2, 0)),
+            };
+            foreach (Point2 origin in new[] { P(0, 0), Grid })
+            foreach (var c in cases)
+            {
+                Point2[] shifted = c.Loop.Select(p => P(origin.X + p.X, origin.Y + p.Y)).ToArray();
+                var window = new Bounds(origin.X + c.Window.MinX, origin.Y + c.Window.MinY, origin.X + c.Window.MaxX, origin.Y + c.Window.MaxY);
+                Point2? crossing = c.Crossing.HasValue ? P(origin.X + c.Crossing.Value.X, origin.Y + c.Crossing.Value.Y) : (Point2?)null;
+                yield return new object[] { shifted, window, c.Area, crossing };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(SlantedLoops))]
+        public void A_slanted_loop_keeps_exactly_the_area_inside_the_rectangle(
+            IReadOnlyList<Point2> loop, Bounds window, double expectedArea, Point2? expectedCrossing)
+        {
+            IReadOnlyList<Point2> cut = Clipping.Loop(loop, window);
+
+            Assert.Equal(expectedArea, Math.Abs(Area(cut)), 6);
+            Assert.All(cut, p => Assert.True(Inside(window, p, Slack), p + " lies outside " + window));
+            if (expectedCrossing.HasValue)
+            {
+                Point2 target = expectedCrossing.Value;
+                Assert.Contains(cut, p => Math.Abs(p.X - target.X) <= Slack && Math.Abs(p.Y - target.Y) <= Slack);
+            }
+        }
+
+        [Fact]
+        public void A_loop_that_meets_the_rectangle_only_along_an_edge_or_at_a_corner_comes_back_with_no_area()
+        {
+            var window = new Bounds(0, 0, 4, 4);
+
+            Assert.Equal(new[] { P(0, 1), P(0, 1), P(0, 1) },
+                Clipping.Loop(new[] { P(-1, 0), P(0, 1), P(-1, 2) }, window));
+            Assert.Equal(new[] { P(0, 0), P(0, 0), P(0, 2), P(0, 2) },
+                Clipping.Loop(new[] { P(-2, 0), P(0, 0), P(0, 2), P(-2, 2) }, window));
+            Assert.Empty(Clipping.Loop(new[] { P(-1, 1), P(2, 2) }, new Bounds(0, 0, 10, 10)));
+        }
+
+        [Fact]
+        public void A_loop_held_whole_comes_back_as_it_is()
+        {
+            var window = new Bounds(0, 0, 10, 10);
+            var polygon = new Polygon(default(EntityRef), new[] { P(1, 1), P(3, 1), P(2, 3) }, null, "drawing.concrete", null);
+
+            Assert.Same(polygon.Outer, Clipping.Loop(polygon.Outer, window));
+
+            var list = new List<Point2> { P(1, 1), P(3, 1), P(2, 3) };
+            IReadOnlyList<Point2> kept = Clipping.Loop(list, window);
+            Assert.Equal(list, kept);
+            list[0] = P(9, 9);
+            Assert.Equal(P(1, 1), kept[0]);
+
+            Point2[] onEdge = new[] { P(0, 0), P(10, 0), P(10, 10) };
+            Assert.Equal(onEdge, Clipping.Loop(onEdge, window));
+        }
+
+        [Fact]
+        public void A_line_clipped_to_the_view_grown_by_the_most_margin_is_drawn()
+        {
+            var view = new ViewTransform(1, 1, P(0, 0), new Size(64, 64), 96);
+            IReadOnlyList<Point2> piece = Assert.Single(
+                Clipping.Polyline(new[] { P(-1e9, 0), P(1e9, 0) }, false, view.VisibleWorld(ViewTransform.MostMargin)));
+
+            PointF[] device = piece.Select(p => view.ToDevice(p)).ToArray();
+            Assert.All(device, p => Assert.True(Math.Abs(p.X) <= 8_388_608 && Math.Abs(p.Y) <= 8_388_608, p + " is past 2^23"));
+
+            using (var bitmap = new Bitmap(64, 64))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            using (var pen = new Pen(Color.Black, 1))
+            {
+                g.Clear(Color.White);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.DrawLines(pen, device);
+
+                Assert.True(Enumerable.Range(0, 64).Any(y => bitmap.GetPixel(32, y).ToArgb() != Color.White.ToArgb()),
+                    "No pixel was drawn on column 32.");
+            }
+        }
+
+        private static void AssertNearPoints(Point2[] expected, IReadOnlyList<Point2> actual)
+        {
+            Assert.Equal(expected.Length, actual.Count);
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.True(Math.Abs(actual[i].X - expected[i].X) <= Math.Abs(expected[i].X) * 1e-12,
+                    "point " + i + " x: expected " + expected[i].X + ", got " + actual[i].X);
+                Assert.True(Math.Abs(actual[i].Y - expected[i].Y) <= Math.Abs(expected[i].Y) * 1e-12,
+                    "point " + i + " y: expected " + expected[i].Y + ", got " + actual[i].Y);
+            }
         }
 
         internal static Bounds RandomWindow(Random random)

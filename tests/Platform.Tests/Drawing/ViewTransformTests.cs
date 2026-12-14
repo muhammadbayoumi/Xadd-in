@@ -227,6 +227,27 @@ namespace Platform.Tests.Drawing
             Assert.Equal(new PointF(512, 384), moved.ToDevice(Grid));
         }
 
+        [Fact]
+        public void A_device_with_odd_sides_puts_the_centre_on_its_half_pixel()
+        {
+            var view = new ViewTransform(10, 1, P(0, 0), new Size(801, 601), 96);
+
+            Assert.Equal(new PointF(400.5f, 300.5f), view.ToDevice(P(0, 0)));
+            Assert.Equal(P(0, 0), view.ToWorld(new PointF(400.5f, 300.5f)));
+
+            Bounds seen = view.VisibleWorld(0);
+            Assert.Equal(-40.05, seen.MinX, 12);
+            Assert.Equal(40.05, seen.MaxX, 12);
+            Assert.Equal(-30.05, seen.MinY, 12);
+            Assert.Equal(30.05, seen.MaxY, 12);
+
+            var pointer = new PointF(0.5f, 0.5f);
+            Point2 before = view.ToWorld(pointer);
+            Point2 after = view.ZoomAt(pointer, 2).ToWorld(pointer);
+            Assert.Equal(before.X, after.X, 12);
+            Assert.Equal(before.Y, after.Y, 12);
+        }
+
         public static IEnumerable<object[]> Refusals()
         {
             Point2 o = P(0, 0);
@@ -246,6 +267,7 @@ namespace Platform.Tests.Drawing
             yield return new object[] { "dpi", (Action)(() => new ViewTransform(1, 1, o, Screen, 2e9)) };
             var view = new ViewTransform(1, 1, o, Screen, 96);
             yield return new object[] { "marginPixels", (Action)(() => view.VisibleWorld(-1)) };
+            yield return new object[] { "marginPixels", (Action)(() => view.VisibleWorld(ViewTransform.MostMargin * 2)) };
             yield return new object[] { "marginPixels", (Action)(() => view.VisibleWorld(2e9)) };
             yield return new object[] { "marginPixels", (Action)(() => view.VisibleWorld(double.NaN)) };
             yield return new object[] { "size", (Action)(() => view.DeviceLength(-1, SizeUnit.Device)) };
@@ -278,6 +300,7 @@ namespace Platform.Tests.Drawing
         {
             Assert.Equal(1e-12, ViewTransform.LeastScale);
             Assert.Equal(1e12, ViewTransform.MostScale);
+            Assert.Equal(4194304, ViewTransform.MostMargin);
             Assert.NotNull(new ViewTransform(ViewTransform.LeastScale, 1, P(0, 0), Screen, 96));
             Assert.NotNull(new ViewTransform(ViewTransform.MostScale, 1, P(0, 0), Screen, Scene.MostSize));
             Assert.NotNull(new ViewTransform(ViewTransform.MostScale / Scene.MostExaggeration, Scene.MostExaggeration, P(0, 0), Screen, 96));

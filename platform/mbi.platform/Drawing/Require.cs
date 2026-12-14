@@ -29,7 +29,7 @@ namespace mbi.platform.drawing
         /// <summary>A point of a scene: each coordinate within <see cref="Scene.MostCoordinate"/> either way.</summary>
         public static Point2 Point(Point2 point, string name)
         {
-            if (Math.Abs(point.X) > Scene.MostCoordinate || Math.Abs(point.Y) > Scene.MostCoordinate)
+            if (!Scene.Takes(point))
                 throw new ArgumentOutOfRangeException(name, point, "Each coordinate is within " + Scene.MostCoordinate + " m either way.");
             return point;
         }
@@ -50,10 +50,18 @@ namespace mbi.platform.drawing
             return value;
         }
 
+        /// <summary>A margin in device pixels: 0 or more and at most <see cref="ViewTransform.MostMargin"/>.</summary>
+        public static double Margin(double value, string name)
+        {
+            if (NotNegative(value, name) > ViewTransform.MostMargin)
+                throw new ArgumentOutOfRangeException(name, value, "The margin is at most " + ViewTransform.MostMargin + " pixels.");
+            return value;
+        }
+
         /// <summary>A vertical exaggeration: within <see cref="Scene.MostExaggeration"/> of 1 either way.</summary>
         public static double Exaggeration(double value, string name)
         {
-            if (!(Positive(value, name) >= 1 / Scene.MostExaggeration && value <= Scene.MostExaggeration))
+            if (!Scene.TakesExaggeration(value))
                 throw new ArgumentOutOfRangeException(name, value, "The exaggeration is from " + 1 / Scene.MostExaggeration + " to " + Scene.MostExaggeration + ".");
             return value;
         }

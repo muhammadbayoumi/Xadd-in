@@ -44,6 +44,13 @@ namespace mbi.platform.drawing
         /// <summary>The most device pixels per metre a view draws at, across or up: a pixel spans at least 1e-12 m.</summary>
         public const double MostScale = 1e12;
 
+        /// <summary>
+        /// The largest margin <see cref="VisibleWorld"/> and <see cref="Culling.Visible"/> take, in device pixels: 2^22. This
+        /// session's own limit, half the 2^23 pixels past which GDI+ draws nothing of a line (measured on #357), so a line
+        /// clipped to the view grown by it is still drawn on any device under 2^22 pixels wide.
+        /// </summary>
+        public const double MostMargin = 4194304;
+
         /// <summary>Device pixels per metre across.</summary>
         public double Scale { get; }
 
@@ -61,7 +68,12 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// Where a point of the scene falls on the device. Clip in the scene first, so the result stays small: far outside
-        /// the view, a float loses the point's precision, and past its range the result is infinite.
+        /// the view, a float loses the point's precision, and past its range the result is infinite. GDI+ draws nothing of a
+        /// line or an area with a point more than about 2^23 (8,388,608) pixels from the device's origin, and throws an
+        /// OverflowException past about 2^30, measured with anti-aliasing on x64 and x86 (#357). A line or an area clipped to
+        /// the view grown by at most <see cref="MostMargin"/> stays well inside that range. Labels, markers and symbols are
+        /// converted unclipped. So the canvas's zoom limit keeps their anchors inside that range, and keeps a label's font
+        /// under 50,000 pixels, the largest that DrawString was measured to draw.
         /// </summary>
         public PointF ToDevice(Point2 world)
             => new PointF((float)((world.X - WorldCentre.X) * Scale + Device.Width / 2.0),
@@ -107,10 +119,10 @@ namespace mbi.platform.drawing
             => -Math.Atan2(Math.Sin(Require.Angle(worldAngle, nameof(worldAngle))) * VerticalExaggeration, Math.Cos(worldAngle));
 
         /// <summary>The part of the scene the device shows, grown by a margin in device pixels on every side.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">The margin is negative, not finite, or over <see cref="Scene.MostSize"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The margin is negative, not finite, or over <see cref="MostMargin"/>.</exception>
         public Bounds VisibleWorld(double marginPixels)
         {
-            Require.Length(marginPixels, nameof(marginPixels));
+            Require.Margin(marginPixels, nameof(marginPixels));
             double halfWidth = (Device.Width / 2.0 + marginPixels) / Scale;
             double halfHeight = (Device.Height / 2.0 + marginPixels) / ScaleY;
             return new Bounds(WorldCentre.X - halfWidth, WorldCentre.Y - halfHeight, WorldCentre.X + halfWidth, WorldCentre.Y + halfHeight);

@@ -31,8 +31,11 @@ namespace Platform.Tests.Drawing
             foreach (Point2 far in new[] { P(Far, 0), P(-Far, 0), P(0, Far), P(0, -Far) })
             {
                 yield return new object[] { "points", (Action)(() => new Polyline(default(EntityRef), new[] { P(0, 0), far }, false, Line)) };
+                yield return new object[] { "points", (Action)(() => new Polyline(default(EntityRef), new[] { far, P(0, 0) }, false, Line)) };
                 yield return new object[] { "outer", (Action)(() => new Polygon(default(EntityRef), new[] { P(0, 0), P(1, 0), far }, null, "r", Line)) };
+                yield return new object[] { "outer", (Action)(() => new Polygon(default(EntityRef), new[] { far, P(0, 0), P(1, 0) }, null, "r", Line)) };
                 yield return new object[] { "holes[0]", (Action)(() => new Polygon(default(EntityRef), new[] { P(0, 0), P(9, 0), P(9, 9) }, new[] { new[] { P(1, 1), P(2, 1), far } }, "r", null)) };
+                yield return new object[] { "holes[0]", (Action)(() => new Polygon(default(EntityRef), new[] { P(0, 0), P(9, 0), P(9, 9) }, new[] { new[] { far, P(1, 1), P(2, 1) } }, "r", null)) };
                 yield return new object[] { "centre", (Action)(() => new Arc(default(EntityRef), far, 1, 0, 1, Line)) };
                 yield return new object[] { "point", (Action)(() => new Marker(default(EntityRef), far, MarkerKind.Dot, 1, SizeUnit.Device, "r")) };
                 yield return new object[] { "anchor", (Action)(() => new Label(default(EntityRef), far, "A", 1, SizeUnit.Device, LabelAlignment.Centre, 0, "r")) };
@@ -100,6 +103,61 @@ namespace Platform.Tests.Drawing
             Assert.InRange(centre.Y, -1.3501e308, -1.3499e308);
             Assert.True(double.IsInfinity(new Bounds(-double.MaxValue, 0, double.MaxValue, 0).Width));
             Assert.Equal(P(0, 0), new Bounds(-double.MaxValue, -double.MaxValue, double.MaxValue, double.MaxValue).Centre);
+        }
+
+        [Fact]
+        public void A_scene_takes_a_point_within_the_most_coordinate_and_no_further()
+        {
+            Assert.True(Scene.Takes(P(0, 0)));
+            Assert.True(Scene.Takes(P(Scene.MostCoordinate, -Scene.MostCoordinate)));
+            Assert.False(Scene.Takes(P(Far, 0)));
+            Assert.False(Scene.Takes(P(0, -Far)));
+        }
+
+        [Fact]
+        public void Every_shape_refuses_exactly_the_points_the_scene_does_not_take()
+        {
+            double[] values = new[] { 0, Scene.MostCoordinate, -Scene.MostCoordinate, Far, -Far };
+            foreach (double x in values)
+            foreach (double y in values)
+            {
+                Point2 p = P(x, y);
+                Exception thrown = Record.Exception(() => new Marker(default(EntityRef), p, MarkerKind.Dot, 1, SizeUnit.Device, "r"));
+                Assert.Equal(Scene.Takes(p), thrown == null);
+                if (thrown != null) Assert.IsType<ArgumentOutOfRangeException>(thrown);
+            }
+        }
+
+        [Fact]
+        public void A_point_is_checked_after_it_is_taken_from_the_origin()
+        {
+            Point2 origin = P(-5e8, 0), row = P(6e8, 0);
+
+            Assert.True(Scene.Takes(origin));
+            Assert.True(Scene.Takes(row));
+            Point2 relative = row.RelativeTo(origin);
+            Assert.False(Scene.Takes(relative));
+            Assert.Equal("point", Assert.Throws<ArgumentOutOfRangeException>(
+                () => new Marker(default(EntityRef), relative, MarkerKind.Dot, 1, SizeUnit.Device, "r")).ParamName);
+        }
+
+        [Fact]
+        public void A_scene_takes_an_exaggeration_within_its_range_and_no_further()
+        {
+            double[] taken = new[] { 1e-6, 1, 2, 1e6 };
+            double[] refused = new[] { 0.999999e-6, 1.000001e6, 0, -1, double.NaN, double.PositiveInfinity };
+
+            foreach (double value in taken)
+            {
+                Assert.True(Scene.TakesExaggeration(value));
+                Assert.Null(Record.Exception(() => new Scene(P(0, 0), new Layer[0], value, "v")));
+            }
+            foreach (double value in refused)
+            {
+                Assert.False(Scene.TakesExaggeration(value));
+                Assert.Equal("verticalExaggeration", Assert.Throws<ArgumentOutOfRangeException>(
+                    () => new Scene(P(0, 0), new Layer[0], value, "v")).ParamName);
+            }
         }
     }
 }

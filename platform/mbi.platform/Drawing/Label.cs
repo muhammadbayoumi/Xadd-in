@@ -37,10 +37,13 @@ namespace mbi.platform.drawing
     /// <summary>
     /// Text at an anchor (design-shell.md 8.1). Drawing labels are geometry: they run at any angle, which
     /// <c>TextRenderer</c> cannot draw, so the screen draws them with <c>Graphics.DrawString</c> (design-shell.md 8.4).
-    /// Arabic text in drawings waits for phase 3 (STATIONX-DESIGN.md 3.7).
+    /// Arabic text in drawings waits for phase 3 (STATIONX-DESIGN.md 3.7). A label sized in metres keeps its shape under
+    /// a vertical exaggeration: it is drawn at the scale across, never squashed (<see cref="ViewTransform.DeviceLength"/>).
     /// </summary>
     public sealed class Label : Primitive
     {
+        private readonly double reach;
+
         /// <summary>Creates a label.</summary>
         /// <param name="entity">What the label stands for; empty for drawing only.</param>
         /// <param name="anchor">The point the label is placed at.</param>
@@ -63,6 +66,7 @@ namespace mbi.platform.drawing
             Alignment = Require.Defined(alignment, nameof(alignment));
             Angle = Require.Angle(angle, nameof(angle));
             Role = Require.Text(role, nameof(role));
+            reach = Reach(text, size);
         }
 
         /// <summary>The point the label is placed at.</summary>
@@ -86,7 +90,7 @@ namespace mbi.platform.drawing
         /// <summary>The colour role.</summary>
         public string Role { get; }
 
-        internal override double DeviceReach(ViewTransform view) => view.PixelsOf(Reach(Text, Size), Unit);
+        internal override double DeviceReach(ViewTransform view) => view.PixelsOf(reach, Unit);
 
         /// <summary>
         /// How far from its anchor a label may reach, in its own unit, measured without a font: the diagonal of a box

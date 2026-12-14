@@ -1275,8 +1275,10 @@ namespace mbi.platform.drawing
   carries grid coordinates, because its `Matrix` elements are single precision (Matrix.Elements, "Gets an array of
   floating-point values"; `facts-ui-build.md` 7).
 - Culling and clipping in world space before conversion: primitives whose bounds miss the view (plus a margin) are
-  skipped, and lines are clipped to it, so device coordinates stay small at any zoom. How GDI+ behaves with very large
-  coordinates is unverified, so this avoids the question by construction.
+  skipped, and lines are clipped to it, so device coordinates stay small at any zoom. GDI+ draws nothing of a line with
+  a point past about 2^23 device pixels, and throws past about 2^30 (measured, #357). Clipping to the view grown by at
+  most 2^22 pixels keeps lines and areas inside that, and the canvas's zoom limit keeps the unclipped anchors of labels,
+  markers and symbols inside it.
 - Sizes on screen: a width in DIPs becomes `dip x dpi / 96` device pixels, in millimetres `mm x dpi / 25.4`, at the
   window's DPI (4.3 rule 8). The longitudinal section uses a vertical exaggeration (scale y = factor x scale x).
 

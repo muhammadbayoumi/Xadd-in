@@ -15,7 +15,7 @@ namespace mbi.platform.drawing
         /// <param name="view">The view.</param>
         /// <param name="marginPixels">How far past the device's edges, in device pixels, a primitive still counts.</param>
         /// <exception cref="ArgumentNullException">The layer or the view is null.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The margin is negative, not finite, or over <see cref="Scene.MostSize"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The margin is negative, not finite, or over <see cref="ViewTransform.MostMargin"/>.</exception>
         public static IReadOnlyList<Primitive> Visible(Layer layer, ViewTransform view, double marginPixels)
         {
             if (layer == null) throw new ArgumentNullException(nameof(layer));

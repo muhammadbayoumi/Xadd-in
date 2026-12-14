@@ -9,7 +9,10 @@ namespace mbi.platform.drawing
         /// <summary>Millimetres on paper; on screen, millimetres at the window's DPI.</summary>
         Paper,
 
-        /// <summary>Metres in the drawing, so the size grows and shrinks with the zoom.</summary>
+        /// <summary>
+        /// Metres in the drawing, so the size grows and shrinks with the zoom. It is drawn at the scale across, so it keeps
+        /// its shape under a vertical exaggeration.
+        /// </summary>
         World,
     }
 

@@ -15,8 +15,9 @@ namespace mbi.platform.drawing
 
     /// <summary>
     /// A mark at a point, sized in any unit: in device or paper units it keeps its size on screen at every zoom; in world
-    /// units it is drawn to scale. A cross and a ring are drawn with a pen <see cref="OutlineWidth"/> device-independent
-    /// pixels wide, centred on their shape.
+    /// units it is drawn at the scale across, and keeps its shape under a vertical exaggeration
+    /// (<see cref="ViewTransform.DeviceLength"/>). A cross and a ring are drawn with a pen <see cref="OutlineWidth"/>
+    /// device-independent pixels wide, centred on their shape.
     /// </summary>
     public sealed class Marker : Primitive
     {

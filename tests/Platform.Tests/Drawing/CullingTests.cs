@@ -80,6 +80,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal("layer", Assert.Throws<ArgumentNullException>(() => Culling.Visible(null, view, 0)).ParamName);
             Assert.Equal("view", Assert.Throws<ArgumentNullException>(() => Culling.Visible(layer, null, 0)).ParamName);
             Assert.Equal("marginPixels", Assert.Throws<ArgumentOutOfRangeException>(() => Culling.Visible(layer, view, -1)).ParamName);
+            Assert.Equal("marginPixels", Assert.Throws<ArgumentOutOfRangeException>(() => Culling.Visible(layer, view, ViewTransform.MostMargin * 2)).ParamName);
             Assert.Empty(Culling.Visible(layer, view, 0));
         }
 
