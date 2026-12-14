@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 
 namespace mbi.platform.editing
@@ -39,6 +40,18 @@ namespace mbi.platform.editing
         {
             if (string.IsNullOrWhiteSpace(tableName) || tableName.Any(char.IsWhiteSpace))
                 throw new ArgumentException("An Excel table name is required, without spaces.", paramName);
+        }
+
+        /// <summary>
+        /// The sheet name with " (n)" after it, as Excel numbers a copy: "RebarX BBS (2)". The name's own part is cut so the
+        /// whole keeps to 31 characters, never between the two halves of a surrogate pair.
+        /// </summary>
+        internal static string NumberedSheetName(string sheetName, int number)
+        {
+            string suffix = " (" + number.ToString(CultureInfo.InvariantCulture) + ")";
+            int keep = Math.Min(sheetName.Length, MaxSheetName - suffix.Length);
+            if (keep < sheetName.Length && char.IsHighSurrogate(sheetName[keep - 1])) keep--;
+            return sheetName.Substring(0, keep) + suffix;
         }
     }
 }

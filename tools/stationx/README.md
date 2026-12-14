@@ -15,6 +15,29 @@ Python 3, standard library only.
 | `check_methods.py` | Measures the error of `sxgeom.py`'s methods against `hiprec.py` (facts-geometry.md 1.3 and 1.4 record the results). |
 | `mutation_check.py` | Plants one fault at a time in `sxgeom.py`, in memory, and checks that the vectors catch each (facts-geometry.md 9.4). |
 | `circle_vs_parabola.py` | How far a parabola departs from an exact circular vertical curve (facts-geometry.md 2.3). |
+| `published.py` | Computes the published examples of facts-geometry.md section 7 from their printed inputs and prints each result against the printed values. |
+| `make_vectors.py` | Writes the vector files: expected values from `hiprec.py`, each also computed with `sxgeom.py`. |
+
+## Regenerate the vectors
+
+From the repository root:
+
+```
+python -I tools/stationx/make_vectors.py
+```
+
+It writes every file but the two samples, which need the sample workbooks, into the test project's
+`vectors/` folder (`--out DIR` writes them elsewhere), then prints the largest difference between `sxgeom.py` and
+`hiprec.py` per file and kind. `check_vectors.py` and `mutation_check.py` then confirm the files.
+
+The default output folder is the committed one, `tests/StationX.Core.Tests/vectors/`. The tests compare the generated
+files with git's copy of them (`HEAD`), so running the generator does not hide a difference. `--out <folder>`
+regenerates them without touching the committed files.
+
+Five files come out byte for byte as committed. In `fresnel.json`, `vertical.json` and `published_clothoids.json`
+only the citations differ: each case's `ref` points to a section of facts-geometry.md, and no `url` is written.
+The ids of the published cases stay as committed, because the C# harness chooses how to check a published case by
+its id.
 
 ## Check the vectors
 

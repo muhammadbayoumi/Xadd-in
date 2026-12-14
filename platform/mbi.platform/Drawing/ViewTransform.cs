@@ -79,13 +79,13 @@ namespace mbi.platform.drawing
         /// </summary>
         public PointF ToDevice(Point2 world)
             => new PointF((float)((world.X - WorldCentre.X) * Scale + Device.Width / 2.0),
-                          (float)(Device.Height / 2.0 - (world.Y - WorldCentre.Y) * ScaleY));
+                          (float)(Device.Height / 2.0 - (world.Y - WorldCentre.Y) * ScaleUp));
 
         /// <summary>The point of the scene under a device position.</summary>
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of the position is not finite.</exception>
         public Point2 ToWorld(PointF device)
             => FinitePoint(WorldCentre.X + (device.X - Device.Width / 2.0) / Scale,
-                           WorldCentre.Y - (device.Y - Device.Height / 2.0) / ScaleY, device, nameof(device));
+                           WorldCentre.Y - (device.Y - Device.Height / 2.0) / ScaleUp, device, nameof(device));
 
         /// <summary>A length across the device, in metres: a pick tolerance of a few pixels, say.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The length is negative, not finite, or over <see cref="Scene.MostSize"/>.</exception>
@@ -126,7 +126,7 @@ namespace mbi.platform.drawing
         {
             Require.Margin(marginPixels, nameof(marginPixels));
             double halfWidth = (Device.Width / 2.0 + marginPixels) / Scale;
-            double halfHeight = (Device.Height / 2.0 + marginPixels) / ScaleY;
+            double halfHeight = (Device.Height / 2.0 + marginPixels) / ScaleUp;
             return new Bounds(WorldCentre.X - halfWidth, WorldCentre.Y - halfHeight, WorldCentre.X + halfWidth, WorldCentre.Y + halfHeight);
         }
 
@@ -149,7 +149,7 @@ namespace mbi.platform.drawing
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of the move is not finite.</exception>
         public ViewTransform PanBy(SizeF deviceDelta)
             => new ViewTransform(Scale, VerticalExaggeration,
-                                 FinitePoint(WorldCentre.X - deviceDelta.Width / Scale, WorldCentre.Y + deviceDelta.Height / ScaleY,
+                                 FinitePoint(WorldCentre.X - deviceDelta.Width / Scale, WorldCentre.Y + deviceDelta.Height / ScaleUp,
                                              deviceDelta, nameof(deviceDelta)),
                                  Device, Dpi);
 
@@ -191,7 +191,8 @@ namespace mbi.platform.drawing
         /// </summary>
         public const double FitSpan = 1;
 
-        private double ScaleY => Scale * VerticalExaggeration;
+        /// <summary>Device pixels per metre up the y axis: <see cref="Scale"/> times <see cref="VerticalExaggeration"/>.</summary>
+        public double ScaleUp => Scale * VerticalExaggeration;
 
         /// <summary>The least scale across for an exaggeration: the scale up is at least <see cref="LeastScale"/> too.</summary>
         private static double Least(double verticalExaggeration) => Math.Max(LeastScale, LeastScale / verticalExaggeration);
