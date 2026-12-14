@@ -86,6 +86,50 @@ class TheFits(unittest.TestCase):
             self.assertAlmostEqual(lam0, lam, delta=1e-10)
             self.assertLess(rms, 1e-7)
 
+    def test_an_arc_fit_ends_at_the_least_squares_arc_when_the_algebraic_circle_is_not_it(self):
+        """Points typed up to half a metre off the parallel: the algebraic circle fit_arc starts from is then not
+        their least-squares arc (metres away here), and the answer comes from its iterations; on points exactly on
+        the parallel the start is already the answer, and nothing shows whether the iterations work. That arc is
+        found here by another road: the model is linear in the centre, so the best centre for given lam0 and R is
+        the mean of the points less the parallel's points. With R fixed, lam0 alone is left: it is bisected where
+        the cost of the rest changes slope. With R free two are left, and R is not determined to a millimetre by
+        four points: there the fit has to stop where that cost is flat along lam0 and along R."""
+        R, s_ref, lam = 300.0, 1132.6, 0.3
+        pts = []
+        for s, de, dn in ((1100.0, 0.21, -0.08), (1130.0, -0.35, 0.12), (1160.0, 0.05, 0.44), (1190.0, -0.27, -0.19)):
+            e, n = arc_point(s)
+            pts.append((s, e + de, n + dn))
+        # about their mean, as fit_arc takes them: the smaller numbers keep more digits of the cost
+        be, bn = (sum(p[k] for p in pts) / len(pts) for k in (1, 2))
+        pts = [(s, e - be, n - bn) for s, e, n in pts]
+
+        def cost(lam0, r):
+            """(centre, cost) of the fit over the centre at this lam0 and R: the mean of the points less the
+            parallel's points, and the squares of those about it."""
+            q = [(e - (r + 4.25) * math.cos(lam0 + (s - s_ref) / r), n - (r + 4.25) * math.sin(lam0 + (s - s_ref) / r))
+                 for s, e, n in pts]
+            c = [sum(p[k] for p in q) / len(q) for k in (0, 1)]
+            return c, sum((x - c[0]) ** 2 + (y - c[1]) ** 2 for x, y in q)
+
+        def turning(slope, lo, hi):
+            """Where `slope` turns from under 0 to over 0 between lo and hi."""
+            for _ in range(60):
+                mid = 0.5 * (lo + hi)
+                lo, hi = (lo, mid) if slope(mid) > 0 else (mid, hi)
+            return 0.5 * (lo + hi)
+
+        lam0 = turning(lambda x: cost(x + 1e-5, R)[1] - cost(x - 1e-5, R)[1], lam - 0.01, lam + 0.01)
+        c, _ = cost(lam0, R)
+        ex, ey, r, l0, rms = SB.fit_arc(pts, s_ref, 4.25, R)
+        self.assertEqual(R, r)
+        for want, got in zip(c + [lam0], (ex, ey, l0)):
+            self.assertAlmostEqual(want, got, delta=1e-9)
+        self.assertAlmostEqual(math.sqrt(cost(l0, R)[1] / len(pts)), rms, delta=1e-12)
+        # R free: from where the fit stopped, the cost neither falls nor rises over 1e-5 in lam0 nor over 1e-2 in R
+        _, _, r, l0, _ = SB.fit_arc(pts, s_ref, 4.25, None)
+        for d_lam, d_r in ((1e-5, 0.0), (0.0, 1e-2)):
+            self.assertLess(abs(cost(l0 + d_lam, r + d_r)[1] - cost(l0 - d_lam, r - d_r)[1]), 1e-9)
+
     def test_the_profile_is_the_workbooks_segments(self):
         rows = [{"Segment Type": "Straight", "PVC [STATION]": 0.0, "PVC [ELEVATION]": 100.0, "PVT [STATION]": 50.0,
                  "PVT [ELEVATION]": 101.0},
@@ -105,20 +149,29 @@ class TheFits(unittest.TestCase):
         self.assertEqual(-10.0, SB.wrap180(350.0))
 
 
+def line_point(station):
+    """A point of the straight secondary axis the tests invent: on the line of heading 0.4 through (500000, 2700000),
+    which it passes at the station 2429.02, where model_bridge1 refers its fit to."""
+    return 500000.0 + (station - 2429.02) * math.cos(0.4), 2700000.0 + (station - 2429.02) * math.sin(0.4)
+
+
+def arc_point(station):
+    """A point of the curved secondary axis the tests invent: on the parallel 4.25 m outside a left turn of 300 m
+    about (1000, 2000), at the angle 0.3 + (station - 1132.6) / 300, the station model_bridge2 refers its fit to."""
+    lam = 0.3 + (station - 1132.6) / 300.0
+    return 1000.0 + 304.25 * math.cos(lam), 2000.0 + 304.25 * math.sin(lam)
+
+
 def line_points():
-    """Four typed points of a straight secondary axis: invented stations on one line through (500000, 2700000)."""
-    phi = 0.4
-    return [{"Axis": "P%d" % i, "Station": s, SB.X: 500000.0 + (s - 2429.02) * math.cos(phi),
-             SB.Y: 2700000.0 + (s - 2429.02) * math.sin(phi)} for i, s in enumerate((2405.0, 2429.02, 2460.0, 2520.0))]
+    """Four typed points of a straight secondary axis: invented stations on the line of line_point()."""
+    return [{"Axis": "P%d" % i, "Station": s, SB.X: e, SB.Y: n}
+            for i, (s, (e, n)) in enumerate((s, line_point(s)) for s in (2405.0, 2429.02, 2460.0, 2520.0))]
 
 
 def arc_points():
-    """Four typed points of a curved secondary axis: 4.25 m outside a left turn of 300 m about (1000, 2000)."""
-    def point(i, s):
-        lam = 0.3 + (s - 1132.6) / 300.0
-        return {"Axis": "P%d" % i, "Station": s, SB.X: 1000.0 + 304.25 * math.cos(lam),
-                SB.Y: 2000.0 + 304.25 * math.sin(lam)}
-    return [point(i, s) for i, s in enumerate((1100.0, 1130.0, 1160.0, 1190.0))]
+    """Four typed points of a curved secondary axis: invented stations on the parallel of arc_point()."""
+    return [{"Axis": "P%d" % i, "Station": s, SB.X: e, SB.Y: n}
+            for i, (s, (e, n)) in enumerate((s, arc_point(s)) for s in (1100.0, 1130.0, 1160.0, 1190.0))]
 
 
 def made_up_workbook():
@@ -143,16 +196,17 @@ def support_rows(wb):
 CELLS = ("founding_level", "foundation_thickness", "h_designer")     # where compute() keeps a support's three cells
 
 
-def support(name, station, section):
+def support(name, station, section, kind="Bearing axis"):
     """An axis row of a support whose three cells are ints, as a workbook may hold them."""
-    return {"Axis": name, "Axis Type": "Bearing axis", "Station": station, "Section": section,
+    return {"Axis": name, "Axis Type": kind, "Station": station, "Section": section,
             "Foundation Level": 97, "Foundation Depth": 1, SB.DESIGNER_HEIGHT: 7}
 
 
-def section_rows(section):
-    """Two points of a section, one on each side of the workbook's axis, both typed on the side they lie."""
+def section_rows(section, points=((1, 4.0), (2, -4.0))):
+    """Two points of a section by default, one on each side of the workbook's axis, each typed on the side it lies
+    on: 'N' where its dX is over 0, 'S' where it is not (a point on the axis agrees with either side)."""
     return [{"Section": section, "Point": i, "ΔX": dx, "ΔY": -0.5, "North-South": "N" if dx > 0 else "S"}
-            for i, dx in ((1, 4.0), (2, -4.0))]
+            for i, dx in points]
 
 
 def straight_workbook():
@@ -181,6 +235,45 @@ def arc_workbook(skewed="S1"):
                                       "θ": r["theta_deg"] + (0.4 if r["axis"] == skewed else 0.0),
                                       SB.X: 1000.0 + 304.25 * math.cos(lam),
                                       SB.Y: 2000.0 + 304.25 * math.sin(lam)})
+    return wb
+
+
+def sample1_workbook():
+    """The workbook of Sample 1 as the tests of the sample code need it, made up: the points of line_points(), two
+    of them (P1, P2) coordinate axes with a typed theta, P1's a turn less (as ATAN2 gives an angle), P2's half a
+    degree over the model's; the supports B1 and 'SEC06, STATION 2+463.02, LENGTH 4.00m' on S1; the fixed axis F1
+    on S2, a section with a bearing height; 'A1, STATION 2+429.02' on S3, whose point 3 is typed 'N' at a dX
+    under 0."""
+    pts = line_points()
+    theta = math.degrees(0.4 + 0.5 * math.pi) % 360.0
+    pts[1]["θ"], pts[2]["θ"] = theta - 360.0, theta + 0.5     # the model's theta: +dX is 90 deg left of the heading
+    s3 = section_rows("S3", ((1, 4.0), (2, 0.0), (3, -3.5), (4, -6.0)))
+    s3[1]["North-South"] = s3[2]["North-South"] = "N"     # point 2 on the axis agrees; point 3, at dX = -3.5, does not
+    return {
+        "PROFILE_DATA": [{"Segment Type": "Straight", "PVC [STATION]": 2400.0, "PVC [ELEVATION]": 100.0,
+                          "PVT [STATION]": 2650.0, "PVT [ELEVATION]": 101.0}],
+        "SECTION_DATA": [{"Section": "S1", "Superstructure Depth": 1.2, "Bearing Height": 0.5},
+                         {"Section": "S2", "Superstructure Depth": 1.5, "Bearing Height": 0.8},
+                         {"Section": "S3", "Superstructure Depth": 1.4, "Bearing Height": 0.3}],
+        "AXIS_DATA": [support("B1", 2450.0, "S1"), support("SEC06, STATION 2+463.02, LENGTH 4.00m", 2463.02, "S1"),
+                      {"Axis": "P1", "Axis Type": "Coordinate axis", "Station": 2429.02},
+                      {"Axis": "P2", "Axis Type": "Coordinate axis", "Station": 2460.0},
+                      support("F1", 2440.0, "S2", "Fixed axis"), support("A1, STATION 2+429.02", 2429.02, "S3")],
+        "COORDINATE_DATA": pts,
+        "Level_Verification_Calculations": [],
+        "SECTION_PROPERTY": section_rows("S1") + section_rows("S2", ((1, 6.0), (2, 0.0), (3, -6.0))) + s3,
+        "Points": {}}
+
+
+def sample2_workbook():
+    """arc_workbook() with its fourth point, 'P3', typed 0.35 m east of the parallel, with the model's theta, and
+    made a coordinate axis: the model of record leaves P3 out of the fit, so the fit is the generated arc, and in
+    the fit P3 would move the centre; compute() gives P3 the residual of where it is typed."""
+    wb = arc_workbook()
+    p3 = wb["COORDINATE_DATA"][3]
+    p3[SB.X] += 0.35
+    p3["θ"] = math.degrees(0.3 + (1190.0 - 1132.6) / 300.0) % 360.0     # the model's theta there: the parallel's angle
+    wb["AXIS_DATA"].append({"Axis": "P3", "Axis Type": "Coordinate axis", "Station": 1190.0})
     return wb
 
 
@@ -392,6 +485,128 @@ class TheCheckerOnAMadeUpSection(unittest.TestCase):
         self.assertEqual(1, len(ck.fail))               # read as 'S', the point would disagree too: a second failure
         for word in ("BRIDGE1-SECTION-B1", "'s'"):
             self.assertIn(word, ck.fail[0])
+
+
+class TheSampleCodeOnMadeUpWorkbooks(unittest.TestCase):
+    """What ran so far only where the owner's workbooks are (WithTheWorkbooks), on two workbooks made up here: the
+    two models, compute(), section_points() and make_vectors.v_samples. Their typed points lie on a line and on a
+    parallel the tests generate themselves (line_point(), arc_point()), so what the sample code must give is known
+    without any workbook."""
+
+    def test_sample_1_is_the_line_through_its_typed_points_starting_right_of_it(self):
+        m = SB.model_bridge1(sample1_workbook())
+        fit, ra = m["fit"], m["road_axis"]
+        # the line itself, unrounded: its heading and its point at the station it is referred to
+        for want, got in zip(line_point(2429.02) + (0.4,), (fit["E_ref"], fit["N_ref"], fit["heading"])):
+            self.assertAlmostEqual(want, got, delta=1e-9)
+        self.assertAlmostEqual(0.4, ra["start_heading"], delta=1e-9)
+        # the alignment starts at 2400 on the secondary axis's point there, 9.425 m to the right of the line, away
+        # from its left-hand normal (-sin phi, cos phi); the start is written to 4 decimals
+        e, n = line_point(2400.0)
+        for want, got in zip((e + 9.425 * math.sin(0.4), n - 9.425 * math.cos(0.4)), (ra["start_e"], ra["start_n"])):
+            self.assertAlmostEqual(want, got, delta=5e-5 + 1e-9)
+        self.assertEqual((2400.0, [["line", 250.0, 0.0, 0.0]]), (ra["start_station"], ra["elements"]))
+        self.assertEqual([[2400.0, 9.425]], m["bridge_offset"])
+
+    def test_sample_2_is_the_arc_through_its_typed_points_with_p3_left_out(self):
+        wb = sample2_workbook()
+        m = SB.model_of_record(wb)
+        fit, ra = m["fit"], m["road_axis"]
+        self.assertEqual(300.0, fit["R_road"])
+        for want, got in zip((1000.0, 2000.0), (fit["centre_e"], fit["centre_n"])):
+            self.assertAlmostEqual(want, got, delta=1e-6)
+        self.assertAlmostEqual(0.3, fit["lam0"], delta=1e-12)
+        self.assertLess(fit["rms_m"], 1e-9)          # P3, typed off the parallel, is left out of the fit
+        self.assertIn("(excluded: P3)", fit["method"])
+        # P3 lies off the parallel: in the fit it would move the centre
+        p3_in = SB.model_bridge2(wb, R_fixed=300.0)["fit"]
+        self.assertGreater(math.hypot(p3_in["centre_e"] - 1000.0, p3_in["centre_n"] - 2000.0), 1e-3)
+        # the alignment is the arc inside the parallel, from 1100 to 1260, turning left: its heading is the angle's
+        # tangent, the angle + pi/2; the start is written to 4 decimals
+        lam_s = 0.3 + (1100.0 - 1132.6) / 300.0
+        self.assertAlmostEqual(lam_s + 0.5 * math.pi, ra["start_heading"], delta=1e-9)
+        for want, got in zip((1000.0 + 300.0 * math.cos(lam_s), 2000.0 + 300.0 * math.sin(lam_s)),
+                             (ra["start_e"], ra["start_n"])):
+            self.assertAlmostEqual(want, got, delta=5e-5 + 1e-9)
+        self.assertEqual([["arc", 160.0, round(1.0 / 300.0, 15), round(1.0 / 300.0, 15)]], ra["elements"])
+        self.assertEqual([[1100.0, -4.25]], m["bridge_offset"])
+
+    def test_compute_places_every_axis_on_the_typed_secondary_axis_at_its_station(self):
+        """E and N where the points were typed, on the line and on the parallel; theta toward the workbook's +dX side,
+        90 deg left of a straight's heading and the parallel's own angle outside a left turn; the residual what the
+        model has less what the workbook typed. The alignment's start is written to 4 decimals: E and N to 0.1 mm."""
+        for wb, model, point, theta, s0, grade, rise in (
+                (sample1_workbook(), SB.model_bridge1, line_point, lambda s: math.degrees(0.4 + 0.5 * math.pi) % 360.0,
+                 2400.0, 0.004, 0.235625),
+                (sample2_workbook(), SB.model_of_record, arc_point,
+                 lambda s: math.degrees(0.3 + (s - 1132.6) / 300.0) % 360.0, 1000.0, 0.01, 0.244375)):
+            typed = {c["Axis"]: c["θ"] for c in wb["COORDINATE_DATA"] if "θ" in c}
+            for r in SB.compute(wb, model(wb)):
+                with self.subTest(model=model.__name__, axis=r["axis"]):
+                    for want, got in zip(point(r["station"]), (r["E"], r["N"])):
+                        self.assertAlmostEqual(want, got, delta=1e-4)
+                    self.assertAlmostEqual(theta(r["station"]), r["theta_deg"], delta=1e-9)
+                    # the profile: one straight rising from 100.0 at `s0` with the grade `grade`; the crossfall: one
+                    # slope rising 2.5 % to the left, 5.75 % to the right, over the 9.425 m, the 4.25 m, of the offset
+                    self.assertAlmostEqual(100.0 + grade * (r["station"] - s0), r["z_road"], delta=1e-9)
+                    self.assertAlmostEqual(rise, r["rise_to_bridge_axis"], delta=1e-12)
+                    self.assertAlmostEqual(r["z_road"] + rise - 0.06, r["z_structure"], delta=1e-9)
+                    if r["axis"] in typed:      # the model's theta less the typed one, within half a turn either way
+                        want = (theta(r["station"]) - typed[r["axis"]] + 180.0) % 360.0 - 180.0
+                        self.assertAlmostEqual(want, r["residual"]["theta_deg"], delta=1e-9)
+                    if r["axis"] == "P3":        # typed 0.35 m east of the model
+                        # that residual along the axis and to its left (the alignment's heading is the angle + pi/2)
+                        heading = 0.3 + (r["station"] - 1132.6) / 300.0 + 0.5 * math.pi
+                        for want, got in zip((-0.35 * math.cos(heading), 0.35 * math.sin(heading)),
+                                             (r["residual_along_axis"], r["residual_across_axis_left"])):
+                            self.assertAlmostEqual(want, got, delta=1e-4)
+
+    def test_compute_gives_each_support_its_levels_and_a_fixed_axis_no_bearing_height(self):
+        """The depth is its section's; the bearing height is the section's for a bearing axis and 0.0 for a fixed
+        axis, whatever its section holds; the levels are level_comparison's, given what the row holds."""
+        rows = {r["axis"]: r for r in support_rows(sample1_workbook())}
+        levels = ("z_pier_top", "z_foundation_top", "h_current", "diff_current_minus_designer")
+        for axis, kind, depth, bearing in (("B1", "Bearing axis", 1.2, 0.5),
+                                           ("SEC06, STATION 2+463.02, LENGTH 4.00m", "Bearing axis", 1.2, 0.5),
+                                           ("A1, STATION 2+429.02", "Bearing axis", 1.4, 0.3),
+                                           ("F1", "Fixed axis", 1.5, 0.8)):
+            with self.subTest(axis=axis):
+                r = rows[axis]
+                self.assertEqual((kind, depth), (r["type"], r["depth"]))
+                read = 0.0 if kind == "Fixed axis" else bearing
+                self.assertEqual(read, r["bearing_height"])
+                lc = SB.G.level_comparison(r["z_road"], r["rise_to_bridge_axis"], 0.06, depth, read,
+                                           *[r[k] for k in CELLS])
+                self.assertEqual([lc[k] for k in levels], [r[k] for k in levels])
+
+    def test_section_points_mark_the_point_typed_on_the_other_side_and_no_other(self):
+        wb = sample1_workbook()
+        station, pts = SB.section_points(wb, SB.model_bridge1(wb), "A1, STATION 2+429.02")
+        self.assertEqual(2429.02, station)
+        self.assertEqual([1, 2, 3, 4], [p["point"] for p in pts])
+        self.assertEqual([4.0, 0.0, -3.5, -6.0], [p["dX_left"] for p in pts])    # the workbook's +dX is the model's left
+        self.assertEqual(["N", "N", "N", "S"], [p["side_typed"] for p in pts])
+        self.assertEqual([False, False, True, False], [p["side_disagrees"] for p in pts])     # point 3 only
+        # the section's point on the axis (dX = 0) lies on the secondary axis at the station
+        for want, got in zip(line_point(2429.02), (pts[1]["E"], pts[1]["N"])):
+            self.assertAlmostEqual(want, got, delta=1e-4)
+        # every other section of the two workbooks has its points typed on the side they lie
+        wb2 = sample2_workbook()
+        for book, model, axes in ((wb, SB.model_bridge1(wb), ("B1", "SEC06, STATION 2+463.02, LENGTH 4.00m", "F1")),
+                                  (wb2, SB.model_of_record(wb2), ("A1", "S1"))):
+            for axis in axes:
+                marked = [p["point"] for p in SB.section_points(book, model, axis)[1] if p["side_disagrees"]]
+                self.assertEqual([], marked, axis)
+
+    def test_the_two_sample_files_are_written_from_the_made_up_workbooks_and_pass_the_check(self):
+        folder = temporary_folder(self)
+        _, printed = quietly(MV.v_samples, folder, sample1_workbook(), sample2_workbook())
+        self.assertEqual(sorted(SAMPLE_FILES), sorted(os.listdir(folder)), printed)
+        # no other file a rule expects is in the folder: what the check says of these two is what there is to read
+        results = CV.check(folder)
+        for name in SAMPLE_FILES:
+            self.assertGreater(results[name].comparisons, 0, name)
+            self.assertEqual([], results[name].failures, name)
 
 
 @unittest.skipUnless(WORKBOOKS, "STATIONX_SAMPLES does not name the folder of the two sample workbooks")
