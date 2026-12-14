@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+
+namespace mbi.window.core
+{
+    /// <summary>
+    /// One tab a product supplies to the side pane (#306, part 6): its title and its own buttons, which D2 draws
+    /// beside its title. A tab that works is active. One whose use is not decided yet, or which cannot act now, is
+    /// drawn inactive, and the window says its reason in its tooltip. The core holds the tab as data, set and read on
+    /// the window's UI thread.
+    /// </summary>
+    public sealed class SideTab
+    {
+        /// <summary>Makes one tab a product supplies to the side pane.</summary>
+        /// <param name="id">The tab's id.</param>
+        /// <param name="title">The tab's title, as the side pane shows it.</param>
+        /// <param name="buttons">
+        /// The tab's own buttons, in the order D2 draws them beside its title, or null where it has none.
+        /// </param>
+        /// <param name="inactive">
+        /// Why the window draws the tab inactive, or <see cref="InactiveReason.None"/> for a tab that works.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="id"/> or <paramref name="title"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="id"/> or <paramref name="title"/> is empty or only white space, or <paramref name="buttons"/>
+        /// holds a null entry or two buttons with one id.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="inactive"/> is not one of <see cref="InactiveReason"/>.
+        /// </exception>
+        public SideTab(
+            string id,
+            string title,
+            IEnumerable<PageAction> buttons = null,
+            InactiveReason inactive = InactiveReason.None)
+        {
+            CoreText.Require(id, nameof(id), "A tab needs an id that is not empty.");
+            CoreText.Require(title, nameof(title), "A tab needs a title that is not empty.");
+            if (inactive != InactiveReason.None && inactive != InactiveReason.NotDecided
+                && inactive != InactiveReason.CannotActNow)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(inactive), inactive, "A tab is active, its use is not decided yet, or it cannot act now.");
+            }
+
+            var copy = new List<PageAction>();
+            if (buttons != null)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (PageAction button in buttons)
+                {
+                    if (button == null)
+                        throw new ArgumentException("A button of a tab is not null.", nameof(buttons));
+                    if (!seen.Add(button.Id))
+                    {
+                        throw new ArgumentException(
+                            "Two of a tab's buttons have the id '" + button.Id + "'.", nameof(buttons));
+                    }
+                    copy.Add(button);
+                }
+            }
+
+            Id = id;
+            Title = title;
+            Buttons = copy.AsReadOnly();
+            Reason = inactive;
+        }
+
+        /// <summary>The tab's id.</summary>
+        public string Id { get; }
+
+        /// <summary>The tab's title, as the side pane shows it.</summary>
+        public string Title { get; }
+
+        /// <summary>The tab's own buttons, in the order given, which D2 draws beside its title.</summary>
+        public IReadOnlyList<PageAction> Buttons { get; }
+
+        /// <summary>
+        /// Why the window draws the tab inactive, for its tooltip, or <see cref="InactiveReason.None"/> for a tab that
+        /// works.
+        /// </summary>
+        public InactiveReason Reason { get; }
+
+        /// <summary>
+        /// Whether the tab works, so the window draws it active: true exactly while <see cref="Reason"/> is
+        /// <see cref="InactiveReason.None"/>.
+        /// </summary>
+        public bool IsActive
+        {
+            get { return Reason == InactiveReason.None; }
+        }
+    }
+}
