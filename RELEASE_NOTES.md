@@ -9,6 +9,10 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.80
+
+- Groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
 ## 1.0.1.79
 
 - A first start that shows what it is doing. After you install, a "Setup" group on the ribbon shows a
