@@ -105,6 +105,155 @@ class TheFits(unittest.TestCase):
         self.assertEqual(-10.0, SB.wrap180(350.0))
 
 
+def line_points():
+    """Four typed points of a straight secondary axis: invented stations on one line through (500000, 2700000)."""
+    phi = 0.4
+    return [{"Axis": "P%d" % i, "Station": s, SB.X: 500000.0 + (s - 2429.02) * math.cos(phi),
+             SB.Y: 2700000.0 + (s - 2429.02) * math.sin(phi)} for i, s in enumerate((2405.0, 2429.02, 2460.0, 2520.0))]
+
+
+def arc_points():
+    """Four typed points of a curved secondary axis: 4.25 m outside a left turn of 300 m about (1000, 2000)."""
+    def point(i, s):
+        lam = 0.3 + (s - 1132.6) / 300.0
+        return {"Axis": "P%d" % i, "Station": s, SB.X: 1000.0 + 304.25 * math.cos(lam),
+                SB.Y: 2000.0 + 304.25 * math.sin(lam)}
+    return [point(i, s) for i, s in enumerate((1100.0, 1130.0, 1160.0, 1190.0))]
+
+
+def made_up_workbook():
+    """The tables compute() and the two models read, in the shape read_workbook() gives them: one profile segment,
+    one section, a support and a coordinate axis, on the points of line_points()."""
+    return {
+        "PROFILE_DATA": [{"Segment Type": "Straight", "PVC [STATION]": 2400.0, "PVC [ELEVATION]": 100.0,
+                          "PVT [STATION]": 2650.0, "PVT [ELEVATION]": 101.0}],
+        "SECTION_DATA": [{"Section": "S1", "Superstructure Depth": 1.2, "Bearing Height": 0.5}],
+        "AXIS_DATA": [{"Axis": "B1", "Axis Type": "Bearing axis", "Station": 2450.0, "Section": "S1",
+                       "Foundation Level": 97.0, "Foundation Depth": 1.0, SB.DESIGNER_HEIGHT: 1.3},
+                      {"Axis": "C1", "Axis Type": "Coordinate axis", "Station": 2475.0, "Section": "S1"}],
+        "COORDINATE_DATA": line_points(),
+        "Level_Verification_Calculations": []}
+
+
+def support_rows(wb):
+    """compute() on the straight model of the workbook `wb`."""
+    return SB.compute(wb, SB.model_bridge1(wb))
+
+
+class RefusingWhatCannotBeRead(unittest.TestCase):
+    """A cell or a row that cannot be read is refused by name (table, axis or segment, column): it is no longer
+    turned into 0.0, a point left out of a fit or a joint left out of a profile. The tables are made up."""
+
+    def refusal(self, function, *named):
+        """`function` raises a ValueError whose message holds every string of `named`."""
+        with self.assertRaises(ValueError) as raised:
+            function()
+        for word in named:
+            self.assertIn(word, str(raised.exception))
+
+    def test_the_made_up_workbook_reads(self):
+        wb = made_up_workbook()
+        b1 = support_rows(wb)[0]
+        self.assertEqual(("Bearing axis", 1.2, 0.5), (b1["type"], b1["depth"], b1["bearing_height"]))
+        self.assertIn("4 typed bridge-axis points", SB.model_bridge1(wb)["fit"]["method"])
+        self.assertIn("4 typed bridge-axis points",
+                      SB.model_bridge2(dict(wb, COORDINATE_DATA=arc_points()))["fit"]["method"])
+
+    def test_a_support_whose_section_is_not_in_section_data_is_refused(self):
+        wb = made_up_workbook()
+        wb["AXIS_DATA"][0]["Section"] = "S9"
+        self.refusal(lambda: support_rows(wb), "AXIS_DATA", "'B1'", "'Section'", "'S9'")
+        wb["AXIS_DATA"][0]["Axis Type"] = "Coordinate axis"    # reads nothing of its section
+        self.assertEqual("B1", support_rows(wb)[0]["axis"])
+
+    def test_a_section_without_the_depth_column_is_refused(self):
+        wb = made_up_workbook()
+        del wb["SECTION_DATA"][0]["Superstructure Depth"]
+        self.refusal(lambda: support_rows(wb), "SECTION_DATA", "'B1'", "'Superstructure Depth'")
+
+    def test_a_bearing_axis_section_without_the_bearing_height_column_is_refused(self):
+        wb = made_up_workbook()
+        del wb["SECTION_DATA"][0]["Bearing Height"]
+        self.refusal(lambda: support_rows(wb), "SECTION_DATA", "'B1'", "'Bearing Height'")
+        wb["AXIS_DATA"][0]["Axis Type"] = "Fixed axis"         # a fixed axis reads no bearing height
+        self.assertEqual(0.0, support_rows(wb)[0]["bearing_height"])
+
+    def test_a_section_cell_that_is_no_number_is_refused(self):
+        for column in ("Superstructure Depth", "Bearing Height"):
+            with self.subTest(column=column):
+                wb = made_up_workbook()
+                wb["SECTION_DATA"][0][column] = "1,2"
+                self.refusal(lambda: support_rows(wb), "SECTION_DATA", "'B1'", "'%s'" % column)
+
+    def test_an_empty_bearing_height_cell_reads_as_zero(self):
+        for column, key in (("Bearing Height", "bearing_height"), ("Superstructure Depth", "depth")):
+            for empty in (None, ""):
+                with self.subTest(column=column, cell=empty):
+                    wb = made_up_workbook()
+                    wb["SECTION_DATA"][0][column] = empty
+                    self.assertEqual(0.0, support_rows(wb)[0][key])
+
+    def test_a_named_axis_row_without_a_number_in_its_station_is_refused(self):
+        for cell in (None, "2450"):
+            with self.subTest(cell=cell):
+                wb = made_up_workbook()
+                wb["AXIS_DATA"][0]["Station"] = cell
+                self.refusal(lambda: support_rows(wb), "AXIS_DATA", "'B1'", "'Station'")
+
+    def test_a_named_axis_row_with_an_unknown_axis_type_is_refused(self):
+        wb = made_up_workbook()
+        wb["AXIS_DATA"][1]["Axis Type"] = "Bearing Axis"       # another spelling: the support's levels would drop out
+        self.refusal(lambda: support_rows(wb), "AXIS_DATA", "'C1'", "'Axis Type'")
+
+    def test_an_axis_row_without_a_name_is_skipped(self):
+        wb = made_up_workbook()
+        named = support_rows(wb)
+        wb["AXIS_DATA"][0:0] = [{"Axis": None, "Axis Type": "Pier", "Station": "2450"}]
+        self.assertEqual(named, support_rows(wb))
+
+    def test_a_named_coordinate_row_without_a_number_is_refused(self):
+        for model, points in ((SB.model_bridge1, line_points), (SB.model_bridge2, arc_points)):
+            for column in ("Station", SB.X, SB.Y):
+                with self.subTest(model=model.__name__, column=column):
+                    wb = made_up_workbook()
+                    wb["COORDINATE_DATA"] = points()
+                    wb["COORDINATE_DATA"][1][column] = ""
+                    self.refusal(lambda: model(wb), "COORDINATE_DATA", "'P1'", "'%s'" % column)
+
+    def test_too_few_points_to_fit_a_line_are_refused(self):
+        wb = made_up_workbook()
+        wb["COORDINATE_DATA"] = line_points()[:1]
+        self.refusal(lambda: SB.model_bridge1(wb), "COORDINATE_DATA", "'Station'", "needs 2")
+
+    def test_too_few_points_to_fit_an_arc_are_refused(self):
+        wb = made_up_workbook()
+        wb["COORDINATE_DATA"] = arc_points()[:2]
+        self.refusal(lambda: SB.model_bridge2(wb), "COORDINATE_DATA", "'Station'", "needs 3")
+
+    def test_a_coordinate_row_with_nothing_in_it_is_skipped(self):
+        wb = made_up_workbook()
+        straight, curved = SB.model_bridge1(wb), SB.model_bridge2(dict(wb, COORDINATE_DATA=arc_points()))
+        wb["COORDINATE_DATA"][2:2] = [{}, {"Axis": None, "Station": None, SB.X: None, SB.Y: None}]
+        self.assertEqual(straight, SB.model_bridge1(wb))
+        self.assertEqual(curved, SB.model_bridge2(dict(wb, COORDINATE_DATA=arc_points() + [{}])))
+
+    def test_a_profile_without_any_segment_is_refused(self):
+        for rows in ([], [{"Segment Type": "Curve", "PVC [STATION]": 0.0, "PVT [STATION]": 10.0}]):
+            with self.subTest(rows=rows):
+                self.refusal(lambda: SB.profile_from_segments(rows), "PROFILE_DATA", "'Segment Type'")
+
+    def test_a_step_between_two_profile_segments_is_refused(self):
+        first = made_up_workbook()["PROFILE_DATA"]
+        second = {"Segment Type": "Straight", "PVC [STATION]": 2650.0, "PVC [ELEVATION]": 105.0,
+                  "PVT [STATION]": 2700.0, "PVT [ELEVATION]": 106.0}
+        self.refusal(lambda: SB.profile_from_segments(first + [second]), "PROFILE_DATA", "segment 2",
+                     "'PVC [ELEVATION]'", "'PVT [ELEVATION]'")
+        second["PVC [ELEVATION]"] = 101.0 + 1e-6           # a step of a micron is still a step
+        self.refusal(lambda: SB.profile_from_segments(first + [second]), "PROFILE_DATA", "'PVC [ELEVATION]'")
+        second["PVC [ELEVATION]"] = 101.0 + 1e-10          # within 1e-9 m of the last segment's PVT: the same joint
+        self.assertEqual([[2700.0, 106.0, None]], SB.profile_from_segments(first + [second])[2:])
+
+
 @unittest.skipUnless(WORKBOOKS, "STATIONX_SAMPLES does not name the folder of the two sample workbooks")
 class WithTheWorkbooks(unittest.TestCase):
 

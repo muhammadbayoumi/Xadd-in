@@ -77,6 +77,39 @@ def num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def section_value(section, axis, column):
+    """A number read from one SECTION_DATA row, the one named in 'Section' by the axis `axis`. An empty cell (None or
+    '') reads as 0.0, as the workbook's own formulas read it. A row without the column, or a cell that holds anything
+    but a number, is refused: read as 0.0 it would move a support's levels without a word."""
+    if column not in section:
+        raise ValueError("SECTION_DATA: section '%s' of axis '%s' has no column '%s'" % (section, axis, column))
+    v = section[column]
+    if v in (None, ""):
+        return 0.0
+    if not num(v):
+        raise ValueError("SECTION_DATA: section '%s' of axis '%s' has no number in '%s': %r" % (section, axis, column, v))
+    return float(v)
+
+
+def coordinate_points(wb, least, exclude=()):
+    """COORDINATE_DATA as (station, X, Y) points, in the order of the table, for a fit that needs `least` of them.
+
+    A row with an 'Axis' needs a number in 'Station', X and Y: without one it used to be left out of the fit without a
+    word, so the alignment was fitted to fewer points than the workbook holds. A row with no 'Axis' is read as before:
+    nothing in it, or without a number in 'Station' and X, it is left out; with both, it is a point."""
+    rows = []
+    for c in wb["COORDINATE_DATA"]:
+        for k in ("Station", X, Y):
+            if c.get("Axis") and not num(c.get(k)):
+                raise ValueError("COORDINATE_DATA: axis '%s' has no number in '%s': %r" % (c["Axis"], k, c.get(k)))
+        if num(c.get(X)) and num(c.get("Station")) and c.get("Axis") not in exclude:
+            rows.append(c)
+    if len(rows) < least:
+        raise ValueError("COORDINATE_DATA: only %d point%s with a number in 'Station', '%s' and '%s'; a fit needs %d"
+                         % (len(rows), "" if len(rows) == 1 else "s", X, Y, least))
+    return [(c["Station"], c[X], c[Y]) for c in rows]
+
+
 def profile_from_segments(rows):
     """PVI list [station, elevation, curve] that reproduces the workbook's PROFILE_DATA segments exactly.
 
@@ -85,11 +118,17 @@ def profile_from_segments(rows):
     the symmetric parabola only when the PVI is centred; anything else is refused. Every segment end becomes a PVI;
     where the grades on both sides of it differ and no curve is given, it is an angle point."""
     segs = [r for r in rows if r.get("Segment Type") in ("Straight", "Vertical Curve")]
+    if not segs:
+        raise ValueError("PROFILE_DATA: no row has 'Straight' or 'Vertical Curve' in 'Segment Type'")
     pvis = [[float(segs[0]["PVC [STATION]"]), float(segs[0]["PVC [ELEVATION]"]), None]]
-    for r in segs:
+    for i, r in enumerate(segs):
         s_a, s_e = float(r["PVC [STATION]"]), float(r["PVT [STATION]"])
+        z_a = float(r["PVC [ELEVATION]"])
         if abs(s_a - pvis[-1][0]) > 1e-9:
             raise ValueError("profile segments are not contiguous at %.3f" % s_a)
+        if abs(z_a - pvis[-1][1]) > 1e-9:      # a step between two segments would be dropped without a word
+            raise ValueError("PROFILE_DATA: segment %d begins at %.3f with 'PVC [ELEVATION]' %.4f, where the segment "
+                             "before it ends at 'PVT [ELEVATION]' %.4f" % (i + 1, s_a, z_a, pvis[-1][1]))
         if r["Segment Type"] == "Vertical Curve":
             s_v = float(r["PVI [STATION]"])
             if abs((s_v - s_a) - (s_e - s_v)) > 1e-9:
@@ -185,8 +224,7 @@ def fit_arc(pts, s_ref, d_out, R_fixed=None):
 # ----------------------------------------------------------------------------------------------------------------
 
 def model_bridge1(wb):
-    coords = [c for c in wb["COORDINATE_DATA"] if num(c.get(X)) and num(c.get("Station"))]
-    pts = [(c["Station"], c[X], c[Y]) for c in coords]
+    pts = coordinate_points(wb, 2)
     s_ref = 2429.02
     e0, n0, phi = fit_line(pts, s_ref)
     d = 9.425                       # secondary axis LEFT of the alignment: the workbook's +dX side (section 8.1)
@@ -209,9 +247,7 @@ def model_bridge1(wb):
 
 
 def model_bridge2(wb, R_fixed=None, exclude=(), profile="workbook"):
-    coords = [c for c in wb["COORDINATE_DATA"] if num(c.get(X)) and num(c.get("Station"))
-              and c.get("Axis") not in exclude]
-    pts = sorted((c["Station"], c[X], c[Y]) for c in coords)
+    pts = sorted(coordinate_points(wb, 3, exclude))
     s_ref = 1132.6
     d_out = 4.25
     cx, cy, R, lam0, rms = fit_arc(pts, s_ref, d_out, R_fixed)
@@ -276,19 +312,28 @@ def compute(wb, model):
     out = []
     for ax in wb["AXIS_DATA"]:
         name = ax.get("Axis")
-        if not name or not num(ax.get("Station")):
+        if not name:
             continue
+        if not num(ax.get("Station")):
+            raise ValueError("AXIS_DATA: axis '%s' has no number in 'Station': %r" % (name, ax.get("Station")))
+        kind = ax.get("Axis Type")
+        if kind not in ("Bearing axis", "Fixed axis", "Coordinate axis"):
+            raise ValueError("AXIS_DATA: axis '%s' has an unknown 'Axis Type': %r" % (name, kind))
         s = float(ax["Station"])
         e, n, psi, d = G.section_frame(al, law, s)
         theta = theta_of(model, psi)
         z_road, grade = prof.at(s)
         rise = xf.rise(s, d)
-        S = sec.get(ax.get("Section"), {})
-        depth = float(S.get("Superstructure Depth") or 0.0)
-        bearing = 0.0 if ax["Axis Type"] == "Fixed axis" else float(S.get("Bearing Height") or 0.0)
-        row = {"axis": name, "type": ax["Axis Type"], "section": ax.get("Section"), "station": s, "E": e, "N": n,
+        row = {"axis": name, "type": kind, "section": ax.get("Section"), "station": s, "E": e, "N": n,
                "psi": psi, "theta_deg": theta, "z_road": z_road, "grade": grade, "rise_to_bridge_axis": rise}
-        if ax["Axis Type"] in ("Bearing axis", "Fixed axis"):
+        if kind in ("Bearing axis", "Fixed axis"):
+            # only a support reads its section's depth and bearing height; a missing one would be 0.0 without a word
+            section = ax.get("Section")
+            if section not in sec:
+                raise ValueError("AXIS_DATA: axis '%s' has in 'Section' a section that SECTION_DATA does not hold: %r"
+                                 % (name, section))
+            depth = section_value(sec[section], name, "Superstructure Depth")
+            bearing = 0.0 if kind == "Fixed axis" else section_value(sec[section], name, "Bearing Height")
             lc = G.level_comparison(z_road, rise, model["surfacing"], depth, bearing, float(ax["Foundation Level"]),
                                     float(ax["Foundation Depth"]), float(ax[DESIGNER_HEIGHT]))
             row.update(lc)
