@@ -194,7 +194,7 @@ namespace mbiXaddin.Core.Setup
         /// A wall clock stepped back by a time sync makes both spans negative, and a negative span is
         /// below every limit, so this answers KeepWaiting until the wall clock catches up: an hour's step
         /// disables the 30-second limit and the 3-minute ceiling for an hour. A step forward fails the
-        /// attempt at once. The project has shipped this defect three times (.claude/mbi-review-profile.md
+        /// attempt at once. The project has shipped this defect three times (.claude/review-profile.md
         /// section 2). This rule cannot see where its inputs came from, so the contract is stated here and
         /// held where they are produced.
         /// </summary>
