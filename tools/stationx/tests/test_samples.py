@@ -8,6 +8,7 @@ import hashlib
 import io
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,8 @@ import samples as SB
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKBOOKS = os.environ.get("STATIONX_SAMPLES")
 SAMPLE_FILES = ("sample_bridge1.json", "sample_bridge2.json")
+# the document whose section 8 holds the report's tables, at the root of the repository
+FACTS_GEOMETRY = os.path.join(os.path.dirname(os.path.dirname(TOOLS)), "docs", "stationx", "facts-geometry.md")
 
 
 def temporary_folder(test):
@@ -609,6 +612,60 @@ class TheSampleCodeOnMadeUpWorkbooks(unittest.TestCase):
             self.assertEqual([], results[name].failures, name)
 
 
+def facts_geometry():
+    """The lines of facts-geometry.md, the document whose section 8 holds the report's tables."""
+    with open(FACTS_GEOMETRY, encoding="utf-8") as fh:
+        return fh.read().splitlines()
+
+
+def cells(line):
+    """The cells of one row of a Markdown table, without the spaces around them."""
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def table(lines, header):
+    """The Markdown table among `lines` whose header row begins `header`: the cells of that row and those of every
+    row under it, up to the first line that is no row. No line begins `header`: LookupError, so that nothing is
+    compared with an empty table."""
+    for i, line in enumerate(lines):
+        if line.startswith(header):
+            rows = []
+            for line in lines[i + 2:]:               # past the rule under the header
+                if not line.startswith("|"):
+                    break
+                rows.append(cells(line))
+            return cells(lines[i]), rows
+    raise LookupError("no line begins %r" % (header,))
+
+
+def lines_under(lines, heading):
+    """The lines after the one that begins `heading`, up to the next heading. No line begins `heading`: []."""
+    for i, line in enumerate(lines):
+        if line.startswith(heading):
+            end = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("#")), len(lines))
+            return lines[i + 1:end]
+    return []
+
+
+def number(text):
+    """The number `text` is; None where it is none ('-', 'none', 'SEC06')."""
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def to_the_digits(printed, typed):
+    """The number `printed` with as many decimals as `typed`, a number as facts-geometry.md prints it (300.0000 is
+    300 there, and -0.0 is 0.0): as text, to compare the two digit by digit. What is no number, as it is."""
+    digits = len(typed.partition(".")[2])
+    try:
+        value = round(float(printed), digits)
+    except ValueError:
+        return printed
+    return "%.*f" % (digits, value + 0.0)
+
+
 @unittest.skipUnless(WORKBOOKS, "STATIONX_SAMPLES does not name the folder of the two sample workbooks")
 class WithTheWorkbooks(unittest.TestCase):
 
@@ -638,6 +695,47 @@ class WithTheWorkbooks(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertIn("## SAMPLE 1", printed)
         self.assertIn("## SAMPLE 2", printed)
+
+    def test_the_other_fits_of_sample_2_are_what_section_83_prints(self):
+        """Every fit of the table of facts-geometry.md 8.3: the report's line for it under 'other fits of Sample 2'
+        gives the same R, rms, worst plan residual without P3 and P3 along and across, to the digits the doc prints.
+        The doc's 'R = 300 m, P3 left out (the model)' is the report's 'R = 300, P3 left out (the model)'."""
+        code, printed = quietly(SB.main, ["--samples", WORKBOOKS])
+        self.assertEqual(0, code, printed)
+        fit = re.compile(r"^- (.*): R = (\S+) m, rms (\S+) mm, worst plan residual without P3 (\S+) mm, "
+                         r"P3 along (\S+) mm across (\S+) mm$")
+        under = lines_under(printed.splitlines(), "### information: other fits of Sample 2")
+        fits = {m.group(1): m.groups()[1:] for m in map(fit.match, under) if m}
+        header, rows = table(facts_geometry(), "| Fit | R (m) |")
+        for row in rows:
+            label = row[0].replace(" m,", ",")       # the doc's 'R = 300 m, ...' is the report's 'R = 300, ...'
+            along, across = row[4].split(" / ")
+            doc = row[1:4] + [along, across]
+            with self.subTest(fit=row[0]):
+                self.assertIn(label, fits, "the report's lines: %s" % under)
+                self.assertEqual([to_the_digits(d, d) for d in doc],
+                                 [to_the_digits(got, d) for got, d in zip(fits[label], doc)], header[1:])
+
+    def test_the_section_points_are_what_section_84_prints(self):
+        """Every row of the table of facts-geometry.md 8.4: the report's row of the same sample, axis and station
+        gives the same numbers, to the digits the doc prints ('0.4 (the other 33)' is 0.4), and a dash where the doc
+        prints one. The report prints more rows of Sample 1 than the doc: they are no error."""
+        code, printed = quietly(SB.main, ["--samples", WORKBOOKS])
+        self.assertEqual(0, code, printed)
+        _, printed_rows = table(printed.splitlines(), "| Sample | Axis | Station |")
+        header, rows = table(facts_geometry(), "| Bridge | Axis | Station |")
+        for row in rows:
+            with self.subTest(row=" | ".join(row[:3])):
+                of_that_axis = [r for r in printed_rows if r[:2] == row[:2]]
+                same = [r for r in of_that_axis if to_the_digits(r[2], row[2]) == to_the_digits(row[2], row[2])]
+                self.assertEqual(1, len(same), "the report's stations of that sample and axis: %s"
+                                 % [r[2] for r in of_that_axis])
+                for name, doc, got in zip(header[3:], row[3:], same[0][3:]):
+                    word = doc.partition(" ")[0]            # '0.4 (the other 33)': 0.4
+                    if number(word) is not None:            # a number: to the digits the doc prints
+                        self.assertEqual(to_the_digits(word, word), to_the_digits(got, word), name)
+                    elif doc == "-":                        # no number where the doc prints none
+                        self.assertEqual("-", got, name)
 
 
 if __name__ == "__main__":
