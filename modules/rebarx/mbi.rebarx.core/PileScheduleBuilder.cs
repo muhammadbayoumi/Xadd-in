@@ -426,6 +426,7 @@ namespace mbi.rebarx.core
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
             Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
+            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, stockOk);
 
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
             // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
@@ -489,7 +490,7 @@ namespace mbi.rebarx.core
             if (cageFits && minimumOk)
             {
                 SpacingCheck(type, longZones.Where(z => !type.InvalidZones.Contains(z)), inner);
-                if (_lapSpacingOk && arrangement != null) LapSpacingCheck(type, longZones, arrangement, inner, stockOk);
+                if (_lapSpacingOk && lapStretches != null) LapSpacingCheck(type, longZones, lapStretches);
             }
 
             // The bars of every bar type no Error stopped, in mark order.
@@ -509,8 +510,14 @@ namespace mbi.rebarx.core
                 schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, p.Bar, p.Length, p.PerPile, type.Piles,
                                              p.A, p.B, p.C, p.From, p.To));
             }
+            List<CageLine> cageLines = type.IsBlocked(BarRole.Longitudinal)
+                ? new List<CageLine>()
+                : CageLines(arrangement, schedule);
+            List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
+                ? new List<CageLap>()
+                : lapStretches.Select(s => new CageLap(s.From, s.To)).ToList();
             return new PileTypeSchedule(row, type.Mark, type.Piles, schedule, type.Blocked,
-                                        spiralKnown && !noRoom ? inner : (double?)null);
+                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps);
         }
 
         /// <summary>
@@ -641,12 +648,11 @@ namespace mbi.rebarx.core
         /// there: each line's lapped bars as one bar as wide as they are together, or each bar alone
         /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="stockOk"/>, each run whose own bar's lap
         /// cuts it (<see cref="LapCuts"/>) is cut as its bars are, full stock bars from its top; any other run is one bar,
-        /// and its stock-length laps are not found. Neighbouring stretches with a lap are one lap, warned once, at its
-        /// smallest clear spacing.
+        /// and its stock-length laps are not found. Neighbouring stretches with a lap are one lap, at its smallest clear
+        /// spacing.
         /// </summary>
-        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, Arrangement arrangement, double inner, bool stockOk)
+        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, bool stockOk)
         {
-            double minimum = _settings.MinClearSpacing;
             bool pairs = _settings.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             List<List<Piece>> lines = arrangement.Lines
                 .Select(line => line.Runs.SelectMany(run => stockOk && LapCuts(BarRole.Longitudinal, run.Bar)
@@ -703,7 +709,14 @@ namespace mbi.rebarx.core
                 }
                 lap.To = ends[i];
             }
+            return laps;
+        }
 
+        /// <summary>S-01 at the laps <see cref="LapStretches"/> finds: each lap whose smallest clear spacing is below the minimum is warned once.</summary>
+        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, List<LapStretch> laps)
+        {
+            double minimum = _settings.MinClearSpacing;
+            bool pairs = _settings.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             foreach (LapStretch found in laps.Where(l => l.Clear < minimum - Tol))
             {
                 Add(PileRules.ClearSpacing, IssueSeverity.Warning,
@@ -835,6 +848,35 @@ namespace mbi.rebarx.core
                                      cut.LastLength, null, null, group.Start, group.End));
             }
             return bars;
+        }
+
+        /// <summary>
+        /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
+        /// <see cref="ScheduleBar"/> each is counted in.
+        /// </summary>
+        private List<CageLine> CageLines(Arrangement arrangement, List<ScheduleBar> schedule)
+        {
+            List<ScheduleBar> longitudinal = schedule.Where(b => b.Role == BarRole.Longitudinal).ToList();
+            var lines = new List<CageLine>(arrangement.Lines.Count);
+            foreach (Line line in arrangement.Lines)
+            {
+                var lineBars = new List<CageBar>();
+                foreach (Piece run in line.Runs)
+                {
+                    List<ScheduleBar> marks = longitudinal
+                        .Where(b => Math.Abs(b.From - run.From) < Tol && Math.Abs(b.To - run.To) < Tol && b.Bar == run.Bar)
+                        .ToList();
+                    List<Piece> pieces = StockPieces(run).ToList();
+                    for (int i = 0; i < pieces.Count; i++)
+                    {
+                        Piece piece = pieces[i];
+                        string mark = i == pieces.Count - 1 ? marks[marks.Count - 1].Mark : marks[0].Mark;
+                        lineBars.Add(new CageBar(mark, piece.From, piece.To, piece.Bar));
+                    }
+                }
+                lines.Add(new CageLine(lineBars));
+            }
+            return lines;
         }
 
         /// <summary>
