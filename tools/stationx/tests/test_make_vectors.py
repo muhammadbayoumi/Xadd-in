@@ -19,6 +19,56 @@ SAME = ("alignment.json", "crossfall.json", "horizontal_elements.json", "level_c
         "section_placement.json")
 CITED = ("fresnel.json", "published_clothoids.json", "vertical.json")
 
+# The citation of 24 cases of the three cited files, held as make_vectors.py writes it today and keyed by
+# (file name, case id). Every other case of those files carries the citation of the committed case.
+NEW_REFS = {
+    ("fresnel.json", "FRESNEL-z0.1"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z0.5"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z1.0"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z1.2533141373155001"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z1.4142135623730951"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z2.0"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z3.0"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z4.0"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("fresnel.json", "FRESNEL-z6.0"):
+        "facts-geometry.md 1.3: the definitions of C and S, and their power series summed at 60 digits",
+    ("vertical.json", "V-PROFILE-A"): "facts-geometry.md 2.2 (symmetric and unsymmetric parabolas; exact circle)",
+    ("vertical.json", "V-PROFILE-B"): "facts-geometry.md 2.2 (symmetric and unsymmetric parabolas; exact circle)",
+    ("vertical.json", "V-PROFILE-C"): "facts-geometry.md 2.2 (symmetric and unsymmetric parabolas; exact circle)",
+    ("vertical.json", "V-AL22-A1-SEG2"):
+        "facts-geometry.md 2.3 and 7.2: the published dataset, alignment 1, vertical segment 2",
+    ("vertical.json", "V-AL22-A1-SEG4"):
+        "facts-geometry.md 2.3 and 7.2: the published dataset, alignment 1, vertical segment 4",
+    ("published_clothoids.json", "PUB-JLANDXML-P63"):
+        "facts-geometry.md 7.1: a published clothoid example, a line, a spiral and an arc printed to 1e-6 m",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG1"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 1 end = segment 2 start",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG2"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 2 end = segment 3 start",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG3"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 3 end = segment 4 start",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG4"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 4 end = segment 5 start",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG5"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 5 end = segment 6 start",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG6"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 6 end = segment 7 start",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG7"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 7 end = segment 8 start",
+    ("published_clothoids.json", "PUB-AL22-A1-SEG8"):
+        "facts-geometry.md 7.2: the published dataset, alignment 1, segment 8 end = segment 9 start",
+    ("published_clothoids.json", "PUB-WSDOT-M22-97"):
+        "facts-geometry.md 7.3: a published spiral table in US survey feet, a loose check",
+}
+
 
 # The repository root, three folders up from this file: tools/stationx/tests/.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -32,6 +82,18 @@ def committed(name):
     """
     return subprocess.run(["git", "-C", ROOT, "show", "HEAD:tests/StationX.Core.Tests/vectors/" + name],
                           capture_output=True, check=True).stdout
+
+
+def keys_at_any_depth(value):
+    """Every key of every dict in value, at any depth, lists walked too: of the case, its inputs, its expected."""
+    found = set()
+    if isinstance(value, dict):
+        found.update(value)
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            found |= keys_at_any_depth(item)
+    return found
 
 
 class TheRegeneratedVectors(unittest.TestCase):
@@ -64,17 +126,22 @@ class TheRegeneratedVectors(unittest.TestCase):
         for name in SAME:
             self.assertEqual(committed(name), self.generated(name), name)
 
-    def test_three_files_differ_only_in_their_citations(self):
+    def test_the_three_cited_files_hold_their_citations(self):
         for name in CITED:
-            old = json.loads(committed(name))
-            new = json.loads(self.generated(name))
-            self.assertEqual([c["id"] for c in old["cases"]], [c["id"] for c in new["cases"]], name)
-            for c_old, c_new in zip(old["cases"], new["cases"]):
-                self.assertNotIn("url", c_new, c_new["id"])
+            old = json.loads(committed(name))["cases"]
+            new = json.loads(self.generated(name))["cases"]
+            self.assertEqual([c["id"] for c in old], [c["id"] for c in new], name)
+            # every citation held in NEW_REFS belongs to a case of the file
+            self.assertEqual(sorted(cid for f, cid in NEW_REFS if f == name),
+                             sorted(c["id"] for c in new if (name, c["id"]) in NEW_REFS), name)
+            for c_old, c_new in zip(old, new):
+                where = (name, c_new["id"])
+                # a case in NEW_REFS carries the citation held for it; any other case, the committed case's citation
+                self.assertEqual(NEW_REFS.get(where, c_old["ref"]), c_new["ref"], where)
+                # and with the citation set, and the "url" the committed case carried dropped, the cases are the same
                 c_old.pop("url", None)
                 c_old["ref"] = c_new["ref"]
-            # the committed file with the new citations put in is the generated file, byte for byte
-            self.assertEqual(json.dumps(old, indent=1, ensure_ascii=False).encode("utf-8"), self.generated(name), name)
+                self.assertEqual(c_old, c_new, where)
 
     def test_the_published_cases_come_from_published_py(self):
         """7.1 and 7.3 are typed once, in published.py: each case carries its table's values."""
@@ -94,10 +161,11 @@ class TheRegeneratedVectors(unittest.TestCase):
         self.assertEqual({"tau_deg": pub["DE_deg"], "k": pub["t"], "chord": pub["chord CS"], "X": pub["x"],
                           "Y": pub["y"], "p": pub["Q"]}, c["expected"])
 
-    def test_every_citation_points_to_facts_geometry(self):
+    def test_no_case_carries_a_url(self):
         for name in SAME + CITED:
             for case in json.loads(self.generated(name))["cases"]:
-                self.assertTrue(case["ref"].startswith("facts-geometry.md "), (name, case["id"], case["ref"]))
+                self.assertNotIn("url", keys_at_any_depth(case), (name, case["id"]))
+                self.assertNotIn("http", case["ref"], (name, case["id"]))
 
     def test_the_regenerated_files_pass_the_checker(self):
         results = CV.check(self.folder)
