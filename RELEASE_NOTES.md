@@ -7,7 +7,27 @@ them, not for developers. No commit hashes, no file paths, no internal names.
 Keep the newest release at the top. If the top section is empty, the workflow keeps whatever notes were
 previously published rather than shipping a blank prompt.
 
+**Every PR that changes what users see adds its line under `## Unreleased`** (rule R3, #358), and adds
+that heading at the top if it is not there. The release PR renames it to the version. A release fails when
+its top heading is not its version. The steps are in `docs/RELEASE-AUTOMATION.md`, "Cut a release".
+
 ---
+
+## 1.0.1.84
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.83
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.82
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.81
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
 
 ## 1.0.1.80
 

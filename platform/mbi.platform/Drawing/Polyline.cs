@@ -9,6 +9,7 @@ namespace mbi.platform.drawing
         /// <summary>Creates a polyline. The points are copied.</summary>
         /// <exception cref="System.ArgumentNullException"><paramref name="points"/> is null.</exception>
         /// <exception cref="System.ArgumentException">There are fewer than two points, or the stroke is empty.</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException">A coordinate passes <see cref="Scene.MostCoordinate"/>.</exception>
         public Polyline(EntityRef entity, IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke)
             : this(entity, Require.Points(points, 2, nameof(points)), closed, stroke)
         {
@@ -30,5 +31,7 @@ namespace mbi.platform.drawing
 
         /// <summary>How the segments are drawn.</summary>
         public StrokeStyle Stroke { get; }
+
+        internal override double DeviceReach(ViewTransform view) => HalfWidth(Stroke, view);
     }
 }

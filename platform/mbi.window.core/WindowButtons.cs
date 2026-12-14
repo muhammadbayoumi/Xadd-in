@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+
+namespace mbi.window.core
+{
+    /// <summary>
+    /// The window's own buttons as data: the list the owner accepted on 2026-12-12 (#267, issuecomment-7645586986), with
+    /// the row the owner added the same day for a product's own in the account menu (issuecomment-7651630187) and the
+    /// owner's answer of 2026-12-14 that each of the 32 buttons the nine multi-button rows name has a place of its own
+    /// (issuecomment-7689255565). It stands as the table does: 80 rows, 38 fixed and 42 per product, 45 whose use is
+    /// decided and 35 that wait, naming 77 places, 33 fixed and 44 per product. The core holds this one copy of it, so a
+    /// change to it is the owner's, and the tests hold it to the table.
+    /// <para>
+    /// The table's columns are here row by row: the row, its scope and its state, and the buttons it names. What else a
+    /// row may be, <see cref="ButtonRow"/> says. Each button holds the study's glyph (muhammadbayoumi/oxygen#7,
+    /// drafts/mbi-window/parts/buttons.md) where the study gives the button one. A button holds none where the study gives
+    /// it none, a submenu sign alone, or two glyphs, one for each of its states (A1.5). A row that names no button holds
+    /// none either, where the study gives the row's per-item buttons one (D1.2, D5.2, D5.3) or its control one (F3.2): the
+    /// window gives those rows their glyphs when it draws them.
+    /// </para>
+    /// </summary>
+    public static class WindowButtons
+    {
+        private static readonly ButtonRow[] List =
+        {
+            Fixed("A1.1", decided: false, Button("a1.menu", "menu")),
+            Fixed("A1.2", decided: true, Button("a1.sidebar-toggle", "panel-left")),
+            Fixed("A1.3", decided: true, Button(NavigationButtons.BackId, "chevron-left")),
+            Fixed("A1.4", decided: true, Button(NavigationButtons.ForwardId, "chevron-right")),
+            PerProduct("A1.5", decided: false, Button("a1.mode-switch")),
+            Fixed("A2.1", decided: true, Button("a2.title", "chevron-down")),
+            PerProduct("A2.2", decided: true, Button("a2.main")),
+            PerProduct("A2.3", decided: false, Button("a2.share", "upload")),
+            Fixed("A2.4", decided: true, Button("a2.activity-toggle", "list")),
+            // Minimize, maximize or restore, close: three buttons, and Windows' own.
+            Fixed("A3.1", decided: true),
+            PerProduct("B1a.1", decided: false, Button("b1a.new", "plus")),
+            PerProduct("B1a.2", decided: false, Button("b1a.search", "search")),
+            PerProduct("B1a.3", decided: false, Button("b1a.projects", "archive")),
+            PerProduct("B1a.4", decided: false, Button("b1a.artifacts", "layers-2")),
+            PerProduct("B1a.5", decided: false, Button("b1a.plugins", "unplug")),
+            Fixed("B1a.6", decided: true, Button("b1a.more", "ellipsis")),
+            // One fold button for each group, then the groups and their items' children and signs.
+            Fixed("B1b.1", decided: true),
+            PerProduct("B1b.2", decided: true),
+            PerProduct("B1b.3", decided: true),
+            Fixed("B2.1", decided: true, Button("b2.account", "chevron-down")),
+            // The tabs, one for each open tab, and a chevron beside some kinds of tab.
+            Fixed("D1.1", decided: true),
+            PerProduct("D1.2", decided: false),
+            Fixed("D1.3", decided: true, Button("d1.open-tab", "plus")),
+            Fixed("D1.4", decided: false, Button("d1.move", "maximize-2")),
+            Fixed("D1.5", decided: true, Button("d1.side-pane-toggle", "panel-right")),
+            PerProduct("D2.1", decided: true, Button("d2.title", "chevron-down")),
+            Own("D2.2"),
+            // One row for each running job, with its Cancel and what it made.
+            PerProduct("D5.1", decided: true),
+            Fixed("D5.2", decided: true),
+            PerProduct("D5.3", decided: true),
+            PerProduct("E1.1", decided: true, Button("e1.retry", "rotate-cw")),
+            // Look, theme, direction: text for now, as the study says.
+            Fixed("E2.1", decided: true),
+            Own("E2.2"),
+            Fixed("F1.1", decided: true, Button("f1.close", "x")),
+            Fixed("F2.1", decided: true, Button("f2.search", "search")),
+            PerProduct("F2.2", decided: false, Button("f2.account", "user"), Button("f2.billing", "credit-card"), Button("f2.usage", "gauge")),
+            Fixed("F2.3", decided: true, Button("f2.appearance", "palette")),
+            Fixed("F2.4", decided: true, Button("f2.accessibility", "accessibility"), Button("f2.language", "globe")),
+            PerProduct("F2.5", decided: false,
+                Button("f2.your-claude", "concierge-bell"), Button("f2.capabilities", "briefcase"), Button("f2.notifications", "bell"),
+                Button("f2.privacy", "shield"), Button("f2.wellbeing", "heart")),
+            Own("F2.6"),
+            PerProduct("F2.7", decided: false, Button("f2.plugins", "unplug"), Button("f2.code", "code-xml")),
+            Fixed("F2.8", decided: true, Button("f2.window", "app-window")),
+            Fixed("F2.9", decided: true, Button("f2.about", "info")),
+            // The settings: a row of a title, a description and a control, as the study lists them.
+            Fixed("F3.1", decided: true),
+            Fixed("F3.2", decided: true),
+            Fixed("F3.3", decided: true),
+            Fixed("F3.4", decided: false),
+            Fixed("F3.5", decided: false),
+            Fixed("F3.6", decided: true),
+            Fixed("F3.7", decided: true),
+            Fixed("F3.8", decided: true),
+            // When it was updated: a muted line, not a button.
+            PerProduct("G1.1", decided: true),
+            Own("G1.2"),
+            PerProduct("G1.3", decided: false, Button("g1.share", "upload"), Button("g1.export", "arrow-down-to-line"), Button("g1.open-in-web", "external-link")),
+            PerProduct("G1.4", decided: false,
+                Button("g1.pin", "pin"), Button("g1.install-as-app", "laptop"), Button("g1.rename", "pencil"), Button("g1.duplicate", "copy")),
+            PerProduct("G1.5", decided: false,
+                Button("g1.add-to-project", "archive"), Button("g1.refresh", "rotate-cw"), Button("g1.details", "info"), Button("g1.give-feedback", "megaphone")),
+            PerProduct("G1.6", decided: false, Button("g1.delete", "trash-2")),
+            Fixed("G2.1", decided: true, Button("g2.cancel")),
+            PerProduct("G2.2", decided: true, Button("g2.action")),
+            // Who is signed in: a line, not a button.
+            PerProduct("G4.1", decided: true),
+            Fixed("G4.2", decided: true, Button("g4.settings", "settings")),
+            PerProduct("G4.3", decided: false, Button("g4.usage", "gauge")),
+            Fixed("G4.4", decided: true, Button("g4.language", "globe")),
+            Fixed("G4.5", decided: false, Button("g4.help", "circle-help")),
+            PerProduct("G4.6", decided: false, Button("g4.feedback", "message-circle")),
+            PerProduct("G4.7", decided: false, Button("g4.upgrade", "circle-arrow-up")),
+            PerProduct("G4.8", decided: false, Button("g4.get-apps", "monitor-smartphone")),
+            Own("G4.9"),
+            PerProduct("G4.10", decided: false, Button("g4.log-out", "log-out")),
+            Own("G5.1"),
+            PerProduct("G5.2", decided: false, Button("g5.changes", "diff")),
+            PerProduct("G5.3", decided: false, Button("g5.browser", "globe")),
+            PerProduct("G5.4", decided: false, Button("g5.files", "folder")),
+            PerProduct("G5.5", decided: false, Button("g5.terminal", "terminal")),
+            PerProduct("G5.6", decided: false, Button("g5.side-chat", "messages-square")),
+            PerProduct("G5.7", decided: false, Button("g5.artifacts", "layers-2")),
+            Fixed("G6.1", decided: false,
+                Button("g6.left", "panel-left"), Button("g6.right", "panel-right"), Button("g6.top", "panel-top"), Button("g6.bottom", "panel-bottom")),
+            Fixed("G6.2", decided: false, Button("g6.expand", "maximize-2")),
+            Fixed("G6.3", decided: false, Button("g6.new-window", "app-window")),
+            // File, Edit, View, Go, Help: five items, each opening a submenu. The study's chevron-right is the submenu's sign, not a glyph.
+            Fixed("G7.1", decided: false, Button("g7.file"), Button("g7.edit"), Button("g7.view"), Button("g7.go"), Button("g7.help")),
+        };
+
+        private static readonly HashSet<string> KnownIds;
+
+        static WindowButtons()
+        {
+            Rows = Array.AsReadOnly(List);
+
+            // The parts of the window that hold buttons, each where the list first names it, and every button's id.
+            var parts = new List<string>();
+            KnownIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ButtonRow row in List)
+            {
+                if (!parts.Contains(row.Part))
+                    parts.Add(row.Part);
+                foreach (NamedButton button in row.Buttons)
+                    KnownIds.Add(button.Id);
+            }
+            PartCodes = parts.AsReadOnly();
+        }
+
+        /// <summary>The table's rows, in the table's order.</summary>
+        public static IReadOnlyList<ButtonRow> Rows { get; }
+
+        /// <summary>
+        /// The codes of the parts of the window that hold buttons, as the study codes them from A1 to G7, each where the
+        /// list first names it.
+        /// </summary>
+        public static IReadOnlyList<string> PartCodes { get; }
+
+        // The rows of one part, in the table's order: none where the list has no such part.
+        internal static List<ButtonRow> In(string part)
+        {
+            var rows = new List<ButtonRow>();
+            foreach (ButtonRow row in List)
+                if (row.Part == part)
+                    rows.Add(row);
+            return rows;
+        }
+
+        // Whether an id is one of the window's list: it belongs to its own row alone (#267, issuecomment-7689255565).
+        internal static bool HasId(string id)
+        {
+            return KnownIds.Contains(id);
+        }
+
+        // The table's columns, in its order: the row, its state, and its buttons.
+        private static ButtonRow Fixed(string code, bool decided, params NamedButton[] buttons)
+        {
+            return new ButtonRow(code, ButtonScope.Fixed, decided, buttons);
+        }
+
+        private static ButtonRow PerProduct(string code, bool decided, params NamedButton[] buttons)
+        {
+            return new ButtonRow(code, ButtonScope.PerProduct, decided, buttons);
+        }
+
+        // The row where a product's own buttons go.
+        private static ButtonRow Own(string code)
+        {
+            return new ButtonRow(code, ButtonScope.PerProduct, true, own: true);
+        }
+
+        private static NamedButton Button(string id, string glyph = null)
+        {
+            return new NamedButton(id, glyph);
+        }
+    }
+}

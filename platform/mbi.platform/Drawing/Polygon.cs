@@ -6,8 +6,10 @@ using System.Linq;
 namespace mbi.platform.drawing
 {
     /// <summary>
-    /// An area: an outer loop and the holes inside it (the voids of ruling 11), filled by the even-odd rule so each hole
-    /// stays empty, and stroked along every loop. It has a fill, a stroke, or both.
+    /// An area: an outer loop and the holes inside it (the voids of ruling 11), filled by the even-odd rule, and stroked
+    /// along every loop. It has a fill, a stroke, or both. A void lies inside the outer loop and apart from the other
+    /// voids, and keeping it so is the module's duty: a hole is not checked, and by the even-odd rule a loop outside the
+    /// outer one, or the overlap of two holes, is filled.
     /// </summary>
     public sealed class Polygon : Primitive
     {
@@ -19,6 +21,7 @@ namespace mbi.platform.drawing
         /// <param name="stroke">How the loops are drawn; null for no stroke.</param>
         /// <exception cref="ArgumentNullException"><paramref name="outer"/> or a hole is null.</exception>
         /// <exception cref="ArgumentException">A loop has fewer than three points, the fill role is empty or white space, a stroke is empty, or there is neither fill nor stroke.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate passes <see cref="Scene.MostCoordinate"/>.</exception>
         public Polygon(EntityRef entity, IReadOnlyList<Point2> outer, IReadOnlyList<IReadOnlyList<Point2>> holes,
                        string fillRole, StrokeStyle? stroke)
             : this(entity, Require.Points(outer, 3, nameof(outer)), CopyHoles(holes), fillRole, stroke)
@@ -50,6 +53,8 @@ namespace mbi.platform.drawing
 
         /// <summary>How the loops are drawn, or null for no stroke.</summary>
         public StrokeStyle? Stroke { get; }
+
+        internal override double DeviceReach(ViewTransform view) => HalfWidth(Stroke, view);
 
         private static ReadOnlyCollection<IReadOnlyList<Point2>> CopyHoles(IReadOnlyList<IReadOnlyList<Point2>> holes)
             => new ReadOnlyCollection<IReadOnlyList<Point2>>(

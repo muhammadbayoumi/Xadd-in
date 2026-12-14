@@ -48,22 +48,23 @@ namespace mbi.platform.drawing
         /// <exception cref="InvalidOperationException">The rectangle is empty.</exception>
         public double MaxY => NotEmpty()._maxY;
 
-        /// <summary>The width; 0 for a single point.</summary>
+        /// <summary>The width; 0 for a single point. Infinite only when the edges are more than <see cref="double.MaxValue"/> apart.</summary>
         /// <exception cref="InvalidOperationException">The rectangle is empty.</exception>
         public double Width => MaxX - MinX;
 
-        /// <summary>The height; 0 for a single point.</summary>
+        /// <summary>The height; 0 for a single point. Infinite only when the edges are more than <see cref="double.MaxValue"/> apart.</summary>
         /// <exception cref="InvalidOperationException">The rectangle is empty.</exception>
         public double Height => MaxY - MinY;
 
-        /// <summary>The centre.</summary>
+        /// <summary>The centre, computed so that it is finite for any edges.</summary>
         /// <exception cref="InvalidOperationException">The rectangle is empty.</exception>
-        public Point2 Centre => new Point2(MinX + Width / 2, MinY + Height / 2);
+        public Point2 Centre => new Point2(MinX / 2 + MaxX / 2, MinY / 2 + MaxY / 2);
 
         /// <summary>The rectangle of one point.</summary>
         public static Bounds Of(Point2 point) => new Bounds(point.X, point.Y, point.X, point.Y);
 
         /// <summary>The smallest rectangle holding every point; empty when there is none.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
         public static Bounds Of(IEnumerable<Point2> points)
         {
             if (points == null) throw new ArgumentNullException(nameof(points));
