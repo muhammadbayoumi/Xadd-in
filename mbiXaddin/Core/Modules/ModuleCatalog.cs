@@ -144,6 +144,12 @@ namespace mbiXaddin.Core.Modules
         /// <summary>The assembly every module runs on: the start-up audit allows it once any module is activated.</summary>
         public const string PlatformAssembly = "mbi.platform";
 
+        /// <summary>
+        /// The Module tab's name in the ribbon designer (design 2.5.1). The tab holds every module's group, and the
+        /// module system alone shows or hides it, so the first-run setup leaves it as it is (2.5.5).
+        /// </summary>
+        public const string TabControl = "tabModule";
+
         /// <summary>StationX (design 2.2.1).</summary>
         public static readonly ModuleDescriptor StationX = new ModuleDescriptor(
             id: "stationx", displayName: "StationX", purposePhrase: "for bridge geometry along a road",
