@@ -149,6 +149,18 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_page_tells_action_ids_apart_by_letter_case()
+        {
+            var page = new WindowPage("rebarx.piles", "Piles", new[]
+            {
+                new PageAction("rebarx.a", null, null),
+                new PageAction("REBARX.A", null, null),
+            });
+
+            Assert.Equal(2, page.OtherActions.Count);
+        }
+
+        [Fact]
         public void A_page_refuses_a_null_action_entry()
         {
             var error = Assert.Throws<ArgumentException>(
@@ -197,6 +209,19 @@ namespace Window.Core.Tests
             Assert.Equal(new[] { piles, bars }, group.Pages);
             Assert.Same(bars, group["rebarx.bars"]);
             Assert.Null(group["nope"]);
+            Assert.Null(group["REBARX.BARS"]);
+            Assert.Null(group[null]);
+        }
+
+        [Fact]
+        public void A_group_copies_the_pages_it_was_given()
+        {
+            var piles = new WindowPage("rebarx.piles", "Piles");
+            var pages = new List<WindowPage> { piles };
+            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, pages);
+            pages.Add(new WindowPage("rebarx.bars", "Bars"));
+
+            Assert.Single(group.Pages);
         }
 
         [Fact]
@@ -211,6 +236,18 @@ namespace Window.Core.Tests
 
             Assert.Equal("pages", error.ParamName);
             Assert.Contains("rebarx.piles", error.Message);
+        }
+
+        [Fact]
+        public void A_group_tells_page_ids_apart_by_letter_case()
+        {
+            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+            {
+                new WindowPage("rebarx.a", "First"),
+                new WindowPage("REBARX.A", "Second"),
+            });
+
+            Assert.Equal(2, group.Pages.Count);
         }
 
         [Fact]

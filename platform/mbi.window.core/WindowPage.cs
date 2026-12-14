@@ -34,8 +34,8 @@ namespace mbi.window.core
         /// </exception>
         public WindowPage(string id, string title, IEnumerable<PageAction> actions = null, string opensWithTab = null)
         {
-            RequireText(id, nameof(id), "A page needs an id that is not empty.");
-            RequireText(title, nameof(title), "A page needs a title that is not empty.");
+            CoreText.Require(id, nameof(id), "A page needs an id that is not empty.");
+            CoreText.Require(title, nameof(title), "A page needs a title that is not empty.");
 
             var others = new List<PageAction>();
             PageAction main = null;
@@ -109,15 +109,6 @@ namespace mbi.window.core
                 }
                 count = value;
             }
-        }
-
-        // A text is given: null is missing, and one that is blank is not a name.
-        private static void RequireText(string text, string name, string blank)
-        {
-            if (text == null)
-                throw new ArgumentNullException(name);
-            if (string.IsNullOrWhiteSpace(text))
-                throw new ArgumentException(blank, name);
         }
     }
 }
