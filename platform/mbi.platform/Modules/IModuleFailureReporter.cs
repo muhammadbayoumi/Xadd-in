@@ -5,7 +5,8 @@ namespace mbi.platform.modules
     /// <summary>
     /// Hears of each failure a <see cref="ModuleRuntime"/> contained (design 2.4.4). The host implements it: one Error in
     /// the log with the module id, version, reason and exception type (which reaches telemetry), and the dialog the
-    /// failure table gives, once per reason per session. The version is the runtime's
+    /// failure table gives: once per session for a failure that leaves the module Failed for the session, and on every
+    /// press for an entry failure (#180 row 37). The version is the runtime's
     /// <see cref="ModuleRuntime.ModuleVersion"/>, which is already set when a failure after the module's identity is
     /// reported.
     /// </summary>

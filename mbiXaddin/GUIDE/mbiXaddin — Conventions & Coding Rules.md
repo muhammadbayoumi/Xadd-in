@@ -629,7 +629,7 @@ Before merging any code, verify:
 
 ### Architecture
 - [ ] No `AddinServices.Get<T>()` inside services — use constructor injection
-- [ ] New service registered in `AddinServices.Initialize`
+- [ ] New service registered in `AddinServices.Initialize` *(exception: module types (`mbi.*`), `ModuleSession`, and `PlatformBridge/` types are never registered — modules compose their own objects in `Initialize(IModuleHost)`, rule L2 / guard G1c)*
 - [ ] No circular dependencies (A → B → A) in DI
 
 ### Documentation
