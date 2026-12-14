@@ -655,7 +655,7 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
-        public void A_module_table_off_column_A_a_dropped_one_far_below_one_out_of_order_or_one_in_the_stamp_is_refused()
+        public void A_module_table_off_column_A_a_dropped_one_moved_one_out_of_order_or_one_in_the_stamp_is_refused()
         {
             ExistingSheet written = Written(BbsSheet());
 
@@ -676,6 +676,14 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { "RebarX_Old" }, control.TablesToDelete);
             Assert.Empty(control.RowChanges);
 
+            // The control's table off column A, and in the stamp's rows: moved like a block's table, so refused too.
+            ExistingSheet inColumnB = new ExistingSheet(written.Name, written.StampValue2,
+                written.Tables.Concat(new[] { new ExistingTable("RebarX_Old", 27, 2, NoteHeaders, 28) }).ToList(), written.LastUsedRow);
+            RefusedMoved(PlanWith(dropping, inColumnB).Plan, "RebarX_Old");
+            ExistingSheet inStamp = new ExistingSheet(written.Name, written.StampValue2,
+                written.Tables.Concat(new[] { new ExistingTable("RebarX_Old", 5, 1, NoteHeaders, 7) }).ToList(), written.LastUsedRow);
+            RefusedMoved(PlanWith(dropping, inStamp).Plan, "RebarX_Old");
+
             // Out of order: the last table comes after the one by bar size in the blocks' order, but sits above it.
             ExistingSheet outOfOrder = new ExistingSheet(written.Name, StampValue2(Stamp(), resultsLastRow: 35), new[]
             {
@@ -687,6 +695,29 @@ namespace Platform.Tests.Editing
 
             // In the stamp's rows: the first table on rows 6 to 9, over the stamp's own last rows.
             RefusedMoved(PlanWith(BbsSheet(), Moved(written, "RebarX_BBS", 6, 9)).Plan, "RebarX_BBS");
+        }
+
+        [Fact]
+        public void A_moved_table_is_no_earlier_table_for_the_next_block()
+        {
+            // The schedule off column A and reaching down past the header row of the table by bar size, which stays where
+            // the module wrote it, like the last table: the schedule alone moved, so the refusal names it alone.
+            ExistingSheet written = Written(BbsSheet());
+            RefusedMoved(PlanWith(BbsSheet(), Moved(written, "RebarX_BBS", 16, 30, firstColumn: 2)).Plan, "RebarX_BBS");
+        }
+
+        [Fact]
+        public void Tables_moved_are_listed_in_the_sheet_s_order()
+        {
+            // The last table and the first off column A, the last one listed before the first on the sheet: the refusal
+            // follows the sheet's order, not the blocks'.
+            ExistingSheet offColumnA = Moved(Moved(Written(BbsSheet()), "RebarX_MassByType", 35, 39, firstColumn: 2),
+                                             "RebarX_BBS", 16, 26, firstColumn: 2);
+            ExistingSheet lastFirst = new ExistingSheet(offColumnA.Name, offColumnA.StampValue2,
+                                                       new[] { offColumnA.Tables[2], offColumnA.Tables[0], offColumnA.Tables[1] },
+                                                       offColumnA.LastUsedRow);
+
+            RefusedMoved(PlanWith(BbsSheet(), lastFirst).Plan, "RebarX_MassByType", "RebarX_BBS");
         }
 
         [Fact]
@@ -709,8 +740,10 @@ namespace Platform.Tests.Editing
         {
             ExistingSheet written = Written(BbsSheet());
 
-            // Moved, and with other columns too: moved comes first, and the agreement to recreate changed tables does not reach it.
+            // Moved, and with other columns too: moved comes before ColumnsDiffer, agreed or not, and the agreement to
+            // recreate changed tables does not reach it.
             ExistingSheet wider = Moved(written, "RebarX_MassByType", 35, 39, firstColumn: 2, headers: new[] { "Member", "Mass", "Extra" });
+            RefusedMoved(PlanWith(BbsSheet(), wider).Plan, "RebarX_MassByType");
             RefusedMoved(PlanWith(BbsSheet(), ResultSheetAgreements.RecreateChangedTables, wider).Plan, "RebarX_MassByType");
 
             const ResultSheetAgreements all = ResultSheetAgreements.RewriteUnreadableStamp | ResultSheetAgreements.RecreateChangedTables
