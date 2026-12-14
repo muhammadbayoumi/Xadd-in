@@ -13,6 +13,14 @@ its top heading is not its version. The steps are in `docs/RELEASE-AUTOMATION.md
 
 ---
 
+## 1.0.1.83
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.82
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
 ## 1.0.1.81
 
 - More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
