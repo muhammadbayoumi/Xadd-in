@@ -11,9 +11,10 @@ namespace Modules.Tests
 {
     /// <summary>
     /// Guard G8 (design 2.9): host and platform runtime enums agree, and the bridge map covers every value.
-    /// Access enums are deferred with CR-O9. The map also decides which dialog a reported failure shows and which
-    /// cause the failure for the session names (design 2.4.4, as #180 rows 37, 40, 41 and 42 amend it), so both
-    /// decisions are tested here rather than in the host's adapter, which no test project compiles.
+    /// Access enums are deferred with CR-O9. The map also decides which dialog a reported failure shows, which cause
+    /// the failure for the session names (design 2.4.4, as #180 rows 37, 40, 41 and 42 amend it) and the status a
+    /// change of state publishes (design 2.5.6), so they are tested here rather than in the host's adapter and
+    /// bridge, which no test project compiles.
     /// </summary>
     public class ModuleRuntimeMapTests
     {
@@ -253,6 +254,69 @@ namespace Modules.Tests
             Assert.False(await runtime.RunEntryAsync(new EntryContext("open", null, IntPtr.Zero)));
 
             Assert.Equal(new[] { ModuleFailureDialogKind.OpenFailed, ModuleFailureDialogKind.OpenFailed }, dialogs);
+        }
+
+        // The four below ask Status, with which the bridge builds a module's status from its runtime after a change of
+        // state (design 2.5.6). The last runs the real runtime.
+
+        [Fact]
+        public void TheStatusTakesTheRuntimesStateFailureAndRetryAndKeepsTheSwitch()
+        {
+            // The switch row is not the runtime's to say, so it comes from the status being replaced.
+            var current = new ModuleStatus(ModuleRuntimeStatus.Ready, null, false, ModuleSwitchState.Off, "Paused");
+
+            ModuleStatus status = ModuleRuntimeMap.Status(
+                ModuleRuntimeState.Failed, ModuleFailureReason.InitializeFailed, true, current);
+
+            Assert.Equal(ModuleRuntimeStatus.Failed, status.Runtime);
+            Assert.Equal("initialize-failed", status.FailureReason);
+            Assert.True(status.RetryPending);
+            Assert.Equal(ModuleSwitchState.Off, status.Switch);
+            Assert.Equal("Paused", status.SwitchReason);
+        }
+
+        [Fact]
+        public void TheStatusOfARuntimeWithNoFailureNamesNoReason()
+        {
+            ModuleStatus status = ModuleRuntimeMap.Status(
+                ModuleRuntimeState.Ready, ModuleFailureReason.None, false, ModuleStatus.Initial);
+
+            Assert.Equal(ModuleRuntimeStatus.Ready, status.Runtime);
+            Assert.Null(status.FailureReason);
+            Assert.False(status.RetryPending);
+            Assert.Equal(ModuleSwitchState.Unknown, status.Switch);
+            Assert.Null(status.SwitchReason);
+        }
+
+        [Fact]
+        public void TheStatusRefusesANullCurrentStatus()
+        {
+            Assert.Equal("current", Assert.Throws<ArgumentNullException>(() =>
+                ModuleRuntimeMap.Status(ModuleRuntimeState.Ready, ModuleFailureReason.None, false, null)).ParamName);
+        }
+
+        [Fact]
+        public void TheStatusOfAnInitializeThatThrowsPendsItsRetryOnlyAfterTheFirstFailure()
+        {
+            var runtime = new ModuleRuntime(
+                HealthyModule.Id, Self, typeof(InitializeThrowsModule).FullName,
+                new CountingLoader(), new RecordingReporter());
+
+            // The first failure leaves the one retry pending, so the next press is still tried.
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            ModuleStatus first = ModuleRuntimeMap.Status(
+                runtime.State, runtime.Failure, runtime.RetryPending, ModuleStatus.Initial);
+            Assert.Equal(ModuleRuntimeStatus.Failed, first.Runtime);
+            Assert.Equal("initialize-failed", first.FailureReason);
+            Assert.True(first.RetryPending);
+
+            // The retry fails too: the module is Failed for the session, with no retry pending.
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            ModuleStatus second = ModuleRuntimeMap.Status(
+                runtime.State, runtime.Failure, runtime.RetryPending, ModuleStatus.Initial);
+            Assert.Equal(ModuleRuntimeStatus.Failed, second.Runtime);
+            Assert.Equal("initialize-failed", second.FailureReason);
+            Assert.False(second.RetryPending);
         }
     }
 }

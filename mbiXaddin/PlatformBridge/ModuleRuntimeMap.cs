@@ -97,6 +97,18 @@ namespace mbiXaddin.PlatformBridge
                     throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown module failure reason.");
             }
         }
+
+        /// <summary>
+        /// The host's status for a module whose runtime changed state (design 2.5.6): the runtime's state, failure and
+        /// retry, with the switch row's state and reason kept from the status it replaces.
+        /// </summary>
+        public static ModuleStatus Status(
+            ModuleRuntimeState state, ModuleFailureReason failure, bool retryPending, ModuleStatus current)
+        {
+            if (current == null) throw new ArgumentNullException(nameof(current));
+            return new ModuleStatus(
+                ToHostStatus(state), StatusFailureCode(failure), retryPending, current.Switch, current.SwitchReason);
+        }
     }
 
     /// <summary>

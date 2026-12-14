@@ -60,6 +60,12 @@ namespace mbiXaddin.Bootstrap
 
         // ─── User interface context ───
         private static SynchronizationContext _capturedContext;
+        /// <summary>
+        /// The UI context <see cref="CaptureContext"/> captured at start-up; null when none could be captured, and
+        /// after shutdown. The module bridge hands it to each module, so a module's posts reach Excel's UI thread
+        /// whatever context is current at a press (design 2.2.3).
+        /// </summary>
+        internal static SynchronizationContext UiContext => _capturedContext;
 
         // ─── Service references ───
         private static INetworkMonitor _network;

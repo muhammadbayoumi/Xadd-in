@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -21,12 +22,15 @@ namespace mbiXaddin.PlatformBridge
     /// </summary>
     internal static class ModuleBridge
     {
-        private const string SourceName = "ModuleBridge";
+        // The host's log source, decided once in ModuleRuntimeMap (design 2.6.7).
+        private const string SourceName = ModuleRuntimeMap.HostLogSource;
         private const long ShutdownWarningMs = 1000;
 
         // No field initializers (rule L5): created lazily on first activation.
         private static Dictionary<string, ModuleEntry> _entries;
         private static IModuleLoader _loader;
+        // What TryGetService answers, by type: empty in M1 (#303; #354 issuecomment-7699413750).
+        private static IReadOnlyDictionary<Type, Func<object>> _services;
 
         private static T Resolve<T>() where T : class
             => AddinServices.IsInitialized ? AddinServices.Get<T>() : null;
@@ -73,7 +77,6 @@ namespace mbiXaddin.PlatformBridge
             if (_entries == null || _entries.Count == 0) return;
 
             ILoggerService logger = Resolve<ILoggerService>();
-            string reason = string.IsNullOrEmpty(reasonCode) ? "excel-shutdown" : reasonCode;
 
             foreach (KeyValuePair<string, ModuleEntry> pair in _entries)
             {
@@ -88,7 +91,7 @@ namespace mbiXaddin.PlatformBridge
                 }
 
                 var sw = Stopwatch.StartNew();
-                entry.Runtime.Stop(reason);
+                entry.Runtime.Stop(reasonCode);
                 sw.Stop();
 
                 if (sw.ElapsedMilliseconds > ShutdownWarningMs)
@@ -129,16 +132,22 @@ namespace mbiXaddin.PlatformBridge
                 _loader = new ProbingPathLoader();
             }
 
+            if (_services == null)
+            {
+                _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>());
+            }
+
             var cts = new CancellationTokenSource();
             Version hostVersion = typeof(ModuleBridge).Assembly.GetName().Version;
             var adapter = new ModuleHostAdapter(
                 descriptor.Id,
                 descriptor.DisplayName,
                 logger,
-                SynchronizationContext.Current,
+                Bootstrapper.UiContext,
                 Thread.CurrentThread.ManagedThreadId,
                 cts.Token,
-                hostVersion);
+                hostVersion,
+                _services);
 
             var runtime = new ModuleRuntime(
                 descriptor.Id,
@@ -161,12 +170,8 @@ namespace mbiXaddin.PlatformBridge
             if (state == null) return;
 
             ModuleStatus current = ModuleStatuses.Of(state.Snapshot.Modules, moduleId);
-            var updated = new ModuleStatus(
-                ModuleRuntimeMap.ToHostStatus(runtime.State),
-                ModuleRuntimeMap.StatusFailureCode(runtime.Failure),
-                runtime.RetryPending,
-                current.Switch,
-                current.SwitchReason);
+            ModuleStatus updated =
+                ModuleRuntimeMap.Status(runtime.State, runtime.Failure, runtime.RetryPending, current);
 
             state.SetModuleStatus(moduleId, updated);
         }

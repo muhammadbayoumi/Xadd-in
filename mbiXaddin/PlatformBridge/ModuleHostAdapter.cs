@@ -2,6 +2,7 @@
 // Lives under PlatformBridge/ so no other host folder names mbi.* types (guard G1c).
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Forms;
 using mbi.platform;
@@ -22,6 +23,7 @@ namespace mbiXaddin.PlatformBridge
         private readonly string _displayName;
         private readonly string _logSource;
         private readonly ILoggerService _logger;
+        private readonly IReadOnlyDictionary<Type, Func<object>> _services;
         private readonly ModuleFailureDialogGate _dialogs = new ModuleFailureDialogGate();
         private ModuleRuntime _runtime;
 
@@ -32,12 +34,14 @@ namespace mbiXaddin.PlatformBridge
             SynchronizationContext uiContext,
             int uiThreadId,
             CancellationToken shutdownToken,
-            Version hostVersion)
+            Version hostVersion,
+            IReadOnlyDictionary<Type, Func<object>> services)
         {
             if (string.IsNullOrEmpty(moduleId)) throw new ArgumentException("A module id is required.", nameof(moduleId));
             _displayName = string.IsNullOrEmpty(displayName) ? moduleId : displayName;
             _logSource = "Module." + moduleId;
             _logger = logger;
+            _services = services ?? throw new ArgumentNullException(nameof(services));
 
             Log = new ModuleLogAdapter(logger, _logSource);
             Dialogs = new ModuleDialogsAdapter();
@@ -52,10 +56,14 @@ namespace mbiXaddin.PlatformBridge
         public CancellationToken ShutdownToken { get; }
         public Version HostVersion { get; }
 
+        /// <summary>
+        /// Looks the type up in the map the bridge built (#303). The map is empty in M1, so every call answers false.
+        /// </summary>
         public bool TryGetService<T>(out T service) where T : class
         {
-            service = null;
-            return false;
+            Func<object> factory;
+            service = _services.TryGetValue(typeof(T), out factory) ? factory() as T : null;
+            return service != null;
         }
 
         /// <summary>
@@ -144,11 +152,19 @@ namespace mbiXaddin.PlatformBridge
                 if (_uiContext != null)
                 {
                     _uiContext.Post(_ => RunSafely(action), null);
+                    return;
                 }
-                else
-                {
-                    RunSafely(action);
-                }
+
+                // No UI context was captured at start-up, and the bootstrapper logged it.
+                // The action runs only on the UI thread.
+                bool onUiThread = IsUiThread;
+                _logger?.LogError(
+                    onUiThread
+                        ? "No UI context was captured at start-up; a module's UI action ran at once."
+                        : "No UI context was captured at start-up; a module's UI action off the UI thread was dropped.",
+                    null,
+                    ModuleRuntimeMap.HostLogSource);
+                if (onUiThread) RunSafely(action);
             }
 
             private void RunSafely(Action action)
