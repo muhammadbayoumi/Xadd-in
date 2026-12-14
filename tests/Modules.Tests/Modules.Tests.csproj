@@ -37,6 +37,7 @@
     <Compile Include="..\Shared\ModuleCodeFolders.cs" Link="Shared\ModuleCodeFolders.cs" />
     <!-- Pure host enum and bridge map, linked so guard G8 holds both enums and every mapping. -->
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="Host\ModuleStatus.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleFailureDialog.cs" Link="Host\ModuleFailureDialog.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ModuleRuntimeMap.cs" Link="Host\ModuleRuntimeMap.cs" />
   </ItemGroup>
 

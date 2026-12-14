@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using mbi.platform.modules;
 using mbiXaddin.Core.Modules;
 using mbiXaddin.PlatformBridge;
@@ -10,10 +11,14 @@ namespace Modules.Tests
 {
     /// <summary>
     /// Guard G8 (design 2.9): host and platform runtime enums agree, and the bridge map covers every value.
-    /// Access enums are deferred with CR-O9.
+    /// Access enums are deferred with CR-O9. The map also decides which dialog a reported failure shows and which
+    /// cause the failure for the session names (design 2.4.4, as #180 rows 37, 40, 41 and 42 amend it), so both
+    /// decisions are tested here rather than in the host's adapter, which no test project compiles.
     /// </summary>
     public class ModuleRuntimeMapTests
     {
+        private const string Self = "Modules.Tests";
+
         [Fact]
         public void HostAndPlatformRuntimeEnumsAgreeOnEveryNameAndValue()
         {
@@ -72,23 +77,182 @@ namespace Modules.Tests
             }
         }
 
-        [Fact]
-        public void DialogKeyUsesReasonForLoadAndInitExceptionTypeForEntryAndNullForLogOnlyOps()
+        [Theory]
+        [InlineData(false, false, ModuleFailureDialogKind.StartFailed)]
+        [InlineData(false, true, ModuleFailureDialogKind.None)]
+        [InlineData(true, false, ModuleFailureDialogKind.None)]
+        [InlineData(true, true, ModuleFailureDialogKind.None)]
+        public void AStartFailureShowsItsDialogOnceAndNeverWhileItsRetryIsPending(
+            bool retryPending, bool startFailedShown, ModuleFailureDialogKind expected)
         {
-            Assert.Equal("assembly-missing",
-                ModuleRuntimeMap.DialogKey(ModuleOperations.Load, ModuleFailureReason.AssemblyMissing, new System.IO.FileNotFoundException()));
-            Assert.Equal("initialize-failed",
-                ModuleRuntimeMap.DialogKey(ModuleOperations.Initialize, ModuleFailureReason.InitializeFailed, new InvalidOperationException()));
+            foreach (string operation in new[] { ModuleOperations.Load, ModuleOperations.Initialize })
+            {
+                Assert.Equal(expected, ModuleRuntimeMap.FailureDialog(operation, retryPending, startFailedShown));
+            }
+        }
 
-            Assert.Equal("entry:System.InvalidOperationException",
-                ModuleRuntimeMap.DialogKey(ModuleOperations.ForEntry("open"), ModuleFailureReason.None, new InvalidOperationException()));
-            Assert.Equal("entry:System.ArgumentException",
-                ModuleRuntimeMap.DialogKey(ModuleOperations.ForEntry("open"), ModuleFailureReason.None, new ArgumentException()));
-            Assert.Equal("entry:unknown",
-                ModuleRuntimeMap.DialogKey(ModuleOperations.ForEntry("open"), ModuleFailureReason.None, null));
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void AFailedOpenShowsItsDialogOnEveryPress(bool retryPending, bool startFailedShown)
+        {
+            // "entry:" with no command id after it is an entry operation too.
+            foreach (string operation in new[] { ModuleOperations.ForEntry("open"), "entry:" })
+            {
+                Assert.Equal(ModuleFailureDialogKind.OpenFailed,
+                    ModuleRuntimeMap.FailureDialog(operation, retryPending, startFailedShown));
+            }
+        }
 
-            Assert.Null(ModuleRuntimeMap.DialogKey(ModuleOperations.StateChanged, ModuleFailureReason.None, new Exception()));
-            Assert.Null(ModuleRuntimeMap.DialogKey(ModuleOperations.ForShutdown("excel-shutdown"), ModuleFailureReason.None, new Exception()));
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void EveryOtherOperationOnlyLogs(bool retryPending, bool startFailedShown)
+        {
+            // "Load" differs in case and "entry" has no colon: the operation is compared as it is, by ordinal.
+            string[] logOnly =
+            {
+                ModuleOperations.StateChanged, ModuleOperations.ForShutdown("excel-shutdown"),
+                null, "", "Load", "entry",
+            };
+
+            foreach (string operation in logOnly)
+            {
+                Assert.Equal(ModuleFailureDialogKind.None,
+                    ModuleRuntimeMap.FailureDialog(operation, retryPending, startFailedShown));
+            }
+        }
+
+        [Theory]
+        [InlineData(ModuleFailureReason.None, ModuleStartFailureCause.Other)]
+        [InlineData(ModuleFailureReason.AssemblyMissing, ModuleStartFailureCause.FilesMissingOrDamaged)]
+        [InlineData(ModuleFailureReason.AssemblyInvalid, ModuleStartFailureCause.FilesMissingOrDamaged)]
+        [InlineData(ModuleFailureReason.TypeMissing, ModuleStartFailureCause.Other)]
+        [InlineData(ModuleFailureReason.NotAModule, ModuleStartFailureCause.Other)]
+        [InlineData(ModuleFailureReason.ConstructorFailed, ModuleStartFailureCause.Other)]
+        [InlineData(ModuleFailureReason.IdentityMismatch, ModuleStartFailureCause.FilesOfAnotherVersion)]
+        [InlineData(ModuleFailureReason.ContractMismatch, ModuleStartFailureCause.FilesOfAnotherVersion)]
+        [InlineData(ModuleFailureReason.InitializeFailed, ModuleStartFailureCause.Other)]
+        public void StartFailureCauseNamesTheCauseOfEachReason(
+            ModuleFailureReason reason, ModuleStartFailureCause expected)
+        {
+            Assert.Equal(expected, ModuleRuntimeMap.StartFailureCause(reason));
+        }
+
+        [Fact]
+        public void StartFailureCauseGivesEveryReasonACauseAndRefusesOneOutsideTheEnum()
+        {
+            // A reason added to the enum later must be given a cause: this throws until it has one.
+            foreach (ModuleFailureReason reason in Enum.GetValues(typeof(ModuleFailureReason)))
+            {
+                ModuleRuntimeMap.StartFailureCause(reason);
+            }
+
+            Assert.Equal("reason", Assert.Throws<ArgumentOutOfRangeException>(() =>
+                ModuleRuntimeMap.StartFailureCause((ModuleFailureReason)999)).ParamName);
+        }
+
+        [Fact]
+        public void HostLogSourceIsModuleHost()
+        {
+            // Typed here, not read from the code: it is the name design 2.6.7 decided.
+            Assert.Equal("ModuleHost", ModuleRuntimeMap.HostLogSource);
+        }
+
+        [Fact]
+        public void TheGateShowsTheFailureForTheSessionOnceAndAFailedOpenOnEveryPress()
+        {
+            var gate = new ModuleFailureDialogGate();
+
+            // A first Initialize failure has its retry pending, so it shows nothing yet.
+            Assert.Equal(ModuleFailureDialogKind.None, gate.Next(ModuleOperations.Initialize, true));
+            Assert.Equal(ModuleFailureDialogKind.StartFailed, gate.Next(ModuleOperations.Initialize, false));
+            // The failure for the session has had its dialog: a load failure after it shows no second one.
+            Assert.Equal(ModuleFailureDialogKind.None, gate.Next(ModuleOperations.Load, false));
+            Assert.Equal(ModuleFailureDialogKind.OpenFailed, gate.Next(ModuleOperations.ForEntry("open"), false));
+            Assert.Equal(ModuleFailureDialogKind.OpenFailed, gate.Next(ModuleOperations.ForEntry("open"), false));
+
+            // Each gate keeps its own flag.
+            var second = new ModuleFailureDialogGate();
+            Assert.Equal(ModuleFailureDialogKind.StartFailed, second.Next(ModuleOperations.Load, false));
+        }
+
+        // The three below run the real runtime and ask the gate as the host's reporter does: about each failure, as it
+        // is reported, with the retry the runtime reports at that moment.
+
+        [Fact]
+        public void AnInitializeThatThrowsTwiceShowsNoDialogThenTheFailureForTheSessionOnce()
+        {
+            var gate = new ModuleFailureDialogGate();
+            var dialogs = new List<ModuleFailureDialogKind>();
+            ModuleRuntime runtime = null;
+            CallbackReporter reporter = null;
+            reporter = new CallbackReporter(() =>
+            {
+                Report last = reporter.Reports.Last();
+                dialogs.Add(gate.Next(last.Operation, runtime.RetryPending));
+            });
+            runtime = new ModuleRuntime(
+                HealthyModule.Id, Self, typeof(InitializeThrowsModule).FullName, new CountingLoader(), reporter);
+
+            // The first failure leaves a retry pending and the second fails the module for the session. The third press
+            // reports nothing, so the gate is asked twice.
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(new[] { ModuleFailureDialogKind.None, ModuleFailureDialogKind.StartFailed }, dialogs);
+        }
+
+        [Fact]
+        public void AMissingAssemblyShowsTheFailureForTheSessionOnceNamingTheMissingFiles()
+        {
+            var gate = new ModuleFailureDialogGate();
+            var dialogs = new List<ModuleFailureDialogKind>();
+            ModuleRuntime runtime = null;
+            CallbackReporter reporter = null;
+            reporter = new CallbackReporter(() =>
+            {
+                Report last = reporter.Reports.Last();
+                dialogs.Add(gate.Next(last.Operation, runtime.RetryPending));
+            });
+            runtime = new ModuleRuntime(
+                HealthyModule.Id, "mbi.no.such.module", "mbi.no.such.module.Entry", new CountingLoader(), reporter);
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(new[] { ModuleFailureDialogKind.StartFailed }, dialogs);
+            Report report = Assert.Single(reporter.Reports);
+            Assert.Equal(ModuleStartFailureCause.FilesMissingOrDamaged,
+                ModuleRuntimeMap.StartFailureCause(report.Reason));
+        }
+
+        [Fact]
+        public async Task AnEntryThatThrowsShowsAFailedOpenOnEveryPress()
+        {
+            var gate = new ModuleFailureDialogGate();
+            var dialogs = new List<ModuleFailureDialogKind>();
+            ModuleRuntime runtime = null;
+            CallbackReporter reporter = null;
+            reporter = new CallbackReporter(() =>
+            {
+                Report last = reporter.Reports.Last();
+                dialogs.Add(gate.Next(last.Operation, runtime.RetryPending));
+            });
+            runtime = new ModuleRuntime(
+                HealthyModule.Id, Self, typeof(EntryThrowsAtOnceModule).FullName, new ProbingPathLoader(), reporter);
+
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.False(await runtime.RunEntryAsync(new EntryContext("open", null, IntPtr.Zero)));
+            Assert.False(await runtime.RunEntryAsync(new EntryContext("open", null, IntPtr.Zero)));
+
+            Assert.Equal(new[] { ModuleFailureDialogKind.OpenFailed, ModuleFailureDialogKind.OpenFailed }, dialogs);
         }
     }
 }
