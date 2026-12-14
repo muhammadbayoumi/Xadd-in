@@ -57,13 +57,14 @@ namespace mbiXaddin.Core.UI
     }
 
     /// <summary>
-    /// The words a module's button says. The sentences of Blocked, SwitchedOff, Failed, RetryPending and Opening are the
-    /// words approved in the Module tab study (#180, 2026-12-13); Blocked reuses <see cref="RequiredUpdateCopy.ButtonTip"/>,
-    /// the words the License, Data and Icons buttons use. CheckingPlan, Locked and Ready are still drafts.
+    /// The words a module's button says. The sentences of Blocked, SwitchedOff, Failed, RetryPending, Opening and Ready
+    /// are the words approved in the Module tab study (#180, 2026-12-13);
+    /// Blocked reuses <see cref="RequiredUpdateCopy.ButtonTip"/>, the words the License, Data and Icons buttons use.
+    /// CheckingPlan and Locked are still drafts.
     /// </summary>
     public static class ModuleButtonCopy
     {
-        public static string Open(string displayName) => "Open " + displayName;
+        public static string Open(string displayName, string purposePhrase) => "Opens " + displayName + ", " + purposePhrase + ".";
 
         public static string Opening(string displayName) => "Opening " + displayName + "...";
 
@@ -137,7 +138,7 @@ namespace mbiXaddin.Core.UI
             if (status.Runtime == ModuleRuntimeStatus.Failed && status.RetryPending)
                 return Shown(ModuleButtonState.RetryPending, name, ModuleButtonCopy.RetryPending(name), true);
 
-            return Shown(ModuleButtonState.Ready, name, ModuleButtonCopy.Open(name), true);
+            return Shown(ModuleButtonState.Ready, name, ModuleButtonCopy.Open(name, module.PurposePhrase), true);
         }
 
         private static ModuleRibbonView Shown(ModuleButtonState state, string name, string superTip, bool enabled)
