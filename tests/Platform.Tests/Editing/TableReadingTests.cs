@@ -370,14 +370,15 @@ namespace Platform.Tests.Editing
         [Fact]
         public void The_tables_problems_come_first_then_each_rows_in_sheet_order()
         {
-            TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "Mark", "Length", "Count", "Count", "Active", "Support" },
+            TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "Mark", "Length", "Count", "Count" },
                 Row("P1", "x", 1.5, null), Row(null, 2.0, null, null), Row("P1", Error(2007), null, null));
 
-            Assert.Equal(new[] { TableProblemKind.DuplicateHeader, TableProblemKind.DuplicateKey, TableProblemKind.WrongType,
-                                 TableProblemKind.WrongType, TableProblemKind.MissingKey, TableProblemKind.DuplicateKey,
-                                 TableProblemKind.ErrorValue },
+            Assert.Equal(new[] { TableProblemKind.DuplicateHeader, TableProblemKind.MissingOptionalHeader,
+                                 TableProblemKind.MissingOptionalHeader, TableProblemKind.DuplicateKey,
+                                 TableProblemKind.WrongType, TableProblemKind.WrongType, TableProblemKind.MissingKey,
+                                 TableProblemKind.DuplicateKey, TableProblemKind.ErrorValue },
                          table.Problems.Select(p => p.Kind));
-            Assert.Equal(new[] { 1, 2, 2, 2, 3, 4, 4 }, table.Problems.Select(p => p.SheetRow));
+            Assert.Equal(new[] { 1, 0, 0, 2, 2, 2, 3, 4, 4 }, table.Problems.Select(p => p.SheetRow));
         }
 
         [Fact]
