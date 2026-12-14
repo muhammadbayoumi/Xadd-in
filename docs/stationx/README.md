@@ -29,13 +29,17 @@ On 2026-12-05 the plan (the design's section 5), the questions with their answer
 (section 7) moved to the milestone "StationX phase 1": one issue per item, per question and per surface study. Those
 three sections are kept as written and are not updated. Where an issue disagrees with them, the issue wins.
 
+## The vector generator
+
+The Python generator that produced `tests/StationX.Core.Tests/vectors/` is in [`tools/stationx/`](../../tools/stationx/),
+with the checks of the vectors and its tests; its README says how to regenerate and check them. Where these files
+name `out/stationx-design/geometry/` or a script under `geometry/`, it is that folder. The two samples' workbooks stay
+outside the repository: the generator reads them from a folder named on its command line.
+
 ## What stays outside the repository
 
 Paths under `out/` in these files name study material kept outside the repository:
 
-- `out/stationx-design/geometry/`: the Python generator that produced `tests/StationX.Core.Tests/vectors/`. It is
-  brought into `tools/stationx/` by a pull request of its own, which passes the review gate as code does; an issue in
-  the milestone tracks it.
 - `out/stationx-design/spike-jit/` and `spike-jit2/`: the spikes behind the module system's loading rules.
   `out/stationx-design/harness-capture-test/`: the capture test behind the harness study. The files that cite them quote
   their results.

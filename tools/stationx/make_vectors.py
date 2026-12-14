@@ -1,11 +1,11 @@
-"""Write the StationX geometry test vectors into tests/StationX.Core.Tests/vectors/: every file but the two samples,
-which need the sample workbooks.
+"""Write the StationX geometry test vectors into tests/StationX.Core.Tests/vectors/. The two samples come from the
+owner's workbooks, which never enter the repository: they are written only with --samples DIR, the workbooks' folder.
 
 Expected values come from hiprec.py (60 significant digits, its own algorithms). Each case is also computed with
 sxgeom.py (double, the method the C# core ports); the script prints the largest difference per file and kind, which
 must stay far below the tolerances. Inputs are written as given; expected values are written as the nearest double.
 
-Run from the repository root:  python -I tools/stationx/make_vectors.py [--out DIR]
+Run from the repository root:  python -I tools/stationx/make_vectors.py [--out DIR] [--samples DIR]
 Then check_vectors.py and mutation_check.py confirm the files.
 """
 import argparse
@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_vectors as CV  # noqa: E402
 import hiprec as H  # noqa: E402
 import published as P  # noqa: E402
+import samples as SB  # noqa: E402
 import sxgeom as G  # noqa: E402
 
 # Every committed vector file carries these two strings. They stay as they are so that a regenerated file matches
@@ -551,18 +552,126 @@ def v_published(folder):
     write(folder, name, "Published clothoid examples (each with its own printed-precision tolerance)", cases)
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# 8. The two samples (test examples only), from the owner's workbooks
+# ----------------------------------------------------------------------------------------------------------------
+
+def v_samples(folder, wb1, wb2):
+    """sample_bridge1.json and sample_bridge2.json, from the two workbooks samples.read_workbook read."""
+    m1, m2 = SB.model_bridge1(wb1), SB.model_of_record(wb2)
+    r1, r2 = SB.compute(wb1, m1), SB.compute(wb2, m2)
+    # S1's skew is its typed theta minus the orthogonal direction, as samples.py computes it from the rows
+    # (samples.typed_skews_deg): no number is typed here. Without such a deviation there is no skew for its section
+    skews = SB.typed_skews_deg(r2)
+    if "S1" not in skews:
+        raise ValueError("Sample 2: axis 'S1' has no typed theta deviation over 0.01 deg, so its section has no skew")
+    for wb, m, rows, fname, sec_axes in (
+            (wb1, m1, r1, "sample_bridge1.json",
+             [("SEC06, STATION 2+463.02, LENGTH 4.00m", 0.0), ("A1, STATION 2+429.02", 0.0)]),
+            (wb2, m2, r2, "sample_bridge2.json", [("A1", 0.0), ("S1", skews["S1"])])):
+        ra = m["road_axis"]
+        spec = {"start_E": ra["start_e"], "start_N": ra["start_n"], "start_heading": ra["start_heading"],
+                "start_station": ra["start_station"], "elements": ra["elements"]}
+        hal, gal = alignments(spec)
+        side = 1 if m["dx_side_of_workbook"] == "left" else -1
+        cases = []
+        for r in rows:
+            s = r["station"]
+            e_b, n_b, psi, d = H.section_frame(hal, m["bridge_offset"], s)
+            theta = (psi if side == 1 else psi - H.PI) * 180 / H.PI % 360
+            z_road, grade = H.profile_at(m["profile"], s)
+            rz = H.rise(m["crossfall"], s, d)
+            exp = {"E": fl(e_b), "N": fl(n_b), "psi": fl(psi), "theta_deg": fl(theta), "z_road": fl(z_road),
+                   "grade": fl(grade), "rise_to_bridge_axis": fl(rz),
+                   "z_structure": fl(z_road + rz - H.dec(m["surfacing"]))}
+            for k, kind in (("E", "length"), ("N", "length"), ("z_road", "length"), ("z_structure", "length")):
+                note_diff(fname, kind, r[k], exp[k])
+            note_diff(fname, "angle_deg", r["theta_deg"], exp["theta_deg"])
+            inp = {"axis": r["axis"], "type": r["type"], "station": s}
+            if "h_current" in r:
+                # the three cells as compute() read them from the axis row: the workbook's own values (an int is
+                # written as an int)
+                lc = H.level_comparison(z_road, rz, m["surfacing"], r["depth"], r["bearing_height"],
+                                        r["founding_level"], r["foundation_thickness"], r["h_designer"])
+                inp.update({"depth": r["depth"], "bearing_height": r["bearing_height"],
+                            "founding_level": r["founding_level"], "foundation_thickness": r["foundation_thickness"],
+                            "h_designer": r["h_designer"]})
+                for k in ("z_pier_top", "z_foundation_top", "h_current", "diff_current_minus_designer",
+                          "diff_designer_minus_current"):
+                    exp[k] = fl(lc[k])
+                    note_diff(fname, "length", r[k], exp[k])
+            cases.append({"id": "%s-%s@%.2f" % (m["name"].upper(), r["axis"].split(",")[0], s),
+                          "source": "sample-bridge",
+                          "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are "
+                                 "information, not the expected values",
+                          "inputs": inp, "expected": exp,
+                          "workbook": r["workbook"],
+                          "residual_model_minus_workbook": r["residual"]})
+        # section points of some axes (ruling 13 blocks a section whose typed side disagrees with a point's offset)
+        for sec_axis, skew_deg in sec_axes:
+            skew = math.radians(skew_deg)
+            s, pts = SB.section_points(wb, m, sec_axis, skew=skew)
+            blocked = [p["point"] for p in pts if p["side_disagrees"]]
+            ax = next(a for a in wb["AXIS_DATA"] if a.get("Axis") == sec_axis)
+            sec_case = {"id": "%s-SECTION-%s%s" % (m["name"].upper(), sec_axis.split(",")[0],
+                                                   "-SKEW" if skew else ""),
+                        "source": "sample-bridge",
+                        "ref": "facts-geometry.md 4 and 8; ruling 13 (side and signed offset must agree)",
+                        "note": ("section %s; skew %+g deg = the workbook's typed theta minus the orthogonal direction"
+                                 % (ax["Section"], skew_deg)) if skew else "section %s, orthogonal" % ax["Section"],
+                        "inputs": {"station": s, "skew": skew, "skew_deg": skew_deg,
+                                   "points": [{"point": p["point"], "dX_left": p["dX_left"], "dY": p["dY"],
+                                               "side_typed_in_workbook": p["side_typed"]} for p in pts],
+                                   "side_rule": "workbook 'N' = its +dX side (%s); a point whose side disagrees with "
+                                                "the sign of its dX blocks the section; dX = 0 agrees with either side"
+                                                % m["dx_side_of_workbook"]}}
+            if blocked:
+                sec_case["expected"] = {"result": "error: side and signed offset disagree at point(s) %s; the "
+                                                  "section and everything that depends on it are not computed"
+                                                  % blocked}
+            else:
+                exp_pts = []
+                for p in pts:
+                    sg = gal.station_offset(p["E"], p["N"])[0] if skew else None
+                    e, n, z = H.place_point(hal, m["bridge_offset"], m["profile"], m["crossfall"], s, p["dX_left"],
+                                            p["dY"], skew=skew, surfacing=m["surfacing"], s_guess=sg)
+                    for a, b in zip((p["E"], p["N"], p["Z"]), (e, n, z)):
+                        note_diff(fname, "length", a, b)
+                    q = {"point": p["point"], "E": fl(e), "N": fl(n), "Z": fl(z)}
+                    if p["workbook"]:
+                        q["workbook_EN_Z"] = list(p["workbook"])
+                        q["residual_mm"] = [round((fl(e) - p["workbook"][0]) * 1000, 3),
+                                            round((fl(n) - p["workbook"][1]) * 1000, 3),
+                                            round((fl(z) - p["workbook"][2]) * 1000, 3)]
+                    exp_pts.append(q)
+                sec_case["expected"] = {"points": exp_pts}
+            cases.append(sec_case)
+        write(folder, fname, "Sample bridge (test example only): every support and coordinate axis", cases,
+              extra={"model": m, "model_note": "road axis reconstructed from the typed bridge-axis points "
+                                               "(facts-geometry.md 8); these numbers are the inputs of the test"})
+
+
 def arguments(argv):
     parser = argparse.ArgumentParser(description="Write the StationX geometry test vectors.")
     parser.add_argument("--out", default=CV.VECTORS, help="folder to write the files into (default: %(default)s)")
+    parser.add_argument("--samples", metavar="DIR",
+                        help="the folder of the two sample workbooks (%s); without it the two sample files are "
+                             "not written" % ", ".join(SB.WORKBOOKS))
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = arguments(argv)
+    # the workbooks are read first, so that a missing one stops the run before any file is written
+    books = [SB.read_workbook(os.path.join(args.samples, name)) for name in SB.WORKBOOKS] if args.samples else None
     os.makedirs(args.out, exist_ok=True)
     DIFFS.clear()
     for make in (v_fresnel, v_elements, v_alignment, v_vertical, v_crossfall, v_placement, v_published):
         make(args.out)
+    if books:
+        v_samples(args.out, *books)
+    else:
+        print("sample_bridge1.json and sample_bridge2.json not written: they need the workbooks, --samples DIR")
     print("\nLargest |double (sxgeom) - reference (hiprec)| per file and kind:")
     for (f, kind), d in sorted(DIFFS.items()):
         print("   %-28s %-12s %.1e" % (f, kind, d))

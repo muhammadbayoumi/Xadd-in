@@ -269,8 +269,13 @@ def sample_bridge(ck, case, tol, doc, axis):
     xf = G.Crossfall(m["crossfall"])
     if "points" in inp:
         pts = inp["points"]
-        bad = [p["point"] for p in pts if
-               (p["dX_left"] != 0 and ((p["dX_left"] > 0) != (
+        for p in pts:
+            # a side the rule does not know is a failure of its own: the rule does not read it as the other side, 'S'
+            if p["side_typed_in_workbook"] not in ("N", "S"):
+                ck.fail.append("%s: point %s has %r typed as its side in the workbook, neither 'N' nor 'S'"
+                               % (cid, p["point"], p["side_typed_in_workbook"]))
+        bad = [p["point"] for p in pts if p["side_typed_in_workbook"] in ("N", "S")
+               and (p["dX_left"] != 0 and ((p["dX_left"] > 0) != (
                    (p["side_typed_in_workbook"] == "N") == (m["dx_side_of_workbook"] == "left"))))]
         if "result" in exp:
             ck.n += 1
