@@ -11,7 +11,7 @@ namespace Platform.Tests.Editing
     {
         private static readonly KeyValuePair<string, string> Tolerance = new KeyValuePair<string, string>("Matching tolerance", "5 mm");
 
-        private static (ResultSheetPlan Plan, List<string> Asked) PlanWith(ResultStamp stamp, ResultSheet sheet, bool rewriteUnreadable,
+        private static (ResultSheetPlan Plan, List<string> Asked) PlanWith(ResultStamp stamp, ResultSheet sheet, ResultSheetAgreements agreed,
                                                                             ExistingSheet[] existing)
         {
             Dictionary<string, ExistingSheet> byName = existing.ToDictionary(e => e.Name, StringComparer.Ordinal);
@@ -20,19 +20,24 @@ namespace Platform.Tests.Editing
             {
                 asked.Add(name);
                 return byName[name];
-            }, rewriteUnreadable);
+            }, agreed);
             return (plan, asked);
         }
 
         private static (ResultSheetPlan Plan, List<string> Asked) PlanWith(ResultStamp stamp, ResultSheet sheet, params ExistingSheet[] existing)
-            => PlanWith(stamp, sheet, false, existing);
+            => PlanWith(stamp, sheet, ResultSheetAgreements.None, existing);
 
         private static (ResultSheetPlan Plan, List<string> Asked) PlanWith(ResultSheet sheet, params ExistingSheet[] existing)
             => PlanWith(Stamp(), sheet, existing);
 
+        // The same once the user agreed to what <paramref name="agreed"/> names.
+        private static (ResultSheetPlan Plan, List<string> Asked) PlanWith(ResultSheet sheet, ResultSheetAgreements agreed,
+                                                                            params ExistingSheet[] existing)
+            => PlanWith(Stamp(), sheet, agreed, existing);
+
         // The same once the user agreed to R-04's "Rewrite result sheets".
         private static (ResultSheetPlan Plan, List<string> Asked) Agreed(ResultSheet sheet, params ExistingSheet[] existing)
-            => PlanWith(Stamp(), sheet, true, existing);
+            => PlanWith(Stamp(), sheet, ResultSheetAgreements.RewriteUnreadableStamp, existing);
 
         private static string[] Kept(ResultSheetPlan plan) => plan.KeptTables.Select(t => t.Name).ToArray();
 
@@ -385,9 +390,15 @@ namespace Platform.Tests.Editing
             // Without the agreement it is still refused.
             Assert.Equal(ResultSheetRefusalKind.StampUnreadable, PlanWith(BbsSheet(), edited).Plan.Refusal.Kind);
 
-            // The module's own name, A1 the title, no table of the module's: every row from the stamp down is written again.
+            // The module's own name, A1 the title, no table of the module's: with no table to show where the old results end,
+            // it takes a second agreement before every row from the stamp down is written again.
             ExistingSheet owned = new ExistingSheet("RebarX BBS", With(StampValue2(Stamp()), 3, 3, "not a fingerprint"), new ExistingTable[0], 40);
-            plan = Agreed(BbsSheet(), owned).Plan;
+            ResultSheetRefusal unknown = Agreed(BbsSheet(), owned).Plan.Refusal;
+            Assert.Equal(ResultSheetRefusalKind.NoModuleTables, unknown.Kind);
+            Assert.Equal("RebarX BBS", unknown.SheetName);
+            Assert.Empty(unknown.Tables);
+            Assert.Empty(unknown.Names);
+            plan = PlanWith(BbsSheet(), ResultSheetAgreements.RewriteUnreadableStamp | ResultSheetAgreements.RewriteWithoutTables, owned).Plan;
             Assert.Null(plan.Refusal);
             Assert.Equal("RebarX BBS", plan.SheetName);
             Assert.False(plan.CreatesSheet);
@@ -399,9 +410,11 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { RowChange.Delete(8, 2) }, plan.RowChanges);
             Assert.Equal(new[] { new SheetRange(7, 38, 1, 3) }, plan.ClearRanges);
 
-            // The next name that is the module's, its A1 the title and no table of the module's.
+            // The next name that is the module's, its A1 the title and no table of the module's: both agreements too.
             ExistingSheet at2 = new ExistingSheet("RebarX BBS (2)", With(StampValue2(Stamp()), 3, 3, "not a fingerprint"), new ExistingTable[0], 40);
-            var (next, asked) = Agreed(BbsSheet(), Users("RebarX BBS"), at2);
+            Assert.Equal(ResultSheetRefusalKind.NoModuleTables, Agreed(BbsSheet(), Users("RebarX BBS"), at2).Plan.Refusal.Kind);
+            var (next, asked) = PlanWith(BbsSheet(), ResultSheetAgreements.RewriteUnreadableStamp | ResultSheetAgreements.RewriteWithoutTables,
+                                         Users("RebarX BBS"), at2);
             Assert.Equal("RebarX BBS (2)", next.SheetName);
             Assert.False(next.CreatesSheet);
             Assert.True(next.IsDiverted);
@@ -420,11 +433,13 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_rewrite_in_place_under_the_module_s_own_name_is_checked_against_the_defined_names()
         {
-            // No table of the module's anywhere: the sheet is found by its name and stamp, and every table is created.
+            // No table of the module's anywhere: the sheet is found by its name and stamp, and every table is created, once
+            // the user agreed that every row from the stamp down is the module's.
             ExistingSheet stamped = new ExistingSheet("RebarX BBS", StampValue2(Stamp()), new ExistingTable[0], 40);
             var workbook = new WorkbookNames(new[] { "RebarX BBS" }, new WorkbookTable[0], new[] { "rebarx_massbytype" });
 
-            ResultSheetPlan plan = ResultSheetPlanner.Plan(Stamp(), BbsSheet(), workbook, n => stamped);
+            Assert.Equal(ResultSheetRefusalKind.NoModuleTables, ResultSheetPlanner.Plan(Stamp(), BbsSheet(), workbook, n => stamped).Refusal.Kind);
+            ResultSheetPlan plan = ResultSheetPlanner.Plan(Stamp(), BbsSheet(), workbook, n => stamped, ResultSheetAgreements.RewriteWithoutTables);
 
             Assert.Equal(ResultSheetRefusalKind.NameTaken, plan.Refusal.Kind);
             Assert.Null(plan.Refusal.SheetName);
@@ -764,8 +779,25 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_table_whose_columns_changed_is_deleted_and_created_again()
         {
-            // One more column.
-            ResultSheetPlan wider = PlanWith(BbsSheet(), WithHeaders(Written(BbsSheet()), "RebarX_MassByType", "Member", "Mass", "Note")).Plan;
+            const ResultSheetAgreements recreate = ResultSheetAgreements.RecreateChangedTables;
+
+            // One more column. A table with other columns than the module writes is the user's edit or a newer layout's, so
+            // the write stops until the user agrees to its being created again.
+            ExistingSheet widerFound = WithHeaders(Written(BbsSheet()), "RebarX_MassByType", "Member", "Mass", "Note");
+            ResultSheetPlan stopped = PlanWith(BbsSheet(), widerFound).Plan;
+            Assert.Equal(ResultSheetRefusalKind.ColumnsDiffer, stopped.Refusal.Kind);
+            Assert.Equal("RebarX BBS", stopped.Refusal.SheetName);
+            Assert.Equal(new[] { ("RebarX_MassByType", "RebarX BBS") }, TablePairs(stopped.Refusal));
+            Assert.Empty(stopped.Refusal.Names);
+            Assert.Equal("RebarX BBS", stopped.SheetName);
+            Assert.False(stopped.CreatesSheet);
+            Assert.False(stopped.IsDiverted);
+            Assert.Null(stopped.OldStamp);
+            Assert.Empty(stopped.KeptTables);
+            Assert.Empty(stopped.TablesToDelete);
+            Assert.Empty(stopped.RowChanges);
+            Assert.Empty(stopped.ClearRanges);
+            ResultSheetPlan wider = PlanWith(BbsSheet(), recreate, widerFound).Plan;
             Assert.Null(wider.Refusal);
             Assert.Equal(new[] { "RebarX_MassByType" }, wider.ChangedTables);
             Assert.Equal(new[] { "RebarX_MassByType" }, wider.TablesToDelete);
@@ -774,14 +806,18 @@ namespace Platform.Tests.Editing
             Assert.Empty(wider.RowChanges);
 
             // A header renamed at the same position.
-            ResultSheetPlan renamed = PlanWith(BbsSheet(), WithHeaders(Written(BbsSheet()), "RebarX_MassByType", "Member", "Weight")).Plan;
+            ExistingSheet renamedFound = WithHeaders(Written(BbsSheet()), "RebarX_MassByType", "Member", "Weight");
+            Assert.Equal(ResultSheetRefusalKind.ColumnsDiffer, PlanWith(BbsSheet(), renamedFound).Plan.Refusal.Kind);
+            ResultSheetPlan renamed = PlanWith(BbsSheet(), recreate, renamedFound).Plan;
             Assert.Equal(new[] { "RebarX_MassByType" }, renamed.ChangedTables);
             Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize" }, Kept(renamed));
             Assert.Empty(renamed.RowChanges);
 
             // One in the middle, under a longer block: the gap grows as if it were kept, and its old cells are cleared with
             // the rest of the gap.
-            ResultSheetPlan middle = PlanWith(BbsSheet(2, 10, 5, 3), WithHeaders(Written(BbsSheet()), "RebarX_MassBySize", "Mass", "Member")).Plan;
+            ExistingSheet middleFound = WithHeaders(Written(BbsSheet()), "RebarX_MassBySize", "Mass", "Member");
+            Assert.Equal(ResultSheetRefusalKind.ColumnsDiffer, PlanWith(BbsSheet(2, 10, 5, 3), middleFound).Plan.Refusal.Kind);
+            ResultSheetPlan middle = PlanWith(BbsSheet(2, 10, 5, 3), recreate, middleFound).Plan;
             Assert.Equal(new[] { "RebarX_MassBySize" }, middle.ChangedTables);
             Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassByType" }, Kept(middle));
             Assert.Equal(new[] { RowChange.Insert(26, 3) }, middle.RowChanges);
@@ -790,17 +826,52 @@ namespace Platform.Tests.Editing
                 new SheetRange(7, 14, 1, 3), new SheetRange(15, 25, 3, 3), new SheetRange(26, 36, 1, 3), new SheetRange(37, 41, 3, 3),
             }, middle.ClearRanges);
 
-            // A header that differs only in case is the module's.
-            ResultSheetPlan cased = PlanWith(BbsSheet(), WithHeaders(Written(BbsSheet()), "RebarX_MassByType", "member", "MASS")).Plan;
-            Assert.Null(cased.Refusal);
-            Assert.Empty(cased.ChangedTables);
-            Assert.Empty(cased.TablesToDelete);
-            Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize", "RebarX_MassByType" }, Kept(cased));
+            // Every table's: none is kept, and the old results still end at the last row of the lowest of the module's
+            // tables, so the notes under them stay right under the results instead of being drawn into them.
+            ExistingSheet written = Written(BbsSheet(), below: 12);
+            ExistingSheet allFound = new ExistingSheet(written.Name, written.StampValue2,
+                written.Tables.Select(t => new ExistingTable(t.Name, t.HeaderRow, t.FirstColumn, new[] { "Member", "Weight" }, t.LastRow)).ToList(),
+                written.LastUsedRow);
+            ResultSheetRefusal all = PlanWith(BbsSheet(), allFound).Plan.Refusal;
+            Assert.Equal(ResultSheetRefusalKind.ColumnsDiffer, all.Kind);
+            Assert.Equal(new[]
+            {
+                ("RebarX_BBS", "RebarX BBS"), ("RebarX_MassBySize", "RebarX BBS"), ("RebarX_MassByType", "RebarX BBS"),
+            }, TablePairs(all));
+            ResultSheetPlan every = PlanWith(BbsSheet(), recreate, allFound).Plan;
+            Assert.Null(every.Refusal);
+            Assert.Empty(every.KeptTables);
+            Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize", "RebarX_MassByType" }, every.TablesToDelete);
+            Assert.Equal(every.TablesToDelete, every.ChangedTables);
+            Assert.Empty(every.RowChanges);
+            Assert.Equal(new[] { new SheetRange(7, 38, 1, 3) }, every.ClearRanges);
+            // The note on row 45 stays on row 45, seven rows under the results.
+            Assert.Equal(every.Layout.LastRow + 7, Follow(45, every.RowChanges));
+
+            // Two fewer rows of mass by pile type: "delete 2 at 8" takes the note on row 45 to row 43, right under the results.
+            ResultSheetPlan shorter = PlanWith(BbsSheet(2, 10, 2, 1), recreate, allFound).Plan;
+            Assert.Equal(new[] { RowChange.Delete(8, 2) }, shorter.RowChanges);
+            Assert.Equal(shorter.Layout.LastRow + 7, Follow(45, shorter.RowChanges));
+
+            // A header that differs only in case, or only by a space, is the module's.
+            foreach (ExistingSheet same in new[]
+            {
+                WithHeaders(Written(BbsSheet()), "RebarX_MassByType", "member", "MASS"),
+                WithHeaders(Written(BbsSheet()), "RebarX_MassByType", " Member", "Mass "),
+            })
+            {
+                ResultSheetPlan cased = PlanWith(BbsSheet(), same).Plan;
+                Assert.Null(cased.Refusal);
+                Assert.Empty(cased.ChangedTables);
+                Assert.Empty(cased.TablesToDelete);
+                Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize", "RebarX_MassByType" }, Kept(cased));
+            }
 
             // Under a former name: deleted under the name it has on the sheet, and created again under the module's.
             ResultSheet sheet = Formerly(BbsSheet(), "RebarX_BBS", "RebarX_Schedule");
             ExistingSheet found = WithHeaders(Renamed(Written(BbsSheet()), "RebarX_BBS", "RebarX_Schedule"), "RebarX_Schedule", "Member", "Weight");
-            ResultSheetPlan former = PlanWith(sheet, found).Plan;
+            Assert.Equal(new[] { ("RebarX_Schedule", "RebarX BBS") }, TablePairs(PlanWith(sheet, found).Plan.Refusal));
+            ResultSheetPlan former = PlanWith(sheet, recreate, found).Plan;
             Assert.Null(former.Refusal);
             Assert.Equal(new[] { "RebarX_BBS" }, former.ChangedTables);
             Assert.Equal(new[] { "RebarX_Schedule" }, former.TablesToDelete);
@@ -812,24 +883,47 @@ namespace Platform.Tests.Editing
         public void A_sheet_with_the_stamp_but_none_of_the_tables_is_rewritten_down_to_its_last_used_row()
         {
             object[,] stamp = StampValue2(Stamp());
-            ResultSheetPlan plan = PlanWith(BbsSheet(), new ExistingSheet("RebarX BBS", stamp, new ExistingTable[0], 50)).Plan;
+            const ResultSheetAgreements withoutTables = ResultSheetAgreements.RewriteWithoutTables;
+            // With no table of the module's to show where its results end, that is unknown until the user agrees that every
+            // row from the stamp down is the module's.
+            ExistingSheet bare = new ExistingSheet("RebarX BBS", stamp, new ExistingTable[0], 50);
+            ResultSheetRefusal unknown = PlanWith(BbsSheet(), bare).Plan.Refusal;
+            Assert.Equal(ResultSheetRefusalKind.NoModuleTables, unknown.Kind);
+            Assert.Equal("RebarX BBS", unknown.SheetName);
+            Assert.Empty(unknown.Tables);
+            Assert.Empty(unknown.Names);
+            ResultSheetPlan plan = PlanWith(BbsSheet(), withoutTables, bare).Plan;
+            Assert.Null(plan.Refusal);
             Assert.False(plan.CreatesSheet);
             Assert.Equal(new[] { RowChange.Delete(8, 12) }, plan.RowChanges);
             // Every row from under the stamp to the results' end is cleared and written again.
             Assert.Equal(new[] { new SheetRange(7, 38, 1, 3) }, plan.ClearRanges);
 
-            Assert.Empty(PlanWith(BbsSheet(), new ExistingSheet("RebarX BBS", stamp, new ExistingTable[0], 6)).Plan.RowChanges);
-            Assert.Empty(PlanWith(BbsSheet(), new ExistingSheet("RebarX BBS", stamp, new ExistingTable[0], 0)).Plan.RowChanges);
+            Assert.Empty(PlanWith(BbsSheet(), withoutTables, new ExistingSheet("RebarX BBS", stamp, new ExistingTable[0], 6)).Plan.RowChanges);
+            Assert.Empty(PlanWith(BbsSheet(), withoutTables, new ExistingSheet("RebarX BBS", stamp, new ExistingTable[0], 0)).Plan.RowChanges);
 
-            // With no table of the module's to show where its results end, a table of the user's anywhere sits among them.
+            // Agreed, a table of the user's anywhere sits among them.
             ExistingSheet notes = new ExistingSheet("RebarX BBS", stamp, new[] { new ExistingTable("Notes", 60, 1, NoteHeaders, 70) }, 70);
-            ResultSheetPlan refused = PlanWith(BbsSheet(), notes).Plan;
+            ResultSheetPlan refused = PlanWith(BbsSheet(), withoutTables, notes).Plan;
             Assert.NotNull(refused.Refusal);
             Assert.Equal(ResultSheetRefusalKind.UserTableAmongResults, refused.Refusal.Kind);
             Assert.Equal("RebarX BBS", refused.Refusal.SheetName);
             Assert.Equal(new[] { ("Notes", "RebarX BBS") }, TablePairs(refused.Refusal));
             Assert.Equal("RebarX BBS", refused.SheetName);
             Assert.False(refused.CreatesSheet);
+
+            // A sheet holding only a table of an earlier layout: the module's, so the old results end at its last row, and
+            // the notes under them move with the results instead of being drawn into them. Thirteen rows go in under the
+            // stamp, so the note on row 33 lands on row 46: the results end on row 38, and it stays eight rows under them.
+            ExistingSheet onlyDropped = new ExistingSheet("RebarX BBS", stamp, new[] { new ExistingTable("RebarX_Old", 20, 1, NoteHeaders, 25) }, 33);
+            ResultSheetPlan dropped = PlanWith(BbsSheet(droppedTables: new[] { "RebarX_Old" }), onlyDropped).Plan;
+            Assert.Null(dropped.Refusal);
+            Assert.Equal(new[] { "RebarX_Old" }, dropped.TablesToDelete);
+            Assert.Equal(new[] { "RebarX_Old" }, dropped.DroppedTables);
+            Assert.Empty(dropped.KeptTables);
+            Assert.Equal(new[] { RowChange.Insert(7, 13) }, dropped.RowChanges);
+            Assert.Equal(dropped.Layout.LastRow + 8, Follow(33, dropped.RowChanges));
+            Assert.Equal(new[] { new SheetRange(7, 38, 1, 3) }, dropped.ClearRanges);
         }
 
         [Fact]
@@ -991,6 +1085,60 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void A_kept_table_to_be_renamed_is_checked_against_the_defined_names()
+        {
+            // The schedule is found under its former name, so the plan renames it, and Excel refuses a rename to a name a
+            // defined name holds.
+            ExistingSheet renamed = Renamed(Written(BbsSheet()), "RebarX_BBS", "RebarX_Schedule");
+            var workbook = new WorkbookNames(new[] { renamed.Name }, renamed.Tables.Select(t => new WorkbookTable(t.Name, renamed.Name)).ToArray(),
+                                             new[] { "rebarx_bbs" });
+
+            ResultSheetPlan plan = ResultSheetPlanner.Plan(Stamp(), Formerly(BbsSheet(), "RebarX_BBS", "RebarX_Schedule"), workbook, n => renamed);
+
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(ResultSheetRefusalKind.NameTaken, plan.Refusal.Kind);
+            Assert.Null(plan.Refusal.SheetName);
+            Assert.Equal(new[] { "RebarX_BBS" }, plan.Refusal.Names);
+            Assert.Equal("RebarX BBS", plan.SheetName);
+            Assert.False(plan.CreatesSheet);
+            Assert.False(plan.IsDiverted);
+            Assert.Null(plan.OldStamp);
+        }
+
+        [Fact]
+        public void A_set_refuses_a_name_two_sheets_claim_however_each_claims_it()
+        {
+            // One sheet's table is another's dropped name.
+            ResultSheet bbs = BbsSheet();
+            ResultSheet masses = new ResultSheet("RebarX Masses", new[] { new ResultBlock("Masses", null, Bbs.Table("RebarX_Masses", 1)) });
+            ResultSheet drops = new ResultSheet("RebarX Masses", masses.Blocks, droppedTables: new[] { "rebarx_bbs" });
+            ArgumentException dropped = Assert.Throws<ArgumentException>(() => new ResultSheetSet(Stamp(), new[] { bbs, drops }));
+            Assert.StartsWith("Two sheets claim the table name 'rebarx_bbs'.", dropped.Message);
+            Assert.Equal("sheets", dropped.ParamName);
+
+            // The same as another's former name.
+            ArgumentException had = Assert.Throws<ArgumentException>(() => new ResultSheetSet(Stamp(), new[] { bbs, Formerly(masses, "RebarX_Masses", "REBARX_BBS") }));
+            Assert.StartsWith("Two sheets claim the table name 'REBARX_BBS'.", had.Message);
+            Assert.Equal("sheets", had.ParamName);
+
+            // One name both sheets drop.
+            ResultSheet details = new ResultSheet("RebarX Details", new[] { new ResultBlock("Details", null, Bbs.Table("RebarX_Details", 1)) },
+                                                  droppedTables: new[] { "RebarX_Old" });
+            ResultSheet bothDrop = new ResultSheet("RebarX Masses", masses.Blocks, droppedTables: new[] { "RebarX_Old" });
+            ArgumentException both = Assert.Throws<ArgumentException>(() => new ResultSheetSet(Stamp(), new[] { bothDrop, details }));
+            Assert.StartsWith("Two sheets claim the table name 'RebarX_Old'.", both.Message);
+            Assert.Equal("sheets", both.ParamName);
+
+            // Two tables' own names are still reported as held, and names no other sheet claims pass, former and dropped alike.
+            ResultSheet clash = new ResultSheet("RebarX Details", new[] { new ResultBlock("Details", null, Bbs.Table("REBARX_BBS", 1)) });
+            Assert.StartsWith("Two sheets hold a table named 'REBARX_BBS'.", Assert.Throws<ArgumentException>(() => new ResultSheetSet(Stamp(), new[] { bbs, clash })).Message);
+            Assert.Equal(2, new ResultSheetSet(Stamp(), new[]
+            {
+                bbs, Formerly(new ResultSheet("RebarX Masses", masses.Blocks, droppedTables: new[] { "RebarX_Old" }), "RebarX_Masses", "RebarX_MassesOld"),
+            }).Sheets.Count);
+        }
+
+        [Fact]
         public void WorkbookTable_and_WorkbookNames_check_their_arguments()
         {
             Assert.Throws<ArgumentException>("name", () => new WorkbookTable(null, "RebarX BBS"));
@@ -1039,13 +1187,16 @@ namespace Platform.Tests.Editing
                 (ResultStamp stamp, ResultSheet after) = RandomSheet(random);
                 (ResultStamp oldStamp, ResultSheet old) = RandomSheet(random);
                 ExistingSheet found = Disturbed(Written(oldStamp, old), random);
-                ResultSheetPlan plan = PlanWith(stamp, after, found).Plan;
+                // With no table of the module's on the sheet, the user agreed that every row from the stamp down is the module's.
+                ResultSheetPlan plan = PlanWith(stamp, after, found.Tables.Count == 0 ? ResultSheetAgreements.RewriteWithoutTables : ResultSheetAgreements.None,
+                                                new[] { found }).Plan;
                 string context = "run " + run;
 
                 if (found.Tables.Count > 0 && found.Tables[0].HeaderRow == ResultStampRead.Rows + 1) onRow7++;
                 if (found.Tables.Zip(found.Tables.Skip(1), (a, b) => a.LastRow + 1 == b.HeaderRow).Any(x => x)) touching++;
 
                 Assert.False(plan.CreatesSheet, context);
+                Assert.True(plan.Refusal == null, context + ": " + plan.Refusal?.Kind);
                 Assert.All(plan.RowChanges, change => Assert.True(change.Row >= 7 && change.Count > 0, context + ": " + change));
                 for (int row = 1; row <= 6; row++)
                     Assert.Equal(row, Follow(row, plan.RowChanges));
@@ -1114,11 +1265,9 @@ namespace Platform.Tests.Editing
                 }
                 Assert.Equal((plan.Layout.LastRow - ResultStampRead.Rows) * plan.Layout.ColumnCount, cleared.Count + keptCells);
 
-                // Where the old results end: under the last table kept, or under a table of the module's that is deleted
-                // and lies lower; with none kept, at the last row used.
-                int oldEnd = kept.Count > 0 ? kept[kept.Count - 1].LastRow : found.LastUsedRow;
-                foreach (ExistingTable deleted in found.Tables.Where(t => plan.TablesToDelete.Contains(t.Name)))
-                    oldEnd = Math.Max(oldEnd, deleted.LastRow);
+                // Where the old results end: under the lowest of the module's tables on the sheet, kept or not, "Notes"
+                // being the user's; with none on the sheet, at the last row used.
+                int oldEnd = found.Tables.Where(t => t.Name != "Notes").Select(t => t.LastRow).DefaultIfEmpty(found.LastUsedRow).Max();
                 // Nothing of the old results is left under the new ones.
                 Assert.True(Follow(oldEnd, plan.RowChanges) <= plan.Layout.LastRow, context);
                 if (found.LastUsedRow > oldEnd)
@@ -1158,8 +1307,8 @@ namespace Platform.Tests.Editing
             }
 
             // A table of the user's goes under the results only when one of the module's is on the sheet to show where
-            // they end; with none, every row is the module's, and a table among them sends the results to another name
-            // (tested apart).
+            // they end; with none, every row from the stamp down counts as the module's, and a table among them refuses
+            // the write (tested apart).
             int last = tables.Count == 0 ? written.LastUsedRow + shift : tables.Max(t => t.LastRow);
             int below = random.Next(3) == 0 ? random.Next(1, 12) : 0;
             if (below > 3 && tables.Any(t => t.FirstColumn == 1)) tables.Add(new ExistingTable("Notes", last + 2, 1, NoteHeaders, last + below));

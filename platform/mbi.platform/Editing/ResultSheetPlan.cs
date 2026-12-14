@@ -398,6 +398,23 @@ namespace mbi.platform.editing
         }
     }
 
+    /// <summary>What the user agreed to when a result sheet is refused, so that it is written after all (design 4.6; the owner's answers on #303).</summary>
+    [Flags]
+    public enum ResultSheetAgreements
+    {
+        /// <summary>Nothing: every refusal stands.</summary>
+        None = 0,
+
+        /// <summary>Through R-04's "Rewrite result sheets", that the module's own sheet, refused <see cref="ResultSheetRefusalKind.StampUnreadable"/> because no stamp of the module's reads at A1:C6, is rewritten in place (the owner's answer 3).</summary>
+        RewriteUnreadableStamp = 1,
+
+        /// <summary>That the tables with other columns than the module writes, refused <see cref="ResultSheetRefusalKind.ColumnsDiffer"/>, are deleted and created again.</summary>
+        RecreateChangedTables = 2,
+
+        /// <summary>That a sheet holding none of the module's tables, refused <see cref="ResultSheetRefusalKind.NoModuleTables"/>, is rewritten with every row from the stamp down to the last used row counted as the old results (the owner's answer 8).</summary>
+        RewriteWithoutTables = 4,
+    }
+
     /// <summary>Why a result sheet is not written (design 4.6; the owner's answers on #303).</summary>
     public enum ResultSheetRefusalKind
     {
@@ -414,11 +431,25 @@ namespace mbi.platform.editing
         /// <summary>A table of the user's sits in the rows the results fill on the module's own sheet. The user moves it first.</summary>
         UserTableAmongResults,
 
-        /// <summary>A defined name already holds the name of a table the plan would create (design 4.2.4).</summary>
+        /// <summary>A defined name already holds the name the plan gives a table, by creating it or by renaming a kept one (design 4.2.4).</summary>
         NameTaken,
 
         /// <summary>Every name from the result sheet's own to "Name (1000)" is another's sheet.</summary>
         NoFreeName,
+
+        /// <summary>
+        /// Tables of the module's on the sheet have other columns than the module writes: the user's edit, or a newer
+        /// module's layout (design 4.6 rule 3). The user is told; once they agree
+        /// (<see cref="ResultSheetAgreements.RecreateChangedTables"/>), those tables are deleted and created again.
+        /// </summary>
+        ColumnsDiffer,
+
+        /// <summary>
+        /// The sheet is the module's, but it holds none of the module's tables, so where the old results end is unknown.
+        /// The user is told; once they agree (<see cref="ResultSheetAgreements.RewriteWithoutTables"/>), every row from the
+        /// stamp down to the last used row counts as the old results (the owner's answer 8).
+        /// </summary>
+        NoModuleTables,
     }
 
     /// <summary>Why a result sheet is not written, and what is in the way.</summary>
@@ -435,17 +466,18 @@ namespace mbi.platform.editing
         /// <summary>Why the sheet is not written.</summary>
         public ResultSheetRefusalKind Kind { get; }
 
-        /// <summary>The module's sheet, as Excel spells it, for <see cref="ResultSheetRefusalKind.StampUnreadable"/> and <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>; <c>null</c> for the others.</summary>
+        /// <summary>The module's sheet, as Excel spells it, for <see cref="ResultSheetRefusalKind.StampUnreadable"/>, <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>, <see cref="ResultSheetRefusalKind.ColumnsDiffer"/> and <see cref="ResultSheetRefusalKind.NoModuleTables"/>; <c>null</c> for the others.</summary>
         public string SheetName { get; }
 
         /// <summary>
         /// For <see cref="ResultSheetRefusalKind.TablesElsewhere"/>, the result sheet's tables that sit where they should
         /// not, each with its sheet, in the result sheet's order. For <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>,
-        /// the user's tables among the results, in the sheet's order. Empty for the others.
+        /// the user's tables among the results; for <see cref="ResultSheetRefusalKind.ColumnsDiffer"/>, the tables with other
+        /// columns than the module writes, under their names on the sheet; each in the sheet's order. Empty for the others.
         /// </summary>
         public IReadOnlyList<WorkbookTable> Tables { get; }
 
-        /// <summary>For <see cref="ResultSheetRefusalKind.NameTaken"/>, the tables the plan would create whose names a defined name holds, in the result sheet's order. Empty for the others.</summary>
+        /// <summary>For <see cref="ResultSheetRefusalKind.NameTaken"/>, the tables the plan would create, or the kept ones it would rename, whose names a defined name holds, in the result sheet's order. Empty for the others.</summary>
         public IReadOnlyList<string> Names { get; }
     }
 
@@ -462,7 +494,7 @@ namespace mbi.platform.editing
     /// <item><description>make <see cref="RowChanges"/>, in order;</description></item>
     /// <item><description>resize the kept tables that grow;</description></item>
     /// <item><description>clear <see cref="ClearRanges"/>;</description></item>
-    /// <item><description>write the stamp, the titles and lines, and the kept tables' headers and bodies, and create every other table.</description></item>
+    /// <item><description>write the stamp, the titles and lines, and each kept table's headers, number formats, body and total row, and create every other table.</description></item>
     /// </list>
     /// </summary>
     public sealed class ResultSheetPlan
@@ -518,7 +550,7 @@ namespace mbi.platform.editing
         /// </summary>
         public IReadOnlyList<KeptTable> KeptTables { get; }
 
-        /// <summary>The module's tables deleted and created again because their columns changed (design 4.6 rule 3), under the module's names, in the sheet's order. The user is told.</summary>
+        /// <summary>The module's tables deleted and created again because their columns changed (design 4.6 rule 3), under the module's names, in the sheet's order. The user agreed to it (<see cref="ResultSheetAgreements.RecreateChangedTables"/>).</summary>
         public IReadOnlyList<string> ChangedTables { get; }
 
         /// <summary>The tables of earlier table layouts deleted for good, under their names on the sheet, in the sheet's order. The user is told (answer 5). Empty for a sheet added and for a refusal.</summary>
@@ -555,18 +587,21 @@ namespace mbi.platform.editing
         /// refuses <see cref="ResultSheetRefusalKind.StampUnreadable"/>, any other taken name is skipped, and none free
         /// refuses <see cref="ResultSheetRefusalKind.NoFreeName"/>. A sheet refused
         /// <see cref="ResultSheetRefusalKind.StampUnreadable"/> is rewritten in place instead, with no stamp read, when
-        /// the user agreed (<paramref name="rewriteUnreadable"/>). A user's table among the results on the module's sheet
-        /// refuses <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>. Before any plan is carried out, every table
-        /// it would create is checked against the workbook's defined names, and a match refuses
-        /// <see cref="ResultSheetRefusalKind.NameTaken"/>.
+        /// the user agreed (<see cref="ResultSheetAgreements.RewriteUnreadableStamp"/>). A user's table among the results
+        /// on the module's sheet refuses <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>. A table of the
+        /// module's with other columns than it writes refuses <see cref="ResultSheetRefusalKind.ColumnsDiffer"/>, and a sheet
+        /// with none of its tables <see cref="ResultSheetRefusalKind.NoModuleTables"/>, until the user agrees
+        /// (<see cref="ResultSheetAgreements.RecreateChangedTables"/>, <see cref="ResultSheetAgreements.RewriteWithoutTables"/>).
+        /// Before any plan is carried out, every name it gives a table is checked against the workbook's defined names, and
+        /// a match refuses <see cref="ResultSheetRefusalKind.NameTaken"/>.
         /// </summary>
         /// <param name="stamp">The set's stamp, which the sheet opens with.</param>
         /// <param name="sheet">What to write.</param>
         /// <param name="workbook">The workbook's sheets, tables and defined names.</param>
         /// <param name="inspect">Reads the sheet with a name, on Excel's thread; asked only for names in <see cref="WorkbookNames.SheetNames"/>, under their spelling there.</param>
-        /// <param name="rewriteUnreadable">Whether the user agreed, through R-04's "Rewrite result sheets", that the module's sheet whose stamp does not read is rewritten in place (the owner's answer 3). Without it, such a sheet is refused <see cref="ResultSheetRefusalKind.StampUnreadable"/>.</param>
+        /// <param name="agreed">What the user agreed to, each lifting the refusal its member of <see cref="ResultSheetAgreements"/> names. Without an agreement, that refusal stands.</param>
         public static ResultSheetPlan Plan(ResultStamp stamp, ResultSheet sheet, WorkbookNames workbook,
-                                           Func<string, ExistingSheet> inspect, bool rewriteUnreadable = false)
+                                           Func<string, ExistingSheet> inspect, ResultSheetAgreements agreed = ResultSheetAgreements.None)
         {
             if (stamp == null) throw new ArgumentNullException(nameof(stamp));
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
@@ -613,13 +648,13 @@ namespace mbi.platform.editing
                 string holderSpelling = spellings[heldTables[0].SheetName];
                 ExistingSheet found = InspectChecked(holderSpelling, workbook, inspect);
                 ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out _);
-                if (read == null && !rewriteUnreadable)
+                if (read == null && !agreed.HasFlag(ResultSheetAgreements.RewriteUnreadableStamp))
                 {
                     return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.StampUnreadable, holderSpelling,
                                                                          Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
                 }
 
-                ResultSheetPlan plan = Rewrite(sheet, layout, found, holderSpelling, !ExcelNames.Comparer.Equals(holderSpelling, sheet.Name), read);
+                ResultSheetPlan plan = Rewrite(sheet, layout, found, holderSpelling, !ExcelNames.Comparer.Equals(holderSpelling, sheet.Name), read, agreed);
                 return plan.Refusal != null ? plan : CheckDefinedNames(sheet, layout, workbook, plan);
             }
 
@@ -635,9 +670,9 @@ namespace mbi.platform.editing
 
                 ExistingSheet found = InspectChecked(spelling, workbook, inspect);
                 ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out bool owned);
-                if (read != null || (owned && rewriteUnreadable))
+                if (read != null || (owned && agreed.HasFlag(ResultSheetAgreements.RewriteUnreadableStamp)))
                 {
-                    ResultSheetPlan plan = Rewrite(sheet, layout, found, spelling, number > 1, read);
+                    ResultSheetPlan plan = Rewrite(sheet, layout, found, spelling, number > 1, read, agreed);
                     return plan.Refusal != null ? plan : CheckDefinedNames(sheet, layout, workbook, plan);
                 }
 
@@ -693,7 +728,9 @@ namespace mbi.platform.editing
         {
             if (workbook.DefinedNames.Count == 0) return plan;
             var defined = new HashSet<string>(workbook.DefinedNames, ExcelNames.Comparer);
-            var kept = new HashSet<string>(plan.KeptTables.Select(t => t.Name), ExcelNames.Comparer);
+            // A kept table found under another name is renamed, which Excel refuses when a defined name holds its new one.
+            var kept = new HashSet<string>(plan.KeptTables.Where(t => ExcelNames.Comparer.Equals(t.FoundName, t.Name)).Select(t => t.Name),
+                                           ExcelNames.Comparer);
             List<string> taken = sheet.Tables
                 .Select(t => t.Name)
                 .Where(name => !kept.Contains(name) && defined.Contains(name))
@@ -717,18 +754,19 @@ namespace mbi.platform.editing
             if (old.Headers.Count != table.Columns.Count) return true;
             for (int c = 0; c < old.Headers.Count; c++)
             {
-                if (!TableHeaders.Comparer.Equals(old.Headers[c], table.Columns[c].Header)) return true;
+                if (!TableHeaders.Comparer.Equals(TableHeaders.Normalize(old.Headers[c]), table.Columns[c].Header)) return true;
             }
             return false;
         }
 
-        // The plan for rewriting the module's sheet in place, or a UserTableAmongResults refusal when a table of someone
-        // else's sits in the rows the results fill. Each block's table is the sheet's table under its name, or else under
-        // the first of its former names; it is kept when found from column A, under the one kept before it and with the
-        // columns the module writes now. The rows are then inserted or deleted segment by segment from the bottom up, so
-        // each change leaves the rows above it where they are, and the stamp's first six rows never move.
+        // The plan for rewriting the module's sheet in place, or a refusal: UserTableAmongResults when a table of someone
+        // else's sits in the rows the results fill; ColumnsDiffer or NoModuleTables when the user did not agree. Each
+        // block's table is the sheet's table under its name, or else under the first of its former names; it is kept when
+        // found from column A, under the one kept before it and with the columns the module writes now. The rows are then
+        // inserted or deleted segment by segment from the bottom up, so each change leaves the rows above it where they
+        // are, and the stamp's first six rows never move.
         private static ResultSheetPlan Rewrite(ResultSheet sheet, ResultSheetLayout layout, ExistingSheet found, string sheetName,
-                                               bool diverted, ResultStampRead stamp)
+                                               bool diverted, ResultStampRead stamp, ResultSheetAgreements agreed)
         {
             var onSheet = found.Tables.ToDictionary(t => t.Name, ExcelNames.Comparer);
             var moduleNames = new HashSet<string>(ModuleNames(sheet), ExcelNames.Comparer);
@@ -797,17 +835,20 @@ namespace mbi.platform.editing
                 .ToList();
             toDelete.AddRange(droppedTables);
 
-            // The tables whose columns changed, in the sheet's order, under the module's names.
-            List<string> changedTables = found.Tables
-                .Where(t => deletedOf.ContainsKey(t) && ColumnsChanged(t, deletedOf[t]))
-                .Select(t => deletedOf[t].Name)
-                .ToList();
+            // The tables whose columns changed, in the sheet's order.
+            List<ExistingTable> changed = found.Tables
+                .Where(t => deletedOf.ContainsKey(t) && ColumnsChanged(t, deletedOf[t])).ToList();
 
-            // Where the old results end: under the last table kept, or under a table of the module's that is deleted when
-            // it lies lower still; with none kept, at the last row used, since every row from the stamp down is then the
-            // module's. A stamp that reads fills row 6, so that row is never above the stamp.
-            int oldEnd = anchors.Count > 0 ? anchors[anchors.Count - 1].Key.LastRow : found.LastUsedRow;
-            foreach (string name in toDelete) oldEnd = Math.Max(oldEnd, onSheet[name].LastRow);
+            // Where the old results end: under the lowest of the module's tables on the sheet, kept or not. With none on the
+            // sheet it is unknown, so the sheet is refused unless the user agreed; then every row from the stamp down to the
+            // last used row counts as the old results. A stamp that reads fills row 6, so that row is never above the stamp.
+            List<ExistingTable> moduleTables = found.Tables.Where(t => moduleNames.Contains(t.Name)).ToList();
+            if (moduleTables.Count == 0 && !agreed.HasFlag(ResultSheetAgreements.RewriteWithoutTables))
+            {
+                return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.NoModuleTables, sheetName,
+                                                                     Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
+            }
+            int oldEnd = moduleTables.Select(t => t.LastRow).DefaultIfEmpty(found.LastUsedRow).Max();
             List<WorkbookTable> inTheWay = found.Tables
                 .Where(t => !moduleNames.Contains(t.Name) && t.HeaderRow <= oldEnd)
                 .Select(t => new WorkbookTable(t.Name, sheetName))
@@ -816,6 +857,12 @@ namespace mbi.platform.editing
             {
                 return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.UserTableAmongResults, sheetName,
                                                                      inTheWay, Enumerable.Empty<string>()));
+            }
+
+            if (changed.Count > 0 && !agreed.HasFlag(ResultSheetAgreements.RecreateChangedTables))
+            {
+                return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.ColumnsDiffer, sheetName,
+                                                                     changed.Select(t => new WorkbookTable(t.Name, sheetName)), Enumerable.Empty<string>()));
             }
 
             // With nothing under the old results, rows added at their foot would move nothing.
@@ -838,7 +885,7 @@ namespace mbi.platform.editing
             else if (top < 0) changes.Add(RowChange.Delete(layout.StampLastRow + 1, -top));
 
             return new ResultSheetPlan(sheetName, false, diverted, stamp, toDelete, changes, kept, layout, null,
-                                       ClearRanges(layout, kept, widths), changedTables, droppedTables);
+                                       ClearRanges(layout, kept, widths), changed.Select(t => deletedOf[t].Name).ToList(), droppedTables);
         }
 
         // The cells no kept table covers at its new place, from row 7 down to the results' last row and from column A to

@@ -285,7 +285,7 @@ namespace mbi.platform.editing
     /// <summary>The result sheets a module writes in one run, and the one stamp they all open with (design 3.6.9 and 4.6).</summary>
     public sealed class ResultSheetSet
     {
-        /// <summary>Creates a set. No two sheets share a name, and no two tables in it do, since a table's name is unique in the workbook.</summary>
+        /// <summary>Creates a set. No two sheets share a name, and no name is claimed twice among the sheets' tables, their former names and the dropped tables, since a table's name is unique in the workbook.</summary>
         /// <param name="stamp">The run's stamp, which every sheet opens with; each sheet adds its own output fingerprint when written.</param>
         /// <param name="sheets">The sheets, in the order they are written.</param>
         public ResultSheetSet(ResultStamp stamp, IReadOnlyList<ResultSheet> sheets)
@@ -296,6 +296,7 @@ namespace mbi.platform.editing
 
             var sheetNames = new HashSet<string>(ExcelNames.Comparer);
             var tableNames = new HashSet<string>(ExcelNames.Comparer);
+            var claimed = new HashSet<string>(ExcelNames.Comparer);
             foreach (ResultSheet sheet in sheets)
             {
                 if (!sheetNames.Add(sheet.Name)) throw new ArgumentException("Two sheets are named '" + sheet.Name + "'.", nameof(sheets));
@@ -303,6 +304,11 @@ namespace mbi.platform.editing
                 {
                     if (!tableNames.Add(table.Name))
                         throw new ArgumentException("Two sheets hold a table named '" + table.Name + "'.", nameof(sheets));
+                }
+                foreach (string name in sheet.Tables.SelectMany(t => t.FormerNames.Concat(new[] { t.Name })).Concat(sheet.DroppedTables))
+                {
+                    if (!claimed.Add(name))
+                        throw new ArgumentException("Two sheets claim the table name '" + name + "'.", nameof(sheets));
                 }
             }
 
