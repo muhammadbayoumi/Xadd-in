@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1.79",
-  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.79/1.0.1.79.zip",
-  "notes": "- A first start that shows what it is doing. After you install, a \"Setup\" group on the ribbon shows a\n  progress bar while the icons and data download, and says how long it waited. If the setup cannot\n  finish, it checks the connection again by itself, quietly, and carries on once the connection answers.\n- A slow connection no longer fails a download that is still moving. A request is given up only after a\n  full minute with nothing received. Cancelling while it connects is now a cancel, not an error that gets\n  retried.\n- The add-in stops flickering between online and offline. It lets the connection settle before it\n  decides, and the first check to answer decides.\n- The status bar at the bottom of Excel always ends on the latest message. Earlier messages no longer\n  overwrite it.\n- Dialogs no longer make a sound as they close.\n- A button you clicked while offline no longer tells you to wait before you can click it again.\n- The ribbon's dialogs open more reliably.\n- If your licence arrives late, for example on a slow connection, the add-in now fetches the current data\n  instead of using a remembered copy.",
-  "sha256": "f889618936753e0ef5aad5d7fdf980929af78d810ac576c862091fbf5e1f341b",
+  "version": "1.0.1.80",
+  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.80/1.0.1.80.zip",
+  "notes": "- Groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.",
+  "sha256": "76aef4c798b3dce0fb38ebe9e6427e31150d2da814201f73c91f19ca27092bde",
   "isRequired": false
 }
