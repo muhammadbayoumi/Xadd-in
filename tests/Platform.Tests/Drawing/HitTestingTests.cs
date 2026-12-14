@@ -275,6 +275,21 @@ namespace Platform.Tests.Drawing
             Assert.InRange(Far(Quarter(view), view, u, v), expected - 0.02, expected + 0.02);
         }
 
+        [Fact]
+        public void An_arc_is_flattened_as_far_up_the_device_as_across()
+        {
+            // The quarter turn of 30 px hung under the centre, from 225 degrees, at an exaggeration of 0.5: on the device
+            // it runs from (-21.2132, -10.6066) to (21.2132, -10.6066) through its lowest point (0, -15). The point
+            // (0, -115) is 100 px below that point, so 99. The start is 106.5 px from the point, so the flattening's
+            // window, which reaches 1 px past the start, takes the arc in. Inflated by the scale across alone, the window
+            // would reach 53.8 px up the device and stop short of the arc: left as the one chord between its ends, 104.4
+            // px over the point, the arc would answer 103.393.
+            var view = new ViewTransform(100_000, 0.5, Grid, Screen, 96);
+            var arc = new Arc(new EntityRef("t", "arc"), At(view, 0, 0), 30 / view.Scale, 5 * Math.PI / 4, Math.PI / 2, Pen);
+
+            Assert.InRange(Far(arc, view, 0, -115), 99 - 0.02, 99 + 0.02);
+        }
+
         [Theory]
         [InlineData(SizeUnit.Device, 0.3)]
         [InlineData(SizeUnit.Device, 1)]
