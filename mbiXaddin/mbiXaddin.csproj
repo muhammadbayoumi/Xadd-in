@@ -534,6 +534,25 @@
     <None Include="Xmacro-v1.md" />
     <None Include="Xmacro-v2.md" />
   </ItemGroup>
+  <!-- M1 part (b2), design 2.3.2: the module system's DLLs ship with the add-in. A copy-local project reference is
+       published and listed in the application manifest with its digest, as every copy-local reference is, even one
+       whose types the add-in never names, as it never names mbi.stationx.ui's (design 2.3.1); spike SP-M1 checks
+       both on the release runner. G12 in release.yml fails a release that leaves one out, and ModuleCatalogTests
+       holds this list to the catalogue. -->
+  <ItemGroup>
+    <ProjectReference Include="..\platform\mbi.platform\mbi.platform.csproj">
+      <Name>mbi.platform</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj">
+      <Name>mbi.stationx.core</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj">
+      <Name>mbi.stationx.ui</Name>
+      <Private>True</Private>
+    </ProjectReference>
+  </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
     <VSToolsPath Condition="'$(VSToolsPath)' == ''">$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)</VSToolsPath>
