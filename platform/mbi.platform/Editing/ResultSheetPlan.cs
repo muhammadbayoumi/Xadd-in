@@ -99,7 +99,7 @@ namespace mbi.platform.editing
     {
         /// <summary>Creates what was found.</summary>
         /// <param name="name">The sheet's name, as Excel has it.</param>
-        /// <param name="stampValue2">The <c>Value2</c> of its cells A1:C6, where a result sheet's stamp sits.</param>
+        /// <param name="stampValue2">The <c>Value2</c> of its cells A1:C7, where a result sheet's stamp sits.</param>
         /// <param name="tables">The tables on it, each name once.</param>
         /// <param name="lastUsedRow">The last row of its used range; 0 for an empty sheet.</param>
         public ExistingSheet(string name, object stampValue2, IReadOnlyList<ExistingTable> tables, int lastUsedRow)
@@ -119,7 +119,7 @@ namespace mbi.platform.editing
         /// <summary>The sheet's name.</summary>
         public string Name { get; }
 
-        /// <summary>The <c>Value2</c> of A1:C6.</summary>
+        /// <summary>The <c>Value2</c> of A1:C7.</summary>
         public object StampValue2 { get; }
 
         /// <summary>The tables on it.</summary>
@@ -405,7 +405,7 @@ namespace mbi.platform.editing
         /// <summary>Nothing: every refusal stands.</summary>
         None = 0,
 
-        /// <summary>Through R-04's "Rewrite result sheets", that the module's own sheet, refused <see cref="ResultSheetRefusalKind.StampUnreadable"/> because no stamp of the module's reads at A1:C6, is rewritten in place (the owner's answer 3).</summary>
+        /// <summary>Through R-04's "Rewrite result sheets", that the module's own sheet, refused <see cref="ResultSheetRefusalKind.StampUnreadable"/> because no stamp of the module's reads at A1:C7, is rewritten in place (the owner's answer 3).</summary>
         RewriteUnreadableStamp = 1,
 
         /// <summary>That the tables with other columns than the module writes, refused <see cref="ResultSheetRefusalKind.ColumnsDiffer"/>, are deleted and created again.</summary>
@@ -425,7 +425,7 @@ namespace mbi.platform.editing
         /// </summary>
         TablesElsewhere,
 
-        /// <summary>The module's own sheet has no stamp that reads at A1:C6 (R-04). The user is told, and the sheet is rewritten in place only once the user agrees.</summary>
+        /// <summary>The module's own sheet has no stamp that reads at A1:C7 (R-04). The user is told, and the sheet is rewritten in place only once the user agrees.</summary>
         StampUnreadable,
 
         /// <summary>A table of the user's sits in the rows the results fill on the module's own sheet. The user moves it first.</summary>
@@ -557,9 +557,9 @@ namespace mbi.platform.editing
         public IReadOnlyList<string> DroppedTables { get; }
 
         /// <summary>
-        /// The cells cleared after the row changes, before anything is written. Every cell from row 7 down to
+        /// The cells cleared after the row changes, before anything is written. Every cell from row 8 down to
         /// <see cref="Layout"/>'s last row, and from column A to <see cref="Layout"/>'s column count, that no kept table
-        /// covers at its new place. Rows 1 to 6 are rewritten by the stamp. Empty for a sheet added and for a refusal.
+        /// covers at its new place. Rows 1 to 7 are rewritten by the stamp. Empty for a sheet added and for a refusal.
         /// </summary>
         public IReadOnlyList<SheetRange> ClearRanges { get; }
 
@@ -764,7 +764,7 @@ namespace mbi.platform.editing
         // block's table is the sheet's table under its name, or else under the first of its former names; it is kept when
         // found from column A, under the one kept before it and with the columns the module writes now. The rows are then
         // inserted or deleted segment by segment from the bottom up, so each change leaves the rows above it where they
-        // are, and the stamp's first six rows never move.
+        // are, and the stamp's first seven rows never move.
         private static ResultSheetPlan Rewrite(ResultSheet sheet, ResultSheetLayout layout, ExistingSheet found, string sheetName,
                                                bool diverted, ResultStampRead stamp, ResultSheetAgreements agreed)
         {
@@ -888,7 +888,7 @@ namespace mbi.platform.editing
                                        ClearRanges(layout, kept, widths), changed.Select(t => deletedOf[t].Name).ToList(), droppedTables);
         }
 
-        // The cells no kept table covers at its new place, from row 7 down to the results' last row and from column A to
+        // The cells no kept table covers at its new place, from row 8 down to the results' last row and from column A to
         // the layout's last column: each run of rows free of kept tables, across all the columns, and, in a kept table's
         // own rows, what lies to the right of it when it is narrower than the layout.
         private static List<SheetRange> ClearRanges(ResultSheetLayout layout, IReadOnlyList<KeptTable> kept, IReadOnlyList<int> widths)

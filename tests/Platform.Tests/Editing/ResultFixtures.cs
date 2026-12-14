@@ -61,10 +61,13 @@ namespace Platform.Tests.Editing
             }, droppedTables: droppedTables);
         }
 
-        /// <summary>The Value2 of A1:C6 of a sheet that carries the stamp, as Excel gives it back: a 1-based object[,].</summary>
-        public static object[,] StampValue2(ResultStamp stamp, string input = null, string output = null)
+        /// <summary>
+        /// The Value2 of A1:C7 of a sheet that carries the stamp, as Excel gives it back: a 1-based object[,]. The stamp says
+        /// its results end on <paramref name="resultsLastRow"/>, or, at 0, right under its own rows.
+        /// </summary>
+        public static object[,] StampValue2(ResultStamp stamp, string input = null, string output = null, int resultsLastRow = 0)
         {
-            string[,] cells = stamp.Cells(input ?? Input, output ?? Output);
+            string[,] cells = stamp.Cells(input ?? Input, output ?? Output, resultsLastRow > 0 ? resultsLastRow : stamp.RowCount + 1);
             return Sheet.Block(Enumerable.Range(0, ResultStampRead.Rows).Select(r => new object[] { cells[r, 0], cells[r, 1], cells[r, 2] }).ToArray());
         }
 
@@ -86,7 +89,7 @@ namespace Platform.Tests.Editing
                 .Select(x => new ExistingTable(x.Table.Name, x.Place.HeaderRow, 1, x.Table.Columns.Select(c => c.Header).ToList(), x.Place.LastRow))
                 .Concat(userTables)
                 .ToList();
-            return new ExistingSheet(name ?? sheet.Name, StampValue2(stamp), tables, layout.LastRow + below);
+            return new ExistingSheet(name ?? sheet.Name, StampValue2(stamp, resultsLastRow: layout.LastRow), tables, layout.LastRow + below);
         }
 
         /// <summary>The same, under a stamp with no module rows.</summary>
@@ -127,7 +130,7 @@ namespace Platform.Tests.Editing
         /// <summary>A sheet that is not the module's: something else in A1.</summary>
         public static ExistingSheet Users(string name, int lastUsedRow = 20, params ExistingTable[] tables) =>
             new ExistingSheet(name, Sheet.Block(new object[] { "My notes", null, null }, new object[3], new object[3], new object[3], new object[3],
-                                           new object[3]), tables, lastUsedRow);
+                                           new object[3], new object[3]), tables, lastUsedRow);
 
         /// <summary>The workbook's names for a set of sheets: their names, every table on them, and no defined names.</summary>
         public static WorkbookNames Workbook(params ExistingSheet[] sheets) =>
