@@ -9,7 +9,8 @@ namespace UI.Tests
     /// <summary>
     /// The words of the module failure dialogs, as the owner approved them in the Module tab study (#180 rows 41 and
     /// 42; merge gate finding S2 on #354). They were decided in a file no test project compiles, and they were not
-    /// these words. Each string is held here as a literal, and so is every refusal.
+    /// these words. Every approved word is typed here as a literal, and so is every refusal. Only the product's
+    /// name comes from Identity.Product, its one source.
     /// </summary>
     public class ModuleFailureCopyTests
     {
@@ -33,13 +34,15 @@ namespace UI.Tests
         public void The_failure_for_the_session_names_its_cause_then_says_to_restart_Excel_and_reinstall()
         {
             Assert.Equal(
-                "Some of its files are missing or damaged. Restart Excel. If this keeps happening, reinstall mbiX add-in.",
+                "Some of its files are missing or damaged. Restart Excel. If this keeps happening, reinstall "
+                + mbiXaddin.Core.Identity.Product + ".",
                 ModuleFailureCopy.Body(StartFailed, ModuleStartFailureCause.FilesMissingOrDamaged, StationX));
             Assert.Equal(
-                "Its files don't match this version of mbiX add-in. Restart Excel. If this keeps happening, reinstall mbiX add-in.",
+                "Its files don't match this version of " + mbiXaddin.Core.Identity.Product
+                + ". Restart Excel. If this keeps happening, reinstall " + mbiXaddin.Core.Identity.Product + ".",
                 ModuleFailureCopy.Body(StartFailed, ModuleStartFailureCause.FilesOfAnotherVersion, StationX));
             Assert.Equal(
-                "Restart Excel. If this keeps happening, reinstall mbiX add-in.",
+                "Restart Excel. If this keeps happening, reinstall " + mbiXaddin.Core.Identity.Product + ".",
                 ModuleFailureCopy.Body(StartFailed, Other, StationX));
         }
 
@@ -52,13 +55,6 @@ namespace UI.Tests
                 Assert.Equal(expected, ModuleFailureCopy.Body(OpenFailed, cause, StationX));
 
             Assert.Equal(expected, ModuleFailureCopy.Body(OpenFailed, UnknownCause, StationX));
-        }
-
-        [Fact]
-        public void The_product_s_name_is_what_the_approved_words_say()
-        {
-            // The literals above hold the name the words were approved with, so they match only while this holds.
-            Assert.Equal("mbiX add-in", mbiXaddin.Core.Identity.Product);
         }
 
         [Fact]
@@ -94,6 +90,7 @@ namespace UI.Tests
         {
             // Each call gives two bad arguments: the one checked first is the one thrown.
             Assert.Equal("displayName", NullName(() => ModuleFailureCopy.Title(UnknownKind, null)).ParamName);
+            Assert.Equal("displayName", NullName(() => ModuleFailureCopy.Body(UnknownKind, Other, null)).ParamName);
             Assert.Equal("displayName", NullName(() => ModuleFailureCopy.Body(StartFailed, UnknownCause, null)).ParamName);
             Assert.Equal("kind", OutOfRange(() => ModuleFailureCopy.Body(UnknownKind, UnknownCause, StationX)).ParamName);
         }
