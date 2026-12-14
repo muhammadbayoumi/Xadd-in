@@ -1,0 +1,325 @@
+using System.Collections.Generic;
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>The longitudinal bar lines and laps a <see cref="PileTypeSchedule"/> carries for the drawing.</summary>
+    public class CageLineTests
+    {
+        [Fact]
+        public void A_run_of_one_stock_bar_is_one_bar_and_no_lap()
+        {
+            var input = new Input();
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            foreach (CageLine line in p1.Lines)
+                ExpectLine(line, ("P1-01", 0, 12000, 20));
+            Assert.Empty(p1.Laps);
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_ring_of_the_bars_own_size_does_not_mark_them()
+        {
+            // The default T16 rings over the whole cage give a ring bar with the run's own from, to and size: every bar
+            // line still takes the longitudinal bar's mark alone.
+            var input = new Input().WithLongitudinal(0, 12000, 16, 16);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            foreach (CageLine line in p1.Lines)
+                ExpectLine(line, ("P1-01", 0, 12000, 16));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void The_study_example_stops_ten_lines_and_laps_ten()
+        {
+            var input = new Input
+            {
+                Settings = Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 75, 18000, 2) },
+                Spiral = new List<SpiralZoneRow>
+                {
+                    new SpiralZoneRow(0, "P1", 0, 3000, 12, 100),
+                    new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150),
+                },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) },
+                Piles = new List<PileRow>
+                {
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.5),
+                },
+            }.WithLongitudinal(0, 10000, 20, 25, 10000, 18000, 10, 25);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(20, p1.Lines.Count);
+            for (int i = 0; i < 10; i++)
+                ExpectLine(p1.Lines[i], ("P1-03", 0, 11500, 25));
+            for (int i = 10; i < 20; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 25), ("P1-02", 10500, 18000, 25));
+            ExpectLaps(p1.Laps, (10500, 12000));
+            Assert.Equal(new[] { ("P1-01", 12000, 10), ("P1-02", 7500, 10), ("P1-03", 11500, 10) },
+                         Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.Length, b.PerPile)));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void The_lines_that_stop_come_first_even_where_their_lap_reaches_the_bottom()
+        {
+            // The four lines that stop at 11500 run their lap to the cage bottom. They come first all the same, with the
+            // four that stop at 6000, before the last zone's eight lines.
+            var input = new Input().WithLongitudinal(0, 6000, 16, 20, 6000, 11500, 12, 20, 11500, 12000, 8, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            for (int i = 0; i < 4; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20));
+            for (int i = 4; i < 8; i++)
+                ExpectLine(p1.Lines[i], ("P1-02", 0, 6800, 20));
+            for (int i = 8; i < 16; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20));
+            Assert.Empty(p1.Laps);
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_size_change_laps_every_line_where_the_sizes_meet()
+        {
+            var input = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            foreach (CageLine line in p1.Lines)
+                ExpectLine(line, ("P1-01", 0, 7000, 25), ("P1-02", 6000, 12000, 20));
+            ExpectLaps(p1.Laps, (6000, 7000));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_type_without_its_spiral_keeps_its_bar_lines_and_laps()
+        {
+            // No spiral rows: the spiral and the rings stop, so the cage is not checked and S-01 does not run. The
+            // longitudinal bars are cut all the same, with their lines and laps.
+            var input = new Input { Spiral = new List<SpiralZoneRow>() }.WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Single(schedule, PileRules.NoZones);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.False(p1.IsBlocked(BarRole.Longitudinal));
+            Assert.True(p1.IsBlocked(BarRole.Spiral));
+            Assert.Equal(16, p1.Lines.Count);
+            foreach (CageLine line in p1.Lines)
+                ExpectLine(line, ("P1-01", 0, 7000, 25), ("P1-02", 6000, 12000, 20));
+            ExpectLaps(p1.Laps, (6000, 7000));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_run_of_three_stock_bars_gives_each_its_mark()
+        {
+            var input = new Input
+            {
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 30000, 2) },
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 30000, 16, 20) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 30000, 10, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 30000, 16, 2500) },
+                Piles = new List<PileRow>
+                {
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.5),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.5),
+                },
+            };
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            foreach (CageLine line in p1.Lines)
+                ExpectLine(line, ("P1-01", 0, 12000, 20), ("P1-01", 11200, 23200, 20), ("P1-02", 22400, 30000, 20));
+            ExpectLaps(p1.Laps, (11200, 12000), (22400, 23200));
+            Assert.Equal(new[] { ("P1-01", 32), ("P1-02", 16) },
+                         Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.PerPile)));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_run_within_the_tolerance_of_two_groups_keeps_its_own_groups_marks()
+        {
+            // Zones 1 and 2 are a millionth of a millimetre long or less, so the three lines that stop run to 15800,
+            // 15800.00000075 and 15800.0000015: the middle one lies within the tolerance of two groups. It takes the marks
+            // of the one it joined, the first.
+            var input = new Input
+            {
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 30000, 2) },
+                Longitudinal = new List<LongitudinalZoneRow>
+                {
+                    new LongitudinalZoneRow(0, "P1", 0, 15000, 4, 20),
+                    new LongitudinalZoneRow(1, "P1", 15000, 15000.00000075, 3, 20),
+                    new LongitudinalZoneRow(2, "P1", 15000.00000075, 15000.0000015, 2, 20),
+                    new LongitudinalZoneRow(3, "P1", 15000.0000015, 30000, 1, 20),
+                },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 30000, 10, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 30000, 16, 2500) },
+                Piles = new List<PileRow>
+                {
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.5),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.5),
+                },
+            };
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(4, p1.Lines.Count);
+            ExpectLine(p1.Lines[0], ("P1-03", 0, 12000, 20), ("P1-04", 11200, 15800.0000015, 20));
+            ExpectLine(p1.Lines[1], ("P1-05", 0, 12000, 20), ("P1-06", 11200, 15800.00000075, 20));
+            ExpectLine(p1.Lines[2], ("P1-05", 0, 12000, 20), ("P1-06", 11200, 15800, 20));
+            ExpectLine(p1.Lines[3], ("P1-01", 0, 12000, 20), ("P1-01", 11200, 23200, 20), ("P1-02", 22400, 30000, 20));
+            ExpectLaps(p1.Laps, (11200, 12000), (22400, 23200));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_run_that_joins_an_older_group_keeps_that_groups_marks()
+        {
+            // Two lines stop at 11200, running their lap to the bottom to form (0, 12000), then return from 10700 and
+            // stop at 11800 to form (10700, 12000). The six full-length lines then join (0, 12000), the older group.
+            var input = new Input().WithLongitudinal(0, 11200, 8, 20, 11200, 11500, 6, 20, 11500, 11800, 8, 20, 11800, 12000, 6, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(8, p1.Lines.Count);
+            for (int i = 0; i < 2; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20), ("P1-02", 10700, 12000, 20));
+            for (int i = 2; i < 8; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20));
+            ExpectLaps(p1.Laps, (10700, 12000));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_bar_added_where_one_stopped_keeps_its_own_mark()
+        {
+            var input = new Input
+            {
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 18000, 2) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) },
+                Piles = new List<PileRow>
+                {
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.5),
+                },
+            }.WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 8, 20, 12000, 18000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            for (int i = 0; i < 8; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20), ("P1-02", 11200, 18000, 20));
+            for (int i = 8; i < 16; i++)
+                ExpectLine(p1.Lines[i], ("P1-03", 0, 6800, 20), ("P1-04", 11200, 18000, 20));
+            ExpectLaps(p1.Laps, (11200, 12000));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_blocked_longitudinal_bar_type_has_no_lines_and_no_laps()
+        {
+            var input = new Input { Settings = Input.With(lapLong: 250) };
+
+            PileSchedule schedule = input.Build();
+
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.True(p1.IsBlocked(BarRole.Longitudinal));
+            Assert.Empty(p1.Lines);
+            Assert.Empty(p1.Laps);
+        }
+
+        [Fact]
+        public void A_lap_too_long_to_cut_leaves_no_lines_and_no_laps()
+        {
+            // K-01 stops the T32 bars without stopping their arrangement: no line and no lap is given for them all the same.
+            var input = new Input { Settings = Input.With(stock: 6000, lapLong: 100) }.WithLongitudinal(0, 5000, 16, 32, 5000, 12000, 16, 25);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Single(schedule, PileRules.LapTooLong);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.True(p1.IsBlocked(BarRole.Longitudinal));
+            Assert.Empty(p1.Lines);
+            Assert.Empty(p1.Laps);
+        }
+
+        private static void ExpectLine(CageLine line, params (string Mark, double From, double To, double Bar)[] expected)
+        {
+            Assert.Equal(expected.Length, line.Bars.Count);
+            for (int i = 0; i < expected.Length; i++)
+            {
+                CageBar actual = line.Bars[i];
+                Assert.Equal(expected[i].Mark, actual.Mark);
+                Assert.Equal(expected[i].From, actual.From, 6);
+                Assert.Equal(expected[i].To, actual.To, 6);
+                Assert.Equal(expected[i].Bar, actual.Bar);
+            }
+        }
+
+        private static void ExpectLaps(IReadOnlyList<CageLap> laps, params (double From, double To)[] expected)
+        {
+            Assert.Equal(expected.Length, laps.Count);
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.Equal(expected[i].From, laps[i].From, 6);
+                Assert.Equal(expected[i].To, laps[i].To, 6);
+            }
+        }
+
+        /// <summary>
+        /// Every bar on every line carries a longitudinal schedule bar's mark, matches its diameter and rounded cut length,
+        /// and each longitudinal schedule bar appears on the lines as many times as its <see cref="ScheduleBar.PerPile"/>.
+        /// </summary>
+        private static void MatchesSchedule(PileTypeSchedule type)
+        {
+            Dictionary<string, ScheduleBar> longitudinal = Expect.Bars(type, BarRole.Longitudinal)
+                .ToDictionary(b => b.Mark);
+            Dictionary<string, int> counts = longitudinal.Keys.ToDictionary(m => m, m => 0);
+            foreach (CageBar bar in type.Lines.SelectMany(l => l.Bars))
+            {
+                Assert.True(longitudinal.ContainsKey(bar.Mark), "Unknown mark " + bar.Mark + ".");
+                ScheduleBar scheduled = longitudinal[bar.Mark];
+                Assert.Equal(scheduled.Bar, bar.Bar);
+                Assert.Equal(scheduled.Length, BarCutting.RoundUp(bar.To - bar.From));
+                counts[bar.Mark]++;
+            }
+            foreach (ScheduleBar scheduled in longitudinal.Values)
+                Assert.Equal(scheduled.PerPile, counts[scheduled.Mark]);
+        }
+    }
+}

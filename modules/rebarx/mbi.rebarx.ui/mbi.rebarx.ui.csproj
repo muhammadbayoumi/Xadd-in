@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.rebarx.ui: RebarX as a module (plan muhammadbayoumi/Xadd-in#310): its entry type, its six input tables as the
+    platform creates and reads them, and the mapping from the rows read to the core's rows. Later parts of the plan add
+    the drawing, the BBS sheet and the window.
+
+    - mbi.platform, mbi.rebarx.core and the base class library only. No Office, no VSTO and no reference to the add-in
+      or to another module: Excel is reached through the platform (guard G7, in tests/Modules.Tests).
+    - The add-in never names a type of this assembly: it loads it by name at the first press of RebarX's button
+      (design 2.4.3), which part R5 adds.
+    - net48, the runtime Excel loads the add-in on (AnyCPU). The core's net48 output is the one referenced.
+    - C# 7.3 (risk RK16) and the product's one version, as in mbi.platform.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.rebarx.ui</RootNamespace>
+    <AssemblyName>mbi.rebarx.ui</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\mbi.rebarx.core\mbi.rebarx.core.csproj" />
+  </ItemGroup>
+
+</Project>

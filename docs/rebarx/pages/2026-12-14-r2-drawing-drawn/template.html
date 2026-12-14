@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رسم الخازوق في RebarX (R2): ما يرسمه، وأربعة أسئلة قبل أن يبنيه GLM</title>
+<meta name="claude:search" content="An engineer's question sheet for a pile reinforcement drawing. It draws the elevations and cross-sections of two bored piles from a model's own numbers, showing bars, laps, spiral and rings, and puts four drawing questions with two options side by side. A table then splits the build into six small tasks. It resembles a shop-drawing review sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineer's question sheet, calm and exact, the same family as RebarX's input tables and BBS pages
+   IDEA what R2's scene builder draws, from the model's own numbers, before GLM builds it
+   PICTURE each option as the drawing it gives: an elevation with its cross-sections beside it
+   COLOUR the RebarX question sheet's palette; bars ink, spiral orange, rings teal, laps the accent, all light-dark
+   TYPE IBM Plex Sans Arabic for the page; IBM Plex Sans inside the drawings, left to right
+   LAYOUT questions as cards with side-by-side drawings; one column under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--warn:light-dark(#b42318,#ff9b8f);--sp:light-dark(#b4440e,#ffa070);--ring:light-dark(#0e7c86,#5fd0d8);--conc:light-dark(#eef1f4,#16304f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,46px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.2;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(21px,2.5vw,27px);line-height:1.3;margin:0 0 12px;font-weight:700;text-wrap:balance}
+h3{font-size:18px;margin:0 0 8px;font-weight:700}
+p{margin:0 0 12px;max-width:80ch}
+.lead{font-size:17px}.spec{color:var(--mut);font-size:15px}
+a{color:var(--acc)}
+.rec{color:var(--ok);font-weight:600}
+.qs{display:grid;gap:18px}
+.q{border:1px solid var(--line);border-radius:12px;padding:16px}
+.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(560px,100%),1fr));gap:12px;margin-top:10px}
+.opt>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.opt h4{margin:0 0 4px;font-size:16px}
+.opt p{font-size:15px;margin:0 0 6px}
+.pro{color:var(--ok)}.con{color:var(--warn)}
+.fig{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;direction:ltr;margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px}
+.fig.empty{direction:rtl;min-height:180px;align-items:center;justify-content:center;color:var(--mut);text-align:center}
+.el svg{width:300px;max-width:100%;height:auto}
+.secs{display:flex;flex-wrap:wrap;gap:2px}
+.secs svg{width:132px;height:auto}
+svg{direction:ltr}
+svg .conc{fill:var(--conc);stroke:var(--mut);stroke-width:1}
+svg .lap{fill:var(--acc);fill-opacity:.22}
+svg .bar{stroke:var(--ink);stroke-width:1.6}
+svg .ring{stroke:var(--ring);stroke-width:1.6}
+svg .sp{stroke:var(--sp);stroke-width:.5}
+svg .spb{stroke:var(--sp);stroke-width:.5;stroke-dasharray:3 2}
+svg .spc{fill:none;stroke:var(--sp);stroke-width:1.4}
+svg .ringc{fill:none;stroke:var(--ring);stroke-width:1.6}
+svg .dot{fill:var(--ink)}
+svg .tick{stroke:var(--mut)}
+svg .cut{stroke:var(--ink);stroke-width:1.8;fill:none}
+svg .lb{font:11px "IBM Plex Sans",Arial,sans-serif;fill:var(--ink)}
+svg .mut{fill:var(--mut)}
+svg .sp-t{fill:var(--sp)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:12px 0 0}
+.legend i{display:inline-block;width:22px;height:0;border-top:2px solid;vertical-align:middle;margin-inline-end:6px}
+ul.fixed{margin:0;padding-inline-start:20px}ul.fixed li{margin-bottom:6px;max-width:92ch}
+table.tasks{border-collapse:collapse;width:100%;font-size:15px}
+.tasks th,.tasks td{border:1px solid var(--line);padding:8px 10px;text-align:start;vertical-align:top}
+.tasks th{background:var(--panel)}
+code,bdi.en{direction:ltr;unicode-bidi:isolate}
+code{font-size:14px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>رسم الخازوق في RebarX (R2): ما يرسمه، وأربعة أسئلة قبل أن يبنيه GLM</h1>
+<p class="lead">يبني R2 رسم كل نوع من الخوازيق من نتائج الحسابات: قطاعًا طوليًا، وقطاعات عرضية بجانبه. كل رسم في هذه الصفحة مبني من أرقام النموذج نفسه (<code>tools/rebarx/pile_model.py</code>): المثال <bdi class="en">P1</bdi> من الدراسة (خازوق 1200 مم، قفص 18 م)، و<bdi class="en">P2</bdi> من صفحة جدول الثني (900 مم، قفص 12 م).</p>
+<p class="spec">الألوان هنا للصفحة فقط. في النافذة يأخذ كل عنصر لونه من دوره، واللوحة هي التي تختار اللون. التهشير والهالة حول النص وخطوط الأبعاد تأتي في المرحلة الثانية، كما قررتَ على #141.</p>
+<div class="legend"><span><i style="border-color:var(--ink)"></i>سيخ طولي</span><span><i style="border-color:var(--sp)"></i>الحلزون (الخلفي متقطع)</span><span><i style="border-color:var(--ring)"></i>حلقة تقوية</span><span><i style="border-top:8px solid var(--acc);opacity:.35"></i>وصلة (تراكب)</span><span><i style="border-color:var(--ink);border-top-width:3px;width:10px"></i>علامة قطاع</span></div>
+</div></header>
+<main>
+<section class="band"><div class="wrap">
+<h2>الأسئلة الأربعة</h2>
+<div class="qs">
+
+<article class="q"><h3>1. من أين يأخذ الرسم مواضع الأسياخ والوصلات والحلقات</h3>
+<div class="opt">
+<div><h4>أ. من الحسابات نفسها <span class="rec">(موصى به)</span></h4>
+<p>الحسابات تعرف مواضع كل شيء، فهي تقطع كل خط أسياخ إلى أسياخ بطول التوريد، وتعرف أين تتراكب لتفحصها بـ S-01، وتعرف مناسيب الحلقات التي تعدّها. تصير هذه المواضع جزءًا مما تُخرجه الحسابات، ويرسمها الرسم كما هي.</p>
+<p class="pro">مع: يطابق الرسم جدول الثني دائمًا. تظهر الوصلة حيث يقطع الجدول الأسياخ (من 10.50 إلى 12.00 م في P1)، والحلقات حيث يعدّها (عشر حلقات في P1).</p>
+<p class="con">ضد: يضيف إلى الحسابات نحو 110 أسطر في مهمتين، إضافةً لا تغيّر شيئًا مما تحسبه اليوم.</p>
+{{q1a}}</div>
+<div><h4>ب. رسم تخطيطي كصفحة المفهوم</h4>
+<p>كما رسمت صفحة المفهوم في 7 ديسمبر: خمسة خطوط بأطوال الأسياخ، والحلقات على تباعد منطقتها، والحلزون بخطوة رمزية.</p>
+<p class="pro">مع: لا يمس الحسابات.</p>
+<p class="con">ضد: لا تظهر الوصلات. ويحسب الرسم مواضع الحلقات بقاعدة صفحة المفهوم، فلا يتبع خيار توزيع الحلقات في الإعدادات. مثلًا: حين لا يقسم التباعدُ طولَ المنطقة، تضيف الحسابات حلقة في أسفلها ولا يرسمها الرسم. هكذا يصير لموضع الحلقة مصدران قد يختلفان.</p>
+{{q1b}}</div>
+</div></article>
+
+<article class="q"><h3>2. الحلزون في القطاع الطولي</h3>
+<div class="opt">
+<div><h4>أ. كل لفة في موضعها الحقيقي <span class="rec">(موصى به)</span></h4>
+<p>المشهد بوحدات حقيقية، فاللفات على خطوتها الحقيقية، والوجه الخلفي متقطع. في الرسم كاملًا تبدو اللفات شريطًا كثيفًا، وحين تكبّر في النافذة تنفصل لفةً لفة، ويصح القياس عليها.</p>
+<p class="con">ضد: في الرسم المصغّر لا تُرى الخطوة إلا بالنص بجانبها (T10@150).</p>
+{{q2a}}</div>
+<div><h4>ب. خطوة رمزية كصفحة المفهوم</h4>
+<p>لفات أقل وأوسع، تُظهر الفرق بين خطوتين ولا تُظهر الخطوة نفسها.</p>
+<p class="con">ضد: هندسة غير حقيقية في مشهد يُقاس عليه. ومن يكبّر الرسم أو يصدّره DXF لاحقًا يقرأ خطوة غير صحيحة.</p>
+{{q2b}}</div>
+</div></article>
+
+<article class="q"><h3>3. أين تُقطع القطاعات العرضية</h3>
+<div class="opt">
+<div><h4>أ. حيث يتغير ما يُرى في القطاع <span class="rec">(موصى به)</span></h4>
+<p>قاعدة صفحة المفهوم. يُقطع القفص عند نهاية كل منطقة: أسياخ طولية أو حلزون أو حلقات. ويُرسم قطاع في منتصف كل جزء إن اختلف عن القطاع الذي قبله في عدد الأسياخ الطولية أو قطرها، أو قطر الحلزون أو خطوته، أو وجود الحلقة أو قطرها. في P1 ثلاثة قطاعات: A وB وC.</p>
+{{q3a}}</div>
+<div><h4>ب. قطاع واحد في منتصف كل منطقة أسياخ طولية</h4>
+<p>في P1 قطاعان.</p>
+<p class="con">ضد: لا يظهر في أي قطاع تغيّر خطوة الحلزون عند 3.00 م، من 100 إلى 150.</p>
+{{q3b}}</div>
+</div></article>
+
+<article class="q"><h3>4. نوع فيه خطأ يوقف جزءًا من أسياخه</h3>
+<p class="spec">المثال: منطقة الحلزون في P2 تنتهي عند 11.00 م وقفصه 12.00 م، فيوقف الخطأ Z-01 حساب الحلزون وحده، كما في صفحة جدول الثني.</p>
+<div class="opt">
+<div><h4>أ. كل نوع كامل أو غائب، كما في جدول الثني <span class="rec">(موصى به)</span></h4>
+<p>النوع الذي فيه خطأ لا يُرسم، ويظهر خطؤه في قائمة الأخطاء بجانب الرسم (R4). وكل نوع آخر يُرسم كاملًا. هذا ما اخترته لجدول الثني في 12 ديسمبر: «كل نوع كامل أو غائب (مُوصى به)» (#310 issuecomment-7651189388).</p>
+<p class="pro">مع: يتفق الرسم والجدول، فلا يُرسم سيخ لا يكتبه الجدول. والخطأ يعني أن مدخلات النوع لم تستقر بعد، وإصلاحه قد يغيّر أسياخه الأخرى. مثال ذلك أن إصلاح Z-01 بقص القفص إلى 11.00 م يغيّر طول P2-01.</p>
+{{q4a}}</div>
+<div><h4>ب. يُرسم ما حسبته الحسابات، ولا يُرسم ما أوقفه الخطأ</h4>
+<p>يظهر P2 بأسياخه وحلقاته وبلا حلزون.</p>
+<p class="con">ضد: يرسم أسياخًا لا يكتبها جدول الثني، وقد تتغير حين يُصلَح الخطأ.</p>
+{{q4b}}</div>
+</div></article>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ثابت، وليس سؤالًا</h2>
+<ul class="fixed">
+<li><b>المشهد:</b> بالمتر، وأصله أعلى القفص على محور الخازوق، والمحور الرأسي لأعلى، فالعمق يُرسم بالسالب. القطاع الطولي وكل قطاع عرضي مشاهد منفصلة، لأن لكل منها مقياسه الرأسي (#231 issuecomment-7566078878).</li>
+<li><b>المقياس الرأسي للقطاع الطولي:</b> القطاع الطولي رسم توضيحي، مقياسه الرأسي أصغر من 1، ويُحدَّد لكل رسم حتى يتسع القفص لارتفاع العرض (#231 issuecomment-7565739264). يُرسم القفص أربعة أمثال عرض الخازوق مهما كان طوله، وهي نسبة صفحة المفهوم التي ترسم القفص 400 بكسل في 96 (<code>index.html:186-187</code>). في P1 المقياس الرأسي 0.27، وفي P2 0.30. المقياس الأفقي حقيقي دائمًا، والقطاعات العرضية بمقياسها الحقيقي.</li>
+<li><b>القطاع العرضي:</b> الخازوق دائرة، والحلزون والحلقة دائرتان بخط رفيع ثابت على الشاشة. وكل سيخ طولي نقطة بقطره الحقيقي، موزعة بالتساوي، أولها في الأعلى، ثم في اتجاه عقارب الساعة. هذه طريقة الرسم التي اتُّفق عليها مع مسار الرسم (#231 issuecomment-7566078878).</li>
+<li><b>الأسياخ الطولية في القطاع الطولي:</b> يُرسم خط واحد لكل نمط من خطوط الأسياخ، على الجانبين، والسيخ التالي في الخط مزاح قليلًا حتى تظهر الوصلة. في P1 نمطان: عشرة خطوط بطول القفص في سيخين (12.00 م و7.50 م) بينهما وصلة، وعشرة تنتهي عند 11.50 م. هذه طريقة صفحات RebarX ورسم الاختبار في مسار الرسم.</li>
+<li><b>النصوص:</b> مناسيب حدود المناطق بالمتر على اليسار، ونص كل منطقة على اليمين (20T25، T12@100)، وحرف كل قطاع، وتحت كل قطاع عرضي عنوانه ووصفه. أرقام علامات الأسياخ (P1-01…) في جدول الثني وقائمة الأسياخ (R4)، وتُكتب على الرسم مع الأبعاد في المرحلة الثانية.</li>
+<li><b>لفات الحلزون الإضافية في طرفيه</b> (لفة ونصف عند كل طرف): يعدّها جدول الثني، ولا تُرسم في المرحلة الأولى.</li>
+<li><b>ما يشير إليه كل عنصر</b>، بأنواع التحديد التي اتُّفق عليها مع مسار الرسم (#231 issuecomment-7565739264): الخرسانة والقطاعات إلى نوعها <code>("type", "P1")</code>، وكل سيخ إلى علامته في جدول الثني <code>("bar", "P1-02")</code>. ومفتاح النوع هو مفتاح صفه مقصوصًا من الفراغات، كما يقرؤه R1. والأدوار دور لكل طبقة: <code>drawing.concrete</code> و<code>drawing.bar.1</code> إلى <code>.4</code> (دور لكل قطر) و<code>drawing.spiral</code> و<code>drawing.ring</code> و<code>drawing.lap</code> و<code>drawing.section-cut</code> و<code>drawing.annotation</code>.</li>
+<li><b>المكان:</b> <code>mbi.rebarx.ui</code> على مشهد SH-5a المدموج، فينتقل إلى النافذة كما هو. والاختبارات على net48، ومعها صور SVG لكل مشهد في كل PR.</li>
+</ul>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>تقسيم R2 إلى مهام لـ GLM (بالإجابات الموصى بها)</h2>
+<p>كل مهمة issue واحد وPR واحد، وحجمها نحو 200 سطر بالاختبارات. يبنيها GLM من هذه الجلسة، وأراجعها ببوابة الدمج كاملة، ثم أدمجها حين تنظف. وصور كل مشهد في الـ PR نفسه.</p>
+<div class="scroll"><table class="tasks">
+<thead><tr><th>المهمة</th><th>ما تبنيه</th><th>الملفات</th><th>الحجم التقريبي</th><th>تبدأ بعد</th></tr></thead>
+<tbody>
+<tr><td>R2a</td><td>الحسابات تُخرج خطوط الأسياخ الطولية: كل سيخ بموضعه وقطره، والوصلات بينها.</td><td><code>Results.cs</code>، <code>PileScheduleBuilder.cs</code>، واختباراتهما</td><td>60 كود + 120 اختبار</td><td>الآن</td></tr>
+<tr><td>R2b</td><td>الحسابات تُخرج مناسيب الحلقات وأقطارها، ومناطق الحلزون التي حسبتها.</td><td>الملفات نفسها</td><td>50 + 110</td><td>R2a</td></tr>
+<tr><td>R2c</td><td>قاعدة القطاعات العرضية وحروفها.</td><td><code>mbi.rebarx.ui/Drawing/PileSections.cs</code> واختباره</td><td>60 + 110</td><td>الآن، مع R2a</td></tr>
+<tr><td>R2d</td><td>مشهد القطاع العرضي، وصور الاختبارات (يربط <code>SvgPicture.cs</code> من اختبارات المنصة).</td><td><code>SectionScene.cs</code> واختباره</td><td>90 + 110</td><td>R2c</td></tr>
+<tr><td>R2e</td><td>مشهد القطاع الطولي: الخرسانة والأسياخ والوصلات والحلقات.</td><td><code>ElevationScene.cs</code> واختباره</td><td>100 + 100</td><td>R2b وR2d</td></tr>
+<tr><td>R2f</td><td>الحلزون وعلامات القطع والنصوص، ثم رسوم المشروع كله: لكل نوع بلا خطأ قطاعه الطولي وقطاعاته، والنوع الذي فيه خطأ لا يُرسم.</td><td><code>ElevationScene.cs</code>، <code>PileDrawings.cs</code> واختباراتهما</td><td>100 + 110</td><td>R2e</td></tr>
+</tbody></table></div>
+<p class="spec">المجموع نحو 460 سطر كود و660 سطر اختبار، داخل تقدير R2 في الخطة (500 إلى 800 سطر كود). إن اخترت «ب» في السؤال الأول سقطت R2a وR2b، وصار R2 أربع مهام.</p>
+</div></section>
+</main>
+</body>
+</html>

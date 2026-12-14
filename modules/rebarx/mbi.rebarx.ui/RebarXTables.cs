@@ -1,0 +1,303 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using mbi.platform.editing;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui
+{
+    /// <summary>
+    /// RebarX's six input tables, as the platform creates and reads them (plan #310, part R1). The owner chose them on the
+    /// input tables' page, 2026-12-10, and the record quotes the four answers word for word (#310 issuecomment-7584260191):
+    /// - each table and its key, the zone tables keyed by Type and From (answer 4);
+    /// - headers in words with no unit, the units in the sheet's description line (answer 2);
+    /// - the six options as a list of words, a blank option cell taking the recommended choice (answer 3);
+    /// - creation writing the Settings row alone, its laps blank (answer 1).
+    /// The header words, the description lines, and the colours, fonts and print setup are the page's, which the design
+    /// study settles before publishing (#310, answer 4). The number formats are set when a table is created, as the page
+    /// draws them (design 4.2.7, step 2): the design sets them once, at creation (4.2.3), so a table created without them
+    /// would keep none.
+    ///
+    /// Each table is the core's table of the same name, and each column carries the core's name of it
+    /// (<see cref="PileTables"/>), so a core issue finds its cell (<see cref="PileInput.Find"/>).
+    /// </summary>
+    public static class RebarXTables
+    {
+        private const string Millimetres = "mm";
+        private const string BarDiameters = "Ø";
+        private const string Metres = "m";
+
+        /// <summary>
+        /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
+        /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
+        /// </summary>
+        private const string Coordinate = "0.000";
+        private const string Level = "0.00";
+
+        /// <summary>
+        /// Each column's header and unit by the core's name of it, one entry per name, as the input tables' page has them
+        /// (its <c>COLUMNS</c>, in docs/rebarx/pages/2026-12-10-input-tables-drawn/build.py). A name two tables share, such
+        /// as Type or Bar, has one header, and a description line takes the header of each column it names from here, so a
+        /// header the design study renames changes everywhere at once. An option's header is its name in words
+        /// (<see cref="Option{T}"/>).
+        /// </summary>
+        private static readonly Dictionary<string, (string Header, string Unit)> Named =
+            new Dictionary<string, (string Header, string Unit)>(StringComparer.Ordinal)
+            {
+                [PileTables.StockLength] = ("Stock length", Millimetres),
+                [PileTables.LapLongitudinal] = ("Longitudinal lap", BarDiameters),
+                [PileTables.LapSpiral] = ("Spiral lap", BarDiameters),
+                [PileTables.LapRing] = ("Ring lap", BarDiameters),
+                [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
+                [PileTables.Type] = ("Type", null),
+                [PileTables.Diameter] = ("Diameter", Millimetres),
+                [PileTables.Cover] = ("Cover", Millimetres),
+                [PileTables.CageLength] = ("Cage length", Millimetres),
+                [PileTables.PileCount] = ("Pile count", null),
+                [PileTables.From] = ("From", Millimetres),
+                [PileTables.To] = ("To", Millimetres),
+                [PileTables.Count] = ("Count", null),
+                [PileTables.Bar] = ("Bar", Millimetres),
+                [PileTables.Pitch] = ("Pitch", Millimetres),
+                [PileTables.Spacing] = ("Spacing", Millimetres),
+                [PileTables.Pile] = ("Pile", null),
+                [PileTables.X] = ("Easting", Metres),
+                [PileTables.Y] = ("Northing", Metres),
+                [PileTables.CutOff] = ("Cut-off", Metres),
+                [PileTables.Toe] = ("Toe", Metres),
+            };
+
+        /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
+        private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [Millimetres] = "millimetres",
+            [BarDiameters] = "laps in bar diameters (Ø)",
+            [Metres] = "metres",
+        };
+
+        private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
+
+        static RebarXTables()
+        {
+            Settings = Add(PileTables.Settings, "The project's numbers: one row.", new Column[]
+            {
+                Number(PileTables.StockLength, CellValue.FromNumber(PileSettings.DefaultStockLength)),
+                Number(PileTables.LapLongitudinal),
+                Number(PileTables.LapSpiral),
+                Number(PileTables.LapRing),
+                Number(PileTables.MinClearSpacing, CellValue.FromNumber(PileSettings.DefaultMinClearSpacing)),
+                Option<SizeChangeLapBar>(PileTables.SizeChangeLapBar),
+                Option<SizeChangeLapPosition>(PileTables.SizeChangeLapPosition),
+                Option<AddedBarsStart>(PileTables.AddedBarsStart),
+                Option<LapClearSpacing>(PileTables.LapClearSpacing),
+                Option<RingDistribution>(PileTables.RingDistribution),
+                Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
+            });
+
+            PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04.", new[]
+            {
+                Mark(PileTables.Type),
+                Number(PileTables.Diameter),
+                Number(PileTables.Cover),
+                Number(PileTables.CageLength),
+                Number(PileTables.PileCount),
+            }, PileTables.Type);
+
+            LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),
+                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar)), PileTables.Type, PileTables.From);
+
+            SpiralZones = Add(PileTables.Spiral, Zones("spiral"),
+                              ZoneColumns(Number(PileTables.Bar), Number(PileTables.Pitch)), PileTables.Type, PileTables.From);
+
+            RingZones = Add(PileTables.Rings, Zones("rings"),
+                            ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, PileTables.From);
+
+            Piles = Add(PileTables.Piles, "One row for each pile, for the shop drawing. The schedule counts each type's " + Header(PileTables.PileCount) + ".", new[]
+            {
+                Mark(PileTables.Pile),
+                Mark(PileTables.Type),
+                Number(PileTables.X, required: false, format: Coordinate),
+                Number(PileTables.Y, required: false, format: Coordinate),
+                Number(PileTables.CutOff, required: false, format: Level),
+                Number(PileTables.Toe, required: false, format: Level),
+            }, PileTables.Pile);
+
+            All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
+        }
+
+        /// <summary>The project's numbers and options, one row with no key: <c>RebarX_Settings</c>.</summary>
+        public static TableSchema Settings { get; }
+
+        /// <summary>The pile types, keyed by Type: <c>RebarX_PileTypes</c>.</summary>
+        public static TableSchema PileTypes { get; }
+
+        /// <summary>The longitudinal zones, keyed by Type and From: <c>RebarX_LongitudinalZones</c>.</summary>
+        public static TableSchema LongitudinalZones { get; }
+
+        /// <summary>The spiral zones, keyed by Type and From: <c>RebarX_SpiralZones</c>.</summary>
+        public static TableSchema SpiralZones { get; }
+
+        /// <summary>The ring zones, keyed by Type and From: <c>RebarX_RingZones</c>.</summary>
+        public static TableSchema RingZones { get; }
+
+        /// <summary>The piles, keyed by Pile: <c>RebarX_Piles</c>.</summary>
+        public static TableSchema Piles { get; }
+
+        /// <summary>The six, in the order they are created.</summary>
+        public static IReadOnlyList<TableSchema> All { get; }
+
+        /// <summary>The table the core names so, such as <see cref="PileTables.Types"/>, or <c>null</c> when there is none.</summary>
+        public static TableSchema Find(string table)
+        {
+            Table found;
+            return table != null && ByName.TryGetValue(table, out found) ? found.Schema : null;
+        }
+
+        /// <summary>The core's names of a table's columns, in the table's order. A table the core does not name throws <see cref="KeyNotFoundException"/>.</summary>
+        public static IReadOnlyList<string> CoreColumns(string table) => Get(table).CoreColumns;
+
+        /// <summary>
+        /// The header of the column the core names <paramref name="column"/> in the table it names <paramref name="table"/>,
+        /// such as "Cage length" for <see cref="PileTables.CageLength"/> in <see cref="PileTables.Types"/>. A name the table
+        /// does not hold is the caller's mistake, and throws <see cref="KeyNotFoundException"/>.
+        /// </summary>
+        public static string HeaderOf(string table, string column) => Spec(table, column).Header;
+
+        /// <summary>
+        /// The Settings row creation writes, by header: the stock length and the minimum clear spacing at the core's
+        /// defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by the
+        /// project's code (the owner's answer 1 on the input tables' page). No other table gets a row.
+        /// </summary>
+        public static IReadOnlyDictionary<string, CellValue> StartingSettingsRow()
+        {
+            Table settings = ByName[PileTables.Settings];
+            return new ReadOnlyDictionary<string, CellValue>(settings.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
+        }
+
+        /// <summary>The core's number of the choice an option cell holds, or null when the cell holds none of its choices.</summary>
+        internal static int? ChoiceNumber(string column, CellValue cell)
+        {
+            Column option = Get(PileTables.Settings).Find(column);
+            string choice = option.Spec.FindChoice(cell);
+            return choice == null ? (int?)null : option.Choices[choice];
+        }
+
+        /// <summary>The column the core names so in a table the core names so; either one missing throws <see cref="KeyNotFoundException"/>.</summary>
+        internal static ColumnSpec Spec(string table, string column) => Get(table).Find(column).Spec;
+
+        /// <summary>A core name in words: its first letter as it is, each later capital starting a word in lower case. "OneAndAHalf" reads "One and a half".</summary>
+        internal static string Words(string name)
+        {
+            var words = new StringBuilder(name.Length + 8);
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                if (i > 0 && char.IsUpper(c)) words.Append(' ').Append(char.ToLowerInvariant(c));
+                else words.Append(c);
+            }
+            return words.ToString();
+        }
+
+        private static Table Get(string table)
+        {
+            Table found;
+            if (table == null || !ByName.TryGetValue(table, out found)) throw new KeyNotFoundException("RebarX has no table '" + table + "'.");
+            return found;
+        }
+
+        private static TableSchema Add(string name, string lead, IReadOnlyList<Column> columns, params string[] keys)
+        {
+            // The units sentence names each unit once, in the order the columns first use it.
+            string[] units = columns.Select(c => c.Spec.Unit).Where(u => u != null).Distinct().Select(u => UnitWords[u]).ToArray();
+            string description = units.Length == 0 ? lead : lead + " Units: " + string.Join("; ", units) + ".";
+
+            // A sheet's name: the product's, then the table's in words, as StationX's sheets are named (design 4.2.2).
+            string sheet = "RebarX " + Words(name);
+            var schema = new TableSchema(name, "RebarX_" + name, keys.Select(k => columns.Single(c => c.Core == k).Spec.Header).ToArray(),
+                                         columns.Select(c => c.Spec).ToArray(), new TableSheetLayout(sheet, sheet, description));
+            ByName.Add(name, new Table(schema, columns));
+            return schema;
+        }
+
+        private static string Zones(string bars)
+            => "Each zone of a type's " + bars + ", from " + Header(PileTables.From) + " to " + Header(PileTables.To) + ", measured down from the top of the cage.";
+
+        private static Column[] ZoneColumns(Column first, Column second)
+        {
+            return new[] { Mark(PileTables.Type), Number(PileTables.From), Number(PileTables.To), first, second };
+        }
+
+        /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>
+        private static string Header(string core) => Named[core].Header;
+
+        private static Column Mark(string core) => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: true));
+
+        private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);
+
+        /// <summary>
+        /// An option: its header the core's name in words, its choices the core's names of its values in words, in the
+        /// order of their numbers, and its starting value the choice numbered 0, the recommended one. A blank cell is not
+        /// a finding: it takes that choice too (#278 item 11).
+        /// </summary>
+        private static Column Option<T>(string core) where T : struct, Enum
+        {
+            var choices = Enum.GetValues(typeof(T)).Cast<T>()
+                              .ToDictionary(v => Words(v.ToString()), v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
+            string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
+            var spec = new ColumnSpec(Words(core), ColumnType.Choice, required: false, choices: words);
+            return new Column(core, spec, CellValue.FromText(words.First(w => choices[w] == 0)), choices);
+        }
+
+        /// <summary>One column: the core's name of it, its spec, what creation writes in it, and an option's choices with their numbers.</summary>
+        private sealed class Column
+        {
+            public Column(string core, ColumnSpec spec, CellValue start = default(CellValue), IReadOnlyDictionary<string, int> choices = null)
+            {
+                Core = core;
+                Spec = spec;
+                Start = start;
+                Choices = choices;
+            }
+
+            public string Core { get; }
+
+            public ColumnSpec Spec { get; }
+
+            public CellValue Start { get; }
+
+            public IReadOnlyDictionary<string, int> Choices { get; }
+        }
+
+        /// <summary>One table: its schema and its columns by the core's names.</summary>
+        private sealed class Table
+        {
+            private readonly Dictionary<string, Column> _byCore;
+
+            public Table(TableSchema schema, IReadOnlyList<Column> columns)
+            {
+                Schema = schema;
+                Columns = columns;
+                CoreColumns = new ReadOnlyCollection<string>(columns.Select(c => c.Core).ToArray());
+                _byCore = columns.ToDictionary(c => c.Core, StringComparer.Ordinal);
+            }
+
+            public TableSchema Schema { get; }
+
+            public IReadOnlyList<Column> Columns { get; }
+
+            public IReadOnlyList<string> CoreColumns { get; }
+
+            public Column Find(string core)
+            {
+                Column column;
+                if (core == null || !_byCore.TryGetValue(core, out column))
+                    throw new KeyNotFoundException("RebarX's table '" + Schema.TableId + "' has no column '" + core + "'.");
+                return column;
+            }
+        }
+    }
+}

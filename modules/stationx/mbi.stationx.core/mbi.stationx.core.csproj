@@ -9,7 +9,8 @@
     - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
       fail in the release build (risk RK16).
     - One release, one number: the version comes from Directory.Build.props.
-    - Not referenced by the add-in yet: the module system (piece M1) loads it.
+    - Referenced by the add-in only so that the release packages it (M1 part (b2), design 2.3.2): the module
+      system (piece M1) loads it by name.
   -->
 
   <PropertyGroup>

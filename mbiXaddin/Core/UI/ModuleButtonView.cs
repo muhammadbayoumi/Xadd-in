@@ -8,16 +8,20 @@ using mbiXaddin.Core.Modules;
 namespace mbiXaddin.Core.UI
 {
     /// <summary>Which row of design 2.5.5 decided the view.</summary>
-    public enum ModuleButtonState { Hidden, Blocked, SwitchedOff, Failed, Opening, CheckingPlan, Locked, Ready }
+    public enum ModuleButtonState { Hidden, Blocked, SwitchedOff, Failed, Opening, CheckingPlan, Locked, RetryPending, Ready }
 
-    /// <summary>A module's ribbon view: whether its group shows, which row decided, and the button's words and state.</summary>
+    /// <summary>
+    /// A module's ribbon view: whether its group shows, which row decided, and the button's words and state.
+    /// <see cref="RibbonButtonView.ScreenTip"/> on <see cref="Button"/> is the tip's title and <see cref="SuperTip"/> its body.
+    /// </summary>
     public readonly struct ModuleRibbonView : IEquatable<ModuleRibbonView>
     {
-        public ModuleRibbonView(bool groupVisible, ModuleButtonState state, RibbonButtonView button)
+        public ModuleRibbonView(bool groupVisible, ModuleButtonState state, RibbonButtonView button, string superTip)
         {
             GroupVisible = groupVisible;
             State = state;
             Button = button;
+            SuperTip = superTip;
         }
 
         public bool GroupVisible { get; }
@@ -26,33 +30,51 @@ namespace mbiXaddin.Core.UI
 
         public RibbonButtonView Button { get; }
 
+        /// <summary>The tip's body (the state's sentence), or null when the group is hidden.</summary>
+        public string SuperTip { get; }
+
         public bool Equals(ModuleRibbonView other)
-            => GroupVisible == other.GroupVisible && State == other.State && Button.Equals(other.Button);
+            => GroupVisible == other.GroupVisible
+               && State == other.State
+               && Button.Equals(other.Button)
+               && string.Equals(SuperTip, other.SuperTip, StringComparison.Ordinal);
 
         public override bool Equals(object obj) => obj is ModuleRibbonView other && Equals(other);
 
-        public override int GetHashCode() => (((int)State * 397) ^ Button.GetHashCode()) * 2 + (GroupVisible ? 1 : 0);
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = (((int)State * 397) ^ Button.GetHashCode()) * 2 + (GroupVisible ? 1 : 0);
+                return (hash * 397) ^ (SuperTip == null ? 0 : StringComparer.Ordinal.GetHashCode(SuperTip));
+            }
+        }
 
-        /// <summary>The row, whether the group shows, and the button, so a failed comparison says what differed.</summary>
+        /// <summary>The row, whether the group shows, the button and its tip body, so a failed comparison says what differed.</summary>
         public override string ToString()
             => State + (GroupVisible ? ", shown, " : ", hidden, ") + (Button.Enabled ? "enabled" : "disabled")
-               + ", \"" + Button.Label + "\", \"" + Button.ScreenTip + "\"";
+               + ", \"" + Button.Label + "\", \"" + Button.ScreenTip + "\", \"" + SuperTip + "\"";
     }
 
     /// <summary>
-    /// The words a module's button says. They are drafts: the Module tab study (#180) settles the words before part (b4)
-    /// of M1 puts the button on the ribbon, and its approved words replace these. Blocked takes the words the License,
-    /// Data and Icons buttons use, <see cref="RequiredUpdateCopy.ButtonTip"/>.
+    /// The words a module's button says. The sentences of Blocked, SwitchedOff, Failed, RetryPending, Opening and Ready
+    /// are the words approved in the Module tab study (#180, 2026-12-13);
+    /// Blocked reuses <see cref="RequiredUpdateCopy.ButtonTip"/>, the words the License, Data and Icons buttons use.
+    /// CheckingPlan and Locked are still drafts.
     /// </summary>
     public static class ModuleButtonCopy
     {
-        public static string Open(string displayName) => "Open " + displayName;
+        public static string Open(string displayName, string purposePhrase) => "Opens " + displayName + ", " + purposePhrase + ".";
 
-        public static string Opening(string displayName) => "Opening " + displayName + "…";
+        public static string Opening(string displayName) => "Opening " + displayName + "...";
 
-        public static string Failed(string displayName) => displayName + " couldn't start. Restart Excel to try again.";
+        public static string Failed(string displayName)
+            => "Opens " + displayName + " after you restart Excel; if it still fails, reinstall " + Identity.Product + ".";
 
-        public static string SwitchedOff(string displayName) => displayName + " is turned off for now.";
+        public static string RetryPending(string displayName)
+            => "Tries once more to start " + displayName + ", which didn't start last time.";
+
+        public static string SwitchedOff(string displayName) => "Opens " + displayName + " when it's switched back on.";
 
         public const string CheckingPlan = "Checking your plan…";
 
@@ -72,6 +94,7 @@ namespace mbiXaddin.Core.UI
         /// 6. a loading module is disabled and busy;
         /// 7. a capability waiting for the licence lane is disabled;
         /// 8. a locked capability stays enabled;
+        /// 8a. a module that failed with its retry pending reads as RetryPending, enabled, for the press that retries (#274);
         /// 9. otherwise the button is enabled.
         /// </summary>
         /// <param name="module">The module's descriptor.</param>
@@ -87,7 +110,7 @@ namespace mbiXaddin.Core.UI
 
             string name = module.DisplayName;
             if (module.Stage == ModuleReleaseStage.Dark && !developerBuild)
-                return new ModuleRibbonView(false, ModuleButtonState.Hidden, new RibbonButtonView(name, null, false));
+                return new ModuleRibbonView(false, ModuleButtonState.Hidden, new RibbonButtonView(name, null, false), null);
 
             if (blocked)
                 return Shown(ModuleButtonState.Blocked, name, RequiredUpdateCopy.ButtonTip, false);
@@ -112,10 +135,13 @@ namespace mbiXaddin.Core.UI
             if (entryAccess.Access == ModuleAccess.Locked)
                 return Shown(ModuleButtonState.Locked, name, ModuleButtonCopy.Locked(name), true);
 
-            return Shown(ModuleButtonState.Ready, name, ModuleButtonCopy.Open(name), true);
+            if (status.Runtime == ModuleRuntimeStatus.Failed && status.RetryPending)
+                return Shown(ModuleButtonState.RetryPending, name, ModuleButtonCopy.RetryPending(name), true);
+
+            return Shown(ModuleButtonState.Ready, name, ModuleButtonCopy.Open(name, module.PurposePhrase), true);
         }
 
-        private static ModuleRibbonView Shown(ModuleButtonState state, string label, string screenTip, bool enabled)
-            => new ModuleRibbonView(true, state, new RibbonButtonView(label, screenTip, enabled));
+        private static ModuleRibbonView Shown(ModuleButtonState state, string name, string superTip, bool enabled)
+            => new ModuleRibbonView(true, state, new RibbonButtonView(name, name, enabled), superTip);
     }
 }

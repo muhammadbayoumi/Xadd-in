@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>A hasher that answers with the text it was given: the fingerprints play no part in these tests.</summary>
+    internal sealed class TextHasher : IContentHasher
+    {
+        public static readonly TextHasher Instance = new TextHasher();
+
+        public string Sha256Hex(string text) => text;
+    }
+
+    /// <summary>
+    /// Tables shaped as Excel gives them (a 1-based object[,] of Value2), read through the platform's own reader. The
+    /// header row is row 4, under the title, the description and a blank line, as the input tables' page draws each
+    /// sheet (docs/rebarx/pages/2026-12-10-input-tables-drawn), so the first body row is row 5.
+    /// </summary>
+    internal static class Sheet
+    {
+        public const int HeaderRow = 4;
+
+        /// <summary>The Int32 Excel gives for an error: 0x800A0000 plus its code, such as 2042 for #N/A.</summary>
+        public static int Error(int code) => unchecked((int)0x800A0000) + code;
+
+        /// <summary>Reads a table with the schema's headers in its order; a null cell is empty, and a row shorter than the headers ends in empty cells.</summary>
+        public static TableSnapshot Read(TableSchema schema, params object[][] rows)
+            => ReadUnder(schema, schema.Columns.Select(c => (object)c.Header).ToArray(), rows);
+
+        /// <summary>
+        /// Reads a table with the headers given, in the order given. Its own name, because an overload of Read taking the
+        /// headers would win the call Read(schema, oneRow) and take that row for the headers.
+        /// </summary>
+        public static TableSnapshot ReadUnder(TableSchema schema, object[] headers, params object[][] rows)
+            => ReadAs(schema, schema.DefaultName, headers, rows);
+
+        /// <summary>Reads a table found under another Excel name than the one it is created with, as a renamed table is.</summary>
+        public static TableSnapshot ReadNamed(TableSchema schema, string excelName, params object[][] rows)
+            => ReadAs(schema, excelName, schema.Columns.Select(c => (object)c.Header).ToArray(), rows);
+
+        private static TableSnapshot ReadAs(TableSchema schema, string excelName, object[] headers, object[][] rows)
+        {
+            object[][] full = rows.Select(r => r.Select(AsValue2).Concat(Enumerable.Repeat<object>(null, Math.Max(0, headers.Length - r.Length))).ToArray())
+                                  .ToArray();
+            var raw = new RawTable(excelName, HeaderRow, headers.Length, Block(new[] { headers }), full.Length,
+                                   full.Length == 0 ? null : Block(full), full.Length == 0 ? null : (object)false);
+            return TableReading.Read(schema, raw, TextHasher.Instance);
+        }
+
+        public static WorkbookSnapshot Workbook(params TableSnapshot[] tables) => new WorkbookSnapshot(tables, 1, TextHasher.Instance);
+
+        public static object[] Row(params object[] cells) => cells;
+
+        /// <summary>
+        /// A cell as Value2 gives it: Excel gives every number as a double and an error as an Int32 (SP-E1 Q8, #128), so a
+        /// whole number written here as an int is the double it stands for, and an error code stays as it is.
+        /// </summary>
+        private static object AsValue2(object cell)
+        {
+            const int ErrorMask = unchecked((int)0xFFFF0000);
+            const int ErrorBase = unchecked((int)0x800A0000);
+            return cell is int whole && (whole & ErrorMask) != ErrorBase ? (double)whole : cell;
+        }
+
+        private static object[,] Block(IReadOnlyList<object[]> rows)
+        {
+            var block = (object[,])Array.CreateInstance(typeof(object), new[] { rows.Count, rows[0].Length }, new[] { 1, 1 });
+            for (int r = 0; r < rows.Count; r++)
+            {
+                for (int c = 0; c < rows[r].Length; c++)
+                    block[r + 1, c + 1] = rows[r][c];
+            }
+            return block;
+        }
+    }
+
+    /// <summary>
+    /// The example pile type P1 of the RebarX model, case example-p1 (tools/rebarx/pile_model.py), typed into the six
+    /// tables, and the same project built in code. Its 24 piles stand on a grid of the test's own.
+    /// </summary>
+    internal static class Example
+    {
+        /// <summary>The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]).</summary>
+        public const double ModelKgTotal = 41039.61362962963;
+
+        public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, "Larger", "Upper bars run down", "One lap above",
+                                                          "Pair as one bar", "From top with bottom ring", "One and a half");
+
+        /// <summary>Each table's rows as typed, by table id.</summary>
+        public static Dictionary<string, object[][]> Rows()
+        {
+            return new Dictionary<string, object[][]>
+            {
+                [PileTables.Settings] = new[] { SettingsRow() },
+                [PileTables.Types] = new[] { Sheet.Row("P1", 1200, 75, 18000, 24) },
+                [PileTables.Longitudinal] = new[] { Sheet.Row("P1", 0, 10000, 20, 25), Sheet.Row("P1", 10000, 18000, 10, 25) },
+                [PileTables.Spiral] = new[] { Sheet.Row("P1", 0, 3000, 12, 100), Sheet.Row("P1", 3000, 18000, 12, 150) },
+                [PileTables.Rings] = new[] { Sheet.Row("P1", 0, 18000, 20, 2000) },
+                [PileTables.Piles] = PileCells().ToArray(),
+            };
+        }
+
+        public static TableSnapshot Settings(params object[][] rows)
+            => Sheet.Read(RebarXTables.Settings, rows.Length == 0 ? new[] { SettingsRow() } : rows);
+
+        public static TableSnapshot Table(string table) => Sheet.Read(RebarXTables.Find(table), Rows()[table]);
+
+        /// <summary>The six tables; a table given replaces the example's of its id.</summary>
+        public static WorkbookSnapshot Workbook(params TableSnapshot[] instead)
+        {
+            return Sheet.Workbook(RebarXTables.All.Select(t => instead.FirstOrDefault(i => i.TableId == t.TableId) ?? Table(t.TableId)).ToArray());
+        }
+
+        /// <summary>The same project, built in code with the rows' places in the read.</summary>
+        public static PileProject InCode()
+        {
+            return new PileProject(
+                new PileSettings(12000, 60, 60, 60, 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 24) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) },
+                Enumerable.Range(0, 24).Select(i => new PileRow(i, Mark(i), "P1", X(i), Y(i), -2.5, -20.5)));
+        }
+
+        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5));
+
+        private static string Mark(int i) => "P" + (i + 1).ToString(CultureInfo.InvariantCulture);
+
+        private static double X(int i) => 1000 + 3.6 * (i % 6);
+
+        private static double Y(int i) => 2000 + 3.6 * (i / 6);
+    }
+
+    /// <summary>The six options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
+    internal static class Options
+    {
+        public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
+        {
+            [PileTables.SizeChangeLapBar] = typeof(SizeChangeLapBar),
+            [PileTables.SizeChangeLapPosition] = typeof(SizeChangeLapPosition),
+            [PileTables.AddedBarsStart] = typeof(AddedBarsStart),
+            [PileTables.LapClearSpacing] = typeof(LapClearSpacing),
+            [PileTables.RingDistribution] = typeof(RingDistribution),
+            [PileTables.SpiralEndTurns] = typeof(SpiralEndTurns),
+        };
+
+        /// <summary>The value an option holds in the settings read, as its number.</summary>
+        public static int Of(PileSettings settings, string column)
+        {
+            object value = typeof(PileSettings).GetProperty(column).GetValue(settings);
+            return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>A schedule as text, every number in G17, so two schedules compare in full and a difference shows where.</summary>
+    internal static class Show
+    {
+        public static string Schedule(PileSchedule schedule)
+        {
+            var lines = new List<string> { "kg " + G(schedule.KgTotal) };
+            foreach (PileTypeSchedule type in schedule.Types)
+            {
+                lines.Add("type " + type.Mark + " piles " + type.Piles + " kg/pile " + G(type.KgPerPile) + " kg " + G(type.KgTotal));
+                lines.AddRange(type.Bars.Select(b => "  " + b.Mark + " " + b.ShapeCode + " T" + G(b.Bar) + " L" + b.Length + " x" + b.PerPile
+                                                     + " from " + G(b.From) + " to " + G(b.To) + " kg " + G(b.KgTotal)));
+            }
+            lines.AddRange(schedule.Piles.Select(p => "pile " + p.Row.Row + " " + p.Row.Mark + " of " + p.TypeMark));
+            lines.AddRange(schedule.Issues.Select(Issue));
+            return string.Join("\n", lines);
+        }
+
+        public static string Issue(Issue issue)
+            => "issue " + issue.RuleId + " " + issue.Severity + " " + string.Join(", ", issue.Cells.Select(c => c.Table + "[" + c.Row + "]." + c.Column));
+
+        private static string G(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+    }
+}
