@@ -12,19 +12,23 @@ namespace mbi.platform.editing
         /// <param name="name">The Excel table's name.</param>
         /// <param name="headerRow">Its header row, counted from 1.</param>
         /// <param name="firstColumn">Its first column, counted from 1.</param>
-        /// <param name="columnCount">Its number of columns.</param>
+        /// <param name="headers">Its header row's texts, as Excel shows them, from its first column on.</param>
         /// <param name="lastRow">Its last row, the total row included.</param>
-        public ExistingTable(string name, int headerRow, int firstColumn, int columnCount, int lastRow)
+        public ExistingTable(string name, int headerRow, int firstColumn, IReadOnlyList<string> headers, int lastRow)
         {
             if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A table name is required.", nameof(name));
+            if (headers == null || headers.Count == 0 || headers.Any(h => h == null))
+                throw new ArgumentException("A table has at least one header.", nameof(headers));
+            string[] headerCopy = headers.ToArray();
             if (headerRow < 1 || lastRow < headerRow || lastRow > RawTable.LastSheetRow) throw new ArgumentOutOfRangeException(nameof(lastRow));
-            if (firstColumn < 1 || columnCount < 1 || (long)firstColumn + columnCount - 1 > RawTable.SheetColumns)
-                throw new ArgumentOutOfRangeException(nameof(columnCount));
+            if (firstColumn < 1) throw new ArgumentOutOfRangeException(nameof(firstColumn));
+            if ((long)firstColumn + headerCopy.Length - 1 > RawTable.SheetColumns)
+                throw new ArgumentOutOfRangeException(nameof(headers));
 
             Name = name;
             HeaderRow = headerRow;
             FirstColumn = firstColumn;
-            ColumnCount = columnCount;
+            Headers = Array.AsReadOnly(headerCopy);
             LastRow = lastRow;
         }
 
@@ -37,11 +41,57 @@ namespace mbi.platform.editing
         /// <summary>Its first column.</summary>
         public int FirstColumn { get; }
 
+        /// <summary>Its header row's texts, as Excel shows them, from its first column on.</summary>
+        public IReadOnlyList<string> Headers { get; }
+
         /// <summary>Its number of columns.</summary>
-        public int ColumnCount { get; }
+        public int ColumnCount => Headers.Count;
 
         /// <summary>Its last row, the total row included.</summary>
         public int LastRow { get; }
+    }
+
+    /// <summary>A table of the module's that a rewrite in place keeps (design 4.6 rule 3).</summary>
+    public sealed class KeptTable
+    {
+        internal KeptTable(string name, string foundName, int oldHeaderRow, int oldLastRow,
+                           int newHeaderRow, int newLastRow, bool resizeBeforeRowChanges)
+        {
+            Name = name;
+            FoundName = foundName;
+            OldHeaderRow = oldHeaderRow;
+            OldLastRow = oldLastRow;
+            NewHeaderRow = newHeaderRow;
+            NewLastRow = newLastRow;
+            ResizeBeforeRowChanges = resizeBeforeRowChanges;
+        }
+
+        /// <summary>The module's name for it.</summary>
+        public string Name { get; }
+
+        /// <summary>
+        /// Its name on the sheet. When it differs from <see cref="Name"/> in any way, case included, the table is
+        /// renamed to <see cref="Name"/> before anything else (answer 5).
+        /// </summary>
+        public string FoundName { get; }
+
+        /// <summary>Its header row, as found.</summary>
+        public int OldHeaderRow { get; }
+
+        /// <summary>Its last row, the total row included, as found.</summary>
+        public int OldLastRow { get; }
+
+        /// <summary>Its header row once the plan is carried out: its block's in <see cref="ResultSheetPlan.Layout"/>.</summary>
+        public int NewHeaderRow { get; }
+
+        /// <summary>Its last row once the plan is carried out: its block's in <see cref="ResultSheetPlan.Layout"/>.</summary>
+        public int NewLastRow { get; }
+
+        /// <summary>
+        /// Whether it shrinks, and so is resized to its new height at its old header row before the row changes. One
+        /// that grows or keeps its height is resized after them, at its new place.
+        /// </summary>
+        public bool ResizeBeforeRowChanges { get; }
     }
 
     /// <summary>A sheet the host found, under a name a result sheet wants or holding its tables (design 3.6.9, Inspect), read on Excel's thread.</summary>
@@ -288,13 +338,73 @@ namespace mbi.platform.editing
         }
     }
 
+    /// <summary>A block of cells, its rows and columns counted from 1 and both ends included.</summary>
+    public sealed class SheetRange : IEquatable<SheetRange>
+    {
+        /// <summary>Creates a block of cells.</summary>
+        /// <param name="firstRow">The first row, counted from 1.</param>
+        /// <param name="lastRow">The last row, included.</param>
+        /// <param name="firstColumn">The first column, counted from 1.</param>
+        /// <param name="lastColumn">The last column, included.</param>
+        public SheetRange(int firstRow, int lastRow, int firstColumn, int lastColumn)
+        {
+            if (firstRow < 1) throw new ArgumentOutOfRangeException(nameof(firstRow));
+            if (lastRow < firstRow || lastRow > RawTable.LastSheetRow) throw new ArgumentOutOfRangeException(nameof(lastRow));
+            if (firstColumn < 1) throw new ArgumentOutOfRangeException(nameof(firstColumn));
+            if (lastColumn < firstColumn || lastColumn > RawTable.SheetColumns) throw new ArgumentOutOfRangeException(nameof(lastColumn));
+
+            FirstRow = firstRow;
+            LastRow = lastRow;
+            FirstColumn = firstColumn;
+            LastColumn = lastColumn;
+        }
+
+        /// <summary>The first row, counted from 1.</summary>
+        public int FirstRow { get; }
+
+        /// <summary>The last row, included.</summary>
+        public int LastRow { get; }
+
+        /// <summary>The first column, counted from 1.</summary>
+        public int FirstColumn { get; }
+
+        /// <summary>The last column, included.</summary>
+        public int LastColumn { get; }
+
+        /// <summary>The same rows and columns.</summary>
+        public bool Equals(SheetRange other)
+        {
+            return other != null
+                && FirstRow == other.FirstRow
+                && LastRow == other.LastRow
+                && FirstColumn == other.FirstColumn
+                && LastColumn == other.LastColumn;
+        }
+
+        /// <summary>See <see cref="Equals(SheetRange)"/>.</summary>
+        public override bool Equals(object obj) => Equals(obj as SheetRange);
+
+        /// <summary>A hash that agrees with <see cref="Equals(SheetRange)"/>.</summary>
+        public override int GetHashCode()
+        {
+            return (((FirstRow * 397 ^ LastRow) * 397) ^ FirstColumn) * 397 ^ LastColumn;
+        }
+
+        /// <summary>The range in words, such as "rows 7-14, columns 1-3".</summary>
+        public override string ToString()
+        {
+            return string.Format(CultureInfo.InvariantCulture, "rows {0}-{1}, columns {2}-{3}",
+                                 FirstRow, LastRow, FirstColumn, LastColumn);
+        }
+    }
+
     /// <summary>Why a result sheet is not written (design 4.6; the owner's answers on #303).</summary>
     public enum ResultSheetRefusalKind
     {
         /// <summary>
-        /// A table of the result sheet sits on a sheet that is neither its name nor a "Name (n)", or its tables sit on more
-        /// than one of those: the user renamed the sheet or moved a table. Nothing is written until the user renames those
-        /// tables or that sheet, or puts the tables back on one sheet.
+        /// A table of the result sheet, under a name it has now, had or dropped, sits on a sheet that is neither its name
+        /// nor a "Name (n)", or its tables sit on more than one of those: the user renamed the sheet or moved a table.
+        /// Nothing is written until the user renames those tables or that sheet, or puts the tables back on one sheet.
         /// </summary>
         TablesElsewhere,
 
@@ -344,14 +454,23 @@ namespace mbi.platform.editing
     /// a rewrite in place, the module's tables deleted first, the whole rows then inserted or deleted, and the tables
     /// kept and resized. After the row changes every kept table's header sits on its row in <see cref="Layout"/>, and
     /// whatever lies under the old results lies under the new ones. The rows change in the gaps between the tables,
-    /// never through one (rule 3), as long as a kept table that shrinks is resized before the row changes and one that
-    /// grows after them.
+    /// never through one (rule 3), as long as the host carries a rewrite in place out in this order:
+    /// <list type="number">
+    /// <item><description>rename the kept tables found under another name (<see cref="KeptTable.FoundName"/>);</description></item>
+    /// <item><description>delete <see cref="TablesToDelete"/>;</description></item>
+    /// <item><description>resize the kept tables that shrink (<see cref="KeptTable.ResizeBeforeRowChanges"/>);</description></item>
+    /// <item><description>make <see cref="RowChanges"/>, in order;</description></item>
+    /// <item><description>resize the kept tables that grow;</description></item>
+    /// <item><description>clear <see cref="ClearRanges"/>;</description></item>
+    /// <item><description>write the stamp, the titles and lines, and the kept tables' headers and bodies, and create every other table.</description></item>
+    /// </list>
     /// </summary>
     public sealed class ResultSheetPlan
     {
         internal ResultSheetPlan(string sheetName, bool createsSheet, bool isDiverted, ResultStampRead oldStamp,
-                                 IEnumerable<string> tablesToDelete, IEnumerable<RowChange> rowChanges, IEnumerable<string> keptTables,
-                                 ResultSheetLayout layout, ResultSheetRefusal refusal)
+                                 IEnumerable<string> tablesToDelete, IEnumerable<RowChange> rowChanges, IEnumerable<KeptTable> keptTables,
+                                 ResultSheetLayout layout, ResultSheetRefusal refusal, IEnumerable<SheetRange> clearRanges = null,
+                                 IEnumerable<string> changedTables = null, IEnumerable<string> droppedTables = null)
         {
             SheetName = sheetName;
             CreatesSheet = createsSheet;
@@ -362,6 +481,9 @@ namespace mbi.platform.editing
             KeptTables = keptTables.ToList().AsReadOnly();
             Layout = layout;
             Refusal = refusal;
+            ClearRanges = (clearRanges ?? Enumerable.Empty<SheetRange>()).ToList().AsReadOnly();
+            ChangedTables = (changedTables ?? Enumerable.Empty<string>()).ToList().AsReadOnly();
+            DroppedTables = (droppedTables ?? Enumerable.Empty<string>()).ToList().AsReadOnly();
         }
 
         /// <summary>The sheet written: the module's sheet, found by its tables or its stamp, or else the result sheet's own name or the next free "Name (n)" (R-05).</summary>
@@ -373,20 +495,41 @@ namespace mbi.platform.editing
         /// <summary>Whether the results go to another name than the result sheet's own, which the user is told (R-05).</summary>
         public bool IsDiverted { get; }
 
-        /// <summary>The stamp on the sheet rewritten in place, for R-01 and R-02; <c>null</c> for a sheet added.</summary>
+        /// <summary>
+        /// The stamp on the sheet rewritten in place, for R-01 and R-02; <c>null</c> for a sheet added, and for a sheet
+        /// rewritten in place though its stamp does not read, the user having agreed (R-04).
+        /// </summary>
         public ResultStampRead OldStamp { get; }
 
-        /// <summary>The module's tables on the sheet that cannot be kept where they are; deleted first, then created anew.</summary>
+        /// <summary>
+        /// The module's tables on the sheet, under their names there, deleted first: in the blocks' order, those that
+        /// cannot be kept where they are, which are created anew, and those whose columns changed
+        /// (<see cref="ChangedTables"/>), created again under the module's names; then, in the sheet's order, the
+        /// dropped ones (<see cref="DroppedTables"/>), never created again.
+        /// </summary>
         public IReadOnlyList<string> TablesToDelete { get; }
 
         /// <summary>The whole rows inserted or deleted after that, in order.</summary>
         public IReadOnlyList<RowChange> RowChanges { get; }
 
         /// <summary>
-        /// The tables kept and resized: one that shrinks before the row changes, one that grows after them. Every other
-        /// table of the result sheet is created.
+        /// The tables kept and resized, in the order of the sheet's blocks: one that shrinks before the row changes, one
+        /// that grows after them. Every other table of the result sheet is created.
         /// </summary>
-        public IReadOnlyList<string> KeptTables { get; }
+        public IReadOnlyList<KeptTable> KeptTables { get; }
+
+        /// <summary>The module's tables deleted and created again because their columns changed (design 4.6 rule 3), under the module's names, in the sheet's order. The user is told.</summary>
+        public IReadOnlyList<string> ChangedTables { get; }
+
+        /// <summary>The tables of earlier table layouts deleted for good, under their names on the sheet, in the sheet's order. The user is told (answer 5). Empty for a sheet added and for a refusal.</summary>
+        public IReadOnlyList<string> DroppedTables { get; }
+
+        /// <summary>
+        /// The cells cleared after the row changes, before anything is written. Every cell from row 7 down to
+        /// <see cref="Layout"/>'s last row, and from column A to <see cref="Layout"/>'s column count, that no kept table
+        /// covers at its new place. Rows 1 to 6 are rewritten by the stamp. Empty for a sheet added and for a refusal.
+        /// </summary>
+        public IReadOnlyList<SheetRange> ClearRanges { get; }
 
         /// <summary>Where everything sits once the row changes are made.</summary>
         public ResultSheetLayout Layout { get; }
@@ -402,14 +545,17 @@ namespace mbi.platform.editing
         public const int LastNumber = 1000;
 
         /// <summary>
-        /// Plans a result sheet's write. A table of the sheet on a non-module sheet, or on more than one module sheet,
-        /// refuses <see cref="ResultSheetRefusalKind.TablesElsewhere"/> without inspecting any sheet. A single module sheet
-        /// holding any of the sheet's tables is the module's sheet, whatever other names are free: it is rewritten in place
-        /// when its stamp reads, or refused <see cref="ResultSheetRefusalKind.StampUnreadable"/> otherwise. With no table of
-        /// the sheet anywhere in the workbook, "Name", "Name (2)" and on up to <see cref="LastNumber"/> are tried in turn: a
+        /// Plans a result sheet's write. A table of the sheet's, found under a name it has now, a former name or a dropped
+        /// one, on a non-module sheet, or on more than one module sheet, refuses
+        /// <see cref="ResultSheetRefusalKind.TablesElsewhere"/> without inspecting any sheet. A single module sheet
+        /// holding any of them is the module's sheet, whatever other names are free: it is rewritten in place when its
+        /// stamp reads, or refused <see cref="ResultSheetRefusalKind.StampUnreadable"/> otherwise. With no table of the
+        /// sheet anywhere in the workbook, "Name", "Name (2)" and on up to <see cref="LastNumber"/> are tried in turn: a
         /// free name is added, a taken name whose stamp reads is rewritten in place, a taken name whose A1 holds the title
         /// refuses <see cref="ResultSheetRefusalKind.StampUnreadable"/>, any other taken name is skipped, and none free
-        /// refuses <see cref="ResultSheetRefusalKind.NoFreeName"/>. A user's table among the results on the module's sheet
+        /// refuses <see cref="ResultSheetRefusalKind.NoFreeName"/>. A sheet refused
+        /// <see cref="ResultSheetRefusalKind.StampUnreadable"/> is rewritten in place instead, with no stamp read, when
+        /// the user agreed (<paramref name="rewriteUnreadable"/>). A user's table among the results on the module's sheet
         /// refuses <see cref="ResultSheetRefusalKind.UserTableAmongResults"/>. Before any plan is carried out, every table
         /// it would create is checked against the workbook's defined names, and a match refuses
         /// <see cref="ResultSheetRefusalKind.NameTaken"/>.
@@ -418,8 +564,9 @@ namespace mbi.platform.editing
         /// <param name="sheet">What to write.</param>
         /// <param name="workbook">The workbook's sheets, tables and defined names.</param>
         /// <param name="inspect">Reads the sheet with a name, on Excel's thread; asked only for names in <see cref="WorkbookNames.SheetNames"/>, under their spelling there.</param>
+        /// <param name="rewriteUnreadable">Whether the user agreed, through R-04's "Rewrite result sheets", that the module's sheet whose stamp does not read is rewritten in place (the owner's answer 3). Without it, such a sheet is refused <see cref="ResultSheetRefusalKind.StampUnreadable"/>.</param>
         public static ResultSheetPlan Plan(ResultStamp stamp, ResultSheet sheet, WorkbookNames workbook,
-                                           Func<string, ExistingSheet> inspect)
+                                           Func<string, ExistingSheet> inspect, bool rewriteUnreadable = false)
         {
             if (stamp == null) throw new ArgumentNullException(nameof(stamp));
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
@@ -435,10 +582,9 @@ namespace mbi.platform.editing
 
             var workbookTablesByName = workbook.Tables.ToDictionary(t => t.Name, ExcelNames.Comparer);
             var heldTables = new List<WorkbookTable>();
-            foreach (ResultTable table in sheet.Tables)
+            foreach (string name in ModuleNames(sheet))
             {
-                if (workbookTablesByName.TryGetValue(table.Name, out WorkbookTable held))
-                    heldTables.Add(held);
+                if (workbookTablesByName.TryGetValue(name, out WorkbookTable held)) heldTables.Add(held);
             }
 
             if (heldTables.Count > 0)
@@ -467,7 +613,7 @@ namespace mbi.platform.editing
                 string holderSpelling = spellings[heldTables[0].SheetName];
                 ExistingSheet found = InspectChecked(holderSpelling, workbook, inspect);
                 ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out _);
-                if (read == null)
+                if (read == null && !rewriteUnreadable)
                 {
                     return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.StampUnreadable, holderSpelling,
                                                                          Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
@@ -483,13 +629,13 @@ namespace mbi.platform.editing
                 if (!spellings.TryGetValue(candidate, out string spelling))
                 {
                     var added = new ResultSheetPlan(candidate, true, number > 1, null, Enumerable.Empty<string>(),
-                                                    Enumerable.Empty<RowChange>(), Enumerable.Empty<string>(), layout, null);
+                                                    Enumerable.Empty<RowChange>(), Enumerable.Empty<KeptTable>(), layout, null);
                     return CheckDefinedNames(sheet, layout, workbook, added);
                 }
 
                 ExistingSheet found = InspectChecked(spelling, workbook, inspect);
                 ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out bool owned);
-                if (read != null)
+                if (read != null || (owned && rewriteUnreadable))
                 {
                     ResultSheetPlan plan = Rewrite(sheet, layout, found, spelling, number > 1, read);
                     return plan.Refusal != null ? plan : CheckDefinedNames(sheet, layout, workbook, plan);
@@ -504,6 +650,17 @@ namespace mbi.platform.editing
 
             return Refused(sheet, layout, new ResultSheetRefusal(ResultSheetRefusalKind.NoFreeName, null,
                                                                  Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
+        }
+
+        // Every name the module lays claim to on a sheet: each table's, then its former names, then the dropped tables'.
+        private static IEnumerable<string> ModuleNames(ResultSheet sheet)
+        {
+            foreach (ResultTable table in sheet.Tables)
+            {
+                yield return table.Name;
+                foreach (string formerName in table.FormerNames) yield return formerName;
+            }
+            foreach (string dropped in sheet.DroppedTables) yield return dropped;
         }
 
         private static bool IsModuleName(string baseName, string name)
@@ -536,7 +693,7 @@ namespace mbi.platform.editing
         {
             if (workbook.DefinedNames.Count == 0) return plan;
             var defined = new HashSet<string>(workbook.DefinedNames, ExcelNames.Comparer);
-            var kept = new HashSet<string>(plan.KeptTables, ExcelNames.Comparer);
+            var kept = new HashSet<string>(plan.KeptTables.Select(t => t.Name), ExcelNames.Comparer);
             List<string> taken = sheet.Tables
                 .Select(t => t.Name)
                 .Where(name => !kept.Contains(name) && defined.Contains(name))
@@ -550,44 +707,109 @@ namespace mbi.platform.editing
         private static ResultSheetPlan Refused(ResultSheet sheet, ResultSheetLayout layout, ResultSheetRefusal refusal)
         {
             return new ResultSheetPlan(refusal.SheetName ?? sheet.Name, false, false, null,
-                                       Enumerable.Empty<string>(), Enumerable.Empty<RowChange>(), Enumerable.Empty<string>(),
+                                       Enumerable.Empty<string>(), Enumerable.Empty<RowChange>(), Enumerable.Empty<KeptTable>(),
                                        layout, refusal);
         }
 
+        // Whether a table found on the sheet has other columns than the module writes now (design 4.6, rule 3).
+        private static bool ColumnsChanged(ExistingTable old, ResultTable table)
+        {
+            if (old.Headers.Count != table.Columns.Count) return true;
+            for (int c = 0; c < old.Headers.Count; c++)
+            {
+                if (!TableHeaders.Comparer.Equals(old.Headers[c], table.Columns[c].Header)) return true;
+            }
+            return false;
+        }
+
         // The plan for rewriting the module's sheet in place, or a UserTableAmongResults refusal when a table of someone
-        // else's sits in the rows the results fill. The module's tables kept are those found from column A in the sheet's
-        // order, each under the one before; the rows are then inserted or deleted segment by segment from the bottom up, so
+        // else's sits in the rows the results fill. Each block's table is the sheet's table under its name, or else under
+        // the first of its former names; it is kept when found from column A, under the one kept before it and with the
+        // columns the module writes now. The rows are then inserted or deleted segment by segment from the bottom up, so
         // each change leaves the rows above it where they are, and the stamp's first six rows never move.
         private static ResultSheetPlan Rewrite(ResultSheet sheet, ResultSheetLayout layout, ExistingSheet found, string sheetName,
                                                bool diverted, ResultStampRead stamp)
         {
             var onSheet = found.Tables.ToDictionary(t => t.Name, ExcelNames.Comparer);
+            var moduleNames = new HashSet<string>(ModuleNames(sheet), ExcelNames.Comparer);
+
+            // Each block's table on the sheet.
+            var oldOf = new ExistingTable[sheet.Blocks.Count];
+            var foundOfBlocks = new HashSet<ExistingTable>();
+            for (int i = 0; i < sheet.Blocks.Count; i++)
+            {
+                ResultTable table = sheet.Blocks[i].Table;
+                if (table == null) continue;
+                ExistingTable old;
+                if (onSheet.TryGetValue(table.Name, out old))
+                {
+                    oldOf[i] = old;
+                    foundOfBlocks.Add(old);
+                    continue;
+                }
+                foreach (string formerName in table.FormerNames)
+                {
+                    if (onSheet.TryGetValue(formerName, out old))
+                    {
+                        oldOf[i] = old;
+                        foundOfBlocks.Add(old);
+                        break;
+                    }
+                }
+            }
+
+            // The kept tables: from column A, under the one kept before them, with the module's columns.
             var anchors = new List<KeyValuePair<ExistingTable, ResultBlockLayout>>();
-            var kept = new List<string>();
-            var toDelete = new List<string>();
+            var kept = new List<KeptTable>();
+            var widths = new List<int>();
+            var deletedOf = new Dictionary<ExistingTable, ResultTable>();
             int above = ResultStampRead.Rows;
             for (int i = 0; i < sheet.Blocks.Count; i++)
             {
                 ResultTable table = sheet.Blocks[i].Table;
-                if (table == null || !onSheet.TryGetValue(table.Name, out ExistingTable old)) continue;
-                if (old.FirstColumn == 1 && old.HeaderRow > above)
+                ExistingTable old = oldOf[i];
+                if (table == null || old == null) continue;
+                ResultBlockLayout place = layout.Blocks[i];
+                if (old.FirstColumn == 1 && old.HeaderRow > above && !ColumnsChanged(old, table))
                 {
-                    anchors.Add(new KeyValuePair<ExistingTable, ResultBlockLayout>(old, layout.Blocks[i]));
-                    kept.Add(table.Name);
+                    anchors.Add(new KeyValuePair<ExistingTable, ResultBlockLayout>(old, place));
+                    widths.Add(table.Columns.Count);
+                    kept.Add(new KeptTable(table.Name, old.Name, old.HeaderRow, old.LastRow, place.HeaderRow, place.LastRow,
+                                           place.LastRow - place.HeaderRow < old.LastRow - old.HeaderRow));
                     above = old.LastRow;
                 }
                 else
                 {
-                    toDelete.Add(table.Name);
+                    deletedOf.Add(old, table);
                 }
             }
 
-            // Where the old results end: under the last table kept; with none, at the last row used, since every row from
-            // the stamp down is then the module's. A stamp that reads fills row 6, so that row is never above the stamp.
+            // Deleted, each under its name on the sheet: the blocks' tables not kept, in the blocks' order; then every
+            // other table of the module's on the sheet, which is dropped for good, in the sheet's order.
+            var toDelete = new List<string>();
+            for (int i = 0; i < sheet.Blocks.Count; i++)
+            {
+                if (oldOf[i] != null && deletedOf.ContainsKey(oldOf[i])) toDelete.Add(oldOf[i].Name);
+            }
+            List<string> droppedTables = found.Tables
+                .Where(t => moduleNames.Contains(t.Name) && !foundOfBlocks.Contains(t))
+                .Select(t => t.Name)
+                .ToList();
+            toDelete.AddRange(droppedTables);
+
+            // The tables whose columns changed, in the sheet's order, under the module's names.
+            List<string> changedTables = found.Tables
+                .Where(t => deletedOf.ContainsKey(t) && ColumnsChanged(t, deletedOf[t]))
+                .Select(t => deletedOf[t].Name)
+                .ToList();
+
+            // Where the old results end: under the last table kept, or under a table of the module's that is deleted when
+            // it lies lower still; with none kept, at the last row used, since every row from the stamp down is then the
+            // module's. A stamp that reads fills row 6, so that row is never above the stamp.
             int oldEnd = anchors.Count > 0 ? anchors[anchors.Count - 1].Key.LastRow : found.LastUsedRow;
-            var moduleTables = new HashSet<string>(sheet.Tables.Select(t => t.Name), ExcelNames.Comparer);
+            foreach (string name in toDelete) oldEnd = Math.Max(oldEnd, onSheet[name].LastRow);
             List<WorkbookTable> inTheWay = found.Tables
-                .Where(t => !moduleTables.Contains(t.Name) && t.HeaderRow <= oldEnd)
+                .Where(t => !moduleNames.Contains(t.Name) && t.HeaderRow <= oldEnd)
                 .Select(t => new WorkbookTable(t.Name, sheetName))
                 .ToList();
             if (inTheWay.Count > 0)
@@ -615,7 +837,27 @@ namespace mbi.platform.editing
             if (top > 0 && !(anchors.Count == 0 && nothingBelow)) changes.Add(RowChange.Insert(ResultStampRead.Rows + 1, top));
             else if (top < 0) changes.Add(RowChange.Delete(layout.StampLastRow + 1, -top));
 
-            return new ResultSheetPlan(sheetName, false, diverted, stamp, toDelete, changes, kept, layout, null);
+            return new ResultSheetPlan(sheetName, false, diverted, stamp, toDelete, changes, kept, layout, null,
+                                       ClearRanges(layout, kept, widths), changedTables, droppedTables);
+        }
+
+        // The cells no kept table covers at its new place, from row 7 down to the results' last row and from column A to
+        // the layout's last column: each run of rows free of kept tables, across all the columns, and, in a kept table's
+        // own rows, what lies to the right of it when it is narrower than the layout.
+        private static List<SheetRange> ClearRanges(ResultSheetLayout layout, IReadOnlyList<KeptTable> kept, IReadOnlyList<int> widths)
+        {
+            var ranges = new List<SheetRange>();
+            int row = ResultStampRead.Rows + 1;
+            for (int k = 0; k < kept.Count; k++)
+            {
+                if (kept[k].NewHeaderRow > row)
+                    ranges.Add(new SheetRange(row, kept[k].NewHeaderRow - 1, 1, layout.ColumnCount));
+                if (widths[k] < layout.ColumnCount)
+                    ranges.Add(new SheetRange(kept[k].NewHeaderRow, kept[k].NewLastRow, widths[k] + 1, layout.ColumnCount));
+                row = kept[k].NewLastRow + 1;
+            }
+            if (row <= layout.LastRow) ranges.Add(new SheetRange(row, layout.LastRow, 1, layout.ColumnCount));
+            return ranges;
         }
     }
 }

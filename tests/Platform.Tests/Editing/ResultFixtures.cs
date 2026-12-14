@@ -28,16 +28,29 @@ namespace Platform.Tests.Editing
         public static ResultStamp Stamp(params KeyValuePair<string, string>[] moduleRows) =>
             new ResultStamp(Title, Calculated, "0.1.0", 1, "Piles.xlsx", Note, Layout, moduleRows);
 
-        /// <summary>A table of a text Member column and a number Mass column, with a total row when asked.</summary>
-        public static ResultTable Table(string name, int rows, bool total = false)
+        /// <summary>The headers of the tables <see cref="Table"/> builds.</summary>
+        public static readonly string[] Headers = { "Member", "Mass" };
+
+        /// <summary>The headers of a table of the user's in the tests: two columns, like the module's.</summary>
+        public static readonly string[] NoteHeaders = { "Note", "Text" };
+
+        /// <summary>
+        /// A table of a text Member column and a number Mass column, with a total row when asked. In earlier table layouts
+        /// it was called <paramref name="formerNames"/>.
+        /// </summary>
+        public static ResultTable Table(string name, int rows, bool total = false, IReadOnlyList<string> formerNames = null)
         {
             var columns = new[] { new ResultColumn("Member", ResultColumnKind.Text), new ResultColumn("Mass", ResultColumnKind.Number, "0.0") };
             List<IReadOnlyList<CellValue>> body = Enumerable.Range(1, rows).Select(i => Row(T("P" + i), N(i * 10.5))).ToList();
-            return new ResultTable(name, columns, body, total ? Row(T("Total"), N(body.Count * 10.5)) : null);
+            return new ResultTable(name, columns, body, total ? Row(T("Total"), N(body.Count * 10.5)) : null, formerNames);
         }
 
-        /// <summary>The BBS sheet: a summary, the schedule, then the masses by bar size and by pile type, each with a total row.</summary>
-        public static ResultSheet BbsSheet(int summaryLines = 2, int scheduleRows = 10, int bySize = 2, int byType = 3, string name = "RebarX BBS")
+        /// <summary>
+        /// The BBS sheet: a summary, the schedule, then the masses by bar size and by pile type, each with a total row. An
+        /// earlier table layout also wrote <paramref name="droppedTables"/> on it, which this one no longer does.
+        /// </summary>
+        public static ResultSheet BbsSheet(int summaryLines = 2, int scheduleRows = 10, int bySize = 2, int byType = 3, string name = "RebarX BBS",
+                                           IReadOnlyList<string> droppedTables = null)
         {
             return new ResultSheet(name, new[]
             {
@@ -45,7 +58,7 @@ namespace Platform.Tests.Editing
                 new ResultBlock("Bar bending schedule", new[] { "Lengths and dimensions in mm; masses in kg." }, Table("RebarX_BBS", scheduleRows)),
                 new ResultBlock("Mass by bar size", null, Table("RebarX_MassBySize", bySize, total: true)),
                 new ResultBlock("Mass by pile type", null, Table("RebarX_MassByType", byType, total: true)),
-            });
+            }, droppedTables: droppedTables);
         }
 
         /// <summary>The Value2 of A1:C6 of a sheet that carries the stamp, as Excel gives it back: a 1-based object[,].</summary>
@@ -63,14 +76,14 @@ namespace Platform.Tests.Editing
             return copy;
         }
 
-        /// <summary>A sheet as the host finds it after a write of <paramref name="sheet"/> under <paramref name="stamp"/>: its stamp, and its tables where the layout put them.</summary>
+        /// <summary>A sheet as the host finds it after a write of <paramref name="sheet"/> under <paramref name="stamp"/>: its stamp, and its tables, with their headers, where the layout put them.</summary>
         public static ExistingSheet Written(ResultStamp stamp, ResultSheet sheet, string name = null, int below = 0, params ExistingTable[] userTables)
         {
             ResultSheetLayout layout = ResultSheetLayout.Of(stamp, sheet);
             List<ExistingTable> tables = sheet.Blocks
                 .Select((block, i) => (block.Table, Place: layout.Blocks[i]))
                 .Where(x => x.Table != null)
-                .Select(x => new ExistingTable(x.Table.Name, x.Place.HeaderRow, 1, x.Table.Columns.Count, x.Place.LastRow))
+                .Select(x => new ExistingTable(x.Table.Name, x.Place.HeaderRow, 1, x.Table.Columns.Select(c => c.Header).ToList(), x.Place.LastRow))
                 .Concat(userTables)
                 .ToList();
             return new ExistingSheet(name ?? sheet.Name, StampValue2(stamp), tables, layout.LastRow + below);
@@ -79,6 +92,37 @@ namespace Platform.Tests.Editing
         /// <summary>The same, under a stamp with no module rows.</summary>
         public static ExistingSheet Written(ResultSheet sheet, string name = null, int below = 0, params ExistingTable[] userTables)
             => Written(Stamp(), sheet, name, below, userTables);
+
+        /// <summary>
+        /// The same sheet as a later table layout writes it: its table named <paramref name="name"/> was called
+        /// <paramref name="formerNames"/> in earlier ones.
+        /// </summary>
+        public static ResultSheet Formerly(ResultSheet sheet, string name, params string[] formerNames) =>
+            new ResultSheet(sheet.Name, sheet.Blocks.Select(b => b.Table == null || b.Table.Name != name ? b
+                : new ResultBlock(b.Title, b.Lines, new ResultTable(b.Table.Name, b.Table.Columns, b.Table.Rows, b.Table.TotalRow, formerNames))).ToList(),
+                sheet.PageSetup, sheet.DroppedTables);
+
+        /// <summary>
+        /// The same sheet without the block of the table named <paramref name="name"/>: an earlier table layout wrote it,
+        /// and this one drops it.
+        /// </summary>
+        public static ResultSheet Without(ResultSheet sheet, string name) =>
+            new ResultSheet(sheet.Name, sheet.Blocks.Where(b => b.Table == null || b.Table.Name != name).ToList(), sheet.PageSetup,
+                            sheet.DroppedTables.Concat(new[] { name }).ToList());
+
+        /// <summary>The same sheet with one of its tables under another name, as the user or an earlier table layout left it.</summary>
+        public static ExistingSheet Renamed(ExistingSheet sheet, string from, string to) =>
+            new ExistingSheet(sheet.Name, sheet.StampValue2,
+                              sheet.Tables.Select(t => t.Name != from ? t
+                                  : new ExistingTable(to, t.HeaderRow, t.FirstColumn, t.Headers, t.LastRow)).ToList(),
+                              sheet.LastUsedRow);
+
+        /// <summary>The same sheet with one of its tables' headers replaced, as the module finds a sheet an older version wrote.</summary>
+        public static ExistingSheet WithHeaders(ExistingSheet sheet, string table, params string[] headers) =>
+            new ExistingSheet(sheet.Name, sheet.StampValue2,
+                              sheet.Tables.Select(t => t.Name != table ? t
+                                  : new ExistingTable(t.Name, t.HeaderRow, t.FirstColumn, headers, t.LastRow)).ToList(),
+                              sheet.LastUsedRow);
 
         /// <summary>A sheet that is not the module's: something else in A1.</summary>
         public static ExistingSheet Users(string name, int lastUsedRow = 20, params ExistingTable[] tables) =>

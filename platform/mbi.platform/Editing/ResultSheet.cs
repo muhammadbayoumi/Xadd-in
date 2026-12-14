@@ -66,10 +66,19 @@ namespace mbi.platform.editing
         /// <param name="columns">The columns, at least one, no two with the same header.</param>
         /// <param name="rows">The body, in the order written. With none, the table keeps one empty row, as Excel does.</param>
         /// <param name="totalRow">The table's total row, or <c>null</c> for none.</param>
+        /// <param name="formerNames">The names this table had in earlier table layouts of its module. A table found under one is renamed in place, so every formula into it keeps working (the owner's answer 5 on #303).</param>
         public ResultTable(string name, IReadOnlyList<ResultColumn> columns, IReadOnlyList<IReadOnlyList<CellValue>> rows,
-                           IReadOnlyList<CellValue> totalRow = null)
+                           IReadOnlyList<CellValue> totalRow = null, IReadOnlyList<string> formerNames = null)
         {
             ExcelNames.CheckTableName(name, nameof(name));
+            string[] formers = (formerNames ?? Array.Empty<string>()).ToArray();
+            var names = new HashSet<string>(ExcelNames.Comparer) { name };
+            foreach (string formerName in formers)
+            {
+                ExcelNames.CheckTableName(formerName, nameof(formerNames));
+                if (!names.Add(formerName))
+                    throw new ArgumentException("A former name repeats a name of the table.", nameof(formerNames));
+            }
             if (columns == null || columns.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(columns));
             if (columns.Any(c => c == null)) throw new ArgumentException("A column is missing.", nameof(columns));
             if (columns.Count > RawTable.SheetColumns) throw new ArgumentException("A sheet has 16,384 columns.", nameof(columns));
@@ -87,10 +96,17 @@ namespace mbi.platform.editing
             Rows = rows.Select((row, i) => Checked(row, "Row " + (i + 1).ToString(CultureInfo.InvariantCulture), nameof(rows)))
                        .ToList().AsReadOnly();
             TotalRow = totalRow == null ? null : Checked(totalRow, "The total row", nameof(totalRow));
+            FormerNames = Array.AsReadOnly(formers);
         }
 
         /// <summary>The Excel table's name.</summary>
         public string Name { get; }
+
+        /// <summary>
+        /// The names this table had in earlier table layouts of its module. A table found under one is renamed in place,
+        /// so every formula into it keeps working (the owner's answer 5 on #303). Empty when it had none.
+        /// </summary>
+        public IReadOnlyList<string> FormerNames { get; }
 
         /// <summary>The columns, in order.</summary>
         public IReadOnlyList<ResultColumn> Columns { get; }
@@ -193,11 +209,16 @@ namespace mbi.platform.editing
     /// </summary>
     public sealed class ResultSheet
     {
-        /// <summary>Creates a sheet. Its name keeps Excel's rules, and no two of its tables share a name, ignoring case.</summary>
+        /// <summary>
+        /// Creates a sheet. Its name keeps Excel's rules, and no two of its tables, their former names and its dropped
+        /// tables share a name, ignoring case.
+        /// </summary>
         /// <param name="name">The sheet's name, such as "RebarX BBS".</param>
         /// <param name="blocks">Its blocks, in order, the last one with a table.</param>
         /// <param name="pageSetup">How it prints; portrait, one page wide, when <c>null</c>.</param>
-        public ResultSheet(string name, IReadOnlyList<ResultBlock> blocks, ResultPageSetup pageSetup = null)
+        /// <param name="droppedTables">The names of tables an earlier table layout wrote on this sheet and this one no longer writes. A table found under one is deleted with the old results, and the user is told (answer 5).</param>
+        public ResultSheet(string name, IReadOnlyList<ResultBlock> blocks, ResultPageSetup pageSetup = null,
+                           IReadOnlyList<string> droppedTables = null)
         {
             ExcelNames.CheckSheetName(name, nameof(name));
             if (blocks == null || blocks.Count == 0) throw new ArgumentException("A result sheet needs at least one block.", nameof(blocks));
@@ -205,20 +226,41 @@ namespace mbi.platform.editing
             if (blocks[blocks.Count - 1].Table == null)
                 throw new ArgumentException("The last block holds a table, so a rewrite knows where the results end.", nameof(blocks));
 
-            var names = new HashSet<string>(ExcelNames.Comparer);
+            var own = new HashSet<string>(ExcelNames.Comparer);
             foreach (ResultBlock block in blocks.Where(b => b.Table != null))
             {
-                if (!names.Add(block.Table.Name))
+                if (!own.Add(block.Table.Name))
                     throw new ArgumentException("Two tables are named '" + block.Table.Name + "'.", nameof(blocks));
             }
 
+            var all = new HashSet<string>(own, ExcelNames.Comparer);
+            foreach (ResultBlock block in blocks.Where(b => b.Table != null))
+            {
+                foreach (string formerName in block.Table.FormerNames)
+                {
+                    if (!all.Add(formerName))
+                        throw new ArgumentException("The name '" + formerName + "' is used twice among the sheet's tables and their former names.",
+                                                    nameof(blocks));
+                }
+            }
+
+            string[] dropped = (droppedTables ?? Array.Empty<string>()).ToArray();
+            foreach (string droppedName in dropped)
+            {
+                ExcelNames.CheckTableName(droppedName, nameof(droppedTables));
+                if (!all.Add(droppedName))
+                    throw new ArgumentException("The dropped table '" + droppedName + "' repeats a name of the sheet's tables.",
+                                                nameof(droppedTables));
+            }
+
             pageSetup = pageSetup ?? new ResultPageSetup();
-            if (pageSetup.RepeatHeaderOf != null && !names.Contains(pageSetup.RepeatHeaderOf))
+            if (pageSetup.RepeatHeaderOf != null && !own.Contains(pageSetup.RepeatHeaderOf))
                 throw new ArgumentException("The header to repeat belongs to none of the sheet's tables.", nameof(pageSetup));
 
             Name = name;
             Blocks = blocks.ToList().AsReadOnly();
             PageSetup = pageSetup;
+            DroppedTables = Array.AsReadOnly(dropped);
         }
 
         /// <summary>The sheet's name.</summary>
@@ -226,6 +268,12 @@ namespace mbi.platform.editing
 
         /// <summary>Its blocks, in order.</summary>
         public IReadOnlyList<ResultBlock> Blocks { get; }
+
+        /// <summary>
+        /// The names of tables an earlier table layout wrote on this sheet and this one no longer writes. A table found
+        /// under one is deleted with the old results, and the user is told (answer 5). Empty when there are none.
+        /// </summary>
+        public IReadOnlyList<string> DroppedTables { get; }
 
         /// <summary>How it prints.</summary>
         public ResultPageSetup PageSetup { get; }
