@@ -1348,12 +1348,13 @@ falls through to "choose the table".
 
 One `HeaderRowRange.Value2`, one `DataBodyRange.Value2` and one `DataBodyRange.HasFormula` read per table, on Excel's
 thread, into a snapshot that holds no COM object (`facts-excel.md` 1.5). Then, in pure code: headers matched trimmed and
-case-insensitive, a missing required header a finding, never a guess, extra columns kept and never touched; numbers as
-`double` (Value2 page, Remarks), text in a number column a finding and never parsed with the thread's culture
-(`facts-excel.md` 3.8), an error cell a finding; the shapes `Value2` returns (a scalar, a 1-based array, `null`)
-normalised in one place, unverified until the Excel spike (`facts-excel.md` 7.2 Q8). Rows are identified by their key,
-never by position, because sorting and inserting move them (`facts-excel.md` 2.3); a missing or duplicate key is a
-finding, and rows that share a key are addressed by key and sheet row together until it is resolved.
+case-insensitive, a missing header a finding, never a guess (an error for a required or key column; for an optional one,
+a warning that names it, its cells read as empty, #339), extra columns kept and never touched; numbers as `double`
+(Value2 page, Remarks), text in a number column a finding and never parsed with the thread's culture (`facts-excel.md`
+3.8), an error cell a finding; the shapes `Value2` returns (a scalar, a 1-based array, `null`) normalised in one place,
+unverified until the Excel spike (`facts-excel.md` 7.2 Q8). Rows are identified by their key, never by position, because
+sorting and inserting move them (`facts-excel.md` 2.3); a missing or duplicate key is a finding, and rows that share a
+key are addressed by key and sheet row together until it is resolved.
 
 #### 3.6.4 Writing every edit at once
 
@@ -1518,6 +1519,9 @@ submits edit batches (renumbering, converting formulas to values), and a structu
 that it cannot be undone in the window. A `Navigate` fix goes to a cell or field and changes nothing. One model, shown
 in several places, never copied: the sidebar's counts, the review section's finding cards with the passed count, row
 tints and badges in tables, highlighted shapes in drawings, and the status bar's counts, announced politely.
+
+A missing optional column (`table.missing-optional-header`, 3.6.3) is a `Warning`: the read goes on, and that column's
+cells read as empty (#339).
 
 #### 3.6.9 Result sheets (CR-M1, SR-j)
 
