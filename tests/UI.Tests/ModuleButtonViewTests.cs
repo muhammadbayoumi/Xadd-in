@@ -21,7 +21,7 @@ namespace UI.Tests
         private static readonly ModuleDescriptor Dark = ModuleCatalog.StationX;
 
         private static readonly ModuleDescriptor Released = new ModuleDescriptor(
-            "released", "Released", "mbi.released.ui", "mbi.released.ui.ReleasedModule", new string[0], 1, "grpReleased",
+            "released", "Released", "for testing the view", "mbi.released.ui", "mbi.released.ui.ReleasedModule", new string[0], 1, "grpReleased",
             new[] { new EntryCommandDescriptor("open", "btnReleased", "released.core") },
             new[] { new CapabilityDescriptor("released.core", LicenseTier.Free) },
             ModuleReleaseStage.Released, 1);
@@ -252,7 +252,28 @@ namespace UI.Tests
 
             AssertView(view, ModuleButtonState.Ready, true, true);
             Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
-            Assert.Equal(ModuleButtonCopy.Open(Dark.DisplayName), view.SuperTip);
+            Assert.Equal(ModuleButtonCopy.Open(Dark.DisplayName, Dark.PurposePhrase), view.SuperTip);
+        }
+
+        [Fact]
+        public void Ready_StationX_SaysWhatItIsFor()
+        {
+            ModuleRibbonView view = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Enabled));
+
+            AssertView(view, ModuleButtonState.Ready, true, true);
+            // Typed, as the other approved rows are: its words are approved, and it names no product.
+            Assert.Equal("Opens StationX, for bridge geometry along a road.", view.SuperTip);
+        }
+
+        [Fact]
+        public void Ready_Released_SaysWhatItIsFor()
+        {
+            ModuleRibbonView view = ModuleButtonView.From(
+                Released, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Enabled));
+
+            AssertView(view, ModuleButtonState.Ready, true, true);
+            Assert.Equal("Opens Released, for testing the view.", view.SuperTip);
         }
 
         [Fact]
