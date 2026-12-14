@@ -17,12 +17,17 @@ namespace mbi.window.core
     /// <item><description>a shortcut;</description></item>
     /// <item><description>in place of a job, work that runs in the background, with progress and Cancel.</description></item>
     /// </list>
-    /// A job runs at once, on the window's thread. A job that awaits, or that calls work returning a task, is refused: the
-    /// window would take it as done at its first wait, and a failure after the wait would end the process or be lost, out
-    /// of the press's reach. Such work is background work: it starts on the window's thread and returns its task, and its
-    /// long part leaves the thread through the host's background runner (design-shell 12), never a thread of the core's
-    /// own (guard G13). What an action does never changes: a product changes a per-product place by putting another
-    /// action in it.
+    /// A job runs at once, on the window's thread. Work that waits is not a job: the window would take it as done at its
+    /// first wait, and a failure after the wait would end the process or be lost, out of the press's reach. Such work is
+    /// background work: it starts on the window's thread and returns its task, and its long part leaves the thread
+    /// through the host's background runner (design-shell 12), never a thread of the core's own (guard G13). Two checks
+    /// keep it out of a job. A job that returns a task (an async lambda, a lambda or a method that returns one, or a
+    /// variable of that type) fails the build. A job that is itself async (an async void method given by name, or an
+    /// async lambda kept in a variable) is refused when the action is made. Neither check sees into a lambda that is not
+    /// async, so two shapes pass both and stay review rules, as G13 leaves an async lambda handed over as an action: a
+    /// lambda kept in an <see cref="Action"/> variable that calls work returning a task, and a lambda that calls an async
+    /// void method (G13 refuses those methods under platform/ and modules/). What an action does never changes: a
+    /// product changes a per-product place by putting another action in it.
     /// <para>
     /// An action keeps the last run of its work, as the shell design keeps an action's running state (design-shell 5.4).
     /// So its work runs once at a time wherever the action is put: in two places at once, or put back in a place while it
