@@ -448,7 +448,7 @@ namespace mbi.rebarx.core
                     else
                         under = rings.ContainsKey(zone) ? sizes.Pieces(zone, rings[zone]).Select(s => s.Bar).ToList() : null;
                     if (under == null || under.Count == 0) continue;
-                    double ringRoom = inner - 2 * under.Max() - zone.Bar;
+                    double ringRoom = RingCentre(inner, under.Max(), zone.Bar);
                     if (ringRoom > 0)
                     {
                         ringsThatFit.Add(new KeyValuePair<PileZoneRow, List<double>>(zone, under));

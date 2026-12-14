@@ -76,6 +76,34 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Rings_of_each_ring_zone_take_its_own_bar()
+        {
+            var input = new Input
+            {
+                Rings = new List<RingZoneRow>
+                {
+                    new RingZoneRow(0, "P1", 0, 6000, 16, 2500),        // 0, 2500, 5000, 6000
+                    new RingZoneRow(1, "P1", 6000, 12000, 12, 2000),    // 8000, 10000, 12000
+                },
+            };
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            // 830 - 2 x 20 - 16 = 774; 830 - 2 x 20 - 12 = 778.
+            ExpectRings(p1.Rings,
+                        ("P1-04", 0, 16, 774),
+                        ("P1-04", 2500, 16, 774),
+                        ("P1-04", 5000, 16, 774),
+                        ("P1-04", 6000, 16, 774),
+                        ("P1-05", 8000, 12, 778),
+                        ("P1-05", 10000, 12, 778),
+                        ("P1-05", 12000, 12, 778));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
         public void Blocked_rings_have_no_rings()
         {
             var input = new Input { Settings = Input.With(lapRing: 250) };
@@ -147,6 +175,31 @@ namespace RebarX.Core.Tests
             Assert.Same(ringP1, p1.RingZones[0]);
             Assert.Single(p2.RingZones);
             Assert.Same(ringP2, p2.RingZones[0]);
+        }
+
+        [Fact]
+        public void Spiral_and_ring_zones_given_bottom_first_are_listed_top_down()
+        {
+            var spiralBottom = new SpiralZoneRow(0, "P1", 6000, 12000, 10, 150);
+            var spiralTop = new SpiralZoneRow(1, "P1", 0, 6000, 10, 100);
+            var ringBottom = new RingZoneRow(0, "P1", 6000, 12000, 16, 2500);
+            var ringTop = new RingZoneRow(1, "P1", 0, 6000, 16, 2500);
+            var input = new Input
+            {
+                Spiral = new List<SpiralZoneRow> { spiralBottom, spiralTop },
+                Rings = new List<RingZoneRow> { ringBottom, ringTop },
+            };
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(2, p1.SpiralZones.Count);
+            Assert.Same(spiralTop, p1.SpiralZones[0]);
+            Assert.Same(spiralBottom, p1.SpiralZones[1]);
+            Assert.Equal(2, p1.RingZones.Count);
+            Assert.Same(ringTop, p1.RingZones[0]);
+            Assert.Same(ringBottom, p1.RingZones[1]);
         }
 
         private static void ExpectRings(IReadOnlyList<CageRing> rings,
