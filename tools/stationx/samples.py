@@ -246,6 +246,11 @@ def model_bridge1(wb):
     }
 
 
+# Sample 2's model of record (section 8.3): R = 300 m with P3 left out of the fit. model_bridge2 gives it, and only
+# it, the name 'bridge2'; main and make_vectors both build it with model_of_record.
+MODEL_OF_RECORD = {"R_fixed": 300.0, "exclude": ("P3",)}
+
+
 def model_bridge2(wb, R_fixed=None, exclude=(), profile="workbook"):
     pts = sorted(coordinate_points(wb, 3, exclude))
     s_ref = 1132.6
@@ -261,7 +266,8 @@ def model_bridge2(wb, R_fixed=None, exclude=(), profile="workbook"):
         pvis = [[970.982, 785.862, None], [1082.982, 791.462, ["sym", 224.0]], [1306.732, 784.75, None]]
     return {
         # the model of section 8.3 is R = 300 m with P3 left out of the fit; every other fit is a named variant
-        "name": "bridge2" if (R_fixed == 300.0 and tuple(exclude) == ("P3",) and profile == "workbook") else
+        "name": "bridge2" if (R_fixed == MODEL_OF_RECORD["R_fixed"] and tuple(exclude) == MODEL_OF_RECORD["exclude"]
+                              and profile == "workbook") else
                 "bridge2_variant_%s_%s%s" % ("R_free" if R_fixed is None else "R%g" % R_fixed,
                                              "without_" + "_".join(exclude) if exclude else "all_points",
                                              "" if profile == "workbook" else "_3pvi"),
@@ -278,6 +284,11 @@ def model_bridge2(wb, R_fixed=None, exclude=(), profile="workbook"):
                              "R free" if R_fixed is None else "R fixed at %g m" % R_fixed),
                 "s_ref": s_ref, "centre_e": cx, "centre_n": cy, "R_road": R, "lam0": lam0, "rms_m": rms},
     }
+
+
+def model_of_record(wb):
+    """Sample 2's model of record, the fit named 'bridge2': the one its vectors are written from."""
+    return model_bridge2(wb, **MODEL_OF_RECORD)
 
 
 def build(model):
@@ -334,10 +345,19 @@ def compute(wb, model):
                                  % (name, section))
             depth = section_value(sec[section], name, "Superstructure Depth")
             bearing = 0.0 if kind == "Fixed axis" else section_value(sec[section], name, "Bearing Height")
-            lc = G.level_comparison(z_road, rise, model["surfacing"], depth, bearing, float(ax["Foundation Level"]),
-                                    float(ax["Foundation Depth"]), float(ax[DESIGNER_HEIGHT]))
+            # the three cells of the axis row go into the row as the workbook gives them, an int staying an int
+            # (make_vectors writes them as they are); one that is no number is refused, not read as 0.0
+            cells = {}
+            for key, column in (("founding_level", "Foundation Level"), ("foundation_thickness", "Foundation Depth"),
+                                ("h_designer", DESIGNER_HEIGHT)):
+                if not num(ax.get(column)):
+                    raise ValueError("AXIS_DATA: axis '%s' has no number in '%s': %r" % (name, column, ax.get(column)))
+                cells[key] = ax[column]
+            lc = G.level_comparison(z_road, rise, model["surfacing"], depth, bearing, float(cells["founding_level"]),
+                                    float(cells["foundation_thickness"]), float(cells["h_designer"]))
             row.update(lc)
             row.update({"depth": depth, "bearing_height": bearing})
+            row.update(cells)
         else:
             row["z_structure"] = z_road + rise - model["surfacing"]
         c = coords.get(name)
@@ -364,6 +384,22 @@ def compute(wb, model):
     return out
 
 
+def typed_skews_deg(rows):
+    """{axis: skew in degrees} for the rows of compute() whose typed theta differs from the model's orthogonal
+    direction by more than 0.01 degrees: the deviation entered as an explicit skew, in degrees to 5 decimals as the
+    report prints them. main reports them; make_vectors gives S1's to its section."""
+    return {r["axis"]: round(-r["residual"]["theta_deg"], 5) for r in rows if abs(r["residual"]["theta_deg"]) > 0.01}
+
+
+def side_disagrees(dx, typed):
+    """Whether the side typed for a section point disagrees with the sign of its offset `dx` as the workbook gives
+    it (ruling 13: 'N' is the workbook's +dX side); a point with dx = 0 agrees with either side. Any other text is
+    refused: read as a side it is not, it would block or pass a section without a word."""
+    if typed not in ("N", "S"):
+        raise ValueError("the side typed for a section point is %r, not 'N' or 'S'" % (typed,))
+    return (dx > 0 and typed == "S") or (dx < 0 and typed == "N")
+
+
 def section_points(wb, model, axis_name, mode="shear", skew=0.0):
     """Section points of one axis in the new model against the workbook's Points sheet."""
     al, law, prof, xf = build(model)
@@ -378,7 +414,7 @@ def section_points(wb, model, axis_name, mode="shear", skew=0.0):
         dX = side_sign * dxw                   # workbook +dX side -> math frame (+ left)
         # ruling 13: the typed side must agree with the sign of the offset ('N' is the workbook's +dX side);
         # a point with dX = 0 agrees with either side
-        disagree = (dxw > 0 and ns == "S") or (dxw < 0 and ns == "N")
+        disagree = side_disagrees(dxw, ns)
         e, n, z = G.place_point(al, law, prof, xf, s, dX, dyw, skew=skew, surfacing=model["surfacing"], mode=mode)
         b = book.get(p["Point"])
         rows.append({"point": p["Point"], "dX_left": dX, "dY": dyw, "side_typed": ns, "side_disagrees": disagree,
@@ -462,8 +498,8 @@ def main(argv=None):
     m1 = model_bridge1(wb1)
     m2all = model_bridge2(wb2)
     m2free = model_bridge2(wb2, exclude=("P3",))
-    m2 = model_bridge2(wb2, R_fixed=300.0, exclude=("P3",))
-    m2_3 = model_bridge2(wb2, R_fixed=300.0, exclude=("P3",), profile="three_pvi")
+    m2 = model_of_record(wb2)
+    m2_3 = model_bridge2(wb2, profile="three_pvi", **MODEL_OF_RECORD)
     r1 = compute(wb1, m1)
     r2all = compute(wb2, m2all)
     r2free = compute(wb2, m2free)
@@ -498,9 +534,10 @@ def main(argv=None):
 
     # skew demonstration: the typed theta deviations entered as explicit skews
     print("\n### information: the typed θ deviations of Sample 2 entered as explicit skews")
-    skews = {r["axis"]: -math.radians(r["residual"]["theta_deg"]) for r in r2 if abs(r["residual"]["theta_deg"]) > 0.01}
-    for k, v in skews.items():
-        print("- %s: skew %+.5f deg" % (k, math.degrees(v)))
+    skews_deg = typed_skews_deg(r2)
+    for k, v in skews_deg.items():
+        print("- %s: skew %+.5f deg" % (k, v))
+    skews = {k: math.radians(v) for k, v in skews_deg.items()}       # radians, as the sections are placed with them
 
     sections = {}
     print("\n### section points (shear), against the workbooks' Points sheets")

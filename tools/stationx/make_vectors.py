@@ -558,16 +558,21 @@ def v_published(folder):
 
 def v_samples(folder, wb1, wb2):
     """sample_bridge1.json and sample_bridge2.json, from the two workbooks samples.read_workbook read."""
-    models = ((wb1, SB.model_bridge1(wb1), "sample_bridge1.json",
-               [("SEC06, STATION 2+463.02, LENGTH 4.00m", 0.0), ("A1, STATION 2+429.02", 0.0)]),
-              (wb2, SB.model_bridge2(wb2, R_fixed=300.0, exclude=("P3",)), "sample_bridge2.json",
-               [("A1", 0.0), ("S1", 0.76644)]))
-    for wb, m, fname, sec_axes in models:
+    m1, m2 = SB.model_bridge1(wb1), SB.model_of_record(wb2)
+    r1, r2 = SB.compute(wb1, m1), SB.compute(wb2, m2)
+    # S1's skew is its typed theta minus the orthogonal direction, as samples.py computes it from the rows
+    # (samples.typed_skews_deg): no number is typed here. Without such a deviation there is no skew for its section
+    skews = SB.typed_skews_deg(r2)
+    if "S1" not in skews:
+        raise ValueError("Sample 2: axis 'S1' has no typed theta deviation over 0.01 deg, so its section has no skew")
+    for wb, m, rows, fname, sec_axes in (
+            (wb1, m1, r1, "sample_bridge1.json",
+             [("SEC06, STATION 2+463.02, LENGTH 4.00m", 0.0), ("A1, STATION 2+429.02", 0.0)]),
+            (wb2, m2, r2, "sample_bridge2.json", [("A1", 0.0), ("S1", skews["S1"])])):
         ra = m["road_axis"]
         spec = {"start_E": ra["start_e"], "start_N": ra["start_n"], "start_heading": ra["start_heading"],
                 "start_station": ra["start_station"], "elements": ra["elements"]}
         hal, gal = alignments(spec)
-        rows = SB.compute(wb, m)
         side = 1 if m["dx_side_of_workbook"] == "left" else -1
         cases = []
         for r in rows:
@@ -584,12 +589,13 @@ def v_samples(folder, wb1, wb2):
             note_diff(fname, "angle_deg", r["theta_deg"], exp["theta_deg"])
             inp = {"axis": r["axis"], "type": r["type"], "station": s}
             if "h_current" in r:
-                ax = next(a for a in wb["AXIS_DATA"] if a.get("Axis") == r["axis"])
+                # the three cells as compute() read them from the axis row: the workbook's own values (an int is
+                # written as an int)
                 lc = H.level_comparison(z_road, rz, m["surfacing"], r["depth"], r["bearing_height"],
-                                        ax["Foundation Level"], ax["Foundation Depth"], ax[SB.DESIGNER_HEIGHT])
+                                        r["founding_level"], r["foundation_thickness"], r["h_designer"])
                 inp.update({"depth": r["depth"], "bearing_height": r["bearing_height"],
-                            "founding_level": ax["Foundation Level"], "foundation_thickness": ax["Foundation Depth"],
-                            "h_designer": ax[SB.DESIGNER_HEIGHT]})
+                            "founding_level": r["founding_level"], "foundation_thickness": r["foundation_thickness"],
+                            "h_designer": r["h_designer"]})
                 for k in ("z_pier_top", "z_foundation_top", "h_current", "diff_current_minus_designer",
                           "diff_designer_minus_current"):
                     exp[k] = fl(lc[k])

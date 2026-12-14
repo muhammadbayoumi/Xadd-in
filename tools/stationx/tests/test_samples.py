@@ -140,6 +140,50 @@ def support_rows(wb):
     return SB.compute(wb, SB.model_bridge1(wb))
 
 
+CELLS = ("founding_level", "foundation_thickness", "h_designer")     # where compute() keeps a support's three cells
+
+
+def support(name, station, section):
+    """An axis row of a support whose three cells are ints, as a workbook may hold them."""
+    return {"Axis": name, "Axis Type": "Bearing axis", "Station": station, "Section": section,
+            "Foundation Level": 97, "Foundation Depth": 1, SB.DESIGNER_HEIGHT: 7}
+
+
+def section_rows(section):
+    """Two points of a section, one on each side of the workbook's axis, both typed on the side they lie."""
+    return [{"Section": section, "Point": i, "ΔX": dx, "ΔY": -0.5, "North-South": "N" if dx > 0 else "S"}
+            for i, dx in ((1, 4.0), (2, -4.0))]
+
+
+def straight_workbook():
+    """made_up_workbook() as make_vectors.v_samples needs Sample 1: its two section axes, their section's points
+    and nothing in its Points sheet."""
+    wb = made_up_workbook()
+    wb["AXIS_DATA"] += [support("SEC06, STATION 2+463.02, LENGTH 4.00m", 2463.02, "S1"),
+                        support("A1, STATION 2+429.02", 2429.02, "S1")]
+    wb.update(SECTION_PROPERTY=section_rows("S1"), Points={})
+    return wb
+
+
+def arc_workbook(skewed="S1"):
+    """The like on the points of arc_points(), as v_samples needs Sample 2: the profile 1000 to 1300, the supports S1
+    and A1, each with a typed point and a theta, that of `skewed` 0.4 degrees off the model's own (a skew of its
+    section), and their section's points."""
+    wb = {"PROFILE_DATA": [{"Segment Type": "Straight", "PVC [STATION]": 1000.0, "PVC [ELEVATION]": 100.0,
+                            "PVT [STATION]": 1300.0, "PVT [ELEVATION]": 103.0}],
+          "SECTION_DATA": [{"Section": "T1", "Superstructure Depth": 1.2, "Bearing Height": 0.5}],
+          "AXIS_DATA": [support("S1", 1145.0, "T1"), support("A1", 1200.0, "T1")],
+          "COORDINATE_DATA": arc_points(), "Level_Verification_Calculations": [],
+          "SECTION_PROPERTY": section_rows("T1"), "Points": {}}
+    for r in SB.compute(wb, SB.model_of_record(wb)):
+        lam = 0.3 + (r["station"] - 1132.6) / 300.0
+        wb["COORDINATE_DATA"].append({"Axis": r["axis"], "Station": r["station"],
+                                      "θ": r["theta_deg"] + (0.4 if r["axis"] == skewed else 0.0),
+                                      SB.X: 1000.0 + 304.25 * math.cos(lam),
+                                      SB.Y: 2000.0 + 304.25 * math.sin(lam)})
+    return wb
+
+
 class RefusingWhatCannotBeRead(unittest.TestCase):
     """A cell or a row that cannot be read is refused by name (table, axis or segment, column): it is no longer
     turned into 0.0, a point left out of a fit or a joint left out of a profile. The tables are made up."""
@@ -205,6 +249,22 @@ class RefusingWhatCannotBeRead(unittest.TestCase):
         wb["AXIS_DATA"][1]["Axis Type"] = "Bearing Axis"       # another spelling: the support's levels would drop out
         self.refusal(lambda: support_rows(wb), "AXIS_DATA", "'C1'", "'Axis Type'")
 
+    def test_a_support_cell_that_is_no_number_is_refused(self):
+        for column in ("Foundation Level", "Foundation Depth", SB.DESIGNER_HEIGHT):
+            for cell in ("97", None, True):                  # True is an int to Python, and no number of a workbook
+                with self.subTest(column=column, cell=cell):
+                    wb = made_up_workbook()
+                    wb["AXIS_DATA"][0][column] = cell
+                    self.refusal(lambda: support_rows(wb), "AXIS_DATA", "'B1'", "'%s'" % column)
+
+    def test_a_section_point_typed_with_a_side_that_is_neither_n_nor_s_is_refused(self):
+        for typed in ("s", ""):
+            with self.subTest(typed=typed):
+                self.refusal(lambda: SB.side_disagrees(-4.0, typed), repr(typed))
+                wb = straight_workbook()
+                wb["SECTION_PROPERTY"][1]["North-South"] = typed     # read as 'S' it would agree: without a word
+                self.refusal(lambda: SB.section_points(wb, SB.model_bridge1(wb), "B1"), repr(typed))
+
     def test_an_axis_row_without_a_name_is_skipped(self):
         wb = made_up_workbook()
         named = support_rows(wb)
@@ -252,6 +312,86 @@ class RefusingWhatCannotBeRead(unittest.TestCase):
         self.refusal(lambda: SB.profile_from_segments(first + [second]), "PROFILE_DATA", "'PVC [ELEVATION]'")
         second["PVC [ELEVATION]"] = 101.0 + 1e-10          # within 1e-9 m of the last segment's PVT: the same joint
         self.assertEqual([[2700.0, 106.0, None]], SB.profile_from_segments(first + [second])[2:])
+
+
+class EachValueInOnePlace(unittest.TestCase):
+    """What the workbooks decide is decided once, in samples.py: the side rule, the three cells of a support, Sample
+    2's model of record and its skews. make_vectors.v_samples takes them from there, on made-up tables."""
+
+    def written(self, wb1, wb2):
+        """The cases v_samples hands to write(), by file name: nothing is written."""
+        cases = {}
+
+        def keep(folder, name, title, rows, extra=None):
+            cases[name] = rows
+        write, MV.write = MV.write, keep
+        try:
+            MV.v_samples(None, wb1, wb2)
+        finally:
+            MV.write = write
+        return cases
+
+    def test_the_typed_side_disagrees_with_a_point_on_the_other_side_of_the_axis(self):
+        self.assertEqual([True, True, False, False],
+                         [SB.side_disagrees(4.0, "S"), SB.side_disagrees(-4.0, "N"),
+                          SB.side_disagrees(4.0, "N"), SB.side_disagrees(-4.0, "S")])
+        for typed in ("N", "S"):                          # a point on the axis agrees with either side
+            self.assertFalse(SB.side_disagrees(0.0, typed))
+
+    def test_the_three_cells_of_a_support_stay_as_the_workbook_gives_them(self):
+        wb = made_up_workbook()
+        wb["AXIS_DATA"][0].update({"Foundation Level": 97, "Foundation Depth": 1.5, SB.DESIGNER_HEIGHT: 7})
+        b1 = support_rows(wb)[0]
+        self.assertEqual([97, 1.5, 7], [b1[k] for k in CELLS])
+        self.assertEqual([int, float, int], [type(b1[k]) for k in CELLS])        # an int is not turned into 97.0
+
+    def test_the_support_cases_of_a_sample_file_carry_the_three_cells_as_they_are(self):
+        cases = self.written(straight_workbook(), arc_workbook())["sample_bridge2.json"]
+        for c in cases:
+            if "founding_level" in c["inputs"]:
+                with self.subTest(case=c["id"]):
+                    self.assertEqual([97, 1, 7], [c["inputs"][k] for k in CELLS])
+                    self.assertEqual([int, int, int], [type(c["inputs"][k]) for k in CELLS])
+
+    def test_the_model_of_record_is_the_fit_named_bridge2(self):
+        wb = dict(made_up_workbook(), COORDINATE_DATA=arc_points())
+        m = SB.model_of_record(wb)
+        self.assertEqual(SB.model_bridge2(wb, R_fixed=300.0, exclude=("P3",)), m)
+        self.assertEqual("bridge2", m["name"])
+        # every other fit is a named variant: another R, P3 not left out, another profile
+        self.assertEqual(["bridge2_variant_R_free_without_P3", "bridge2_variant_R300_all_points",
+                          "bridge2_variant_R300_without_P3_3pvi"],
+                         [SB.model_bridge2(wb, exclude=("P3",))["name"], SB.model_bridge2(wb, R_fixed=300.0)["name"],
+                          SB.model_bridge2(wb, R_fixed=300.0, exclude=("P3",), profile="three_pvi")["name"]])
+
+    def test_the_typed_skews_are_the_theta_deviations_over_a_hundredth_of_a_degree(self):
+        rows = [{"axis": "S1", "residual": {"theta_deg": -0.7664462}},        # 0.7664462 deg off: a skew of 0.76645
+                {"axis": "A1", "residual": {"theta_deg": 0.004}}]            # under 0.01 deg: no skew
+        self.assertEqual({"S1": 0.76645}, SB.typed_skews_deg(rows))
+
+    def test_s1s_skew_in_the_sample_file_is_what_samples_computes_from_the_rows(self):
+        cases = self.written(straight_workbook(), arc_workbook())["sample_bridge2.json"]
+        s1 = next(c for c in cases if c["id"] == "BRIDGE2-SECTION-S1-SKEW")
+        self.assertEqual((0.4, math.radians(0.4)), (s1["inputs"]["skew_deg"], s1["inputs"]["skew"]))
+
+    def test_without_a_typed_deviation_of_s1_there_is_no_skew_for_its_section(self):
+        with self.assertRaises(ValueError) as raised:
+            self.written(straight_workbook(), arc_workbook(skewed="A1"))       # A1 is off the model, S1 is not
+        self.assertIn("'S1'", str(raised.exception))
+
+
+class TheCheckerOnAMadeUpSection(unittest.TestCase):
+    """check_vectors keeps a side rule of its own: a side it does not know is a failure by name, not the other side."""
+
+    def test_a_typed_side_that_is_neither_n_nor_s_is_recorded_not_read_as_s(self):
+        point = {"point": 1, "dX_left": 4.0, "dY": -0.5, "side_typed_in_workbook": "s"}
+        case = {"id": "BRIDGE1-SECTION-B1", "inputs": {"station": 2450.0, "points": [point]},
+                "expected": {"points": []}}
+        ck = CV.Checker()
+        CV.sample_bridge(ck, case, MV.TOLERANCES, {"model": SB.model_bridge1(made_up_workbook())}, None)
+        self.assertEqual(1, len(ck.fail))               # read as 'S', the point would disagree too: a second failure
+        for word in ("BRIDGE1-SECTION-B1", "'s'"):
+            self.assertIn(word, ck.fail[0])
 
 
 @unittest.skipUnless(WORKBOOKS, "STATIONX_SAMPLES does not name the folder of the two sample workbooks")
