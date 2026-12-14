@@ -96,6 +96,51 @@ def spiral_local(k1, c, t):
     return x, y, k1 * t + 0.5 * c * t * t
 
 
+def _gauss_legendre(n):
+    """Nodes and weights of n-point Gauss-Legendre quadrature on [-1, 1] (Newton on P_n)."""
+    nodes, weights = [], []
+    for i in range(1, n + 1):
+        z = math.cos(math.pi * (i - 0.25) / (n + 0.5))
+        for _ in range(100):
+            p1, p2 = 1.0, 0.0
+            for j in range(1, n + 1):
+                p3 = p2
+                p2 = p1
+                p1 = ((2 * j - 1) * z * p2 - (j - 1) * p3) / j
+            pp = n * (z * p1 - p2) / (z * z - 1.0)
+            z1 = z
+            z = z1 - p1 / pp
+            if abs(z - z1) < 1e-16:
+                break
+        nodes.append(z)
+        weights.append(2.0 / ((1.0 - z * z) * pp * pp))
+    return nodes, weights
+
+
+_GL10 = _gauss_legendre(10)
+
+
+def spiral_local_gl(k1, c, t, max_phase=0.25):
+    """Second, independent method for the same integral: 10-point Gauss-Legendre on pieces whose heading change is
+    at most max_phase. Used only as a cross-check of spiral_local."""
+    if t == 0.0:
+        return 0.0, 0.0, 0.0
+    kmax = max(abs(k1), abs(k1 + c * t))
+    phase = kmax * t + 0.5 * abs(c) * t * t
+    m = max(1, int(math.ceil(phase / max_phase)))
+    h = t / m
+    nodes, weights = _GL10
+    x = y = 0.0
+    for i in range(m):
+        a = i * h
+        for z, w in zip(nodes, weights):
+            u = a + 0.5 * h * (z + 1.0)
+            th = k1 * u + 0.5 * c * u * u
+            x += 0.5 * h * w * math.cos(th)
+            y += 0.5 * h * w * math.sin(th)
+    return x, y, k1 * t + 0.5 * c * t * t
+
+
 def element_local(kind, length, k1, k2, t):
     """(x, y, dphi, kappa) of a point at distance t along an element, in the element's local frame (start at the
     origin, heading 0). kind: 'line', 'arc', 'clothoid'."""
@@ -553,3 +598,25 @@ def fresnel_cs(z):
     sgn = -1.0 if z < 0 else 1.0
     x, y, _ = spiral_local(0.0, math.pi, abs(z))
     return sgn * x, sgn * y
+
+
+def fresnel_asymptotic(z, terms=12):
+    """C(z), S(z) from the auxiliary functions f and g and their asymptotic series (facts-geometry.md 1.3):
+    C = 1/2 + f sin(x) - g cos(x), S = 1/2 - f cos(x) - g sin(x), x = pi z^2 / 2; for large z only (used as a check
+    of fresnel_cs)."""
+    x = 0.5 * math.pi * z * z
+    f = 0.0
+    g = 0.0
+    for m in range(terms):
+        # (1/2)_{2m} for f, (1/2)_{2m+1} for g
+        pf = 1.0
+        for j in range(2 * m):
+            pf *= 0.5 + j
+        pg = pf * (0.5 + 2 * m)
+        f += (-1) ** m * pf / x ** (2 * m)
+        g += (-1) ** m * pg / x ** (2 * m + 1)
+    f /= math.pi * z
+    g /= math.pi * z
+    c = 0.5 + f * math.sin(x) - g * math.cos(x)
+    s = 0.5 - f * math.cos(x) - g * math.sin(x)
+    return c, s
