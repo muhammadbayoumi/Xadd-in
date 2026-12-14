@@ -101,6 +101,33 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_cut_where_three_bars_of_a_line_overlap_draws_them_touching_and_centred()
+        {
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = ThreeBars();
+            Scene scene = SectionScene.Draw(type, At(cuts, 1, "B", 11750), "v1");
+
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("ring", PileRoles.Ring, 1),
+                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2));
+            Marker[] t25 = Dots(scene, "bar.1");
+            Marker[] t20 = Dots(scene, "bar.2");
+            Assert.Equal(24, t25.Length);
+            Assert.Equal(12, t20.Length);
+
+            // Line 0's three bars, top down, on the circle of the largest, each touching the next, the three centred on the top.
+            double r = (830 - 25) / 2000.0;
+            double first = 2 * Math.Asin((0.025 + 0.025) / (4 * r));
+            double second = 2 * Math.Asin((0.025 + 0.020) / (4 * r));
+            (double x0, double y0) = Place(0, 12, r, (first + second) / 2);
+            (double x1, double y1) = Place(0, 12, r, (second - first) / 2);
+            (double x2, double y2) = Place(0, 12, r, -(first + second) / 2);
+            AssertDot(t25[0], x0, y0, 0.025, Bar1, "bar", "P1-01");
+            AssertDot(t25[1], x1, y1, 0.025, Bar1, "bar", "P1-02");
+            AssertDot(t20[0], x2, y2, 0.02, Bar2, "bar", "P1-03");
+            Assert.Equal(0.025, Distance(t25[0], t25[1]), 6);
+            Assert.Equal(0.0225, Distance(t25[1], t20[0]), 6);
+        }
+
+        [Fact]
         public void Each_bar_size_keeps_its_role_in_every_section()
         {
             (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = SizeChange();
@@ -155,6 +182,80 @@ namespace RebarX.UI.Tests
 
             AssertCircle(Circle(c, "spiral"), 0.42, PileRoles.Spiral, 1.4, "bar", "P1-05");
             AssertCircle(Circle(c, "ring"), 774 / 2000.0, PileRoles.Ring, 1.6, "bar", "P1-08");
+        }
+
+        [Fact]
+        public void Sizes_that_grow_downward_take_roles_largest_first_and_lap_on_the_larger_bar()
+        {
+            // 16T20 over the first 6 m and 16T25 below: each line is P1-01 T20 from 0 to 7.00 m, then P1-02 T25 from 6.00 m.
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Sectioned(Schedule(Pile,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 7600, 10, 150), new SpiralZoneRow(1, "P1", 7600, 12000, 10, 100) }, Rings));
+            Assert.Equal(Bar1, PileRoles.Bar(type, 25));
+            Assert.Equal(Bar2, PileRoles.Bar(type, 20));
+
+            // Both on the circle of the larger bar, the T25: the upper bar, the T20, counter-clockwise of the place.
+            Scene scene = SectionScene.Draw(type, At(cuts, 1, "B", 6800), "v1");
+            double y = Math.Sqrt(Math.Pow(0.4025, 2) - Math.Pow(0.01125, 2));
+            AssertDot(Dots(scene, "bar.2")[0], -0.01125, y, 0.02, Bar2, "bar", "P1-01");
+            AssertDot(Dots(scene, "bar.1")[0], 0.01125, y, 0.025, Bar1, "bar", "P1-02");
+        }
+
+        [Fact]
+        public void Where_two_ring_marks_meet_at_the_cut_the_ring_inside_the_larger_bar_is_drawn()
+        {
+            // 12T20 over the first 6 m, then 16T25: the four T25 lines added start one lap above 6 m, at 5.00 m, so the rings
+            // inside the T20, P1-08, end at 5.00 m and those inside the T25, P1-09, start there. Cut B falls at 5.00 m.
+            (PileTypeSchedule largerBelow, IReadOnlyList<SectionCut> belowCuts) = Sectioned(Schedule(Pile,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings));
+            AssertCircle(Circle(SectionScene.Draw(largerBelow, At(belowCuts, 1, "B", 5000), "v1"), "ring"), 764 / 2000.0, PileRoles.Ring, 1.6,
+                "bar", "P1-09");
+
+            // 16T25 over the first 6 m, then 16T20: the T25 runs to 7.00 m, so the rings inside it, P1-07, end there and those
+            // inside the T20, P1-08, start there. Cut B falls at 7.00 m.
+            (PileTypeSchedule largerAbove, IReadOnlyList<SectionCut> aboveCuts) = SizeChange(8000);
+            AssertCircle(Circle(SectionScene.Draw(largerAbove, At(aboveCuts, 1, "B", 7000), "v1"), "ring"), 764 / 2000.0, PileRoles.Ring, 1.6,
+                "bar", "P1-07");
+        }
+
+        [Fact]
+        public void A_bar_that_starts_or_ends_at_the_cut_is_drawn()
+        {
+            // The spiral changes pitch at 4.40 m, so cut B falls at 11.20 m, where each line's P1-02 starts.
+            (PileTypeSchedule starts, IReadOnlyList<SectionCut> startCuts) = Sectioned(Schedule(new PileTypeRow(0, "P1", 1000, 75, 18000, 2),
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 4400, 10, 150), new SpiralZoneRow(1, "P1", 4400, 18000, 10, 100) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.5));
+            Marker[] pairs = Dots(SectionScene.Draw(starts, At(startCuts, 1, "B", 11200), "v1"), "bar.1");
+            Assert.Equal(32, pairs.Length);
+            Assert.Equal(new[] { "P1-01", "P1-02" }, pairs.Take(2).Select(dot => dot.Entity.Key));
+
+            // The spiral changes pitch at 8.00 m, so cut B falls at 7.00 m, where each line's T25, P1-01, ends.
+            (PileTypeSchedule ends, IReadOnlyList<SectionCut> endCuts) = SizeChange(8000);
+            Scene scene = SectionScene.Draw(ends, At(endCuts, 1, "B", 7000), "v1");
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", PileRoles.Spiral, 1), ("ring", PileRoles.Ring, 1),
+                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2));
+            Assert.Equal(16, Dots(scene, "bar.1").Length);
+            Assert.Equal(16, Dots(scene, "bar.2").Length);
+        }
+
+        [Fact]
+        public void A_line_with_no_bar_at_the_cut_takes_no_place()
+        {
+            // 16T20 over the first 6 m and 12T20 below: four lines stop at 6.80 m, so the cut at 9.00 m crosses twelve.
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Sectioned(Schedule(Pile,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 12, 20) }, Spiral, Rings));
+            Assert.Equal(2, cuts.Count);
+            Marker[] bars = Dots(SectionScene.Draw(type, At(cuts, 1, "B", 9000), "v1"), "bar.1");
+
+            Assert.Equal(12, bars.Length);
+            for (int k = 0; k < bars.Length; k++)
+            {
+                (double x, double y) = Place(k, 12, 0.405, 0);
+                AssertDot(bars[k], x, y, 0.02, Bar1, "bar", "P1-01");
+            }
+            AssertDot(bars[3], 0.405, 0, 0.02, Bar1, "bar", "P1-01");     // a quarter turn is three places of twelve
         }
 
         [Fact]
@@ -243,6 +344,7 @@ namespace RebarX.UI.Tests
             AssertPicture("rebarx-section-default", Uniform(), 0, "P1, section A at 6.000 m");
             AssertPicture("rebarx-section-stock-lap", StockLap(), 1, "P1, section B at 11.400 m, through a lap");
             AssertPicture("rebarx-section-size-change", SizeChange(), 1, "P1, section B at 6.800 m, T25 lapping T20");
+            AssertPicture("rebarx-section-three-bars", ThreeBars(), 1, "P1, section B at 11.750 m, three bars of each line");
         }
 
         // ---- The inputs ----------------------------------------------------------------------------------------
@@ -267,13 +369,28 @@ namespace RebarX.UI.Tests
                                       new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.5));
         }
 
-        /// <summary>16T25 over the first 6 m and 16T20 over the last 6 m: each line is P1-01 T25 from 0 to 7.00 m, then P1-02 T20 from 6.00 m.</summary>
-        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) SizeChange()
+        /// <summary>
+        /// 16T25 over the first 6 m and 16T20 over the last 6 m: each line is P1-01 T25 from 0 to 7.00 m, then P1-02 T20 from
+        /// 6.00 m. The spiral is T10@150 down to <paramref name="spiralBreak"/> and T10@100 below it.
+        /// </summary>
+        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) SizeChange(double spiralBreak = 7600)
         {
             return Sectioned(Schedule(Pile,
                                       new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 20) },
-                                      new[] { new SpiralZoneRow(0, "P1", 0, 7600, 10, 150), new SpiralZoneRow(1, "P1", 7600, 12000, 10, 100) },
+                                      new[] { new SpiralZoneRow(0, "P1", 0, spiralBreak, 10, 150), new SpiralZoneRow(1, "P1", spiralBreak, 12000, 10, 100) },
                                       Rings));
+        }
+
+        /// <summary>
+        /// An 18 m cage: 12T25 over the first 11.50 m, then 12T20. Each line is P1-01 T25 from 0 to 12.00 m, P1-02 T25 from
+        /// 11.00 to 12.50 m, and P1-03 T20 from 11.50 m, so at 11.75 m it has three bars.
+        /// </summary>
+        private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) ThreeBars()
+        {
+            return Sectioned(Schedule(new PileTypeRow(0, "P1", 1000, 75, 18000, 2),
+                                      new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, 12, 25), new LongitudinalZoneRow(1, "P1", 11500, 18000, 12, 20) },
+                                      new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P1", 12000, 18000, 10, 100) },
+                                      new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) }, toe: -20.5));
         }
 
         /// <summary>Five zones of 16 bars over a 12 m cage, 2.40 m each: T32, T28, T25, T20, then T16.</summary>

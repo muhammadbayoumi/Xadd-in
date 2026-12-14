@@ -24,10 +24,12 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Draws a pile type's cross-section at one cut, from the core's computation only (plan #310, part R2d). The scene
         /// is in metres, x to the right and y up, with the pile's axis at (0, 0) and no vertical exaggeration: the pile as a
-        /// dot with an arc outline, the spiral and the ring as arcs a fixed width on screen, and each longitudinal bar at the
-        /// cut a dot at its size, the first at the top and the rest clockwise. Where the cut crosses a lap, a bar line has
-        /// two bars there: both are drawn, side by side and touching. Each layer takes a role (<see cref="PileRoles"/>).
-        /// A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a type.
+        /// dot with an arc outline, the spiral and the ring as arcs a fixed width on screen (where two ring marks meet at the
+        /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
+        /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
+        /// overlaps a size-change lap: all are drawn, side by side and touching. Each layer takes a role
+        /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
+        /// type.
         /// </summary>
         /// <param name="type">The pile type's bars, as the core computed them.</param>
         /// <param name="cut">The cut, from <see cref="PileSections.Cuts"/>.</param>
@@ -55,12 +57,15 @@ namespace mbi.rebarx.ui.drawing
                 }, 0),
             };
 
-            // The spiral and the ring that hold the cut: one circle each, about the pile's axis.
+            // The spiral and the ring at the cut: one circle each, about the pile's axis.
             ScheduleBar spiral = Holding(type, BarRole.Spiral, cut);
             if (spiral != null)
                 layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(spiral.A.Value - spiral.Bar) / 2, SpiralStroke) }, 1));
 
-            ScheduleBar ring = Holding(type, BarRole.Ring, cut);
+            // Where two ring marks hold the cut, they meet at a shared end: the rings inside one bar size end where those
+            // inside the next start. The ring drawn is the one with the smaller diameter, inside the larger bar: it is where
+            // the core puts a ring on that level (Profile.Pieces, «at the boundary of two the one of the larger bar»).
+            ScheduleBar ring = InnermostRing(type, cut);
             CageRing placed = ring == null ? null : type.Rings.FirstOrDefault(r => r.Mark == ring.Mark);
             if (placed != null)
                 layers.Add(new Layer("ring", PileRoles.Ring, new Primitive[] { Circle(ring, Metres(placed.Diameter) / 2, RingStroke) }, 1));
@@ -89,6 +94,19 @@ namespace mbi.rebarx.ui.drawing
             return type.Bars.FirstOrDefault(bar => bar.Role == role && Holds(bar.From, bar.To, cut.At));
         }
 
+        /// <summary>
+        /// The ring drawn at the cut: of the ring bars that hold it, the one whose rings have the smallest diameter; null
+        /// where none does, or none of them has a ring placed. Where two ring marks hold one cut, the smallest is the ring
+        /// inside the larger bar, the one the core counts on that level (Profile.Pieces).
+        /// </summary>
+        private static ScheduleBar InnermostRing(PileTypeSchedule type, SectionCut cut)
+        {
+            return type.Bars.Where(bar => bar.Role == BarRole.Ring && Holds(bar.From, bar.To, cut.At))
+                            .Where(bar => type.Rings.Any(ring => ring.Mark == bar.Mark))
+                            .OrderBy(bar => type.Rings.First(ring => ring.Mark == bar.Mark).Diameter)
+                            .FirstOrDefault();
+        }
+
         /// <summary>Whether a bar holds the cut: from where it starts up to where it ends.</summary>
         private static bool Holds(double from, double to, double at)
         {
@@ -103,8 +121,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The dots of one bar line's bars that hold the cut, added to their roles' lists. Each lies on the circle of the
-        /// spiral's inside diameter less the largest of them. One lies at the line's place; where two lap, they lie side by
-        /// side and touching, centred on the place, the first top down counter-clockwise of it.
+        /// spiral's inside diameter less the largest of them. One lies at the line's place; where two or three lap there,
+        /// they lie side by side, each touching the next and all centred on the place, the first top down counter-clockwise
+        /// of the next.
         /// </summary>
         private static void AddBars(Dictionary<string, List<Primitive>> dots, PileTypeSchedule type, List<CageBar> here, double place)
         {
