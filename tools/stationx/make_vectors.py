@@ -9,6 +9,7 @@ Run from the repository root:  python -I tools/stationx/make_vectors.py [--out D
 Then check_vectors.py and mutation_check.py confirm the files.
 """
 import argparse
+import decimal
 import json
 import math
 import os
@@ -70,7 +71,9 @@ def fl(x):
 
 def note_diff(name, kind, a, b):
     """Track |double - reference| per file and kind."""
-    d = abs(float(H.dec(a) - H.dec(b))) if not isinstance(a, float) or not isinstance(b, float) else abs(a - b)
+    x = decimal.Decimal(a) if isinstance(a, float) else H.dec(a)
+    y = decimal.Decimal(b) if isinstance(b, float) else H.dec(b)
+    d = abs(float(x - y))
     key = (name, kind)
     DIFFS[key] = max(DIFFS.get(key, 0.0), d)
 
@@ -165,7 +168,7 @@ def v_elements(folder):
             std = {"A": fl(H.sqrt(H.dec(R) * H.dec(L))), "tau": fl(tau), "X": fl(x), "Y": fl(y), "p": fl(p),
                    "k": fl(kk), "T_long": fl(tl), "T_short": fl(ts)}
             g = G.clothoid_standard(L, R)
-            for key in ("X", "Y", "p", "k", "T_long", "T_short"):
+            for key in ("A", "X", "Y", "p", "k", "T_long", "T_short"):
                 note_diff("horizontal_elements.json", "length", g[key], std[key])
             case["expected"]["standard_quantities"] = std
             case["expected"]["standard_quantities_note"] = ("tangent frame of the straight end; R = %g; "
@@ -214,6 +217,7 @@ def v_alignment(folder):
     e, n, phi, k = hal.point(hal.s_end)
     starts.append({"station": fl(hal.s_end), "E": fl(e), "N": fl(n), "heading": fl(phi)})
     for st, gst in zip(starts, gal.element_starts()):
+        note_diff(name, "length", gst[0], st["station"])
         note_diff(name, "length", gst[1], st["E"])
         note_diff(name, "length", gst[2], st["N"])
         note_diff(name, "angle", gst[3], st["heading"])
@@ -229,6 +233,7 @@ def v_alignment(folder):
             note_diff(name, "length", ge, e)
             note_diff(name, "length", gn, n)
             note_diff(name, "angle", gphi, phi)
+            note_diff(name, "curvature", gk, k)
             fwd.append({"station": s, "offset": v, "E": fl(e), "N": fl(n), "heading": fl(phi), "curvature": fl(k)})
             gs, gv, info = gal.station_offset(fl(e), fl(n))
             assert gs is not None, (s, v)
@@ -313,7 +318,7 @@ def v_vertical(folder):
                 g2 = (H.dec(spec[i + 1][1]) - H.dec(spec[i][1])) / (H.dec(spec[i + 1][0]) - H.dec(spec[i][0]))
                 cg = H.circ_geometry(s_v, z_v, g1, g2, c[1])
                 gg = G.circular_vc_geometry(s_v, z_v, fl(g1), fl(g2), c[1])
-                for key in ("s_a", "z_a", "s_e", "z_e", "Lh", "T"):
+                for key in ("s_a", "z_a", "s_e", "z_e", "Lh", "T", "arc"):
                     note_diff(name, "length", gg[key], cg[key])
                 # departure of the parabola with the same PVI and L = R |g2 - g1| at the PVI station
                 L = H.dec(c[1]) * abs(g2 - g1)
@@ -450,6 +455,8 @@ def v_placement(folder):
         note_diff(name, "length", gn, n_b)
         note_diff(name, "angle", gpsi, psi)
         _, _, _, _, _, psi_b = H.bridge_axis_point(hal, offset_table, s)
+        gpsi_b = G.bridge_axis_point(gal, law, s)[5]
+        note_diff(name, "angle", gpsi_b, psi_b)
         z_road, _ = H.profile_at(PLACE_PROFILE, s)
         z_ref = z_road + H.rise(xf_rows, s, d) - H.dec(0.06)
         pts = []
@@ -477,7 +484,7 @@ def v_placement(folder):
         r = H.level_comparison(*args)
         g = G.level_comparison(*args)
         for k in r:
-            note_diff(name, "length", g[k], r[k])
+            note_diff("level_comparison.json", "length", g[k], r[k])
         keys = ("z_road", "rise_to_bridge_axis", "surfacing", "depth", "bearing_height", "founding_level",
                 "foundation_thickness", "h_designer")
         lc_cases.append({"id": cid, "source": "analytic", "ref": "facts-geometry.md 5",

@@ -1,5 +1,6 @@
 """make_vectors.py regenerates the committed vectors in tests/StationX.Core.Tests/vectors/, as git stores them."""
 import contextlib
+import decimal
 import io
 import json
 import os
@@ -74,10 +75,39 @@ class TheRegeneratedVectors(unittest.TestCase):
     def test_the_double_reference_stays_far_inside_every_tolerance(self):
         # the largest |sxgeom - hiprec| per file and kind, at most a hundredth of the tolerance the vectors set
         self.assertIn("Largest |double (sxgeom) - reference (hiprec)| per file and kind:", self.printed)
+        expected = {
+            ("alignment.json", "angle"),
+            ("alignment.json", "curvature"),
+            ("alignment.json", "length"),
+            ("crossfall.json", "grade"),
+            ("crossfall.json", "length"),
+            ("fresnel.json", "coefficient"),
+            ("horizontal_elements.json", "angle"),
+            ("horizontal_elements.json", "curvature"),
+            ("horizontal_elements.json", "length"),
+            ("level_comparison.json", "length"),
+            ("section_placement.json", "angle"),
+            ("section_placement.json", "length"),
+            ("vertical.json", "grade"),
+            ("vertical.json", "length"),
+        }
+        self.assertEqual(expected, set(MV.DIFFS))
         for (name, kind), diff in MV.DIFFS.items():
             t = MV.TOLERANCES[kind]
             allowed = t["abs"] if "abs" in t else t["rel"] * t["floor"]
             self.assertLess(diff, allowed / 100, (name, kind))
+
+    def test_note_diff_measures_the_exact_double(self):
+        saved = dict(MV.DIFFS)
+        try:
+            MV.DIFFS.clear()
+            MV.note_diff("x", "k", 0.1, decimal.Decimal("0.1"))
+            diff = MV.DIFFS[("x", "k")]
+            self.assertGreater(diff, 5e-18)
+            self.assertLess(diff, 6e-18)
+        finally:
+            MV.DIFFS.clear()
+            MV.DIFFS.update(saved)
 
 
 class WhatMustFail(unittest.TestCase):
