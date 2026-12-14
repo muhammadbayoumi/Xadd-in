@@ -10,6 +10,7 @@ import unittest
 
 import check_vectors as CV
 import make_vectors as MV
+import published as P
 
 # The eight files that use no workbook. Five come out byte for byte. Three differ only where the study cited outside
 # sources: each case's "ref" now points to facts-geometry.md, and "url" is no longer written.
@@ -61,6 +62,24 @@ class TheRegeneratedVectors(unittest.TestCase):
                 c_old["ref"] = c_new["ref"]
             # the committed file with the new citations put in is the generated file, byte for byte
             self.assertEqual(json.dumps(old, indent=1, ensure_ascii=False).encode("utf-8"), self.generated(name), name)
+
+    def test_the_published_cases_come_from_published_py(self):
+        """7.1 and 7.3 are typed once, in published.py: each case carries its table's values."""
+        by_id = {c["id"]: c for c in json.loads(self.generated("published_clothoids.json"))["cases"]}
+        # 7.1: the table holds (northing, easting) as printed; the case writes E, N
+        en = lambda k: [P.CLOTHOID_EXAMPLE[k][1], P.CLOTHOID_EXAMPLE[k][0]]  # noqa: E731
+        c = by_id[MV.IDS["clothoid example"]]
+        self.assertEqual({"line_start_BP_EN": en("BP"), "spiral_start_KA_EN": en("KA")},
+                         {k: c["inputs"][k] for k in ("line_start_BP_EN", "spiral_start_KA_EN")})
+        self.assertEqual({"spiral_end_KE_EN": en("KE"), "spiral_PI_EN": en("PI"), "curve_centre_EN": en("CEN")},
+                         c["expected"])
+        # 7.3: the case's names for the table's quantities
+        c = by_id[MV.IDS["spiral table"]]
+        self.assertEqual({"D_deg": P.SPIRAL_TABLE["D_deg"], "Ls": P.SPIRAL_TABLE["Ls_ft"]},
+                         {k: c["inputs"][k] for k in ("D_deg", "Ls")})
+        pub = P.SPIRAL_TABLE["printed"]
+        self.assertEqual({"tau_deg": pub["DE_deg"], "k": pub["t"], "chord": pub["chord CS"], "X": pub["x"],
+                          "Y": pub["y"], "p": pub["Q"]}, c["expected"])
 
     def test_every_citation_points_to_facts_geometry(self):
         for name in SAME + CITED:
