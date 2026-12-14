@@ -435,24 +435,53 @@ installed on your machine**.
 
 Remove the `ForceRefresh` flags once the change has gone out, or those icons re-download on every sync.
 
+### When to release: the owner's four rules
+
+Decided by the owner on 2026-12-13, with the answers quoted word for word on
+[#358](https://github.com/muhammadbayoumi/Xadd-in/issues/358). The aim is that a change reaches users as
+soon as it is merged.
+
+| rule | what it says |
+|---|---|
+| **R1, when** | Every merge to `main` that changes what users get starts a release. That means `mbiXaddin/**`, a DLL the add-in ships, or the package. A merge that lands while a release is still in progress goes out with it: merge `main` into the release PR, and run the dry run again. |
+| **R2, unfinished features merge hidden** | A feature that is not finished merges Developer-only or unwired, so a release never waits for a feature. |
+| **R3, the note is written in the PR** | A PR that changes what users see adds its line, written for users, under `## Unreleased` at the top of `RELEASE_NOTES.md`, and adds that heading if it is not there. A PR whose change users cannot see adds no line. |
+| **R4, what blocks a release** | CI is green, the dry run is green, and the owner has done the 10-minute check on the dry run's package. A check that can only run on the first real update (like #261) goes out with the release. A change to the install or update path blocks the release until its hand checks pass (like #324). |
+
+The cost of R1, stated honestly: every release asks every user to restart Excel, including a release
+whose change no user can see.
+
 ### Cut a release
 
-1. Bump the version in **two files** — they must match:
+1. Branch from `main` as `claude/release-<version>`.
+2. Bump the version in **two files**. They must match:
 
    | file | what to change |
    |---|---|
    | `Directory.Build.props` | `<addinVersion>` |
    | `mbiXaddin/Properties/AssemblyInfo.cs` | `AssemblyVersion` **and** `AssemblyFileVersion` |
 
-2. Write the notes at the **top** of `RELEASE_NOTES.md`, under a `## <version>` heading. **This text is
-   shown to end users word for word.** No file paths, no commit hashes, no internal names.
-3. Commit and push.
-4. Tag:
+3. In `RELEASE_NOTES.md`, rename `## Unreleased` to `## <version>`. Do not add a new `## Unreleased`: the
+   next PR that has a line for users adds it back. If no PR wrote a line, write one that says so:
+   "Nothing you use changes in this update."
+   **This text is shown to end users word for word.** No file paths, no commit hashes, no internal names.
+   On a tag, `release.yml` fails if the top heading is not `## <version>`.
+4. Open the PR, then run the dry run on its branch:
 
    ```bash
-   git tag v1.0.1.75
-   git push origin v1.0.1.75
+   gh workflow run release.yml --ref claude/release-<version> -f dry_run=true
    ```
+
+5. Give the owner the dry run's artifact (`mbiXaddin-<version>`) and the check list (R4).
+6. On the owner's word, merge the PR and tag the merge commit:
+
+   ```bash
+   git tag -a v<version> -m "<version>" <merge commit>
+   git push origin v<version>
+   ```
+
+7. Check what clients receive (see [§11](#always-check-what-clients-actually-receive)), not the Summary step
+   ([#333](https://github.com/muhammadbayoumi/Xadd-in/issues/333)). Then record the release on #358.
 
 > Forgetting one of the two version files cannot ship: `VersionConsistencyTests` fails the build, and
 > `release.yml` compares the **built DLL's** version against the tag before publishing.
@@ -475,17 +504,22 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 7. Zips the publish output, **excluding `setup.exe`** (the ClickOnce bootstrapper — the updater never uses
    it, and dropping it saves ~966 KB).
 8. Computes SHA-256; refuses an empty hash.
-9. Creates a release in **each** delivery repo.
-10. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
-11. Commits the **`mbiX-hub` copy** back to this repo's root `version.json` — the mirror. Warns and moves on
+9. Refuses to continue unless the module system's DLLs are packaged within their budgets (guard **G12**,
+   design 2.3.2). Each catalogue module's assemblies, and `mbi.platform`, must be installed by the application
+   manifest, with a digest, and within its budget. The package may grow at most 15 % over 1.0.1.78's. It warns
+   at 80 % of a budget. A dry run runs it too. Its check is `tools/release-g12.ps1`, which CI runs on manifests
+   it builds.
+10. Creates a release in **each** delivery repo.
+11. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
+12. Commits the **`mbiX-hub` copy** back to this repo's root `version.json` — the mirror. Warns and moves on
     if it cannot; the release is already out by then.
-12. Removes the certificate from the store, whatever happened.
+13. Removes the certificate from the store, whatever happened.
 
 > ### The root `version.json` is a mirror — never edit it by hand
 > It is not read by anything at run time. It exists so `VersionConsistencyTests` can refuse a build that is
-> **below what users already have**, and so the published manifest is reviewable in a diff. Step 11 owns it.
+> **below what users already have**, and so the published manifest is reviewable in a diff. Step 12 owns it.
 >
-> Before step 11 existed nothing wrote it: it sat at 1.0.1.74 while 1.0.1.75, .76 and .77 shipped, and the
+> Before step 12 existed nothing wrote it: it sat at 1.0.1.74 while 1.0.1.75, .76 and .77 shipped, and the
 > floor check kept passing against a three-release-old number — green, and guarding nothing.
 >
 > It mirrors `mbiX-hub`, which is now the only endpoint published to — see [§1](#1-the-two-repositories).

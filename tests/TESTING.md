@@ -107,6 +107,26 @@ than shapes:
 | `ModuleContractTests` (G10) | a compatibility rule other than the same major and a minor no newer than the host's (design 2.6.6), and operation names that change or collide |
 | `ModuleGuardTests` | a handler's throw that gets out of `ModuleGuard.Run` or `ModuleGuard.Fire`, at once or after an await. `Fire` runs under a synchronisation context that keeps what escapes an `async void`, because xUnit's own context drops it in a test that returns a `Task` |
 
+The module system ships through the release, which CI does not run, so the add-in's part in it is held on
+every pull request instead (M1 part (b2)):
+
+| Test | Rejects |
+|---|---|
+| `CoreRuleGuardTests` (StationX.Core.Tests, since SX-1) | an add-in project that names the module outside a project reference into `modules/stationx`: a linked source file, a binary reference or a copied DLL. Until part (b2) it rejected any mention of the module. Its self-test holds the reader to all three shapes, and to a project reference into another folder. Whether those references are copy-local is the next row's |
+| `ModuleCatalogTests` (the add-in's references) | an add-in that does not reference the project of each catalogue assembly and of the platform through one project reference in the plain shape: an item of an `ItemGroup` directly under `<Project>`, under no condition, with no attribute but `Include`, at most one `Name`, `Project` and `Private` each, and `<Private>True</Private>`. It also rejects a project that sets `ProjectReference` defaults, or updates or removes a project reference. Every other shape is one MSBuild could build without the assembly in the Release output, or one the test cannot vouch for. The project is read as XML, and the self-test plants each shape: a reference in a comment, or given twice; a condition on its group, on it or on its `Private`; a reference in a `Choose` or a `Target`; `Private` missing, `False`, or given twice; `ReferenceOutputAssembly`, as an element or an attribute; `ItemDefinitionGroup` defaults; an `Update` and a `Remove`. It reads the add-in's own file, not the files that file imports. CI cannot build the add-in, so without this test such a reference would first show in a release, where G12 fails it |
+| `G12Tests` | a G12 that passes a package it should fail, or fails one it should pass. It runs `tools/release-g12.ps1` with Windows PowerShell on publish outputs it builds: each catalogue assembly and the platform missing from the manifest or without a digest, one listed but not installed, an empty digest; each row a byte under 80 % of its budget, at 80 %, at its whole budget and a byte over; the package a byte either side of 12 % and of 15 % growth; no package; no manifest, and two. It compares the rows G12 reports with `ModuleCatalog`'s assemblies and budgets, and the platform's 0.75 MB (D-M9), so a row left out of the script or a total it does not add up fails it. It reads `release.yml`'s steps with their keys, quoted or not, and fails on a line it cannot read, or on a job besides `release`. Before G12 it allows only the nine steps it has weighed, each once: they check out, read and guard the version, restore, import the signing certificate, build, guard the build and package it, and none of them publishes. So a step added before G12 fails it until it is weighed, whatever its `if:` says, and G12 cannot run before the package is built. It also rejects a G12 step that gives the script other inputs, or that has any key but `name`, `shell` and `run`: an `if:` of its own would leave G12 out of dry runs or releases, and `continue-on-error:` would let a release publish past its failure. And it rejects any step after G12, but the two that clean up, whose `if:` calls a status function (`always()`, `success()`, `failure()` or `cancelled()`, in any letter case), which would run that step after G12 failed. The same check runs on 28 planted workflows, which between them break each rule once and reach each branch of the reader |
+
+G12 itself is the release step that runs `tools/release-g12.ps1` once the package is built, in a dry run
+and in a release alike: the publishing steps skip themselves in a dry run, and G12 has no condition of its
+own. Every step that publishes runs after it, and its failure stops a release, since no step after it but
+the two that clean up runs once a step has failed. It fails when an assembly of the catalogue or the platform is missing from the application manifest,
+has no digest, or is over its budget (design 2.3.2, D-M9), and it warns at 80 %. The package may grow at
+most 15 % over the 1.0.1.78 release zip (MS 2.5); M1 part (b2) reads that growth as the package's budget,
+so it warns at 12 %, and the owner is asked to confirm that reading (#179). Its failing first run is a
+release dry run without `mbi.stationx.ui` (design 2.9). None of these tests can pass by finding nothing:
+each fails when the step, a row, a line or a reference it looks for is missing. `CoreRuleGuardTests` passes
+on a project that names no module, and the references row fails that project.
+
 ---
 
 ## 4. Every external resource gets a failure test

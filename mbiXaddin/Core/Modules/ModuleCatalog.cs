@@ -54,12 +54,14 @@ namespace mbiXaddin.Core.Modules
     public sealed class ModuleDescriptor
     {
         public ModuleDescriptor(
-            string id, string displayName, string assemblyName, string entryTypeName, IReadOnlyList<string> otherAssemblies,
-            int contractMajor, string groupControl, IReadOnlyList<EntryCommandDescriptor> commands,
-            IReadOnlyList<CapabilityDescriptor> capabilities, ModuleReleaseStage stage, long sizeBudgetBytes)
+            string id, string displayName, string purposePhrase, string assemblyName, string entryTypeName,
+            IReadOnlyList<string> otherAssemblies, int contractMajor, string groupControl,
+            IReadOnlyList<EntryCommandDescriptor> commands, IReadOnlyList<CapabilityDescriptor> capabilities,
+            ModuleReleaseStage stage, long sizeBudgetBytes)
         {
             Id = id ?? throw new ArgumentNullException(nameof(id));
             DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
+            PurposePhrase = purposePhrase ?? throw new ArgumentNullException(nameof(purposePhrase));
             AssemblyName = assemblyName ?? throw new ArgumentNullException(nameof(assemblyName));
             EntryTypeName = entryTypeName ?? throw new ArgumentNullException(nameof(entryTypeName));
             if (otherAssemblies == null) throw new ArgumentNullException(nameof(otherAssemblies));
@@ -84,6 +86,12 @@ namespace mbiXaddin.Core.Modules
 
         /// <summary>The name the user sees, such as "StationX".</summary>
         public string DisplayName { get; }
+
+        /// <summary>
+        /// What the module is for, as the ready tip says it after the module's name and a comma, such as
+        /// "for bridge geometry along a road": lower case first, no full stop at the end.
+        /// </summary>
+        public string PurposePhrase { get; }
 
         /// <summary>The assembly the host loads by name on the first press.</summary>
         public string AssemblyName { get; }
@@ -138,7 +146,7 @@ namespace mbiXaddin.Core.Modules
 
         /// <summary>StationX (design 2.2.1).</summary>
         public static readonly ModuleDescriptor StationX = new ModuleDescriptor(
-            id: "stationx", displayName: "StationX",
+            id: "stationx", displayName: "StationX", purposePhrase: "for bridge geometry along a road",
             assemblyName: "mbi.stationx.ui", entryTypeName: "mbi.stationx.ui.StationXModule",
             otherAssemblies: new[] { "mbi.stationx.core" },
             contractMajor: 1, groupControl: "grpStationX",
