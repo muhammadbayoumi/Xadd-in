@@ -383,6 +383,18 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_group_tells_element_ids_apart_by_letter_case()
+        {
+            var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+            {
+                new PageElement("rebarx.a", "First", new[] { new WindowPage("rebarx.a.inputs", "Inputs") }),
+                new PageElement("REBARX.A", "Second", new[] { new WindowPage("rebarx.b.inputs", "Inputs") }),
+            });
+
+            Assert.Equal(2, group.Elements.Count);
+        }
+
+        [Fact]
         public void A_group_refuses_null_elements_and_a_null_element()
         {
             var missing = Assert.Throws<ArgumentNullException>(
