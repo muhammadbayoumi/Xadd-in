@@ -157,7 +157,11 @@ namespace UI.Tests
 
                 AssertView(view, ModuleButtonState.Failed, true, false);
                 Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
-                Assert.Equal("Opens StationX after you restart Excel; if it still fails, reinstall mbiX add-in.", view.SuperTip);
+                // The product's name comes from Identity.Product, as it does in the sentence under test: a typed copy here
+                // would pass a view that still said the old name after a rename.
+                Assert.Equal(
+                    "Opens StationX after you restart Excel; if it still fails, reinstall " + mbiXaddin.Core.Identity.Product + ".",
+                    view.SuperTip);
             }
         }
 
@@ -191,17 +195,25 @@ namespace UI.Tests
         [Fact]
         public void Row_7_a_paid_capability_waiting_for_the_licence_lane_is_disabled()
         {
-            AssertView(
-                ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Pending)),
-                ModuleButtonState.CheckingPlan, true, false);
+            ModuleRibbonView view = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Pending));
+
+            AssertView(view, ModuleButtonState.CheckingPlan, true, false);
+            Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
+            // CheckingPlan's sentence is still a draft, so the body is read from the copy and not typed here.
+            Assert.Equal(ModuleButtonCopy.CheckingPlan, view.SuperTip);
         }
 
         [Fact]
         public void Row_8_a_locked_capability_keeps_the_button_enabled()
         {
-            AssertView(
-                ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Locked)),
-                ModuleButtonState.Locked, true, true);
+            ModuleRibbonView view = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Locked));
+
+            AssertView(view, ModuleButtonState.Locked, true, true);
+            Assert.Equal(Dark.DisplayName, view.Button.ScreenTip);
+            // Locked's sentence is still a draft, so the body is read from the copy and not typed here.
+            Assert.Equal(ModuleButtonCopy.Locked(Dark.DisplayName), view.SuperTip);
         }
 
         [Fact]
