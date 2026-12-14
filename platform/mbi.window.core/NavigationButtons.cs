@@ -3,9 +3,10 @@ using System;
 namespace mbi.window.core
 {
     /// <summary>
-    /// A1's back and forward buttons. Both are fixed: the same in every product. The history draws them, so each
-    /// is active while the history can move its way and inactive while it cannot. The glyphs are those the study
-    /// gave A1 (muhammadbayoumi/oxygen#5, issuecomment-7492255666).
+    /// What A1's back and forward buttons do. Both are fixed: the same in every product. The history draws them, so each
+    /// is active while the history can move its way and inactive while it cannot. Their places are the list's, as rows
+    /// A1.3 and A1.4 (<see cref="WindowButtons"/>), which hold their scope and their glyphs; the window builds A1 from it
+    /// and gives each the action given here.
     /// </summary>
     public static class NavigationButtons
     {
@@ -16,29 +17,27 @@ namespace mbi.window.core
         public const string ForwardId = "a1.forward";
 
         /// <summary>
-        /// The back button, Lucide's chevron-left: active while <see cref="NavigationHistory.CanGoBack"/>, and
-        /// pressing it goes back.
+        /// What the back button does: it goes back, and can while <see cref="NavigationHistory.CanGoBack"/>.
         /// </summary>
-        /// <param name="history">The history it draws from and moves.</param>
+        /// <param name="history">The history it moves.</param>
         /// <exception cref="ArgumentNullException"><paramref name="history"/> is null.</exception>
-        public static ButtonSlot Back(NavigationHistory history)
+        public static ButtonAction Back(NavigationHistory history)
         {
             if (history == null)
                 throw new ArgumentNullException(nameof(history));
-            return new ButtonSlot(ButtonScope.Fixed, BackId, "chevron-left", () => history.Back(), () => history.CanGoBack);
+            return new ButtonAction(() => history.Back(), () => history.CanGoBack);
         }
 
         /// <summary>
-        /// The forward button, Lucide's chevron-right: active while <see cref="NavigationHistory.CanGoForward"/>,
-        /// and pressing it goes forward.
+        /// What the forward button does: it goes forward, and can while <see cref="NavigationHistory.CanGoForward"/>.
         /// </summary>
-        /// <param name="history">The history it draws from and moves.</param>
+        /// <param name="history">The history it moves.</param>
         /// <exception cref="ArgumentNullException"><paramref name="history"/> is null.</exception>
-        public static ButtonSlot Forward(NavigationHistory history)
+        public static ButtonAction Forward(NavigationHistory history)
         {
             if (history == null)
                 throw new ArgumentNullException(nameof(history));
-            return new ButtonSlot(ButtonScope.Fixed, ForwardId, "chevron-right", () => history.Forward(), () => history.CanGoForward);
+            return new ButtonAction(() => history.Forward(), () => history.CanGoForward);
         }
     }
 }
