@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أين وصل RebarX</title>
+<meta name="claude:search" content="A one-page progress board for the RebarX module of an Excel add-in, in Arabic. It shows the plan's six parts as a row of steps marked done, being built or waiting, the six drawing tasks, what is being built right now, and what each remaining part waits on. Also called a status page, a project tracker or a roadmap.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* RebarX's page family: the palette and type of the input tables, BBS and R2 pages. The track of parts is the picture. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--sp:light-dark(#b4440e,#ffa070)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,44px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.1;margin:0 0 8px}
+h2{font-size:clamp(21px,2.6vw,27px);line-height:1.3;margin:0 0 14px}
+p{margin:0 0 10px;max-width:75ch}
+a{color:var(--acc)}
+.meta,.small{color:var(--mut);font-size:15px}
+.big{font-size:clamp(21px,2.8vw,28px);font-weight:700;margin:16px 0 2px}
+ol,ul{list-style:none;margin:0;padding:0}
+.track{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:10px;margin-top:16px}
+.step{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.step.doing{border:2px solid var(--acc)}
+.step .id{font-size:22px;font-weight:700}
+.step .nm{font-weight:600;line-height:1.4}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c)}
+.chip{align-self:flex-start;font-size:13px;font-weight:600;padding:1px 10px;border-radius:999px;color:var(--c);border:1px solid var(--c)}
+.done{--c:var(--ok)}.doing{--c:var(--acc)}.waiting{--c:var(--sp)}.todo{--c:var(--mut)}
+.now li,.dep li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;border-top:1px solid var(--line);padding-block:10px}
+.now li .t,.dep li .t{flex:1 1 22em}
+.deps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:22px}
+.deps h3{font-size:18px;margin:0 0 6px}
+.you{background:var(--panel);border-block:1px solid var(--line)}
+.you p{font-size:17px;font-weight:600;margin:0}
+footer p{color:var(--mut);font-size:14px}
+code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>أين وصل RebarX</h1>
+<p class="meta">المرحلة الأولى من الخطة <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>. آخر تحديث: {{UPDATED}}</p>
+<p class="big">{{SUMMARY}}</p>
+<p>{{FINISH}}</p>
+<ol class="track" aria-label="أجزاء RebarX">{{TRACK}}</ol>
+<p class="small" style="margin-top:12px">{{ORDER}}</p>
+</div></header>
+<section class="band you"><div class="wrap"><h2>ما ينتظرك</h2><p>{{YOU}}</p></div></section>
+<section class="band"><div class="wrap">
+<h2>الآن</h2>
+<ul class="now">{{NOW}}</ul>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>R2، الرسم: ست مهام يبنيها GLM</h2>
+<ol class="track" aria-label="مهام R2">{{R2}}</ol>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ما تنتظره الأجزاء الباقية من الجلسات الأخرى</h2>
+<div class="deps">{{WAITS}}</div>
+</div></section>
+<footer class="band" style="padding-top:0"><div class="wrap">
+<p>تتحدّث هذه الصفحة بعد كل خطوة في RebarX حتى يكتمل. محفوظة على GitHub في <code>docs/rebarx/pages/2026-12-14-rebarx-progress</code>: يبنيها <code>build.py</code> من <code>state.json</code>.</p>
+</div></footer>
+</body>
+</html>
