@@ -23,5 +23,19 @@ namespace mbi.platform.drawing
         /// either.
         /// </summary>
         public Bounds Bounds { get; }
+
+        /// <summary>
+        /// How far past <see cref="Bounds"/>, in device pixels and on every side, the shape may draw in a view: half its
+        /// stroke's width; half a marker's size and half its outline's; a label's reach; a symbol's size. Strokes are drawn
+        /// with round joins and flat caps, so no corner or end reaches further than half the width. A size in world units
+        /// counts too: it keeps its shape under a vertical exaggeration, drawn at the scale across, so below an
+        /// exaggeration of 1 it reaches further up than its world bounds. Culling grows the bounds by it, so nothing that
+        /// shows is skipped.
+        /// </summary>
+        internal abstract double DeviceReach(ViewTransform view);
+
+        /// <summary>Half a stroke's width, in device pixels; 0 for no stroke.</summary>
+        internal static double HalfWidth(StrokeStyle? stroke, ViewTransform view)
+            => stroke.HasValue ? view.PixelsOf(stroke.Value.Width, stroke.Value.Unit) / 2 : 0;
     }
 }

@@ -271,15 +271,6 @@ The service reads its environment once, when it starts.
 
 ## 8. You are done
 
-From this machine, or any other:
-
-```bash
-git tag v1.0.1.75
-git push origin v1.0.1.75
-```
-
-Before tagging, bump the version in **two** files — `Directory.Build.props` (`<addinVersion>`) and
-`mbiXaddin/Properties/AssemblyInfo.cs` (both attributes) — and write the release notes at the top of
-`RELEASE_NOTES.md`. If you forget one, the build fails and tells you which.
-
-Full details in [RELEASE-AUTOMATION.md](RELEASE-AUTOMATION.md) §7.
+Any machine can now start a release by pushing a tag. When to release, and the steps from the version
+bump to the tag, are in one place: [RELEASE-AUTOMATION.md](RELEASE-AUTOMATION.md) §7, "When to release"
+and "Cut a release".

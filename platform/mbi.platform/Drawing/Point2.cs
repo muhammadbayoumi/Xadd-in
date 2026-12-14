@@ -6,7 +6,8 @@ namespace mbi.platform.drawing
     /// <summary>
     /// A point of a drawing, in metres, in double precision (design-shell.md 8.1). A scene's points are relative to its
     /// <see cref="Scene.LocalOrigin"/>: a module subtracts the origin with <see cref="RelativeTo"/> while it builds the
-    /// scene, so grid coordinates near 2.7 million metres never reach a float. The y axis points up, as on a drawing.
+    /// scene, so grid coordinates near 2.7 million metres never reach a float. The y axis points up, as on a drawing. Any
+    /// finite coordinate makes a point; a scene takes those within <see cref="Scene.MostCoordinate"/>.
     /// </summary>
     public readonly struct Point2 : IEquatable<Point2>
     {
@@ -25,7 +26,14 @@ namespace mbi.platform.drawing
         public double Y { get; }
 
         /// <summary>This point as seen from <paramref name="origin"/>: the difference, taken in double.</summary>
-        public Point2 RelativeTo(Point2 origin) => new Point2(X - origin.X, Y - origin.Y);
+        /// <exception cref="ArgumentOutOfRangeException">A difference is not a finite number: the point and the origin are more than <see cref="double.MaxValue"/> apart.</exception>
+        public Point2 RelativeTo(Point2 origin)
+        {
+            double x = X - origin.X, y = Y - origin.Y;
+            if (double.IsInfinity(x) || double.IsInfinity(y))
+                throw new ArgumentOutOfRangeException(nameof(origin), origin, "The point and the origin are at most double.MaxValue apart on each axis.");
+            return new Point2(x, y);
+        }
 
         /// <summary>Whether both coordinates are equal.</summary>
         public bool Equals(Point2 other) => X == other.X && Y == other.Y;

@@ -31,8 +31,14 @@ namespace Platform.Tests.Drawing
             ["drawing.alignment"] = "#1f5fbf",
             ["drawing.annotation"] = "#2b2b2b",
             ["drawing.bar"] = "#b4441b",
+            ["drawing.bar.1"] = "#b4441b",
+            ["drawing.bar.2"] = "#1f7a4d",
+            ["drawing.bar.3"] = "#6b3fa0",
+            ["drawing.bar.4"] = "#8a5a00",
             ["drawing.concrete"] = "#a8a398",
             ["drawing.lap"] = "#1f5fbf",
+            ["drawing.ring"] = "#0e7c86",
+            ["drawing.spiral"] = "#1f5fbf",
             ["drawing.structure"] = "#2b2b2b",
         };
 
@@ -97,7 +103,7 @@ namespace Platform.Tests.Drawing
             return svg.ToString();
         }
 
-        private static List<string> Wrap(string text, int perLine)
+        internal static List<string> Wrap(string text, int perLine)
         {
             var lines = new List<string>();
             var line = new StringBuilder();
@@ -133,7 +139,7 @@ namespace Platform.Tests.Drawing
                 case Polyline line:
                     svg.Append(line.Closed ? "<polygon" : "<polyline").Append(" points=\"").Append(Points(f, line.Points))
                        .Append("\" fill=\"none\"");
-                    Stroke(svg, f, line.Stroke);
+                    StrokeOf(svg, f.Length(line.Stroke.Width, line.Stroke.Unit), line.Stroke);
                     break;
                 case Polygon area:
                     svg.Append("<path d=\"");
@@ -148,7 +154,7 @@ namespace Platform.Tests.Drawing
                         : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"0.35\" data-fill-role=\"" + Escape(area.FillRole) + "\"");
                     if (area.Stroke.HasValue)
                     {
-                        Stroke(svg, f, area.Stroke.Value);
+                        StrokeOf(svg, f.Length(area.Stroke.Value.Width, area.Stroke.Value.Unit), area.Stroke.Value);
                     }
 
                     break;
@@ -156,16 +162,19 @@ namespace Platform.Tests.Drawing
                     bool full = Math.Abs(arc.SweepAngle) >= 2 * Math.PI;
                     svg.Append(full ? "<polygon" : "<polyline").Append(" points=\"").Append(Points(f, ArcPoints(arc, full)))
                        .Append("\" fill=\"none\"");
-                    Stroke(svg, f, arc.Stroke);
+                    StrokeOf(svg, f.Length(arc.Stroke.Width, arc.Stroke.Unit), arc.Stroke);
                     break;
                 case Marker marker:
-                    MarkerShape(svg, f, marker);
+                    // A size in metres keeps its shape under the exaggeration (#141 part 2, decision 2).
+                    MarkerAt(svg, f.X(marker.Point.X), f.Y(marker.Point.Y), f.Length(marker.Size, marker.Unit) / 2, Marker.OutlineWidth, marker);
                     break;
                 case Label label:
-                    LabelText(svg, f, label);
+                    // On the picture, y runs down and the exaggeration stretches it: the angle the text is drawn at.
+                    TextAt(svg, f.X(label.Anchor.X), f.Y(label.Anchor.Y), f.Length(label.Size, label.Unit),
+                        -Math.Atan2(Math.Sin(label.Angle) * f.Ve, Math.Cos(label.Angle)) * 180 / Math.PI, label);
                     return;
                 case Symbol symbol:
-                    SymbolShape(svg, f, symbol);
+                    SymbolAt(svg, f.X(symbol.Anchor.X), f.Y(symbol.Anchor.Y), symbol.Size, symbol.Size / f.K, symbol);
                     return;
                 default:
                     throw new InvalidOperationException("No picture for " + primitive.GetType().Name + ".");
@@ -189,42 +198,39 @@ namespace Platform.Tests.Drawing
             return points;
         }
 
-        private static void MarkerShape(StringBuilder svg, Frame f, Marker marker)
+        /// <summary>A marker of radius <paramref name="r"/> at (x, y), its cross and ring drawn <paramref name="outline"/> wide; the tail is the caller's.</summary>
+        internal static void MarkerAt(StringBuilder svg, double x, double y, double r, double outline, Marker marker)
         {
-            double rx = f.Length(marker.Size, marker.Unit) / 2;
-            double ry = marker.Unit == SizeUnit.World ? rx * f.Ve : rx;
-            double x = f.X(marker.Point.X), y = f.Y(marker.Point.Y);
             string colour = Colour(marker.Role);
             switch (marker.Kind)
             {
                 case MarkerKind.Dot:
-                    svg.Append("<ellipse cx=\"").Append(N(x)).Append("\" cy=\"").Append(N(y)).Append("\" rx=\"").Append(N(rx))
-                       .Append("\" ry=\"").Append(N(ry)).Append("\" fill=\"").Append(colour).Append('"');
+                    svg.Append("<circle cx=\"").Append(N(x)).Append("\" cy=\"").Append(N(y)).Append("\" r=\"").Append(N(r))
+                       .Append("\" fill=\"").Append(colour).Append('"');
                     break;
                 case MarkerKind.Ring:
-                    svg.Append("<ellipse cx=\"").Append(N(x)).Append("\" cy=\"").Append(N(y)).Append("\" rx=\"").Append(N(rx))
-                       .Append("\" ry=\"").Append(N(ry)).Append("\" fill=\"none\" stroke=\"").Append(colour).Append("\" stroke-width=\"1\"");
+                    svg.Append("<circle cx=\"").Append(N(x)).Append("\" cy=\"").Append(N(y)).Append("\" r=\"").Append(N(r))
+                       .Append("\" fill=\"none\" stroke=\"").Append(colour).Append("\" stroke-width=\"").Append(N(outline)).Append('"');
+                    break;
+                case MarkerKind.Cross:
+                    svg.Append("<path d=\"M").Append(N(x - r)).Append(' ').Append(N(y)).Append('H').Append(N(x + r))
+                       .Append('M').Append(N(x)).Append(' ').Append(N(y - r)).Append('V').Append(N(y + r))
+                       .Append("\" stroke=\"").Append(colour).Append("\" stroke-width=\"").Append(N(outline)).Append('"');
                     break;
                 default:
-                    svg.Append("<path d=\"M").Append(N(x - rx)).Append(' ').Append(N(y)).Append('H').Append(N(x + rx))
-                       .Append('M').Append(N(x)).Append(' ').Append(N(y - ry)).Append('V').Append(N(y + ry))
-                       .Append("\" stroke=\"").Append(colour).Append("\" stroke-width=\"1\"");
-                    break;
+                    throw new InvalidOperationException("No picture for the marker " + marker.Kind + ".");
             }
 
             svg.Append(" data-role=\"").Append(Escape(marker.Role)).Append('"');
         }
 
-        private static void LabelText(StringBuilder svg, Frame f, Label label)
+        /// <summary>A label at (x, y), <paramref name="size"/> pixels to the em, turned <paramref name="degrees"/> clockwise.</summary>
+        internal static void TextAt(StringBuilder svg, double x, double y, double size, double degrees, Label label)
         {
-            double x = f.X(label.Anchor.X), y = f.Y(label.Anchor.Y);
-            double size = f.Length(label.Size, label.Unit);
             string column = label.Alignment.ToString();
             string anchor = column.EndsWith("Left") ? "start" : column.EndsWith("Right") ? "end" : "middle";
             string[] lines = label.Text.Split('\n');
             double firstLine = column.StartsWith("Top") ? 0.8 : column.StartsWith("Bottom") ? -1.2 * (lines.Length - 1) : 0.35 - 0.6 * (lines.Length - 1);
-            // On the picture, y runs down and the exaggeration stretches it: the angle the text is drawn at.
-            double degrees = -Math.Atan2(Math.Sin(label.Angle) * f.Ve, Math.Cos(label.Angle)) * 180 / Math.PI;
 
             svg.Append("<text x=\"").Append(N(x)).Append("\" y=\"").Append(N(y)).Append("\" font-size=\"").Append(N(size))
                .Append("\" text-anchor=\"").Append(anchor).Append("\" fill=\"").Append(Colour(label.Role)).Append('"');
@@ -245,33 +251,49 @@ namespace Platform.Tests.Drawing
             svg.Append("</text>\n");
         }
 
-        private static void SymbolShape(StringBuilder svg, Frame f, Symbol symbol)
+        /// <summary>
+        /// A symbol at (x, y), <paramref name="s"/> pixels in size, drawn within <paramref name="s"/> of (x, y) on each
+        /// axis, its letter, ticks and label included; a scale bar is labelled <paramref name="metres"/> long.
+        /// </summary>
+        internal static void SymbolAt(StringBuilder svg, double x, double y, double s, double metres, Symbol symbol)
         {
-            double x = f.X(symbol.Anchor.X), y = f.Y(symbol.Anchor.Y), s = symbol.Size;
             if (symbol.Kind == SymbolKind.NorthArrow)
             {
                 svg.Append("<path d=\"M").Append(N(x)).Append(' ').Append(N(y - s / 2)).Append('L').Append(N(x + s / 4)).Append(' ')
                    .Append(N(y + s / 2)).Append('L').Append(N(x)).Append(' ').Append(N(y + s / 4)).Append('L').Append(N(x - s / 4))
                    .Append(' ').Append(N(y + s / 2)).Append("Z\" fill=\"#2b2b2b\"");
                 Tail(svg, symbol);
-                svg.Append("<text x=\"").Append(N(x)).Append("\" y=\"").Append(N(y - s / 2 - 3))
-                   .Append("\" font-size=\"11\" text-anchor=\"middle\" fill=\"#2b2b2b\">N</text>\n");
+                svg.Append("<text x=\"").Append(N(x)).Append("\" y=\"").Append(N(y - 0.55 * s)).Append("\" font-size=\"")
+                   .Append(N(0.4 * s)).Append("\" textLength=\"").Append(N(0.3 * s))
+                   .Append("\" lengthAdjust=\"spacingAndGlyphs\" text-anchor=\"middle\" fill=\"#2b2b2b\">N</text>\n");
                 return;
             }
 
-            // A scale bar s DIPs long, labelled with the metres those DIPs are at the picture's scale.
-            svg.Append("<path d=\"M").Append(N(x)).Append(' ').Append(N(y)).Append('h').Append(N(s)).Append('M').Append(N(x))
-               .Append(' ').Append(N(y - 4)).Append("v8M").Append(N(x + s)).Append(' ').Append(N(y - 4))
-               .Append("v8\" fill=\"none\" stroke=\"#2b2b2b\" stroke-width=\"1.5\"");
+            if (symbol.Kind != SymbolKind.ScaleBar)
+            {
+                throw new InvalidOperationException("No picture for the symbol " + symbol.Kind + ".");
+            }
+
+            // A scale bar s pixels long, labelled with the metres those pixels are at the picture's scale.
+            double pen = Math.Min(1.5, s / 16), tick = s / 6;
+            svg.Append("<path d=\"M").Append(N(x + pen / 2)).Append(' ').Append(N(y))
+               .Append('L').Append(N(x + s - pen / 2)).Append(' ').Append(N(y))
+               .Append('M').Append(N(x + pen / 2)).Append(' ').Append(N(y - tick))
+               .Append('L').Append(N(x + pen / 2)).Append(' ').Append(N(y + tick))
+               .Append('M').Append(N(x + s - pen / 2)).Append(' ').Append(N(y - tick))
+               .Append('L').Append(N(x + s - pen / 2)).Append(' ').Append(N(y + tick))
+               .Append("\" fill=\"none\" stroke=\"#2b2b2b\" stroke-width=\"").Append(N(pen)).Append('"');
             Tail(svg, symbol);
-            svg.Append("<text x=\"").Append(N(x + s / 2)).Append("\" y=\"").Append(N(y - 7))
-               .Append("\" font-size=\"11\" text-anchor=\"middle\" fill=\"#2b2b2b\">").Append(M(s / f.K)).Append(" m</text>\n");
+            svg.Append("<text x=\"").Append(N(x + s / 2)).Append("\" y=\"").Append(N(y - s / 4)).Append("\" font-size=\"")
+               .Append(N(s / 3)).Append("\" textLength=\"").Append(N(s - pen))
+               .Append("\" lengthAdjust=\"spacingAndGlyphs\" text-anchor=\"middle\" fill=\"#2b2b2b\">").Append(M(metres)).Append(" m</text>\n");
         }
 
-        private static void Stroke(StringBuilder svg, Frame f, StrokeStyle stroke)
+        /// <summary>A stroke <paramref name="width"/> pixels wide, joined round with flat ends (#141 part 2, decision 1).</summary>
+        internal static void StrokeOf(StringBuilder svg, double width, StrokeStyle stroke)
         {
-            svg.Append(" stroke=\"").Append(Colour(stroke.Role)).Append("\" stroke-width=\"").Append(N(f.Length(stroke.Width, stroke.Unit)))
-               .Append('"');
+            svg.Append(" stroke=\"").Append(Colour(stroke.Role)).Append("\" stroke-width=\"").Append(N(width))
+               .Append("\" stroke-linejoin=\"round\"");
             if (stroke.Kind == LineKind.Dashed)
             {
                 svg.Append(" stroke-dasharray=\"6 4\"");
@@ -284,13 +306,13 @@ namespace Platform.Tests.Drawing
             svg.Append(" data-role=\"").Append(Escape(stroke.Role)).Append('"');
         }
 
-        private static void Tail(StringBuilder svg, Primitive primitive)
+        internal static void Tail(StringBuilder svg, Primitive primitive)
         {
             AppendEntity(svg, primitive);
             svg.Append("/>\n");
         }
 
-        private static void AppendEntity(StringBuilder svg, Primitive primitive)
+        internal static void AppendEntity(StringBuilder svg, Primitive primitive)
         {
             if (!primitive.Entity.IsEmpty)
             {
@@ -301,14 +323,14 @@ namespace Platform.Tests.Drawing
         private static string Points(Frame f, IReadOnlyList<Point2> points) =>
             string.Join(" ", points.Select(p => N(f.X(p.X)) + "," + N(f.Y(p.Y))));
 
-        private static string Colour(string role) => Colours.TryGetValue(role, out string colour) ? colour : "#6b6b6b";
+        internal static string Colour(string role) => Colours.TryGetValue(role, out string colour) ? colour : "#6b6b6b";
 
-        private static string Escape(string text) => SecurityElement.Escape(text);
+        internal static string Escape(string text) => SecurityElement.Escape(text);
 
         // Picture pixels to two places, world metres to three (a millimetre). Never "-0".
-        private static string N(double value) => Round(value, 2).ToString("0.##", Invariant);
+        internal static string N(double value) => Round(value, 2).ToString("0.##", Invariant);
 
-        private static string M(double value) => Round(value, 3).ToString("0.###", Invariant);
+        internal static string M(double value) => Round(value, 3).ToString("0.###", Invariant);
 
         private static double Round(double value, int places)
         {

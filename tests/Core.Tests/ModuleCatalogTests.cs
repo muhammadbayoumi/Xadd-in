@@ -283,7 +283,7 @@ namespace Core.Tests
             // G18 checks each command's capability through this lookup.
             var core = new CapabilityDescriptor("x.core", LicenseTier.Free);
             var paid = new CapabilityDescriptor("x.paid", LicenseTier.Premium);
-            var module = new ModuleDescriptor("x", "X", "mbi.x.ui", "mbi.x.ui.XModule", new string[0], 1, "grpX",
+            var module = new ModuleDescriptor("x", "X", "for x", "mbi.x.ui", "mbi.x.ui.XModule", new string[0], 1, "grpX",
                 new[] { new EntryCommandDescriptor("open", "btnX", "x.paid") }, new[] { core, paid }, ModuleReleaseStage.Dark, 1);
 
             Assert.Same(core, module.FindCapability("x.core"));
@@ -300,13 +300,49 @@ namespace Core.Tests
             var capabilities = new[] { new CapabilityDescriptor("x.core", LicenseTier.Free) };
             var none = new string[0];
 
-            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor(null, "X", "mbi.x", "mbi.x.M", none, 1, "grpX", commands, capabilities, ModuleReleaseStage.Dark, 1));
-            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", null, "mbi.x.M", none, 1, "grpX", commands, capabilities, ModuleReleaseStage.Dark, 1));
-            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", "mbi.x", "mbi.x.M", null, 1, "grpX", commands, capabilities, ModuleReleaseStage.Dark, 1));
-            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", "mbi.x", "mbi.x.M", none, 1, null, commands, capabilities, ModuleReleaseStage.Dark, 1));
-            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", "mbi.x", "mbi.x.M", none, 1, "grpX", null, capabilities, ModuleReleaseStage.Dark, 1));
+            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor(null, "X", "for x", "mbi.x", "mbi.x.M", none, 1, "grpX", commands, capabilities, ModuleReleaseStage.Dark, 1));
+            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", "for x", null, "mbi.x.M", none, 1, "grpX", commands, capabilities, ModuleReleaseStage.Dark, 1));
+            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", "for x", "mbi.x", "mbi.x.M", null, 1, "grpX", commands, capabilities, ModuleReleaseStage.Dark, 1));
+            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", "for x", "mbi.x", "mbi.x.M", none, 1, null, commands, capabilities, ModuleReleaseStage.Dark, 1));
+            Assert.Throws<ArgumentNullException>(() => new ModuleDescriptor("x", "X", "for x", "mbi.x", "mbi.x.M", none, 1, "grpX", null, capabilities, ModuleReleaseStage.Dark, 1));
             Assert.Throws<ArgumentNullException>(() => new EntryCommandDescriptor("open", null, "x.core"));
             Assert.Throws<ArgumentNullException>(() => new CapabilityDescriptor(null, LicenseTier.Free));
+        }
+
+        [Fact]
+        public void PurposePhrase_Null_Throws()
+        {
+            var commands = new[] { new EntryCommandDescriptor("open", "btnX", "x.core") };
+            var capabilities = new[] { new CapabilityDescriptor("x.core", LicenseTier.Free) };
+            var none = new string[0];
+
+            ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(
+                () => new ModuleDescriptor("x", "X", null, "mbi.x", "mbi.x.M", none, 1, "grpX", commands, capabilities, ModuleReleaseStage.Dark, 1));
+
+            Assert.Equal("purposePhrase", thrown.ParamName);
+        }
+
+        [Fact]
+        public void StationX_PurposePhrase_IsTheApprovedPhrase()
+        {
+            // The words the owner approved on 2026-12-09 for the ready row (row 9) of the Module tab study (#180).
+            Assert.Equal("for bridge geometry along a road", ModuleCatalog.StationX.PurposePhrase);
+        }
+
+        // The ready sentence is the module's name, a comma, the phrase and the full stop, so the phrase must not bring
+        // a capital, a full stop of its own or white space at either end.
+        [Fact]
+        public void EveryModule_PurposePhrase_FitsTheReadySentence()
+        {
+            Assert.All(ModuleCatalog.All, module =>
+            {
+                string phrase = module.PurposePhrase;
+
+                Assert.NotEmpty(phrase);
+                Assert.Equal(phrase, phrase.Trim());
+                Assert.False(phrase.EndsWith(".", StringComparison.Ordinal));
+                Assert.True(char.IsLower(phrase[0]));
+            });
         }
     }
 }
