@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Text;
 using System.Xml;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -13,12 +11,11 @@ namespace Platform.Tests.Drawing
     /// <summary>
     /// The scene pictures shown in the pull request (Drawing/Pictures), kept as fixtures. Each test scene is drawn
     /// again by <see cref="SvgPicture"/> and must match its committed picture, so a change to a primitive's bounds, or to
-    /// what a scene holds, changes a picture that a reviewer sees. To draw them afresh after a deliberate change, set
-    /// MBI_WRITE_PICTURES to the Drawing/Pictures folder and run these tests once: they write instead of compare.
+    /// what a scene holds, changes a picture that a reviewer sees. To draw them afresh after a deliberate change, see
+    /// <see cref="PictureCheck"/>.
     /// </summary>
     public class ScenePictureTests
     {
-        internal const string WriteVariable = "MBI_WRITE_PICTURES";
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private static readonly StrokeStyle Thin = new StrokeStyle("drawing.structure", LineKind.Solid, 1.5, SizeUnit.Device);
         private static readonly StrokeStyle Hair = new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device);
@@ -36,20 +33,26 @@ namespace Platform.Tests.Drawing
             string drawn = SvgPicture.Draw(scene, pixelsPerMetre, caption);
             new XmlDocument().LoadXml(drawn);   // well formed, so a browser draws it
 
-            WriteOrCompare(name, drawn);
+            PictureCheck.WriteOrCompare(name, drawn);
         }
 
-        /// <summary>Writes the picture with <see cref="WriteVariable"/> set; compares it with the committed one otherwise.</summary>
-        internal static void WriteOrCompare(string name, string drawn)
+        [Fact]
+        public void Each_rebar_role_has_a_colour_of_its_own()
         {
-            string folder = Environment.GetEnvironmentVariable(WriteVariable);
-            if (!string.IsNullOrEmpty(folder))
+            // RebarX's pile sections draw in these roles (#231): each has a colour of its own, neither the grey of a role
+            // the table does not know nor the colour of another.
+            string[] roles =
             {
-                File.WriteAllText(Path.Combine(folder, name + ".svg"), drawn, new UTF8Encoding(false));
-                return;
-            }
+                "drawing.concrete", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4", "drawing.spiral", "drawing.ring",
+            };
+            var colours = new HashSet<string>();
+            foreach (string role in roles)
+            {
+                string colour = SvgPicture.Colour(role);
 
-            Assert.Equal(Lines(Committed(name)), Lines(drawn));
+                Assert.NotEqual("#6b6b6b", colour);
+                Assert.True(colours.Add(colour), role + " has the colour of a role before it.");
+            }
         }
 
         private static (Scene, double, string) Picture(string name)
@@ -252,20 +255,5 @@ namespace Platform.Tests.Drawing
             new[] { P(minX, minY), P(maxX, minY), P(maxX, maxY), P(minX, maxY) };
 
         private static string Degrees(double degrees) => degrees.ToString("0", Invariant) + "°";
-
-        private static string Committed(string name)
-        {
-            using (Stream stream = typeof(ScenePictureTests).Assembly.GetManifestResourceStream("Pictures." + name + ".svg"))
-            {
-                Assert.True(stream != null, "No committed picture " + name + ".svg. Draw it with " + WriteVariable + " set.");
-                using (var reader = new StreamReader(stream, Encoding.UTF8))
-                {
-                    return reader.ReadToEnd();
-                }
-            }
-        }
-
-        // Git may check the pictures out with CRLF; the drawing writes LF.
-        private static string Lines(string text) => text.Replace("\r\n", "\n");
     }
 }

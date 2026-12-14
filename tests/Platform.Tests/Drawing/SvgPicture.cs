@@ -31,8 +31,14 @@ namespace Platform.Tests.Drawing
             ["drawing.alignment"] = "#1f5fbf",
             ["drawing.annotation"] = "#2b2b2b",
             ["drawing.bar"] = "#b4441b",
+            ["drawing.bar.1"] = "#b4441b",
+            ["drawing.bar.2"] = "#1f7a4d",
+            ["drawing.bar.3"] = "#6b3fa0",
+            ["drawing.bar.4"] = "#8a5a00",
             ["drawing.concrete"] = "#a8a398",
             ["drawing.lap"] = "#1f5fbf",
+            ["drawing.ring"] = "#0e7c86",
+            ["drawing.spiral"] = "#1f5fbf",
             ["drawing.structure"] = "#2b2b2b",
         };
 
