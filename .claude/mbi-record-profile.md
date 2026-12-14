@@ -1,6 +1,6 @@
 # Record profile — mbiXaddin
 
-The project's half of the `record-it` skill. The skill is the same file in every project
+The project's half of the `mbi-record` skill. The skill is the same file in every project
 and carries the commands for each kind of record and question. This file carries what the
 skill cannot know, and nothing else.
 
@@ -19,7 +19,7 @@ secret or customer data goes into it.
   (#54). A map of work to come can also be one issue (#45, the review roadmap).
 - **Titles carry a prefix that says what kind of record the issue is:**
   - `Study: …`: an open problem that needs investigating. A surface's design study is one
-    too, titled as section 6 of `.claude/design-the-experience-profile.md` says.
+    too, titled as section 6 of `.claude/mbi-design-profile.md` says.
   - `Backlog: …`: accepted limitations.
   - `Verify …`: a check the owner owes in real Excel. Nothing in this repository can
     click a ribbon button.

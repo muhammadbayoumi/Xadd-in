@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="456" height="510" viewBox="0 0 456 510" font-family="monospace">
+<title>P1, section B at 11.400 m, through a lap</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="concrete" data-role="drawing.concrete" data-hit-priority="0">
+<circle cx="228" cy="228" r="200" fill="#a8a398" data-role="drawing.concrete" data-entity="type:P1"/>
+<polygon points="428,228 427.04,208.4 424.16,188.98 419.39,169.94 412.78,151.46 404.38,133.72 394.29,116.89 382.6,101.12 369.42,86.58 354.88,73.4 339.11,61.71 322.28,51.62 304.54,43.22 286.06,36.61 267.02,31.84 247.6,28.96 228,28 208.4,28.96 188.98,31.84 169.94,36.61 151.46,43.22 133.72,51.62 116.89,61.71 101.12,73.4 86.58,86.58 73.4,101.12 61.71,116.89 51.62,133.72 43.22,151.46 36.61,169.94 31.84,188.98 28.96,208.4 28,228 28.96,247.6 31.84,267.02 36.61,286.06 43.22,304.54 51.62,322.28 61.71,339.11 73.4,354.88 86.58,369.42 101.12,382.6 116.89,394.29 133.72,404.38 151.46,412.78 169.94,419.39 188.98,424.16 208.4,427.04 228,428 247.6,427.04 267.02,424.16 286.06,419.39 304.54,412.78 322.28,404.38 339.11,394.29 354.88,382.6 369.42,369.42 382.6,354.88 394.29,339.11 404.38,322.28 412.78,304.54 419.39,286.06 424.16,267.02 427.04,247.6" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+</g>
+<g data-layer="spiral" data-role="drawing.spiral" data-hit-priority="1">
+<polygon points="396,228 395.19,211.53 392.77,195.22 388.77,179.23 383.21,163.71 376.16,148.81 367.69,134.66 357.87,121.42 346.79,109.21 334.58,98.13 321.34,88.31 307.19,79.84 292.29,72.79 276.77,67.23 260.78,63.23 244.47,60.81 228,60 211.53,60.81 195.22,63.23 179.23,67.23 163.71,72.79 148.81,79.84 134.66,88.31 121.42,98.13 109.21,109.21 98.13,121.42 88.31,134.66 79.84,148.81 72.79,163.71 67.23,179.23 63.23,195.22 60.81,211.53 60,228 60.81,244.47 63.23,260.78 67.23,276.77 72.79,292.29 79.84,307.19 88.31,321.34 98.13,334.58 109.21,346.79 121.42,357.87 134.66,367.69 148.81,376.16 163.71,383.21 179.23,388.77 195.22,392.77 211.53,395.19 228,396 244.47,395.19 260.78,392.77 276.77,388.77 292.29,383.21 307.19,376.16 321.34,367.69 334.58,357.87 346.79,346.79 357.87,334.58 367.69,321.34 376.16,307.19 383.21,292.29 388.77,276.77 392.77,260.78 395.19,244.47" fill="none" stroke="#1f5fbf" stroke-width="1.4" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-05"/>
+</g>
+<g data-layer="ring" data-role="drawing.ring" data-hit-priority="1">
+<polygon points="382.8,228 382.05,212.83 379.83,197.8 376.13,183.06 371.02,168.76 364.52,155.03 356.71,142 347.66,129.8 337.46,118.54 326.2,108.34 314,99.29 300.97,91.48 287.24,84.98 272.94,79.87 258.2,76.17 243.17,73.95 228,73.2 212.83,73.95 197.8,76.17 183.06,79.87 168.76,84.98 155.03,91.48 142,99.29 129.8,108.34 118.54,118.54 108.34,129.8 99.29,142 91.48,155.03 84.98,168.76 79.87,183.06 76.17,197.8 73.95,212.83 73.2,228 73.95,243.17 76.17,258.2 79.87,272.94 84.98,287.24 91.48,300.97 99.29,314 108.34,326.2 118.54,337.46 129.8,347.66 142,356.71 155.03,364.52 168.76,371.02 183.06,376.13 197.8,379.83 212.83,382.05 228,382.8 243.17,382.05 258.2,379.83 272.94,376.13 287.24,371.02 300.97,364.52 314,356.71 326.2,347.66 337.46,337.46 347.66,326.2 356.71,314 364.52,300.97 371.02,287.24 376.13,272.94 379.83,258.2 382.05,243.17" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-07"/>
+</g>
+<g data-layer="bar.1" data-role="drawing.bar.1" data-hit-priority="2">
+<circle cx="224" cy="66.05" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="232" cy="66.05" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="286.28" cy="76.85" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="293.67" cy="79.91" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="339.69" cy="110.66" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="345.34" cy="116.31" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="376.09" cy="162.33" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="379.15" cy="169.72" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="389.95" cy="224" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="389.95" cy="232" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="379.15" cy="286.28" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="376.09" cy="293.67" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="345.34" cy="339.69" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="339.69" cy="345.34" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="293.67" cy="376.09" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="286.28" cy="379.15" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="232" cy="389.95" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="224" cy="389.95" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="169.72" cy="379.15" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="162.33" cy="376.09" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="116.31" cy="345.34" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="110.66" cy="339.69" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="79.91" cy="293.67" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="76.85" cy="286.28" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="66.05" cy="232" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="66.05" cy="224" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="76.85" cy="169.72" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="79.91" cy="162.33" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="110.66" cy="116.31" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="116.31" cy="110.66" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<circle cx="162.33" cy="79.91" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<circle cx="169.72" cy="76.85" r="4" fill="#b4441b" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="28" y="28" width="400" height="400"/>
+<rect x="28" y="28" width="400" height="400"/>
+<rect x="60" y="60" width="336" height="336"/>
+<rect x="73.2" y="73.2" width="309.6" height="309.6"/>
+<rect x="220" y="62.05" width="8" height="8"/>
+<rect x="228" y="62.05" width="8" height="8"/>
+<rect x="282.28" y="72.85" width="8" height="8"/>
+<rect x="289.67" y="75.91" width="8" height="8"/>
+<rect x="335.69" y="106.66" width="8" height="8"/>
+<rect x="341.34" y="112.31" width="8" height="8"/>
+<rect x="372.09" y="158.33" width="8" height="8"/>
+<rect x="375.15" y="165.72" width="8" height="8"/>
+<rect x="385.95" y="220" width="8" height="8"/>
+<rect x="385.95" y="228" width="8" height="8"/>
+<rect x="375.15" y="282.28" width="8" height="8"/>
+<rect x="372.09" y="289.67" width="8" height="8"/>
+<rect x="341.34" y="335.69" width="8" height="8"/>
+<rect x="335.69" y="341.34" width="8" height="8"/>
+<rect x="289.67" y="372.09" width="8" height="8"/>
+<rect x="282.28" y="375.15" width="8" height="8"/>
+<rect x="228" y="385.95" width="8" height="8"/>
+<rect x="220" y="385.95" width="8" height="8"/>
+<rect x="165.72" y="375.15" width="8" height="8"/>
+<rect x="158.33" y="372.09" width="8" height="8"/>
+<rect x="112.31" y="341.34" width="8" height="8"/>
+<rect x="106.66" y="335.69" width="8" height="8"/>
+<rect x="75.91" y="289.67" width="8" height="8"/>
+<rect x="72.85" y="282.28" width="8" height="8"/>
+<rect x="62.05" y="228" width="8" height="8"/>
+<rect x="62.05" y="220" width="8" height="8"/>
+<rect x="72.85" y="165.72" width="8" height="8"/>
+<rect x="75.91" y="158.33" width="8" height="8"/>
+<rect x="106.66" y="112.31" width="8" height="8"/>
+<rect x="112.31" y="106.66" width="8" height="8"/>
+<rect x="158.33" y="75.91" width="8" height="8"/>
+<rect x="165.72" y="72.85" width="8" height="8"/>
+</g>
+<text x="28" y="462" font-size="12" fill="#2b2b2b">P1, section B at 11.400 m, through a lap</text>
+<text x="28" y="478" font-size="11" fill="#6b6b6b">extents [-0.5, -0.5 .. 0.5, 0.5] m; local origin (0,</text>
+<text x="28" y="494" font-size="11" fill="#6b6b6b">0); vertical exaggeration 1; bounds dashed</text>
+</svg>

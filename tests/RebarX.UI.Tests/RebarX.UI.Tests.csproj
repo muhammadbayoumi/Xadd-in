@@ -26,4 +26,11 @@
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The section pictures (plan #310, part R2d): fixtures that SectionSceneTests compares a fresh drawing against. -->
+    <Compile Include="..\Platform.Tests\Drawing\SvgPicture.cs" Link="Drawing\SvgPicture.cs" />
+    <Compile Include="..\Platform.Tests\Drawing\PictureCheck.cs" Link="Drawing\PictureCheck.cs" />
+    <EmbeddedResource Include="Drawing\Pictures\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

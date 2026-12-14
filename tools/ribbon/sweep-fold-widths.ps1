@@ -1,5 +1,5 @@
 # sweep-fold-widths.ps1 -- finds the window widths at which Office changes the layout of the ribbon tab in front:
-# the design profile's "widths where Office collapses Xadd-in's groups" (.claude/design-the-experience-profile.md,
+# the design profile's "widths where Office collapses Xadd-in's groups" (.claude/mbi-design-profile.md,
 # section 4). Written and run by the ribbon study #180.
 #
 #   powershell.exe -ExecutionPolicy Bypass -File tools\ribbon\sweep-fold-widths.ps1 -OutDir <folder>
