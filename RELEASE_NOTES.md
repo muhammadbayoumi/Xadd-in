@@ -9,6 +9,10 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.81
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
 ## 1.0.1.80
 
 - Groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
