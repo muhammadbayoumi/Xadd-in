@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbiXaddin.Core.Modules;
 using mbiXaddin.Core.Setup;
 using mbiXaddin.Core.UI;
 using Xunit;
@@ -371,6 +372,40 @@ namespace UI.Tests
                         if (a.LooksSameAs(b, FirstRunSetupView.LongWaitAfter))
                             Assert.True(View(a, locked).Equals(View(b, locked)),
                                 $"LooksSameAs({a}, {b}) but the views differ (locked={locked})");
+        }
+
+        // ── Which tabs the first-run setup reduces (design 2.5.5, G15) ──
+
+        [Fact]
+        public void The_setup_leaves_the_Module_tab_as_it_is()
+        {
+            Assert.False(FirstRunSetupView.ShouldReduceTab(ModuleCatalog.TabControl));
+        }
+
+        [Theory]
+        [InlineData("tabRateX")]
+        [InlineData("tabRepository")]
+        [InlineData("TabModule")]
+        [InlineData("tabmodule")]
+        [InlineData("tabModule ")]
+        [InlineData(" tabModule")]
+        [InlineData("")]
+        public void The_setup_reduces_every_other_tab(string tabName)
+        {
+            Assert.True(FirstRunSetupView.ShouldReduceTab(tabName));
+        }
+
+        [Fact]
+        public void A_tab_with_no_name_is_reduced_as_before()
+        {
+            Assert.True(FirstRunSetupView.ShouldReduceTab(null));
+        }
+
+        [Fact]
+        public void The_Module_tab_is_the_designers_tabModule()
+        {
+            // Typed once: the name design 2.5.1 gives the tab. The ribbon task ties it to the designer.
+            Assert.Equal("tabModule", ModuleCatalog.TabControl);
         }
     }
 }
