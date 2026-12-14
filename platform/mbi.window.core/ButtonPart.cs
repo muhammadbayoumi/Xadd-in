@@ -16,8 +16,10 @@ namespace mbi.window.core
     /// <para>
     /// No two places in a part share an id, and each id of the window's list belongs to its own row alone, as the owner
     /// answered on 2026-12-14 (#267, issuecomment-7689255565): <see cref="AddOwn"/> refuses every id of the list, and
-    /// <c>Put</c> refuses any id of the list other than the place's own, which is its row's. Both refuse an id another
-    /// place in the part holds, hidden or left out too. A product's button always has an id of its own.
+    /// <c>Put</c> refuses any id of the list other than the one the place was made with: in a row of several buttons,
+    /// a place never takes a sibling's id, as the owner answered on 2026-12-14 (#267, issuecomment-7702263599).
+    /// Both refuse an id another place in the part holds, hidden or left out too. A product's button always has an id
+    /// of its own.
     /// </para>
     /// Not thread-safe: the window uses it on its UI thread, as it uses its places.
     /// </summary>

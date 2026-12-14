@@ -31,6 +31,12 @@ namespace mbi.window.core
         private bool _hidden;
         private bool _leftOut;
 
+        // The id the place was made with, and the reason it was made to give without an action. A Put that brings
+        // that id back without an action sets that reason again, not always NotDecided: a decided place whose
+        // action has not arrived goes on saying CannotActNow.
+        private readonly string _madeId;
+        private readonly InactiveReason _madeReason;
+
         private readonly Action<ButtonSlot, string> _checkPutId;
 
         /// <summary>Makes a place with its scope and the button that starts in it, given its job as a delegate.</summary>
@@ -51,6 +57,8 @@ namespace mbi.window.core
             RequireButton(id, glyph);
             Scope = scope;
             _reasonWithoutAction = InactiveReason.NotDecided;
+            _madeId = id;
+            _madeReason = InactiveReason.NotDecided;
             Set(id, glyph, ToAction(press, canPress));
         }
 
@@ -94,6 +102,8 @@ namespace mbi.window.core
             RequireButton(id, glyph);
             Scope = scope;
             _reasonWithoutAction = reasonWithoutAction;
+            _madeId = id;
+            _madeReason = reasonWithoutAction;
             _checkPutId = checkPutId;
             Set(id, glyph, action);
         }
@@ -222,7 +232,8 @@ namespace mbi.window.core
 
         /// <summary>
         /// Puts another job and icon, or another button, in this per-product place: a product's change. A place left
-        /// out takes the button and is drawn again. A hidden place stays hidden until <see cref="Show"/>.
+        /// out takes the button and is drawn again. A hidden place stays hidden until <see cref="Show"/>. Put back with
+        /// the id it was made with and no action, the place says again the reason it said when it was made.
         /// </summary>
         /// <param name="id">The id of the button put here.</param>
         /// <param name="glyph">Its glyph, or null.</param>
@@ -233,7 +244,8 @@ namespace mbi.window.core
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, <paramref name="press"/> is an
         /// async method, <paramref name="canPress"/> is given without a job, or the place is in a <see cref="ButtonPart"/>
-        /// and <paramref name="id"/> belongs to another row of the window's list or another place in the same part.
+        /// and <paramref name="id"/> is an id of the window's list other than the one this place was made with, or
+        /// another place in the same part holds it.
         /// </exception>
         public void Put(string id, string glyph, Action press = null, Func<bool> canPress = null)
         {
@@ -243,7 +255,7 @@ namespace mbi.window.core
             if (_checkPutId != null)
                 _checkPutId(this, id);
             Set(id, glyph, action);
-            _reasonWithoutAction = InactiveReason.NotDecided;
+            _reasonWithoutAction = string.Equals(id, _madeId, StringComparison.Ordinal) ? _madeReason : InactiveReason.NotDecided;
             _leftOut = false;
         }
 
@@ -265,7 +277,8 @@ namespace mbi.window.core
 
         /// <summary>
         /// Puts another button, with what it does, in this per-product place: a product's change. A place left out takes
-        /// the button and is drawn again. A hidden place stays hidden until <see cref="Show"/>.
+        /// the button and is drawn again. A hidden place stays hidden until <see cref="Show"/>. Put back with the id it
+        /// was made with and no action, the place says again the reason it said when it was made.
         /// </summary>
         /// <param name="id">The id of the button put here.</param>
         /// <param name="glyph">Its glyph, or null.</param>
@@ -274,8 +287,8 @@ namespace mbi.window.core
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or the place is in a
-        /// <see cref="ButtonPart"/> and <paramref name="id"/> belongs to another row of the window's list or another place
-        /// in the same part.
+        /// <see cref="ButtonPart"/> and <paramref name="id"/> is an id of the window's list other than the one this
+        /// place was made with, or another place in the same part holds it.
         /// </exception>
         public void Put(string id, string glyph, ButtonAction action)
         {
@@ -284,7 +297,7 @@ namespace mbi.window.core
             if (_checkPutId != null)
                 _checkPutId(this, id);
             Set(id, glyph, action);
-            _reasonWithoutAction = InactiveReason.NotDecided;
+            _reasonWithoutAction = string.Equals(id, _madeId, StringComparison.Ordinal) ? _madeReason : InactiveReason.NotDecided;
             _leftOut = false;
         }
 

@@ -514,7 +514,7 @@ namespace Window.Core.Tests
         [InlineData("3i-put-duplicate-product-id-delegate")]
         [InlineData("3j-add-own-with-one-of-the-32-new-ids")]
         [InlineData("3k-put-sibling-id-within-same-multi-button-row")]
-        public void Ids_stay_distinct_and_each_window_id_belongs_to_its_own_row_alone(string route)
+        public void Ids_stay_distinct_and_each_window_id_belongs_to_its_own_place_alone(string route)
         {
             ButtonPart part;
             Action attempt;
@@ -667,6 +667,45 @@ namespace Window.Core.Tests
             }
         }
 
+        [Theory]
+        [InlineData("A2", "a2.main")]
+        [InlineData("D2", "d2.title")]
+        [InlineData("E1", "e1.retry")]
+        [InlineData("G2", "g2.action")]
+        public void A_decided_place_given_its_own_id_back_says_again_it_cannot_act_now(string code, string ownId)
+        {
+            // A product's button took the place, then its own id comes back with no action yet, as when a page gives
+            // way. The place says then what it said when it was made: its row is decided, so never NotDecided.
+            ButtonSlot place = Part(code)[ownId];
+
+            Assert.Equal(InactiveReason.CannotActNow, place.Reason);
+
+            place.Put("rebarx.x", null, (ButtonAction)null);
+            Assert.Equal(InactiveReason.NotDecided, place.Reason);
+            place.Put(ownId, null, (ButtonAction)null);
+            Assert.Equal(InactiveReason.CannotActNow, place.Reason);
+
+            // The same last step through the other form of Put.
+            place.Put("rebarx.x", null, (Action)null);
+            Assert.Equal(InactiveReason.NotDecided, place.Reason);
+            place.Put(ownId, null, (Action)null);
+            Assert.Equal(InactiveReason.CannotActNow, place.Reason);
+        }
+
+        [Fact]
+        public void An_undecided_place_given_its_own_id_back_still_says_not_decided()
+        {
+            // What comes back is the reason the place was made with, which for a button whose use is not decided is
+            // NotDecided.
+            ButtonSlot usage = Part("G4")["g4.usage"];
+
+            usage.Put("rebarx.usage", null, (ButtonAction)null);
+            Assert.Equal(InactiveReason.NotDecided, usage.Reason);
+
+            usage.Put("g4.usage", null, (ButtonAction)null);
+            Assert.Equal(InactiveReason.NotDecided, usage.Reason);
+        }
+
         [Fact]
         public void A_place_outside_any_part_still_accepts_any_non_blank_id()
         {
@@ -674,6 +713,19 @@ namespace Window.Core.Tests
 
             standalone.Put("g4.settings", "settings", DoesNothing);
             Assert.Equal("g4.settings", standalone.Id);
+        }
+
+        [Fact]
+        public void A_place_outside_any_part_given_its_own_id_back_with_no_action_still_says_not_decided()
+        {
+            // It was made to say NotDecided without an action, so its made reason coming back changes nothing there.
+            ButtonSlot standalone = new ButtonSlot(ButtonScope.PerProduct, "rebarx.one", null);
+
+            standalone.Put("rebarx.one", null, (ButtonAction)null);
+            Assert.Equal(InactiveReason.NotDecided, standalone.Reason);
+
+            standalone.Put("rebarx.one", null, (Action)null);
+            Assert.Equal(InactiveReason.NotDecided, standalone.Reason);
         }
 
         [Fact]
