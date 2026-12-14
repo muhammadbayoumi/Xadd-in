@@ -512,7 +512,7 @@ namespace mbi.rebarx.core
             }
             List<CageLine> cageLines = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLine>()
-                : CageLines(arrangement, schedule);
+                : CageLines(arrangement, bars, schedule);
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLap>()
                 : lapStretches.Select(s => new CageLap(s.From, s.To)).ToList();
@@ -819,15 +819,16 @@ namespace mbi.rebarx.core
         /// <summary>A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it.</summary>
         private static void EndRun(List<Group> groups, Line line, double end)
         {
-            AddRun(groups, line.Start, end, line.Bar);
+            line.Groups.Add(AddRun(groups, line.Start, end, line.Bar));
             line.Runs.Add(new Piece(line.Start, end, line.Bar));
         }
 
-        private static void AddRun(List<Group> groups, double start, double end, double bar)
+        private static Group AddRun(List<Group> groups, double start, double end, double bar)
         {
             Group same = groups.FirstOrDefault(g => Math.Abs(g.Start - start) < Tol && Math.Abs(g.End - end) < Tol && g.Bar == bar);
             if (same != null) same.Lines++;
-            else groups.Add(new Group(start, end, bar));
+            else groups.Add(same = new Group(start, end, bar));
+            return same;
         }
 
         /// <summary>Each run cut from stock bars lapped by its own bar's lap; runs from the top first, the longest first.</summary>
@@ -842,10 +843,10 @@ namespace mbi.rebarx.core
                 {
                     int full = BarCutting.RoundUp(stock);
                     bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, full, group.Lines * cut.FullBars,
-                                         full, null, null, group.Start, group.End));
+                                         full, null, null, group.Start, group.End) { Group = group });
                 }
                 bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, cut.LastLength, group.Lines,
-                                     cut.LastLength, null, null, group.Start, group.End));
+                                     cut.LastLength, null, null, group.Start, group.End) { Group = group });
             }
             return bars;
         }
@@ -854,23 +855,30 @@ namespace mbi.rebarx.core
         /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
         /// <see cref="ScheduleBar"/> each is counted in.
         /// </summary>
-        private List<CageLine> CageLines(Arrangement arrangement, List<ScheduleBar> schedule)
+        private List<CageLine> CageLines(Arrangement arrangement, List<Pending> bars, List<ScheduleBar> schedule)
         {
-            List<ScheduleBar> longitudinal = schedule.Where(b => b.Role == BarRole.Longitudinal).ToList();
+            // Each group's marks, in mark order, from the bars it gave (bars[i] is schedule[i]).
+            var marksOf = new Dictionary<Group, List<string>>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                if (bars[i].Group == null) continue;
+                List<string> own;
+                if (!marksOf.TryGetValue(bars[i].Group, out own)) marksOf.Add(bars[i].Group, own = new List<string>());
+                own.Add(schedule[i].Mark);
+            }
             var lines = new List<CageLine>(arrangement.Lines.Count);
             foreach (Line line in arrangement.Lines)
             {
                 var lineBars = new List<CageBar>();
-                foreach (Piece run in line.Runs)
+                for (int r = 0; r < line.Runs.Count; r++)
                 {
-                    List<ScheduleBar> marks = longitudinal
-                        .Where(b => Math.Abs(b.From - run.From) < Tol && Math.Abs(b.To - run.To) < Tol && b.Bar == run.Bar)
-                        .ToList();
+                    Piece run = line.Runs[r];
+                    List<string> marks = marksOf[line.Groups[r]];
                     List<Piece> pieces = StockPieces(run).ToList();
                     for (int i = 0; i < pieces.Count; i++)
                     {
                         Piece piece = pieces[i];
-                        string mark = i == pieces.Count - 1 ? marks[marks.Count - 1].Mark : marks[0].Mark;
+                        string mark = i == pieces.Count - 1 ? marks[marks.Count - 1] : marks[0];
                         lineBars.Add(new CageBar(mark, piece.From, piece.To, piece.Bar));
                     }
                 }
@@ -1293,6 +1301,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The runs the line has ended, top down.</summary>
             internal List<Piece> Runs { get; } = new List<Piece>();
+
+            /// <summary>The group each of <see cref="Runs"/> joined, beside it.</summary>
+            internal List<Group> Groups { get; } = new List<Group>();
         }
 
         /// <summary>One bar's stretch of the cage: a run, or a stock bar cut from it.</summary>
@@ -1466,6 +1477,9 @@ namespace mbi.rebarx.core
             internal double From { get; }
 
             internal double To { get; }
+
+            /// <summary>The longitudinal group the bar is cut for; null for the spiral and the rings.</summary>
+            internal Group Group { get; set; }
         }
     }
 }

@@ -303,9 +303,10 @@ namespace mbi.rebarx.core
         public double? SpiralInsideDiameter { get; }
 
         /// <summary>
-        /// Where each longitudinal bar stands: every bar line, each with its stock bars top down, as the bars are cut. The
-        /// bar lines that stop above the cage bottom come first, then the ones that reach it. Empty when the longitudinal
-        /// bars are blocked.
+        /// Where each longitudinal bar stands: every bar line, each with its stock bars top down, as the bars are cut. First the
+        /// bar lines that stop above the last zone, by their place among the lines, each running one lap past where it stops but
+        /// never past the cage bottom; then the last zone's bar lines, in their order. Empty when the longitudinal bars are
+        /// blocked.
         /// </summary>
         public IReadOnlyList<CageLine> Lines { get; }
 
