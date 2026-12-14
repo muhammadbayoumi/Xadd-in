@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -143,6 +144,40 @@ namespace RebarX.UI.Tests
 
             Assert.IsType<ReadOnlyCollection<SectionCut>>(cuts);
             Assert.Empty(cuts);
+        }
+
+        [Fact]
+        public void A_null_list_is_refused()
+        {
+            var l0 = Long(0, 0, 12000, 16, 20);
+            var s0 = Spiral(0, 0, 12000, 10, 150);
+            var r0 = Ring(0, 0, 12000, 16, 2500);
+
+            ArgumentNullException longEx = Assert.Throws<ArgumentNullException>(() => PileSections.Cuts(12000, null, new[] { s0 }, new[] { r0 }));
+            Assert.Equal("longitudinal", longEx.ParamName);
+
+            ArgumentNullException spiralEx = Assert.Throws<ArgumentNullException>(() => PileSections.Cuts(12000, new[] { l0 }, null, new[] { r0 }));
+            Assert.Equal("spiral", spiralEx.ParamName);
+
+            ArgumentNullException ringsEx = Assert.Throws<ArgumentNullException>(() => PileSections.Cuts(12000, new[] { l0 }, new[] { s0 }, null));
+            Assert.Equal("rings", ringsEx.ParamName);
+        }
+
+        [Fact]
+        public void A_null_row_is_refused()
+        {
+            var l0 = Long(0, 0, 12000, 16, 20);
+            var s0 = Spiral(0, 0, 12000, 10, 150);
+            var r0 = Ring(0, 0, 12000, 16, 2500);
+
+            ArgumentException longEx = Assert.Throws<ArgumentException>(() => PileSections.Cuts(12000, new LongitudinalZoneRow[] { l0, null }, new[] { s0 }, new[] { r0 }));
+            Assert.Equal("longitudinal", longEx.ParamName);
+
+            ArgumentException spiralEx = Assert.Throws<ArgumentException>(() => PileSections.Cuts(12000, new[] { l0 }, new SpiralZoneRow[] { s0, null }, new[] { r0 }));
+            Assert.Equal("spiral", spiralEx.ParamName);
+
+            ArgumentException ringsEx = Assert.Throws<ArgumentException>(() => PileSections.Cuts(12000, new[] { l0 }, new[] { s0 }, new RingZoneRow[] { r0, null }));
+            Assert.Equal("rings", ringsEx.ParamName);
         }
 
         private static LongitudinalZoneRow Long(int row, double from, double to, double count, double bar)

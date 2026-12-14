@@ -46,12 +46,14 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="spiral">The pile type's spiral zone rows, in order.</param>
         /// <param name="rings">The pile type's ring zone rows, in order.</param>
         /// <returns>The cuts, in order down the cage; empty when no level is kept.</returns>
+        /// <exception cref="ArgumentNullException">A list is null.</exception>
+        /// <exception cref="ArgumentException">A list holds a null row.</exception>
         public static IReadOnlyList<SectionCut> Cuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                      IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings)
         {
-            List<LongitudinalZoneRow> longRows = Copy(longitudinal);
-            List<SpiralZoneRow> spiralRows = Copy(spiral);
-            List<RingZoneRow> ringRows = Copy(rings);
+            List<LongitudinalZoneRow> longRows = Copy(longitudinal, nameof(longitudinal));
+            List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
+            List<RingZoneRow> ringRows = Copy(rings, nameof(rings));
 
             List<double> levels = CollectLevels(cageLength, longRows, spiralRows, ringRows);
             var cuts = new List<SectionCut>();
@@ -78,14 +80,11 @@ namespace mbi.rebarx.ui.drawing
             return new ReadOnlyCollection<SectionCut>(cuts);
         }
 
-        private static List<T> Copy<T>(IEnumerable<T> rows) where T : PileZoneRow
+        private static List<T> Copy<T>(IEnumerable<T> rows, string name) where T : PileZoneRow
         {
-            var list = new List<T>();
-            if (rows == null) return list;
-            foreach (T row in rows)
-            {
-                if (row != null) list.Add(row);
-            }
+            if (rows == null) throw new ArgumentNullException(name);
+            var list = new List<T>(rows);
+            if (list.Contains(null)) throw new ArgumentException("A list holds a null row.", name);
             return list;
         }
 
