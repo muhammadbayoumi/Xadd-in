@@ -28,7 +28,7 @@ namespace mbi.platform.drawing
         internal static Bounds Grown(Primitive primitive, ViewTransform view)
         {
             double reach = primitive.DeviceReach(view);
-            return primitive.Bounds.Inflate(reach / view.Scale, reach / (view.Scale * view.VerticalExaggeration));
+            return primitive.Bounds.Inflate(reach / view.Scale, reach / view.ScaleUp);
         }
     }
 }

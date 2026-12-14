@@ -126,7 +126,7 @@ namespace Platform.Tests.Drawing
             var view = new ViewTransform(50, 0.3, Grid, Screen, 96);
             var label = new Label(new EntityRef("t", "label"), Grid, "AB", 0.4, SizeUnit.World, LabelAlignment.BottomLeft, 0, "drawing.annotation");
             double emGiven = 0;
-            HitTesting.TextMeasure measure = (text, em) => { emGiven = em; return Box(text, em); };
+            TextMeasure measure = (text, em) => { emGiven = em; return Box(text, em); };
 
             Assert.Equal(10, HitTesting.Distance(label, view, At(view, 30, 0), measure), 3);
             Assert.Equal(6, HitTesting.Distance(label, view, At(view, 10, 31), measure), 3);
