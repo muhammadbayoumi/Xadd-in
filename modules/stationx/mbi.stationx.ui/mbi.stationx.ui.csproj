@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.stationx.ui: StationX as a module (design: STATIONX-DESIGN.md 2.2, 2.3.1, 4.1): its entry type, its window
+    content, the mapping from the core's tables and issues to the shell's schemas and findings, and its result sheets.
+
+    - mbi.platform and mbi.stationx.core, the base class library, WinForms and System.Drawing only. No Office, no
+      VSTO and no reference to the add-in: Excel is reached through the shell (guard G7, in tests/Modules.Tests).
+    - The add-in never names a type of this assembly: it loads it by name at the first press of StationX's button
+      (design 2.4.3).
+    - net48, the runtime Excel loads the add-in on (AnyCPU). The core's net48 output is the one referenced.
+    - C# 7.3 (risk RK16) and the product's one version, as in mbi.platform.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.stationx.ui</RootNamespace>
+    <AssemblyName>mbi.stationx.ui</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\mbi.stationx.core\mbi.stationx.core.csproj" />
+  </ItemGroup>
+
+</Project>

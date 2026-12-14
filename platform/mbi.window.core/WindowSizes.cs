@@ -1,0 +1,51 @@
+namespace mbi.window.core
+{
+    /// <summary>
+    /// The window's sizes, in logical pixels at 100 % display scale, which the window scales by its DPI. The owner
+    /// approved them on 2026-12-09, the page's floor included (muhammadbayoumi/oxygen#5, issuecomment-7550606294), all
+    /// but the top row's height, which came with the roles of the parts on 2026-12-08 (issuecomment-7508587188). The
+    /// rest were measured on 2026-12-09 in Claude 18.57950.1 for Windows and set beside Supabase and Microsoft's
+    /// guidance (issuecomment-7549358657). The window copies Claude's on the owner's order of 2026-12-07
+    /// (issuecomment-7483463136), which the design profile does not follow yet (#234). A width counts its part's 1-pixel
+    /// edge, and a height its part's 1-pixel line. <see cref="WidthShare"/> shares the window's width by them.
+    /// </summary>
+    public static class WindowSizes
+    {
+        /// <summary>
+        /// The window's narrowest width, as Claude's: room for a side pane at its narrowest beside the page at its floor.
+        /// </summary>
+        public const int MinimumWidth = 600;
+
+        /// <summary>
+        /// The window's shortest height, as Claude's. At it the page keeps 315 between the top row and the status line.
+        /// </summary>
+        public const int MinimumHeight = 400;
+
+        /// <summary>
+        /// The page's narrowest width, and the one change from Claude, whose page shrank to 91 beside an open side pane.
+        /// It is WCAG 2.2's reflow width (1.4.10, Level AA), which WCAG2ICT applies to software as written.
+        /// </summary>
+        public const int PageFloor = 320;
+
+        /// <summary>The side pane's narrowest width: what the window's minimum width leaves beside the page's floor.</summary>
+        public const int SidePaneNarrowest = 280;
+
+        /// <summary>The Activity panel's width, as Claude's.</summary>
+        public const int ActivityPanelWidth = 320;
+
+        /// <summary>The narrowest window that shows the Activity panel. Under it the panel hides by itself, as Claude's does.</summary>
+        public const int ActivityPanelShownFrom = 1040;
+
+        /// <summary>The widest window that hides the sidebar, as Claude's does: shown at 701, hidden at 700.</summary>
+        public const int SidebarHiddenUpTo = 700;
+
+        /// <summary>
+        /// The top row's height: 44, as the roles of the parts give it (issuecomment-7507608871), and its 1-pixel line,
+        /// both as measured in Claude (issuecomment-7483940503).
+        /// </summary>
+        public const int TopRowHeight = 45;
+
+        /// <summary>The status line's height, under the page only, as Claude's line is and Supabase's footer.</summary>
+        public const int StatusLineHeight = 40;
+    }
+}

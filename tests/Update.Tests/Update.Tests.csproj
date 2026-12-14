@@ -19,6 +19,8 @@
          source-linking pattern as Core.Tests / Icon.Tests (the net48 VSTO project can't be
          ProjectReference'd). Later review steps (11A/12A/13A/16A) add more linked pure files here. -->
     <Compile Include="..\..\mbiXaddin\Core\Updates\UpdateDomain.cs" Link="UpdateDomain.cs" />
+    <!-- PurgeRules, in UpdateDomain.cs, matches on Identity's storage key and product name (U-1, #134). -->
+    <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
   </ItemGroup>
 
 </Project>

@@ -169,5 +169,26 @@ namespace Sync.Tests
                 if (!char.IsWhiteSpace(ch)) sb.Append(ch);
             return sb.ToString();
         }
+
+        /// <summary>
+        /// The braces-and-all body of the one method whose dense signature is <paramref name="signature"/>. Fails when the
+        /// signature is missing or not unique, so a guard re-anchors instead of reading the wrong method.
+        /// </summary>
+        public static string Body(string dense, string signature)
+        {
+            int at = dense.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(at >= 0, $"No method '{signature}' - re-anchor this guard.");
+            Assert.True(dense.IndexOf(signature, at + 1, StringComparison.Ordinal) < 0, $"'{signature}' is not unique.");
+
+            int open = dense.IndexOf('{', at + signature.Length);
+            int depth = 0;
+            for (int i = open; i < dense.Length; i++)
+            {
+                if (dense[i] == '{') depth++;
+                else if (dense[i] == '}' && --depth == 0) return dense.Substring(open, i - open + 1);
+            }
+
+            throw new InvalidOperationException("Unbalanced braces after " + signature);
+        }
     }
 }

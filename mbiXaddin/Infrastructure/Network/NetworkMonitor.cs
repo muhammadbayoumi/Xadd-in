@@ -35,6 +35,13 @@ namespace mbiXaddin.Infrastructure.Network
         void Start();
         void Stop();
         Task RequestProbeAsync(bool userInvoked = false);
+
+        /// <summary>
+        /// One check for a failed first-run setup (#194 item 2): the probe, quiet - no status-bar line, and its failures
+        /// logged as warnings, so a long outage sends no error reports and starts no deep diagnostic. Joins a probe
+        /// already running. True when a request reached a Google host while the check ran.
+        /// </summary>
+        Task<bool> RecheckAsync();
     }
 
     /// <summary>
@@ -46,7 +53,9 @@ namespace mbiXaddin.Infrastructure.Network
     ///   • listens to OS network-change events (availability AND address) to drop stale pooled
     ///     connections and revalidate immediately — the fix for "works only after a restart",
     ///   • exposes <see cref="RequestProbeAsync"/> for startup and manual/user-triggered validation.
-    /// There is NO background timer: zero work while idle; recovery is event- and request-driven.
+    /// There is NO background timer: zero work while idle; recovery is event- and request-driven. The one caller that
+    /// asks on a schedule is a failed first-run setup, through <see cref="RecheckAsync"/> and only while it has failed
+    /// (FirstRunSetupCoordinator, #194 item 2).
     /// </summary>
     public sealed class NetworkMonitor : INetworkMonitor
     {
@@ -64,6 +73,10 @@ namespace mbiXaddin.Infrastructure.Network
         // dead - and no CancellationToken could break either one on teardown.
         private readonly object _probeGate = new object();
         private Task _inFlightProbe;
+
+        // The ledger's ReachableReports when the probe in flight started, under _probeGate: a setup check that joins
+        // that probe counts answers from its start, not from the moment it joined (#194 item 2).
+        private long _reportsAtProbeStart;
 
         // The OS-event debounce, as a TRAILING edge. NetworkAddressChanged fires several times for one
         // real change, and the old code handled the FIRST and discarded the rest for 3 seconds. The first
@@ -304,8 +317,20 @@ namespace mbiXaddin.Infrastructure.Network
         // ─────────────────────────────────────────────────────────────
         // Validation probe — a real request whose OUTCOME drives the ledger
         // ─────────────────────────────────────────────────────────────
-        public Task RequestProbeAsync(bool userInvoked = false)
+        public Task RequestProbeAsync(bool userInvoked = false) => StartProbe(userInvoked, recheck: false, out _);
+
+        public async Task<bool> RecheckAsync()
         {
+            // Counted, not timed: any request that reaches Google during the probe this check waits for is the answer -
+            // the probe's own requests or another caller's - counted from that probe's start, also when the check joins it.
+            Task probe = StartProbe(userInvoked: false, recheck: true, out long before);
+            await probe.ConfigureAwait(false);
+            return _ledger.ReachableReports > before;
+        }
+
+        private Task StartProbe(bool userInvoked, bool recheck, out long reportsAtStart)
+        {
+            reportsAtStart = _ledger.ReachableReports;
             if (!_isRunning || _isDisposed) return Task.FromResult(0);
 
             TaskCompletionSource<bool> reservation;
@@ -316,8 +341,13 @@ namespace mbiXaddin.Infrastructure.Network
 
                 // A user-invoked probe JOINS the one already running. It used to take the semaphore with
                 // an unbounded wait, so a second click queued a SECOND full probe behind the first.
+                // A setup check joins too: it needs that probe's answer (#194 item 2).
                 // A background request still simply steps aside, as before.
-                if (busy) return userInvoked ? _inFlightProbe : Task.FromResult(0);
+                if (busy)
+                {
+                    reportsAtStart = _reportsAtProbeStart;
+                    return userInvoked || recheck ? _inFlightProbe : Task.FromResult(0);
+                }
 
                 // RESERVE the slot with a placeholder, and start the work OUTSIDE this lock.
                 //
@@ -334,6 +364,7 @@ namespace mbiXaddin.Infrastructure.Network
                 // The gate now only ever guards field reads and writes.
                 reservation = new TaskCompletionSource<bool>();
                 _inFlightProbe = reservation.Task;
+                _reportsAtProbeStart = reportsAtStart;
             }
 
             // Off the caller's thread entirely, so no caller runs the probe's synchronous prefix.
@@ -341,7 +372,7 @@ namespace mbiXaddin.Infrastructure.Network
             {
                 try
                 {
-                    await RunProbeAsync(userInvoked).ConfigureAwait(false);
+                    await RunProbeAsync(userInvoked, quiet: recheck).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -358,12 +389,12 @@ namespace mbiXaddin.Infrastructure.Network
             return reservation.Task;
         }
 
-        private async Task RunProbeAsync(bool userInvoked)
+        private async Task RunProbeAsync(bool userInvoked, bool quiet)
         {
             IStatusScope scope = null;
             try
             {
-                if (userInvoked || (_state.Snapshot != null && _state.Snapshot.Origin == AddinOrigin.UserAction))
+                if (!quiet && (userInvoked || (_state.Snapshot != null && _state.Snapshot.Origin == AddinOrigin.UserAction)))
                     scope = _statusBar.BeginScope("Connectivity");
 
                 // Fast path: if the OS says there is no adapter, go offline instantly and skip a
@@ -389,9 +420,9 @@ namespace mbiXaddin.Infrastructure.Network
                 // PARALLEL, not sequential: a sequential secondary would only start AFTER the primary's
                 // timeout (past the boot window), so it could never rescue the boot decision.
                 var primaryTask = _http.GetAsync(
-                    Endpoints.SysDefinitionsUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout);
+                    Endpoints.SysDefinitionsUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout, quiet: quiet);
                 var secondaryTask = _http.GetAsync(
-                    Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true, timeout: SecondaryProbeTimeout);
+                    Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true, timeout: SecondaryProbeTimeout, quiet: quiet);
                 // BOTH, and deliberately — do not "return on the first success" here.
                 //
                 // A first draft of this file did, reasoning from the comment above that GitHub's ~200ms

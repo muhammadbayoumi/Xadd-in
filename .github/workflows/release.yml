@@ -249,6 +249,14 @@ jobs:
           "sha=$sha"  >> $env:GITHUB_OUTPUT
           Write-Host "$zip  $((Get-Item $zip).Length) bytes  sha256=$sha"
 
+      # G12 (design 2.3.2 and 2.9; the budgets are D-M9): each catalogue assembly and the platform is installed by
+      # the application manifest, with a digest, within its budget, and the package within its own. The check is
+      # tools/release-g12.ps1, which Core.Tests (G12Tests) runs on manifests it builds. The step has no if: and no
+      # continue-on-error:, so a dry run runs it too and its failure stops a release; G12Tests holds that.
+      - name: Guard - G12, the module assemblies are packaged within their budgets
+        shell: pwsh
+        run: ./tools/release-g12.ps1 -ApplicationFiles 'mbiXaddin\bin\Release\app.publish\Application Files' -Package '${{ steps.pkg.outputs.zip }}'
+
       - name: Read release notes
         id: notes
         shell: pwsh

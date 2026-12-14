@@ -88,10 +88,8 @@ namespace mbiXaddin.Infrastructure.Network
                 bool keepStream = false;
                 try
                 {
-                    await WriteRequestAsync(stream, method, uri, request, bodyBytes, bodyContentType, cookies, ct)
+                    var parsed = await ExchangeAsync(stream, method, uri, request, bodyBytes, bodyContentType, cookies, ct)
                         .ConfigureAwait(false);
-
-                    var parsed = await ReadResponseHeadAsync(stream, ct).ConfigureAwait(false);
                     CollectCookies(parsed.Headers, cookies);
 
                     // ── Redirect handling ──
@@ -132,6 +130,7 @@ namespace mbiXaddin.Infrastructure.Network
             int port = uri.Port;
             IPAddress[] ips;
             try { ips = await _resolve(uri.Host, ct).ConfigureAwait(false); }
+            catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); } // a cancel, as at the end of the race below (#213)
             catch (Exception ex) { throw new HttpRequestException($"DNS resolution failed for {uri.Host}: {ex.Message}", ex); }
 
             if (ips == null || ips.Length == 0)
@@ -197,6 +196,12 @@ namespace mbiXaddin.Infrastructure.Network
                             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
 
+                // Every attempt ended without a stream. If the caller's token ended them (its own cancel, or
+                // HttpClient.Timeout, which cancels the token it passes in), that is a cancellation, the answer
+                // ExchangeAsync gives for the same cancel one phase later. Reported as a network failure, it was
+                // retried by HttpClientService, whose [CANCELLED] and timeout branches never ran (#213). The race's
+                // own budget expiring while the caller's token is live stays a failure: no address answered in time.
+                ct.ThrowIfCancellationRequested();
                 throw new HttpRequestException(
                     $"Happy-Eyeballs connect failed for {uri.Host}:{port} — all {ordered.Count} address(es) unreachable within the {_connectBudget.TotalSeconds:F0}s budget.");
             }
@@ -308,6 +313,37 @@ namespace mbiXaddin.Infrastructure.Network
             if (body != null && body.Length > 0)
                 await stream.WriteAsync(body, 0, body.Length, ct).ConfigureAwait(false);
             await stream.FlushAsync(ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Sends the request and reads the response head, ending both when <paramref name="ct"/> is
+        /// cancelled - by the caller, or by HttpClient.Timeout, which is how the client's limit on waiting
+        /// for an answer reaches this handler.
+        /// </summary>
+        /// <remarks>
+        /// net48's SslStream ignores the token once a write or read is pending, so before this a server
+        /// that went silent after the TLS handshake held the request for ever: HttpClient.Timeout fired
+        /// and nothing ended (issue #194, item 1). Disposing the connection is the one thing that ends a
+        /// pending operation, as in DefaultConnectAsync. The fault it causes is reported as the
+        /// cancellation it is, so HttpClient and the caller see a timeout or a cancel, never an IOException
+        /// that the caller would retry.
+        /// </remarks>
+        private static async Task<ParsedHead> ExchangeAsync(
+            Stream stream, string method, Uri uri, HttpRequestMessage request,
+            byte[] body, string bodyContentType, List<string> cookies, CancellationToken ct)
+        {
+            using (ct.Register(() => { try { stream.Dispose(); } catch { /* Tearing down a cancelled exchange. A throw here means the connection is already gone, which is the outcome we wanted. */ } }))
+            {
+                try
+                {
+                    await WriteRequestAsync(stream, method, uri, request, body, bodyContentType, cookies, ct).ConfigureAwait(false);
+                    return await ReadResponseHeadAsync(stream, ct).ConfigureAwait(false);
+                }
+                catch (Exception) when (ct.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(ct);
+                }
+            }
         }
 
         private static bool IsHandledHeader(string name) =>
@@ -479,6 +515,27 @@ namespace mbiXaddin.Infrastructure.Network
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // The three framing streams below are what GZipStream and DeflateStream read from. On .NET Framework
+    // 4.8 a decompressor reads its base stream through BeginRead, which Stream runs as a task over the
+    // synchronous Read. When a stall or a cancel closes the connection under that read (BodyRead in
+    // TransferMeter.cs disposes the body), the Read fails, and the decompressor - disposed by then - never
+    // calls EndRead. The task's fault would then reach TaskScheduler.UnobservedTaskException, which the
+    // add-in logs and reports as an error, once for every stalled or cancelled compressed body. So each
+    // framing stream marks that fault observed. A decompressor that is still open calls EndRead as before,
+    // and EndRead still throws the fault to it.
+    // ────────────────────────────────────────────────────────────────────────
+    internal static class AbandonedRead
+    {
+        public static IAsyncResult Observe(IAsyncResult read)
+        {
+            if (read is Task task)
+                _ = task.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return read;
+        }
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // Stream that serves a prefix buffer first, then reads from an inner stream.
     // Disposing it disposes the inner stream (and thus the underlying socket chain).
     // ────────────────────────────────────────────────────────────────────────
@@ -489,6 +546,9 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly Stream _inner;
 
         public PrefixedStream(byte[] prefix, Stream inner) { _prefix = prefix ?? Array.Empty<byte>(); _inner = inner; }
+
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+            => AbandonedRead.Observe(base.BeginRead(buffer, offset, count, callback, state));
 
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
@@ -536,6 +596,9 @@ namespace mbiXaddin.Infrastructure.Network
         private long _remaining;
         public LengthLimitedStream(Stream inner, long length) { _inner = inner; _remaining = length; }
 
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+            => AbandonedRead.Observe(base.BeginRead(buffer, offset, count, callback, state));
+
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
             if (_remaining <= 0) return 0;
@@ -576,6 +639,9 @@ namespace mbiXaddin.Infrastructure.Network
         private long _chunkRemaining;   // bytes left in the current chunk
         private bool _done;
         public ChunkedReadStream(Stream inner) { _inner = inner; }
+
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+            => AbandonedRead.Observe(base.BeginRead(buffer, offset, count, callback, state));
 
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
