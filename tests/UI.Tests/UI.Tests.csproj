@@ -82,6 +82,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleCatalog.cs" Link="ModuleCatalog.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="ModuleStatus.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleAccessPolicy.cs" Link="ModuleAccessPolicy.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleFailureDialog.cs" Link="ModuleFailureDialog.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\ModuleFailureCopy.cs" Link="ModuleFailureCopy.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
     <!-- The state's half of M1 part (b1), design 2.5.6: the state service itself, so AddinStateModulesTests can hold the
          module map in every snapshot, its one setter under the state's lock, and its one post to the UI thread. It

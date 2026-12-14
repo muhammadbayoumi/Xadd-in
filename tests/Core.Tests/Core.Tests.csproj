@@ -140,11 +140,13 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncRequest.cs" Link="SyncRequest.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Constants\SyncStatus.cs" Link="SyncStatus.cs" />
     <!-- The module system's host decisions (M1 part (b); design 2.2.1, 2.4.1, 2.4.2, 2.5.6, 2.7): the catalogue, a module's
-         status, the access policy and the start-up audit. All four are pure; UserProfile.cs above gives LicenseTier. -->
+         status, the access policy, the start-up audit and the session's activation record. All five are pure;
+         UserProfile.cs above gives LicenseTier. -->
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleCatalog.cs" Link="ModuleCatalog.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="ModuleStatus.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleAccessPolicy.cs" Link="ModuleAccessPolicy.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\StartupAudit.cs" Link="StartupAudit.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleActivations.cs" Link="ModuleActivations.cs" />
   </ItemGroup>
 
   <ItemGroup>

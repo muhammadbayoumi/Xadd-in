@@ -5,6 +5,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.Assets;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Modules;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Setup;
 using mbiXaddin.Infrastructure.Network;
@@ -15,10 +16,12 @@ using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
+using mbiXaddin.UI.Modules;
 using mbiXaddin.UI.TaskPane;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -57,6 +60,12 @@ namespace mbiXaddin.Bootstrap
 
         // ─── User interface context ───
         private static SynchronizationContext _capturedContext;
+        /// <summary>
+        /// The UI context <see cref="CaptureContext"/> captured at start-up; null when none could be captured, and
+        /// after shutdown. The module bridge hands it to each module, so a module's posts reach Excel's UI thread
+        /// whatever context is current at a press (design 2.2.3).
+        /// </summary>
+        internal static SynchronizationContext UiContext => _capturedContext;
 
         // ─── Service references ───
         private static INetworkMonitor _network;
@@ -768,6 +777,18 @@ namespace mbiXaddin.Bootstrap
                           "The setup group offers Retry; the full ribbon stays hidden until setup succeeds."
                         : "Add-in started in degraded mode (pipeline failed). Local data may be available.",
                     SourceName);
+
+                // 4. Start-up audit (guard G1a, design 2.4.1 and 2.4.2): no mbi.* assembly may be loaded
+                //    before a module is pressed. Logs one Error (which reaches telemetry) if any is.
+                var loadedNames = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name);
+                var unexpectedModules = StartupAudit.Unexpected(loadedNames, ModuleSession.ActivatedIds);
+                if (unexpectedModules.Count > 0)
+                {
+                    _logger?.LogError(
+                        "Unexpected module assemblies loaded at start-up: " + string.Join(", ", unexpectedModules) + ".",
+                        null,
+                        SourceName);
+                }
             }
             catch (Exception ex)
             {

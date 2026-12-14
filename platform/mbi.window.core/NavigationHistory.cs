@@ -87,10 +87,7 @@ namespace mbi.window.core
 
         private static void Require(string page)
         {
-            if (page == null)
-                throw new ArgumentNullException(nameof(page));
-            if (string.IsNullOrWhiteSpace(page))
-                throw new ArgumentException("A page needs an id that is not empty.", nameof(page));
+            CoreText.Require(page, nameof(page), "A page needs an id that is not empty.");
         }
     }
 }
