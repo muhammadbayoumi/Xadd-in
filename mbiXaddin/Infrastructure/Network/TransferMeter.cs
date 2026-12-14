@@ -7,7 +7,7 @@
  * is "no file or byte progress for N seconds").
  *
  * WHEN, ON A MONOTONIC CLOCK. "When the last byte arrived" feeds an elapsed interval, so it is a Stopwatch
- * timestamp, never DateTime.UtcNow (.claude/review-profile.md section 2; the project shipped the wall-clock
+ * timestamp, never DateTime.UtcNow (.claude/mbi-review-profile.md section 2; the project shipped the wall-clock
  * version of this defect three times, issue #41). The first version of this file stamped UtcNow and exposed
  * a DateTime, which forced its one consumer to subtract it from the wall clock: a time sync stepping the
  * clock back an hour then made "seconds since the last byte" negative, and the setup watchdog stayed blind

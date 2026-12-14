@@ -1,6 +1,6 @@
 # Design profile — Xadd-in
 
-The project's half of the `design-the-experience` skill. The skill is the same file in
+The project's half of the `mbi-design` skill. The skill is the same file in
 every project and carries the stages, the three reasons for a departure, the states and
 the review. This carries what it cannot know, and nothing else.
 
@@ -282,7 +282,7 @@ Microsoft's ribbon guidance disagrees.
 
 In this repository's issues. A surface's study is one issue titled
 `Study: design of <surface>`, for example `Study: design of the StationX window`.
-`Study:` is the prefix the record-it profile gives an open problem that needs
+`Study:` is the prefix the mbi-record profile gives an open problem that needs
 investigating; "design of" marks a surface's study among the others. Where the work
 belongs to a plan, the issue is in that plan's milestone ("StationX phase 1" is the
 first). The reference sheet, the images, the review's result and the owner's answer are
