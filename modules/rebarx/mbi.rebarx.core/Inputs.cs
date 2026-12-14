@@ -6,8 +6,8 @@ using System.Linq;
 namespace mbi.rebarx.core
 {
     /// <summary>
-    /// The names of the tables and columns the piles calculation reads, as issues cite them. The workbook's tables
-    /// and their headers come with the window.
+    /// The names of the tables and columns the piles calculation reads, as issues cite them. The workbook's tables are
+    /// defined from these names in mbi.rebarx.ui, which gives each column its header words and each table its sheet.
     /// </summary>
     public static class PileTables
     {
@@ -101,6 +101,12 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: a pile's mark.</summary>
         public const string Pile = "Pile";
+
+        /// <summary>Column: a pile's easting, m. It passes through to the shop drawing.</summary>
+        public const string X = "X";
+
+        /// <summary>Column: a pile's northing, m. It passes through to the shop drawing.</summary>
+        public const string Y = "Y";
 
         /// <summary>Column: a pile's cut-off level, m.</summary>
         public const string CutOff = "CutOff";

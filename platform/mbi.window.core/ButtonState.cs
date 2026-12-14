@@ -8,7 +8,7 @@ namespace mbi.window.core
 
         /// <summary>
         /// Drawn in its place, but pressing it does nothing: its use is not decided yet, or its job cannot act now,
-        /// as back cannot at the first page.
+        /// as back cannot at the first page. <see cref="ButtonSlot.Reason"/> says which.
         /// </summary>
         Inactive,
 
