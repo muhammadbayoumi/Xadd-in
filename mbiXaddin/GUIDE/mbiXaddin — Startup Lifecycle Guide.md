@@ -878,6 +878,8 @@ services.AddSingleton<IMyService, MyService>();
 
 **Place it AFTER** its dependencies (e.g., after `ILoggerService` if you depend on logger).
 
+> **Exception — Module types:** Never register an `mbi.*` type, `ModuleSession`, or any type under `PlatformBridge/` in `AddinServices.Initialize` (rule L2, guard G1c). A module composes its own objects in `Initialize(IModuleHost)`.
+
 ### Step 3: Use Constructor Injection
 
 ```csharp
@@ -897,7 +899,7 @@ public sealed class MyService : IMyService
 **Don't** use `AddinServices.Get<>()` inside services — that's an anti-pattern that hides
 dependencies. Use it ONLY in:
 - VSTO Ribbon class (no constructor injection support)
-- Static helper methods
+- Static helper methods (including `PlatformBridge/ModuleBridge`, which resolves host services on demand for `ModuleHostAdapter`)
 
 ### Step 4: Verify Lifecycle
 
