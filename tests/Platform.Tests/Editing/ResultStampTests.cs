@@ -16,10 +16,10 @@ namespace Platform.Tests.Editing
         {
             // Two module rows that differ, as StationX's stamp has them (#185 -7671283994), so their order and rows show.
             ResultStamp stamp = Stamp(Project, Tolerance);
-            string[,] cells = stamp.Cells(Input, Output);
+            string[,] cells = stamp.Cells(Input, Output, 39);
 
-            Assert.Equal(9, stamp.RowCount);
-            Assert.Equal(9, cells.GetLength(0));
+            Assert.Equal(10, stamp.RowCount);
+            Assert.Equal(10, cells.GetLength(0));
             Assert.Equal(3, cells.GetLength(1));
             string[][] expected =
             {
@@ -29,6 +29,7 @@ namespace Platform.Tests.Editing
                 new[] { "Output fingerprint", null, Output },
                 new[] { "Versions", null, "module 0.1.0; calculation 1; table layout 1" },
                 new[] { "Workbook", null, "Piles.xlsx" },
+                new[] { "Results end", null, "39" },
                 new[] { "Project", null, "Bridge 7" },
                 new[] { "Matching tolerance", null, "5 mm" },
                 new[] { Note, null, null },
@@ -38,8 +39,43 @@ namespace Platform.Tests.Editing
                 for (int c = 0; c < 3; c++)
                     Assert.True(expected[r][c] == cells[r, c], "cell " + r + "," + c + ": " + cells[r, c]);
             }
-            Assert.Equal(new[] { "Calculated", "Input fingerprint", "Output fingerprint", "Versions", "Workbook" }, ResultStamp.PlatformLabels);
-            Assert.Equal(7, Stamp().RowCount);
+            // Row 7, "Results end": where the results end. The module's rows start under it, and the note stays last.
+            Assert.Equal("Results end", cells[6, 0]);
+            Assert.Equal("39", cells[6, 2]);
+            Assert.Equal("Project", cells[7, 0]);
+            Assert.Equal(Note, cells[stamp.RowCount - 1, 0]);
+            Assert.Equal(new[] { "Calculated", "Input fingerprint", "Output fingerprint", "Versions", "Workbook", "Results end" }, ResultStamp.PlatformLabels);
+            Assert.Equal(8, Stamp().RowCount);
+        }
+
+        [Fact]
+        public void The_results_last_row_is_written_as_plain_digits_and_refused_outside_the_sheet()
+        {
+            ResultStamp stamp = Stamp();
+            ResultStamp two = Stamp(Project, Tolerance);
+            // Digits alone: no sign, no separator and no leading zero, whatever the culture.
+            Assert.Equal("123456", Under.Culture("de-DE", () => stamp.Cells(Input, Output, 123456)[6, 2]));
+            Assert.Equal("9", Under.Culture("ar-SA", () => stamp.Cells(Input, Output, 9)[6, 2]));
+
+            // Right under the stamp's rows, and on the sheet: a row inside the stamp, or past the sheet, is refused.
+            foreach (int bad in new[] { stamp.RowCount, 0, -1, 1048577 })
+                Assert.Equal("resultsLastRow", Assert.Throws<ArgumentOutOfRangeException>(() => stamp.Cells(Input, Output, bad)).ParamName);
+            Assert.Equal("resultsLastRow",
+                         Assert.Throws<ArgumentOutOfRangeException>(() => two.Cells(Input, Output, 9)).ParamName);
+            Assert.Equal("11", two.Cells(Input, Output, two.RowCount + 1)[6, 2]);
+            Assert.Equal("9", stamp.Cells(Input, Output, stamp.RowCount + 1)[6, 2]);
+            Assert.Equal("1048576", stamp.Cells(Input, Output, 1048576)[6, 2]);
+        }
+
+        [Fact]
+        public void The_results_last_row_reads_back()
+        {
+            Assert.Equal(39, ResultStampRead.TryRead(StampValue2(Stamp(), resultsLastRow: 39), Title, out _).ResultsLastRow);
+            // Row 8, the first under the shortest stamp, reads, though no stamp of two module rows can write it.
+            Assert.Equal(8, ResultStampRead.TryRead(With(StampValue2(Stamp()), 7, 3, "8"), Title, out _).ResultsLastRow);
+            Assert.Equal(1048576, ResultStampRead.TryRead(StampValue2(Stamp(), resultsLastRow: 1048576), Title, out _).ResultsLastRow);
+            Assert.Equal(123456, Under.Culture("th-TH",
+                () => ResultStampRead.TryRead(StampValue2(Stamp(), resultsLastRow: 123456), Title, out _)).ResultsLastRow);
         }
 
         [Theory]
@@ -52,7 +88,7 @@ namespace Platform.Tests.Editing
         {
             var precise = new DateTimeOffset(2026, 12, 13, 9, 30, 15, 987, TimeSpan.FromHours(2));
             string text = Under.Culture(culture,
-                () => new ResultStamp(Title, precise, "0.1.0", 1, "Piles.xlsx", Note).Cells(Input, Output)[1, 2]);
+                () => new ResultStamp(Title, precise, "0.1.0", 1, "Piles.xlsx", Note).Cells(Input, Output, 39)[1, 2]);
             Assert.Equal("2026-12-13T09:30:15+02:00", text);
         }
 
@@ -61,14 +97,14 @@ namespace Platform.Tests.Editing
         {
             var india = new DateTimeOffset(2026, 1, 2, 3, 4, 5, 600, new TimeSpan(-5, -30, 0));
             ResultStamp stamp = new ResultStamp(Title, india, "0.1.0", 1, "Piles.xlsx", Note);
-            Assert.Equal("2026-01-02T03:04:05-05:30", stamp.Cells(Input, Output)[1, 2]);
+            Assert.Equal("2026-01-02T03:04:05-05:30", stamp.Cells(Input, Output, 39)[1, 2]);
             Assert.Equal(new DateTimeOffset(2026, 1, 2, 3, 4, 5, new TimeSpan(-5, -30, 0)), stamp.Calculated);
             Assert.Equal(new TimeSpan(-5, -30, 0), stamp.Calculated.Offset);
 
             // An afternoon time, so the 24-hour clock shows, written and read back.
             var utc = new DateTimeOffset(2026, 12, 13, 19, 30, 15, TimeSpan.Zero);
             var evening = new ResultStamp(Title, utc, "0.1.0", 1, "Piles.xlsx", Note);
-            Assert.Equal("2026-12-13T19:30:15+00:00", evening.Cells(Input, Output)[1, 2]);
+            Assert.Equal("2026-12-13T19:30:15+00:00", evening.Cells(Input, Output, 39)[1, 2]);
             Assert.Equal(utc, ResultStampRead.TryRead(StampValue2(evening), Title, out _).Calculated);
         }
 
@@ -76,14 +112,15 @@ namespace Platform.Tests.Editing
         public void Both_fingerprints_are_SHA_256_as_the_host_s_hasher_gives_them()
         {
             ResultStamp stamp = Stamp();
+            // The results row is 0, which Cells refuses: the fingerprints are checked first.
             foreach (string bad in new[] { Output.ToUpperInvariant(), Output.Substring(1), Output + "0", Output.Substring(1) + "g", null })
             {
-                Assert.Equal("inputFingerprint", Assert.Throws<ArgumentException>(() => stamp.Cells(bad, Output)).ParamName);
-                Assert.Equal("outputFingerprint", Assert.Throws<ArgumentException>(() => stamp.Cells(Input, bad)).ParamName);
+                Assert.Equal("inputFingerprint", Assert.Throws<ArgumentException>(() => stamp.Cells(bad, Output, 0)).ParamName);
+                Assert.Equal("outputFingerprint", Assert.Throws<ArgumentException>(() => stamp.Cells(Input, bad, 0)).ParamName);
             }
             string zeros = new string('0', 64);
-            Assert.Equal(zeros, stamp.Cells(zeros, Output)[2, 2]);
-            Assert.Equal(zeros, stamp.Cells(Input, zeros)[3, 2]);
+            Assert.Equal(zeros, stamp.Cells(zeros, Output, 39)[2, 2]);
+            Assert.Equal(zeros, stamp.Cells(Input, zeros, 39)[3, 2]);
         }
 
         [Fact]
@@ -110,11 +147,11 @@ namespace Platform.Tests.Editing
             var stamp = new ResultStamp(Title, Calculated, "0.1.0", 1, "Piles.xlsx", Note, further);
             further[0] = "changed after the stamp was made";
 
-            Assert.Equal("module 0.1.0; calculation 1; table layout 1; template T-01 2", stamp.Cells(Input, Output)[4, 2]);
+            Assert.Equal("module 0.1.0; calculation 1; table layout 1; template T-01 2", stamp.Cells(Input, Output, 39)[4, 2]);
             Assert.Equal(new[] { "table layout 1", "template T-01 2" }, stamp.OtherVersions);
 
             var plain = new ResultStamp(Title, Calculated, "0.1.0", 1, "Piles.xlsx", Note);
-            Assert.Equal("module 0.1.0; calculation 1", plain.Cells(Input, Output)[4, 2]);
+            Assert.Equal("module 0.1.0; calculation 1", plain.Cells(Input, Output, 39)[4, 2]);
             Assert.Empty(plain.OtherVersions);
         }
 
@@ -129,13 +166,13 @@ namespace Platform.Tests.Editing
             }
 
             // "module " + the version + "; calculation 1" fills a cell's 32,767 characters at a version of 32,745.
-            Assert.Equal(32767, new ResultStamp(Title, Calculated, new string('x', 32745), 1, "P.xlsx", Note).Cells(Input, Output)[4, 2].Length);
+            Assert.Equal(32767, new ResultStamp(Title, Calculated, new string('x', 32745), 1, "P.xlsx", Note).Cells(Input, Output, 39)[4, 2].Length);
             Assert.Equal("moduleVersion",
                 Assert.Throws<ArgumentException>(() => new ResultStamp(Title, Calculated, new string('x', 32746), 1, "P.xlsx", Note)).ParamName);
 
             // "module 0.1.0; calculation 1" is 27 characters, so "; " and one further version fill the cell at 32,738.
             Assert.Equal(32767,
-                new ResultStamp(Title, Calculated, "0.1.0", 1, "P.xlsx", Note, new[] { new string('x', 32738) }).Cells(Input, Output)[4, 2].Length);
+                new ResultStamp(Title, Calculated, "0.1.0", 1, "P.xlsx", Note, new[] { new string('x', 32738) }).Cells(Input, Output, 39)[4, 2].Length);
             Assert.Equal("otherVersions", Assert.Throws<ArgumentException>(
                 () => new ResultStamp(Title, Calculated, "0.1.0", 1, "P.xlsx", Note, new[] { new string('x', 32739) })).ParamName);
         }
@@ -214,6 +251,16 @@ namespace Platform.Tests.Editing
             new object[] { 6, null },
             new object[] { 6, "  " },
             new object[] { 6, 7.0 },
+            new object[] { 7, "038" },                                   // a leading zero
+            new object[] { 7, "+39" },
+            new object[] { 7, " 39" },
+            new object[] { 7, "39 " },
+            new object[] { 7, "39.0" },
+            new object[] { 7, "" },
+            new object[] { 7, "7" },                                     // inside the stamp's rows
+            new object[] { 7, "1048577" },                               // past the sheet
+            new object[] { 7, 39.0 },                                    // Excel turned the number into a double
+            new object[] { 7, null },
         };
 
         [Theory]
@@ -228,7 +275,7 @@ namespace Platform.Tests.Editing
         public void The_reader_goes_by_position_and_lets_a_later_stamp_add_version_parts()
         {
             object[,] value2 = StampValue2(Stamp());
-            for (int row = 2; row <= 6; row++)
+            for (int row = 2; row <= 7; row++)
                 value2 = With(value2, row, 1, "Label " + row);
             value2 = With(value2, 5, 3, "module 0.2.0; calculation 2; layout 1");
             value2 = With(value2, 3, 2, "a note in B");
@@ -241,19 +288,19 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
-        public void The_reader_takes_A1_to_C6_as_Excel_gives_them()
+        public void The_reader_takes_A1_to_C7_as_Excel_gives_them()
         {
             object[,] oneBased = StampValue2(Stamp());
-            var zeroBased = new object[6, 3];
-            for (int r = 0; r < 6; r++)
+            var zeroBased = new object[7, 3];
+            for (int r = 0; r < 7; r++)
             {
                 for (int c = 0; c < 3; c++)
                     zeroBased[r, c] = oneBased[r + 1, c + 1];
             }
             Assert.NotNull(ResultStampRead.TryRead(zeroBased, Title, out _));
 
-            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(new object[5, 3], Title, out _));
-            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(new object[6, 2], Title, out _));
+            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(new object[6, 3], Title, out _));
+            Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(new object[7, 2], Title, out _));
             Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead("RebarX results", Title, out _));
             Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(oneBased, " ", out _));
             Assert.Throws<ArgumentException>(() => ResultStampRead.TryRead(oneBased, null, out _));
