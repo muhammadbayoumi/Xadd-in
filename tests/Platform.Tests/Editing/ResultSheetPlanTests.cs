@@ -56,6 +56,48 @@ namespace Platform.Tests.Editing
             layout.Blocks.Select(b => $"title {b.TitleRow}, lines {b.LineCount}, header {b.HeaderRow}, body {b.BodyRowCount}, total {b.TotalRow}, last {b.LastRow}")
                   .ToArray();
 
+        // The plan refuses <paramref name="tables"/>, which the user moved: nothing is deleted, changed, kept or cleared.
+        private static void RefusedMoved(ResultSheetPlan plan, params string[] tables)
+        {
+            Assert.Equal(ResultSheetRefusalKind.TablesMoved, plan.Refusal.Kind);
+            Assert.Equal("RebarX BBS", plan.Refusal.SheetName);
+            Assert.Equal("RebarX BBS", plan.SheetName);
+            Assert.Equal(tables.Select(t => (t, "RebarX BBS")).ToArray(), TablePairs(plan.Refusal));
+            Assert.Empty(plan.Refusal.Names);
+            Assert.Null(plan.OldStamp);
+            Assert.Empty(plan.RowChanges);
+            Assert.Empty(plan.TablesToDelete);
+            Assert.Empty(plan.KeptTables);
+            Assert.Empty(plan.ClearRanges);
+            Assert.Empty(plan.DroppedTables);
+            Assert.False(plan.CreatesSheet);
+        }
+
+        // The sheet as the module wrote it, with the table named <paramref name="name"/> where the user left it instead:
+        // its header on row <paramref name="headerRow"/> and its last row <paramref name="lastRow"/>, from column
+        // <paramref name="firstColumn"/> and with <paramref name="headers"/>.
+        private static ExistingSheet Moved(ExistingSheet written, string name, int headerRow, int lastRow, int firstColumn = 1,
+                                           IReadOnlyList<string> headers = null) =>
+            new ExistingSheet(written.Name, written.StampValue2,
+                              written.Tables.Select(t => t.Name != name ? t
+                                  : new ExistingTable(t.Name, headerRow, firstColumn, headers ?? t.Headers, lastRow)).ToList(),
+                              Math.Max(written.LastUsedRow, lastRow));
+
+        // The same, with every table from the one named <paramref name="from"/> on <paramref name="rows"/> lower.
+        private static ExistingSheet Shifted(ExistingSheet written, string from, int rows)
+        {
+            bool reached = false;
+            return new ExistingSheet(written.Name, written.StampValue2, written.Tables.Select(t =>
+            {
+                reached |= t.Name == from;
+                return reached ? new ExistingTable(t.Name, t.HeaderRow + rows, t.FirstColumn, t.Headers, t.LastRow + rows) : t;
+            }).ToList(), written.LastUsedRow);
+        }
+
+        // The same sheet under another stamp.
+        private static ExistingSheet Stamped(ExistingSheet sheet, object[,] stampValue2) =>
+            new ExistingSheet(sheet.Name, stampValue2, sheet.Tables, sheet.LastUsedRow);
+
         [Fact]
         public void The_BBS_sheet_lays_out_as_its_page_draws_it()
         {
@@ -604,50 +646,107 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
-        public void A_module_table_off_column_A_inside_the_stamp_or_out_of_order_is_deleted_then_created()
+        public void A_module_table_the_user_moved_down_column_A_is_refused_and_no_row_of_theirs_goes()
         {
-            object[,] stamp = StampValue2(Stamp());
-            ExistingSheet moved = new ExistingSheet("RebarX BBS", stamp, new[]
-            {
-                new ExistingTable("rebarx_bbs", 16, 1, Headers, 26),
-                new ExistingTable("RebarX_MassBySize", 29, 2, Headers, 32),
-                new ExistingTable("RebarX_MassByType", 35, 1, Headers, 39),
-            }, 39);
-            ResultSheetPlan plan = PlanWith(BbsSheet(), moved).Plan;
-            Assert.Equal(new[] { "RebarX_MassBySize" }, plan.TablesToDelete);
-            Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassByType" }, Kept(plan));
-            Assert.Equal(new[] { "rebarx_bbs", "RebarX_MassByType" }, plan.KeptTables.Select(t => t.FoundName));
-            Assert.Empty(plan.ChangedTables);
-            Assert.Empty(plan.DroppedTables);
-            Assert.Empty(plan.RowChanges);
+            // #365's case 1: the last table dragged onto rows 100 to 104, among rows of the user's own. It was deleted and
+            // created again at its place, and the rows between went as the old results' tail, the user's among them.
+            ExistingSheet written = Written(BbsSheet());
+            RefusedMoved(PlanWith(BbsSheet(), Moved(written, "RebarX_MassByType", 100, 104)).Plan, "RebarX_MassByType");
+        }
 
-            // The last table off column A: its rows are still the module's, so nothing is moved for their sake.
-            ExistingSheet lastMoved = new ExistingSheet("RebarX BBS", stamp, new[]
-            {
-                new ExistingTable("RebarX_BBS", 16, 1, Headers, 26),
-                new ExistingTable("RebarX_MassBySize", 29, 1, Headers, 32),
-                new ExistingTable("RebarX_MassByType", 35, 2, Headers, 39),
-            }, 39);
-            ResultSheetPlan created = PlanWith(BbsSheet(), lastMoved).Plan;
-            Assert.Equal(new[] { "RebarX_MassByType" }, created.TablesToDelete);
-            Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize" }, Kept(created));
-            Assert.Empty(created.RowChanges);
+        [Fact]
+        public void A_module_table_off_column_A_a_dropped_one_far_below_one_out_of_order_or_one_in_the_stamp_is_refused()
+        {
+            ExistingSheet written = Written(BbsSheet());
 
-            ExistingSheet outOfOrder = new ExistingSheet("RebarX BBS", stamp, new[]
-            {
-                new ExistingTable("RebarX_MassByType", 9, 1, Headers, 13),
-                new ExistingTable("RebarX_BBS", 21, 1, Headers, 31),
-                new ExistingTable("RebarX_MassBySize", 33, 1, Headers, 36),
-            }, 41);
-            plan = PlanWith(BbsSheet(), outOfOrder).Plan;
-            Assert.Equal(new[] { "RebarX_MassByType" }, plan.TablesToDelete);
-            Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize" }, Kept(plan));
-            Assert.Equal(new[] { 16, 29 }, new[] { 21, 33 }.Select(row => Follow(row, plan.RowChanges)));
+            // #365's case 2: the last table on its written rows, but off column A.
+            RefusedMoved(PlanWith(BbsSheet(), Moved(written, "RebarX_MassByType", 35, 39, firstColumn: 2)).Plan, "RebarX_MassByType");
 
-            ExistingSheet inStamp = new ExistingSheet("RebarX BBS", stamp, new[] { new ExistingTable("RebarX_BBS", 7, 1, Headers, 10) }, 10);
-            plan = PlanWith(BbsSheet(), inStamp).Plan;
-            Assert.Equal(new[] { "RebarX_BBS" }, plan.TablesToDelete);
-            Assert.Empty(plan.KeptTables);
+            // #365's case 3: a table of an earlier layout, far below the results, on rows the user took since the module's write.
+            ResultSheet dropping = BbsSheet(droppedTables: new[] { "RebarX_Old" });
+            ExistingSheet farBelow = new ExistingSheet(written.Name, written.StampValue2,
+                written.Tables.Concat(new[] { new ExistingTable("RebarX_Old", 100, 1, NoteHeaders, 102) }).ToList(), 102);
+            RefusedMoved(PlanWith(dropping, farBelow).Plan, "RebarX_Old");
+            // The control: the same table among the results, in column A, on rows no other table has, is dropped as before.
+            ExistingSheet among = new ExistingSheet(written.Name, written.StampValue2,
+                written.Tables.Concat(new[] { new ExistingTable("RebarX_Old", 27, 1, NoteHeaders, 28) }).ToList(), written.LastUsedRow);
+            ResultSheetPlan control = PlanWith(dropping, among).Plan;
+            Assert.Null(control.Refusal);
+            Assert.Equal(new[] { "RebarX_Old" }, control.DroppedTables);
+            Assert.Equal(new[] { "RebarX_Old" }, control.TablesToDelete);
+            Assert.Empty(control.RowChanges);
+
+            // Out of order: the last table comes after the one by bar size in the blocks' order, but sits above it.
+            ExistingSheet outOfOrder = new ExistingSheet(written.Name, StampValue2(Stamp(), resultsLastRow: 35), new[]
+            {
+                new ExistingTable("RebarX_BBS", 20, 1, Headers, 30),
+                new ExistingTable("RebarX_MassBySize", 32, 1, Headers, 35),
+                new ExistingTable("RebarX_MassByType", 14, 1, Headers, 18),
+            }, 35);
+            RefusedMoved(PlanWith(BbsSheet(), outOfOrder).Plan, "RebarX_MassByType");
+
+            // In the stamp's rows: the first table on rows 6 to 9, over the stamp's own last rows.
+            RefusedMoved(PlanWith(BbsSheet(), Moved(written, "RebarX_BBS", 6, 9)).Plan, "RebarX_BBS");
+        }
+
+        [Fact]
+        public void A_table_pushed_past_the_stamp_s_results_row_or_one_under_a_former_name_off_column_A_is_refused()
+        {
+            ExistingSheet written = Written(BbsSheet());
+
+            // The user put three rows in inside the results, above the last two tables. The stamp still says 39, so the last
+            // table, now ending on 42, is below where the module's write ended.
+            RefusedMoved(PlanWith(BbsSheet(), Shifted(written, "RebarX_MassBySize", 3)).Plan, "RebarX_MassByType");
+
+            // Under a former name: the schedule, in column B.
+            ResultSheet formerly = Formerly(BbsSheet(), "RebarX_BBS", "RebarX_Schedule");
+            ExistingSheet inB = Renamed(Moved(written, "RebarX_BBS", 16, 26, firstColumn: 2), "RebarX_BBS", "RebarX_Schedule");
+            RefusedMoved(PlanWith(formerly, inB).Plan, "RebarX_Schedule");
+        }
+
+        [Fact]
+        public void No_agreement_lifts_a_moved_table_and_a_stamp_that_does_not_read_has_no_results_row_to_measure_from()
+        {
+            ExistingSheet written = Written(BbsSheet());
+
+            // Moved, and with other columns too: moved comes first, and the agreement to recreate changed tables does not reach it.
+            ExistingSheet wider = Moved(written, "RebarX_MassByType", 35, 39, firstColumn: 2, headers: new[] { "Member", "Mass", "Extra" });
+            RefusedMoved(PlanWith(BbsSheet(), ResultSheetAgreements.RecreateChangedTables, wider).Plan, "RebarX_MassByType");
+
+            const ResultSheetAgreements all = ResultSheetAgreements.RewriteUnreadableStamp | ResultSheetAgreements.RecreateChangedTables
+                                            | ResultSheetAgreements.RewriteWithoutTables;
+            RefusedMoved(PlanWith(BbsSheet(), all, Moved(written, "RebarX_MassByType", 100, 104)).Plan, "RebarX_MassByType");
+
+            // Under a stamp the user edited, the rewrite agreed: off column A still refuses. Down column A does not, since
+            // the stamp does not say where the results ended.
+            object[,] edited = With(StampValue2(Stamp()), 2, 3, "2026-12-13 09:30:15");
+            RefusedMoved(PlanWith(BbsSheet(), ResultSheetAgreements.RewriteUnreadableStamp,
+                                  Stamped(Moved(written, "RebarX_MassByType", 35, 39, firstColumn: 2), edited)).Plan, "RebarX_MassByType");
+            ResultSheetPlan down = PlanWith(BbsSheet(), ResultSheetAgreements.RewriteUnreadableStamp,
+                                            Stamped(Moved(written, "RebarX_MassByType", 100, 104), edited)).Plan;
+            Assert.Null(down.Refusal);
+            Assert.Null(down.OldStamp);
+            Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize", "RebarX_MassByType" }, Kept(down));
+        }
+
+        [Fact]
+        public void Under_a_stamp_that_reads_the_old_results_end_at_its_row_so_what_lies_under_them_stays_under_the_new()
+        {
+            // #374 item 1: the block of mass by pile type is gone from the sheet. Its rows, 33 to 39, are the module's, so they
+            // go with the old results, and the notes under them land right under the new ones.
+            ExistingSheet written = Written(BbsSheet(), below: 5);
+            ResultSheetPlan shorter = PlanWith(Without(BbsSheet(), "RebarX_MassByType"), written).Plan;
+            Assert.Null(shorter.Refusal);
+            Assert.Equal(39, shorter.OldStamp.ResultsLastRow);
+            Assert.Equal(shorter.Layout.LastRow + 1, Follow(40, shorter.RowChanges));
+
+            // With none of the module's tables left on the sheet, under the agreement: the stamp's row still says where the
+            // old results end. Counted down to the last used row, 59, rows 40 to 59 would go as the module's.
+            ExistingSheet bare = new ExistingSheet(written.Name, written.StampValue2, new ExistingTable[0], 59);
+            ResultSheetPlan plan = PlanWith(BbsSheet(summaryLines: 0), ResultSheetAgreements.RewriteWithoutTables, bare).Plan;
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { RowChange.Delete(9, 2) }, plan.RowChanges);
+            Assert.Equal(47, Follow(49, plan.RowChanges));
         }
 
         [Fact]
