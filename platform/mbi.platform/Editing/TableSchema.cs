@@ -7,19 +7,10 @@ namespace mbi.platform.editing
     /// <summary>Where a module's table sits when it is created: its own sheet, under a title and a description (design 3.6.1; D-X1 A).</summary>
     public sealed class TableSheetLayout
     {
-        private static readonly char[] ForbiddenInSheetName = { ':', '\\', '/', '?', '*', '[', ']' };
-
         /// <summary>Creates a layout. The sheet name keeps Excel's rules: 1 to 31 characters, none of : \ / ? * [ ], no apostrophe at either end, not "History".</summary>
         public TableSheetLayout(string sheetName, string title = null, string description = null)
         {
-            if (string.IsNullOrWhiteSpace(sheetName)) throw new ArgumentException("A sheet name is required.", nameof(sheetName));
-            if (sheetName.Length > 31) throw new ArgumentException("A sheet name has at most 31 characters.", nameof(sheetName));
-            if (sheetName.IndexOfAny(ForbiddenInSheetName) >= 0)
-                throw new ArgumentException("A sheet name cannot hold : \\ / ? * [ or ].", nameof(sheetName));
-            if (sheetName[0] == '\'' || sheetName[sheetName.Length - 1] == '\'')
-                throw new ArgumentException("A sheet name cannot start or end with an apostrophe.", nameof(sheetName));
-            if (string.Equals(sheetName, "History", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Excel keeps the sheet name History for itself.", nameof(sheetName));
+            ExcelNames.CheckSheetName(sheetName, nameof(sheetName));
 
             SheetName = sheetName;
             Title = title;
@@ -49,8 +40,7 @@ namespace mbi.platform.editing
                            IReadOnlyList<ColumnSpec> columns, TableSheetLayout layout)
         {
             if (string.IsNullOrWhiteSpace(tableId)) throw new ArgumentException("A table id is required.", nameof(tableId));
-            if (string.IsNullOrWhiteSpace(defaultName) || defaultName.Any(char.IsWhiteSpace))
-                throw new ArgumentException("An Excel table name is required, without spaces.", nameof(defaultName));
+            ExcelNames.CheckTableName(defaultName, nameof(defaultName));
             if (columns == null || columns.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(columns));
             if (columns.Any(c => c == null)) throw new ArgumentException("A column is missing.", nameof(columns));
             if (keyHeaders == null) throw new ArgumentNullException(nameof(keyHeaders));

@@ -8,7 +8,7 @@ using mbi.platform.hosting;
 namespace mbi.platform.editing
 {
     /// <summary>
-    /// The fingerprints of design 3.6.6 (SR-f). A table's covers its id, the headers the schema knows that the table has,
+    /// The fingerprints of design 3.6.6 (SR-f), and the output fingerprint of a result sheet (4.6). A table's covers its id, the headers the schema knows that the table has,
     /// in schema order, and its rows sorted by key (by the tokens of their key cells, never by the key's text), each value
     /// as a type tag plus, for a number, its IEEE 754 binary64 bits in hexadecimal with -0 as +0 and, for text, its
     /// characters escaped. Bits need no formatting, so nothing depends on culture, on "R" or on whether the process is
@@ -20,6 +20,7 @@ namespace mbi.platform.editing
     {
         internal const string TableFormat = "mbi.table-fingerprint/1";
         internal const string WorkbookFormat = "mbi.workbook-fingerprint/1";
+        internal const string ResultFormat = "mbi.result-fingerprint/1";
 
         internal static string OfTable(TableSchema schema, IReadOnlyList<string> sheetHeaders, IReadOnlyList<RowSnapshot> rows,
                                        IContentHasher hasher)
@@ -77,6 +78,29 @@ namespace mbi.platform.editing
             text.Append(WorkbookFormat).Append('\n');
             foreach (TableSnapshot table in tables.OrderBy(t => t.TableId, StringComparer.Ordinal))
                 text.Append("table\t").Append(Escape(table.TableId)).Append('\t').Append(table.Fingerprint).Append('\n');
+            return text.ToString();
+        }
+
+        /// <summary>
+        /// The text whose SHA-256 is a result sheet's output fingerprint (design 4.6, R-02): a line naming each table, in
+        /// the order given, then one line per row of its range, header row first, each cell as its token. Unlike an input
+        /// table's, nothing is sorted: the module wrote the rows in this order, and a row moved by hand is a change.
+        /// </summary>
+        internal static string ResultText(IEnumerable<ResultTableCells> tables)
+        {
+            var text = new StringBuilder();
+            text.Append(ResultFormat).Append('\n');
+            foreach (ResultTableCells table in tables)
+            {
+                text.Append("table\t").Append(Escape(table.Name)).Append('\n');
+                for (int r = 0; r < table.RowCount; r++)
+                {
+                    text.Append("row");
+                    for (int c = 0; c < table.ColumnCount; c++)
+                        text.Append('\t').Append(Token(table.Cells[r, c]));
+                    text.Append('\n');
+                }
+            }
             return text.ToString();
         }
 
