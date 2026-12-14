@@ -10,16 +10,22 @@ namespace mbi.window.core
     {
         /// <summary>Makes one action a page offers.</summary>
         /// <param name="id">The action's id, the page's own and none of the window's list.</param>
+        /// <param name="label">
+        /// The action's label: the product's own words for it, which A2's button and G1's item show.
+        /// </param>
         /// <param name="glyph">The action's glyph, or null where it has none.</param>
         /// <param name="action">The action's job and emphasis, or null where its use is not decided yet.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
-        /// <exception cref="ArgumentException">
-        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or <paramref name="id"/> is
-        /// one of the window's list.
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="id"/> or <paramref name="label"/> is null.
         /// </exception>
-        public PageAction(string id, string glyph, ButtonAction action)
+        /// <exception cref="ArgumentException">
+        /// <paramref name="id"/>, <paramref name="label"/> or <paramref name="glyph"/> is empty or only white space, or
+        /// <paramref name="id"/> is one of the window's list.
+        /// </exception>
+        public PageAction(string id, string label, string glyph, ButtonAction action)
         {
             ButtonSlot.RequireButton(id, glyph);
+            CoreText.Require(label, nameof(label), "A page's action needs words that are not empty.");
             if (WindowButtons.HasId(id))
             {
                 throw new ArgumentException(
@@ -28,12 +34,19 @@ namespace mbi.window.core
             }
 
             Id = id;
+            Label = label;
             Glyph = glyph;
             Action = action;
         }
 
         /// <summary>The action's id: the part in small letters, a dot, and the action's name.</summary>
         public string Id { get; }
+
+        /// <summary>
+        /// The action's label: the product's own words for the action, which A2's button and G1's item show, given by
+        /// the product (the owner's answer of 2026-12-14, #306 issuecomment-7705789443).
+        /// </summary>
+        public string Label { get; }
 
         /// <summary>
         /// The action's glyph, a Lucide name the study gave it, or null where the study gives it none.
