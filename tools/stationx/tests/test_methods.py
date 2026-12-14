@@ -5,6 +5,7 @@ one tenth of its figure and twice its figure (with the quadrature lower bound ke
 without a local origin kept above 1e-2), except the double at survey coordinates, which is held below half the
 spacing of doubles at the start point's northing (math.ulp(ORIGIN_CASE[1]) / 2) and above 1e-11.
 """
+import decimal
 import math
 import unittest
 
@@ -67,6 +68,15 @@ class TheMeasuredPrecision(unittest.TestCase):
         text = CM.report(self.m)
         for heading in ("1. Fresnel integrals", "2. Clothoid segments", "3. Local origin"):
             self.assertIn(heading, text)
+
+    def test_err_measures_the_exact_double(self):
+        # the double nearest 0.1 exceeds exact 0.1 by about 5.55e-18; through repr the difference would be 0
+        diff = CM.err(0.1, decimal.Decimal("0.1"))
+        self.assertGreater(diff, 5e-18)
+        self.assertLess(diff, 6e-18)
+        self.assertEqual(diff, CM.err(decimal.Decimal("0.1"), 0.1))
+        self.assertEqual(0.0, CM.err(decimal.Decimal("0.5"), decimal.Decimal("0.5")))
+        self.assertEqual(0.0, CM.err(0.5, 0.5))
 
 
 class TheSecondMethods(unittest.TestCase):
