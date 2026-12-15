@@ -36,16 +36,22 @@ namespace mbi.window.core
         public RunOutcome Outcome { get; private set; }
 
         /// <summary>
-        /// The failure's words once the run failed: the message of the faulted task's first inner
-        /// exception. Null while the run runs, and after a run that did not fail.
+        /// The failure's words once the run failed: the message of the first exception the faulted task
+        /// holds, once nested aggregates are flattened. Null while the run runs, and after a run that
+        /// did not fail.
         /// </summary>
         public string Failure { get; private set; }
 
-        // Reads the run's task for ActivityList, which calls this for each run it holds. Where the task
-        // has completed, this records the outcome and lets the run go. A faulted task's error is read
-        // here, which marks it observed, so it never reaches TaskScheduler.UnobservedTaskException
-        // unseen (#342 item 10). Says whether the run has just ended.
-        internal bool Read()
+        // The list's number for the run's end, where the list has recorded it ended: the lower the
+        // number, the earlier the run ended, wherever it was held. The list drops the lowest first.
+        internal int EndNumber { get; private set; }
+
+        // Reads the run's task for ActivityList, which calls this for each run it holds, with the number
+        // it gives the run's end. Where the task has completed, this records the outcome and lets the
+        // run go. A faulted task's error is read here, which marks it observed, so it never reaches
+        // TaskScheduler.UnobservedTaskException unseen (#342 item 10). Says whether the run has just
+        // ended.
+        internal bool Read(int endNumber)
         {
             // An ended run was read when it ended.
             if (Run == null)
@@ -56,13 +62,15 @@ namespace mbi.window.core
             if (task.IsFaulted)
             {
                 Outcome = RunOutcome.Failed;
-                Failure = task.Exception.InnerExceptions[0].Message;
+                // A fault can nest aggregates: the words are the first exception's, once they are flattened.
+                Failure = task.Exception.Flatten().InnerExceptions[0].Message;
             }
             else
             {
                 Outcome = task.IsCanceled ? RunOutcome.Cancelled : RunOutcome.Done;
             }
             Run = null;
+            EndNumber = endNumber;
             return true;
         }
     }

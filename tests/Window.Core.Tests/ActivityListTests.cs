@@ -87,6 +87,21 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_nested_fault_gives_the_inner_exception_s_words()
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            var list = new ActivityList();
+            ActivityRun entry = list.Hold("Write", Start(tcs));
+
+            tcs.SetException(new AggregateException(new InvalidOperationException("The sheet is locked.")));
+
+            Assert.True(list.Refresh());
+            Assert.Equal(RunOutcome.Failed, entry.Outcome);
+            Assert.Equal("The sheet is locked.", entry.Failure);
+            Assert.Null(entry.Run);
+        }
+
+        [Fact]
         public void A_cancelled_run_is_recorded_cancelled()
         {
             var tcs = new TaskCompletionSource<bool>();
@@ -129,6 +144,24 @@ namespace Window.Core.Tests
 
             Assert.Same(entry, list.Hold("Write", run));
             Assert.Same(entry, Assert.Single(list.Runs));
+        }
+
+        [Fact]
+        public void An_ended_run_held_again_adds_a_second_entry()
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            ButtonRun run = Start(tcs);
+            var list = new ActivityList();
+            ActivityRun first = list.Hold("Write", run);
+            tcs.SetResult(true);
+            Assert.True(list.Refresh());
+
+            ActivityRun second = list.Hold("Write", run);
+
+            Assert.Equal(2, list.Runs.Count);
+            Assert.Same(first, list.Runs[0]);
+            Assert.Same(second, list.Runs[1]);
+            Assert.NotSame(first, second);
         }
 
         [Theory]
@@ -221,6 +254,60 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_run_that_ends_late_is_kept_over_runs_that_ended_before_it()
+        {
+            var longTcs = new TaskCompletionSource<bool>();
+            var list = new ActivityList();
+            // The long run is held first, so it is the oldest entry of all.
+            ActivityRun longRun = list.Hold("Long", Start(longTcs));
+            var ended = new List<ActivityRun>();
+            for (int i = 0; i < ActivityList.KeepEnded; i++)
+            {
+                var tcs = new TaskCompletionSource<bool>();
+                ended.Add(list.Hold("Run " + i, Start(tcs)));
+                tcs.SetResult(true);
+            }
+            Assert.True(list.Refresh());
+            Assert.Equal(ActivityList.KeepEnded + 1, list.Runs.Count);
+
+            longTcs.SetException(new InvalidOperationException("The sheet is locked."));
+            Assert.True(list.Refresh());
+
+            Assert.Contains(longRun, list.Runs);
+            Assert.Equal(RunOutcome.Failed, longRun.Outcome);
+            Assert.Equal("The sheet is locked.", longRun.Failure);
+            Assert.DoesNotContain(ended[0], list.Runs);
+            Assert.Equal(ActivityList.KeepEnded, list.Runs.Count);
+        }
+
+        [Fact]
+        public void Ended_runs_are_dropped_in_the_order_they_ended()
+        {
+            var first = new TaskCompletionSource<bool>();
+            var second = new TaskCompletionSource<bool>();
+            var list = new ActivityList();
+            ActivityRun firstEntry = list.Hold("A", Start(first));
+            ActivityRun secondEntry = list.Hold("B", Start(second));
+
+            // B ends first, though it was held second.
+            second.SetResult(true);
+            Assert.True(list.Refresh());
+            first.SetResult(true);
+            Assert.True(list.Refresh());
+            for (int i = 0; i < ActivityList.KeepEnded - 1; i++)
+            {
+                var tcs = new TaskCompletionSource<bool>();
+                list.Hold("Run " + i, Start(tcs));
+                tcs.SetResult(true);
+            }
+            Assert.True(list.Refresh());
+
+            Assert.Equal(ActivityList.KeepEnded, list.Runs.Count);
+            Assert.Same(firstEntry, list.Runs[0]);
+            Assert.DoesNotContain(secondEntry, list.Runs);
+        }
+
+        [Fact]
         public void A_run_whose_place_was_cleared_is_still_held_and_reports_its_failure()
         {
             var g4 = new ButtonPart("G4", id => null);
@@ -291,6 +378,24 @@ namespace Window.Core.Tests
             }
             Assert.Equal(ActivityList.KeepEnded, seen);
             Assert.Equal(ActivityList.KeepEnded * 2, list.Runs.Count);
+        }
+
+        // Copy.
+        [Fact]
+        public void An_entry_read_earlier_changes_in_place_when_its_run_ends()
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            var list = new ActivityList();
+            list.Hold("Write", Start(tcs));
+            IReadOnlyList<ActivityRun> before = list.Runs;
+            Assert.Equal(RunOutcome.Running, before[0].Outcome);
+
+            tcs.SetResult(true);
+            Assert.True(list.Refresh());
+
+            Assert.Single(before);
+            Assert.Equal(RunOutcome.Done, before[0].Outcome);
+            Assert.Null(before[0].Run);
         }
 
         // Copy.

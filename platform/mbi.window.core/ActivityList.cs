@@ -15,7 +15,10 @@ namespace mbi.window.core
     /// </description></item>
     /// <item><description>
     /// Each run's failure is reported (#342 item 10): <see cref="Refresh"/> reads a faulted task's
-    /// error, so it never reaches <c>TaskScheduler.UnobservedTaskException</c> unseen.
+    /// error, so a run that ends while the window still reads the list never reaches
+    /// <c>TaskScheduler.UnobservedTaskException</c> unseen. A run that ends after the window stops
+    /// reading it is not read here: the window keeps reading until <see cref="IsRunning"/> is false, or
+    /// leaves that run's error to its work.
     /// </description></item>
     /// <item><description>
     /// Cancel-all when the window closes (#342 item 10): <see cref="CancelAll"/>.
@@ -30,6 +33,7 @@ namespace mbi.window.core
     /// <see cref="ButtonSlot.Press"/>, from <see cref="ButtonSlot.Running"/>), because the run belongs
     /// to its action, not to the place. The window reads the list again when it redraws, as it does a
     /// page's <c>Count</c>, and shows E1's <c>LineState.Running</c> from <see cref="IsRunning"/>.
+    /// It holds each run once: an ended run held again adds a second entry.
     /// </para>
     /// Made, changed and read on the window's UI thread. The list starts no thread, queues no work,
     /// takes no lock and never waits (guard G13): it only reads what each run's task says of itself.
@@ -42,9 +46,14 @@ namespace mbi.window.core
         /// </summary>
         public const int KeepEnded = 20;
 
-        // Every run held, in the order held. Each change makes a new list, so one the window has read
-        // does not change under its reader.
+        // Every run held, in the order held. A list read before a change keeps the same entries in the
+        // same order: each change makes a new read-only list. Each entry is read in place, so its Outcome
+        // and Failure change when its run ends, and its Run turns null.
         private IReadOnlyList<ActivityRun> _runs;
+
+        // Counts the ends the list has recorded. Each ended entry holds the number it was given, and
+        // above KeepEnded the lowest numbers are dropped.
+        private int _ended;
 
         /// <summary>Makes a list that holds no run.</summary>
         public ActivityList()
@@ -54,8 +63,9 @@ namespace mbi.window.core
 
         /// <summary>
         /// Every run held, in the order held: running and ended together. A list read before a change
-        /// does not change under its reader, as <see cref="ButtonPart.Places"/> does: each change makes
-        /// a new read-only list.
+        /// keeps the same entries in the same order: each change makes a new read-only list. Each entry
+        /// is read in place, so its <see cref="ActivityRun.Outcome"/> and <see cref="ActivityRun.Failure"/>
+        /// change when its run ends, and its <see cref="ActivityRun.Run"/> turns null.
         /// </summary>
         public IReadOnlyList<ActivityRun> Runs
         {
@@ -83,8 +93,9 @@ namespace mbi.window.core
         /// The run, as <see cref="ButtonSlot.Running"/> gives it after <see cref="ButtonSlot.Press"/>.
         /// </param>
         /// <returns>
-        /// The run's entry. Where the list already holds the same run, that entry is returned and none
-        /// is added.
+        /// The run's entry. Where the list already holds the same run and it is still running, that entry
+        /// is returned and none is added. A run that has ended is no longer known to the list, so the
+        /// window holds a run once, when a press starts it.
         /// </returns>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="label"/> or <paramref name="run"/> is null.
@@ -106,7 +117,7 @@ namespace mbi.window.core
             runs.Add(entry);
             // The new entry is read at once, as Refresh reads it: a run that has already ended is
             // recorded ended.
-            entry.Read();
+            Read(entry);
             _runs = runs.AsReadOnly();
             return entry;
         }
@@ -123,25 +134,45 @@ namespace mbi.window.core
             int ended = 0;
             foreach (ActivityRun run in _runs)
             {
-                changed |= run.Read();
+                changed |= Read(run);
                 if (run.Outcome != RunOutcome.Running)
                     ended++;
             }
-            // The oldest ended runs above KeepEnded are dropped, wherever they were held.
+            // The ended runs that ended first are dropped, wherever they were held: the lowest end
+            // numbers.
             int dropped = Math.Max(0, ended - KeepEnded);
             if (!changed && dropped == 0)
                 return false;
+            // The highest end number dropped, or 0 where none is: no run is given that number.
+            int lastDropped = 0;
+            if (dropped > 0)
+            {
+                var endedNumbers = new List<int>(ended);
+                foreach (ActivityRun run in _runs)
+                    if (run.Outcome != RunOutcome.Running)
+                        endedNumbers.Add(run.EndNumber);
+                endedNumbers.Sort();
+                lastDropped = endedNumbers[dropped - 1];
+            }
             var runs = new List<ActivityRun>(_runs.Count - dropped);
             foreach (ActivityRun run in _runs)
             {
-                if (dropped > 0 && run.Outcome != RunOutcome.Running)
-                {
-                    dropped--;
+                if (run.Outcome != RunOutcome.Running && run.EndNumber <= lastDropped)
                     continue;
-                }
                 runs.Add(run);
             }
             _runs = runs.AsReadOnly();
+            return true;
+        }
+
+        // Reads a run as this list does: where the read records the run ended, its entry is given the
+        // next end number, so that the runs that ended first are known wherever they were held. Says
+        // whether the run has just ended.
+        private bool Read(ActivityRun entry)
+        {
+            if (!entry.Read(_ended + 1))
+                return false;
+            _ended++;
             return true;
         }
 
@@ -149,7 +180,8 @@ namespace mbi.window.core
         /// Asks every running run to stop, through <see cref="ButtonRun.Cancel"/>: the window's closing
         /// does this (#342 item 10). A Cancel that throws, as a work's token callback can (#342 item 6),
         /// does not stop the others: every run is asked first, then what each threw is thrown together.
-        /// It does not read the runs again: the window calls <see cref="Refresh"/> after.
+        /// It does not read the runs again: the window calls <see cref="Refresh"/> after, and goes on
+        /// calling it until <see cref="IsRunning"/> is false.
         /// </summary>
         /// <exception cref="AggregateException">
         /// A run's Cancel threw. Its inner exceptions are what each threw, in the order of the runs.
