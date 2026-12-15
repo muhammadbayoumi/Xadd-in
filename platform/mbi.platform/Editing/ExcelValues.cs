@@ -45,6 +45,28 @@ namespace mbi.platform.editing
         }
 
         /// <summary>
+        /// The element a <c>Value2</c> write takes for a value, and a read gives back: <c>null</c>, a <c>double</c>, a
+        /// <c>string</c>, a <c>bool</c>, or for an error the <c>Int32</c> 0x800A0000 plus its code (SP-E1 Q8, #128).
+        /// <see cref="TryRead"/> of the result gives the value back.
+        /// </summary>
+        public static object ToValue2(CellValue cell)
+        {
+            switch (cell.Kind)
+            {
+                case CellKind.Number:
+                    return cell.Number;
+                case CellKind.Text:
+                    return cell.Text;
+                case CellKind.Boolean:
+                    return cell.Boolean;
+                case CellKind.Error:
+                    return ErrorBase + cell.ErrorCode;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
         /// The elements of a <c>Value2</c> that covers <paramref name="rows"/> by <paramref name="columns"/> cells, as a
         /// 0-based [row, column] array. A shape that does not fit those counts is the caller's mistake, and throws.
         /// </summary>
