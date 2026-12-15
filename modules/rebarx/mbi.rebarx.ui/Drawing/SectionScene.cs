@@ -71,10 +71,11 @@ namespace mbi.rebarx.ui.drawing
             // The longitudinal bars at the cut, each in the list of its role's layer.
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
             var dots = roles.ToDictionary(role => role, role => new List<Primitive>());
+            IReadOnlyDictionary<double, string> rolesBySize = PileRoles.BarRolesBySize(type);
             List<List<CageBar>> held = type.Lines.Select(line => line.Bars.Where(bar => Holds(bar.From, bar.To, cut.At)).ToList())
                                                  .Where(here => here.Count > 0).ToList();
             for (int k = 0; k < held.Count; k++)
-                AddBars(dots, type, held[k], Math.PI / 2 - FullTurn * k / held.Count);
+                AddBars(dots, type, rolesBySize, held[k], Math.PI / 2 - FullTurn * k / held.Count);
 
             int number = 1;
             foreach (string role in roles)
@@ -123,7 +124,8 @@ namespace mbi.rebarx.ui.drawing
         /// they lie side by side, each touching the next and all centred on the place, the first top down counter-clockwise
         /// of the next.
         /// </summary>
-        private static void AddBars(Dictionary<string, List<Primitive>> dots, PileTypeSchedule type, List<CageBar> here, double place)
+        private static void AddBars(Dictionary<string, List<Primitive>> dots, PileTypeSchedule type, IReadOnlyDictionary<double, string> rolesBySize,
+                                    List<CageBar> here, double place)
         {
             double radius = (type.SpiralInsideDiameter.Value - here.Max(bar => bar.Bar)) / 2.0;      // mm
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
@@ -135,7 +137,7 @@ namespace mbi.rebarx.ui.drawing
             for (int i = 0; i < here.Count; i++)
             {
                 CageBar bar = here[i];
-                string role = PileRoles.Bar(type, bar.Bar);
+                string role = rolesBySize[bar.Bar];
                 var centre = new Point2(Metres(radius * Math.Cos(angle)), Metres(radius * Math.Sin(angle)));
                 dots[role].Add(new Marker(new EntityRef(PileEntities.Bar, bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
                 if (i < turns.Length) angle -= turns[i];

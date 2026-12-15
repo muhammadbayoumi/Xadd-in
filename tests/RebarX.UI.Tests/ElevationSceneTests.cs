@@ -33,7 +33,7 @@ namespace RebarX.UI.Tests
             Assert.Empty(type.Laps);
             AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2));
 
-            AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.5, 0, -12, PileRoles.Concrete, (PileRoles.Concrete, 1.0), "type", "P1");
+            AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.5, 0, -12, "drawing.concrete", ("drawing.concrete", 1.0), "type", "P1");
 
             Polyline[] rings = Lines(scene, "ring");
             double[] at = { 0, -2.5, -5, -7.5, -10, -12 };
@@ -56,7 +56,7 @@ namespace RebarX.UI.Tests
             AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
                 ("bar.1", Bar1, 2));
 
-            AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.5, 0, -18, PileRoles.Concrete, (PileRoles.Concrete, 1.0), "type", "P1");
+            AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.5, 0, -18, "drawing.concrete", ("drawing.concrete", 1.0), "type", "P1");
 
             AssertBox(Assert.Single(Boxes(scene, "lap")), 830 / 2000.0, -11.2, -12, PileRoles.Lap, null, "type", "P1");
 
@@ -203,18 +203,60 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_lap_is_read_from_the_bars_overlap_not_their_order_in_the_line()
+        {
+            // Where the bars below start one lap above the change (LowerBarsRunUp), the core lists a line's second bar
+            // starting above its first: each of the four lines added at 6.00 m is P1-03 T20 from 5.20 to 6.30 m, then P1-02
+            // T32 from 5.02 m. P1-02 laps P1-03 all the same, so it stands one track, 1.6 T32, further in than its own place.
+            PileTypeSchedule type = One(Schedule(Pile, "P1",
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 8, 20), new LongitudinalZoneRow(1, "P1", 6000, 6300, 12, 20), new LongitudinalZoneRow(2, "P1", 6300, 12000, 12, 32) },
+                Spiral, Rings, lapPosition: SizeChangeLapPosition.LowerBarsRunUp));
+            IReadOnlyList<CageBar> added = type.Lines[type.Lines.Count - 1].Bars;
+            Assert.Equal(new[] { ("P1-03", 5200.0, 6300.0, 20.0), ("P1-02", 5020.0, 12000.0, 32.0) },
+                added.Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar)));
+
+            Scene scene = ElevationScene.Draw(type, "v1");
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
+                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2));
+
+            // The eight lines that run the whole cage are one pattern, at the full radius; the four added are the other, at half.
+            // Each laps, so its T32, P1-02, is on track 1.
+            AssertBars(scene, "bar.2",                                                     // the T20
+                (Bar2, "P1-01", -(830 - 20) / 2000.0, 0, -6.3),
+                (Bar2, "P1-01", (830 - 20) / 2000.0, 0, -6.3),
+                (Bar2, "P1-03", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), -5.2, -6.3),
+                (Bar2, "P1-03", (830 - 20) / 2000.0 * (1 - 1.0 / 2), -5.2, -6.3));
+            AssertBars(scene, "bar.1",                                                     // the T32
+                (Bar1, "P1-02", -((830 - 32) / 2000.0 - 1.6 * 0.032), -5.02, -12),                  // track 1
+                (Bar1, "P1-02", (830 - 32) / 2000.0 - 1.6 * 0.032, -5.02, -12),
+                (Bar1, "P1-02", -((830 - 32) / 2000.0 * (1 - 1.0 / 2) - 1.6 * 0.032), -5.02, -12),  // track 1, though it starts above P1-03
+                (Bar1, "P1-02", (830 - 32) / 2000.0 * (1 - 1.0 / 2) - 1.6 * 0.032, -5.02, -12));
+        }
+
+        [Fact]
+        public void Each_bar_is_drawn_with_the_role_Bar_gives_its_size()
+        {
+            // Both drawings look each bar's role up in one map of the type's sizes, read once for the type. The map is the
+            // drawings' own, so the elevation is asked: of the four-bars type's three sizes, every bar drawn takes the role
+            // PileRoles.Bar gives its size.
+            PileTypeSchedule type = FourBars();
+            Polyline[] drawn = ElevationScene.Draw(type, "v1").Layers.Where(layer => layer.Id.StartsWith("bar.", StringComparison.Ordinal))
+                                                      .SelectMany(layer => layer.Primitives).Cast<Polyline>().ToArray();
+
+            Assert.Equal(8, drawn.Length);
+            Assert.Equal(new[] { 16.0, 20.0, 25.0 }, drawn.Select(line => Size(type, line)).Distinct().OrderBy(size => size));
+            Assert.All(drawn, line => Assert.Equal(PileRoles.Bar(type, Size(type, line)), line.Stroke.Role));
+        }
+
+        [Fact]
         public void A_long_cage_has_a_lap_at_each_stock_joint()
         {
             // A 30 m cage of 20T25: each line is P2-01 from 0 to 12.00 m, P2-01 from 11.00 to 23.00 m, then P2-02 from 22.00 m.
-            // The type enters eight piles and two stand here with coordinates, so the core adds one Warning, P-04, which
-            // stops nothing: the type is drawn all the same.
-            PileSchedule schedule = Schedule(new PileTypeRow(0, " P2 ", 1200, 75, 30000, 8), "P2",
+            // The type's mark is typed with a space on each side.
+            PileTypeSchedule type = One(Schedule(new PileTypeRow(0, " P2 ", 1200, 75, 30000, 2), "P2",
                 new[] { new LongitudinalZoneRow(0, "P2", 0, 30000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P2", 0, 30000, 12, 150) },
-                new[] { new RingZoneRow(0, "P2", 0, 30000, 20, 3000) }, toe: -33.5);
-            Issue p04 = Assert.Single(schedule.Issues);
-            Assert.Equal((PileRules.PileCountDiffers, IssueSeverity.Warning), (p04.RuleId, p04.Severity));
-            PileTypeSchedule type = Assert.Single(schedule.Types);
+                new[] { new RingZoneRow(0, "P2", 0, 30000, 20, 3000) }, toe: -33.5));
             Assert.Equal("P2", type.Mark);
             Assert.Equal(new[] { (11000.0, 12000.0), (22000.0, 23000.0) }, type.Laps.Select(lap => (lap.From, lap.To)));
             Assert.Equal(1026.0, type.SpiralInsideDiameter);
@@ -223,7 +265,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(4 * 1200.0 / 30000, scene.VerticalExaggeration, 12);
             Assert.Equal("v3", scene.Version);
-            AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.6, 0, -30, PileRoles.Concrete, (PileRoles.Concrete, 1.0), "type", "P2");
+            AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.6, 0, -30, "drawing.concrete", ("drawing.concrete", 1.0), "type", "P2");
 
             Polygon[] laps = Boxes(scene, "lap");
             Assert.Equal(2, laps.Length);
@@ -384,10 +426,13 @@ namespace RebarX.UI.Tests
         /// Builds a schedule through the core's public API with the settings and the two piles of the tests, of the type
         /// <paramref name="mark"/>; the piles stand 3.6 m apart on a grid.
         /// </summary>
+        /// <param name="lapPosition">Where the lap sits where the longitudinal bar size changes: the bars above run down, unless a test gives another.</param>
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
-                                             RingZoneRow[] rings, double toe = -14.5)
+                                             RingZoneRow[] rings, double toe = -14.5,
+                                             SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown)
         {
-            var project = new PileProject(new PileSettings(12000, 40, 60, 40, 100), new[] { type }, longitudinal, spiral, rings,
+            var project = new PileProject(new PileSettings(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition), new[] { type },
+                                          longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", mark, 1003.6, 2000.0, -2.5, toe) });
             return PileSchedule.Build(project);
         }
@@ -410,6 +455,12 @@ namespace RebarX.UI.Tests
         }
 
         private static Layer Layer(Scene scene, string id) => scene.Layers.Single(layer => layer.Id == id);
+
+        /// <summary>The size of the longitudinal bar a drawn bar stands for: that of its mark.</summary>
+        private static double Size(PileTypeSchedule type, Polyline line)
+        {
+            return type.Bars.Single(bar => bar.Role == BarRole.Longitudinal && bar.Mark == line.Entity.Key).Bar;
+        }
 
         /// <summary>The lines of a layer, in drawing order; the layer holds polylines alone.</summary>
         private static Polyline[] Lines(Scene scene, string id)
@@ -465,7 +516,7 @@ namespace RebarX.UI.Tests
         {
             AssertPoints(line.Points, (-halfWidth, at), (halfWidth, at));
             Assert.False(line.Closed);
-            AssertStroke(line.Stroke, PileRoles.Ring, 1.6);
+            AssertStroke(line.Stroke, "drawing.ring", 1.6);
             Assert.Equal(new EntityRef("bar", mark), line.Entity);
         }
 

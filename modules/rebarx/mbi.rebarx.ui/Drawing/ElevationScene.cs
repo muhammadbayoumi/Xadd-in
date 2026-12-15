@@ -86,7 +86,7 @@ namespace mbi.rebarx.ui.drawing
             // The longitudinal bars, each in the list of its role's layer.
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
             var bars = roles.ToDictionary(role => role, role => new List<Primitive>());
-            AddBars(bars, type, inside);
+            AddBars(bars, type, PileRoles.BarRolesBySize(type), inside);
             int number = 1;
             foreach (string role in roles)
             {
@@ -99,15 +99,17 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The longitudinal bars, added to the lists of their roles. Two bar lines that run alike, bar by bar, are one
-        /// pattern, drawn once on each side of the axis: the left side's bars top down, then the right side's. A pattern
-        /// stands at a share of the radius of each of its bars, the circle of the spiral's inside diameter less the bar's
-        /// own size (<see cref="Patterns"/>), and within it a bar is moved in one track for each track that
+        /// pattern, drawn once on each side of the axis: the left side's bars in the core's order, then the right side's. A
+        /// pattern stands at a share of the radius of each of its bars, the circle of the spiral's inside diameter less the
+        /// bar's own size (<see cref="Patterns"/>), and within it a bar is moved in one track for each track that
         /// <see cref="Tracks"/> gives it.
         /// </summary>
         /// <param name="bars">Each bar role's primitives, in drawing order.</param>
         /// <param name="type">The pile type's bar lines, as the core computed them.</param>
+        /// <param name="rolesBySize">Each bar size's role, read once for the type (<see cref="PileRoles.BarRolesBySize"/>).</param>
         /// <param name="inside">The spiral's inside diameter, mm.</param>
-        private static void AddBars(Dictionary<string, List<Primitive>> bars, PileTypeSchedule type, double inside)
+        private static void AddBars(Dictionary<string, List<Primitive>> bars, PileTypeSchedule type, IReadOnlyDictionary<double, string> rolesBySize,
+                                    double inside)
         {
             List<IReadOnlyList<CageBar>> patterns = Patterns(type.Lines);
             for (int p = 0; p < patterns.Count; p++)
@@ -120,7 +122,7 @@ namespace mbi.rebarx.ui.drawing
                     for (int j = 0; j < pattern.Count; j++)
                     {
                         CageBar bar = pattern[j];
-                        string role = PileRoles.Bar(type, bar.Bar);
+                        string role = rolesBySize[bar.Bar];
                         double x = side * ((inside - bar.Bar) / 2 * share - tracks[j] * TrackStep * bar.Bar);      // mm
                         bars[role].Add(Line(new EntityRef(PileEntities.Bar, bar.Mark), x, bar.From, x, bar.To,
                                             new StrokeStyle(role, LineKind.Solid, BarWidth, SizeUnit.Device)));
@@ -155,22 +157,29 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The track of each bar of one pattern, top down: the lowest that no earlier bar of the pattern it overlaps has
-        /// taken. A bar overlaps an earlier one when it starts above where that one ends; two that only touch, one starting
-        /// where the other ends, do not overlap, as the core reads a lap.
+        /// The track of each bar of one pattern, in the core's order: the lowest that no earlier bar of the pattern it
+        /// overlaps has taken. Two bars overlap when each starts above where the other ends; two that only touch, one
+        /// starting where the other ends, do not overlap, as the core reads a lap. The core does not always list a line's
+        /// bars in order of their starts, so neither of the two is taken to be the upper one.
         /// </summary>
-        /// <param name="bars">The pattern's bars, top down.</param>
+        /// <param name="bars">The pattern's bars, in the core's order.</param>
         private static int[] Tracks(IReadOnlyList<CageBar> bars)
         {
             var tracks = new int[bars.Count];
             for (int j = 0; j < bars.Count; j++)
             {
                 int track = 0;
-                while (Enumerable.Range(0, j).Any(i => tracks[i] == track && bars[j].From < bars[i].To)) track++;
+                while (Enumerable.Range(0, j).Any(i => tracks[i] == track && Overlaps(bars[j], bars[i]))) track++;
                 tracks[j] = track;
             }
 
             return tracks;
+        }
+
+        /// <summary>Whether two bars of one pattern overlap, as the core reads a lap: each starts above where the other ends.</summary>
+        private static bool Overlaps(CageBar one, CageBar other)
+        {
+            return one.From < other.To && other.From < one.To;
         }
 
         /// <summary>
