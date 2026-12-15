@@ -99,6 +99,14 @@ function Get-Tag([string]$path) {
     return ([System.BitConverter]::ToString($h).Replace('-', '').Substring(0, 8))
 }
 
+# The baseline a previous run left, or $null when there is no file or no reading it. One that exists
+# and cannot be read is reported by step 3 as unusable, not quietly replaced: what it held may have
+# been the pre-pull baseline, and that is not this run's to throw away.
+function Get-KeptBaseline {
+    if (-not (Test-Path $BaselineFile)) { return $null }
+    try { return (Get-Content $BaselineFile -Raw | ConvertFrom-Json) } catch { return $null }
+}
+
 # ---------------------------------------------------------------- where Excel loads from
 
 $reg = Get-MbixRegistration
@@ -126,6 +134,10 @@ $Csproj = Join-Path $R ($script:CsprojRel.Replace('/', '\'))
 $tag = Get-Tag $R
 $StateFile = Join-Path $env:TEMP ('mbix-after-merge-' + $tag + '.json')
 $script:PatchFile = Join-Path $env:TEMP ('mbix-local-csproj-' + $tag + '.patch')
+# The baseline step 3 records, keyed like the patch. The state file above is written only at the END
+# of a run, for -Verify; this one is written at the START, so that a run which stops in between
+# leaves the baseline for the next one. It is deleted only where the success line is printed.
+$BaselineFile = Join-Path $env:TEMP ('mbix-after-merge-baseline-' + $tag + '.json')
 
 # ---------------------------------------------------------------- the restore, from anywhere
 
@@ -295,7 +307,10 @@ if ($Plan) {
         '                                            the patch; a local change, the patch is stale;',
         '                                            clean, re-apply the patch first. The file is read',
         '                                            for markers before any patch is deleted',
-        '  3  record the baseline HEAD and DLL        taken after the pull it can prove nothing',
+        '  3  record the baseline HEAD and DLL        taken after the pull it can prove nothing, so it',
+        '                                            is written to a file and deleted only at the',
+        '                                            success line: a run resumed after a stop compares',
+        '                                            against the pre-pull DLL, not the one the pull left',
         '  4  fetch                                   BEFORE the park: every comparison below reads',
         '                                            origin/main, and only a fetch moves it. Then the',
         '                                            branch must BE main, tracking origin/main',
@@ -344,6 +359,18 @@ if ($Plan) {
     Info ('EXCEL procs   ' + (@(Get-Process EXCEL -ErrorAction SilentlyContinue).Count))
     Info ('patch parked  ' + $(if (Test-Path $script:PatchFile) { 'YES - ' + $script:PatchFile + '  (step 2 would resume it)' } else { 'no' }))
     Info ('state file    ' + $(if (Test-Path $StateFile) { $StateFile } else { '(none)' }))
+    # Read with the function step 3 reads it with. -Plan changes nothing, so it is not written here.
+    if (Test-Path $BaselineFile) {
+        $kb = Get-KeptBaseline
+        $kbText = 'UNREADABLE - step 3 would stop and say so'
+        if ($kb -and $kb.baselineHead) {
+            $kbHead = [string]$kb.baselineHead
+            if ($kbHead.Length -gt 7) { $kbHead = $kbHead.Substring(0, 7) }
+            $kbText = 'kept from the run started at ' + $kb.startedAt + ' - step 3 would use it, not take a new one: HEAD ' + $kbHead
+        }
+        Info ('baseline file ' + $BaselineFile + '  (' + $kbText + ')')
+    }
+    else { Info 'baseline file (none) - step 3 would record one and keep it until the success line' }
     Write-Host ''
     Write-Host '  RULED OUT - do not do these, they cost time and some are harmful' -ForegroundColor Cyan
     @(
@@ -437,14 +464,50 @@ try {
     else { Ok 'nothing parked' }
 
     Step 'Record the baseline, before anything moves'
-    $baseHead = (Get-GitValue $R @('rev-parse','HEAD'))
     $baseDllHash = $null
-    if (Test-Path $Dll) {
-        $baseDllHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
-        Info ('dll   ' + (Get-Item $Dll).LastWriteTime + '  ' + $baseDllHash.Substring(0, 16) + '...')
+    if (Test-Path $BaselineFile) {
+        # A previous run wrote this file and did not reach its success line, the only place that
+        # deletes it. So that run stopped after step 3, and perhaps after step 7, the pull: HEAD and
+        # the DLL on disk may already be the pulled ones, and a baseline taken HERE would be too.
+        # The first version took one on every run. A run resumed after a stop past the pull then
+        # read "0 compiled files changed" and passed with a DLL that did not contain the compiled
+        # change. Measured: a conflict, resolved, then -SkipBuild: exit 0 at the new HEAD, nothing
+        # built. So the values are the file's: they are from before that run moved anything.
+        $b = Get-KeptBaseline
+        $keptHead = $null
+        if ($b -and $b.baselineHead) { $keptHead = Get-GitValue $R @('rev-parse','--verify',([string]$b.baselineHead + '^{commit}')) }
+        if (-not $keptHead) {
+            # A baseline this repository cannot resolve is worse than none. Every range below is
+            # named from it, and a range git cannot name comes back EMPTY, which reads as "nothing
+            # compiled changed".
+            Die ('the baseline file cannot be used: ' + $BaselineFile) ('It is unreadable, or holds no commit this repository has. Nothing has moved yet. Delete that file and run again from the top.')
+        }
+        $baseHead = $keptHead
+        $baseDllHash = $b.dllSha256
+        $nowHead = Get-GitValue $R @('rev-parse','HEAD')
+        $nowHash = '(no dll)'
+        if (Test-Path $Dll) { $nowHash = (Get-FileHash $Dll -Algorithm SHA256).Hash.Substring(0, 16) + '...' }
+        Note ('baseline KEPT from the run started at ' + $b.startedAt + ', which stopped before its success line')
+        Info ('HEAD  ' + $baseHead.Substring(0, 7) + '  as it was when that run began; this checkout is now at ' + $nowHead.Substring(0, 7))
+        if ($baseDllHash) { Info ('dll   ' + $baseDllHash.Substring(0, 16) + '...  as it was when that run began; on disk now: ' + $nowHash) }
+        else { Note 'no dll when that run began - that run was a first build' }
     }
-    else { Note 'no dll yet - first build' }
-    Info ('HEAD  ' + $baseHead.Substring(0, 7))
+    else {
+        $baseHead = (Get-GitValue $R @('rev-parse','HEAD'))
+        if (Test-Path $Dll) {
+            $baseDllHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
+            Info ('dll   ' + (Get-Item $Dll).LastWriteTime + '  ' + $baseDllHash.Substring(0, 16) + '...')
+        }
+        else { Note 'no dll yet - first build' }
+        Info ('HEAD  ' + $baseHead.Substring(0, 7))
+        # Written before anything moves, and kept: a stop anywhere after this leaves the pre-pull
+        # values for the next run.
+        @{
+            startedAt    = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+            baselineHead = $baseHead
+            dllSha256    = $baseDllHash
+        } | ConvertTo-Json | Out-File -FilePath $BaselineFile -Encoding ascii
+    }
 
     Step 'Fetch - and only fetch. Before the park, so every comparison below is against the real ref'
     $f = Invoke-Git $R @('fetch','origin')
@@ -676,6 +739,12 @@ try {
     } | ConvertTo-Json | Out-File -FilePath $StateFile -Encoding ascii
 
     Write-Host ''
+    # The baseline file's job ends here and only here. A run that got this far leaves nothing for the
+    # next one to resume from; one that stopped anywhere above leaves the file, and its values.
+    Remove-Item $BaselineFile -Force -ErrorAction SilentlyContinue
+    if (Test-Path $BaselineFile) {
+        Note ('could not delete ' + $BaselineFile + ' - the next run would start from THIS run''s baseline. Delete it by hand.')
+    }
     # Without -Merge nothing above looked for any particular commit (step 9 said so), so the last
     # line may claim only what step 15 proved: level with origin/main.
     if ($Merge) { Write-Host '  The build is in place and proven to contain the merge.' -ForegroundColor Green }
