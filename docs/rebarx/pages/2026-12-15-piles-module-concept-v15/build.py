@@ -441,6 +441,10 @@ for dl, items in (("v12prefd", V12DESC["pref"]), ("v12typed", V12DESC["types"]),
 assert "Clear spacing (mm)" not in TIPS["v12zlongd"] and "Turns" not in TIPS["v12zspirald"] and "Cover" in TIPS["v12prefd"]
 assert js.count("/*TIPS*/null") == 1
 js = js.replace("/*TIPS*/null", json.dumps(TIPS, ensure_ascii=False))
+# v15: the Sheet tab carries v1's Drawing page text unchanged
+for frag in ("PILE-CONC · PILE-BAR-LONG · PILE-BAR-SPIRAL · PILE-BAR-RING · PILE-DIM · PILE-TEXT", "A1 landscape",
+             "English; Arabic waits, as for StationX", "Bar shapes<br>00, 77, ring", "DXF, AutoCAD 2013 format"):
+    assert frag in V1H and frag in js, frag
 
 assert "A-03 −14.50, B-01 −15.50" in js and ["A-03", "P2", "512 347.40", "2 731 118.45", "-2.50", "-14.50"] in TABLES["piles"]["rows"]
 
