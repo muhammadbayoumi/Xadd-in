@@ -417,5 +417,169 @@ namespace Platform.Tests.Editing
             Assert.Contains("Decimal", odd.Message);
             Assert.Equal(CellKind.Empty, Assert.Single(table.Rows)["Length"].Kind);
         }
+
+        // CheckCell and KeyOf (#513): the edit model checks a typed value and builds a key with the read path's own rules.
+
+        private static TableSchema LengthChecked() =>
+            Piles.Schema(value => value.Number > 0 ? null : new ValueProblem("RX-L01", "A pile has a length."));
+
+        public static IEnumerable<object[]> EveryProblemKind()
+        {
+            yield return new object[] { "Length", Error(2007), TableProblemKind.ErrorValue };
+            yield return new object[] { "Length", null, TableProblemKind.MissingValue };
+            yield return new object[] { "Length", "x", TableProblemKind.WrongType };
+            yield return new object[] { "Count", 1.5, TableProblemKind.WrongType };
+            yield return new object[] { "Active", "yes", TableProblemKind.WrongType };
+            yield return new object[] { "Support", "Wall", TableProblemKind.NotAChoice };
+            yield return new object[] { "Length", -2.0, TableProblemKind.RuleFailed };
+        }
+
+        [Theory]
+        [MemberData(nameof(EveryProblemKind))]
+        public void CheckCell_matches_read_for_every_kind(string header, object element, TableProblemKind kind)
+        {
+            object[] row = { "P1", 10.0, null, null, null };
+            row[Array.IndexOf(Piles.Headers, header)] = element;
+            TableSnapshot table = Piles.Read(LengthChecked(), Piles.Headers, row);
+            TableProblem read = Only(table, kind);
+            CellValue cell;
+            Assert.True(ExcelValues.TryRead(element, out cell));
+
+            TableProblem typed = TableReading.CheckCell(LengthChecked(), header, cell, read.Key, read.SheetRow);
+
+            Assert.Equal(read.Kind, typed.Kind);
+            Assert.Equal(read.RuleId, typed.RuleId);
+            Assert.Equal(read.Message, typed.Message);
+            Assert.Equal(read.Header, typed.Header);
+            Assert.Equal("P1", typed.Key);
+            Assert.Equal(2, typed.SheetRow);
+        }
+
+        [Fact]
+        public void CheckCell_key_column_blank_is_missing_key_and_matches_read()
+        {
+            TableSnapshot table = Piles.Read(Piles.Schema(), Piles.Headers, Row(null, 1.0));
+            TableProblem read = Only(table, TableProblemKind.MissingKey);
+
+            TableProblem typed = TableReading.CheckCell(Piles.Schema(), "Mark", CellValue.Empty, read.Key, read.SheetRow);
+
+            Assert.Equal(TableProblemKind.MissingKey, typed.Kind);
+            Assert.Equal(read.RuleId, typed.RuleId);
+            Assert.Equal(read.Message, typed.Message);
+        }
+
+        [Fact]
+        public void CheckCell_an_optional_key_column_blank_is_missing_key()
+        {
+            TableProblem typed = TableReading.CheckCell(Piles.Schema(null, "Count"), "Count", CellValue.Empty, null, 5);
+
+            Assert.Equal(TableProblemKind.MissingKey, typed.Kind);
+            Assert.Null(typed.Key);
+            Assert.Equal(5, typed.SheetRow);
+        }
+
+        [Fact]
+        public void CheckCell_a_fine_value_and_an_optional_blank_are_null()
+        {
+            Assert.Null(TableReading.CheckCell(LengthChecked(), "Length", CellValue.FromNumber(12.5), "P1", 2));
+            Assert.Null(TableReading.CheckCell(LengthChecked(), "Count", CellValue.Empty, "P1", 2));
+        }
+
+        [Fact]
+        public void CheckCell_a_header_the_schema_does_not_know_is_null()
+        {
+            Assert.Null(TableReading.CheckCell(Piles.Schema(), "Notes", CellValue.FromError(2007), "P1", 2));
+        }
+
+        [Fact]
+        public void CheckCell_matches_the_header_trimmed_and_ignoring_case()
+        {
+            TableProblem typed = TableReading.CheckCell(Piles.Schema(), "  lENGTH ", CellValue.FromText("x"), "P1", 2);
+
+            Assert.Equal(TableProblemKind.WrongType, typed.Kind);
+            Assert.Equal("Length", typed.Header);
+        }
+
+        [Fact]
+        public void CheckCell_refuses_null_arguments()
+        {
+            Assert.Throws<ArgumentNullException>(() => TableReading.CheckCell(null, "Length", CellValue.Empty, null, 2));
+            Assert.Throws<ArgumentNullException>(() => TableReading.CheckCell(Piles.Schema(), null, CellValue.Empty, null, 2));
+        }
+
+        private static Dictionary<string, CellValue> Values(params (string Header, CellValue Value)[] cells) =>
+            cells.ToDictionary(cell => cell.Header, cell => cell.Value);
+
+        [Fact]
+        public void KeyOf_matches_read_for_one_key_column()
+        {
+            TableSnapshot table = Piles.Read(Row("  P1 ", 1.0));
+
+            Assert.Equal(table.Rows[0].Key, TableReading.KeyOf(Piles.Schema(), Values(("Mark", CellValue.FromText("  P1 ")))));
+        }
+
+        [Fact]
+        public void KeyOf_matches_read_for_two_key_columns_with_escapes()
+        {
+            TableSchema schema = Piles.Schema(null, "Mark", "Count");
+            string mark = "A\\B\u001FC";
+            TableSnapshot table = Piles.Read(schema, Piles.Headers, Row(mark, 1.0, 3.0));
+
+            string key = TableReading.KeyOf(schema, Values(("Mark", CellValue.FromText(mark)), ("Count", CellValue.FromNumber(3.0))));
+
+            Assert.Equal(table.Rows[0].Key, key);
+            Assert.Equal("A\\\\B\\x1FC\u001F3", key);
+        }
+
+        [Fact]
+        public void KeyOf_matches_read_for_a_choice_typed_as_a_number()
+        {
+            var schema = new TableSchema("grades", "Grades", new[] { "Grade" }, new[]
+            {
+                new ColumnSpec("Grade", ColumnType.Choice, required: true, choices: new[] { "0.1", "0.2" }),
+            }, new TableSheetLayout("Grades"));
+            TableSnapshot table = TableReading.Read(schema, Table(new object[] { "Grade" }, Row(0.1)), TextHasher.Instance);
+
+            string key = TableReading.KeyOf(schema, Values(("Grade", CellValue.FromNumber(0.1))));
+
+            Assert.Equal(table.Rows[0].Key, key);
+            Assert.Equal("0.1", key);
+        }
+
+        [Fact]
+        public void KeyOf_a_blank_or_error_part_is_empty()
+        {
+            TableSchema schema = Piles.Schema(null, "Mark", "Count");
+            Assert.Equal("", TableReading.KeyOf(schema, Values(("Mark", CellValue.FromText(" ")), ("Count", CellValue.FromNumber(1)))));
+            Assert.Equal("", TableReading.KeyOf(schema, Values(("Mark", CellValue.FromText("P1")), ("Count", CellValue.FromError(2042)))));
+        }
+
+        [Fact]
+        public void KeyOf_a_key_header_with_no_value_is_empty()
+        {
+            Assert.Equal("", TableReading.KeyOf(Piles.Schema(), Values(("Length", CellValue.FromNumber(1)))));
+        }
+
+        [Fact]
+        public void KeyOf_a_table_without_key_headers_is_empty()
+        {
+            var schema = new TableSchema("settings", "Settings", new string[0],
+                new[] { new ColumnSpec("Cover", ColumnType.Number, true) }, new TableSheetLayout("Settings"));
+
+            Assert.Equal("", TableReading.KeyOf(schema, Values(("Cover", CellValue.FromNumber(0.075)))));
+        }
+
+        [Fact]
+        public void KeyOf_finds_values_by_header_trimmed_and_ignoring_case()
+        {
+            Assert.Equal("P1", TableReading.KeyOf(Piles.Schema(), Values((" mark ", CellValue.FromText("P1")))));
+        }
+
+        [Fact]
+        public void KeyOf_refuses_null_arguments()
+        {
+            Assert.Throws<ArgumentNullException>(() => TableReading.KeyOf(null, Values()));
+            Assert.Throws<ArgumentNullException>(() => TableReading.KeyOf(Piles.Schema(), null));
+        }
     }
 }
