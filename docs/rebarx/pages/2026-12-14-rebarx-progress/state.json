@@ -1,5 +1,5 @@
 {
-  "updated": "14 ديسمبر 2026، الساعة 21:48",
+  "updated": "15 ديسمبر 2026، الساعة 11:36",
   "finish": "ضغطة واحدة على زر RebarX تقرأ جداول الإدخال الستة في ملفك، وتبني جدول الحديد، وتكتب ورقة BBS، وتفتح RebarX في نافذة mbi بالرسم وقائمة الأسياخ والمشاكل.",
   "order": "الترتيب كما في الخطة: R0 ثم R1 ثم R2، ثم R3 وR5 وبهما أول ضغطة لك، ثم R4 حين تتسع له نافذة mbi.",
   "parts": [
@@ -23,8 +23,8 @@
       "id": "R2",
       "name": "الرسم من الحسابات: المقاطع والواجهة",
       "state": "doing",
-      "note": "4 مهام من 6",
-      "share": 0.6666666666666666,
+      "note": "5 مهام من 6",
+      "share": 0.8333333333333334,
       "ref": "الخطة",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7690083367"
     },
@@ -40,7 +40,7 @@
       "id": "R5",
       "name": "زر RebarX، ومعه تبدأ مراجعتك",
       "state": "waiting",
-      "note": "ينتظر b4",
+      "note": "ينتظر b4 وأجزاء المنصّة",
       "ref": "#127",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
     },
@@ -89,28 +89,30 @@
     {
       "id": "R2e",
       "name": "رسم الواجهة (الرسم الطولي)",
-      "state": "doing",
-      "note": "تشغيل ثانٍ لـ GLM في الدور",
-      "ref": "#439",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/439"
+      "state": "done",
+      "note": "دُمج",
+      "ref": "PR #460",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/460"
     },
     {
       "id": "R2f",
       "name": "رسومات المشروع ونصوصها",
       "state": "todo",
-      "note": "بعد R2e"
+      "note": "التالي، بعد لونين جديدين في لوحة ألوان الرسم (#457)",
+      "ref": "#457",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/457"
     }
   ],
   "now": [
     {
-      "text": "R2e، رسم الواجهة (الرسم الطولي) من الحسابات: أول تشغيل لـ GLM أتمّ البناء ونجحت اختباراته، لكنه توقف عند حد الأدوار قبل أن يحفظه، فلم يُرفع شيء. يُعاد التشغيل بحد أعلى وهو الآن في دور GLM، ثم تراجعه جلسة البوابة وتدمجه.",
-      "ref": "#439",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/439#issuecomment-7710135837"
+      "text": "R2e، رسم الواجهة (الرسم الطولي) من الحسابات: دُمج اليوم بعد جولتي مراجعة. أصلحت الجولة الأولى أربعة أشياء، أهمها أن الرسم كان يبطؤ مع كثرة الأسياخ: نوع خازوق كبير كان يأخذ 3 دقائق، وصار يأخذ ثانية واحدة.",
+      "ref": "PR #460",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/460"
     },
     {
-      "text": "SH-5b، النقر على أشكال الرسم واختيارها: أولى مهامه الأربع دُمجت، والثانية، إيجاد أقرب خط أو مساحة أو قوس، يبنيها GLM الآن في جلسة جديدة للمهام الثلاث الباقية.",
-      "ref": "#423",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/423"
+      "text": "R2f، آخر مهام الرسم: الحلزون في الواجهة، وعلامات المقاطع، والنصوص، ورسومات المشروع كله. ينتظر لونين يضيفهما مسار الرسم: لون للحلزون غير لون الوصلات، ولون لعلامة المقطع.",
+      "ref": "#457",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/457"
     }
   ],
   "waits": [
@@ -149,14 +151,14 @@
           "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/354"
         },
         {
-          "state": "waiting",
-          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): التالي، بعد فحصك في Excel",
+          "state": "doing",
+          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): يُبنى الآن، وصار في طريق RebarX في طابور GLM",
           "ref": "#127",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127#issuecomment-7705971071"
         },
         {
           "state": "todo",
-          "text": "ملف Excel الذي جاءت منه الضغطة: تضعه المنصّة بعد b4",
+          "text": "ملف Excel الذي جاءت منه الضغطة وإنشاء الجداول (P2 وP2b وSH-1a وSH-1b): لا جلسة تملكها الآن، وطُلب منك فتح جلسة لها",
           "ref": "#303",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
         }
@@ -168,25 +170,25 @@
       "items": [
         {
           "state": "doing",
-          "text": "R2، الرسم: 4 مهام من 6",
+          "text": "R2، الرسم: 5 مهام من 6",
           "ref": "#310",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"
         },
         {
           "state": "doing",
-          "text": "لوحة الرسم: SH-5a دُمج، وأولى مهام SH-5b الأربع دُمجت (PR #418)، ثم الثلاث الباقية، ثم اللوحة نفسها",
+          "text": "لوحة الرسم: SH-5a دُمج، ومن مهام SH-5b الأربع دُمجت ثلاث، والباقية (اختيار الشكل بالنقر) في طابور GLM، ثم اللوحة نفسها",
           "ref": "#141",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/141"
         },
         {
           "state": "todo",
-          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، فقد دُمج P3b",
+          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، ولا جلسة تملك هذا المسار الآن",
           "ref": "#303",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
         },
         {
           "state": "doing",
-          "text": "نافذة mbi: الجزء 5b دُمج، والجزء 6a مسجّل للبناء، ثم النافذة الظاهرة",
+          "text": "نافذة mbi: أجزاء الجزء 6 تُبنى واحدًا بعد الآخر (6d في الطابور)، ثم النافذة الظاهرة",
           "ref": "#402",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/402"
         }
