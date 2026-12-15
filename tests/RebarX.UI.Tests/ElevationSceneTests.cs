@@ -369,10 +369,18 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_half_turn_that_ends_at_its_stretch_s_end_is_drawn()
         {
-            // A pitch of 128.8 halves to 64.4, and 25 * 64.4 is 1610.0000000000002 in floating point: a hair past where the
-            // first stretch ends, within the core's tolerance (BarCutting.Tolerance). So its 25th half turn is drawn, and the
-            // second stretch starts with a front half turn of its own.
-            Polyline[] turns = Lines(ElevationScene.Draw(FractionalPitch(), "v1"), "spiral");
+            // A spiral of T10@128.8 down to 1.61 m, then T10@150 over the rest of a 12 m cage; the core gives the first
+            // stretch the bars P1-02 and P1-03, the second P1-04 and P1-05. A pitch of 128.8 halves to 64.4, and 25 * 64.4 is
+            // 1610.0000000000002 in floating point: a hair past where the first stretch ends, within the core's tolerance
+            // (BarCutting.Tolerance). So its 25th half turn is drawn, and the second stretch starts with a front half turn
+            // of its own.
+            var spiral = new[]
+            {
+                new SpiralZoneRow(0, "P1", 0, 1610, 10, 128.8), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
+            };
+            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, spiral, Rings));
+
+            Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
 
             Assert.Equal(163, turns.Length);       // 25, then 138: 10390 at a half pitch of 75
             AssertTurn(turns[24], "P1-02", -0.42, -1.5456, 0.42, -1.61, LineKind.Solid);
@@ -466,11 +474,44 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Levels_within_the_core_s_tolerance_are_written_once()
+        {
+            // Z-01 lets a zone start within BarCutting.Tolerance, a millionth of a mm, of where the last one ended, so
+            // the ends of two zones can lie a hair apart: the spiral's first zone here ends at 1609.9999999 and its
+            // second starts at 1610, and the core gives no issue. The elevation's levels are PileSections' own, which keep
+            // such ends as one for the cuts, so the level is written once, like those of the top and of the bottom of the
+            // cage.
+            var spiral = new[]
+            {
+                new SpiralZoneRow(0, "P1", 0, 1609.9999999, 10, 150), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
+            };
+            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, spiral, Rings));
+            Assert.Equal(new[] { (0.0, 1609.9999999), (1610.0, 12000.0) },
+                SpiralBars(type).Select(bar => (bar.From, bar.To)).Distinct());
+            IReadOnlyList<Primitive> annotation = Layer(ElevationScene.Draw(type, "v1"), "annotation").Primitives;
+            Label[] texts = annotation.OfType<Label>().ToArray();
+            Polyline[] ticks = annotation.OfType<Polyline>().ToArray();
+
+            Assert.Equal("1.61", Assert.Single(texts, text => text.Text == "1.61").Text);
+            Assert.Equal(3, ticks.Length);              // one for each of 0, 1.61 and 12.00 m
+            Assert.Equal(new[] { "0.00", "1.61", "12.00" }, texts.Take(3).Select(text => text.Text));
+            double across = 1.0 / 110;                  // m: one of the page's pixels across
+            double level = -1.6099999999;               // m: where the shallower of the two ends lies
+            AssertPoints(ticks[1].Points, (-0.5 - 14 * across, level), (-0.5, level));
+            AssertLabel(texts[1], -0.5 - 17 * across, level, "1.61", LabelAlignment.MiddleRight);
+        }
+
+        [Fact]
         public void The_texts_write_a_point_in_every_culture()
         {
-            // German writes a decimal comma, 1,61 and 0,33: every number takes the invariant culture, so no text changes with
-            // the thread's.
-            PileTypeSchedule type = FractionalPitch();
+            // A spiral of T10@128.8 down to 1.61 m, then T10@150 over the rest of a 12 m cage: its pitch has a decimal
+            // fraction, 128.8, and its first stretch ends at 1.61 m. German writes a decimal comma, 1,61 and 0,33: every
+            // number takes the invariant culture, so no text changes with the thread's.
+            var spiral = new[]
+            {
+                new SpiralZoneRow(0, "P1", 0, 1610, 10, 128.8), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
+            };
+            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, spiral, Rings));
             CultureInfo culture = Thread.CurrentThread.CurrentCulture;
             try
             {
@@ -614,20 +655,6 @@ namespace RebarX.UI.Tests
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.5));
-        }
-
-        /// <summary>
-        /// A spiral of T10@128.8 down to 1.61 m, then T10@150 over the rest of a 12 m cage: the first stretch's 25th half turn
-        /// ends at 25 * 64.4, which is 1610.0000000000002 in floating point, a hair past the stretch's end. Its bars are
-        /// P1-02 and P1-03, then P1-04 and P1-05.
-        /// </summary>
-        private static PileTypeSchedule FractionalPitch()
-        {
-            var spiral = new[]
-            {
-                new SpiralZoneRow(0, "P1", 0, 1610, 10, 128.8), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
-            };
-            return One(Schedule(Pile, "P1", SixteenT20, spiral, Rings));
         }
 
         /// <summary>

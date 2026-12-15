@@ -325,22 +325,14 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The depths the levels stand at, in mm: the top and the bottom of the cage, and where each of the type's zone rows
-        /// starts and ends, each once, shallowest first.
+        /// The depths the levels stand at, in mm, shallowest first: those of <see cref="PileSections.Levels"/>, between
+        /// which the sections are cut, so two zone ends within the core's tolerance are one; then the bottom of the cage.
         /// </summary>
         /// <param name="type">The pile type's schedule: its cage and its zones.</param>
         private static List<double> Levels(PileTypeSchedule type)
         {
-            return new[] { 0.0, type.Row.CageLength }
-                .Concat(Ends(type.LongitudinalZones)).Concat(Ends(type.SpiralZones)).Concat(Ends(type.RingZones))
-                .Distinct().OrderBy(at => at).ToList();
-        }
-
-        /// <summary>Where each of a kind of the type's zone rows starts and ends, in mm.</summary>
-        /// <param name="rows">The zone rows of one kind.</param>
-        private static IEnumerable<double> Ends(IEnumerable<PileZoneRow> rows)
-        {
-            return rows.SelectMany(row => new[] { row.From, row.To });
+            return PileSections.Levels(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones)
+                .Concat(new[] { type.Row.CageLength }).ToList();
         }
 
         /// <summary>

@@ -55,7 +55,8 @@ namespace mbi.rebarx.ui.drawing
             List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
             List<RingZoneRow> ringRows = Copy(rings, nameof(rings));
 
-            List<double> levels = CollectLevels(cageLength, longRows, spiralRows, ringRows);
+            // Through the reading the elevation uses too, given the rows copied above so that the arguments are read once.
+            IReadOnlyList<double> levels = Levels(cageLength, longRows, spiralRows, ringRows);
             var cuts = new List<SectionCut>();
             SectionKey lastKey = default(SectionKey);
 
@@ -78,6 +79,26 @@ namespace mbi.rebarx.ui.drawing
             }
 
             return new ReadOnlyCollection<SectionCut>(cuts);
+        }
+
+        /// <summary>
+        /// The levels between which a pile type's cross-sections are cut, the list <see cref="Cuts"/> reads: the top of the
+        /// cage, and where each zone ends short of its bottom; two ends within the core's tolerance
+        /// (<see cref="BarCutting.Tolerance"/>) are one, and they come shallowest first. The elevation writes them as its
+        /// levels too.
+        /// </summary>
+        /// <param name="cageLength">The cage's length, mm.</param>
+        /// <param name="longitudinal">The pile type's longitudinal zone rows, in order.</param>
+        /// <param name="spiral">The pile type's spiral zone rows, in order.</param>
+        /// <param name="rings">The pile type's ring zone rows, in order.</param>
+        /// <returns>The levels, mm down from the top of the cage, shallowest first; empty when no level is kept</returns>
+        /// <exception cref="ArgumentNullException">A list is null.</exception>
+        /// <exception cref="ArgumentException">A list holds a null row.</exception>
+        internal static IReadOnlyList<double> Levels(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
+                                                     IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings)
+        {
+            return CollectLevels(cageLength, Copy(longitudinal, nameof(longitudinal)), Copy(spiral, nameof(spiral)),
+                                 Copy(rings, nameof(rings)));
         }
 
         private static List<T> Copy<T>(IEnumerable<T> rows, string name) where T : PileZoneRow
