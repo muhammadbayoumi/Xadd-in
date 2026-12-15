@@ -3,6 +3,7 @@
 
 using System;
 using System.Linq;
+using System.Reflection;
 using mbi.platform.editing;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
@@ -13,7 +14,8 @@ namespace mbiXaddin.PlatformBridge
     /// <summary>
     /// Carries out steps 1 to 6 of a <see cref="ResultSheetPlan"/> (its summary) on Excel's thread, inside the caller's
     /// <c>WorksheetRenderer.BeginFastWrite</c> scope. It rewrites in place by whole rows: it never deletes the sheet, never
-    /// clears it whole (<c>ClearSheet</c> deletes every table, facts-excel 6.3), never activates or selects, and touches no
+    /// clears it whole (<c>ClearSheet</c> deletes every table, facts-excel 6.3), never selects, activates only to put back the
+    /// sheet a new sheet took (<see cref="Open"/>), and touches no
     /// cell outside the plan's tables, rows and ranges.
     /// </summary>
     internal static class ExcelResultSheetSteps
@@ -34,14 +36,35 @@ namespace mbiXaddin.PlatformBridge
                 return found;
             }
 
-            Excel.Worksheet sheet = WorksheetRenderer.AddSheetAtEnd(workbook, plan.SheetName);
-            if (string.Equals(sheet.Name, plan.SheetName, StringComparison.Ordinal)) return sheet;
+            // Worksheets.Add makes the new sheet active; the sheet the user was on is put back, the one activation a result
+            // write makes (design 4.6 rule 1 asks that the user is never moved).
+            object active = null;
+            Excel.Worksheet sheet = null;
+            try
+            {
+                active = workbook.ActiveSheet;
+                sheet = WorksheetRenderer.AddSheetAtEnd(workbook, plan.SheetName);
+                if (string.Equals(sheet.Name, plan.SheetName, StringComparison.Ordinal))
+                {
+                    Excel.Worksheet added = sheet;
+                    sheet = null;
+                    return added;
+                }
 
-            // AddSheetAtEnd keeps Excel's own name when naming fails; such a sheet is never kept (design 4.2.4).
-            try { sheet.Delete(); }
-            catch (Exception) { /* the name is what is reported; a sheet left behind is Excel's empty "SheetN" */ }
-            finally { ComInterop.Release(sheet); }
-            throw new InvalidOperationException("The sheet '" + plan.SheetName + "' could not be named.");
+                // AddSheetAtEnd keeps Excel's own name when naming fails; such a sheet is never kept (design 4.2.4).
+                try { sheet.Delete(); }
+                catch (Exception) { /* the name is what is reported; a sheet left behind is Excel's empty "SheetN" */ }
+                throw new InvalidOperationException("The sheet '" + plan.SheetName + "' could not be named.");
+            }
+            finally
+            {
+                if (active != null)
+                {
+                    try { active.GetType().InvokeMember("Activate", BindingFlags.InvokeMethod, null, active, null); }
+                    catch (Exception) { /* the user stays on the new sheet; nothing is lost */ }
+                }
+                ComInterop.Release(sheet, active);
+            }
         }
 
         /// <summary>
@@ -124,6 +147,14 @@ namespace mbiXaddin.PlatformBridge
             int bodyRows = kept.NewLastRow - kept.NewHeaderRow - (module.TotalRow != null ? 1 : 0);
             WithTable(sheet, kept.Name, table =>
                 WorksheetRenderer.WithRange(sheet, headerRow, 1, headerRow + bodyRows, module.Columns.Count, r => table.Resize(r)));
+
+            // The row under the body is where the writer shows the total row again. The plan counts it as the table's, so no
+            // clear range covers it, and it may still hold an old body row or another block's title: values and formats go.
+            if (module.TotalRow != null)
+            {
+                int totalRow = headerRow + bodyRows + 1;
+                WorksheetRenderer.WithRange(sheet, totalRow, 1, totalRow, module.Columns.Count, r => r.Clear());
+            }
         }
 
         // Finds the table, gives it to body, and releases it; a table the plan names that is not on the sheet throws.
