@@ -46,38 +46,24 @@ be enforced.
 | | step | why it is there, and not elsewhere |
 |---|---|---|
 | 1 | **Excel closed**, proven by the process list | a process loads the assembly **once**; a reopened workbook in a live Excel keeps the old code. A hidden or crashed `EXCEL.EXE` counts. |
-| 2 | **resume an interrupted run** | a parked patch still on disk means a previous run stopped while holding the signing override. Its existence is the resume flag, and it is restored before anything else moves |
+| 2 | **resume an interrupted run** | a parked patch still on disk means a previous run stopped while holding the signing override. Its existence is the resume flag. The script then reads the csproj's `git status --porcelain`, staged and unstaged together, and acts on what it finds: still **unmerged** (`UU`) from a conflict, so stop and **keep the patch**; already holding the override as a plain local change, staged or not, so say so and delete the stale patch; clean, so re-apply the patch before anything else moves |
 | 3 | **record the baseline** HEAD and DLL | a baseline taken after the pull cannot tell you whether the pull changed anything |
-| 4 | **fetch**, and only fetch — *before* the park | every comparison below reads `origin/main`, and only a fetch moves it. Skip this and a 19-commit-stale checkout reports *up to date*. A fetch writes only remote-tracking refs, so it is safe to run first |
+| 4 | **fetch**, and only fetch — *before* the park | every comparison below reads `origin/main`, and only a fetch moves it. Skip this and a 19-commit-stale checkout reports *up to date*. A fetch writes only remote-tracking refs, so it is safe to run first. Right after it the run requires the checkout to be on `main` with `origin/main` as its upstream, because every comparison below reads `@{u}`: on a detached HEAD, on any other branch, or on a `main` that tracks something else, it stops and names the command that fixes it |
 | 5 | **name the files that would block** | computed from the **fetched** ref. Computed before the fetch, it affirms a fast-forward that then fails — the first version of the script did exactly that |
-| 6 | **park the csproj delta as a patch** | git writes the patch itself (`--output=`), because `Out-File -Encoding utf8` adds a BOM and CRLF that `git apply` refuses. `apply --check --reverse` then proves the capture is faithful **before** the revert destroys the original. Never a whole-file copy: the legacy csproj **is** the compile manifest — 167 explicit `<Compile Include>` items — so a pre-merge copy silently drops every file the merge *added*. Never `git stash`: that stack is shared by every worktree of this `.git` |
+| 6 | **park the csproj delta as a patch** | git writes the patch itself (`--output=`), because `Out-File -Encoding utf8` adds a BOM and CRLF that `git apply` refuses. `apply --check --reverse` then proves the capture is faithful **before** the revert destroys the original. Never a whole-file copy: the legacy csproj **is** the compile manifest — every `<Compile Include>` is listed in it by hand — so a pre-merge copy silently drops every file the merge *added*. Never `git stash`: that stack is shared by every worktree of this `.git` |
 | 7 | **`merge --ff-only`** | an assertion, not a convenience: it refuses rather than inventing a merge commit on `main`. Plain `git pull` does not refuse |
-| 8 | **re-apply the patch**, three-way | and a `finally` re-applies it on **every** exit, including the unexpected ones. A conflicting three-way apply leaves conflict markers that still contain the override's text, so the script checks for `UU` and stops with the resolution printed rather than reporting success |
+| 8 | **re-apply the patch**, three-way | and a `finally` re-applies it on **every** exit, including the unexpected ones. A conflicting three-way apply leaves conflict markers that still contain the override's text, so the script checks for `UU` and stops with the resolution printed rather than reporting success. That resolution ends in `git restore --staged -- mbiXaddin/mbiXaddin.csproj`, **not** `git add`, so the resolved file is left unstaged, which is what step 2 of the next run looks for. Resolve, run the script again, and it clears the patch and goes on |
 | 9 | **prove the tree** | `merge-base --is-ancestor <merge> HEAD`, and `rev-list --left-right --count HEAD...@{u}` must print `0  0`. This closes detached HEAD, divergence, local commits and the wrong-worktree case |
 | 10 | **fingerprint the tree** | so step 13 can tell whether anything wrote to it *while the build ran*. Visual Studio flushing an editor buffer held since before the pull is a real second writer |
 | 11 | **Excel still closed** | re-asserted: the build rewrites the HKCU registration |
-| 12 | **build** `/t:Build`, Debug, this csproj only | `/t:Compile` leaves the manifests stale. `/t:Rebuild` tears down the registration first and restamps the DLL unconditionally, destroying the signal step 14 depends on. The `.slnx` drags in ten test projects, any one of which can block the build |
+| 12 | **build** `/t:Build`, the registered configuration (Debug in practice), this csproj only | `/t:Compile` leaves the manifests stale. `/t:Rebuild` tears down the registration first and restamps the DLL unconditionally, destroying the signal step 14 depends on. The `.slnx` drags in ten test projects, any one of which can block the build. After the build both of its risks are proven again: no `EXCEL.EXE` has come up, and the registration, read back, still names this checkout. Step 14 hashes the DLL at the path the registration named when the run began, which says nothing if another checkout's build has moved the key since |
 | 13 | **re-assert the fingerprint** | a tree that changed around the build voids the run |
-| 14 | **prove the DLL moved** — where it should have | only when the range touched something under `mbiXaddin`. A docs-only merge legitimately produces the same bytes, and the first version called that "the 23:20 failure" |
+| 14 | **prove the DLL moved** — where it should have | only when the range touched something under `mbiXaddin`. A docs-only merge legitimately produces the same bytes, and the first version called that "the 23:20 failure". With `-SkipBuild`, for a build Visual Studio did, the pull still happens inside the run, so nothing has been built since it: if compiled files came in and the DLL is unchanged, the script stops and says to build in Visual Studio and run `-Verify`, rather than judge a build that never ran |
 | 15 | **re-fetch and re-assert `0 0`** | closes the interval. A merge that landed during the run passes every earlier proof |
 | 16 | **clear the render cache** if icons moved | its key is the icon manifest version, **not** the build (#63), so bitmaps rendered from the old code can mask a merged icon fix. The deletion is verified, not assumed |
 | 17 | **open Excel once, then `-Verify`** | nothing before the reopen says anything about what is running |
 
----|---|---|
-| 1 | **Excel closed**, proven by the process list | a process loads the assembly **once**; a reopened workbook in a live Excel keeps the old code. A hidden or crashed `EXCEL.EXE` counts. |
-| 2 | **record the baseline** HEAD and DLL time | a baseline taken after the pull cannot tell you whether the pull changed anything |
-| 3 | **park the local csproj delta as a patch** | the legacy csproj **is** the compile manifest — it lists all 167 `<Compile Include>` items — so restoring a pre-merge copy of it silently drops every file the merge *added*. A whole-file copy is the wrong tool; `git diff` → `git apply --3way` is the right one. Not `git stash`: that stack is shared by every worktree of this `.git`. |
-| 4 | **fetch**, and only fetch | every later comparison reads `origin/main`, and only a fetch moves it. Skip this and a 19-commit-stale checkout reports *up to date* |
-| 5 | **`merge --ff-only`** | an assertion, not a convenience: it refuses rather than inventing a merge commit on `main`. Plain `git pull` does not refuse |
-| 6 | **re-apply the parked patch** | the signing override is machine-local and gitignored (`*.pfx`), so it can never arrive from git. Lose it and the next build fails at signing — *after* writing the DLL |
-| 7 | **prove the tree** | `merge-base --is-ancestor <merge> HEAD`, and `rev-list --left-right --count HEAD...@{u}` must print `0  0`. This closes detached HEAD, divergence, local commits and the wrong-worktree case |
-| 8 | **fingerprint the tree** | so step 10 can tell whether anything wrote to it *while the build ran*. Visual Studio flushing an editor buffer it has held since before the pull is a real second writer |
-| 9 | **build** `/t:Build`, Debug, this csproj only | `/t:Compile` leaves the manifests stale. `/t:Rebuild` tears down the registration first and restamps the DLL unconditionally, which destroys the signal step 11 depends on. The `.slnx` drags in ten test projects, any one of which can block the build |
-| 10 | **re-assert the fingerprint** | a tree that changed around the build voids the run |
-| 11 | **prove the DLL moved** | against the step-2 baseline, not against the clock. A DLL byte-identical to the pre-pull one, after commits came in, is the 2026-12-01 failure exactly |
-| 12 | **re-fetch and re-assert `0 0`** | closes the interval. A merge that landed during the run passes every earlier proof |
-| 13 | **clear the render cache** if icons moved | its key is the icon manifest version, **not** the build, so bitmaps rendered from the old code can mask a merged icon fix |
-| 14 | **open Excel once, then `-Verify`** | nothing before the reopen says anything about what is running |
+The script builds with `/t:Build` on purpose. [`.claude/mbi-review-profile.md`](../.claude/mbi-review-profile.md) §4 says "`/t:Compile`, never `/t:Build`", but that rule is for a reviewer proving a change compiles; see [#65](https://github.com/muhammadbayoumi/Xadd-in/issues/65).
 
 ---
 
@@ -117,7 +103,7 @@ Each was checked on this machine. Several are harmful, not merely wasteful.
 | `git stash` | the stack is shared by every worktree of this `.git`, and other sessions can pop it |
 | `git reset --hard`, `git clean -xfd` | destroys the machine-local signing override, which is gitignored and unrecoverable |
 | delete `bin` and `obj` | the failure here was stale **source**, never stale intermediates |
-| `/t:Rebuild` | slow, and it restamps the DLL whether or not anything compiled — destroying the proof in step 11 |
+| `/t:Rebuild` | slow, and it restamps the DLL whether or not anything compiled — destroying the proof in step 14 |
 | build the `.slnx` | a failing test project then blocks a build whose only job is to get the add-in into Excel |
 | `nuget restore` every time | `packages.config` was untouched by the merge range; restore only when it changes |
 | `use-addin.ps1 -Dev` after a build | a successful full build writes that registration itself |
