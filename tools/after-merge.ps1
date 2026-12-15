@@ -492,6 +492,26 @@ try {
         Ok ('build succeeded; log at ' + $buildLog)
     }
 
+    # Both checks the header of this file promises, and until now promised without doing. Neither
+    # depends on who built, so both run under -SkipBuild too.
+    #  - A full build rewrites the HKCU registration. The DLL proof below hashes the path the
+    #    registration named at the START of the run. If another checkout's build has moved the key
+    #    since, that proof is about a DLL Excel will not load.
+    #  - An Excel that came up in the middle of this run may hold a half-written DLL, or the old one.
+    $procs3 = @(Get-Process EXCEL -ErrorAction SilentlyContinue)
+    if ($procs3.Count -gt 0) {
+        $procs3 | ForEach-Object { Info ('pid ' + $_.Id + '  started ' + $_.StartTime) }
+        Die ([string]$procs3.Count + ' EXCEL process(es) started after the check before the build.') 'Close them and re-run. An Excel that came up in the middle of this run may hold a DLL this run cannot vouch for.'
+    }
+    Ok 'still no EXCEL process'
+
+    $reg2 = Get-MbixRegistration
+    if (-not $reg2 -or -not $reg2.IsDevBuild -or $reg2.Checkout -ne $R) {
+        $now = $(if (-not $reg2) { '(no registration)' } else { [string]$reg2.BinDir })
+        Die ('the registration no longer points at this checkout: it now loads ' + $now + '.') ('Something rewrote the HKCU key while this ran - Visual Studio, or another checkout''s build. The DLL proof below reads ' + $Dll + ', which Excel no longer loads. If Excel is meant to load THIS checkout, point the key back with tools\use-addin.ps1 -Dev, then re-run from the top.')
+    }
+    Ok 'the registration still names this checkout'
+
     Step 'Re-assert the fingerprint - did anything write to the tree while the build ran'
     $fpAfter = (@((Get-GitValue $R @('rev-parse','HEAD')), (Invoke-Git $R @('status','--porcelain')).Out, (Invoke-Git $R @('diff')).Out) -join "`n")
     if ($fpBefore -ne $fpAfter) { Die 'the working tree CHANGED around the build.' 'Something else is writing to this checkout - close Visual Studio and any other session, then re-run. This build is void.' }
