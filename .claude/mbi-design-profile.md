@@ -40,15 +40,14 @@ owner's choice for Xadd-in, and the same pin ScrapeX uses.
   where the draft lists such values as shipping (`decisions/0008`).
 - **The record of departures is Oxygen's, not Xadd-in's**, because a departure holds for
   every product.
-  - **Mandate rows** go to Oxygen's mandates file, which arrives with its contract (v0.1,
-    step 3). Not on record — until that file exists, no mandate can be recorded, and a
-    surface that needs one waits for it.
-  - **Gap rows** go to Oxygen's gap register, `sources/gaps.json`, which arrives with the
-    registers (v0.1, step 3). The source a gap borrows from also gets its row in
-    `sources/register.json`, which records every outside source and its licence. Not on
-    record — until `gaps.json` exists, no gap row can be recorded, and a surface that needs
-    one waits for it. Gaps studied before Oxygen existed are listed in the draft register,
-    `drafts/design-reference/parts/reference-10-register.md` in Oxygen.
+  - **Mandate rows** go to Oxygen's mandates file, `sources/mandates.json` (v0.1, step 3).
+    A row under `mandates` changes one of the system's values; a row under `rules` sets
+    aside one of its rules for the pattern its `scope` names. Each cites its `decisions/`
+    file.
+  - **Gap rows** go to Oxygen's gap register, `sources/gaps.json` (v0.1, step 3). The
+    source a gap borrows from also gets its row in `sources/register.json`, which records
+    every outside source and its licence. Gaps studied before Oxygen existed are listed in
+    the draft register, `drafts/design-reference/parts/reference-10-register.md` in Oxygen.
   - **A row lands** through an Oxygen pull request that links the Xadd-in pull request
     needing it (Oxygen's `CONTRIBUTING.md`). The owner merges it before that one.
   - **Where an outside source states a rule imprecisely, the exact limit is Oxygen's**,
@@ -58,10 +57,17 @@ owner's choice for Xadd-in, and the same pin ScrapeX uses.
     he merges.
   - Every pack meets WCAG 2.2 AA with no departure from it; a value that fails is replaced
     only by a mandate the owner picks from pictures (Oxygen `decisions/0008`).
-- **Barred:** the interface of any other product. The module window's layout follows a
-  pattern the owner described from another product's desktop application; that product's
-  name and look govern nothing. The concept pages drawn in HTML are approximations and
-  govern nothing either.
+- **Barred:** the interface of any other product, with one exception. The concept pages
+  drawn in HTML are approximations and govern nothing either.
+  - **The exception: the mbi.platform window follows Claude's desktop window.** Oxygen's
+    rule row `app-window-follows-claude` (scope `app-window`, decision 0029, Oxygen
+    15f501f) sets the bar aside for the window: it takes its structure and behaviour from
+    Claude's window, the sources tied to Claude and to Supabase first. Where Anthropic
+    publishes nothing for a dimension or a behaviour, it is measured from Claude's app and
+    recorded as an observation, with the app's version and the date. The owner's words:
+    «انا ببنى window مشابها تماما ل claude window لذلك افضل ref يكون شبه claude»
+    (oxygen#5 issuecomment-7483463136, 2026-12-07; #234). Its colours still come from
+    Oxygen's packs: Clay's from the sources decision 0025 names, Mint's from Supabase.
 - **The rules documents an R row cites** are the two the review profile names:
   `mbiXaddin/GUIDE/mbiXaddin — Conventions & Coding Rules.md` for the numbered rules, and
   `mbiXaddin/GUIDE/[Guide] Claude.md` for the owner's standing preferences.
@@ -155,7 +161,16 @@ short:
   ScreenTips, and its 16 and 32 px images: Office's built-in `imageMso`, or Xadd-in's icon
   set (`Icons/` and `Icons/icons_map.json`, which the asset channel delivers without a
   release); Excel's own dialogs, sheets and task-pane frame; Windows' window frame, the
-  focus cues of native controls, and the contrast themes. Supabase governs the words
+  focus cues of native controls, and the contrast themes. **One frame is drawn: the
+  mbi.platform window's.** Oxygen's rule row `app-window-draws-its-title-bar` (scope
+  `app-window`, decision 0028, Oxygen 15f501f) has the window draw its own title bar, the
+  frame joined to it, with minimise, maximise or restore, and close at its end in Windows'
+  own glyphs. The drawn bar keeps all that Windows' title bar gives: dragging,
+  double-click to maximise or restore, Snap layouts when the pointer rests on maximise,
+  the system menu (Alt+Space), and resizing at the edges. The owner's words: «موافق على
+  الاثنين» (oxygen#5 issuecomment-7491561757, 2026-12-07; #234). The window session builds
+  these behaviours with the visible window (W-S6 part 1, #306); the shell's H1 binds the
+  result to Excel (#303). Supabase governs the words
   Xadd-in puts on them, what each icon means, and that an icon is paired with text.
 - **Native WinForms controls are the base, customised, never rebuilt** (D16, the owner's
   native-first rule): Windows draws each one's border, states, focus, scrollbar and
@@ -165,7 +180,17 @@ short:
   the source rule lists as its own, the dialog family and its `FluentButton` among them,
   and D16's one shared field shell; Supabase governs those in full. Any other control
   Xadd-in would draw is an exception the owner approves with its reason, and is then listed
-  here.
+  here. **Approved for the mbi.platform window** (W-S5, #181 issuecomment-7741202976,
+  2026-12-15):
+  - **the loading skeleton** in a page (C), in place of a progress bar: «هيكل رمادي
+    (Supabase)», because it is Supabase's base (`ds/components/skeleton.mdx@86c813ec:3`);
+  - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
+    (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
+    Toggle pattern;
+  - **the count sign** at a sidebar row's end (B1b), drawn through `TreeView`'s
+    `OwnerDrawText` for the sign only, so that selection and focus stay native: «علامة في
+    نهاية الصف (مُوصى به)», because Supabase's `SidebarMenuBadge` and Fluent's `InfoBadge`
+    agree.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.

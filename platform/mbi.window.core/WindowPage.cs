@@ -37,6 +37,10 @@ namespace mbi.window.core
         /// The action the page's empty state offers as its button, such as the product's action that makes its first
         /// data, or null where it offers none. It may be one of <paramref name="actions"/>, as the same object.
         /// </param>
+        /// <param name="emptyChoice">
+        /// The drop-down the page's empty state offers before its action, such as the product's list of what to make
+        /// first, or null where it offers none (the owner's two actions of 2026-12-15, #306 issuecomment-7746678292).
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="id"/> or <paramref name="title"/> is null.
         /// </exception>
@@ -44,7 +48,8 @@ namespace mbi.window.core
         /// <paramref name="id"/>, <paramref name="title"/>, <paramref name="opensWithTab"/> or
         /// <paramref name="emptyText"/> is empty or only white space, or <paramref name="actions"/> holds a null
         /// entry, two entries with one id, or two main actions, or <paramref name="emptyAction"/> is not one of
-        /// <paramref name="actions"/> and has the id of one of them.
+        /// <paramref name="actions"/> and has the id of one of them, or <paramref name="emptyChoice"/> has the id of one
+        /// of <paramref name="actions"/> or of <paramref name="emptyAction"/>.
         /// </exception>
         public WindowPage(
             string id,
@@ -52,7 +57,8 @@ namespace mbi.window.core
             IEnumerable<PageAction> actions = null,
             string opensWithTab = null,
             string emptyText = null,
-            PageAction emptyAction = null)
+            PageAction emptyAction = null,
+            PageChoice emptyChoice = null)
         {
             CoreText.Require(id, nameof(id), "A page needs an id that is not empty.");
             CoreText.Require(title, nameof(title), "A page needs a title that is not empty.");
@@ -91,7 +97,22 @@ namespace mbi.window.core
                     {
                         hasTheIdOfAnother = true;
                     }
+                    if (emptyChoice != null && string.Equals(action.Id, emptyChoice.Id, StringComparison.Ordinal))
+                    {
+                        throw new ArgumentException(
+                            "The empty state's choice '" + emptyChoice.Id
+                                + "' has the id of one of the page's actions: give it its own.",
+                            nameof(emptyChoice));
+                    }
                 }
+            }
+            if (emptyChoice != null && emptyAction != null
+                && string.Equals(emptyAction.Id, emptyChoice.Id, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "The empty state's choice '" + emptyChoice.Id
+                        + "' has the id of its action: give it its own.",
+                    nameof(emptyChoice));
             }
             if (opensWithTab != null && string.IsNullOrWhiteSpace(opensWithTab))
             {
@@ -118,6 +139,7 @@ namespace mbi.window.core
             OpensWithTab = opensWithTab;
             EmptyText = emptyText;
             EmptyAction = emptyAction;
+            EmptyChoice = emptyChoice;
             banners = new List<PageBanner>().AsReadOnly();
         }
 
@@ -144,9 +166,17 @@ namespace mbi.window.core
 
         /// <summary>
         /// The action the page's empty state offers as its button, such as the action that makes its first data, or
-        /// null where it offers none. It may be one of the page's actions, as the same object.
+        /// null where it offers none. It may be one of the page's actions, as the same object. The empty state draws
+        /// it after <see cref="EmptyChoice"/>.
         /// </summary>
         public PageAction EmptyAction { get; }
+
+        /// <summary>
+        /// The drop-down the page's empty state offers before its action, or null where it offers none. The empty
+        /// state draws it first, then <see cref="EmptyAction"/>: the owner's two actions of 2026-12-15 (#310
+        /// issuecomment-7746445570, relayed on #306 issuecomment-7746678292).
+        /// </summary>
+        public PageChoice EmptyChoice { get; }
 
         /// <summary>The count a page's row shows in B1b, such as its number of issues, or null for none.</summary>
         /// <exception cref="ArgumentOutOfRangeException">A value below 0 is set.</exception>

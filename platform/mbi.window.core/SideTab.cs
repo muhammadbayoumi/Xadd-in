@@ -4,10 +4,14 @@ using System.Collections.Generic;
 namespace mbi.window.core
 {
     /// <summary>
-    /// One tab a product supplies to the side pane (#306, part 6): its title and its own buttons, which D2 draws
-    /// beside its title. A tab that works is active. One whose use is not decided yet, or which cannot act now, is
+    /// One tab a product supplies to the side pane (#306, part 6): its title and its own buttons, which D2 shows
+    /// with its title. A tab that works is active. One whose use is not decided yet, or which cannot act now, is
     /// drawn inactive, and the window says its reason in its tooltip. The core holds the tab as data, set and read on
     /// the window's UI thread.
+    /// <para>
+    /// As for a page, one main button sits beside the tab's title, and the others go in the menu its title's ⌄ opens:
+    /// the owner's answer of 2026-12-14 (#306 issuecomment-7708926349).
+    /// </para>
     /// </summary>
     public sealed class SideTab
     {
@@ -15,7 +19,8 @@ namespace mbi.window.core
         /// <param name="id">The tab's id.</param>
         /// <param name="title">The tab's title, as the side pane shows it.</param>
         /// <param name="buttons">
-        /// The tab's own buttons, in the order D2 draws them beside its title, or null where it has none.
+        /// The tab's own buttons, in order, or null where it has none. D2 draws the main one beside the tab's title, and
+        /// the others go in the menu its title's ⌄ opens, in this order.
         /// </param>
         /// <param name="inactive">
         /// Why the window draws the tab inactive, or <see cref="InactiveReason.None"/> for a tab that works.
@@ -25,7 +30,7 @@ namespace mbi.window.core
         /// </exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="title"/> is empty or only white space, or <paramref name="buttons"/>
-        /// holds a null entry or two buttons with one id.
+        /// holds a null entry, two buttons with one id, or two main buttons.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="inactive"/> is not one of <see cref="InactiveReason"/>.
@@ -46,6 +51,8 @@ namespace mbi.window.core
             }
 
             var copy = new List<PageAction>();
+            var others = new List<PageAction>();
+            PageAction main = null;
             if (buttons != null)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -58,6 +65,20 @@ namespace mbi.window.core
                         throw new ArgumentException(
                             "Two of a tab's buttons have the id '" + button.Id + "'.", nameof(buttons));
                     }
+                    if (!button.IsMain)
+                    {
+                        others.Add(button);
+                    }
+                    else if (main == null)
+                    {
+                        main = button;
+                    }
+                    else
+                    {
+                        throw new ArgumentException(
+                            "A tab has one main button, beside its title; its other buttons go in the menu its title "
+                            + "opens (#306).", nameof(buttons));
+                    }
                     copy.Add(button);
                 }
             }
@@ -65,6 +86,8 @@ namespace mbi.window.core
             Id = id;
             Title = title;
             Buttons = copy.AsReadOnly();
+            MainButton = main;
+            OtherButtons = others.AsReadOnly();
             Reason = inactive;
         }
 
@@ -74,8 +97,22 @@ namespace mbi.window.core
         /// <summary>The tab's title, as the side pane shows it.</summary>
         public string Title { get; }
 
-        /// <summary>The tab's own buttons, in the order given, which D2 draws beside its title.</summary>
+        /// <summary>
+        /// All the tab's own buttons, in the order given. D2 draws only <see cref="MainButton"/> beside the tab's title;
+        /// <see cref="OtherButtons"/> go in the menu its title's ⌄ opens (#413 item 32).
+        /// </summary>
         public IReadOnlyList<PageAction> Buttons { get; }
+
+        /// <summary>
+        /// The tab's main button, the one whose <see cref="PageAction.IsMain"/> is true, which D2 draws beside its
+        /// title, or null where the tab has none.
+        /// </summary>
+        public PageAction MainButton { get; }
+
+        /// <summary>
+        /// The tab's buttons other than its main one, in the order given: the menu its title's ⌄ opens.
+        /// </summary>
+        public IReadOnlyList<PageAction> OtherButtons { get; }
 
         /// <summary>
         /// Why the window draws the tab inactive, for its tooltip, or <see cref="InactiveReason.None"/> for a tab that

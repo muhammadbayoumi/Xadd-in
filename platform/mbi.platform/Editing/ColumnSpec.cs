@@ -60,11 +60,16 @@ namespace mbi.platform.editing
         /// <param name="choices">The allowed values of a choice column.</param>
         /// <param name="numberFormat">The number format the column gets when its table is created (SR-b).</param>
         /// <param name="check">The module's own rule: a problem, or <c>null</c> when the value is fine.</param>
+        /// <param name="width">The column's width when its table is created, in Excel's column-width units (characters of the workbook's standard font), from 1 to 255; <c>null</c> lets the host fit the column to its header.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
-                          string numberFormat = null, Func<CellValue, ValueProblem> check = null)
+                          string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
+
+            // Spelled as what is accepted: a NaN fails both comparisons, so "below 1 or above 255" would let it through.
+            if (width.HasValue && !(width.Value >= 1 && width.Value <= 255))
+                throw new ArgumentOutOfRangeException(nameof(width), "A column's width is from 1 to 255.");
 
             string[] list = (choices ?? Array.Empty<string>()).Select(c => c?.Trim()).ToArray();
             double?[] numbers = list.Select(ParseChoiceNumber).ToArray();
@@ -87,6 +92,7 @@ namespace mbi.platform.editing
             Choices = Array.AsReadOnly(list);
             _choiceNumbers = numbers;
             NumberFormat = numberFormat;
+            Width = width;
             Check = check;
         }
 
@@ -107,6 +113,9 @@ namespace mbi.platform.editing
 
         /// <summary>The number format set when the table is created (SR-b), or <c>null</c>.</summary>
         public string NumberFormat { get; }
+
+        /// <summary>The column's width when its table is created, in Excel's column-width units, from 1 to 255; <c>null</c> when the host fits the column to its header.</summary>
+        public double? Width { get; }
 
         /// <summary>
         /// The module's own rule, run only on a value that is not blank and passed the type check; <c>null</c> when the
