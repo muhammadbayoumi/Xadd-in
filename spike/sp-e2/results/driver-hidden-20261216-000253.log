@@ -1,0 +1,34 @@
+00:02:53.642 mode hidden, what q4, out C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\out
+00:03:02.551 started our own Excel, pid 3260, visible False
+00:03:18.339 excel.version=16.0
+excel.build=20527
+process.is64bit=True intptr=8
+process.id=3260
+clr=4.0.30319.42000
+thread.culture=en-US ui=en-US
+excel.decimalSeparator=. thousandsSeparator=, useSystemSeparators=True
+excel.international.decimal=InvalidCastException Unable to cast object of type 'System.Object[*]' to type 'System.Object[]'.
+excel.visible=False interactive=True ready=True
+excel.calculation=COMException 0x80020005 Type mismatch. (Exception from HRESULT: 0x80020005 (DISP_E_TYPEMISMATCH)) automationSecurity=msoAutomationSecurityLow
+excel.autoExpandListRange=True
+comAddins.connected=mbiSpikeE2.Connect,mbiXaddin,VS15ExcelAdaptor
+
+00:03:18.370 suite q4: 14 steps
+00:03:19.201   [1] setup: new workbook, sheet S1, table tblA A1:D6 -> tblA A1:D6 rows 5; EnableEvents=True | inside: #1 +919ms WorkbookActivate Book1 [inside, main] ; #2 +919ms WindowActivate Book1 [inside, main] ; #3 +959ms AfterCalculate  [inside, main] ; #4 +1263ms AfterCalculate  [inside, main] ; #5 +1270ms SheetChange S1!A1:D1 areas 1 cells 4 [inside, main] ; #6 +1292ms AfterCalculate  [inside, main] ; #7 +1293ms SheetChange S1!A2:D6 areas 1 cells 20 [inside, main] (814 ms)
+00:03:19.539   [2] Value2 write of one cell: B2 = 42 -> written | inside: #8 +1717ms AfterCalculate  [inside, main, during write 'B2=42', own write on stack (frames 26 vs 15 at the write)] ; #9 +1718ms SheetChange S1!B2 areas 1 cells 1 [inside, main, during write 'B2=42', own write on stack (frames 26 vs 15 at the write)] (24 ms)
+00:03:19.848   [3] the same value again: B2 = 42 -> written | inside: #10 +2028ms AfterCalculate  [inside, main, during write 'B2=42 again', own write on stack (frames 26 vs 15 at the write)] ; #11 +2028ms SheetChange S1!B2 areas 1 cells 1 [inside, main, during write 'B2=42 again', own write on stack (frames 26 vs 15 at the write)] (2 ms)
+00:03:20.157   [4] block write B2:C4 (object[3,2]) -> written | inside: #12 +2333ms AfterCalculate  [inside, main, during write 'B2:C4', own write on stack (frames 26 vs 15 at the write)] ; #13 +2334ms SheetChange S1!B2:C4 areas 1 cells 6 [inside, main, during write 'B2:C4', own write on stack (frames 26 vs 15 at the write)] (4 ms)
+00:03:20.464   [5] block write of the whole body A2:D6 -> written | inside: #14 +2641ms AfterCalculate  [inside, main, during write 'A2:D6', own write on stack (frames 26 vs 15 at the write)] ; #15 +2642ms SheetChange S1!A2:D6 areas 1 cells 20 [inside, main, during write 'A2:D6', own write on stack (frames 26 vs 15 at the write)] (4 ms)
+00:03:21.160   [6] Value2 write to a two-area range B2,B4 = 7 -> B2=Double 7 B4=Double 7 | inside: #16 +2954ms AfterCalculate  [inside, main, during write 'B2,B4', own write on stack (frames 26 vs 15 at the write)] ; #17 +2955ms SheetChange S1!B2,B4 areas 2 cells 2 [inside, main, during write 'B2,B4', own write on stack (frames 26 vs 15 at the write)] (388 ms)
+00:03:21.517   [7] Formula write B5 = '=1+1' -> written | inside: #18 +3672ms AfterCalculate  [inside, main, during write 'B5 formula', own write on stack (frames 26 vs 15 at the write)] ; #19 +3694ms SheetChange S1!B5 areas 1 cells 1 [inside, main, during write 'B5 formula', own write on stack (frames 26 vs 15 at the write)] (42 ms)
+00:03:21.843   [8] ClearContents B3 -> cleared | inside: #20 +4019ms SheetChange S1!B3 areas 1 cells 1 [inside, main, during write 'B3 clear', own write on stack (frames 26 vs 15 at the write)] ; #21 +4020ms AfterCalculate  [inside, main, during write 'B3 clear', own write on stack (frames 26 vs 15 at the write)] (6 ms)
+00:03:22.160   [9] EnableEvents=false; write B3 = 99; EnableEvents=true (one call) -> EnableEvents now True | inside:  (2 ms)
+00:03:22.473   [10] EnableEvents=false; write B3 = 98 (left off when the call returns) -> EnableEvents now False | inside:  (2 ms)
+00:03:22.778   [11] EnableEvents=true (the next call; is a held-back event raised now?) -> EnableEvents now True | inside:  (0 ms)
+00:03:23.129   [12] EnableEvents=false; block write A2:D6; EnableEvents=true -> EnableEvents now True | inside:  (2 ms)
+00:03:23.440   [13] a background STA thread in Excel's process writes B4 = 77 through a COM proxy (main thread idle) -> started | inside:  (2 ms)
+00:03:23.749       after: #22 +5819ms AfterCalculate  [after, main] ; #23 +5820ms SheetChange S1!B4 areas 1 cells 1 [after, main]
+00:03:23.749   [14] the background write's outcome -> background write B4=77: ok written; call started +60 ms, returned +205 ms (took 145 ms); message filter: never called | inside:  (1 ms)
+00:03:24.175 suite q4 -> C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\out\q4.md (5814 ms)
+00:03:24.243 Quit sent
+00:03:28.061 Q15: our Excel exited 3449 ms after Quit, every reference released

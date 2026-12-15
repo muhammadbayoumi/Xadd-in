@@ -1,0 +1,3 @@
+<Project>
+  <!-- SP-E2 spike (#130): stop the repository's Directory.Build.props from reaching these throw-away projects. -->
+</Project>

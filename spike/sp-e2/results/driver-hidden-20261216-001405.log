@@ -1,0 +1,96 @@
+00:14:05.393 mode hidden, what q1,q7, out C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\out
+00:14:10.556 started our own Excel, pid 25236, visible False
+00:14:26.584 excel.version=16.0
+excel.build=20527
+process.is64bit=True intptr=8
+process.id=25236
+clr=4.0.30319.42000
+thread.culture=en-US ui=en-US
+excel.decimalSeparator=. thousandsSeparator=, useSystemSeparators=True
+excel.international.decimal=InvalidCastException Unable to cast object of type 'System.Object[*]' to type 'System.Object[]'.
+excel.visible=False interactive=True ready=True
+excel.calculation=COMException 0x80020005 Type mismatch. (Exception from HRESULT: 0x80020005 (DISP_E_TYPEMISMATCH)) automationSecurity=msoAutomationSecurityLow
+excel.autoExpandListRange=True
+comAddins.connected=mbiSpikeE2.Connect,mbiXaddin,VS15ExcelAdaptor
+
+00:14:26.637 suite q1: 44 steps
+00:14:27.304   [1] setup: S1 with tblA A1:D11, S2 empty, F2:F3 = p1, p2 (outside the table) -> tblA A1:D11 rows 10 | inside: #1 +968ms WorkbookActivate Book1 [inside, main] ; #2 +969ms WindowActivate Book1 [inside, main] ; #3 +996ms AfterCalculate  [inside, main] ; #4 +1260ms AfterCalculate  [inside, main] ; #5 +1266ms SheetChange S1!A1:D1 areas 1 cells 4 [inside, main] ; #6 +1293ms AfterCalculate  [inside, main] ; #7 +1295ms SheetChange S1!A2:D11 areas 1 cells 40 [inside, main] ; #8 +1389ms AfterCalculate  [inside, main] ; #9 +1393ms AfterCalculate  [inside, main] ; #10 +1394ms SheetChange S1!F2:F3 areas 1 cells 2 [inside, main] (649 ms)
+00:14:27.620   [2] ListRows.Add() at the end -> tblA A1:D12 rows 11 | inside:  (2 ms)
+00:14:27.931   [3] ListRows.Add(3), inside -> tblA A1:D13 rows 12 | inside: #11 +2034ms SheetChange S1!A4:D4 areas 1 cells 4 [inside, main] ; #12 +2034ms AfterCalculate  [inside, main] (3 ms)
+00:14:28.249   [4] ListRows(2).Delete -> tblA A1:D12 rows 11 | inside: #13 +2353ms SheetChange S1!A3:D3 areas 1 cells 4 [inside, main] ; #14 +2353ms AfterCalculate  [inside, main] (3 ms)
+00:14:29.048   [5] ListObject.Sort: Qty descending, Apply -> tblA A1:D12 rows 11; B2=Double 100 | inside: #15 +2782ms AfterCalculate  [inside, main] (490 ms)
+00:14:29.384   [6] Range.Sort on DataBodyRange: Key ascending -> tblA A1:D12 rows 11; A2=String "K03" | inside: #16 +3483ms AfterCalculate  [inside, main] ; #17 +3483ms SheetChange S1!B1 areas 1 cells 1 [inside, main] (21 ms)
+00:14:29.709   [7] AutoFilter on: Range.AutoFilter(2, ">50") -> tblA A1:D12 rows 11; FilterMode True | inside: #18 +3812ms AfterCalculate  [inside, main] (14 ms)
+00:14:30.016   [8] AutoFilter.ShowAllData -> tblA A1:D12 rows 11; FilterMode False | inside: #19 +4119ms AfterCalculate  [inside, main] (1 ms)
+00:14:30.320   [9] ShowAutoFilter = false (arrows off) -> tblA A1:D12 rows 11 | inside:  (0 ms)
+00:14:30.634   [10] ShowAutoFilter = true -> tblA A1:D12 rows 11 | inside:  (1 ms)
+00:14:30.952   [11] ListObject.Resize one row larger -> tblA A1:D13 rows 12 | inside: #20 +5056ms SheetChange S1!A1:D13 areas 1 cells 52 [inside, main] ; #21 +5056ms AfterCalculate  [inside, main] (1 ms)
+00:14:31.259   [12] ListObject.Resize one row smaller -> tblA A1:D12 rows 11 | inside: #22 +5362ms SheetChange S1!A1:D12 areas 1 cells 48 [inside, main] ; #23 +5362ms AfterCalculate  [inside, main] (1 ms)
+00:14:31.565   [13] header rename via Value2: D1 = "Note2" -> tblA A1:D12 rows 11; column 4 named Note2 | inside: #24 +5670ms AfterCalculate  [inside, main] ; #25 +5670ms SheetChange S1!D1 areas 1 cells 1 [inside, main] (2 ms)
+00:14:31.875   [14] ListObject.Name = "tblA2" -> tblA2 A1:D12 rows 11 | inside:  (0 ms)
+00:14:32.183   [15] ListObject.Name = "tblA" (back) -> tblA A1:D12 rows 11 | inside:  (1 ms)
+00:14:32.495   [16] Worksheet.Name = "S1x" -> sheet S1x | inside: #26 +6598ms AfterCalculate  [inside, main] (1 ms)
+00:14:32.806   [17] Worksheet.Move after S2 -> S1x index 2 | inside: #27 +6908ms AfterCalculate  [inside, main] (8 ms)
+00:14:33.113   [18] Range.Replace in the Key column: K0 -> Q0 (part) -> ERROR COMException 0x8002000B: Invalid index. (Exception from HRESULT: 0x8002000B (DISP_E_BADINDEX)) | inside:  (2 ms)
+00:14:33.434   [19] Range.FillDown B2:B5 -> B5=Double 30 | inside: #28 +7531ms SheetChange S1x!B2:B5 areas 1 cells 4 [inside, main] ; #29 +7532ms AfterCalculate  [inside, main] (9 ms)
+00:14:33.738   [20] Range.ClearContents C3:C4 -> tblA A1:D12 rows 11 | inside: #30 +7841ms SheetChange S1x!C3:C4 areas 1 cells 2 [inside, main] ; #31 +7841ms AfterCalculate  [inside, main] (2 ms)
+00:14:34.066   [21] Range.Cut Destination: B2:B3 to F10 (out of the table) -> F10=Double 30 | inside: #32 +8164ms SheetChange S1x!B2:B3 areas 1 cells 2 [inside, main] ; #33 +8164ms SheetChange S1x!F10:F11 areas 1 cells 2 [inside, main] ; #34 +8164ms AfterCalculate  [inside, main] (25 ms)
+00:14:34.403   [22] Range.Cut Destination: F10:F11 back to B2 -> B2=Double 30 | inside: #35 +8500ms SheetChange S1x!F10:F11 areas 1 cells 2 [inside, main] ; #36 +8500ms SheetChange S1x!B2:B3 areas 1 cells 2 [inside, main] ; #37 +8500ms AfterCalculate  [inside, main] (28 ms)
+00:14:34.733   [23] Range.Copy Destination: B4:B5 to B6 -> B6=Double 30 | inside: #38 +8830ms SheetChange S1x!B6:B7 areas 1 cells 2 [inside, main] ; #39 +8830ms AfterCalculate  [inside, main] (24 ms)
+00:14:35.143   [24] F2:F3 .Copy, then D2 .PasteSpecial values -> D2=String "p1" | inside: #40 +9173ms SheetChange S1x!D2:D3 areas 1 cells 2 [inside, main] ; #41 +9173ms AfterCalculate  [inside, main] (107 ms)
+00:14:35.450   [25] sheet row insert: Rows(5).Insert -> tblA A1:D13 rows 12 | inside: #42 +9554ms SheetChange S1x!5:5 areas 1 cells 16384 [inside, main] ; #43 +9554ms AfterCalculate  [inside, main] (6 ms)
+00:14:35.762   [26] sheet row delete: Rows(5).Delete -> tblA A1:D12 rows 11 | inside: #44 +9866ms SheetChange S1x!5:5 areas 1 cells 16384 [inside, main] ; #45 +9866ms AfterCalculate  [inside, main] (5 ms)
+00:14:36.073   [27] Range(A3:D3).Delete xlShiftUp (one table row's cells) -> tblA A1:D11 rows 10 | inside: #46 +10177ms SheetChange S1x!A3:D3 areas 1 cells 4 [inside, main] ; #47 +10177ms AfterCalculate  [inside, main] (5 ms)
+00:14:36.399   [28] ListColumns.Add (a fifth column) -> tblA A1:E11 rows 10 | inside: #48 +10501ms SheetChange S1x!E1:E11 areas 1 cells 11 [inside, main] ; #49 +10501ms AfterCalculate  [inside, main] ; #50 +10502ms SheetChange S1x!E1 areas 1 cells 1 [inside, main] ; #51 +10502ms AfterCalculate  [inside, main] (9 ms)
+00:14:36.704   [29] ListColumns(5).Delete -> tblA A1:D11 rows 10 | inside: #52 +10808ms SheetChange S1x!E1:E11 areas 1 cells 11 [inside, main] ; #53 +10808ms AfterCalculate  [inside, main] (3 ms)
+00:14:37.015   [30] Value2 write in the row just below the table (A, then B) -> wrote A12:B12; tblA A1:D12 rows 11 | inside: #54 +11116ms AfterCalculate  [inside, main] ; #55 +11116ms SheetChange S1x!A12 areas 1 cells 1 [inside, main] ; #56 +11118ms AfterCalculate  [inside, main] ; #57 +11118ms SheetChange S1x!B12 areas 1 cells 1 [inside, main] (4 ms)
+00:14:37.346   [31] ExecuteMso SortAscendingExcel (B3 selected) -> ExecuteMso(SortAscendingExcel) ran (enabled before: True); tblA A1:D12 rows 11 | inside: #58 +11450ms AfterCalculate  [inside, main] (26 ms)
+00:14:37.661   [32] ExecuteMso Undo (the sort) -> ExecuteMso(Undo) ran (enabled before: True); A2=String "K03" | inside: #59 +11763ms AfterCalculate  [inside, main] (9 ms)
+00:14:37.986   [33] ExecuteMso SortDescendingExcel (B3 selected) -> ExecuteMso(SortDescendingExcel) ran (enabled before: True) | inside:  (9 ms)
+00:14:38.291       after: #60 +12090ms AfterCalculate  [after, main]
+00:14:38.296   [34] ListRows.Add, then ExecuteMso Undo -> tblA A1:D13 rows 12 -> ExecuteMso(Undo) ran (enabled before: True); tblA A1:D12 rows 11 | inside: #61 +12400ms AfterCalculate  [inside, main] (4 ms)
+00:14:38.610   [35] ExecuteMso ClearContents (C5 selected) -> ExecuteMso(ClearContents) ran (enabled before: True) | inside:  (7 ms)
+00:14:38.915       after: #62 +12714ms SheetChange S1x!C5 areas 1 cells 1 [after, main] ; #63 +12714ms AfterCalculate  [after, main]
+00:14:38.925   [36] ExecuteMso Undo (the clear) -> ExecuteMso(Undo) ran (enabled before: True); C5=String "C" | inside: #64 +13025ms SheetChange S1x!C5 areas 1 cells 1 [inside, main] ; #65 +13025ms AfterCalculate  [inside, main] (9 ms)
+00:14:39.238   [37] ExecuteMso FillDown (B6:B8 selected) -> ExecuteMso(FillDown) ran (enabled before: True) | inside:  (8 ms)
+00:14:39.543       after: #66 +13342ms SheetChange S1x!B6:B8 areas 1 cells 3 [after, main] ; #67 +13342ms AfterCalculate  [after, main]
+00:14:39.552   [38] ExecuteMso ClearContents on a two-area selection (C2,C4) -> ExecuteMso(ClearContents) ran (enabled before: True) | inside:  (8 ms)
+00:14:39.866       after: #68 +13656ms SheetChange S1x!C2,C4 areas 2 cells 2 [after, main] ; #69 +13656ms AfterCalculate  [after, main]
+00:14:39.877   [39] ExecuteMso TableRowsInsertAboveExcel (B4 selected) -> ExecuteMso(TableRowsInsertAboveExcel) ran (enabled before: True); tblA A1:D13 rows 12 | inside: #70 +13980ms SheetChange S1x!A4:D4 areas 1 cells 4 [inside, main] ; #71 +13980ms AfterCalculate  [inside, main] (9 ms)
+00:14:40.186   [40] ExecuteMso TableRowsDeleteExcel (B4 selected) -> ExecuteMso(TableRowsDeleteExcel) ran (enabled before: True); tblA A1:D12 rows 11 | inside: #72 +14289ms SheetChange S1x!A4:D4 areas 1 cells 4 [inside, main] ; #73 +14289ms AfterCalculate  [inside, main] (6 ms)
+00:14:40.493   [41] ExecuteMso SheetRowsInsert (B4 selected) -> ExecuteMso(SheetRowsInsert) ran (enabled before: True); tblA A1:D13 rows 12 | inside: #74 +14598ms SheetChange S1x!4:4 areas 1 cells 16384 [inside, main] ; #75 +14598ms AfterCalculate  [inside, main] (5 ms)
+00:14:40.801   [42] ExecuteMso SheetRowsDelete (B4 selected) -> ExecuteMso(SheetRowsDelete) ran (enabled before: True); tblA A1:D12 rows 11 | inside: #76 +14905ms SheetChange S1x!4:4 areas 1 cells 16384 [inside, main] ; #77 +14905ms AfterCalculate  [inside, main] (4 ms)
+00:14:41.106   [43] ExecuteMso Filter (B2 selected) -> ExecuteMso(Filter) ran (enabled before: True); ShowAutoFilter False | inside:  (4 ms)
+00:14:41.411   [44] ExecuteMso Filter again -> ExecuteMso(Filter) ran (enabled before: True); ShowAutoFilter True | inside:  (3 ms)
+00:14:41.818 suite q1 -> C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\out\q1.md (15216 ms)
+00:14:41.824 suite q7: 15 steps
+00:14:58.012   [1] setup: sheet T with tblA, sheet Calc with volatile formulas (grown until CalculateFull takes about 2 s or more) -> formulas 5699, CalculateFull 2457 ms; MultiThreadedCalculation True threads 24 | inside: #81 +15980ms WorkbookActivate Book2 [inside, main] ; #82 +15980ms WindowActivate Book2 [inside, main] ; #83 +15983ms AfterCalculate  [inside, main] ; #84 +15986ms AfterCalculate  [inside, main] ; #85 +15987ms SheetChange T!A1:D1 areas 1 cells 4 [inside, main] ; #86 +15997ms AfterCalculate  [inside, main] ; #87 +15998ms SheetChange T!A2:D6 areas 1 cells 20 [inside, main] ; #88 +17101ms SheetChange Calc!A1:A500 areas 1 cells 500 [inside, main] ; #89 +17294ms AfterCalculate  [inside, main] ; #90 +29649ms SheetChange Calc!A1:A5699 areas 1 cells 5699 [inside, main] ; #91 +32106ms AfterCalculate  [inside, main] (16186 ms)
+00:14:58.324   [2] Application.Ready while idle (read on the main thread) -> Ready True; Interactive True; CalculationState xlDone | inside:  (1 ms)
+00:14:58.637   [3] control: background write T!B2 = 1, main thread idle (retry) -> started | inside:  (2 ms)
+00:14:58.940       after: #92 +32836ms SheetChange T!B2 areas 1 cells 1 [after, main]
+00:14:58.942   [4] outcome -> bg write, idle: ok written; call started +71 ms, returned +97 ms (took 26 ms); message filter: never called | inside:  (2 ms)
+00:15:01.755   [5] background write T!B2 = 2 while the main thread sleeps 2,500 ms inside this call (retry) -> main slept +611 to +3120 ms | inside:  (2510 ms)
+00:15:02.060       after: #93 +36078ms SheetChange T!B2 areas 1 cells 1 [after, main]
+00:15:02.060   [6] outcome -> bg write, main asleep: ok written; call started +3325 ms, returned +3338 ms (took 13 ms); message filter: never called | inside:  (0 ms)
+00:15:05.108   [7] background write T!B2 = 3 while the main thread runs CalculateFull (retry) -> CalculateFull ran +3739 to +6472 ms | inside: #94 +39211ms AfterCalculate  [inside, main] (2734 ms)
+00:15:05.412       after: #95 +39240ms SheetChange T!B2 areas 1 cells 1 [after, main]
+00:15:05.416   [8] outcome -> bg write, main calculating: ok written; call started +5594 ms, returned +6501 ms (took 907 ms); message filter: never called; B2 now Double 3 | inside:  (3 ms)
+00:15:08.478   [9] background write T!B2 = 4 while the main thread runs CalculateFull (no retry) -> CalculateFull ran +7093 to +9844 ms | inside: #96 +42583ms AfterCalculate  [inside, main] (2754 ms)
+00:15:08.795       after: #97 +42609ms SheetChange T!B2 areas 1 cells 1 [after, main]
+00:15:08.802   [10] outcome -> bg write, main calculating, no retry: ok written; call started +8939 ms, returned +9870 ms (took 931 ms); message filter: never called; B2 now Double 4 | inside:  (2 ms)
+00:15:12.074   [11] background read of Application.Ready while the main thread runs CalculateFull (retry) -> CalculateFull ran +10492 to +13438 ms | inside: #98 +46178ms AfterCalculate  [inside, main] (2956 ms)
+00:15:12.388   [12] outcome -> bg read Ready, main calculating: ok Ready=True; call started +12347 ms, returned +13555 ms (took 1208 ms); message filter: never called | inside:  (0 ms)
+00:15:15.307   [13] background read of Application.Ready while the main thread runs CalculateFull (no retry) -> CalculateFull ran +14072 to +16671 ms | inside: #99 +49411ms AfterCalculate  [inside, main] (2603 ms)
+00:15:15.611   [14] outcome -> bg read Ready, main calculating, no retry: ok Ready=True; call started +15931 ms, returned +16703 ms (took 772 ms); message filter: never called | inside:  (0 ms)
+00:15:15.920   [15] Application.Ready read on the main thread from inside a SheetChange handler -> Ready inside SheetChange True | inside: #100 +50023ms SheetChange T!B3 areas 1 cells 1 [inside, main] (2 ms)
+00:15:19.254 q7 outside: | CalculateFull | Range.Value2 = 5 | retry 100 ms up to 120 s | accepted | 2234 | none |
+00:15:25.344 q7 outside: | CalculateFull | Range.Value2 = 5 | no retry (-1) | COMException 0x800AC472 Exception from HRESULT: 0x800AC472 | 483 | none |
+00:15:32.472 q7 outside: | CalculateFull | Application.Ready | retry 100 ms up to 120 s | accepted, Ready=False | 1516 | none |
+00:15:38.574 q7 outside: | CalculateFull | Application.Ready | no retry (-1) | accepted, Ready=False | 494 | none |
+00:15:46.652 q7 outside: | Thread.Sleep(3000) in a timer tick | Range.Value2 = 5 | retry 100 ms up to 120 s | accepted | 2463 | none |
+00:15:54.723 q7 outside: | Thread.Sleep(3000) in a timer tick | Range.Value2 = 5 | no retry (-1) | accepted | 2458 | none |
+00:16:02.801 q7 outside: | Thread.Sleep(3000) in a timer tick | Application.Ready | retry 100 ms up to 120 s | accepted, Ready=True | 2460 | none |
+00:16:10.873 q7 outside: | Thread.Sleep(3000) in a timer tick | Application.Ready | no retry (-1) | accepted, Ready=True | 2465 | none |
+00:16:18.827 suite q7 -> C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\out\q7.md (97010 ms)
+00:16:18.877 Quit sent
+00:16:21.982 Q15: our Excel exited 2734 ms after Quit, every reference released
