@@ -476,17 +476,20 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Levels_within_the_core_s_tolerance_are_written_once()
         {
-            // Z-01 lets a zone start within BarCutting.Tolerance, a millionth of a mm, of where the last one ended, so
-            // the ends of two zones can lie a hair apart: the spiral's first zone here ends at 1609.9999999 and its
-            // second starts at 1610, and the core gives no issue. The elevation's levels are PileSections' own, which keep
-            // such ends as one for the cuts, so the level is written once, like those of the top and of the bottom of the
-            // cage.
+            // Z-01 lets a zone start within BarCutting.Tolerance, a millionth of a mm, of where the last one ended, so the
+            // ends of two kinds of zone can lie a hair apart: the longitudinal bars' first zone here ends at 1609.9999999,
+            // and the spiral's at 1610, and the core gives no issue. The elevation's levels are PileSections' own, which
+            // keep two ends within the tolerance as one, the shallower, for the cuts too; so the level is written once.
+            var longitudinal = new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 1609.9999999, 16, 20), new LongitudinalZoneRow(1, "P1", 1609.9999999, 12000, 16, 20),
+            };
             var spiral = new[]
             {
-                new SpiralZoneRow(0, "P1", 0, 1609.9999999, 10, 150), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
+                new SpiralZoneRow(0, "P1", 0, 1610, 10, 150), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
             };
-            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, spiral, Rings));
-            Assert.Equal(new[] { (0.0, 1609.9999999), (1610.0, 12000.0) },
+            PileTypeSchedule type = One(Schedule(Pile, "P1", longitudinal, spiral, Rings));
+            Assert.Equal(new[] { (0.0, 1610.0), (1610.0, 12000.0) },
                 SpiralBars(type).Select(bar => (bar.From, bar.To)).Distinct());
             IReadOnlyList<Primitive> annotation = Layer(ElevationScene.Draw(type, "v1"), "annotation").Primitives;
             Label[] texts = annotation.OfType<Label>().ToArray();
