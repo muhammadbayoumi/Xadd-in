@@ -113,8 +113,8 @@ namespace mbi.platform.editing
             return null;
         }
 
-        // Each of the names under any spelling of it that ignores case, as the workbook spells it. A name listed twice so
-        // keeps the spelling listed first.
+        // Each of the names under any spelling of it that ignores case, as the workbook spells it. A name listed twice
+        // under spellings that compare equal keeps the spelling listed first.
         private static Dictionary<string, string> Spellings(IReadOnlyList<string> names)
         {
             var spellings = new Dictionary<string, string>(ExcelNames.Comparer);
