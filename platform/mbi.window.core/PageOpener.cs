@@ -20,6 +20,7 @@ namespace mbi.window.core
     {
         private static readonly IReadOnlyList<StatusItem> NoItems = new List<StatusItem>().AsReadOnly();
 
+        private readonly ButtonPart _a2;
         private readonly ButtonPart _g1;
         private readonly ButtonPart _d2;
         private readonly ButtonSlot _main;
@@ -38,6 +39,7 @@ namespace mbi.window.core
             RequirePart(g1, "G1", nameof(g1));
             RequirePart(d2, "D2", nameof(d2));
             _main = a2.PlaceOf(RowOf(a2, "A2.2"));
+            _a2 = a2;
             _g1 = g1;
             _d2 = d2;
             StatusItems = NoItems;
@@ -65,12 +67,16 @@ namespace mbi.window.core
         /// <summary>
         /// Opens a page of a product: A2 takes its main action, or leaves its place out where it has none; G1 takes its
         /// other actions in order; the side pane shows the tab it opens with, or none; and E2 shows the product's items.
-        /// The page and its tab are found before any place changes, so a refused open leaves the window as it was.
+        /// The page, its tab and every id they put are checked before any place changes, so a refused open leaves the
+        /// window as it was.
         /// </summary>
         /// <param name="content">The product's content, which holds the page.</param>
         /// <param name="pageId">The page's id, compared letter by letter.</param>
         /// <exception cref="ArgumentNullException"><paramref name="content"/> is null.</exception>
-        /// <exception cref="ArgumentException">The content has no page with that id, or the id is null.</exception>
+        /// <exception cref="ArgumentException">
+        /// The content has no page with that id, or the id is null; or the page's main action, one of its other actions,
+        /// or its tab's main button has the id of a window's place that a product gave that id with <c>Put</c>.
+        /// </exception>
         public void Open(WindowContent content, string pageId)
         {
             if (content == null)
@@ -83,6 +89,11 @@ namespace mbi.window.core
             }
             // WindowContent refuses a page whose tab it does not hold, so the tab is found here.
             SideTab tab = page.OpensWithTab == null ? null : content.Tab(page.OpensWithTab);
+            if (page.MainAction != null)
+                RequireFree(_a2, page.MainAction, _main, nameof(pageId));
+            foreach (PageAction action in page.OtherActions)
+                RequireFree(_g1, action, null, nameof(pageId));
+            RequireFree(_d2, tab, nameof(pageId));
 
             if (page.MainAction != null)
                 _main.Put(page.MainAction);
@@ -103,7 +114,10 @@ namespace mbi.window.core
         /// </summary>
         /// <param name="tabId">The tab's id, compared letter by letter, or null to show none.</param>
         /// <exception cref="InvalidOperationException">No page is open.</exception>
-        /// <exception cref="ArgumentException">The open product supplies no tab with that id.</exception>
+        /// <exception cref="ArgumentException">
+        /// The open product supplies no tab with that id, or the tab's main button has the id of a window's place that a
+        /// product gave that id with <c>Put</c>; D2 is then left as it was.
+        /// </exception>
         public void ShowTab(string tabId)
         {
             if (Content == null)
@@ -118,6 +132,7 @@ namespace mbi.window.core
                         "The product supplies no tab '" + tabId + "' to show.", nameof(tabId));
                 }
             }
+            RequireFree(_d2, tab, nameof(tabId));
             Fill(tab);
         }
 
@@ -143,6 +158,27 @@ namespace mbi.window.core
             if (tab != null && tab.MainButton != null)
                 _d2.AddOwn(tab.MainButton);
             Tab = tab;
+        }
+
+        // A tab's main button goes among D2's own: refused before any change where a window's place holds its id.
+        private static void RequireFree(ButtonPart d2, SideTab tab, string name)
+        {
+            if (tab != null && tab.MainButton != null)
+                RequireFree(d2, tab.MainButton, null, name);
+        }
+
+        // An action goes in a part only where no window's place of it holds its id, other than the place it goes in.
+        // A product's own places are cleared before the page's are added, so only the window's can clash; checking
+        // here, before any change, keeps a refused open from leaving the window half changed (#497).
+        private static void RequireFree(ButtonPart part, PageAction action, ButtonSlot into, string name)
+        {
+            ButtonSlot held = part.WindowPlaceHolding(action.Id);
+            if (held != null && !ReferenceEquals(held, into))
+            {
+                throw new ArgumentException(
+                    "The part '" + part.Code + "' has a window's place holding '" + action.Id
+                        + "', put there by the product: a page's action takes an id of its own.", name);
+            }
         }
 
         private static void RequirePart(ButtonPart part, string code, string name)

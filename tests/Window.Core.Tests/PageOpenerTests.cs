@@ -240,10 +240,62 @@ namespace Window.Core.Tests
             Assert.Throws<ArgumentException>(() => window.Opener.Open(content, null));
             Assert.Throws<ArgumentNullException>(() => window.Opener.Open(null, "rebarx.schedule"));
 
+            AssertAsOpened(window, content);
+        }
+
+        // The window as Content() opens rebarx.schedule: every part of the opener's state, so a refused open or tab
+        // that changed any of it fails (#497, the gate's tests verdict).
+        private static void AssertAsOpened(Window window, WindowContent content)
+        {
+            Assert.Same(content, window.Opener.Content);
             Assert.Equal("rebarx.schedule", window.Opener.Page.Id);
+            Assert.Same(content.StatusItems, window.Opener.StatusItems);
             Assert.Equal("rebarx.write-schedule", window.MainPlace.Id);
-            Assert.Equal(2, window.G1.Places.Count(place => place.Label != null));
+            Assert.Equal(ButtonState.Active, window.MainPlace.State);
+            Assert.Equal(new[] { "rebarx.check", "rebarx.export" },
+                window.G1.Places.Where(place => place.Label != null).Select(place => place.Id));
             Assert.Equal("rebarx.issues", window.Opener.Tab.Id);
+            Assert.Equal(new[] { "rebarx.issues.filter" },
+                window.D2.Places.Where(place => place.Label != null).Select(place => place.Id));
+        }
+
+        [Fact]
+        public void An_open_whose_action_a_product_s_put_already_holds_is_refused_before_any_change()
+        {
+            var window = new Window();
+            WindowContent content = Content();
+            window.Opener.Open(content, "rebarx.schedule");
+            window.G1["g1.share"].Put("rebarx.clash", null, (ButtonAction)null);
+            var clash = new WindowPage("rebarx.clash-page", "Clash",
+                actions: new[] { Main("rebarx.other-main", "Other"), Other("rebarx.clash", "Clash") });
+            var piles = new PageElement("rebarx.piles", "Piles", new[] { content.Page("rebarx.schedule"), clash });
+            var clashing = new WindowContent(
+                new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) },
+                content.Tabs, content.StatusItems);
+
+            var error = Assert.Throws<ArgumentException>(() => window.Opener.Open(clashing, "rebarx.clash-page"));
+
+            Assert.Equal("pageId", error.ParamName);
+            AssertAsOpened(window, content);
+        }
+
+        [Fact]
+        public void A_tab_whose_main_button_a_product_s_put_already_holds_is_refused_before_any_change()
+        {
+            var window = new Window();
+            var other = new SideTab("rebarx.other", "Other", new[] { Main("rebarx.clash", "Clash") });
+            WindowContent content = Content();
+            var withOther = new WindowContent(content.Groups,
+                content.Tabs.Concat(new[] { other }), content.StatusItems);
+            window.Opener.Open(withOther, "rebarx.schedule");
+            window.D2["d2.title"].Put("rebarx.clash", null, (ButtonAction)null);
+
+            var error = Assert.Throws<ArgumentException>(() => window.Opener.ShowTab("rebarx.other"));
+
+            Assert.Equal("tabId", error.ParamName);
+            Assert.Equal("rebarx.issues", window.Opener.Tab.Id);
+            Assert.Equal(new[] { "rebarx.issues.filter" },
+                window.D2.Places.Where(place => place.Label != null).Select(place => place.Id));
         }
 
         [Fact]

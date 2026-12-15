@@ -267,6 +267,16 @@ namespace mbi.window.core
             return null;
         }
 
+        // The window's place, not a product's own, that holds that id now, or null: a product's Put may have given a
+        // per-product place an id of its own, which a page's action of the same id would then clash with (#497).
+        internal ButtonSlot WindowPlaceHolding(string id)
+        {
+            foreach (ButtonSlot place in _windowPlaces)
+                if (place.Id == id)
+                    return place;
+            return null;
+        }
+
         // The window's place made for a row's button, by the row's code and the button's index in it: never by the id
         // the place holds, since a product may change it.
         private ButtonSlot PlaceInRow(string code, int button)
