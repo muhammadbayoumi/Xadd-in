@@ -109,6 +109,22 @@ function Get-KeptBaseline {
     try { return (Get-Content $BaselineFile -Raw | ConvertFrom-Json) } catch { return $null }
 }
 
+# Did the run that wrote the baseline file FINISH? A finished run writes the state file at its
+# success line - which names the baseline its run used - and deletes the baseline file there. When
+# that deletion fails (the run prints a note) the file is still here for the next run, but it is no
+# resume: that run's pull was built and proven, so its baseline is from before no pending pull.
+# Resumed, it lets a later -SkipBuild run pass on any DLL that differs from an old one: its own
+# pull is never compared against anything. The state file was written to ANOTHER file, so it still
+# says so when this one is locked.
+function Test-BaselineFinished {
+    if (-not (Test-Path $BaselineFile) -or -not (Test-Path $StateFile)) { return $false }
+    $b = Get-KeptBaseline
+    if (-not $b -or -not $b.run) { return $false }
+    $st = $null
+    try { $st = Get-Content $StateFile -Raw | ConvertFrom-Json } catch { return $false }
+    return [bool]($st -and $st.baselineRun -and $st.baselineRun -eq $b.run)
+}
+
 # ---------------------------------------------------------------- where Excel loads from
 
 $reg = Get-MbixRegistration
@@ -372,6 +388,7 @@ if ($Plan) {
             if ($kbHead.Length -gt 7) { $kbHead = $kbHead.Substring(0, 7) }
             $kbText = 'kept from the run started at ' + $kb.startedAt + ' - step 3 would use it, not take a new one: HEAD ' + $kbHead
         }
+        if (Test-BaselineFinished) { $kbText = 'from a run that FINISHED and could not delete it - step 3 would record a new one, not resume it' }
         Info ('baseline file ' + $BaselineFile + '  (' + $kbText + ')')
     }
     else { Info 'baseline file (none) - step 3 would record one and keep it until the success line' }
@@ -469,10 +486,13 @@ try {
 
     Step 'Record the baseline, before anything moves'
     $baseDllHash = $null
-    if (Test-Path $BaselineFile) {
+    $finished = Test-BaselineFinished
+    if ((Test-Path $BaselineFile) -and -not $finished) {
         # A previous run wrote this file and did not reach its success line, the only place that
-        # deletes it. So that run stopped after step 3, and perhaps after step 7, the pull: HEAD and
-        # the DLL on disk may already be the pulled ones, and a baseline taken HERE would be too.
+        # deletes it. (One that reached it and could not delete it is told apart by
+        # Test-BaselineFinished, and falls through to a new baseline below.) So that run stopped
+        # after step 3, and perhaps after step 7, the pull: HEAD and the DLL on disk may already be
+        # the pulled ones, and a baseline taken HERE would be too.
         # The first version took one on every run. A run resumed after a stop past the pull then
         # read "0 compiled files changed" and passed with a DLL that did not contain the compiled
         # change. Measured: a conflict, resolved, then -SkipBuild: exit 0 at the new HEAD, nothing
@@ -488,6 +508,7 @@ try {
         }
         $baseHead = $keptHead
         $baseDllHash = $b.dllSha256
+        $baseRun = $b.run
         $nowHead = Get-GitValue $R @('rev-parse','HEAD')
         $nowHash = '(no dll)'
         if (Test-Path $Dll) { $nowHash = (Get-FileHash $Dll -Algorithm SHA256).Hash.Substring(0, 16) + '...' }
@@ -504,9 +525,16 @@ try {
         }
         else { Note 'no dll yet - first build' }
         Info ('HEAD  ' + $baseHead.Substring(0, 7))
+        if ($finished) {
+            Note 'the baseline file is from a run that FINISHED and could not delete it. Its pull was'
+            Note 'built, so it is no resume: a new baseline is recorded in its place.'
+        }
         # Written before anything moves, and kept: a stop anywhere after this leaves the pre-pull
-        # values for the next run.
+        # values for the next run. `run` names this run to the state file, which is written only if
+        # the run finishes.
+        $baseRun = [guid]::NewGuid().ToString('N')
         @{
+            run          = $baseRun
             startedAt    = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
             baselineHead = $baseHead
             dllSha256    = $baseDllHash
@@ -742,9 +770,12 @@ try {
         else { Ok 'render cache cleared (it regenerates on the next start)' }
     }
 
+    # baselineRun names the run whose baseline file is on disk. Written only here, where the run
+    # finishes: the next run reads it to tell a stopped run's file from one this run failed to delete.
     @{
         startedAt    = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         checkout     = $R
+        baselineRun  = $baseRun
         baselineHead = $baseHead
         head         = (Get-GitValue $R @('rev-parse','HEAD'))
         merge        = $Merge
@@ -755,9 +786,11 @@ try {
     Write-Host ''
     # The baseline file's job ends here and only here. A run that got this far leaves nothing for the
     # next one to resume from; one that stopped anywhere above leaves the file, and its values.
+    # Should this deletion fail, the state file just written names the run, and the next run records
+    # a new baseline rather than resume one whose pull is already built.
     Remove-Item $BaselineFile -Force -ErrorAction SilentlyContinue
     if (Test-Path $BaselineFile) {
-        Note ('could not delete ' + $BaselineFile + ' - the next run would start from THIS run''s baseline. Delete it by hand.')
+        Note ('could not delete ' + $BaselineFile + ' - the next run will not resume it, but delete it by hand.')
     }
     # Without -Merge nothing above looked for any particular commit (step 9 said so), so the last
     # line may claim only what step 15 proved: level with origin/main.
