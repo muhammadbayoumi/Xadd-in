@@ -45,7 +45,8 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// The stamp, written last as literal text into the cells <see cref="Write"/> formatted "@": <paramref name="cells"/>
-        /// is <see cref="ResultStamp.Cells"/>' result, made once the output fingerprint is known. Runs on Excel's thread.
+        /// is <see cref="ResultStamp.Cells"/>' result, made once the output fingerprint is known. Runs on Excel's thread, inside
+        /// the caller's fast-write scope.
         /// </summary>
         public static void WriteStamp(Excel.Worksheet sheet, ResultSheetWrite write, string[,] cells)
         {
@@ -64,7 +65,7 @@ namespace mbiXaddin.PlatformBridge
         /// (facts-excel 6.4; Q11): orientation, one page wide or Excel's default 100% scale (#303 lane call 6), and the print
         /// title rows. Paper, margins, print area, header, footer and page breaks are left alone (#343 item 6). Returns
         /// <c>null</c>, or the exception that stopped it: the results already written stand, and the caller reports it (the
-        /// owner on #303). Runs on Excel's thread.
+        /// owner on #303). Runs on Excel's thread, inside the caller's fast-write scope.
         /// </summary>
         public static Exception ApplyPageSetup(Excel.Worksheet sheet, ResultPageSetup setup, ResultSheetWrite write)
         {
@@ -128,11 +129,11 @@ namespace mbiXaddin.PlatformBridge
                 {
                     table = Create(sheet, write.Range);
                     // A refused name throws to the caller, and Excel's automatic name is never kept (design 4.2.4): the table
-                    // goes back to a plain range, its cells untouched.
+                    // goes back to a plain range holding the values written, without the default style Unlist would leave.
                     try { table.Name = write.Name; }
                     catch (Exception)
                     {
-                        try { table.Unlist(); }
+                        try { table.TableStyle = ""; table.Unlist(); }
                         catch (Exception) { /* the name's refusal is what is reported */ }
                         throw;
                     }
