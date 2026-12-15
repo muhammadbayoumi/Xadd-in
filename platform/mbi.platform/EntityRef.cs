@@ -9,7 +9,8 @@ namespace mbi.platform
     /// (<see cref="TableReading.KeyComparer"/>, ordinally and ignoring case), because it names a row or is built from one,
     /// so a finding and a drawn shape about the same row meet even when their keys were typed in different cases.
     /// <c>default(EntityRef)</c> is empty and stands for nothing: a drawn shape with an empty entity is drawing only, and
-    /// is never picked or selected.
+    /// is never picked or selected. A module builds a row's key from <see cref="RowSnapshot.Key"/>, never from a cell's
+    /// text as typed.
     /// </summary>
     public readonly struct EntityRef : IEquatable<EntityRef>
     {
