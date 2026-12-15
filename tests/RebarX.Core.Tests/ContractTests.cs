@@ -22,7 +22,7 @@ namespace RebarX.Core.Tests
         {
             var pinned = new Dictionary<string, string>
             {
-                { "Settings", "Settings" },
+                { "Preferences", "Preferences" },
                 { "Types", "PileTypes" },
                 { "Longitudinal", "LongitudinalZones" },
                 { "Spiral", "SpiralZones" },
@@ -87,7 +87,7 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
-        /// Every option the settings take, found from <see cref="PileSettings"/>'s constructor so that a new one is pinned
+        /// Every option the preferences take, found from <see cref="PilePreferences"/>'s constructor so that a new one is pinned
         /// too, with its choices' numbers. The default is 0: the choice the owner made (#231 issuecomment-7517656844 and
         /// issuecomment-7550283817), which a blank cell takes. The constructor's default is that 0 too, so a project built
         /// in code agrees with one whose option cells are left blank.
@@ -105,7 +105,7 @@ namespace RebarX.Core.Tests
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
             };
 
-            List<ParameterInfo> options = typeof(PileSettings).GetConstructors().Single().GetParameters()
+            List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()
                 .Where(p => p.ParameterType.IsEnum).ToList();
             Assert.Equal(Show(pinned), Show(options.ToDictionary(p => p.ParameterType.Name, p => Choices(p.ParameterType))));
             foreach (ParameterInfo option in options)

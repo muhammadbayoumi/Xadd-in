@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/2): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/4): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/3";
+        private const string Schema = "rebarx-pile-vectors/4";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -117,18 +117,19 @@ namespace RebarX.Core.Tests
 
         internal static PileProject ReadInput(JObject input)
         {
-            var s = (JObject)input["settings"];
-            var settings = new PileSettings((double)s["stockLength"], (double)s["lapLongitudinal"], (double)s["lapSpiral"],
+            var s = (JObject)input["preferences"];
+            var preferences = new PilePreferences((double)s["stockLength"], (double)s["lapLongitudinal"], (double)s["lapSpiral"],
                                             (double)s["lapRing"], (double)s["minClearSpacing"],
                                             Option<SizeChangeLapBar>(s, "sizeChangeLapBar"),
                                             Option<SizeChangeLapPosition>(s, "sizeChangeLapPosition"),
                                             Option<AddedBarsStart>(s, "addedBarsStart"),
                                             Option<LapClearSpacing>(s, "lapClearSpacing"),
                                             Option<RingDistribution>(s, "ringDistribution"),
-                                            Option<SpiralEndTurns>(s, "spiralEndTurns"));
+                                            Option<SpiralEndTurns>(s, "spiralEndTurns"),
+                                            (double)s["cover"]);
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
-                                                                                (double)t["cover"], (double)t["cageLength"],
-                                                                                (double)t["piles"]));
+                                                                                (double?)t["cover"], (double)t["cageLength"],
+                                                                                (double?)t["piles"]));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
@@ -138,7 +139,7 @@ namespace RebarX.Core.Tests
             var piles = Rows(input, "piles").Select((p, i) =>
                 new PileRow(i, (string)p["mark"], (string)p["type"], (double?)p["x"], (double?)p["y"], (double?)p["cutOff"],
                             (double?)p["toe"]));
-            return new PileProject(settings, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList());
+            return new PileProject(preferences, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList());
         }
 
         private static T Option<T>(JObject settings, string name)

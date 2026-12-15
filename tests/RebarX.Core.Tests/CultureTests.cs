@@ -21,7 +21,7 @@ namespace RebarX.Core.Tests
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo(culture);
-                var input = new Input { Settings = Input.With(minimum: 150.5) };
+                var input = new Input { Preferences = Input.With(minimum: 150.5) };
                 input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 20);
 
                 PileSchedule schedule = input.Build();

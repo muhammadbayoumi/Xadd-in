@@ -407,13 +407,13 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// Builds type P1's schedule through the core's public API with the settings and the two piles of the tests; the piles
+        /// Builds type P1's schedule through the core's public API with the preferences and the two piles of the tests; the piles
         /// stand 3.6 m apart on a grid.
         /// </summary>
         private static PileSchedule Schedule(PileTypeRow type, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5)
         {
-            var project = new PileProject(new PileSettings(12000, 40, 60, 40, 100), new[] { type }, longitudinal, spiral, rings,
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100), new[] { type }, longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, toe) });
             return PileSchedule.Build(project);
         }
