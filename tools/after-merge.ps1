@@ -104,7 +104,7 @@ function Get-Tag([string]$path) {
 $reg = Get-MbixRegistration
 if (-not $reg) {
     Write-Host ''
-    Write-Host '      STOP  Excel has no mbiXaddin registration.' -ForegroundColor Red
+    Write-Host ('      STOP  Excel has no ' + $script:MbixStorageKeyLiteral + ' registration.') -ForegroundColor Red
     Write-Host '      fix   tools\use-addin.ps1 -Dev' -ForegroundColor Yellow
     Write-Host ''
     exit 1
@@ -134,20 +134,42 @@ $script:PatchFile = Join-Path $env:TEMP ('mbix-local-csproj-' + $tag + '.patch')
 # csproj holds a local change asks it HERE, staged and unstaged together. The first version asked
 # `git diff --name-only`, which answers about unstaged changes only: a resolved conflict that had
 # been `git add`ed read as clean, and an UNMERGED file was listed like any dirty one (PR #64).
+# The columns are read from Lines, never from Out: Out is trimmed, the trim eats the leading space,
+# and ` M`, UNSTAGED, then reads back as `M `, staged. Measured: step 2 printed "(M )" for a file
+# that was not staged.
 function Get-CsprojState {
     $s = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
-    if (-not $s.Out) { return '' }
-    return $s.Out.Substring(0, 2)
+    if ($s.Lines.Count -eq 0) { return '' }
+    return ([string]$s.Lines[0]).Substring(0, 2)
+}
+
+# Does the csproj ON DISK still carry conflict markers? The status columns say whether git lists the
+# path as unmerged; this says whether the file itself is whole. The two can disagree: an owner who
+# has edited the two lines but not yet run the command that records the resolution has a file with
+# no markers and a path git still lists as UU. A message about markers is printed only when this
+# says there are any.
+function Test-CsprojHasMarkers {
+    return [bool](Select-String -Path $Csproj -Pattern '^(<<<<<<<|>>>>>>>)' -Quiet -ErrorAction SilentlyContinue)
 }
 
 # How to end a conflicted re-apply, printed wherever one is met: by the run that produced it
 # (Restore-Park) and by the next run if the csproj is still unmerged (step 2). The remedy leaves the
 # resolved file UNSTAGED. The first version said `git add`; the next run then saw no unstaged change,
 # called that "could not be restored", and stopped on a file that was in fact resolved.
+# What it says about the file is read from the file, not inferred from the status: markers still
+# there, or edited and not yet recorded. To an owner who has just resolved it by hand, "resolve it by
+# hand" reads as the script not looking, which is how a STOP comes to be ignored.
 function Show-ConflictRemedy {
-    Write-Host '      The csproj holds CONFLICT MARKERS, not a working file. Resolve it by hand:' -ForegroundColor Yellow
-    Write-Host '      keep the pulled version and set only <ManifestKeyFile> and' -ForegroundColor Yellow
-    Write-Host '      <ManifestCertificateThumbprint> back to this machine''s values, then' -ForegroundColor Yellow
+    if (Test-CsprojHasMarkers) {
+        Write-Host '      The csproj holds CONFLICT MARKERS, not a working file. Resolve it by hand:' -ForegroundColor Yellow
+        Write-Host '      keep the pulled version and set only <ManifestKeyFile> and' -ForegroundColor Yellow
+        Write-Host '      <ManifestCertificateThumbprint> back to this machine''s values, then' -ForegroundColor Yellow
+    }
+    else {
+        Write-Host ('      The csproj holds no conflict markers, but git still lists it as ' + (Get-CsprojState) + ': the') -ForegroundColor Yellow
+        Write-Host '      resolution is not recorded. Check that <ManifestKeyFile> and' -ForegroundColor Yellow
+        Write-Host '      <ManifestCertificateThumbprint> hold this machine''s values, then' -ForegroundColor Yellow
+    }
     Write-Host ('      git -C "' + $script:Repo + '" restore --staged -- ' + $script:CsprojRel) -ForegroundColor Yellow
     Write-Host '      That marks it resolved and leaves it unstaged, which is what the next run expects.' -ForegroundColor Yellow
     Write-Host '      Then run this script again: step 2 finds the override and clears the patch itself.' -ForegroundColor Yellow
@@ -291,7 +313,9 @@ if ($Plan) {
     Info ('branch        ' + (Get-GitValue $R @('rev-parse','--abbrev-ref','HEAD')) + '  ' + (Get-GitValue $R @('rev-parse','--short','HEAD')) + $(if ($planUp -eq 'origin/main') { '  -> origin/main' } elseif ($planUp) { '  -> ' + $planUp + '   (the run requires origin/main)' } else { '  (no upstream; the run requires origin/main)' }))
     # --no-optional-locks: a plain `git status` refreshes .git/index as a side effect, and this view
     # changes nothing.
-    Info ('dirty         ' + ((Invoke-Git $R @('--no-optional-locks','status','--porcelain')).Out -replace "`n", ' | '))
+    # Lines, not Out, as in Get-CsprojState: the leading space of ` M` is what makes a change
+    # unstaged, and Out is trimmed.
+    Info ('dirty         ' + ((Invoke-Git $R @('--no-optional-locks','status','--porcelain')).Lines -join ' | '))
     if (Test-Path $Dll) { Info ('dll           ' + (Get-Item $Dll).LastWriteTime) } else { Info 'dll           (not built)' }
     Info ('EXCEL procs   ' + (@(Get-Process EXCEL -ErrorAction SilentlyContinue).Count))
     Info ('patch parked  ' + $(if (Test-Path $script:PatchFile) { 'YES - ' + $script:PatchFile + '  (step 2 would resume it)' } else { 'no' }))
@@ -339,14 +363,19 @@ try {
         Info ('found ' + $script:PatchFile)
         $cs = Get-CsprojState
         if ($cs -match $script:Unmerged) {
-            # A previous run stopped on a conflicting re-apply and the csproj is STILL unmerged: it
-            # holds conflict markers, not the override. The first version read an unmerged file as
-            # "already dirty, so nothing was lost" and deleted the patch - the only good copy. Keep it.
+            # A previous run stopped on a conflicting re-apply and the csproj is STILL unmerged: git
+            # lists it as such, whether or not the file still holds the markers. The first version read
+            # an unmerged file as "already dirty, so nothing was lost" and deleted the patch - the only
+            # good copy. Keep it, and say which of the two states the file is in.
             Write-Host ''
             Write-Host '      STILL UNRESOLVED: a previous run stopped on a conflicting re-apply.' -ForegroundColor Red
             Write-Host ('      ' + $cs + ' ' + $script:CsprojRel) -ForegroundColor Red
             Show-ConflictRemedy
-            Die 'the csproj is still unmerged: it holds conflict markers, not a working file.' ('Resolve it as printed above, then run this script again. The patch is kept at ' + $script:PatchFile + '.')
+            $what = 'the csproj is still unmerged: it holds conflict markers, not a working file.'
+            if (-not (Test-CsprojHasMarkers)) {
+                $what = 'the csproj is still unmerged: its conflict markers are gone, but the resolution is not recorded.'
+            }
+            Die $what ('Resolve it as printed above, then run this script again. The patch is kept at ' + $script:PatchFile + '.')
         }
         if ($cs) {
             # A plain local change. Unstaged (` M`) after the remedy above, staged (`M `) if it was
@@ -621,7 +650,13 @@ catch {
         $parts = $msg.Split("`n")
         Write-Host ''
         Write-Host ('      STOP  ' + $parts[1]) -ForegroundColor Red
-        if ($parts.Count -gt 2 -and $parts[2]) { Write-Host ('      fix   ' + $parts[2]) -ForegroundColor Yellow }
+        # The fix is everything after the first line, newlines included. git's failures run to
+        # several lines, and the first is often the least specific: a refused fast-forward opens with
+        # "hint: Diverging branches can't be fast-forwarded" and says what to do only further down.
+        # The first version printed that one line and dropped the rest.
+        if ($parts.Count -gt 2 -and $parts[2]) {
+            Write-Host ('      fix   ' + ($parts[2..($parts.Count - 1)] -join ("`n            "))) -ForegroundColor Yellow
+        }
     }
     else {
         Write-Host ''
