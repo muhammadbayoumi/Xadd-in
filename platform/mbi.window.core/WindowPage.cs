@@ -7,12 +7,16 @@ namespace mbi.window.core
     /// One page of a product, as the core holds it for the window (#306, part 6): what the sidebar's B1b lists for it,
     /// and what the open page brings to the title bar: its title, its one main action for A2, its other actions for
     /// the title menu G1, and the side-pane tab it opens with. A page's actions are built once and kept while their
-    /// work may run, because a run belongs to its <see cref="ButtonAction"/> object (#342 item 10). The core holds
-    /// the page as data, set and read on the window's UI thread.
+    /// work may run, because a run belongs to its <see cref="ButtonAction"/> object (#342 item 10). The page's state
+    /// and its banners change while it is open, and the core gives no signal for it: the window reads them again
+    /// when it redraws, as for <see cref="Count"/> and a status item's words (#438, task 6c). The core holds the page
+    /// as data, made, changed and read on the window's UI thread.
     /// </summary>
     public sealed class WindowPage
     {
         private int? count;
+        private PageState state;
+        private IReadOnlyList<PageBanner> banners;
 
         /// <summary>Makes one page of a product.</summary>
         /// <param name="id">The page's id: the part in small letters, a dot, and the page's name.</param>
@@ -25,20 +29,37 @@ namespace mbi.window.core
         /// The tab of the side pane the page opens with, or null where it opens with none. Whether the product has
         /// that tab is not checked here.
         /// </param>
+        /// <param name="emptyText">
+        /// The product's words for the page's empty state, such as what to do first, or null to leave them to the
+        /// window.
+        /// </param>
+        /// <param name="emptyAction">
+        /// The action the page's empty state offers as its button, such as the product's action that makes its first
+        /// data, or null where it offers none. It may be one of <paramref name="actions"/>, as the same object.
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="id"/> or <paramref name="title"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="id"/>, <paramref name="title"/> or <paramref name="opensWithTab"/> is empty or only white
-        /// space, or <paramref name="actions"/> holds a null entry, two entries with one id, or two main actions.
+        /// <paramref name="id"/>, <paramref name="title"/>, <paramref name="opensWithTab"/> or
+        /// <paramref name="emptyText"/> is empty or only white space, or <paramref name="actions"/> holds a null
+        /// entry, two entries with one id, or two main actions, or <paramref name="emptyAction"/> is not one of
+        /// <paramref name="actions"/> and has the id of one of them.
         /// </exception>
-        public WindowPage(string id, string title, IEnumerable<PageAction> actions = null, string opensWithTab = null)
+        public WindowPage(
+            string id,
+            string title,
+            IEnumerable<PageAction> actions = null,
+            string opensWithTab = null,
+            string emptyText = null,
+            PageAction emptyAction = null)
         {
             CoreText.Require(id, nameof(id), "A page needs an id that is not empty.");
             CoreText.Require(title, nameof(title), "A page needs a title that is not empty.");
 
             var others = new List<PageAction>();
             PageAction main = null;
+            bool hasTheIdOfAnother = false;
             if (actions != null)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -65,6 +86,11 @@ namespace mbi.window.core
                             "A page has one main action, in A2; its other actions go in its title menu, G1 (#306).",
                             nameof(actions));
                     }
+                    if (emptyAction != null && !ReferenceEquals(action, emptyAction)
+                        && string.Equals(action.Id, emptyAction.Id, StringComparison.Ordinal))
+                    {
+                        hasTheIdOfAnother = true;
+                    }
                 }
             }
             if (opensWithTab != null && string.IsNullOrWhiteSpace(opensWithTab))
@@ -72,12 +98,27 @@ namespace mbi.window.core
                 throw new ArgumentException(
                     "A tab is a name, or null where the page opens with none.", nameof(opensWithTab));
             }
+            if (emptyText != null && string.IsNullOrWhiteSpace(emptyText))
+            {
+                throw new ArgumentException(
+                    "A page's empty words are null, or words that are not empty.", nameof(emptyText));
+            }
+            if (hasTheIdOfAnother)
+            {
+                throw new ArgumentException(
+                    "The empty state's action '" + emptyAction.Id
+                        + "' has the id of another of the page's actions: give it its own, or the same action.",
+                    nameof(emptyAction));
+            }
 
             Id = id;
             Title = title;
             MainAction = main;
             OtherActions = others.AsReadOnly();
             OpensWithTab = opensWithTab;
+            EmptyText = emptyText;
+            EmptyAction = emptyAction;
+            banners = new List<PageBanner>().AsReadOnly();
         }
 
         /// <summary>The page's id: the part in small letters, a dot, and the page's name.</summary>
@@ -95,6 +136,18 @@ namespace mbi.window.core
         /// <summary>The tab of the side pane the page opens with, or null where it opens with none.</summary>
         public string OpensWithTab { get; }
 
+        /// <summary>
+        /// The product's words for the page's empty state, such as what to do first, or null to leave them to the
+        /// window.
+        /// </summary>
+        public string EmptyText { get; }
+
+        /// <summary>
+        /// The action the page's empty state offers as its button, such as the action that makes its first data, or
+        /// null where it offers none. It may be one of the page's actions, as the same object.
+        /// </summary>
+        public PageAction EmptyAction { get; }
+
         /// <summary>The count a page's row shows in B1b, such as its number of issues, or null for none.</summary>
         /// <exception cref="ArgumentOutOfRangeException">A value below 0 is set.</exception>
         public int? Count
@@ -109,6 +162,83 @@ namespace mbi.window.core
                 }
                 count = value;
             }
+        }
+
+        /// <summary>
+        /// What the page shows in C, the main area, besides its banners: <see cref="PageState.Content"/> at first.
+        /// The page shows its banners in every state.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// A value that is not one of <see cref="PageState"/> is set; the state is then left as it was.
+        /// </exception>
+        public PageState State
+        {
+            get { return state; }
+            set
+            {
+                if (!Enum.IsDefined(typeof(PageState), value))
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(value), value, "A page shows its content, has nothing to show yet, or reads its data.");
+                }
+                state = value;
+            }
+        }
+
+        /// <summary>
+        /// The page's banners, in the order they were first shown: none at first. A list read before a banner is
+        /// shown or closed keeps what it read.
+        /// </summary>
+        public IReadOnlyList<PageBanner> Banners
+        {
+            get { return banners; }
+        }
+
+        /// <summary>
+        /// Shows a banner at the top of the page. A banner whose <see cref="PageBanner.Id"/> is already shown takes
+        /// that banner's place, so a product updates a banner by showing it again; any other is shown last.
+        /// </summary>
+        /// <param name="banner">The banner to show.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="banner"/> is null.</exception>
+        public void Show(PageBanner banner)
+        {
+            if (banner == null)
+            {
+                throw new ArgumentNullException(nameof(banner));
+            }
+
+            var shown = new List<PageBanner>(banners);
+            int place = shown.FindIndex(one => string.Equals(one.Id, banner.Id, StringComparison.Ordinal));
+            if (place < 0)
+            {
+                shown.Add(banner);
+            }
+            else
+            {
+                shown[place] = banner;
+            }
+            banners = shown.AsReadOnly();
+        }
+
+        /// <summary>Closes the banner of the page that has an id.</summary>
+        /// <param name="id">
+        /// The id of the banner to close, told apart by letter case, or null, which closes none.
+        /// </param>
+        /// <returns>True where a banner had the id and is closed; false where none has it.</returns>
+        public bool Close(string id)
+        {
+            if (id == null)
+            {
+                return false;
+            }
+
+            var shown = new List<PageBanner>(banners);
+            if (shown.RemoveAll(one => string.Equals(one.Id, id, StringComparison.Ordinal)) == 0)
+            {
+                return false;
+            }
+            banners = shown.AsReadOnly();
+            return true;
         }
     }
 }
