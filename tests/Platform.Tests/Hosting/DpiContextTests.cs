@@ -109,6 +109,7 @@ namespace Platform.Tests.Hosting
             {
                 Assert.True(block.Entered);
                 Assert.True(NativeDpiApi.Instance.ThreadIs(DpiAwareness.PerMonitorV2));
+                Assert.False(NativeDpiApi.Instance.ThreadIs(DpiAwareness.Unaware));
             }
             Assert.Equal(before, NativeDpiApi.Instance.ThreadIs(DpiAwareness.PerMonitorV2));
         }
