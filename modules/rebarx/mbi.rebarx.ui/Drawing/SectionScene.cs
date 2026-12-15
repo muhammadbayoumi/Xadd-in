@@ -40,7 +40,7 @@ namespace mbi.rebarx.ui.drawing
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (cut == null) throw new ArgumentNullException(nameof(cut));
-            if (type.Blocked.Count > 0 || !type.SpiralInsideDiameter.HasValue)
+            if (!PileScenes.Drawable(type))
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
 
             // The pile: a dot the full size of its diameter, and its outline.
