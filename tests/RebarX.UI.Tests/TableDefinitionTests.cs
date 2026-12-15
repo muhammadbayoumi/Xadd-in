@@ -15,8 +15,8 @@ namespace RebarX.UI.Tests
     /// (answer 3); and creation writing the Preferences row with its laps blank (answer 1). The header words and the
     /// description lines are the page's, which the design study settles before publishing (#310, answer 4). R1b moves
     /// them to the concept page's input levels (#310, "Amended 2026-12-15 by the concept page"): the project table is
-    /// Preferences and holds the cover a type inherits; a type's cover and pile count may be left blank; and a zone's
-    /// From is derived, so the zone tables hold its To alone and are keyed by Type and To.
+    /// Preferences and holds the cover a type inherits; a type's cover and pile count may be left blank; and a zone's From and To are derived from the lengths above it, so the zone tables hold its Length and are keyed by Type
+    /// and No., the zone's number from the top of the cage (#508 issuecomment-7748971714).
     /// </summary>
     public class TableDefinitionTests
     {
@@ -27,9 +27,9 @@ namespace RebarX.UI.Tests
             {
                 "Preferences | RebarX_Preferences | RebarX Preferences | ",
                 "PileTypes | RebarX_PileTypes | RebarX Pile types | Type",
-                "LongitudinalZones | RebarX_LongitudinalZones | RebarX Longitudinal zones | Type, To",
-                "SpiralZones | RebarX_SpiralZones | RebarX Spiral zones | Type, To",
-                "RingZones | RebarX_RingZones | RebarX Ring zones | Type, To",
+                "LongitudinalZones | RebarX_LongitudinalZones | RebarX Longitudinal zones | Type, No.",
+                "SpiralZones | RebarX_SpiralZones | RebarX Spiral zones | Type, No.",
+                "RingZones | RebarX_RingZones | RebarX Ring zones | Type, No.",
                 "Piles | RebarX_Piles | RebarX Piles | Pile",
             };
 
@@ -78,17 +78,17 @@ namespace RebarX.UI.Tests
                 },
                 [PileTables.Longitudinal] = new[]
                 {
-                    "Type | Text | required | ", "To | Number | required | mm",
+                    "Type | Text | required | ", "No. | Number | required | ", "Length | Number | required | mm",
                     "Count | Number | required | ", "Bar | Number | required | mm",
                 },
                 [PileTables.Spiral] = new[]
                 {
-                    "Type | Text | required | ", "To | Number | required | mm",
+                    "Type | Text | required | ", "No. | Number | required | ", "Length | Number | required | mm",
                     "Bar | Number | required | mm", "Pitch | Number | required | mm",
                 },
                 [PileTables.Rings] = new[]
                 {
-                    "Type | Text | required | ", "To | Number | required | mm",
+                    "Type | Text | required | ", "No. | Number | required | ", "Length | Number | required | mm",
                     "Bar | Number | required | mm", "Spacing | Number | required | mm",
                 },
                 [PileTables.Piles] = new[]
@@ -147,14 +147,16 @@ namespace RebarX.UI.Tests
             Assert.Equal(expected, RebarXTables.All.Select(t => t.Layout.Description));
 
             string Zones(string table, string bars)
-                => "Each zone of a type's " + bars + ", top to bottom, down to its " + RebarXTables.HeaderOf(table, PileTables.To)
-                   + ", measured from the top of the cage. A zone starts where the one above it ended, the first at the top. Units: millimetres.";
+                => "Each zone of a type's " + bars + ", numbered from the top of the cage by its " + RebarXTables.HeaderOf(table, RebarXTables.Zone)
+                   + ". It runs its " + RebarXTables.HeaderOf(table, RebarXTables.Length)
+                   + " down from where the zone above it ended, the first from the top. Units: millimetres.";
         }
 
         /// <summary>
         /// Done item 2 of #310: the tables' names and columns come from the core's, so a test fails if they drift. Every
         /// table is one of the core's, every column carries the core's name of it, and every name the core gives a
-        /// column is in a table, but From, which the reading derives (R1b).
+        /// column is in a table, but From and To, which the reading derives from the lengths (R1b). The zones' No. and Length
+    /// are the reading's own names, which the core never reads.
         /// </summary>
         [Fact]
         public void Every_table_and_column_is_named_from_the_cores_names()
@@ -168,14 +170,14 @@ namespace RebarX.UI.Tests
                 IReadOnlyList<string> core = RebarXTables.CoreColumns(table.TableId);
                 Assert.Equal(table.Columns.Select(c => c.Header), core.Select(column => RebarXTables.HeaderOf(table.TableId, column)));
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
-                used.UnionWith(core);
+                used.UnionWith(core.Except(new[] { RebarXTables.Zone, RebarXTables.Length }));
             }
 
             var coreColumns = typeof(PileTables).GetFields(BindingFlags.Public | BindingFlags.Static)
                 .Where(f => f.IsLiteral && f.FieldType == typeof(string))
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
-                .Except(new[] { PileTables.From })
+                .Except(new[] { PileTables.From, PileTables.To })
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }

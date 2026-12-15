@@ -364,8 +364,8 @@ namespace RebarX.UI.Tests
 
             Assert.Null(input.Find(SourceRef.None));
             Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, -1, null))));
-            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 18000' null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, null))));
-            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null To", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 2, PileTables.To))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 2' null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, null))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null Length", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 2, PileTables.To))));
             Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef("Types", 0, null)));
             Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef(PileTables.Types, 0, PileTables.Pitch)));
             Assert.Throws<ArgumentNullException>(() => PileInput.Read(null));
@@ -465,55 +465,104 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// The owner's answer «وافق على «من» التلقائية» (#310 issuecomment-7747731959): a zone's From is never typed. It is
-        /// the To of the type's zone above it in the table, the first zone's 0, the top of the cage; another type's rows
-        /// between them change nothing.
+        /// The owner's answer «وافق على «من» التلقائية» (#310 issuecomment-7747731959), and the concept page, which types a
+        /// zone's Length alone (#508 issuecomment-7748971714): a zone's From and To are never typed. Its type's zones run
+        /// down from the top of the cage in the order of their No., each starting where the one before it ended; another
+        /// type's rows, and the order of the rows in the table, change nothing.
         /// </summary>
         [Fact]
-        public void A_zones_from_is_the_to_of_the_same_types_zone_above_it()
+        public void A_zones_from_and_to_are_summed_from_its_types_lengths_in_the_order_of_their_numbers()
         {
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row("P2", 900, 75, 12000, 1));
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones,
-                Sheet.Row("P1", 4000, 20, 25), Sheet.Row("P2", 12000, 12, 20), Sheet.Row(" p1 ", 10000, 20, 25), Sheet.Row("P1", 18000, 10, 25));
+                Sheet.Row("P1", 2, 6000, 20, 25), Sheet.Row("P2", 1, 12000, 12, 20), Sheet.Row(" p1 ", 1, 4000, 20, 25), Sheet.Row("P1", 3, 8000, 10, 25));
             PileInput input = PileInput.Read(Example.Workbook(types, longitudinal));
 
-            Assert.Equal(new[] { "P1 0-4000", "P2 0-12000", " p1  4000-10000", "P1 10000-18000" },
+            Assert.Equal(new[] { "P1 4000-10000", "P2 0-12000", " p1  0-4000", "P1 10000-18000" },
                          input.Project.Longitudinal.Select(z => z.Type + " " + z.From + "-" + z.To));
         }
 
         /// <summary>
-        /// A To that is no number ends no zone: the zone below it starts where the last number above ended. That To is
-        /// refused on its own cell, and the zone below is not refused again for it.
+        /// The platform's fingerprint of a table sorts its rows, so a sort changes nothing it sees (design 3.6.6). The zones'
+        /// order is their No.'s, so a sort changes nothing the core sees either.
         /// </summary>
         [Fact]
-        public void A_to_that_is_no_number_is_passed_over_by_the_zone_below_it()
+        public void A_zone_table_sorted_another_way_schedules_as_before()
+        {
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Example.Rows()[PileTables.Longitudinal].Reverse().ToArray());
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Example.Rows()[PileTables.Spiral].Reverse().ToArray());
+
+            Assert.Equal(Show.Schedule(PileSchedule.Build(Example.InCode())),
+                         Show.Schedule(PileSchedule.Build(PileInput.Read(Example.Workbook(longitudinal, spiral)).Project)));
+        }
+
+        /// <summary>
+        /// A No. that is blank or no number is the platform's finding on the key. The zone still reaches the core, after its
+        /// type's numbered zones, and two zones of one No., the platform's repeated key, keep the table's order.
+        /// </summary>
+        [Fact]
+        public void A_zone_whose_number_is_no_number_comes_after_its_types_numbered_zones()
+        {
+            TableSnapshot rings = Sheet.Read(RebarXTables.RingZones,
+                Sheet.Row("P1", null, 8000, 20, 2000), Sheet.Row("P1", 1, 6000, 20, 2000), Sheet.Row("P1", 1, 4000, 20, 2000));
+            PileInput input = PileInput.Read(Example.Workbook(rings));
+
+            Assert.Equal(new[] { "10000-18000", "0-6000", "6000-10000" }, input.Project.Rings.Select(z => z.From + "-" + z.To));
+            Assert.Equal(new[] { TableRuleIds.MissingKey, TableRuleIds.DuplicateKey, TableRuleIds.DuplicateKey },
+                         rings.Problems.Select(p => p.RuleId).OrderBy(id => id == TableRuleIds.MissingKey ? 0 : 1));
+        }
+
+        /// <summary>
+        /// A Length that is no number ends no zone: the zone after it starts where the last number before it ended. That
+        /// zone's To is refused, on its Length, and the zone after it is not refused again for it.
+        /// </summary>
+        [Fact]
+        public void A_length_that_is_no_number_is_passed_over_by_the_zone_after_it()
         {
             TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones,
-                Sheet.Row("P1", 3000, 12, 100), Sheet.Row("P1", "x", 12, 100), Sheet.Row("P1", 18000, 12, 150));
+                Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, "x", 12, 100), Sheet.Row("P1", 3, 15000, 12, 150));
             PileInput input = PileInput.Read(Example.Workbook(spiral));
 
             Assert.Equal(new[] { "0 3000", "3000 NaN", "3000 18000" },
                          input.Project.Spiral.Select(z => z.From.ToString(CultureInfo.InvariantCulture) + " " + z.To.ToString(CultureInfo.InvariantCulture)));
             Issue refused = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ValueImpossible);
-            InputCell cell = input.Find(refused.Cells.Single());
-            Assert.Equal("SpiralZones 6 To", cell.TableId + " " + cell.SheetRow + " " + cell.Header);
+            Assert.Equal("SpiralZones RebarX_SpiralZones 6 'P1 / 2' Length", Describe(input.Find(refused.Cells.Single())));
         }
 
         /// <summary>
-        /// The core still knows each zone's From, and may cite it. The tables hold no From, so the cell is the one it came
-        /// from: the To of the zone above; the first zone's From, the top of the cage, comes from no cell and names its row.
+        /// The core still knows each zone's From and To, and may cite them. The tables hold neither, so each is the Length
+        /// it came from: a To is its own zone's Length, and a From the Length of the zone before it by No., wherever that
+        /// row stands. The first zone's From, the top of the cage, comes from no cell and names its row.
         /// </summary>
         [Fact]
-        public void A_from_the_core_cites_is_the_to_it_came_from()
+        public void A_from_or_to_the_core_cites_is_the_length_it_came_from()
         {
-            PileInput input = PileInput.Read(Example.Workbook());
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Example.Rows()[PileTables.Longitudinal].Reverse().ToArray());
+            PileInput input = PileInput.Read(Example.Workbook(longitudinal));
 
-            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 5 'P1 / 10000' To",
-                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, PileTables.From))));
-            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 5 'P1 / 10000' null",
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 1' Length",
                          Describe(input.Find(new SourceRef(PileTables.Longitudinal, 0, PileTables.From))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 5 'P1 / 2' Length",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, 0, PileTables.To))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 1' null",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, PileTables.From))));
             Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null",
                          Describe(input.Find(new SourceRef(PileTables.Longitudinal, 9, PileTables.From))));
+        }
+
+        /// <summary>
+        /// Z-01 with typed lengths: no gap or overlap can be typed, so it is the lengths' sum against the cage. A sum short
+        /// of the cage leaves its bottom uncovered, cited on the last zone's Length and the type's Cage length.
+        /// </summary>
+        [Fact]
+        public void Lengths_that_fall_short_of_the_cage_leave_its_bottom_uncovered()
+        {
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 7000, 10, 25));
+            PileInput input = PileInput.Read(Example.Workbook(longitudinal));
+
+            Issue uncovered = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ZonesDoNotCover);
+            Assert.Equal(new[] { "LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 2' Length", "PileTypes RebarX_PileTypes 5 'P1' Cage length" },
+                         uncovered.Cells.Select(c => Describe(input.Find(c))));
         }
 
         private static object[] PreferencesWith(string column, object value)

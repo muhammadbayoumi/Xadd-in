@@ -99,9 +99,9 @@ namespace RebarX.UI.Tests
             {
                 [PileTables.Preferences] = new[] { PreferencesRow() },
                 [PileTables.Types] = new[] { Sheet.Row("P1", 1200, 75, 18000, 24) },
-                [PileTables.Longitudinal] = new[] { Sheet.Row("P1", 10000, 20, 25), Sheet.Row("P1", 18000, 10, 25) },
-                [PileTables.Spiral] = new[] { Sheet.Row("P1", 3000, 12, 100), Sheet.Row("P1", 18000, 12, 150) },
-                [PileTables.Rings] = new[] { Sheet.Row("P1", 18000, 20, 2000) },
+                [PileTables.Longitudinal] = new[] { Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 8000, 10, 25) },
+                [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 15000, 12, 150) },
+                [PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 20, 2000) },
                 [PileTables.Piles] = PileCells().ToArray(),
             };
         }
