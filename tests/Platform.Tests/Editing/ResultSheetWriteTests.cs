@@ -194,6 +194,13 @@ namespace Platform.Tests.Editing
             Assert.True(ResultSheetWrite.RowsFit(growing, RawTable.LastSheetRow - (int)k));
             Assert.False(ResultSheetWrite.RowsFit(growing, RawTable.LastSheetRow - (int)k + 1));
 
+            // Deleted rows are not counted: a plan that deletes some rows and inserts others needs room for its inserts alone.
+            ResultSheetPlan mixed = Rewrite(BbsSheet(scheduleRows: 12, bySize: 1), Written(BbsSheet()));
+            Assert.Null(mixed.Refusal);
+            Assert.Contains(mixed.RowChanges, c => c.Kind == RowChangeKind.Delete);
+            long inserts = mixed.RowChanges.Where(c => c.Kind == RowChangeKind.Insert).Sum(c => (long)c.Count);
+            Assert.True(ResultSheetWrite.RowsFit(mixed, RawTable.LastSheetRow - (int)inserts));
+
             ResultSheetPlan same = Rewrite(BbsSheet(), Written(BbsSheet()));
             Assert.DoesNotContain(same.RowChanges, c => c.Kind == RowChangeKind.Insert);
             Assert.True(ResultSheetWrite.RowsFit(same, RawTable.LastSheetRow));
