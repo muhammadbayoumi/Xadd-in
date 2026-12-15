@@ -506,6 +506,8 @@ try {
 
     Step 'Re-fetch and re-assert - close the interval'
     $f2 = Invoke-Git $R @('fetch','origin','--quiet')
+    # A failed fetch leaves @{u} where it was, so the count below would print 0 0 and prove nothing.
+    if ($f2.Code -ne 0) { Die 'the re-fetch failed, so the run cannot prove no merge landed meanwhile' (Get-GitSaid $f2) }
     $lr2 = (Get-GitValue $R @('rev-list','--left-right','--count','HEAD...@{u}'))
     if ($lr2 -notmatch '^0\s+0$') {
         Die ('the upstream moved during the run: ' + $lr2) 'Re-run from the top. Nothing is broken - the build is simply one merge behind again.'
