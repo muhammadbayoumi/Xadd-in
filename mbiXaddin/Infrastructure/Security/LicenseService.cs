@@ -42,13 +42,8 @@ using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.UI;
 using Newtonsoft.Json;
-using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Parameters;
-using Org.BouncyCastle.OpenSsl;
-using Org.BouncyCastle.Security;
 using System;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,36 +73,8 @@ namespace mbiXaddin.Infrastructure.Security
         // ── Maximum time skew between the server and the Client (prevents replay attacks) ──
         private const int MaxTimestampSkewMinutes = 5;
 
-        // ═══════════════════════════════════════════════════════════════════════════════
-        // RSA PUBLIC KEY — the last security barrier
-        // ───────────────────────────────────────────────────────────────────────────────
-        // ⚠️ Developer warning:
-        //    - This is the Public Key — embedding it in the DLL is safe (not secret)
-        //    - The matching Private Key is stored only in Google Apps Script (Script Properties)
-        //    - A signature cannot be forged with this Public Key alone
-        //
-        // 🔄 To rotate:
-        //    1. Generate a new key pair: openssl genrsa -out private.pem 2048
-        //    2. Extract the public key: openssl rsa -in private.pem -pubout -out public.pem
-        //    3. Paste the contents of public.pem here (keep the BEGIN/END markers)
-        //    4. Paste the contents of private.pem in Apps Script → Script Properties → RSA_PRIVATE_KEY
-        //    5. Push a mandatory update to users
-        //
-        // 📋 Expected format (PEM format):
-        //    -----BEGIN PUBLIC KEY-----
-        //    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...
-        //    ...
-        //    -----END PUBLIC KEY-----
-        // ═══════════════════════════════════════════════════════════════════════════════
-        private const string PublicKeyPem = @"-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAphFhInPMBdnGYO+S9pT6
-hcvoOdzUNv0KryzML6HqhU3PSPJWVOaGhbCRoZrunXnmmI7zk6UF9CgfBZPwj/rb
-xTkRAeV0ZVocu2ji5mEjVqfQ/MeRb1LDNLw/6JMtchGWL+hKVFsNJW5F9Z0DXeJ6
-sN6kZq0bUYvF99WZ/4FcWsx6cjXczkkLmfA+/IkWmhefySl/ZWv/4z2U16vuB2Ur
-tBkq2Xr79CxMDTg6irHGXFJjpykgBLrTzOl7TW6iEOUphgV5SS7S9QrJYJq6IwC/
-KNmxgLBnbvHDzHxGKb651E6q0KEACHaSVIgxr/zerOT6gtM/5vG46CwxStzmLgqo
-yQIDAQAB
------END PUBLIC KEY-----";
+        // The licence's public key, and the text its signature covers, are in LicenseSignature; the check
+        // itself is RsaSignatureVerifier's (U-2, #135).
 
         // ── Offline entitlement proof (Signed Entitlement Kernel) ──
         // The server's ORIGINAL signed response is persisted verbatim: restore re-verifies the exact
@@ -295,111 +262,30 @@ yQIDAQAB
         }
 
         /// <summary>
-        /// RSA verification CORE — payload rebuild + BouncyCastle verify, with NO replay-window
+        /// RSA verification CORE — payload rebuild + signature check, with NO replay-window
         /// check. Shared by the live path (which adds the ±5-min skew check above) and the offline
         /// proof restore (where the skew check is replaced by OfflineEntitlementPolicy's grace
         /// window). The payload is rebuilt with the CALLER's hwid, so a proof copied from another
-        /// machine fails here without any extra HWID comparison.
+        /// machine fails here without any extra HWID comparison. RsaSignatureVerifier does the check,
+        /// over the text LicenseSignature builds, with the key LicenseSignature carries (U-2, #135).
         /// </summary>
         private SignatureValidationResult VerifyRsaSignature(LicenseResponseDto dto, string hwid)
         {
-            // Build the same text the server signed — must match _buildSigningPayload in Apps Script verbatim
-            string rawToVerify = BuildSigningPayload(
-                hwid,
-                dto.Status,
-                dto.Plan,
-                dto.ExpiryString,   // must use the raw string, not the DateTime
-                dto.Region,
-                dto.Timestamp);
+            var result = RsaSignatureVerifier.Verify(
+                LicenseSignature.PublicKeyPem,
+                LicenseSignature.BuildPayload(
+                    hwid,
+                    dto.Status,
+                    dto.Plan,
+                    dto.ExpiryString,   // must use the raw string, not the DateTime
+                    dto.Region,
+                    dto.Timestamp),
+                dto.Signature);
 
-            try
-            {
-                byte[] signatureBytes = Convert.FromBase64String(dto.Signature);
-                byte[] dataBytes = Encoding.UTF8.GetBytes(rawToVerify);
+            if (result.UnexpectedError != null)
+                _logger?.LogError("Unexpected error during signature verification", result.UnexpectedError, SourceName);
 
-                // BouncyCastle works on all .NET Framework versions (unlike ImportSubjectPublicKeyInfo
-                // which requires .NET Core 3.0+ or .NET 5+)
-                var publicKeyParams = ParsePemPublicKey(PublicKeyPem);
-
-                var verifier = SignerUtilities.GetSigner("SHA-256withRSA");
-                verifier.Init(forSigning: false, parameters: publicKeyParams);
-                verifier.BlockUpdate(dataBytes, 0, dataBytes.Length);
-
-                bool isValid = verifier.VerifySignature(signatureBytes);
-
-                return isValid
-                    ? SignatureValidationResult.Ok()
-                    : SignatureValidationResult.Fail("RSA signature verification failed");
-            }
-            catch (FormatException)
-            {
-                return SignatureValidationResult.Fail("Signature is not valid Base64");
-            }
-            catch (CryptographicException ex)
-            {
-                return SignatureValidationResult.Fail($"Cryptographic error: {ex.Message}");
-            }
-            catch (InvalidCipherTextException ex)
-            {
-                return SignatureValidationResult.Fail($"Invalid signature format: {ex.Message}");
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Unexpected error during signature verification", ex, SourceName);
-                return SignatureValidationResult.Fail($"Verification error: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// Build the signing text in a format that matches Apps Script ResponseFactory._buildSigningPayload() 1:1.
-        /// Any change here must be synchronized with the server or all verifications will fail.
-        /// </summary>
-        private static string BuildSigningPayload(
-            string hwid, string status, string plan,
-            string expiry, string region, string timestamp)
-        {
-            return string.Join("|",
-                hwid ?? "",
-                status ?? "",
-                plan ?? "",
-                expiry ?? "",
-                region ?? "",
-                timestamp ?? "");
-        }
-
-        /// <summary>
-        /// Parse a PEM-format Public Key using BouncyCastle.
-        /// Works on all .NET Framework versions (unlike ImportSubjectPublicKeyInfo).
-        ///
-        /// Supported formats:
-        ///   -----BEGIN PUBLIC KEY-----      (SubjectPublicKeyInfo / X.509 — the most common)
-        ///   -----BEGIN RSA PUBLIC KEY-----  (PKCS#1 — legacy)
-        ///
-        /// OpenSSL produces SubjectPublicKeyInfo by default, which is what we use.
-        /// </summary>
-        private static AsymmetricKeyParameter ParsePemPublicKey(string pem)
-        {
-            using (var reader = new StringReader(pem))
-            {
-                var pemReader = new PemReader(reader);
-                var keyObject = pemReader.ReadObject();
-
-                if (keyObject == null)
-                    throw new CryptographicException(
-                        "Failed to parse PEM: content is empty or malformed. " +
-                        "Expected format: -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----");
-
-                // BouncyCastle may return the key in one of two shapes depending on the PEM format:
-                if (keyObject is AsymmetricKeyParameter keyParam)
-                    return keyParam;
-
-                if (keyObject is RsaKeyParameters rsaParams)
-                    return rsaParams;
-
-                throw new CryptographicException(
-                    $"Unexpected PEM object type: {keyObject.GetType().Name}. " +
-                    "Expected RSA public key.");
-            }
+            return result;
         }
 
         private void ApplyNewProfile(UserProfile profile, int code, string rawResponseJson, string signedTimestamp)
@@ -697,27 +583,6 @@ yQIDAQAB
         // ═══════════════════════════════════════════════════════════════════════════════
         // DATA TRANSFER OBJECTS
         // ═══════════════════════════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// Signature validation result — returns the precise failure reason for diagnostics.
-        /// </summary>
-        private sealed class SignatureValidationResult
-        {
-            public bool IsValid { get; }
-            public string FailureReason { get; }
-
-            private SignatureValidationResult(bool isValid, string reason)
-            {
-                IsValid = isValid;
-                FailureReason = reason;
-            }
-
-            public static SignatureValidationResult Ok()
-                => new SignatureValidationResult(true, null);
-
-            public static SignatureValidationResult Fail(string reason)
-                => new SignatureValidationResult(false, reason);
-        }
 
         /// <summary>
         /// The server response — must match the Apps Script AuthEngine.verify() fields exactly.

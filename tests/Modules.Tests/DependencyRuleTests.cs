@@ -1,0 +1,332 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Xunit;
+
+namespace Modules.Tests
+{
+    /// <summary>
+    /// Guard G7: the dependency table of design 2.3.1, read from the built assemblies, the net48 binaries the add-in
+    /// ships. Each assembly may reference only the columns its row allows, and anything the table does not name fails,
+    /// so a new kind of reference (a package, <c>dynamic</c>'s Microsoft.CSharp) is a change to this table that a
+    /// reviewer sees, never a silent one.
+    ///
+    /// The framework's two columns are lists of names, not prefixes. A package can carry a framework name
+    /// (System.Memory, System.Data.SQLite, System.Drawing.Common), and a framework assembly outside the lists (WPF's
+    /// System.Xaml, System.Web) stands in no column until the table names it.
+    ///
+    /// Office reaches an assembly two ways, and both are caught: a reference to an interop assembly, and interop types
+    /// embedded in the assembly itself, which leave no reference behind (the add-in embeds its own).
+    ///
+    /// The table's last row, the add-in, is not here: CI cannot build the add-in, so the source guard G1c holds it.
+    /// </summary>
+    public class DependencyRuleTests
+    {
+        /// <summary>A referenced assembly, by the table's columns.</summary>
+        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, Core, Ui, AddIn, NotInTheTable }
+
+        /// <summary>
+        /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
+        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library, and RebarX's two,
+        /// which take StationX's rows: its core, which its own guard (RebarX.Core.Tests' CoreRuleGuardTests) also holds to
+        /// the base library, and its ui (plan #310, part R1). A module's Core and Ui are its own: no module references
+        /// another's (<see cref="No_assembly_references_another_modules_assemblies"/>).
+        /// </summary>
+        private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
+            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
+            ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
+            ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing },
+            ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
+            ["mbi.window.core"] = new[] { Column.BaseLibrary },
+        };
+
+        public static IEnumerable<object[]> Assemblies() => Rows.Keys.Select(name => new object[] { name });
+
+        [Theory]
+        [MemberData(nameof(Assemblies))]
+        public void Each_assembly_references_only_what_its_row_allows(string assemblyName)
+        {
+            Assembly assembly = Assembly.Load(new AssemblyName(assemblyName));
+
+            // The rule is about the binaries the add-in loads, so these must be the .NET Framework 4.8 builds.
+            string notTheBuild = FrameworkProblem(assembly);
+            Assert.True(notTheBuild == null, assemblyName + " is not the " + NetFramework48 + " build: " + notTheBuild + ".");
+
+            AssemblyName[] references = assembly.GetReferencedAssemblies();
+            Assert.NotEmpty(references);
+
+            var broken = references
+                .Select(reference => new { Reference = reference, Column = Classify(reference.Name) })
+                .Where(found => !Rows[assemblyName].Contains(found.Column))
+                .Select(found => found.Reference.Name + " " + found.Reference.Version + " (" + found.Column + ")")
+                .Concat(EmbeddedInteropTypes(assembly).Select(type => "embedded interop type " + type.FullName + " (" + Column.OfficeOrVsto + ")"))
+                .ToList();
+
+            Assert.True(broken.Count == 0,
+                assemblyName + " may reference " + string.Join(", ", Rows[assemblyName]) + " only (design 2.3.1), "
+                + "but it references " + string.Join("; ", broken) + ".");
+        }
+
+        /// <summary>
+        /// A module references no other module's assemblies: RebarX is a module apart from StationX, like it, sharing no
+        /// code with it (the owner, #231). The table's Core and Ui columns name any module's, so this holds each to its own:
+        /// an assembly built under modules/x/ may reference only the assemblies built there, and one built elsewhere none.
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(Assemblies))]
+        public void No_assembly_references_another_modules_assemblies(string assemblyName)
+        {
+            IEnumerable<string> references = Assembly.Load(new AssemblyName(assemblyName)).GetReferencedAssemblies().Select(r => r.Name);
+            List<string> foreign = ForeignReferences(assemblyName, references, ModuleAssemblies());
+
+            Assert.True(foreign.Count == 0, assemblyName + " references another module's " + string.Join("; ", foreign) + ".");
+        }
+
+        [Theory]
+        [InlineData("mbi.rebarx.ui", "mscorlib;mbi.platform;mbi.rebarx.core", "")]
+        [InlineData("mbi.rebarx.ui", "mbi.rebarx.core;mbi.stationx.core", "mbi.stationx.core (module stationx)")]
+        [InlineData("mbi.stationx.ui", "MBI.REBARX.CORE", "MBI.REBARX.CORE (module rebarx)")]
+        [InlineData("mbi.platform", "mbi.rebarx.core;mbi.stationx.ui", "mbi.rebarx.core (module rebarx); mbi.stationx.ui (module stationx)")]
+        public void A_reference_to_another_modules_assembly_is_found(string assemblyName, string references, string expected)
+        {
+            var moduleOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["mbi.rebarx.core"] = "rebarx", ["mbi.rebarx.ui"] = "rebarx", ["mbi.stationx.core"] = "stationx", ["mbi.stationx.ui"] = "stationx",
+            };
+
+            Assert.Equal(expected, string.Join("; ", ForeignReferences(assemblyName, references.Split(';'), moduleOf)));
+        }
+
+        [Fact]
+        public void The_modules_are_read_from_their_folders()
+        {
+            Dictionary<string, string> moduleOf = ModuleAssemblies();
+
+            Assert.Equal("rebarx", moduleOf["mbi.rebarx.core"]);
+            Assert.Equal("rebarx", moduleOf["mbi.rebarx.ui"]);
+            Assert.Equal("stationx", moduleOf["mbi.stationx.core"]);
+            Assert.Equal("stationx", moduleOf["mbi.stationx.ui"]);
+            Assert.False(moduleOf.ContainsKey("mbi.platform"));
+            Assert.False(moduleOf.ContainsKey("mbi.window.core"));
+        }
+
+        [Fact]
+        public void Every_production_project_has_a_row()
+        {
+            var built = Repo.ProductionProjects().Select(Repo.AssemblyNameOf).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+
+            Assert.Equal(Rows.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase), built, StringComparer.OrdinalIgnoreCase);
+        }
+
+        [Theory]
+        [InlineData("mscorlib", Column.BaseLibrary)]
+        [InlineData("netstandard", Column.BaseLibrary)]
+        [InlineData("System", Column.BaseLibrary)]
+        [InlineData("System.Core", Column.BaseLibrary)]
+        [InlineData("System.Xml.Linq", Column.BaseLibrary)]
+        [InlineData("System.Data", Column.BaseLibrary)]
+        [InlineData("System.Xml", Column.BaseLibrary)]
+        [InlineData("System.Runtime.Serialization", Column.BaseLibrary)]
+        [InlineData("System.Numerics", Column.BaseLibrary)]
+        [InlineData("System.IO.Compression", Column.BaseLibrary)]
+        [InlineData("System.IO.Compression.FileSystem", Column.BaseLibrary)]
+        [InlineData("System.Net.Http", Column.BaseLibrary)]
+        [InlineData("System.Windows.Forms", Column.WinFormsAndDrawing)]
+        [InlineData("System.Windows.Forms.DataVisualization", Column.WinFormsAndDrawing)]
+        [InlineData("System.Drawing", Column.WinFormsAndDrawing)]
+        [InlineData("System.Drawing.Design", Column.WinFormsAndDrawing)]
+        [InlineData("System.Design", Column.WinFormsAndDrawing)]
+        [InlineData("Accessibility", Column.WinFormsAndDrawing)]
+        [InlineData("Microsoft.Office.Interop.Excel", Column.OfficeOrVsto)]
+        [InlineData("office", Column.OfficeOrVsto)]
+        [InlineData("Office", Column.OfficeOrVsto)]
+        [InlineData("Microsoft.Office.Tools.Excel", Column.OfficeOrVsto)]
+        [InlineData("Microsoft.Vbe.Interop", Column.OfficeOrVsto)]
+        [InlineData("Microsoft.VisualStudio.Tools.Applications.Runtime", Column.OfficeOrVsto)]
+        [InlineData("stdole", Column.OfficeOrVsto)]
+        [InlineData("Extensibility", Column.OfficeOrVsto)]
+        [InlineData("mbi.platform", Column.Platform)]
+        [InlineData("mbi.stationx.core", Column.Core)]
+        [InlineData("mbi.stationx.ui", Column.Ui)]
+        [InlineData("mbi.rebarx.core", Column.Core)]
+        [InlineData("mbi.rebarx.ui", Column.Ui)]
+        [InlineData("mbiXaddin", Column.AddIn)]
+        [InlineData("MBIXADDIN", Column.AddIn)]
+        [InlineData("mbi.platform.extra", Column.NotInTheTable)]
+        [InlineData("Microsoft.CSharp", Column.NotInTheTable)]
+        [InlineData("Newtonsoft.Json", Column.NotInTheTable)]
+        [InlineData("PresentationFramework", Column.NotInTheTable)]
+        [InlineData("System.Windows.Presentation", Column.NotInTheTable)]
+        // Packages under framework names: the host's own System.Memory, a package the test platform also ships,
+        // a library with native code, and a package with WinForms' prefix.
+        [InlineData("System.Memory", Column.NotInTheTable)]
+        [InlineData("System.Collections.Immutable", Column.NotInTheTable)]
+        [InlineData("System.Data.SQLite", Column.NotInTheTable)]
+        [InlineData("System.Drawing.Common", Column.NotInTheTable)]
+        [InlineData("System.Windows.Forms.Extensions", Column.NotInTheTable)]
+        // Framework assemblies outside the lists: WPF's, those built on WPF, and the rest of the framework.
+        [InlineData("System.Xaml", Column.NotInTheTable)]
+        [InlineData("System.Printing", Column.NotInTheTable)]
+        [InlineData("System.Activities.Presentation", Column.NotInTheTable)]
+        [InlineData("System.Activities.Core.Presentation", Column.NotInTheTable)]
+        [InlineData("System.Web", Column.NotInTheTable)]
+        public void The_columns_are_read_from_the_assembly_name(string name, Column expected)
+        {
+            Assert.Equal(expected, Classify(name));
+        }
+
+        [Fact]
+        public void A_type_marked_as_embedded_interop_is_seen_and_an_ordinary_one_is_not()
+        {
+            var found = EmbeddedInteropTypes(typeof(DependencyRuleTests).Assembly).ToList();
+
+            Assert.Equal(new[] { typeof(IPlantedEmbeddedInterop) }, found);
+        }
+
+        [Theory]
+        [InlineData(".NETFramework,Version=v4.8", "mscorlib 4.0.0.0;System.Core 4.0.0.0", null)]
+        [InlineData(null, "mscorlib 4.0.0.0", null)]
+        [InlineData(null, "mscorlib 4.0.0.0;System.Windows.Forms 4.0.0.0", null)]
+        [InlineData(".NETFramework,Version=v4.7.2", "mscorlib 4.0.0.0", "it is built for .NETFramework,Version=v4.7.2")]
+        [InlineData(".NETStandard,Version=v2.0", "netstandard 2.0.0.0", "it is built for .NETStandard,Version=v2.0")]
+        [InlineData(null, "System.Runtime 4.0.0.0;System.Collections 4.0.0.0", "it names no framework and references no mscorlib 4.0.0.0")]
+        [InlineData(null, "netstandard 2.0.0.0", "it names no framework and references no mscorlib 4.0.0.0")]
+        [InlineData(null, "mscorlib 2.0.0.0", "it names no framework and references no mscorlib 4.0.0.0")]
+        [InlineData(null, "", "it names no framework and references no mscorlib 4.0.0.0")]
+        public void The_framework_is_read_from_its_attribute_or_else_from_mscorlib(string frameworkName, string references, string expected)
+        {
+            AssemblyName[] names = references.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(reference => reference.Split(' '))
+                .Select(parts => new AssemblyName(parts[0]) { Version = new Version(parts[1]) })
+                .ToArray();
+
+            Assert.Equal(expected, FrameworkProblem(frameworkName, names));
+        }
+
+        [Fact]
+        public void A_built_assembly_is_read_through_its_attribute()
+        {
+            // xunit.assert ships beside these tests as its .NET Standard 1.1 build, which references System.Runtime.
+            Assert.Equal("it is built for .NETStandard,Version=v1.1", FrameworkProblem(typeof(Assert).Assembly));
+            Assert.Null(FrameworkProblem(typeof(DependencyRuleTests).Assembly));
+        }
+
+        /// <summary>The framework the add-in's binaries are built for.</summary>
+        public const string NetFramework48 = ".NETFramework,Version=v4.8";
+
+        /// <summary>Why a built assembly is not the .NET Framework 4.8 build, or null when it is.</summary>
+        public static string FrameworkProblem(Assembly assembly)
+            => FrameworkProblem(assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName, assembly.GetReferencedAssemblies());
+
+        /// <summary>
+        /// Why an assembly with this TargetFramework attribute (null when it has none) and these references is not the
+        /// .NET Framework 4.8 build, or null when it is.
+        ///
+        /// An assembly with no code of its own has no attribute: MSBuild writes it only when the project has source
+        /// files (GenerateTargetFrameworkMonikerAttribute runs only while @(Compile) is not empty, and the SDK adds its
+        /// generated AssemblyInfo file later). Such an assembly still references mscorlib 4.0.0.0, as every .NET
+        /// Framework 4 build does, where a .NET Standard or .NET build references netstandard or System.Runtime. That
+        /// cannot tell 4.8 from another 4.x; the attribute does, as soon as the project has code. The image's runtime
+        /// version would add nothing: .NET Standard and .NET builds carry v4.0.30319 too.
+        /// </summary>
+        public static string FrameworkProblem(string frameworkName, IEnumerable<AssemblyName> references)
+        {
+            if (frameworkName != null)
+                return frameworkName == NetFramework48 ? null : "it is built for " + frameworkName;
+
+            bool mscorlib4 = references.Any(reference => Is(reference.Name, "mscorlib") && reference.Version == new Version(4, 0, 0, 0));
+            return mscorlib4 ? null : "it names no framework and references no mscorlib 4.0.0.0";
+        }
+
+        /// <summary>
+        /// The base library's column, by name: mscorlib and netstandard; the framework references the SDK gives every net48
+        /// project unasked, except System.Drawing, which stands in WinForms and Drawing's column; and the framework's
+        /// System.IO.Compression and System.Net.Http. Whether the core's row refuses System.Net.Http is #229's question.
+        /// </summary>
+        private static readonly string[] BaseLibraryNames =
+        {
+            "mscorlib", "netstandard", "System", "System.Core", "System.Data", "System.Xml", "System.Xml.Linq",
+            "System.Runtime.Serialization", "System.Numerics", "System.IO.Compression", "System.IO.Compression.FileSystem",
+            "System.Net.Http",
+        };
+
+        /// <summary>
+        /// WinForms and Drawing's column, by name: the three design 2.3.1 names for mbi.platform, and the framework's
+        /// WinForms charts (System.Windows.Forms.DataVisualization) and designer assemblies (System.Design,
+        /// System.Drawing.Design).
+        /// </summary>
+        private static readonly string[] WinFormsAndDrawingNames =
+        {
+            "System.Windows.Forms", "System.Windows.Forms.DataVisualization", "System.Drawing", "System.Drawing.Design",
+            "System.Design", "Accessibility",
+        };
+
+        /// <summary>The column of a referenced assembly, by its simple name (compared as the runtime does, ignoring case).</summary>
+        public static Column Classify(string name)
+        {
+            if (Is(name, "mbi.platform")) return Column.Platform;
+            if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
+            if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
+            if (Is(name, "mbiXaddin")) return Column.AddIn;
+
+            if (Is(name, "office") || Is(name, "stdole") || Is(name, "Extensibility")
+                || StartsWith(name, "Microsoft.Office.") || StartsWith(name, "Microsoft.Vbe.")
+                || StartsWith(name, "Microsoft.VisualStudio.Tools."))
+                return Column.OfficeOrVsto;
+
+            if (WinFormsAndDrawingNames.Any(listed => Is(name, listed))) return Column.WinFormsAndDrawing;
+            if (BaseLibraryNames.Any(listed => Is(name, listed))) return Column.BaseLibrary;
+
+            return Column.NotInTheTable;
+        }
+
+        /// <summary>
+        /// The references of an assembly that belong to a module other than its own, each with that module; an assembly
+        /// that is no module's (the platform's) has none of its own.
+        /// </summary>
+        public static List<string> ForeignReferences(string assemblyName, IEnumerable<string> references, IReadOnlyDictionary<string, string> moduleOf)
+        {
+            moduleOf.TryGetValue(assemblyName, out string own);
+            return references
+                .Where(name => moduleOf.TryGetValue(name, out string module) && !string.Equals(module, own, StringComparison.OrdinalIgnoreCase))
+                .Select(name => name + " (module " + moduleOf[name] + ")")
+                .ToList();
+        }
+
+        /// <summary>The assemblies built under modules/, each with its module: the folder under modules/ its project sits in.</summary>
+        private static Dictionary<string, string> ModuleAssemblies()
+        {
+            string modules = Path.Combine(Repo.Root(), "modules") + Path.DirectorySeparatorChar;
+            return Repo.ProductionProjects()
+                .Where(path => path.StartsWith(modules, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(Repo.AssemblyNameOf, path => path.Substring(modules.Length).Split(Path.DirectorySeparatorChar)[0],
+                              StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Interop types the compiler copied into the assembly ("embed interop types"), which no reference shows.</summary>
+        public static IEnumerable<Type> EmbeddedInteropTypes(Assembly assembly)
+            => assembly.GetTypes().Where(type => type.IsDefined(typeof(TypeIdentifierAttribute), false));
+
+        private static bool Is(string name, string expected) => string.Equals(name, expected, StringComparison.OrdinalIgnoreCase);
+
+        private static bool StartsWith(string name, string prefix) => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The shape the compiler gives an interop type it embeds ([ComImport], [Guid], [TypeIdentifier], top level),
+    /// planted for the detector's own test.
+    /// </summary>
+    [ComImport]
+    [Guid("6C1C6D3A-4E1B-4F7A-9C55-0D5C2E8B7A11")]
+    [TypeIdentifier("3F0B8E52-7D4C-4A61-B8E9-2C7D5A9E1F04", "Planted.Interface")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+    public interface IPlantedEmbeddedInterop
+    {
+    }
+}

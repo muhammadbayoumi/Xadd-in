@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.stationx.core: StationX's pure geometry (design: STATIONX-DESIGN.md 4.1, 4.4).
+
+    - BCL only. No Excel, WinForms, mbi.platform, file, network, clock or randomness (4.4.1). The tests in
+      tests/StationX.Core.Tests guard the references and the source.
+    - net48 for the add-in (32-bit and 64-bit Excel), net8.0 so the net8.0 tests reference it as a project.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
+      fail in the release build (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+    - Referenced by the add-in only so that the release packages it (M1 part (b2), design 2.3.2): the module
+      system (piece M1) loads it by name.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.stationx.core</RootNamespace>
+    <AssemblyName>mbi.stationx.core</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

@@ -7,7 +7,58 @@ them, not for developers. No commit hashes, no file paths, no internal names.
 Keep the newest release at the top. If the top section is empty, the workflow keeps whatever notes were
 previously published rather than shipping a blank prompt.
 
+**Every PR that changes what users see adds its line under `## Unreleased`** (rule R3, #358), and adds
+that heading at the top if it is not there. The release session renames it to the version when the owner
+asks for a release. A release fails when its top heading is not its version. The steps are in
+`docs/RELEASE-AUTOMATION.md`, "Cut a release".
+
 ---
+
+## 1.0.1.86
+
+- Nothing you use changes in this update.
+
+## 1.0.1.85
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.84
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.83
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.82
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.81
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.80
+
+- Groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.79
+
+- A first start that shows what it is doing. After you install, a "Setup" group on the ribbon shows a
+  progress bar while the icons and data download, and says how long it waited. If the setup cannot
+  finish, it checks the connection again by itself, quietly, and carries on once the connection answers.
+- A slow connection no longer fails a download that is still moving. A request is given up only after a
+  full minute with nothing received. Cancelling while it connects is now a cancel, not an error that gets
+  retried.
+- The add-in stops flickering between online and offline. It lets the connection settle before it
+  decides, and the first check to answer decides.
+- The status bar at the bottom of Excel always ends on the latest message. Earlier messages no longer
+  overwrite it.
+- Dialogs no longer make a sound as they close.
+- A button you clicked while offline no longer tells you to wait before you can click it again.
+- The ribbon's dialogs open more reliably.
+- If your licence arrives late, for example on a slow connection, the add-in now fetches the current data
+  instead of using a remembered copy.
 
 ## 1.0.1.78
 

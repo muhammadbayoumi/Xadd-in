@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui.drawing
+{
+    /// <summary>One cross-section of a pile type, cut at <see cref="At"/> down from the top of the cage.</summary>
+    public sealed class SectionCut
+    {
+        internal SectionCut(string letter, double at, LongitudinalZoneRow longitudinal, SpiralZoneRow spiral, RingZoneRow ring)
+        {
+            Letter = letter;
+            At = at;
+            Longitudinal = longitudinal;
+            Spiral = spiral;
+            Ring = ring;
+        }
+
+        /// <summary>The section's letter, assigned in order as spreadsheet columns (A to Z, then AA, AB, and so on).</summary>
+        public string Letter { get; }
+
+        /// <summary>Where the section is cut, mm down from the top of the cage.</summary>
+        public double At { get; }
+
+        /// <summary>The longitudinal zone that holds <see cref="At"/>, or <c>null</c> where none does.</summary>
+        public LongitudinalZoneRow Longitudinal { get; }
+
+        /// <summary>The spiral zone that holds <see cref="At"/>, or <c>null</c> where none does.</summary>
+        public SpiralZoneRow Spiral { get; }
+
+        /// <summary>The ring zone that holds <see cref="At"/>, or <c>null</c> where none does.</summary>
+        public RingZoneRow Ring { get; }
+    }
+
+    /// <summary>
+    /// Decides where a pile type's cross-sections are cut and how they are lettered (plan #310, part R2c). A section is
+    /// drawn wherever what a cross-section shows changes: the longitudinal bars' count or size, the spiral's size or pitch,
+    /// or the ring's size.
+    /// </summary>
+    public static class PileSections
+    {
+        /// <summary>Cuts a pile type's cross-sections along its cage and letters them in order.</summary>
+        /// <param name="cageLength">The cage's length, mm.</param>
+        /// <param name="longitudinal">The pile type's longitudinal zone rows, in order.</param>
+        /// <param name="spiral">The pile type's spiral zone rows, in order.</param>
+        /// <param name="rings">The pile type's ring zone rows, in order.</param>
+        /// <returns>The cuts, in order down the cage; empty when no level is kept.</returns>
+        /// <exception cref="ArgumentNullException">A list is null.</exception>
+        /// <exception cref="ArgumentException">A list holds a null row.</exception>
+        public static IReadOnlyList<SectionCut> Cuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
+                                                     IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings)
+        {
+            List<LongitudinalZoneRow> longRows = Copy(longitudinal, nameof(longitudinal));
+            List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
+            List<RingZoneRow> ringRows = Copy(rings, nameof(rings));
+
+            List<double> levels = CollectLevels(cageLength, longRows, spiralRows, ringRows);
+            var cuts = new List<SectionCut>();
+            SectionKey lastKey = default(SectionKey);
+
+            for (int i = 0; i < levels.Count; i++)
+            {
+                double start = levels[i];
+                double end = i + 1 < levels.Count ? levels[i + 1] : cageLength;
+                double mid = (start + end) / 2.0;
+
+                LongitudinalZoneRow longZone = ZoneAt(longRows, mid);
+                SpiralZoneRow spiralZone = ZoneAt(spiralRows, mid);
+                RingZoneRow ringZone = ZoneAt(ringRows, mid);
+
+                var key = new SectionKey(longZone, spiralZone, ringZone);
+                if (cuts.Count > 0 && key.SameAs(lastKey))
+                    continue;
+
+                lastKey = key;
+                cuts.Add(new SectionCut(ColumnLetter(cuts.Count), mid, longZone, spiralZone, ringZone));
+            }
+
+            return new ReadOnlyCollection<SectionCut>(cuts);
+        }
+
+        private static List<T> Copy<T>(IEnumerable<T> rows, string name) where T : PileZoneRow
+        {
+            if (rows == null) throw new ArgumentNullException(name);
+            var list = new List<T>(rows);
+            if (list.Contains(null)) throw new ArgumentException("A list holds a null row.", name);
+            return list;
+        }
+
+        private static List<double> CollectLevels(double cageLength, List<LongitudinalZoneRow> longitudinal,
+                                                  List<SpiralZoneRow> spiral, List<RingZoneRow> rings)
+        {
+            double limit = cageLength - BarCutting.Tolerance;
+            var candidates = new List<double>();
+            if (0.0 < limit) candidates.Add(0.0);
+            AddEnds(candidates, longitudinal, limit);
+            AddEnds(candidates, spiral, limit);
+            AddEnds(candidates, rings, limit);
+            if (candidates.Count == 0) return candidates;
+
+            candidates.Sort();
+            var kept = new List<double>(candidates.Count);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                double level = candidates[i];
+                if (kept.Count == 0 || level - kept[kept.Count - 1] > BarCutting.Tolerance)
+                    kept.Add(level);
+            }
+            return kept;
+        }
+
+        private static void AddEnds<T>(List<double> levels, List<T> zones, double limit) where T : PileZoneRow
+        {
+            for (int i = 0; i < zones.Count; i++)
+            {
+                double to = zones[i].To;
+                if (to < limit) levels.Add(to);
+            }
+        }
+
+        private static T ZoneAt<T>(List<T> zones, double at) where T : PileZoneRow
+        {
+            for (int i = 0; i < zones.Count; i++)
+            {
+                T zone = zones[i];
+                if (zone.From <= at && at < zone.To) return zone;
+            }
+            return null;
+        }
+
+        private static string ColumnLetter(int index)
+        {
+            char[] buffer = new char[8];
+            int pos = buffer.Length;
+            int n = index + 1;
+            while (n > 0)
+            {
+                n--;
+                buffer[--pos] = (char)('A' + (n % 26));
+                n /= 26;
+            }
+            return new string(buffer, pos, buffer.Length - pos);
+        }
+
+        private readonly struct SectionKey
+        {
+            private readonly double? _longCount;
+            private readonly double? _longBar;
+            private readonly double? _spiralBar;
+            private readonly double? _spiralPitch;
+            private readonly double? _ringBar;
+
+            public SectionKey(LongitudinalZoneRow longitudinal, SpiralZoneRow spiral, RingZoneRow ring)
+            {
+                _longCount = longitudinal == null ? (double?)null : longitudinal.Count;
+                _longBar = longitudinal == null ? (double?)null : longitudinal.Bar;
+                _spiralBar = spiral == null ? (double?)null : spiral.Bar;
+                _spiralPitch = spiral == null ? (double?)null : spiral.Pitch;
+                _ringBar = ring == null ? (double?)null : ring.Bar;
+            }
+
+            public bool SameAs(SectionKey other)
+            {
+                return Nullable.Equals(_longCount, other._longCount)
+                    && Nullable.Equals(_longBar, other._longBar)
+                    && Nullable.Equals(_spiralBar, other._spiralBar)
+                    && Nullable.Equals(_spiralPitch, other._spiralPitch)
+                    && Nullable.Equals(_ringBar, other._ringBar);
+            }
+        }
+    }
+}

@@ -302,6 +302,9 @@ namespace mbiXaddin.Infrastructure.Update
 
         private void PurgeSystem()
         {
+            // The uninstall goes first and the registration last: UninstallExisting finds the installed
+            // manifest through GetCurrentManifestUri, which reads the Excel Addins key that
+            // RemoveAddinRegistration deletes. Held by UpdatePurgeWiringGuardTests (U-1, #134).
             _logger.LogInfo("Starting system purge...", Source);
             UninstallExisting();
             ClearClickOnceCache();
@@ -428,11 +431,9 @@ namespace mbiXaddin.Infrastructure.Update
                         using (var sub = baseKey.OpenSubKey(name))
                         {
                             if (sub == null) continue;
-                            string display = sub.GetValue("DisplayName")?.ToString() ?? "";
-                            bool match = name.IndexOf(Identity.StorageKey, StringComparison.OrdinalIgnoreCase) >= 0
-                                      || display.IndexOf(Identity.StorageKey, StringComparison.OrdinalIgnoreCase) >= 0
-                                      || display.IndexOf(Identity.Product, StringComparison.OrdinalIgnoreCase) >= 0;
-                            if (match) baseKey.DeleteSubKeyTree(name, false);
+                            // U-1 (#134): which entries are the add-in's is PurgeRules' decision, under test.
+                            string display = sub.GetValue(PurgeRules.DisplayNameValue)?.ToString();
+                            if (PurgeRules.IsOwnUninstallEntry(name, display)) baseKey.DeleteSubKeyTree(name, false);
                         }
                     }
                     catch (Exception ex)
@@ -455,7 +456,8 @@ namespace mbiXaddin.Infrastructure.Update
                     {
                         using (var sub = root.OpenSubKey(guid))
                         {
-                            if (sub?.GetValue("Url")?.ToString()?.Contains(Identity.StorageKey) == true)
+                            // U-1 (#134): which solutions are the add-in's is PurgeRules' decision, under test.
+                            if (PurgeRules.IsOwnVstaSolution(sub?.GetValue(PurgeRules.UrlValue)?.ToString()))
                                 root.DeleteSubKeyTree(guid, false);
                         }
                     }

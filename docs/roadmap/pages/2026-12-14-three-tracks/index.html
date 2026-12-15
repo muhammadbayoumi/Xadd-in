@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مسار RebarX وStationX ونافذة mbi</title>
+<meta name="claude:search" content="A one-page progress board, in Arabic, for three linked parts of an Excel add-in: a rebar shop-drawing module, a station and alignment module, and a side window. Each part is a row of steps from the first to the last, marked done, being built, next, later or phase two, with what each step waits for. Also called a roadmap, a status page or a project tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* The look of RebarX's progress page (docs/rebarx/pages/2026-12-14-rebarx-progress/template.html), then what the three tracks add. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--sp:light-dark(#b4440e,#ffa070)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,44px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.1;margin:0 0 8px}
+h2{font-size:clamp(21px,2.6vw,27px);line-height:1.3;margin:0 0 14px}
+p{margin:0 0 10px;max-width:75ch}
+a{color:var(--acc)}
+.meta,.small{color:var(--mut);font-size:15px}
+.big{font-size:clamp(21px,2.8vw,28px);font-weight:700;margin:16px 0 2px}
+ol,ul{list-style:none;margin:0;padding:0}
+.track{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:10px;margin-top:16px}
+.step{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.step.doing{border:2px solid var(--acc)}
+.step .id{font-size:22px;font-weight:700}
+.step .nm{font-weight:600;line-height:1.4}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c)}
+.chip{align-self:flex-start;font-size:13px;font-weight:600;padding:1px 10px;border-radius:999px;color:var(--c);border:1px solid var(--c)}
+.now li,.dep li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;border-top:1px solid var(--line);padding-block:10px}
+.now li .t,.dep li .t{flex:1 1 22em}
+.deps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:22px}
+footer p{color:var(--mut);font-size:14px}
+code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+/* The states take their colour through --c, as in the template. The track rows, the name chip and the waiting list are new. */
+.done{--c:var(--ok)}.doing{--c:var(--acc)}.next{--c:var(--sp)}.later,.phase2,.other{--c:var(--mut)}
+.trk{--c:var(--mut)}
+.step.phase2{border:1px dashed var(--line)}
+.rows{display:grid;gap:14px;margin-top:18px}
+.row{--c:var(--ok);display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:baseline}
+.row .nm{font-weight:700}
+.row .bar{grid-column:1/-1}
+.dep li .id{font-weight:700}
+.dep li .w{white-space:nowrap}
+.also{margin-inline-start:8px}
+#tracks .band + .band{padding-top:0}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>مسار RebarX وStationX ونافذة mbi</h1>
+<p id="err" hidden></p>
+<p class="meta fill" id="updated" hidden></p>
+<p class="fill" id="phase" hidden></p>
+<div class="rows fill" id="sum" hidden></div>
+</div></header>
+<section class="band fill" hidden><div class="wrap">
+<h2>الآن</h2>
+<ul class="now" id="now"></ul>
+</div></section>
+<div class="fill" id="tracks" hidden></div>
+<section class="band fill" hidden><div class="wrap">
+<h2>ما ينتظره كل جزء</h2>
+<ul class="dep" id="waits"></ul>
+</div></section>
+<section class="band fill" hidden><div class="wrap">
+<h2>أسئلة لك</h2>
+<ul class="dep" id="questions"></ul>
+</div></section>
+<footer class="band" style="padding-top:0"><div class="wrap">
+<p>تتحدّث هذه الصفحة بعد كل دمج أو جزء ينتهي في المسارات الثلاثة، حتى يطلب المالك إيقافها. بياناتها في <code>state.json</code>، ومحفوظة على GitHub في <code>docs/roadmap/pages/2026-12-14-three-tracks</code>.</p>
+</div></footer>
+<script>
+{
+const GITHUB = "https://github.com/muhammadbayoumi/";
+const LABEL = new Map([["done", "تم"], ["doing", "قيد العمل"], ["next", "التالي"], ["later", "لاحقًا"], ["phase2", "المرحلة الثانية"]]);
+
+// Every node is made here and carries its text through textContent, so nothing from the state is ever parsed as HTML.
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.setAttribute("class", cls);
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+// The parent with the children that are there; a missing one (null, or an empty text) is skipped.
+const add = (parent, ...children) => {
+  for (const child of children) if (child) parent.append(child);
+  return parent;
+};
+// A missing or foreign value reads as empty, never as undefined.
+const str = value => typeof value === "string" ? value : "";
+const list = value => Array.isArray(value) ? value.filter(item => item && typeof item === "object") : [];
+const known = state => LABEL.has(state);
+const chip = state => el("span", "chip " + (known(state) ? state : "other"), known(state) ? LABEL.get(state) : "غير معروف");
+
+// A link only to the owner's GitHub. Beside another url the ref is plain text, and without a ref nothing shows.
+const link = item => {
+  if (!item || typeof item !== "object") return null;
+  const ref = str(item.ref), url = str(item.url), mine = url.startsWith(GITHUB);
+  if (!ref) return null;
+  const node = el(mine ? "a" : "span", "", ref);
+  node.setAttribute("dir", "ltr");
+  if (mine) node.setAttribute("href", url);
+  return node;
+};
+
+// A .small line: the text, then the link after a space when both are there.
+const small = (tag, text, ref) => {
+  if (!text && !ref) return null;
+  const node = el(tag, "small", text + (text && ref ? " " : ""));
+  if (ref) node.append(ref);
+  return node;
+};
+
+const render = state => {
+  const tracks = list(state.tracks), steps = new Map();
+  for (const track of tracks) for (const step of list(track.steps)) steps.set(step.id, {step, track});
+
+  // 1. The header: when the page was updated, the phase, and one row of progress per track.
+  document.getElementById("updated").textContent = "آخر تحديث: " + str(state.updated);
+  document.getElementById("phase").textContent = str(state.phase);
+  for (const track of tracks) {
+    const all = list(track.steps), done = all.filter(step => step.state === "done").length;
+    const fill = el("i");
+    fill.setAttribute("style", "width:" + (all.length ? Math.round(done / all.length * 100) : 0) + "%");
+    const bar = add(el("span", "bar"), fill);
+    bar.setAttribute("aria-hidden", "true");
+    add(document.getElementById("sum"), add(el("div", "row"), el("span", "nm", str(track.name)),
+      el("span", "small", "اكتمل " + done + " من " + all.length), bar));
+  }
+
+  // 2. What is being built now.
+  for (const item of list(state.now)) {
+    const track = tracks.find(track => track.id === item.track);
+    add(document.getElementById("now"), add(el("li"), track && str(track.name) && el("span", "chip trk", track.name),
+      el("span", "t", str(item.text)), link(item)));
+  }
+
+  // 3. A band per track, in the file's order, with its steps from the first to the last.
+  for (const track of tracks) {
+    const ol = el("ol", "track");
+    for (const step of list(track.steps)) {
+      add(ol, add(el("li", "step " + (known(step.state) ? step.state : "other")), el("span", "id", str(step.id)),
+        el("span", "nm", str(step.name)), chip(step.state), small("span", str(step.note), link(step))));
+    }
+    add(document.getElementById("tracks"), add(el("section", "band"), add(el("div", "wrap"),
+      el("h2", "", str(track.name)), el("p", "", str(track.goal)), small("p", str(track.end), link(track.plan)), ol)));
+  }
+
+  // 4. What each part waits for.
+  for (const item of list(state.links)) {
+    const target = steps.get(item.step), t = el("span", "t", (target ? str(target.step.name) + " " : "") + "ينتظر: ");
+    const waits = Array.isArray(item.waits) ? item.waits.filter(id => typeof id === "string") : [];
+    waits.forEach((id, n) => {
+      const found = steps.get(id), w = el("span", "w", id + (found ? " (" + str(found.track.name) + ")" : ""));
+      if (n) t.append(el("span", "", "، "));
+      w.append(chip(found ? found.step.state : undefined));
+      t.append(w);
+    });
+    add(t, str(item.also) && el("span", "small also", item.also));
+    add(document.getElementById("waits"), add(el("li"), el("span", "id", str(item.step)), t));
+  }
+
+  // 5. The questions for the owner.
+  for (const item of list(state.questions)) {
+    add(document.getElementById("questions"), add(el("li"), el("span", "t", str(item.text)), link(item)));
+  }
+};
+
+// The parts the script fills stay hidden until every one of them is rendered.
+fetch("state.json", {cache: "no-store"})
+  .then(response => {
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.json();
+  })
+  .then(state => {
+    render(state);
+    for (const node of document.querySelectorAll(".fill")) node.removeAttribute("hidden");
+  })
+  .catch(() => {
+    const err = document.getElementById("err");
+    err.textContent = "تعذّر تحميل state.json.";
+    err.removeAttribute("hidden");
+  });
+}
+</script>
+</body>
+</html>

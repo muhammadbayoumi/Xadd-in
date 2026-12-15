@@ -1,0 +1,425 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// The rows the platform reads become the core's rows (plan #310, part R1). The core cites a row by its 0-based place in
+    /// its table's read, so a cited row reaches its sheet row only while the mapping keeps every row the platform read, in
+    /// its order. The shell session asked R1 to pin three cases (#310 issuecomment-7645429423): a blank row between two,
+    /// a row without a key, and the Settings row.
+    /// </summary>
+    public class InputReadingTests
+    {
+        [Fact]
+        public void The_example_read_from_its_tables_schedules_as_the_same_project_built_in_code()
+        {
+            PileInput input = PileInput.Read(Example.Workbook());
+            PileSchedule read = PileSchedule.Build(input.Project);
+
+            Assert.Equal(Show.Schedule(PileSchedule.Build(Example.InCode())), Show.Schedule(read));
+            Assert.True(read.IsComplete);
+            Assert.Equal(Example.ModelKgTotal, read.KgTotal, 6);
+        }
+
+        [Fact]
+        public void A_row_keeps_its_place_in_the_read_when_a_blank_row_stands_before_it()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes,
+                Sheet.Row("P1", 1200, 75, 18000, 24),
+                Sheet.Row(),
+                Sheet.Row("P2", "1200", 75, 18000, 24));
+            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(), types));
+
+            Assert.Equal(new[] { "0 P1", "1 P2" }, input.Project.Types.Select(t => t.Row + " " + t.Mark));
+            Issue issue = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ValueImpossible);
+            Assert.Equal("PileTypes RebarX_PileTypes 7 'P2' Diameter", Describe(input.Find(issue.Cells.Single())));
+        }
+
+        [Fact]
+        public void A_row_without_a_key_keeps_its_place_and_an_empty_key()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes,
+                Sheet.Row("P1", 1200, 75, 18000, 24),
+                Sheet.Row(null, 1200, 75, 18000, 24),
+                Sheet.Row("P2", 1200, 75, 18000, 24));
+            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(), types));
+
+            Assert.Equal(new[] { "P1", "", "P2" }, input.Project.Types.Select(t => t.Mark));
+            Issue issue = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutMark);
+            InputCell cell = input.Find(issue.Cells.Single());
+            Assert.Equal("PileTypes RebarX_PileTypes 6 '' Type", Describe(cell));
+
+            // The platform's own finding on that cell names the same row, key and column, so the two can be shown together.
+            TableProblem missing = types.Problems.Single(p => p.RuleId == TableRuleIds.MissingKey);
+            Assert.Equal(Place(cell), Place(missing));
+        }
+
+        [Fact]
+        public void The_settings_row_is_row_0_of_its_table_and_has_no_key()
+        {
+            TableSnapshot settings = Example.Settings(Sheet.Row(12000, 60, null, 60, 100));
+            PileInput input = PileInput.Read(Example.Workbook(settings));
+
+            Assert.True(double.IsNaN(input.Project.Settings.LapSpiral));
+            Issue issue = PileSchedule.Build(input.Project).Issues
+                .Single(i => i.RuleId == PileRules.ValueImpossible && i.Cells.Any(c => c.Column == PileTables.LapSpiral));
+            InputCell cell = input.Find(issue.Cells.Single(c => c.Column == PileTables.LapSpiral));
+            Assert.Equal("Settings RebarX_Settings 5 '' Spiral lap", Describe(cell));
+            Assert.Equal(Place(cell), Place(settings.Problems.Single(p => p.RuleId == TableRuleIds.MissingValue)));
+        }
+
+        /// <summary>
+        /// The owner's answer 3: a blank option takes the recommended choice. Blank is the platform's word for it: empty, a
+        /// formula's "" and spaces alike, so the core never refuses a cell the platform calls blank and reports nothing on.
+        /// </summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void A_blank_option_takes_the_recommended_choice(object blank)
+        {
+            object[] row = Example.SettingsRow();
+            foreach (string option in Options.All.Keys)
+                row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(option)] = blank;
+            TableSnapshot settings = Example.Settings(row);
+            PileInput input = PileInput.Read(Sheet.Workbook(settings));
+
+            Assert.Empty(settings.Problems);
+            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
+        }
+
+        /// <summary>Each option's choices read as the core's values of the same names, the words without their spaces.</summary>
+        [Fact]
+        public void Each_choice_reads_as_the_cores_value_of_its_name()
+        {
+            int read = 0;
+            foreach (KeyValuePair<string, Type> option in Options.All)
+            {
+                ColumnSpec column = RebarXTables.Settings.FindColumn(RebarXTables.HeaderOf(PileTables.Settings, option.Key));
+                foreach (string choice in column.Choices)
+                {
+                    PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(option.Key, choice))));
+                    object value = Enum.ToObject(option.Value, Options.Of(input.Project.Settings, option.Key));
+                    Assert.Equal(choice.Replace(" ", ""), value.ToString(), ignoreCase: true);
+                    read++;
+                }
+            }
+            Assert.Equal(13, read);
+        }
+
+        [Theory]
+        [InlineData("  from TOP  ", RingDistribution.FromTop)]
+        [InlineData("EVEN WITH BOTH ENDS", RingDistribution.EvenWithBothEnds)]
+        public void A_choice_is_read_trimmed_and_ignoring_case(string typed, RingDistribution expected)
+        {
+            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, typed))));
+
+            Assert.Equal(expected, input.Project.Settings.RingDistribution);
+        }
+
+        /// <summary>
+        /// A mistyped option is refused, never read as the default: the core stops the bars it decides (V-01), and the
+        /// platform says the cell holds none of the choices. A typed number is no choice either: the owner chose words.
+        /// </summary>
+        [Theory]
+        [InlineData("Fromtop")]
+        [InlineData(2.0)]
+        [InlineData(true)]
+        [InlineData(-2146826246)] // #N/A, as Value2 gives an error
+        public void An_option_that_holds_no_choice_is_refused_and_never_taken_as_the_default(object typed)
+        {
+            TableSnapshot settings = Example.Settings(SettingsWith(PileTables.RingDistribution, typed));
+            PileInput input = PileInput.Read(Example.Workbook(settings));
+
+            Assert.False(Enum.IsDefined(typeof(RingDistribution), input.Project.Settings.RingDistribution));
+            PileSchedule schedule = PileSchedule.Build(input.Project);
+            Issue issue = schedule.Issues.Single();
+            Assert.Equal(PileRules.ValueImpossible + " Error", issue.RuleId + " " + issue.Severity);
+            Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
+            Assert.Contains(BarRole.Ring, schedule.Types.Single().Blocked);
+            Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
+        }
+
+        [Fact]
+        public void A_number_that_is_blank_or_no_number_reaches_the_core_as_unreadable()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", "1200", true, Sheet.Error(2042), null));
+            PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
+
+            Assert.True(double.IsNaN(type.Diameter), "text");
+            Assert.True(double.IsNaN(type.Cover), "TRUE");
+            Assert.True(double.IsNaN(type.CageLength), "#N/A");
+            Assert.True(double.IsNaN(type.Piles), "blank");
+        }
+
+        [Fact]
+        public void A_mark_reaches_the_core_as_Excel_shows_it()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes,
+                Sheet.Row(" P1 ", 1200, 75, 18000, 24), Sheet.Row(7, 1200, 75, 18000, 24), Sheet.Row(2.5, 1200, 75, 18000, 24),
+                Sheet.Row(Sheet.Error(2042), 1200, 75, 18000, 24), Sheet.Row(true, 1200, 75, 18000, 24));
+
+            Assert.Equal(new[] { " P1 ", "7", "2.5", "", "TRUE" }, PileInput.Read(Sheet.Workbook(types)).Project.Types.Select(t => t.Mark));
+            Assert.Equal(new[] { "P1", "7", "2.5", "", "TRUE" }, types.Rows.Select(r => r.Key));
+        }
+
+        /// <summary>
+        /// #315: whether two rows name one pile type, or one pile, is decided twice: by the platform's key rule
+        /// (<see cref="RowSnapshot.Key"/>, compared ignoring case) and by the core, which trims a mark and compares it
+        /// ignoring case. The mapping keeps the mark as the cell shows it, because a zone's and a pile's Type are no
+        /// single-column key, so it holds the two to each other here instead: two rows repeat a key to the platform
+        /// exactly when they repeat a mark to the core, over trimmed text, case, and a number or TRUE typed as a mark.
+        /// </summary>
+        [Theory]
+        [InlineData("P1", " p1 ", true)]
+        [InlineData("P1", "P2", false)]
+        [InlineData("P1", "P 1", false)]
+        [InlineData(7, "7", true)]
+        [InlineData(7, "7.0", false)]
+        [InlineData(0.1, "0.1", false)]
+        [InlineData(2.5, " 2.5 ", true)]
+        [InlineData(true, "true", true)]
+        [InlineData(-2146826246, -2146826246, false)]
+        [InlineData("  ", "  ", false)]
+        public void Two_rows_are_one_mark_to_the_core_exactly_when_the_platform_reads_them_as_one_key(object first, object second, bool repeated)
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row(first, 1200, 75, 18000, 12), Sheet.Row(second, 1200, 75, 18000, 12));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row(first, "P1"), Sheet.Row(second, "P1"));
+            IReadOnlyList<Issue> issues = PileSchedule.Build(PileInput.Read(Example.Workbook(types, piles)).Project).Issues;
+
+            Assert.Equal(new[] { repeated, repeated }, new[]
+            {
+                types.Problems.Any(p => p.RuleId == TableRuleIds.DuplicateKey),
+                issues.Any(i => i.RuleId == PileRules.TypeMarkRepeated),
+            });
+            Assert.Equal(new[] { repeated, repeated }, new[]
+            {
+                piles.Problems.Any(p => p.RuleId == TableRuleIds.DuplicateKey),
+                issues.Any(i => i.RuleId == PileRules.PileMarkRepeated),
+            });
+        }
+
+        [Fact]
+        public void A_piles_coordinates_and_levels_may_be_left_blank_but_not_left_unreadable()
+        {
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", null, 2000, "-2.5", -20.5));
+            PileRow pile = PileInput.Read(Sheet.Workbook(piles)).Project.Piles.Single();
+
+            Assert.Equal("A1 P1", pile.Mark + " " + pile.Type);
+            Assert.Null(pile.X);
+            Assert.Equal(2000, pile.Y);
+            Assert.True(double.IsNaN(pile.CutOff.Value));
+            Assert.Equal(-20.5, pile.Toe);
+        }
+
+        /// <summary>
+        /// A pile's coordinate or level the platform calls blank (empty, a formula's "", spaces) is not given: it reaches the
+        /// core as null, and nothing reports it, since the four columns are optional. Anything else that is not a number
+        /// (TRUE, FALSE, an error, text) reaches the core as NaN, and the platform reports its cell. The core refuses such a
+        /// level by V-01; such a coordinate only leaves its pile out of P-04's count (the core's <c>HasCoordinates</c>), so
+        /// the platform's finding is its only report (#335's re-review, T1).
+        /// </summary>
+        [Fact]
+        public void A_piles_coordinate_or_level_is_not_given_only_when_blank()
+        {
+            object[] blanks = { null, "", "   " };
+            var unreadable = new (object Value, string Rule)[]
+            {
+                (true, TableRuleIds.WrongType), (false, TableRuleIds.WrongType), (Sheet.Error(2042), TableRuleIds.ErrorValue),
+                ("-2.5", TableRuleIds.WrongType), ("x", TableRuleIds.WrongType),
+            };
+
+            foreach (string column in new[] { PileTables.X, PileTables.Y, PileTables.CutOff, PileTables.Toe })
+            {
+                string header = RebarXTables.HeaderOf(PileTables.Piles, column);
+                bool level = column == PileTables.CutOff || column == PileTables.Toe;
+                foreach (object blank in blanks)
+                    Assert.Equal(header + ": not given | platform: | core:", ReadAs(column, blank));
+                foreach (var (value, rule) in unreadable)
+                {
+                    Assert.Equal(header + ": NaN | platform: " + rule + " " + header + " 5 | core:" + (level ? " " + PileRules.ValueImpossible : ""),
+                                 ReadAs(column, value));
+                }
+            }
+
+            // The example's piles with one cell of the first changed: what reaches the core, what the platform reports on
+            // the table, and the rules the core raises on that cell.
+            string ReadAs(string column, object value)
+            {
+                object[][] rows = Example.Rows()[PileTables.Piles];
+                rows[0][RebarXTables.CoreColumns(PileTables.Piles).ToList().IndexOf(column)] = value;
+                TableSnapshot piles = Sheet.Read(RebarXTables.Piles, rows);
+                PileInput input = PileInput.Read(Example.Workbook(piles));
+                PileRow pile = input.Project.Piles.First();
+                double? read = column == PileTables.X ? pile.X : column == PileTables.Y ? pile.Y : column == PileTables.CutOff ? pile.CutOff : pile.Toe;
+                IEnumerable<string> core = PileSchedule.Build(input.Project).Issues
+                    .Where(i => i.Cells.Any(c => c.Table == PileTables.Piles && c.Row == 0 && c.Column == column)).Select(i => i.RuleId);
+
+                string shown = read == null ? "not given" : double.IsNaN(read.Value) ? "NaN" : read.Value.ToString(CultureInfo.InvariantCulture);
+                return RebarXTables.HeaderOf(PileTables.Piles, column) + ": " + shown
+                       + " | platform:" + string.Concat(piles.Problems.Select(p => " " + p.RuleId + " " + p.Header + " " + p.SheetRow))
+                       + " | core:" + string.Concat(core.Select(rule => " " + rule));
+            }
+        }
+
+        /// <summary>
+        /// Each of the Settings row's numbers is read from its own cell. Every other read types the same 60 in all three laps,
+        /// so a lap read from another lap's cell would pass them all (#335's re-review, T2).
+        /// </summary>
+        [Fact]
+        public void Each_settings_number_is_read_from_its_own_cell()
+        {
+            IReadOnlyList<string> core = RebarXTables.CoreColumns(PileTables.Settings);
+            object[] row = Example.SettingsRow();
+            row[core.ToList().IndexOf(PileTables.StockLength)] = 11000.0;
+            row[core.ToList().IndexOf(PileTables.LapLongitudinal)] = 40.0;
+            row[core.ToList().IndexOf(PileTables.LapSpiral)] = 50.0;
+            row[core.ToList().IndexOf(PileTables.LapRing)] = 60.0;
+            row[core.ToList().IndexOf(PileTables.MinClearSpacing)] = 90.0;
+
+            PileSettings settings = PileInput.Read(Example.Workbook(Example.Settings(row))).Project.Settings;
+
+            Assert.Equal(new[] { 11000.0, 40.0, 50.0, 60.0, 90.0 },
+                         new[] { settings.StockLength, settings.LapLongitudinal, settings.LapSpiral, settings.LapRing, settings.MinClearSpacing });
+        }
+
+        /// <summary>
+        /// A cell names its table as the read found it, for a row and for a row the read does not hold; only a table the
+        /// read lacks is named as it is created.
+        /// </summary>
+        [Fact]
+        public void A_cell_names_its_table_as_the_read_found_it()
+        {
+            TableSnapshot types = Sheet.ReadNamed(RebarXTables.PileTypes, "Table3", Example.Rows()[PileTables.Types]);
+            PileInput input = PileInput.Read(Example.Workbook(types));
+
+            Assert.Equal("PileTypes Table3 5 'P1' Diameter", Describe(input.Find(new SourceRef(PileTables.Types, 0, PileTables.Diameter))));
+            Assert.Equal("PileTypes Table3 0 null Diameter", Describe(input.Find(new SourceRef(PileTables.Types, 99, PileTables.Diameter))));
+            Assert.Equal("PileTypes RebarX_PileTypes 0 null Diameter",
+                         Describe(PileInput.Read(Sheet.Workbook()).Find(new SourceRef(PileTables.Types, 0, PileTables.Diameter))));
+        }
+
+        [Fact]
+        public void A_column_the_table_lacks_reads_as_blank_cells()
+        {
+            object[] headers = { "Type", "Diameter", "Cover", "Cage length" };
+            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers, Sheet.Row("P1", 1200, 75, 18000));
+            PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
+
+            Assert.True(double.IsNaN(type.Piles));
+            Assert.Equal(TableRuleIds.MissingHeader + " Pile count", string.Join("; ", types.Problems.Select(p => p.RuleId + " " + p.Header)));
+        }
+
+        [Fact]
+        public void A_table_the_read_lacks_is_empty_and_its_cells_name_their_table_and_column_with_no_row()
+        {
+            PileInput input = PileInput.Read(Sheet.Workbook());
+
+            Assert.Empty(input.Project.Types);
+            Assert.Empty(input.Project.Longitudinal);
+            Assert.Empty(input.Project.Spiral);
+            Assert.Empty(input.Project.Rings);
+            Assert.Empty(input.Project.Piles);
+            Assert.True(double.IsNaN(input.Project.Settings.StockLength));
+            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
+            Assert.Equal("Settings RebarX_Settings 0 null Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
+            Assert.Equal("Piles RebarX_Piles 0 null null", Describe(input.Find(new SourceRef(PileTables.Piles, -1, null))));
+        }
+
+        [Fact]
+        public void A_settings_table_without_its_row_gives_blank_numbers_and_the_recommended_options()
+        {
+            TableSnapshot settings = Sheet.Read(RebarXTables.Settings);
+            PileInput input = PileInput.Read(Sheet.Workbook(settings));
+
+            Assert.True(double.IsNaN(input.Project.Settings.LapLongitudinal));
+            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
+            Assert.Equal(TableRuleIds.WrongRowCount, settings.Problems.Single().RuleId);
+            Assert.Equal("Settings RebarX_Settings 0 null Longitudinal lap",
+                         Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.LapLongitudinal))));
+        }
+
+        [Fact]
+        public void A_settings_table_of_two_rows_is_read_from_its_first()
+        {
+            TableSnapshot settings = Example.Settings(Sheet.Row(12000, 60, 60, 60, 100), Sheet.Row(6000, 40, 40, 40, 50));
+            PileInput input = PileInput.Read(Sheet.Workbook(settings));
+
+            Assert.Equal(12000, input.Project.Settings.StockLength);
+            Assert.Equal(TableRuleIds.WrongRowCount, settings.Problems.Single().RuleId);
+            Assert.Equal("Settings RebarX_Settings 5 '' Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
+        }
+
+        [Fact]
+        public void A_cell_names_its_whole_row_or_table_and_nothing_the_tables_do_not_hold()
+        {
+            PileInput input = PileInput.Read(Example.Workbook());
+
+            Assert.Null(input.Find(SourceRef.None));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, -1, null))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 10000' null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, null))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null To", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 2, PileTables.To))));
+            Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef("Types", 0, null)));
+            Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef(PileTables.Types, 0, PileTables.Pitch)));
+            Assert.Throws<ArgumentNullException>(() => PileInput.Read(null));
+        }
+
+        /// <summary>
+        /// The core cites only cells the tables hold. Each column of each table is left blank in turn in the example's
+        /// first row, and every cell of every issue the core raises is found.
+        /// </summary>
+        [Fact]
+        public void Every_cell_the_core_cites_is_a_cell_of_the_tables()
+        {
+            var rules = new HashSet<string>();
+            foreach (TableSchema table in RebarXTables.All)
+            {
+                for (int column = 0; column < table.Columns.Count; column++)
+                {
+                    object[][] rows = Example.Rows()[table.TableId];
+                    rows[0][column] = null;
+                    PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(table, rows)));
+
+                    foreach (Issue issue in PileSchedule.Build(input.Project).Issues)
+                    {
+                        foreach (SourceRef source in issue.Cells)
+                        {
+                            InputCell cell = input.Find(source);
+                            Assert.True(cell.SheetRow > 0 || source.Row < 0, Show.Issue(issue));
+                            Assert.Equal(source.Column == null, cell.Header == null);
+                        }
+                        rules.Add(issue.RuleId);
+                    }
+                }
+            }
+
+            // Blank cells reach V-01 and the marks' rules, so the test cannot pass by finding no issue.
+            Assert.Superset(new HashSet<string> { PileRules.ValueImpossible, PileRules.TypeWithoutMark, PileRules.PileWithoutMark }, rules);
+        }
+
+        private static object[] SettingsWith(string column, object value)
+        {
+            object[] row = Example.SettingsRow();
+            row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(column)] = value;
+            return row;
+        }
+
+        /// <summary>A cell as its table's id and Excel name, its sheet row, its key as a person reads it, and its header.</summary>
+        private static string Describe(InputCell cell) => cell.TableId + " " + cell.ExcelName + " " + Place(cell.SheetRow, cell.Key, cell.Header);
+
+        /// <summary>A platform finding as the same three: where a finding and a core issue meet.</summary>
+        private static string Place(TableProblem problem) => Place(problem.SheetRow, problem.Key, problem.Header);
+
+        private static string Place(InputCell cell) => Place(cell.SheetRow, cell.Key, cell.Header);
+
+        private static string Place(int sheetRow, string key, string header)
+            => sheetRow + " " + (key == null ? "null" : "'" + TableReading.DisplayKey(key) + "'") + " " + (header ?? "null");
+    }
+}

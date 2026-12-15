@@ -32,6 +32,8 @@
     <!-- SyncResults = the pure result/report value types extracted from SyncManager (#10). File-links into
          net8 to test the SyncReport aggregation + status-bar formatting (previously untested). -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncResults.cs" Link="SyncResults.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncReportSnapshot.cs" Link="SyncReportSnapshot.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Entities\DataSyncReport.cs" Link="DataSyncReport.cs" />
     <!-- BatchAccumulator is the pure, dependency-free batching engine behind the streamed map+write
          (defect #13). File-links into net8 to test the batch-sizing / stop-on-failure / partial-flush
          contract directly, without the heavy DataIngestionService pipeline. -->
@@ -44,6 +46,14 @@
          deleting it on every exit path. File-links into net8 to test the delete/idempotency/error-hook
          contract with a real temp file, no ILoggerService coupling. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\StagedSourceFile.cs" Link="StagedSourceFile.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What the source guards share, one file for each piece, linked where it is read: the folders whose code runs
+         inside Excel beside the add-in (Modules.Tests, Sync.Tests, Core.Tests), and how C# spells an async method's
+         head (Sync.Tests, Core.Tests). -->
+    <Compile Include="..\Shared\ModuleCodeFolders.cs" Link="Shared\ModuleCodeFolders.cs" />
+    <Compile Include="..\Shared\CSharpSource.cs" Link="Shared\CSharpSource.cs" />
   </ItemGroup>
 
 </Project>

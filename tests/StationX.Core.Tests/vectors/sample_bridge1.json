@@ -1,0 +1,2029 @@
+{
+ "schema": "stationx-geometry-vectors/1",
+ "file": "sample_bridge1.json",
+ "title": "Sample bridge (test example only): every support and coordinate axis",
+ "generated": "2026-12-03",
+ "generator": "geometry/make_vectors.py (expected values: geometry/hiprec.py, 60 digits)",
+ "conventions": {
+  "frame": "right-handed plan frame; E east, N north, metres; implementations compute relative to a local origin",
+  "heading": "radians, counter-clockwise from +E; azimuth from north (clockwise) = pi/2 - heading",
+  "curvature": "1/m, positive when the axis turns left (counter-clockwise); 0 = straight",
+  "offset": "metres, positive to the LEFT of the axis looking toward increasing stations",
+  "station": "metres along the road axis (horizontal)",
+  "grade": "dz/ds, decimal (0.05 = 5 %)",
+  "crossfall": "rows (station, qL, qR, crown offset); each slope decimal, measured outward from the crown, positive = rising away from the crown; a one-slope row has qR = -qL",
+  "section": "dX metres along the section line, positive LEFT when skew = 0; dY metres, positive up; skew radians, counter-clockwise seen from above; psi = direction of +dX (radians, counter-clockwise from +E)",
+  "theta_deg": "sample bridges only: the workbook's theta, degrees counter-clockwise from +E toward the workbook's +dX side"
+ },
+ "tolerances": {
+  "length": {
+   "abs": 1e-06,
+   "for": "coordinates, stations, offsets, lengths, elevations, heights (m)"
+  },
+  "angle": {
+   "abs": 1e-09,
+   "for": "headings, directions, spiral angles (rad); 1e-9 rad = 1e-6 m at 1 km"
+  },
+  "angle_deg": {
+   "abs": 5.7e-08,
+   "for": "angles given in degrees (= 1e-9 rad)"
+  },
+  "grade": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "grades, slopes"
+  },
+  "curvature": {
+   "rel": 1e-09,
+   "floor": 1e-06,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "curvature (1/m)"
+  },
+  "coefficient": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "Fresnel values and other dimensionless coefficients"
+  }
+ },
+ "kinds": "each expected field is checked with the tolerance of its kind; see check_vectors.py",
+ "cases": [
+  {
+   "id": "BRIDGE1-A1@2429.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "A1, STATION 2+429.02",
+    "type": "Bearing axis",
+    "station": 2429.02,
+    "depth": 3.5,
+    "bearing_height": 0.0,
+    "founding_level": 714.7,
+    "foundation_thickness": 1.7,
+    "h_designer": 7.300000000000001
+   },
+   "expected": {
+    "E": 666948.9717021809,
+    "N": 2704846.428860064,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.624716226279,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.800341226279,
+    "z_pier_top": 724.300341226279,
+    "z_foundation_top": 716.4,
+    "h_current": 7.900341226278993,
+    "diff_current_minus_designer": 0.600341226278992,
+    "diff_designer_minus_current": -0.600341226278992
+   },
+   "workbook": {
+    "E": 666948.972,
+    "N": 2704846.429,
+    "theta_deg": 79.44688192,
+    "z_road": 727.624716226279,
+    "z_structure": 727.8003412262791,
+    "z_pier_top": 724.3003412262791,
+    "z_foundation_top": 716.4000000000001,
+    "h_current": 7.900341226279011,
+    "diff_designer_minus_current": -0.60034122627901
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.0002978190314024687,
+    "N": -0.00013993633911013603,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0,
+    "z_pier_top": 0.0,
+    "z_foundation_top": 0.0,
+    "h_current": 0.0,
+    "diff_designer_minus_current": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-P1@2485.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "P1, STATION 2+485.02",
+    "type": "Fixed axis",
+    "station": 2485.02,
+    "depth": 3.5,
+    "bearing_height": 0.0,
+    "founding_level": 684.5,
+    "foundation_thickness": 3,
+    "h_designer": 36.476999999999975
+   },
+   "expected": {
+    "E": 667004.0244939756,
+    "N": 2704836.1726368014,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.2999084907987,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.4755334907986,
+    "z_pier_top": 723.9755334907986,
+    "z_foundation_top": 687.5,
+    "h_current": 36.47553349079866,
+    "diff_current_minus_designer": -0.0014665092013151164,
+    "diff_designer_minus_current": 0.0014665092013151164
+   },
+   "workbook": {
+    "E": 667004.024,
+    "N": 2704836.173,
+    "theta_deg": 79.44688192,
+    "z_road": 727.2999084907987,
+    "z_structure": 727.4755334907987,
+    "z_pier_top": 723.9755334907987,
+    "z_foundation_top": 687.5,
+    "h_current": 36.47553349079874,
+    "diff_designer_minus_current": 0.0014665092012364767
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.0004939757054671645,
+    "N": -0.00036319857463240623,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0,
+    "z_pier_top": 0.0,
+    "z_foundation_top": 0.0,
+    "h_current": 0.0,
+    "diff_designer_minus_current": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-P2@2561.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "P2, STATION 2+561.02",
+    "type": "Fixed axis",
+    "station": 2561.02,
+    "depth": 3.5,
+    "bearing_height": 0.0,
+    "founding_level": 685.2,
+    "foundation_thickness": 3,
+    "h_designer": 35.3359999999999
+   },
+   "expected": {
+    "E": 667078.7389971255,
+    "N": 2704822.2534766593,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.8590979926468,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.0347229926468,
+    "z_pier_top": 723.5347229926468,
+    "z_foundation_top": 688.2,
+    "h_current": 35.33472299264678,
+    "diff_current_minus_designer": -0.0012770073531208064,
+    "diff_designer_minus_current": 0.0012770073531208064
+   },
+   "workbook": {
+    "E": 667078.739,
+    "N": 2704822.253,
+    "theta_deg": 79.44688192,
+    "z_road": 726.8590979926468,
+    "z_structure": 727.0347229926468,
+    "z_pier_top": 723.5347229926468,
+    "z_foundation_top": 688.2,
+    "h_current": 35.33472299264679,
+    "diff_designer_minus_current": 0.0012770073531100934
+   },
+   "residual_model_minus_workbook": {
+    "E": -2.8744107112288475e-06,
+    "N": 0.00047665927559137344,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0,
+    "z_pier_top": 0.0,
+    "z_foundation_top": 0.0,
+    "h_current": 0.0,
+    "diff_designer_minus_current": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-A2@2617.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "A2, STATION 2+617.02",
+    "type": "Bearing axis",
+    "station": 2617.02,
+    "depth": 3.5,
+    "bearing_height": 0.0,
+    "founding_level": 718.4,
+    "foundation_thickness": 1.5,
+    "h_designer": 2.71
+   },
+   "expected": {
+    "E": 667133.7917889202,
+    "N": 2704811.997253397,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.5342902571664,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.7099152571665,
+    "z_pier_top": 723.2099152571665,
+    "z_foundation_top": 719.9,
+    "h_current": 3.309915257166446,
+    "diff_current_minus_designer": 0.599915257166446,
+    "diff_designer_minus_current": -0.599915257166446
+   },
+   "workbook": {
+    "E": 667133.792,
+    "N": 2704811.997,
+    "theta_deg": 79.44688192,
+    "z_road": 726.5342902571665,
+    "z_structure": 726.7099152571666,
+    "z_pier_top": 723.2099152571666,
+    "z_foundation_top": 719.9,
+    "h_current": 3.309915257166608,
+    "diff_designer_minus_current": -0.5999152571666082
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.00021107983775436878,
+    "N": 0.00025339657440781593,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0,
+    "z_pier_top": 0.0,
+    "z_foundation_top": 0.0,
+    "h_current": 0.0,
+    "diff_designer_minus_current": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC01@2429.52",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC01, STATION 2+429.52, LENGTH 11.5m",
+    "type": "Coordinate axis",
+    "station": 2429.52
+   },
+   "expected": {
+    "E": 666949.4632449648,
+    "N": 2704846.337286642,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.6218161572122,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.7974411572122
+   },
+   "workbook": {
+    "E": 666949.463,
+    "N": 2704846.337,
+    "theta_deg": 79.44688192,
+    "z_road": 727.6218161572123,
+    "z_structure": 727.7974411572123
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.0002449648454785347,
+    "N": 0.00028664199635386467,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC02@2441.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC02, STATION 2+441.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2441.02
+   },
+   "expected": {
+    "E": 666960.7687289941,
+    "N": 2704844.231097936,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.5551145686761,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.7307395686761
+   },
+   "workbook": {
+    "E": 666960.769,
+    "N": 2704844.231,
+    "theta_deg": 79.44688192,
+    "z_road": 727.5551145686761,
+    "z_structure": 727.7307395686762
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.0002710059052333236,
+    "N": 9.793601930141449e-05,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC03@2445.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC03, STATION 2+445.02, LENGTH 10.00m",
+    "type": "Coordinate axis",
+    "station": 2445.02
+   },
+   "expected": {
+    "E": 666964.7010712652,
+    "N": 2704843.4985105605,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.5319140161417,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.7075390161417
+   },
+   "workbook": {
+    "E": 666964.701,
+    "N": 2704843.499,
+    "theta_deg": 79.44688192,
+    "z_road": 727.5319140161417,
+    "z_structure": 727.7075390161418
+   },
+   "residual_model_minus_workbook": {
+    "E": 7.12651526555419e-05,
+    "N": -0.0004894398152828217,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC04@2455.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC04, STATION 2+455.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2455.02
+   },
+   "expected": {
+    "E": 666974.5319269428,
+    "N": 2704841.667042121,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.473912634806,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.6495376348059
+   },
+   "workbook": {
+    "E": 666974.532,
+    "N": 2704841.667,
+    "theta_deg": 79.44688192,
+    "z_road": 727.473912634806,
+    "z_structure": 727.649537634806
+   },
+   "residual_model_minus_workbook": {
+    "E": -7.305725011974573e-05,
+    "N": 4.212046042084694e-05,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC05@2459.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC05, STATION 2+459.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2459.02
+   },
+   "expected": {
+    "E": 666978.4642692137,
+    "N": 2704840.9344547447,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.4507120822717,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.6263370822717
+   },
+   "workbook": {
+    "E": 666978.464,
+    "N": 2704840.934,
+    "theta_deg": 79.44688192,
+    "z_road": 727.4507120822717,
+    "z_structure": 727.6263370822718
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.00026921380776911974,
+    "N": 0.0004547447897493839,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC06@2463.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC06, STATION 2+463.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2463.02
+   },
+   "expected": {
+    "E": 666982.3966114848,
+    "N": 2704840.201867369,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.4275115297373,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.6031365297374
+   },
+   "workbook": {
+    "E": 666982.397,
+    "N": 2704840.202,
+    "theta_deg": 79.44688192,
+    "z_road": 727.4275115297373,
+    "z_structure": 727.6031365297374
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.0003885151818394661,
+    "N": -0.00013263151049613953,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC07@2467.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC07, STATION 2+467.02, LENGTH 8.00m",
+    "type": "Coordinate axis",
+    "station": 2467.02
+   },
+   "expected": {
+    "E": 666986.3289537559,
+    "N": 2704839.469279993,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.4043109772031,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.579935977203
+   },
+   "workbook": {
+    "E": 666986.329,
+    "N": 2704839.469,
+    "theta_deg": 79.44688192,
+    "z_road": 727.4043109772031,
+    "z_structure": 727.5799359772031
+   },
+   "residual_model_minus_workbook": {
+    "E": -4.6244123950600624e-05,
+    "N": 0.00027999281883239746,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC08@2475.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC08, STATION 2+475.02, LENGTH 8.40m",
+    "type": "Coordinate axis",
+    "station": 2475.02
+   },
+   "expected": {
+    "E": 666994.193638298,
+    "N": 2704838.004105241,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.3579098721344,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.5335348721344
+   },
+   "workbook": {
+    "E": 666994.194,
+    "N": 2704838.004,
+    "theta_deg": 79.44688192,
+    "z_road": 727.3579098721344,
+    "z_structure": 727.5335348721345
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.000361702055670321,
+    "N": 0.000105240847915411,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SECD@2483.42",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SECD, STATION 2+483.42, LENGTH 3.20m",
+    "type": "Coordinate axis",
+    "station": 2483.42
+   },
+   "expected": {
+    "E": 667002.4515570672,
+    "N": 2704836.4656717516,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.3091887118123,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.4848137118124
+   },
+   "workbook": {
+    "E": 667002.452,
+    "N": 2704836.466,
+    "theta_deg": 79.44688192,
+    "z_road": 727.3091887118125,
+    "z_structure": 727.4848137118125
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.0004429328255355358,
+    "N": -0.00032824836671352386,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC08@2486.62",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC08, STATION 2+486.62, LENGTH 8.40m",
+    "type": "Coordinate axis",
+    "station": 2486.62
+   },
+   "expected": {
+    "E": 667005.597430884,
+    "N": 2704835.879601851,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.290628269785,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.4662532697849
+   },
+   "workbook": {
+    "E": 667005.597,
+    "N": 2704835.88,
+    "theta_deg": 79.44688192,
+    "z_road": 727.290628269785,
+    "z_structure": 727.466253269785
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.0004308840725570917,
+    "N": -0.0003981492482125759,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC07@2495.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC07, STATION 2+495.02, LENGTH 8.00m",
+    "type": "Coordinate axis",
+    "station": 2495.02
+   },
+   "expected": {
+    "E": 667013.8553496532,
+    "N": 2704834.3411683617,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.2419071094629,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.4175321094629
+   },
+   "workbook": {
+    "E": 667013.855,
+    "N": 2704834.341,
+    "theta_deg": 79.44688192,
+    "z_road": 727.2419071094629,
+    "z_structure": 727.417532109463
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.0003496533026918769,
+    "N": 0.00016836170107126236,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC06@2503.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC06, STATION 2+503.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2503.02
+   },
+   "expected": {
+    "E": 667021.7200341953,
+    "N": 2704832.87599361,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.1955060043942,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.3711310043942
+   },
+   "workbook": {
+    "E": 667021.72,
+    "N": 2704832.876,
+    "theta_deg": 79.44688192,
+    "z_road": 727.1955060043942,
+    "z_structure": 727.3711310043943
+   },
+   "residual_model_minus_workbook": {
+    "E": 3.4195370972156525e-05,
+    "N": -6.390269845724106e-06,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC05@2507.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC05, STATION 2+507.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2507.02
+   },
+   "expected": {
+    "E": 667025.6523764663,
+    "N": 2704832.143406234,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.17230545186,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.34793045186
+   },
+   "workbook": {
+    "E": 667025.653,
+    "N": 2704832.143,
+    "theta_deg": 79.44688192,
+    "z_road": 727.17230545186,
+    "z_structure": 727.3479304518601
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.0006235336186364293,
+    "N": 0.0004062335938215256,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC04@2511.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC04, STATION 2+511.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2511.02
+   },
+   "expected": {
+    "E": 667029.5847187374,
+    "N": 2704831.410818858,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.1491048993256,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.3247298993257
+   },
+   "workbook": {
+    "E": 667029.585,
+    "N": 2704831.411,
+    "theta_deg": 79.44688192,
+    "z_road": 727.1491048993256,
+    "z_structure": 727.3247298993257
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.00028126256074756384,
+    "N": -0.00018114177510142326,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC03@2515.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC03, STATION 2+515.02, LENGTH 16.00m",
+    "type": "Coordinate axis",
+    "station": 2515.02
+   },
+   "expected": {
+    "E": 667033.5170610085,
+    "N": 2704830.6782314824,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.1259043467913,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.3015293467913
+   },
+   "workbook": {
+    "E": 667033.517,
+    "N": 2704830.678,
+    "theta_deg": 79.44688192,
+    "z_road": 727.1259043467913,
+    "z_structure": 727.3015293467914
+   },
+   "residual_model_minus_workbook": {
+    "E": 6.100849714130163e-05,
+    "N": 0.00023148208856582642,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC04@2531.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC04, STATION 2+531.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2531.02
+   },
+   "expected": {
+    "E": 667049.2464300926,
+    "N": 2704827.7478819788,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.0331021366541,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.2087271366541
+   },
+   "workbook": {
+    "E": 667049.246,
+    "N": 2704827.748,
+    "theta_deg": 79.44688192,
+    "z_road": 727.0331021366541,
+    "z_structure": 727.2087271366541
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.0004300926811993122,
+    "N": -0.00011802185326814651,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC05@2535.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC05, STATION 2+535.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2535.02
+   },
+   "expected": {
+    "E": 667053.1787723637,
+    "N": 2704827.0152946026,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 727.0099015841198,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.1855265841198
+   },
+   "workbook": {
+    "E": 667053.179,
+    "N": 2704827.015,
+    "theta_deg": 79.44688192,
+    "z_road": 727.0099015841198,
+    "z_structure": 727.1855265841199
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.00022763630840927362,
+    "N": 0.00029460247606039047,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC06@2539.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC06, STATION 2+539.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2539.02
+   },
+   "expected": {
+    "E": 667057.1111146348,
+    "N": 2704826.282707227,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.9867010315854,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.1623260315855
+   },
+   "workbook": {
+    "E": 667057.111,
+    "N": 2704826.283,
+    "theta_deg": 79.44688192,
+    "z_road": 726.9867010315855,
+    "z_structure": 727.1623260315856
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.00011463474947959185,
+    "N": -0.00029277335852384567,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC07@2543.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC07, STATION 2+543.02, LENGTH 8.00m",
+    "type": "Coordinate axis",
+    "station": 2543.02
+   },
+   "expected": {
+    "E": 667061.0434569058,
+    "N": 2704825.550119851,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.9635004790512,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.1391254790511
+   },
+   "workbook": {
+    "E": 667061.043,
+    "N": 2704825.55,
+    "theta_deg": 79.44688192,
+    "z_road": 726.9635004790512,
+    "z_structure": 727.1391254790512
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.00045690592378377914,
+    "N": 0.00011985097080469131,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC08@2551.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC08, STATION 2+551.02, LENGTH 8.40m",
+    "type": "Coordinate axis",
+    "station": 2551.02
+   },
+   "expected": {
+    "E": 667068.9081414479,
+    "N": 2704824.084945099,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.9170993739825,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.0927243739826
+   },
+   "workbook": {
+    "E": 667068.908,
+    "N": 2704824.085,
+    "theta_deg": 79.44688192,
+    "z_road": 726.9170993739825,
+    "z_structure": 727.0927243739826
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.00014144787564873695,
+    "N": -5.490100011229515e-05,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SECD@2559.42",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SECD, STATION 2+559.42, LENGTH 3.20m",
+    "type": "Coordinate axis",
+    "station": 2559.42
+   },
+   "expected": {
+    "E": 667077.1660602171,
+    "N": 2704822.5465116096,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.8683782136605,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.0440032136605
+   },
+   "workbook": {
+    "E": 667077.166,
+    "N": 2704822.547,
+    "theta_deg": 79.44688192,
+    "z_road": 726.8683782136605,
+    "z_structure": 727.0440032136606
+   },
+   "residual_model_minus_workbook": {
+    "E": 6.0217222198843956e-05,
+    "N": -0.00048839021474123,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC08@2562.62",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC08, STATION 2+562.62, LENGTH 8.40m",
+    "type": "Coordinate axis",
+    "station": 2562.62
+   },
+   "expected": {
+    "E": 667080.311934034,
+    "N": 2704821.960441709,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.8498177716331,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 727.025442771633
+   },
+   "workbook": {
+    "E": 667080.312,
+    "N": 2704821.96,
+    "theta_deg": 79.44688192,
+    "z_road": 726.8498177716331,
+    "z_structure": 727.0254427716332
+   },
+   "residual_model_minus_workbook": {
+    "E": -6.596604362130165e-05,
+    "N": 0.0004417090676724911,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC07@2571.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC07, STATION 2+571.02, LENGTH 8.00m",
+    "type": "Coordinate axis",
+    "station": 2571.02
+   },
+   "expected": {
+    "E": 667088.5698528031,
+    "N": 2704820.4220082196,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.801096611311,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.976721611311
+   },
+   "workbook": {
+    "E": 667088.57,
+    "N": 2704820.422,
+    "theta_deg": 79.44688192,
+    "z_road": 726.801096611311,
+    "z_structure": 726.9767216113111
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.00014719681348651648,
+    "N": 8.219853043556213e-06,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC06@2579.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC06, STATION 2+579.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2579.02
+   },
+   "expected": {
+    "E": 667096.4345373452,
+    "N": 2704818.956833468,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.7546955062423,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.9303205062424
+   },
+   "workbook": {
+    "E": 667096.435,
+    "N": 2704818.957,
+    "theta_deg": 79.44688192,
+    "z_road": 726.7546955062423,
+    "z_structure": 726.9303205062424
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.00046265474520623684,
+    "N": -0.00016653211787343025,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC05@2583.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC05, STATION 2+583.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2583.02
+   },
+   "expected": {
+    "E": 667100.3668796163,
+    "N": 2704818.224246092,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.7314949537081,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.907119953708
+   },
+   "workbook": {
+    "E": 667100.367,
+    "N": 2704818.224,
+    "theta_deg": 79.44688192,
+    "z_road": 726.7314949537081,
+    "z_structure": 726.9071199537082
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.00012038368731737137,
+    "N": 0.00024609174579381943,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC04@2587.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC04, STATION 2+587.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2587.02
+   },
+   "expected": {
+    "E": 667104.2992218874,
+    "N": 2704817.491658716,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.7082944011738,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.8839194011738
+   },
+   "workbook": {
+    "E": 667104.299,
+    "N": 2704817.492,
+    "theta_deg": 79.44688192,
+    "z_road": 726.7082944011738,
+    "z_structure": 726.8839194011739
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.0002218873705714941,
+    "N": -0.0003412840887904167,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC03@2591.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC03, STATION 2+591.02, LENGTH 10.00m",
+    "type": "Coordinate axis",
+    "station": 2591.02
+   },
+   "expected": {
+    "E": 667108.2315641583,
+    "N": 2704816.7590713403,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.6850938486394,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.8607188486394
+   },
+   "workbook": {
+    "E": 667108.232,
+    "N": 2704816.759,
+    "theta_deg": 79.44688192,
+    "z_road": 726.6850938486394,
+    "z_structure": 726.8607188486395
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.0004358415026217699,
+    "N": 7.133977487683296e-05,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC02@2601.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC02, STATION 2+601.02, LENGTH 4.00m",
+    "type": "Coordinate axis",
+    "station": 2601.02
+   },
+   "expected": {
+    "E": 667118.0624198361,
+    "N": 2704814.9276029,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.6270924673037,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.8027174673036
+   },
+   "workbook": {
+    "E": 667118.062,
+    "N": 2704814.928,
+    "theta_deg": 79.44688192,
+    "z_road": 726.6270924673037,
+    "z_structure": 726.8027174673038
+   },
+   "residual_model_minus_workbook": {
+    "E": 0.00041983602568507195,
+    "N": -0.00039709964767098427,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SEC01@2605.02",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 8; model inputs in 'model' below; the workbook values are information, not the expected values",
+   "inputs": {
+    "axis": "SEC01, STATION 2+605.02, LENGTH 11.5m",
+    "type": "Coordinate axis",
+    "station": 2605.02
+   },
+   "expected": {
+    "E": 667121.994762107,
+    "N": 2704814.1950155245,
+    "psi": 1.3866098371048967,
+    "theta_deg": 79.44689149743316,
+    "z_road": 726.6038919147694,
+    "grade": -0.005800138133577377,
+    "rise_to_bridge_axis": 0.235625,
+    "z_structure": 726.7795169147694
+   },
+   "workbook": {
+    "E": 667121.995,
+    "N": 2704814.195,
+    "theta_deg": 79.44688192,
+    "z_road": 726.6038919147694,
+    "z_structure": 726.7795169147695
+   },
+   "residual_model_minus_workbook": {
+    "E": -0.0002378929639235139,
+    "N": 1.552468165755272e-05,
+    "theta_deg": 9.577433161211957e-06,
+    "z_road": 0.0,
+    "z_structure": 0.0
+   }
+  },
+  {
+   "id": "BRIDGE1-SECTION-SEC06",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 4 and 8; ruling 13 (side and signed offset must agree)",
+   "note": "section SEC06, orthogonal",
+   "inputs": {
+    "station": 2463.02,
+    "skew": 0.0,
+    "skew_deg": 0.0,
+    "points": [
+     {
+      "point": 1,
+      "dX_left": 12.925,
+      "dY": 0.2,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 2,
+      "dX_left": 12.925,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 3,
+      "dX_left": 12.15,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 4,
+      "dX_left": 12.15,
+      "dY": -0.55,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 5,
+      "dX_left": 5.0,
+      "dY": -3.5,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 6,
+      "dX_left": 0.0,
+      "dY": -3.5,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 7,
+      "dX_left": -5.0,
+      "dY": -3.5,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 8,
+      "dX_left": -12.15,
+      "dY": -0.55,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 9,
+      "dX_left": -12.15,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 10,
+      "dX_left": -12.925,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 11,
+      "dX_left": -12.925,
+      "dY": 0.2,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 12,
+      "dX_left": -12.425,
+      "dY": 0.2,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 13,
+      "dX_left": -12.425,
+      "dY": 0.0,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 14,
+      "dX_left": 0.0,
+      "dY": 0.0,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 15,
+      "dX_left": 12.425,
+      "dY": 0.0,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 16,
+      "dX_left": 12.425,
+      "dY": 0.2,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 17,
+      "dX_left": 10.600000000000001,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 18,
+      "dX_left": 6.9,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 19,
+      "dX_left": 5.0,
+      "dY": -0.6,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 20,
+      "dX_left": -10.600000000000001,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 21,
+      "dX_left": -6.9,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 22,
+      "dX_left": -5.0,
+      "dY": -0.6,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 23,
+      "dX_left": -1.0,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 24,
+      "dX_left": -0.25,
+      "dY": -0.6,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 25,
+      "dX_left": -0.25,
+      "dY": -3.0,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 28,
+      "dX_left": -4.3,
+      "dY": -3.0,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 29,
+      "dX_left": -4.3,
+      "dY": -0.6,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 30,
+      "dX_left": -3.55,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 31,
+      "dX_left": 0.25,
+      "dY": -0.6,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 32,
+      "dX_left": 1.0,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 33,
+      "dX_left": 3.55,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 34,
+      "dX_left": 4.3,
+      "dY": -0.6,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 35,
+      "dX_left": 4.3,
+      "dY": -3.0,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 38,
+      "dX_left": 0.25,
+      "dY": -3.0,
+      "side_typed_in_workbook": "S"
+     }
+    ],
+    "side_rule": "workbook 'N' = its +dX side (left); a point whose side disagrees with the sign of its dX blocks the section; dX = 0 agrees with either side"
+   },
+   "expected": {
+    "result": "error: side and signed offset disagree at point(s) [38]; the section and everything that depends on it are not computed"
+   }
+  },
+  {
+   "id": "BRIDGE1-SECTION-A1",
+   "source": "sample-bridge",
+   "ref": "facts-geometry.md 4 and 8; ruling 13 (side and signed offset must agree)",
+   "note": "section SECA, orthogonal",
+   "inputs": {
+    "station": 2429.02,
+    "skew": 0.0,
+    "skew_deg": 0.0,
+    "points": [
+     {
+      "point": 1,
+      "dX_left": 12.925,
+      "dY": 0.2,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 2,
+      "dX_left": 12.925,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 3,
+      "dX_left": 12.15,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 4,
+      "dX_left": 12.15,
+      "dY": -0.55,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 5,
+      "dX_left": 5.0,
+      "dY": -3.5,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 6,
+      "dX_left": 0.0,
+      "dY": -3.5,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 7,
+      "dX_left": -5.0,
+      "dY": -3.5,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 8,
+      "dX_left": -12.15,
+      "dY": -0.55,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 9,
+      "dX_left": -12.15,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 10,
+      "dX_left": -12.925,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 11,
+      "dX_left": -12.925,
+      "dY": 0.2,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 12,
+      "dX_left": -12.425,
+      "dY": 0.2,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 13,
+      "dX_left": -12.425,
+      "dY": 0.0,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 14,
+      "dX_left": 0.0,
+      "dY": 0.0,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 15,
+      "dX_left": 12.425,
+      "dY": 0.0,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 16,
+      "dX_left": 12.425,
+      "dY": 0.2,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 17,
+      "dX_left": 10.600000000000001,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 18,
+      "dX_left": 6.9,
+      "dY": -0.3,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 19,
+      "dX_left": 5.0,
+      "dY": -0.6,
+      "side_typed_in_workbook": "N"
+     },
+     {
+      "point": 20,
+      "dX_left": -10.600000000000001,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 21,
+      "dX_left": -6.9,
+      "dY": -0.3,
+      "side_typed_in_workbook": "S"
+     },
+     {
+      "point": 22,
+      "dX_left": -5.0,
+      "dY": -0.6,
+      "side_typed_in_workbook": "S"
+     }
+    ],
+    "side_rule": "workbook 'N' = its +dX side (left); a point whose side disagrees with the sign of its dX blocks the section; dX = 0 agrees with either side"
+   },
+   "expected": {
+    "points": [
+     {
+      "point": 1,
+      "E": 666951.3388751392,
+      "N": 2704859.1352410275,
+      "Z": 728.323466226279,
+      "workbook_EN_Z": [
+       666951.3391750823,
+       2704859.1353805675,
+       728.3234662262792
+      ],
+      "residual_mm": [
+       -0.3,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 2,
+      "E": 666951.3388751392,
+      "N": 2704859.1352410275,
+      "Z": 727.823466226279,
+      "workbook_EN_Z": [
+       666951.3391750823,
+       2704859.1353805675,
+       727.8234662262792
+      ],
+      "residual_mm": [
+       -0.3,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 3,
+      "E": 666951.1969363352,
+      "N": 2704858.373349712,
+      "Z": 727.804091226279,
+      "workbook_EN_Z": [
+       666951.1972361509,
+       2704858.3734892765,
+       727.8040912262792
+      ],
+      "residual_mm": [
+       -0.3,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 4,
+      "E": 666951.1969363352,
+      "N": 2704858.373349712,
+      "Z": 727.554091226279,
+      "workbook_EN_Z": [
+       666951.1972361509,
+       2704858.3734892765,
+       727.5540912262792
+      ],
+      "residual_mm": [
+       -0.3,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 5,
+      "E": 666949.8874364007,
+      "N": 2704851.344287903,
+      "Z": 724.425341226279,
+      "workbook_EN_Z": [
+       666949.8877350414,
+       2704851.3444276857,
+       724.4253412262791
+      ],
+      "residual_mm": [
+       -0.299,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 6,
+      "E": 666948.9717021809,
+      "N": 2704846.428860064,
+      "Z": 724.300341226279,
+      "workbook_EN_Z": [
+       666948.972,
+       2704846.429,
+       724.3003412262791
+      ],
+      "residual_mm": [
+       -0.298,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 7,
+      "E": 666948.0559679611,
+      "N": 2704841.513432225,
+      "Z": 724.175341226279,
+      "workbook_EN_Z": [
+       666948.0562649585,
+       2704841.5135723143,
+       724.1753412262791
+      ],
+      "residual_mm": [
+       -0.297,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 8,
+      "E": 666946.7464680267,
+      "N": 2704834.4843704156,
+      "Z": 726.946591226279,
+      "workbook_EN_Z": [
+       666946.746763849,
+       2704834.4845107235,
+       726.9465912262791
+      ],
+      "residual_mm": [
+       -0.296,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 9,
+      "E": 666946.7464680267,
+      "N": 2704834.4843704156,
+      "Z": 727.196591226279,
+      "workbook_EN_Z": [
+       666946.746763849,
+       2704834.4845107235,
+       727.1965912262791
+      ],
+      "residual_mm": [
+       -0.296,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 10,
+      "E": 666946.6045292226,
+      "N": 2704833.722479101,
+      "Z": 727.177216226279,
+      "workbook_EN_Z": [
+       666946.6048249176,
+       2704833.7226194325,
+       727.1772162262791
+      ],
+      "residual_mm": [
+       -0.296,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 11,
+      "E": 666946.6045292226,
+      "N": 2704833.722479101,
+      "Z": 727.677216226279,
+      "workbook_EN_Z": [
+       666946.6048249176,
+       2704833.7226194325,
+       727.6772162262791
+      ],
+      "residual_mm": [
+       -0.296,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 12,
+      "E": 666946.6961026445,
+      "N": 2704834.2140218844,
+      "Z": 727.689716226279,
+      "workbook_EN_Z": [
+       666946.6963984218,
+       2704834.214162201,
+       727.6897162262792
+      ],
+      "residual_mm": [
+       -0.296,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 13,
+      "E": 666946.6961026445,
+      "N": 2704834.2140218844,
+      "Z": 727.489716226279,
+      "workbook_EN_Z": [
+       666946.6963984218,
+       2704834.214162201,
+       727.4897162262791
+      ],
+      "residual_mm": [
+       -0.296,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 14,
+      "E": 666948.9717021809,
+      "N": 2704846.428860064,
+      "Z": 727.800341226279,
+      "workbook_EN_Z": [
+       666948.972,
+       2704846.429,
+       727.8003412262791
+      ],
+      "residual_mm": [
+       -0.298,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 15,
+      "E": 666951.2473017173,
+      "N": 2704858.6436982434,
+      "Z": 728.110966226279,
+      "workbook_EN_Z": [
+       666951.2476015781,
+       2704858.643837799,
+       728.1109662262791
+      ],
+      "residual_mm": [
+       -0.3,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 16,
+      "E": 666951.2473017173,
+      "N": 2704858.6436982434,
+      "Z": 728.310966226279,
+      "workbook_EN_Z": [
+       666951.2476015781,
+       2704858.643837799,
+       728.3109662262791
+      ],
+      "residual_mm": [
+       -0.3,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 17,
+      "E": 666950.913058727,
+      "N": 2704856.8495670822,
+      "Z": 727.765341226279,
+      "workbook_EN_Z": [
+       666950.913358288,
+       2704856.8497066936,
+       727.7653412262791
+      ],
+      "residual_mm": [
+       -0.3,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 18,
+      "E": 666950.2354154043,
+      "N": 2704853.2121504815,
+      "Z": 727.672841226279,
+      "workbook_EN_Z": [
+       666950.2357143572,
+       2704853.2122902065,
+       727.6728412262792
+      ],
+      "residual_mm": [
+       -0.299,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 19,
+      "E": 666949.8874364007,
+      "N": 2704851.344287903,
+      "Z": 727.325341226279,
+      "workbook_EN_Z": [
+       666949.8877350414,
+       2704851.3444276857,
+       727.3253412262791
+      ],
+      "residual_mm": [
+       -0.299,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 20,
+      "E": 666947.0303456348,
+      "N": 2704836.0081530455,
+      "Z": 727.235341226279,
+      "workbook_EN_Z": [
+       666947.0306417119,
+       2704836.0082933065,
+       727.2353412262792
+      ],
+      "residual_mm": [
+       -0.296,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 21,
+      "E": 666947.7079889575,
+      "N": 2704839.6455696463,
+      "Z": 727.327841226279,
+      "workbook_EN_Z": [
+       666947.7082856427,
+       2704839.6457097935,
+       727.3278412262791
+      ],
+      "residual_mm": [
+       -0.297,
+       -0.14,
+       -0.0
+      ]
+     },
+     {
+      "point": 22,
+      "E": 666948.0559679611,
+      "N": 2704841.513432225,
+      "Z": 727.075341226279,
+      "workbook_EN_Z": [
+       666948.0562649585,
+       2704841.5135723143,
+       727.0753412262791
+      ],
+      "residual_mm": [
+       -0.297,
+       -0.14,
+       -0.0
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "model": {
+  "name": "bridge1",
+  "road_axis": {
+   "start_e": 666918.7164,
+   "start_n": 2704842.4782,
+   "start_heading": -0.18418648969,
+   "start_station": 2400.0,
+   "elements": [
+    [
+     "line",
+     250.0,
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  "bridge_offset": [
+   [
+    2400.0,
+    9.425
+   ]
+  ],
+  "profile": [
+   [
+    1605.37,
+    732.402,
+    null
+   ],
+   [
+    4050.829,
+    718.218,
+    null
+   ]
+  ],
+  "crossfall": [
+   [
+    2400.0,
+    0.025,
+    -0.025,
+    0.0
+   ],
+   [
+    2650.0,
+    0.025,
+    -0.025,
+    0.0
+   ]
+  ],
+  "surfacing": 0.06,
+  "dx_side_of_workbook": "left",
+  "fit": {
+   "method": "least-squares line through 33 typed bridge-axis points, station spacing kept",
+   "s_ref": 2429.02,
+   "E_ref": 666948.9717293753,
+   "N_ref": 2704846.4288569726,
+   "heading": -0.18418648968978726
+  }
+ },
+ "model_note": "road axis reconstructed from the typed bridge-axis points (facts-geometry.md 8); these numbers are the inputs of the test"
+}

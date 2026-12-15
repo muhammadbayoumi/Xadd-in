@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أين وصل RebarX</title>
+<meta name="claude:search" content="A one-page progress board for the RebarX module of an Excel add-in, in Arabic. It shows the plan's six parts as a row of steps marked done, being built or waiting, the six drawing tasks, what is being built right now, and what each remaining part waits on. Also called a status page, a project tracker or a roadmap.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* RebarX's page family: the palette and type of the input tables, BBS and R2 pages. The track of parts is the picture. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--sp:light-dark(#b4440e,#ffa070)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,44px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.1;margin:0 0 8px}
+h2{font-size:clamp(21px,2.6vw,27px);line-height:1.3;margin:0 0 14px}
+p{margin:0 0 10px;max-width:75ch}
+a{color:var(--acc)}
+.meta,.small{color:var(--mut);font-size:15px}
+.big{font-size:clamp(21px,2.8vw,28px);font-weight:700;margin:16px 0 2px}
+ol,ul{list-style:none;margin:0;padding:0}
+.track{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:10px;margin-top:16px}
+.step{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.step.doing{border:2px solid var(--acc)}
+.step .id{font-size:22px;font-weight:700}
+.step .nm{font-weight:600;line-height:1.4}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c)}
+.chip{align-self:flex-start;font-size:13px;font-weight:600;padding:1px 10px;border-radius:999px;color:var(--c);border:1px solid var(--c)}
+.done{--c:var(--ok)}.doing{--c:var(--acc)}.waiting{--c:var(--sp)}.todo{--c:var(--mut)}
+.now li,.dep li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;border-top:1px solid var(--line);padding-block:10px}
+.now li .t,.dep li .t{flex:1 1 22em}
+.deps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:22px}
+.deps h3{font-size:18px;margin:0 0 6px}
+.you{background:var(--panel);border-block:1px solid var(--line)}
+.you p{font-size:17px;font-weight:600;margin:0}
+footer p{color:var(--mut);font-size:14px}
+code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>أين وصل RebarX</h1>
+<p class="meta">المرحلة الأولى من الخطة <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a>. آخر تحديث: 14 ديسمبر 2026، الساعة 20:37</p>
+<p class="big">اكتمل 2 من 6 أجزاء، وفي R2 اكتملت 4 من 6 مهام.</p>
+<p>ضغطة واحدة على زر RebarX تقرأ جداول الإدخال الستة في ملفك، وتبني جدول الحديد، وتكتب ورقة BBS، وتفتح RebarX في نافذة mbi بالرسم وقائمة الأسياخ والمشاكل.</p>
+<ol class="track" aria-label="أجزاء RebarX"><li class="step done"><span class="id">R0</span><span class="nm">ثلاثة إصلاحات في حسابات الأسياخ</span><span class="chip done">تم</span><span class="bar" aria-hidden="true"><i style="width:100%"></i></span><span class="small">دُمج 10 ديسمبر <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/313">PR #313</a></span></li><li class="step done"><span class="id">R1</span><span class="nm">جداول الإدخال الستة وملف القالب</span><span class="chip done">تم</span><span class="bar" aria-hidden="true"><i style="width:100%"></i></span><span class="small">دُمج 14 ديسمبر <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/335">PR #335</a></span></li><li class="step doing"><span class="id">R2</span><span class="nm">الرسم من الحسابات: المقاطع والواجهة</span><span class="chip doing">قيد العمل</span><span class="bar" aria-hidden="true"><i style="width:67%"></i></span><span class="small">4 مهام من 6 <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7690083367">الخطة</a></span></li><li class="step todo"><span class="id">R3</span><span class="nm">ورقة BBS في ملف Excel</span><span class="chip todo">لم يبدأ</span><span class="bar" aria-hidden="true"><i style="width:0%"></i></span><span class="small">يبدأ بعد R2، فقد دُمج P3b <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/370">PR #370</a></span></li><li class="step waiting"><span class="id">R5</span><span class="nm">زر RebarX، ومعه تبدأ مراجعتك</span><span class="chip waiting">ينتظر</span><span class="bar" aria-hidden="true"><i style="width:0%"></i></span><span class="small">ينتظر b4 <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/127">#127</a></span></li><li class="step waiting"><span class="id">R4</span><span class="nm">RebarX في نافذة mbi، ومعه تنتهي المرحلة الأولى</span><span class="chip waiting">ينتظر</span><span class="bar" aria-hidden="true"><i style="width:0%"></i></span><span class="small">ينتظر R2 ولوحة الرسم وH2 والنافذة <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/306">#306</a></span></li></ol>
+<p class="small" style="margin-top:12px">الترتيب كما في الخطة: R0 ثم R1 ثم R2، ثم R3 وR5 وبهما أول ضغطة لك، ثم R4 حين تتسع له نافذة mbi.</p>
+</div></header>
+<section class="band you"><div class="wrap"><h2>ما ينتظرك</h2><p>لا قرار في RebarX ينتظرك الآن.</p></div></section>
+<section class="band"><div class="wrap">
+<h2>الآن</h2>
+<ul class="now"><li><span class="t">R2e، رسم الواجهة (الرسم الطولي) من الحسابات: بدأت جلسته الجديدة، وتكتب الآن مهمته لـ GLM، ثم تراجع ما يبنيه وتدمجه.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7707948798">#310</a></li><li><span class="t">SH-5b، النقر على أشكال الرسم واختيارها: أولى مهامه الأربع دُمجت، والثانية، إيجاد أقرب خط أو مساحة أو قوس، يبنيها GLM الآن في جلسة جديدة للمهام الثلاث الباقية.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/423">#423</a></li></ul>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>R2، الرسم: ست مهام يبنيها GLM</h2>
+<ol class="track" aria-label="مهام R2"><li class="step done"><span class="id">R2a</span><span class="nm">خطوط الأسياخ الطولية ووصلاتها</span><span class="chip done">تم</span><span class="bar" aria-hidden="true"><i style="width:100%"></i></span><span class="small">دُمج <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/352">PR #352</a></span></li><li class="step done"><span class="id">R2b</span><span class="nm">الكانات الدائرية ومناطقها</span><span class="chip done">تم</span><span class="bar" aria-hidden="true"><i style="width:100%"></i></span><span class="small">دُمج <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/373">PR #373</a></span></li><li class="step done"><span class="id">R2c</span><span class="nm">أماكن المقاطع</span><span class="chip done">تم</span><span class="bar" aria-hidden="true"><i style="width:100%"></i></span><span class="small">دُمج <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/356">PR #356</a></span></li><li class="step done"><span class="id">R2d</span><span class="nm">رسم المقطع العرضي</span><span class="chip done">تم</span><span class="bar" aria-hidden="true"><i style="width:100%"></i></span><span class="small">دُمج <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/415">PR #415</a></span></li><li class="step doing"><span class="id">R2e</span><span class="nm">رسم الواجهة (الرسم الطولي)</span><span class="chip doing">قيد العمل</span><span class="bar" aria-hidden="true"><i style="width:50%"></i></span><span class="small">جلسة جديدة تكتب مهمتها لـ GLM </span></li><li class="step todo"><span class="id">R2f</span><span class="nm">رسومات المشروع ونصوصها</span><span class="chip todo">لم يبدأ</span><span class="bar" aria-hidden="true"><i style="width:0%"></i></span><span class="small">بعد R2e </span></li></ol>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ما تنتظره الأجزاء الباقية من الجلسات الأخرى</h2>
+<div class="deps"><div><h3>R3: ورقة BBS</h3><ul class="dep"><li><span class="chip done">تم</span><span class="t">صفحة ورقة BBS: أجبتَ عليها 12 ديسمبر</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7651189388">#310</a></li><li><span class="chip done">تم</span><span class="t">P3a، مجموعة أوراق النتائج: دُمج 14 ديسمبر</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/303">#303</a></li><li><span class="chip done">تم</span><span class="t">P3b، مكان ورقة النتائج وخطة إعادة كتابتها: دُمج 14 ديسمبر</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/370">PR #370</a></li></ul></div><div><h3>R5: زر RebarX</h3><ul class="dep"><li><span class="chip done">تم</span><span class="t">b3، الجسر بين المنصّة والوحدة: دُمج 14 ديسمبر</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/354">PR #354</a></li><li><span class="chip waiting">ينتظر</span><span class="t">b4، آخر أجزاء نظام الوحدات الأول (M1): التالي، بعد فحصك في Excel</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/127#issuecomment-7705971071">#127</a></li><li><span class="chip todo">لم يبدأ</span><span class="t">ملف Excel الذي جاءت منه الضغطة: تضعه المنصّة بعد b4</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/303">#303</a></li></ul></div><div><h3>R4: RebarX في نافذة mbi</h3><ul class="dep"><li><span class="chip doing">قيد العمل</span><span class="t">R2، الرسم: 3 مهام من 6</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/310">#310</a></li><li><span class="chip doing">قيد العمل</span><span class="t">لوحة الرسم: SH-5a دُمج، وأولى مهام SH-5b الأربع دُمجت (PR #418)، ثم الثلاث الباقية، ثم اللوحة نفسها</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/141">#141</a></li><li><span class="chip todo">لم يبدأ</span><span class="t">H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، فقد دُمج P3b</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/303">#303</a></li><li><span class="chip doing">قيد العمل</span><span class="t">نافذة mbi: الجزء 5b دُمج، والجزء 6a مسجّل للبناء، ثم النافذة الظاهرة</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/402">#402</a></li></ul></div></div>
+</div></section>
+<footer class="band" style="padding-top:0"><div class="wrap">
+<p>تتحدّث هذه الصفحة بعد كل خطوة في RebarX حتى يكتمل. محفوظة على GitHub في <code>docs/rebarx/pages/2026-12-14-rebarx-progress</code>: يبنيها <code>build.py</code> من <code>state.json</code>.</p>
+</div></footer>
+</body>
+</html>

@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: DataIngestionService.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
@@ -27,6 +27,7 @@ using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.Setup;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
@@ -372,8 +373,12 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogError(
                     $"[REBUILD ABORT] '{context.EntityKey}': {failures.Count} source(s) failed to prepare — " +
                     "atomic ReplaceAll rebuild aborted; existing data kept.", null, SourceName);
+                // Permanent only when EVERY failure behind the abort is: a 404 on one source makes every
+                // retry abort the rebuild identically, so its healthy siblings must not hold the first-run
+                // setup as "retryable" (ruling 3A). A network failure on any of them keeps them retryable.
                 return FinishAbortedRebuild(prepared, results, context.EntityKey,
-                    "Rebuild aborted: another source in this ReplaceAll entity failed to prepare.");
+                    "Rebuild aborted: another source in this ReplaceAll entity failed to prepare.",
+                    permanent: failures.All(f => f.EarlyResult.IsPermanentFailure));
             }
 
             // (b) No eligible writers (every source blocked/skipped) → nothing to rebuild; keep old data.
@@ -426,8 +431,12 @@ namespace mbiXaddin.Infrastructure.Services
                             $"{p.TotalRowsParsed} raw rows but ZERO were valid — rolled back. " +
                             $"Profile='{p.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
                             null, SourceName);
+                        // Permanent: the rows are parsed and every one is dropped, so a retry downloads the
+                        // same sheet and rolls back the same way (ruling 3A). Left retryable, one broken
+                        // mapping held every new user's setup behind "Retry setup" with no way past it.
                         return FinishAbortedRebuild(prepared, results, context.EntityKey,
-                            $"Rebuild rolled back (source '{p.Source.SOURCE_KEY}' produced no valid rows).");
+                            $"Rebuild rolled back (source '{p.Source.SOURCE_KEY}' produced no valid rows).",
+                            permanent: true);
                     }
 
                     writerCounts[p.Source.SOURCE_KEY] = (mr.totalMapped, mr.skipped);
@@ -473,12 +482,19 @@ namespace mbiXaddin.Infrastructure.Services
         // Shared tail for an aborted rebuild: the write session's Dispose already rolled the transaction
         // back (old data intact). Report each source — preserve an existing skip, mark a writer with the
         // abort reason — and close its pipeline session.
+        //
+        // permanent: whether every retry would abort this rebuild the same way. Only the caller knows - a
+        // write failure or a transaction conflict is the machine; a source whose rows all fail mapping is
+        // the sheet - so it is a required decision at each call site, defaulted to retryable.
         private List<IngestionResult> FinishAbortedRebuild(
-            PreparedSource[] prepared, List<IngestionResult> results, string entityKey, string reason)
+            PreparedSource[] prepared, List<IngestionResult> results, string entityKey, string reason,
+            bool permanent = false)
         {
             foreach (var p in prepared)
             {
-                results.Add(p.EarlyResult ?? IngestionResult.Fail(p.Source.SOURCE_KEY, entityKey, reason));
+                results.Add(p.EarlyResult ?? (permanent
+                    ? IngestionResult.FailPermanent(p.Source.SOURCE_KEY, entityKey, reason)
+                    : IngestionResult.Fail(p.Source.SOURCE_KEY, entityKey, reason)));
                 _log.LogDebug($"Source '{p.Source.SOURCE_KEY}' rebuild aborted: {reason}", SourceName);
                 p.Dispose();
             }
@@ -734,7 +750,7 @@ namespace mbiXaddin.Infrastructure.Services
                 if (!source.SOURCE_URI.StartsWith("http"))
                 {
                     _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID URL: '{source.SOURCE_URI}'.", null, SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
                     return prep;
                 }
 
@@ -764,8 +780,14 @@ namespace mbiXaddin.Infrastructure.Services
                 if (!dl.Success)
                 {
                     _log.LogWarning($"Source '{source.SOURCE_KEY}' download failed: {dl.ErrorMessage}", SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
-                        dl.ErrorMessage ?? "Download failed.");
+
+                    // A 404/410 is the server's final word on this link; anything else (no response, a
+                    // timeout, 5xx, 403) is worth a retry. The first-run setup waits only on the second
+                    // kind (issue #30, ruling 3A).
+                    string reason = dl.ErrorMessage ?? "Download failed.";
+                    prep.EarlyResult = DownloadFailure.IsPermanent(dl.StatusCode)
+                        ? IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, reason)
+                        : IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, reason);
                     return prep;
                 }
 
@@ -787,7 +809,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"({sourceBytes / (1024.0 * 1024.0):F0} MB; limit {MaxSourceBytes / (1024 * 1024)} MB). " +
                         "Aborting — verify SOURCE_URI points at the intended sheet.";
                     _log.LogError($"[SIZE GUARD] {sizeMsg}", null, SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Source exceeds size limit.");
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, "Source exceeds size limit.");
                     return prep;
                 }
 
@@ -815,7 +837,10 @@ namespace mbiXaddin.Infrastructure.Services
 
                         _log.LogError($"[PAYLOAD GUARD] Source '{source.SOURCE_KEY}' returned markup, not TSV.\n{markupMsg}",
                             null, SourceName);
-                        prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                        // Permanent: ingestion only runs after the metadata sheets downloaded as TSV
+                        // over this same connection, so a captive portal would already have failed that
+                        // step. A web page HERE means this source's link is wrong (issue #30, ruling 3A).
+                        prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey,
                             "Source returned a web page, not TSV (check '?output=tsv').");
                         return prep;
                     }
@@ -835,7 +860,7 @@ namespace mbiXaddin.Infrastructure.Services
                         "an integer >= 0 (the count of leading metadata rows ABOVE the header row). " +
                         "Correct the SkipRows value in SYS_DATA_SOURCES.CONTEXT_PROPS.";
                     _log.LogError($"[CONFIG] {skipMsg}", null, SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, skipMsg);
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, skipMsg);
                     return prep;
                 }
 
@@ -859,7 +884,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"No mappings found for PROFILE_KEY='{profile}' " +
                         $"(original='{source.PROFILE_KEY}') in SYS_DATA_MAP. " +
                         $"All columns will be empty. Add mapping rows to SYS_DATA_MAP.", SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey,
                         $"No mappings for profile '{profile}'.");
                     return prep;
                 }
@@ -870,7 +895,7 @@ namespace mbiXaddin.Infrastructure.Services
                 bool integrityOk = ValidateMappingCompleteness(context, plan, mappings);
                 if (!integrityOk)
                 {
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey,
                         "Critical mapping issues — check PK and mandatory columns.");
                     return prep;
                 }
@@ -1022,7 +1047,10 @@ namespace mbiXaddin.Infrastructure.Services
                                 $"Profile='{prep.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
                                 null, SourceName);
                             prep.Scope?.Complete("No valid rows");
-                            return IngestionResult.Fail(sourceKey, context.EntityKey, integrityMsg);
+                            // Permanent (ruling 3A): this comment's own first bullet says the source or its
+                            // mapping is broken, and the sibling check one phase earlier - "Critical mapping
+                            // issues" - already returns FailPermanent. A retry repeats this exactly.
+                            return IngestionResult.FailPermanent(sourceKey, context.EntityKey, integrityMsg);
                         }
 
                         _log.LogWarning(

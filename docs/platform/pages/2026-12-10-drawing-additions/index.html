@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing additions for RebarX</title>
+<meta name="claude:search" content="An Arabic explainer page that compares a reinforced-concrete pile drawing (an elevation and a cross-section) drawn with three proposed drawing features and without them: 45-degree hatching, a halo around text, and a ready-made dimension element. It ends with the three choices offered to the owner.">
+<style>
+/* VOICE  calm, exact, a shop-drawing sheet for a structural engineer.
+   IDEA   two sheets of the same pile side by side, as a drawing office compares options.
+   PICTURE the elevation and section A-A of pile P1, drawn from RebarX's model.
+   COLOUR paper and ink, one blue for what the additions change.
+   TYPE   IBM Plex Sans Arabic for words, IBM Plex Mono for codes; LAYOUT two columns, stacked under 760px. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#141618);--ink:light-dark(#1b1d1f,#e7e5e0);--mut:light-dark(#5d6166,#a2a6ab);
+--line:light-dark(#d9d6cf,#33373b);--card:light-dark(#ffffff,#1c1f22);--acc:light-dark(#1f5fbf,#7fb0ff);
+--conc:light-dark(#ecebe6,#2a2d30);--edge:light-dark(#55595e,#9aa0a6);--bar:light-dark(#9a3412,#f0a070);--lap:light-dark(rgba(31,95,191,.28),rgba(127,176,255,.3))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:auto}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.1;margin:0 0 10px;text-wrap:balance}
+h2{font-size:22px;margin:28px 0 8px}
+p{max-width:70ch;margin:6px 0}
+bdi,.code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.92em}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.col{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.col.rec{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+figcaption{font-weight:600;margin-bottom:8px}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;margin-inline-end:8px;border-radius:99px;background:var(--line)}
+.rec .badge{background:var(--acc);color:var(--card)}
+.pair{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:6px;align-items:end;direction:ltr}
+svg{width:100%;height:auto;display:block}
+.conc{fill:var(--conc);stroke:var(--edge);stroke-width:1.2}
+.hat{stroke:var(--acc);stroke-width:1}
+.bar{stroke:var(--bar)}.barf{fill:var(--bar)}
+.sp{fill:none;stroke:var(--edge);stroke-width:2}
+.cut{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:6 4}
+.tick,.ext{stroke:var(--edge);stroke-width:1}
+.dim{stroke:var(--ink);stroke-width:1}.dtick{stroke:var(--ink);stroke-width:1.6}.ldr{stroke:var(--ink);stroke-width:.8}
+.lb{font:12px "IBM Plex Mono",ui-monospace,monospace;fill:var(--ink)}
+.lb.big{font-size:15px;font-weight:600}.lb.val{fill:var(--acc);font-weight:600}.lb.cap{fill:var(--mut)}
+.halo{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+ol.adds{padding-inline-start:22px;max-width:75ch}ol.adds li{margin:10px 0}
+.choices{display:grid;gap:10px;max-width:760px;margin-top:10px}
+.choice{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
+.choice.rec{border-color:var(--acc)}
+.small{font-size:14px;color:var(--mut)}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main class="band">
+<h1>ثلاث إضافات لرسم RebarX</h1>
+<p>تبني جلسة الرسم قلب الرسم في المنصّة (<bdi>SH-5a</bdi>): خطوط ومساحات ونصوص بإحداثيات دقيقة، يرسم بها RebarX ثم StationX. يطلب RebarX ثلاثة أشياء ليست في تصميم المنصّة (<bdi>design-shell.md 8.1</bdi>). الرسم الأول بالإضافات الثلاث، والثاني بما في التصميم وحده.</p>
+<p class="small">الخازوق <bdi>P1</bdi> من نموذج RebarX: قطر <bdi>1000</bdi> مم، و<bdi>20T25</bdi> حتى <bdi>7.00</bdi> م، و<bdi>20T20</bdi> من <bdi>6.00</bdi> إلى <bdi>12.00</bdi> م، وتراكب <bdi>1000</bdi> مم، وحلزون <bdi>T10</bdi> قطره الداخلي <bdi>830</bdi> مم. المسافة الصافية بين أسياخ القطاع <bdi>A-A</bdi> هي <bdi>100.9</bdi> مم. الواجهة مضغوطة طوليًا لتتّسع (المقياس الرأسي <bdi>0.31</bdi> من الأفقي)، والقطاع بمقياس حقيقي.</p>
+<div class="cols">
+<figure class="col rec"><figcaption><span class="badge">الخيار الموصى به</span>بالإضافات الثلاث</figcaption><div class="pair"><svg viewBox="0 0 300 410" role="img" aria-label="P1 elevation"><defs><pattern id="ha" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hat"/></pattern></defs><rect x="105" y="40" width="90" height="330.0" class="conc"/><rect x="107" y="205.0" width="86" height="27.5" fill="url(#ha)" class="lapz"/><line x1="117" y1="40.0" x2="117" y2="232.5" class="bar" stroke-width="3"/><line x1="183" y1="40.0" x2="183" y2="232.5" class="bar" stroke-width="3"/><line x1="123" y1="205.0" x2="123" y2="370.0" class="bar" stroke-width="2.4"/><line x1="177" y1="205.0" x2="177" y2="370.0" class="bar" stroke-width="2.4"/><line x1="88" y1="122.5" x2="212" y2="122.5" class="cut"/><text x="88.0" y="126.5" class="lb big halo" text-anchor="middle">A</text><text x="150.0" y="85.2" class="lb halo" text-anchor="middle">20T25</text><text x="150.0" y="222.8" class="lb halo" text-anchor="middle">20T20</text><line x1="75" y1="40.0" x2="103" y2="40.0" class="tick"/><text x="71.0" y="44.0" class="lb" text-anchor="end">0.00</text><line x1="75" y1="205.0" x2="103" y2="205.0" class="tick"/><text x="71.0" y="209.0" class="lb" text-anchor="end">6.00</text><line x1="75" y1="232.5" x2="103" y2="232.5" class="tick"/><text x="71.0" y="236.5" class="lb" text-anchor="end">7.00</text><line x1="75" y1="370.0" x2="103" y2="370.0" class="tick"/><text x="71.0" y="374.0" class="lb" text-anchor="end">12.00</text><line x1="197" y1="205.0" x2="224" y2="205.0" class="ext"/><line x1="197" y1="232.5" x2="224" y2="232.5" class="ext"/><line x1="218" y1="199.0" x2="218" y2="238.5" class="dim"/><line x1="214" y1="209.0" x2="222" y2="201.0" class="dtick"/><line x1="214" y1="236.5" x2="222" y2="228.5" class="dtick"/><text x="218.0" y="222.8" class="lb val halo" text-anchor="middle" transform="rotate(-90 218.0 222.8)">1000</text><text x="150.0" y="22.0" class="lb cap" text-anchor="middle">P1 · elevation</text></svg><svg viewBox="0 0 260 290" role="img" aria-label="P1 section A-A"><circle cx="130" cy="150" r="100" class="conc"/><circle cx="130" cy="150" r="84.00" class="sp"/><circle cx="117.41" cy="70.49" r="2.50" class="barf"/><circle cx="142.59" cy="70.49" r="2.50" class="barf"/><circle cx="166.55" cy="78.27" r="2.50" class="barf"/><circle cx="186.92" cy="93.08" r="2.50" class="barf"/><circle cx="201.73" cy="113.45" r="2.50" class="barf"/><circle cx="209.51" cy="137.41" r="2.50" class="barf"/><circle cx="209.51" cy="162.59" r="2.50" class="barf"/><circle cx="201.73" cy="186.55" r="2.50" class="barf"/><circle cx="186.92" cy="206.92" r="2.50" class="barf"/><circle cx="166.55" cy="221.73" r="2.50" class="barf"/><circle cx="142.59" cy="229.51" r="2.50" class="barf"/><circle cx="117.41" cy="229.51" r="2.50" class="barf"/><circle cx="93.45" cy="221.73" r="2.50" class="barf"/><circle cx="73.08" cy="206.92" r="2.50" class="barf"/><circle cx="58.27" cy="186.55" r="2.50" class="barf"/><circle cx="50.49" cy="162.59" r="2.50" class="barf"/><circle cx="50.49" cy="137.41" r="2.50" class="barf"/><circle cx="58.27" cy="113.45" r="2.50" class="barf"/><circle cx="73.08" cy="93.08" r="2.50" class="barf"/><circle cx="93.45" cy="78.27" r="2.50" class="barf"/><line x1="119.91" y1="70.49" x2="140.09" y2="70.49" class="dim"/><line x1="130.00" y1="70.49" x2="130.00" y2="35" class="ldr"/><line x1="116.91" y1="73.49" x2="122.91" y2="67.49" class="dtick"/><line x1="137.09" y1="73.49" x2="143.09" y2="67.49" class="dtick"/><text x="130.0" y="30.0" class="lb val halo" text-anchor="middle">100.9</text><text x="130.0" y="282.0" class="lb cap" text-anchor="middle">A-A @ 3.00 · 20T25</text></svg></div></figure>
+<figure class="col"><figcaption><span class="badge">بدون إضافات</span>بما في التصميم وحده</figcaption><div class="pair"><svg viewBox="0 0 300 410" role="img" aria-label="P1 elevation"><defs><pattern id="hb" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hat"/></pattern></defs><rect x="105" y="40" width="90" height="330.0" class="conc"/><rect x="107" y="205.0" width="86" height="27.5" fill="var(--lap)" class="lapz"/><line x1="117" y1="40.0" x2="117" y2="232.5" class="bar" stroke-width="3"/><line x1="183" y1="40.0" x2="183" y2="232.5" class="bar" stroke-width="3"/><line x1="123" y1="205.0" x2="123" y2="370.0" class="bar" stroke-width="2.4"/><line x1="177" y1="205.0" x2="177" y2="370.0" class="bar" stroke-width="2.4"/><line x1="88" y1="122.5" x2="212" y2="122.5" class="cut"/><text x="88.0" y="126.5" class="lb big" text-anchor="middle">A</text><text x="150.0" y="85.2" class="lb" text-anchor="middle">20T25</text><text x="150.0" y="222.8" class="lb" text-anchor="middle">20T20</text><line x1="75" y1="40.0" x2="103" y2="40.0" class="tick"/><text x="71.0" y="44.0" class="lb" text-anchor="end">0.00</text><line x1="75" y1="205.0" x2="103" y2="205.0" class="tick"/><text x="71.0" y="209.0" class="lb" text-anchor="end">6.00</text><line x1="75" y1="232.5" x2="103" y2="232.5" class="tick"/><text x="71.0" y="236.5" class="lb" text-anchor="end">7.00</text><line x1="75" y1="370.0" x2="103" y2="370.0" class="tick"/><text x="71.0" y="374.0" class="lb" text-anchor="end">12.00</text><line x1="197" y1="205.0" x2="224" y2="205.0" class="ext"/><line x1="197" y1="232.5" x2="224" y2="232.5" class="ext"/><line x1="218" y1="205.0" x2="218" y2="232.5" class="dim"/><text x="226.0" y="222.8" class="lb val" text-anchor="start">1000</text><text x="150.0" y="22.0" class="lb cap" text-anchor="middle">P1 · elevation</text></svg><svg viewBox="0 0 260 290" role="img" aria-label="P1 section A-A"><circle cx="130" cy="150" r="100" class="conc"/><circle cx="130" cy="150" r="84.00" class="sp"/><circle cx="117.41" cy="70.49" r="2.50" class="barf"/><circle cx="142.59" cy="70.49" r="2.50" class="barf"/><circle cx="166.55" cy="78.27" r="2.50" class="barf"/><circle cx="186.92" cy="93.08" r="2.50" class="barf"/><circle cx="201.73" cy="113.45" r="2.50" class="barf"/><circle cx="209.51" cy="137.41" r="2.50" class="barf"/><circle cx="209.51" cy="162.59" r="2.50" class="barf"/><circle cx="201.73" cy="186.55" r="2.50" class="barf"/><circle cx="186.92" cy="206.92" r="2.50" class="barf"/><circle cx="166.55" cy="221.73" r="2.50" class="barf"/><circle cx="142.59" cy="229.51" r="2.50" class="barf"/><circle cx="117.41" cy="229.51" r="2.50" class="barf"/><circle cx="93.45" cy="221.73" r="2.50" class="barf"/><circle cx="73.08" cy="206.92" r="2.50" class="barf"/><circle cx="58.27" cy="186.55" r="2.50" class="barf"/><circle cx="50.49" cy="162.59" r="2.50" class="barf"/><circle cx="50.49" cy="137.41" r="2.50" class="barf"/><circle cx="58.27" cy="113.45" r="2.50" class="barf"/><circle cx="73.08" cy="93.08" r="2.50" class="barf"/><circle cx="93.45" cy="78.27" r="2.50" class="barf"/><line x1="119.91" y1="70.49" x2="140.09" y2="70.49" class="dim"/><line x1="130.00" y1="70.49" x2="130.00" y2="35" class="ldr"/><text x="130.0" y="30.0" class="lb val" text-anchor="middle">100.9</text><text x="130.0" y="282.0" class="lb cap" text-anchor="middle">A-A @ 3.00 · 20T25</text></svg></div></figure>
+</div>
+<h2>ما تغيّره كل إضافة</h2>
+<ol class="adds">
+<li><b>التهشير المائل 45°.</b> منطقة التراكب مهشّرة بخطوط مائلة كما في لوحات التنفيذ. بدونه تُملأ بلون شفاف فقط.</li>
+<li><b>الهالة حول النصوص.</b> حافة بلون الخلفية حول كل نص، فيُقرأ فوق الخطوط والتهشير، مثل الحرف <bdi>A</bdi> على خط القطع و<bdi>20T20</bdi> فوق التراكب. بدونها تمرّ الخطوط داخل الحروف.</li>
+<li><b>عنصر البُعد الجاهز.</b> خط البُعد بعلامتَي طرفيه وقيمته عنصر واحد في المنصّة، يرسمه RebarX وStationX بشكل واحد. القيمة تأتي من الحساب ولا تُقاس من الرسم، وهذا يهمّ لأن الواجهة مضغوطة. ويمكن أن تُكتب القيمة بعيدًا عن الخط مع خط إشارة يرسمه العنصر نفسه، كما في القطاع: المسافة الصافية بين الأسياخ (<bdi>65–110</bdi> مم) عرضها <bdi>13–22</bdi> بكسل فقط، فلا تتّسع لنص بجانب الخط. وفي التصدير إلى CAD لاحقًا يصير بُعدًا حقيقيًا. بدونه يركّبه RebarX من خطوط ونصوص، ويبدو قريبًا من الرسم الثاني.</li>
+</ol>
+<p class="small">لا يحتاج الرسم غير هذه الثلاث. الدوائر (الأسياخ وحدّ الخازوق والحلزون في القطاع) تُرسم بعناصر التصميم نفسها، وخطوط الإشارة لا تحتاج رؤوس أسهم.</p>
+<h2>الاختيارات</h2>
+<div class="choices">
+<div class="choice rec"><b>أضف الثلاث (مُوصى به).</b> التهشير والهالة وعنصر البُعد. يرسم RebarX كما في الرسم الأول.</div>
+<div class="choice"><b>التهشير والهالة فقط.</b> يركّب RebarX الأبعاد من خطوط ونصوص، فيختلف شكلها بين RebarX وStationX، وتصير خطوطًا متفرقة في ملف CAD.</div>
+<div class="choice"><b>قائمة التصميم فقط الآن.</b> يرسم RebarX كما في الرسم الثاني، وتُطلب الإضافات لاحقًا.</div>
+</div>
+<p class="small">المصدر: اتفاق RebarX وجلسة الرسم على <bdi>#231</bdi>، والتصميم <bdi>design-shell.md 8.1</bdi>، وخطة الرسم على <bdi>#141</bdi>. يبنيها <bdi>build.py</bdi> بجانب هذه الصفحة.</p>
+</main></body></html>

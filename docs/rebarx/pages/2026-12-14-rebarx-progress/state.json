@@ -1,0 +1,195 @@
+{
+  "updated": "14 ديسمبر 2026، الساعة 20:37",
+  "finish": "ضغطة واحدة على زر RebarX تقرأ جداول الإدخال الستة في ملفك، وتبني جدول الحديد، وتكتب ورقة BBS، وتفتح RebarX في نافذة mbi بالرسم وقائمة الأسياخ والمشاكل.",
+  "order": "الترتيب كما في الخطة: R0 ثم R1 ثم R2، ثم R3 وR5 وبهما أول ضغطة لك، ثم R4 حين تتسع له نافذة mbi.",
+  "parts": [
+    {
+      "id": "R0",
+      "name": "ثلاثة إصلاحات في حسابات الأسياخ",
+      "state": "done",
+      "note": "دُمج 10 ديسمبر",
+      "ref": "PR #313",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/313"
+    },
+    {
+      "id": "R1",
+      "name": "جداول الإدخال الستة وملف القالب",
+      "state": "done",
+      "note": "دُمج 14 ديسمبر",
+      "ref": "PR #335",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/335"
+    },
+    {
+      "id": "R2",
+      "name": "الرسم من الحسابات: المقاطع والواجهة",
+      "state": "doing",
+      "note": "4 مهام من 6",
+      "share": 0.6666666666666666,
+      "ref": "الخطة",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7690083367"
+    },
+    {
+      "id": "R3",
+      "name": "ورقة BBS في ملف Excel",
+      "state": "todo",
+      "note": "يبدأ بعد R2، فقد دُمج P3b",
+      "ref": "PR #370",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
+    },
+    {
+      "id": "R5",
+      "name": "زر RebarX، ومعه تبدأ مراجعتك",
+      "state": "waiting",
+      "note": "ينتظر b4",
+      "ref": "#127",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
+    },
+    {
+      "id": "R4",
+      "name": "RebarX في نافذة mbi، ومعه تنتهي المرحلة الأولى",
+      "state": "waiting",
+      "note": "ينتظر R2 ولوحة الرسم وH2 والنافذة",
+      "ref": "#306",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+    }
+  ],
+  "r2": [
+    {
+      "id": "R2a",
+      "name": "خطوط الأسياخ الطولية ووصلاتها",
+      "state": "done",
+      "note": "دُمج",
+      "ref": "PR #352",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/352"
+    },
+    {
+      "id": "R2b",
+      "name": "الكانات الدائرية ومناطقها",
+      "state": "done",
+      "note": "دُمج",
+      "ref": "PR #373",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/373"
+    },
+    {
+      "id": "R2c",
+      "name": "أماكن المقاطع",
+      "state": "done",
+      "note": "دُمج",
+      "ref": "PR #356",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/356"
+    },
+    {
+      "id": "R2d",
+      "name": "رسم المقطع العرضي",
+      "state": "done",
+      "note": "دُمج",
+      "ref": "PR #415",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/415"
+    },
+    {
+      "id": "R2e",
+      "name": "رسم الواجهة (الرسم الطولي)",
+      "state": "doing",
+      "note": "جلسة جديدة تكتب مهمتها لـ GLM"
+    },
+    {
+      "id": "R2f",
+      "name": "رسومات المشروع ونصوصها",
+      "state": "todo",
+      "note": "بعد R2e"
+    }
+  ],
+  "now": [
+    {
+      "text": "R2e، رسم الواجهة (الرسم الطولي) من الحسابات: بدأت جلسته الجديدة، وتكتب الآن مهمته لـ GLM، ثم تراجع ما يبنيه وتدمجه.",
+      "ref": "#310",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7707948798"
+    },
+    {
+      "text": "SH-5b، النقر على أشكال الرسم واختيارها: أولى مهامه الأربع دُمجت، والثانية، إيجاد أقرب خط أو مساحة أو قوس، يبنيها GLM الآن في جلسة جديدة للمهام الثلاث الباقية.",
+      "ref": "#423",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/423"
+    }
+  ],
+  "waits": [
+    {
+      "part": "R3",
+      "title": "ورقة BBS",
+      "items": [
+        {
+          "state": "done",
+          "text": "صفحة ورقة BBS: أجبتَ عليها 12 ديسمبر",
+          "ref": "#310",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7651189388"
+        },
+        {
+          "state": "done",
+          "text": "P3a، مجموعة أوراق النتائج: دُمج 14 ديسمبر",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+        },
+        {
+          "state": "done",
+          "text": "P3b، مكان ورقة النتائج وخطة إعادة كتابتها: دُمج 14 ديسمبر",
+          "ref": "PR #370",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
+        }
+      ]
+    },
+    {
+      "part": "R5",
+      "title": "زر RebarX",
+      "items": [
+        {
+          "state": "done",
+          "text": "b3، الجسر بين المنصّة والوحدة: دُمج 14 ديسمبر",
+          "ref": "PR #354",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/354"
+        },
+        {
+          "state": "waiting",
+          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): التالي، بعد فحصك في Excel",
+          "ref": "#127",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127#issuecomment-7705971071"
+        },
+        {
+          "state": "todo",
+          "text": "ملف Excel الذي جاءت منه الضغطة: تضعه المنصّة بعد b4",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+        }
+      ]
+    },
+    {
+      "part": "R4",
+      "title": "RebarX في نافذة mbi",
+      "items": [
+        {
+          "state": "doing",
+          "text": "R2، الرسم: 3 مهام من 6",
+          "ref": "#310",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"
+        },
+        {
+          "state": "doing",
+          "text": "لوحة الرسم: SH-5a دُمج، وأولى مهام SH-5b الأربع دُمجت (PR #418)، ثم الثلاث الباقية، ثم اللوحة نفسها",
+          "ref": "#141",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/141"
+        },
+        {
+          "state": "todo",
+          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، فقد دُمج P3b",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+        },
+        {
+          "state": "doing",
+          "text": "نافذة mbi: الجزء 5b دُمج، والجزء 6a مسجّل للبناء، ثم النافذة الظاهرة",
+          "ref": "#402",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/402"
+        }
+      ]
+    }
+  ],
+  "you": "لا قرار في RebarX ينتظرك الآن."
+}

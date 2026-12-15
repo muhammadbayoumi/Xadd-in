@@ -3,7 +3,8 @@
  * NAMESPACE: mbiXaddin.Core.UI
  * --------------------------------------------------------------------------------------------------------
  * Decides WHOSE work the user is currently driving. Pure, so the decision is testable — the state service
- * that publishes it lives in AddinState.cs and cannot be linked into the net8 test projects.
+ * that publishes it lives in AddinState.cs, which no net8 test project linked when this was written
+ * (UI.Tests links it since M1 part (b1)).
  *
  * WHAT IT REPLACES, AND WHY THAT MATTERED.
  * The origin used to be one boolean-shaped flag: BeginUserAction set it to UserAction and the returned

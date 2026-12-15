@@ -40,6 +40,13 @@ namespace mbiXaddin.Infrastructure.Services
         public int SourcesNotDue { get; set; }    // schedule not elapsed (and nothing changed)
         public int SourcesDeferred { get; set; }  // deferred — no download URL available yet
 
+        /// <summary>
+        /// Failed or deferred sources that a retry could fix (SourceRetryPolicy). The first-run setup waits
+        /// on this, not on SourcesFailed: a source missing on the server still reads as failed on the Data
+        /// button, but it does not hold a new user's ribbon (issue #30, ruling 3A).
+        /// </summary>
+        public int SourcesRetryable { get; set; }
+
         public override string ToString()
         {
             if (!Success && !Skipped) return $"[FAIL] {EntityKey} — {FailReason}";
@@ -111,6 +118,15 @@ namespace mbiXaddin.Infrastructure.Services
         public int SourcesNotDue => _results.Sum(r => r.SourcesNotDue);
         public int SourcesDeferred => _results.Sum(r => r.SourcesDeferred);
 
+        /// <summary>
+        /// What a retry could still fix: every retryable source, plus every entity that failed before any
+        /// source was classified (it threw), because nothing says its failure was permanent. Entities
+        /// skipped for their own configuration are not counted — a retry would repeat them exactly.
+        /// </summary>
+        public int RetryableFailures
+            => _results.Sum(r => r.SourcesRetryable)
+               + _results.Count(r => !r.Success && !r.Skipped && r.SourcesTotal == 0);
+
         public bool AllDone => Failed == 0 && SourcesFailed == 0;
         public bool IsAborted => !string.IsNullOrEmpty(FailReason);
         public TimeSpan Duration => FinishedAt.HasValue ? FinishedAt.Value - StartedAt : TimeSpan.Zero;
@@ -158,6 +174,52 @@ namespace mbiXaddin.Infrastructure.Services
             if (OrphansRemoved > 0) parts.Append(OrphansRemoved).Append(" cleaned | ");
             if (parts.Length > 3) parts.Length -= 3;
             return parts.Length > 0 ? parts.ToString() : "Nothing to sync";
+        }
+    }
+
+    /// <summary>
+    /// Whether one source's outcome is worth a retry (issue #30, the owner's ruling 3A: a defect on the
+    /// server that no retry can fix must not hold the first-run setup; a network failure must).
+    /// </summary>
+    public static class SourceRetryPolicy
+    {
+        /// <param name="failed">The source failed (not skipped, not ingested).</param>
+        /// <param name="permanentFailure">
+        /// The failure is the server's final word: HTTP 404/410, a link that is not http(s), or a body over
+        /// the size limit (IngestionResult.IsPermanentFailure).
+        /// </param>
+        /// <param name="deferredNoUrl">The source was skipped because the registry held no link for it.</param>
+        /// <param name="metadataLive">
+        /// The registry of this run came from a live fetch. A cache-built registry never holds links (they
+        /// are not persisted), so its deferrals heal on the next live fetch and are worth a retry; a live
+        /// registry with no link means the sheet row itself is empty — a publishing defect.
+        /// </param>
+        public static bool IsRetryable(bool failed, bool permanentFailure, bool deferredNoUrl, bool metadataLive)
+            => (failed && !permanentFailure) || (deferredNoUrl && !metadataLive);
+
+        /// <summary>
+        /// How many of an entity's sources a retry could fix - the count the first-run setup waits on. Here,
+        /// in a file the tests compile, rather than inside SyncManager: the merge gate found the count's
+        /// wire there (`SourcesRetryable = 0`) survived every test, and an ingest the network cut short then
+        /// never held setup.
+        /// </summary>
+        public static int CountRetryable(IEnumerable<SourceRetryFacts> sources, bool metadataLive)
+            => (sources ?? Enumerable.Empty<SourceRetryFacts>())
+                .Count(s => IsRetryable(s.Failed, s.PermanentFailure, s.DeferredNoUrl, metadataLive));
+    }
+
+    /// <summary>One source's outcome, as the three facts the retry decision reads.</summary>
+    public readonly struct SourceRetryFacts
+    {
+        public bool Failed { get; }
+        public bool PermanentFailure { get; }
+        public bool DeferredNoUrl { get; }
+
+        public SourceRetryFacts(bool failed, bool permanentFailure, bool deferredNoUrl)
+        {
+            Failed = failed;
+            PermanentFailure = permanentFailure;
+            DeferredNoUrl = deferredNoUrl;
         }
     }
 

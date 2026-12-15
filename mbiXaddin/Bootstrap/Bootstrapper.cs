@@ -5,18 +5,23 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.Assets;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Modules;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.Setup;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Infrastructure.Setup;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
+using mbiXaddin.UI.Modules;
 using mbiXaddin.UI.TaskPane;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -33,7 +38,7 @@ namespace mbiXaddin.Bootstrap
         private const int RegistryPrimeTimeoutMs = 15_000;
         private const int NetworkProbeTimeoutMs = 10_000;
         private const int IconManifestTimeoutMs = 10_000;
-        private const int LicenseCheckTimeoutMs = 30_000;
+        private const int LicenseCheckTimeoutMs = BootLimits.LicenseCheckMs;
         /// <summary>Extra wait for a late licence verdict AFTER a sync was withheld for an unknown tier.</summary>
         private const int LicenseVerdictGraceMs = 15_000;
         private const int CloudSyncTimeoutMs = 50_000;
@@ -55,6 +60,12 @@ namespace mbiXaddin.Bootstrap
 
         // ─── User interface context ───
         private static SynchronizationContext _capturedContext;
+        /// <summary>
+        /// The UI context <see cref="CaptureContext"/> captured at start-up; null when none could be captured, and
+        /// after shutdown. The module bridge hands it to each module, so a module's posts reach Excel's UI thread
+        /// whatever context is current at a press (design 2.2.3).
+        /// </summary>
+        internal static SynchronizationContext UiContext => _capturedContext;
 
         // ─── Service references ───
         private static INetworkMonitor _network;
@@ -66,6 +77,10 @@ namespace mbiXaddin.Bootstrap
         private static IIconService _icons;
         private static IAssetService _assets;
         private static UpdatePromptService _updatePrompt;
+
+        // The one owner of the first-run setup session (issue #30, ruling 5A). Resolved in Initialize, on the
+        // UI thread, so the coordinator captures the UI context its ribbon event is posted to.
+        private static IFirstRunSetup _setup;
 
         /// <summary>
         /// Bridges the required-update pane to the ribbon's update command. Returns a completed task
@@ -107,6 +122,7 @@ namespace mbiXaddin.Bootstrap
                 _updateService = Get<IUpdateService>();
                 _icons = Get<IIconService>();
                 _assets = Get<IAssetService>();
+                _setup = Get<IFirstRunSetup>();
 
                 _updatePrompt = new UpdatePromptService(_state, _logger);
 
@@ -182,6 +198,9 @@ namespace mbiXaddin.Bootstrap
 
             var watch = Stopwatch.StartNew();
             _logger?.LogDebug("Background Pipeline: Initiating...", SourceName);
+
+            // Decided from disk (the setup record, ruling 1A) — the same answer the ribbon reads at load.
+            bool firstRun = _setup?.IsSetupNeeded == true;
 
             try
             {
@@ -307,15 +326,26 @@ namespace mbiXaddin.Bootstrap
 
                 if (ct.IsCancellationRequested) return;
 
+                // How long Stage 2 actually waited for the probe, for the first-run line below; null when there is no probe.
+                TimeSpan? verdictWaited = null;
+
                 // ── Stage 2: Network Probe ──
                 if (_network != null)
                 {
-                    _logger?.LogDebug($"Stage 2: Probing Network ({NetworkProbeTimeoutMs}ms timeout)...", SourceName);
-                    var probeTask = _network.RequestProbeAsync();
-                    if (await Task.WhenAny(probeTask, Task.Delay(NetworkProbeTimeoutMs, ct)).ConfigureAwait(false) != probeTask)
+                    // A first run waits for the probe's verdict, not the 10 s gate (#66; the owner's ruling of
+                    // 2026-12-03). It has nothing local to run on, and the download services skip their work unless
+                    // the state is Online, so a slow but working connection declared offline here only cost the user
+                    // a Retry. It joins the probe already running: a background request steps aside and returns at
+                    // once. An ordinary boot keeps its gate and runs on its cache meanwhile; #66 stays open for it.
+                    var probeWait = SetupConnectivity.BootProbeWait(firstRun, TimeSpan.FromMilliseconds(NetworkProbeTimeoutMs));
+                    _logger?.LogDebug($"Stage 2: Probing Network ({probeWait.TotalMilliseconds:F0}ms timeout)...", SourceName);
+                    var waitClock = Stopwatch.StartNew();
+                    var probeTask = _network.RequestProbeAsync(userInvoked: firstRun);
+                    if (await Task.WhenAny(probeTask, Task.Delay(probeWait, ct)).ConfigureAwait(false) != probeTask)
                     {
                         _logger?.LogWarning("Network probe timed out. Proceeding with current connectivity state.", SourceName);
                     }
+                    verdictWaited = waitClock.Elapsed;
                 }
 
                 if (ct.IsCancellationRequested) return;
@@ -324,6 +354,9 @@ namespace mbiXaddin.Bootstrap
                 if (_state.Snapshot.IsOnline)
                 {
                     _logger?.LogInfo("System is Online. Starting cloud services in parallel...", SourceName);
+
+                    // From here the setup watchdog also applies its no-progress limit: the downloads begin.
+                    if (firstRun) _setup.Begin();
 
                     // ──────────────────────────────────────────────────────────────────
                     // PARALLEL EXECUTION — fault-tolerant
@@ -412,8 +445,12 @@ namespace mbiXaddin.Bootstrap
                                             _logger?.LogInfo(
                                                 "[Lane A] Licence verdict landed after the withheld sync — ingesting now.",
                                                 SourceName);
+                                            // LIVE metadata (issue #30, 7A). The first pass just marked the
+                                            // cache fresh, so a non-forced run reloaded the registry from
+                                            // SQLite — which never stores source links — deferred every
+                                            // source, downloaded nothing and still reported Succeeded.
                                             await syncManager
-                                                .RunAsync(forceMetaRefresh: false, isUserAction: false, ct: laneCt)
+                                                .RunAsync(forceMetaRefresh: true, isUserAction: false, ct: laneCt)
                                                 .ConfigureAwait(false);
                                         }
                                         else
@@ -490,7 +527,12 @@ namespace mbiXaddin.Bootstrap
                     // Same shape as Lane C and equally optional: a failure here leaves whatever was
                     // downloaded before in place, and the feature that reads an asset handles "not
                     // provisioned yet" as a normal state. No lane flag — nothing gates a button on it.
-                    var assetSyncTask = Task.Run(async () =>
+                    //
+                    // Not during a first-run setup (issue #30, ruling 2B): assets are not a setup step, and
+                    // on a weak link they would compete with the steps that are, while their bytes counted
+                    // as setup progress on the shared meter (ruling 6B). The coordinator fetches them the
+                    // moment setup succeeds; FinalizeStartup's backstop still releases the button.
+                    var assetSyncTask = firstRun ? Task.CompletedTask : Task.Run(async () =>
                     {
                         try
                         {
@@ -514,13 +556,22 @@ namespace mbiXaddin.Bootstrap
                         }
                     }, laneCt);
 
-                    // ── Wait for all 4 lanes (with global timeout) — shared policy (2-B) ──
+                    // ── Wait for all 4 lanes — shared policy (2-B) ──
+                    // A first run is supervised by the setup watchdog instead of the fixed timeout (issue
+                    // #30, ruling 3): it stops the lanes when progress stops — no byte and no finished file
+                    // for 30 s — or at the 3-minute ceiling, and never while a slow download is still moving.
                     var allLanes = Task.WhenAll(licenseAndSyncTask, updateTask, iconSyncTask, assetSyncTask);
-                    if (!await AwaitAllOrTimeoutAsync(allLanes, CloudSyncTimeoutMs, ct).ConfigureAwait(false))
+                    bool lanesFinished = firstRun
+                        ? await _setup.SuperviseAsync(allLanes, CloudSyncTimeoutMs, ct).ConfigureAwait(false)
+                        : await AwaitAllOrTimeoutAsync(allLanes, CloudSyncTimeoutMs, ct).ConfigureAwait(false);
+
+                    if (!lanesFinished)
                     {
                         // 4-A: actually stop the stragglers instead of leaving them running detached.
                         lanesCts.Cancel();
-                        _logger?.LogWarning("Cloud pipeline timed out — remaining lanes cancelled.", SourceName);
+                        _logger?.LogWarning(firstRun
+                            ? "First-run setup stopped by its watchdog — remaining lanes cancelled."
+                            : "Cloud pipeline timed out — remaining lanes cancelled.", SourceName);
 
                         // ...and clear what they left mid-flight. Cancelling here raises no exception
                         // that escapes this try, so neither catch below runs and the two ResetStuckStates
@@ -528,7 +579,10 @@ namespace mbiXaddin.Bootstrap
                         // therefore stayed on its running status forever: IconState = Checking keeps
                         // btnSyncIcons disabled through IconButtonPolicy (isIconBusy), and the asset
                         // status added above would do the same to btnSyncAssets.
-                        ResetStuckStates();
+                        //
+                        // During a first run that is still unfinished, a cancelled lane is a FAILED lane,
+                        // not an idle one: Idle reads as "nothing happened" (the log of 2026-11-29).
+                        ResetStuckStates(firstRun: firstRun && _setup.IsActive);
                     }
 
                     // Observe any post-timeout cancellation faults and dispose the linked CTS only
@@ -540,6 +594,16 @@ namespace mbiXaddin.Bootstrap
                     // ── Route update result (classify only — no UI here) ──
                     if (!ct.IsCancellationRequested)
                         _updatePrompt?.RouteUpdateResult(updateCheckResult);
+                }
+                else if (firstRun)
+                {
+                    // A first run has no cache to fall back on: nothing local means nothing to run on. Stage 2 waited
+                    // for the probe's verdict, so this is a concluded Offline or no verdict within that wait - either
+                    // way, no confirmed connection. Say so now, with the time Stage 2 really waited, which ends with the
+                    // probe and is often shorter than the configured wait (#194, item 4); the coordinator retries when
+                    // a connection is confirmed.
+                    _logger?.LogWarning(SetupConnectivity.FirstRunNoConnectionLine(_state.Snapshot.Connectivity, verdictWaited), SourceName);
+                    _setup.ReportOffline();
                 }
                 else
                 {
@@ -561,7 +625,7 @@ namespace mbiXaddin.Bootstrap
             catch (Exception ex)
             {
                 _logger?.LogError("Background pipeline encountered a failure.", ex, SourceName);
-                ResetStuckStates();
+                ResetStuckStates(firstRun: firstRun && _setup.IsActive);
             }
             finally
             {
@@ -584,7 +648,12 @@ namespace mbiXaddin.Bootstrap
         /// left stuck by deferring here — the only cost is that a genuinely abandoned boot lane waits
         /// for the next cleanup instead of this one.
         /// </summary>
-        private static void ResetStuckStates()
+        /// <param name="firstRun">
+        /// The lanes belonged to a first-run setup that has not finished. Their running statuses then become
+        /// failures (icons Error, data Failed) instead of Idle: on a first run Idle reads as "nothing
+        /// happened", which is how the log of 2026-11-29 hid a setup that never finished (issue #30).
+        /// </param>
+        private static void ResetStuckStates(bool firstRun = false)
         {
             if (_state?.Snapshot.Origin == AddinOrigin.UserAction)
             {
@@ -598,14 +667,14 @@ namespace mbiXaddin.Bootstrap
             if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
                 _state.SetLicense(LicenseSyncStatus.Idle);
             if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
-                _state.SetDataSync(DataSyncStatus.Idle);
+                _state.SetDataSync(firstRun ? DataSyncStatus.Failed : DataSyncStatus.Idle);
             if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
                 _state.SetUpdateStatus(UpdateStatus.Idle);
 
             // Syncing is the longest stage (downloading files) — the most likely to be cancelled
             var iconState = _state?.Snapshot.IconState;
             if (iconState == IconSyncStatus.Checking || iconState == IconSyncStatus.Syncing)
-                _state.SetIconSyncStatus(IconSyncStatus.Idle);
+                _state.SetIconSyncStatus(firstRun ? IconSyncStatus.Error : IconSyncStatus.Idle);
 
             // Assets: the service publishes Checking on entry and rethrows cancellation WITHOUT a
             // terminal publish, so a cancelled Lane D would otherwise leave the button disabled on
@@ -632,6 +701,13 @@ namespace mbiXaddin.Bootstrap
 
             try
             {
+                // One decision for the boot's outcome, read by Boot.Phase, the startup event and the log line (#68;
+                // the owner's ruling of 2026-12-03). "Fully operational" is a claim about the add-in, not about the
+                // pipeline task: a first run whose downloads were cancelled finished the task cleanly and still had
+                // nothing to run on (the log of 2026-11-29, issue #30).
+                bool setupFinished = _setup == null || !_setup.IsActive;
+                var outcome = StartupOutcomes.Of(pipelineOk, setupFinished);
+
                 // 1. Activate the status bar — UI/COM, only when we are on the UI thread.
                 if (onUiThread && _statusBar != null)
                 {
@@ -651,7 +727,7 @@ namespace mbiXaddin.Bootstrap
                     _state.SetLaneReady(BootLane.Update);
                     _state.SetLaneReady(BootLane.Icon);
                     _state.SetLaneReady(BootLane.Asset);
-                    _state.SetExtra("Boot.Phase", pipelineOk ? "Ready" : "Degraded");
+                    _state.SetExtra("Boot.Phase", outcome.ToString());
                 }
 
                 // 3. Telemetry + Update Prompt — only if the pipeline succeeded.
@@ -669,7 +745,7 @@ namespace mbiXaddin.Bootstrap
                     if (telemetry != null)
                     {
                         telemetry.TrackIdentity();
-                        telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
+                        telemetry.TrackEvent("Addin_Startup_Complete", "System", StartupOutcomes.TelemetryDetail(outcome));
                     }
 
                     // The update prompt builds a TaskPane (UI/COM) — only safe on the UI thread.
@@ -692,12 +768,27 @@ namespace mbiXaddin.Bootstrap
                     }
                 }
 
-                _logger?.LogInfo(pipelineOk
+                _logger?.LogInfo(outcome == StartupOutcome.Ready
                     ? (onUiThread
                         ? "Add-in is now fully operational."
                         : "Add-in is operational, but UI finalization was skipped (no UI context).")
-                    : "Add-in started in degraded mode (pipeline failed). Local data may be available.",
+                    : outcome == StartupOutcome.SetupPending
+                        ? "Add-in started, but first-run setup has not finished (" + _setup.Snapshot + "). " +
+                          "The setup group offers Retry; the full ribbon stays hidden until setup succeeds."
+                        : "Add-in started in degraded mode (pipeline failed). Local data may be available.",
                     SourceName);
+
+                // 4. Start-up audit (guard G1a, design 2.4.1 and 2.4.2): no mbi.* assembly may be loaded
+                //    before a module is pressed. Logs one Error (which reaches telemetry) if any is.
+                var loadedNames = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name);
+                var unexpectedModules = StartupAudit.Unexpected(loadedNames, ModuleSession.ActivatedIds);
+                if (unexpectedModules.Count > 0)
+                {
+                    _logger?.LogError(
+                        "Unexpected module assemblies loaded at start-up: " + string.Join(", ", unexpectedModules) + ".",
+                        null,
+                        SourceName);
+                }
             }
             catch (Exception ex)
             {
@@ -731,6 +822,10 @@ namespace mbiXaddin.Bootstrap
                 // a short wait here cannot deadlock; anything slower is abandoned as before.
                 WaitBounded(_pipelineTask, 3000, "pipeline");
                 WaitBounded(_reconnectTask, 2000, "reconnect");
+
+                // ...and the first-run setup's own work - a retry, its lanes, the asset fetch after success - which
+                // runs outside the pipeline task, on the same services (merge gate on #79, should fix).
+                WaitBounded(_setup?.StopAsync(), 2000, "first-run setup");
                 _pipelineTask = null;
                 _reconnectTask = null;
 
@@ -756,6 +851,7 @@ namespace mbiXaddin.Bootstrap
                 _updateService = null;
                 _state = null;
                 _icons = null;
+                _setup = null;
                 _updatePrompt = null;
                 _capturedContext = null;
                 _isRunning = 0;
@@ -786,6 +882,15 @@ namespace mbiXaddin.Bootstrap
 
             // 2. Do not interfere if the main Pipeline is running
             if (_isPipelineRunning == 1) return;
+
+            // 2b. Nor with a first-run setup: its coordinator retries exactly the steps that are missing when
+            // the connection returns, under its own watchdog. Running this fan-out too would download
+            // everything twice and race the coordinator for the same single-flight services.
+            if (_setup?.IsActive == true)
+            {
+                _logger?.LogInfo("Network recovered during first-run setup — the setup coordinator retries it.", SourceName);
+                return;
+            }
 
             // 3. Only if the system is fully ready
             if (_state.Snapshot.SystemBootState != BootStatus.Ready) return;

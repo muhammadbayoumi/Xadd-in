@@ -12,6 +12,9 @@ name: CI
 #   It does not build the add-in itself. That needs Office installed (the csproj resolves Excel's type
 #   library from the registry) and the signing certificate, neither of which exists on a hosted runner.
 #   Building and publishing the product is the release workflow's job, on a self-hosted runner.
+#   The module projects under platform/ and modules/ are not built on their own either: each is built through
+#   the test projects that reference it. Modules.Tests references each of them, so their net48 outputs are built
+#   here and checked by its guards (G7, the dependency table; RK16, C# 7.3).
 
 on:
   push:
@@ -31,7 +34,7 @@ permissions:
 jobs:
   test:
     name: Test suite
-    # Pinned, not windows-latest: the image moves, and one project targets net48.
+    # Pinned, not windows-latest: the image moves, and three projects target net48 (one also runs as x86).
     runs-on: windows-2022
     timeout-minutes: 30
 
@@ -52,7 +55,8 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       # Every project is run even when an earlier one fails, so a red build reports EVERY broken area
-      # instead of only the first. SyncDb.Tests targets net48 and needs the Windows runner.
+      # instead of only the first. SyncDb.Tests, StationX.Core.Tests and Modules.Tests target net48 and need the
+      # Windows runner.
       #
       # WHY THE EXIT CODE IS NOT ENOUGH:
       #   `dotnet test` exits 0 when it discovers ZERO tests. An assembly that fails to load prints
@@ -64,22 +68,58 @@ jobs:
       #   So the exit code is no longer the evidence. Every project writes a TRX and must PROVE from its
       #   counters that it discovered tests and that none failed. A missing TRX, or a total of zero, is a
       #   failure in its own right. Do not "simplify" this back to the exit code alone.
+      #
+      # ONE RUN PER TARGET:
+      #   A project with <TargetFrameworks> runs once per framework, each with its own TRX. With one TRX
+      #   name, the second framework's file overwrites the first ("WARNING: Overwriting results file",
+      #   seen on 2026-12-03) and the counters prove one framework only. A project that names a framework
+      #   in <CiX86Leg> runs it once more in a 32-bit test host: the add-in also runs in 32-bit Excel, whose
+      #   .NET Framework JIT is not the one a 64-bit run uses. CI_TEST_PROCESS_BITS tells each run the
+      #   bitness it must have, so a run that silently stayed 64-bit fails instead of counting twice.
+      #   The frameworks come from MSBuild itself (-getProperty), never from the csproj's text: a props
+      #   file, an import or a condition can set them, and a reader that misses one falls back to a
+      #   single run whose second framework overwrites the first again (merge gate, #101).
       - name: Run tests
         shell: pwsh
         run: |
           $projects = Get-ChildItem -Path tests -Filter *.csproj -Recurse | Sort-Object FullName
           if ($projects.Count -eq 0) { Write-Error 'No test projects found under tests/.'; exit 1 }
 
-          Write-Host "Discovered $($projects.Count) test project(s)."
+          $runs = foreach ($p in $projects) {
+              $name   = [System.IO.Path]::GetFileNameWithoutExtension($p.Name)
+              $single = $null
+              $multi  = @()
+              $x86    = $null
+              try {
+                  $json = dotnet msbuild $p.FullName -nologo -getProperty:TargetFramework -getProperty:TargetFrameworks -getProperty:CiX86Leg | Out-String
+                  if ($LASTEXITCODE -ne 0) { throw "dotnet msbuild exited $LASTEXITCODE" }
+                  $props  = ($json | ConvertFrom-Json).Properties
+                  $single = $props.TargetFramework
+                  $multi  = @("$($props.TargetFrameworks)" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                  $x86    = $props.CiX86Leg
+              } catch {
+                  Write-Host "::warning::$name - MSBuild could not tell its target frameworks ($_); it runs once."
+              }
+              # As MSBuild decides: a TargetFramework makes one build, whatever TargetFrameworks says.
+              if ($single -or $multi.Count -eq 0) { [pscustomobject]@{ Project = $p; Name = $name; Framework = $null; Platform = $null; Bits = '64' } }
+              else { foreach ($f in $multi) { [pscustomobject]@{ Project = $p; Name = "$name.$f"; Framework = $f; Platform = $null; Bits = '64' } } }
+              if ($x86) { [pscustomobject]@{ Project = $p; Name = "$name.$x86-x86"; Framework = $x86; Platform = 'x86'; Bits = '32' } }
+          }
+
+          Write-Host "Discovered $($projects.Count) test project(s), $(@($runs).Count) run(s)."
           $failed = @()
           $grandTotal = 0
 
-          foreach ($p in $projects) {
-              $name = [System.IO.Path]::GetFileNameWithoutExtension($p.Name)
+          foreach ($run in $runs) {
+              $name = $run.Name
               $trx  = Join-Path 'testresults' "$name.trx"
               Write-Host "::group::$name"
 
-              dotnet test $p.FullName --configuration Release --nologo --verbosity quiet --logger "trx;LogFileName=$name.trx" --results-directory testresults
+              $arguments = @('--configuration', 'Release', '--nologo', '--verbosity', 'quiet', '--logger', "trx;LogFileName=$name.trx", '--results-directory', 'testresults')
+              if ($run.Framework) { $arguments += @('--framework', $run.Framework) }
+              if ($run.Platform)  { $arguments += @('--', "RunConfiguration.TargetPlatform=$($run.Platform)") }
+              $env:CI_TEST_PROCESS_BITS = $run.Bits
+              dotnet test $run.Project.FullName @arguments
               $exit = $LASTEXITCODE
 
               # No TRX means the run produced no results at all, whatever it returned.
@@ -96,6 +136,10 @@ jobs:
               $broke    = [int]$counters.failed
 
               Write-Host "$name : $passed passed, $broke failed, $total total."
+              # A test may put a line in front of the reader of this log by writing it with a CI-SUMMARY: prefix.
+              # It is printed below the run's folded group, where the log shows it without unfolding.
+              $summary = @(([xml](Get-Content $trx)).TestRun.Results.UnitTestResult.Output.StdOut | ForEach-Object { $_ -split "`n" } |
+                  Where-Object { $_ -match '^\s*CI-SUMMARY:' } | ForEach-Object { $_.Trim() })
               $grandTotal += $total
 
               # Zero discovered tests is the defect the exit code hides — fail on it explicitly.
@@ -104,13 +148,14 @@ jobs:
               elseif ($exit -ne 0)   { $failed += "$name (exit $exit)" }
 
               Write-Host '::endgroup::'
+              $summary | ForEach-Object { Write-Host $_ }
           }
 
           if ($failed.Count -gt 0) {
-              Write-Host "::error::Failing test projects: $($failed -join ', ')"
+              Write-Host "::error::Failing test runs: $($failed -join ', ')"
               exit 1
           }
-          Write-Host "All $($projects.Count) test project(s) passed — $grandTotal tests executed."
+          Write-Host "All $($projects.Count) test project(s) passed in $(@($runs).Count) run(s) — $grandTotal tests executed."
 
       # Kept whatever the outcome: when a project reports zero tests the TRX is the only evidence of why.
       - name: Upload test results

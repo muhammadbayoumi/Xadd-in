@@ -21,6 +21,9 @@ namespace Core.Tests
     /// A legacy (non-SDK) project cannot generate assembly attributes from an MSBuild property without a
     /// custom build step, and adding one to a VSTO publish pipeline is riskier than a test that cannot be
     /// ignored. So AssemblyInfo.cs is still hand-edited — and this is what makes that safe.
+    ///
+    /// The module assemblies under platform/ and modules/ carry the same version. Guard G10 holds that in
+    /// Modules.Tests (ProjectRuleTests), on the one list of production projects, and not here (#127, 2026-12-09).
     /// </summary>
     public class VersionConsistencyTests
     {
