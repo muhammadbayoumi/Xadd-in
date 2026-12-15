@@ -17,6 +17,10 @@ namespace mbi.rebarx.ui
     /// - a mark as Excel shows it, a number in it as the platform writes its key, and an error as "";
     /// - an option left blank as its choice numbered 0, the recommended one (#278 item 11), and an option that holds none
     ///   of its choices as a number outside them, which V-01 refuses, so a mistyped option never becomes the default.
+    /// - a type's cover or pile count left blank as null: the core then takes the cover in Preferences, and counts the
+    ///   type's rows in Piles (R1b, #310 issuecomment-7747486697);
+    /// - a zone's From, which no table holds, as the To of the same type's zone above it in its table, the first zone's 0,
+    ///   the top of the cage; a To that is not a number is passed over (R1b, #310 issuecomment-7747731959).
     /// The platform reports some of the same cells in its own words, such as a blank lap. The owner chose one finding per
     /// cell, the platform's with the core's folded under it, repeated keys included; R3 builds it, where findings are
     /// first shown (#335 issuecomment-7671650049, #334).
@@ -28,10 +32,17 @@ namespace mbi.rebarx.ui
 
         private readonly IReadOnlyDictionary<string, TableSnapshot> _tables;
 
-        private PileInput(PileProject project, IReadOnlyDictionary<string, TableSnapshot> tables)
+        /// <summary>
+        /// For each zone table, by each row's place in the read: the place of the row whose To gave that zone its From, or
+        /// -1 for a zone that starts at the top of the cage.
+        /// </summary>
+        private readonly IReadOnlyDictionary<string, int[]> _fromRows;
+
+        private PileInput(PileProject project, IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> fromRows)
         {
             Project = project;
             _tables = tables;
+            _fromRows = fromRows;
         }
 
         /// <summary>The six tables as the core takes them.</summary>
@@ -39,7 +50,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Maps a read of the six tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
-        /// an empty table. The Settings table is read from its first row; without one, its numbers are blank and its
+        /// an empty table. The Preferences table is read from its first row; without one, its numbers are blank and its
         /// options take their recommended choices. The platform's own findings say what is wrong with either.
         /// </summary>
         public static PileInput Read(WorkbookSnapshot read)
@@ -47,11 +58,12 @@ namespace mbi.rebarx.ui
             if (read == null) throw new ArgumentNullException(nameof(read));
             IReadOnlyDictionary<string, TableSnapshot> tables = read.Tables;
 
-            RowSnapshot settings = RowsOf(tables, PileTables.Settings).FirstOrDefault();
-            Func<string, CellValue> setting = column => settings == null ? CellValue.Empty : Cell(settings, PileTables.Settings, column);
+            RowSnapshot preferences = RowsOf(tables, PileTables.Preferences).FirstOrDefault();
+            Func<string, CellValue> setting = column => preferences == null ? CellValue.Empty : Cell(preferences, PileTables.Preferences, column);
 
+            var fromRows = new Dictionary<string, int[]>(StringComparer.Ordinal);
             var project = new PileProject(
-                new PileSettings(
+                new PilePreferences(
                     Number(setting(PileTables.StockLength)),
                     Number(setting(PileTables.LapLongitudinal)),
                     Number(setting(PileTables.LapSpiral)),
@@ -62,30 +74,41 @@ namespace mbi.rebarx.ui
                     Option<AddedBarsStart>(PileTables.AddedBarsStart, setting),
                     Option<LapClearSpacing>(PileTables.LapClearSpacing, setting),
                     Option<RingDistribution>(PileTables.RingDistribution, setting),
-                    Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting)),
+                    Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting),
+                    Number(setting(PileTables.Cover))),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
-                    Number(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Number(cell(PileTables.PileCount)))),
-                Map(tables, PileTables.Longitudinal, (i, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
-                    Number(cell(PileTables.From)), Number(cell(PileTables.To)), Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)))),
-                Map(tables, PileTables.Spiral, (i, cell) => new SpiralZoneRow(i, Mark(cell(PileTables.Type)),
-                    Number(cell(PileTables.From)), Number(cell(PileTables.To)), Number(cell(PileTables.Bar)), Number(cell(PileTables.Pitch)))),
-                Map(tables, PileTables.Rings, (i, cell) => new RingZoneRow(i, Mark(cell(PileTables.Type)),
-                    Number(cell(PileTables.From)), Number(cell(PileTables.To)), Number(cell(PileTables.Bar)), Number(cell(PileTables.Spacing)))),
+                    Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)))),
+                Zones(tables, PileTables.Longitudinal, fromRows, (i, from, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
+                    from, Number(cell(PileTables.To)), Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)))),
+                Zones(tables, PileTables.Spiral, fromRows, (i, from, cell) => new SpiralZoneRow(i, Mark(cell(PileTables.Type)),
+                    from, Number(cell(PileTables.To)), Number(cell(PileTables.Bar)), Number(cell(PileTables.Pitch)))),
+                Zones(tables, PileTables.Rings, fromRows, (i, from, cell) => new RingZoneRow(i, Mark(cell(PileTables.Type)),
+                    from, Number(cell(PileTables.To)), Number(cell(PileTables.Bar)), Number(cell(PileTables.Spacing)))),
                 Map(tables, PileTables.Piles, (i, cell) => new PileRow(i, Mark(cell(PileTables.Pile)), Mark(cell(PileTables.Type)),
                     Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)))));
 
-            return new PileInput(project, tables);
+            return new PileInput(project, tables, fromRows);
         }
 
         /// <summary>
         /// The cell an issue cites (<see cref="Issue.Cells"/>), or <c>null</c> for <see cref="SourceRef.None"/>. A table
         /// and a column are the core's names; one the tables do not hold is the core's mistake, and throws
-        /// <see cref="KeyNotFoundException"/>. A row the read does not hold, such as the Settings row of a table without
+        /// <see cref="KeyNotFoundException"/>. A row the read does not hold, such as the Preferences row of a table without
         /// one, names its table and, when the issue names one, its column, with <see cref="InputCell.SheetRow"/> 0 and no key.
+        /// A zone's From, which no table holds, is the cell it came from: the To of the zone above, or, for a zone that
+        /// starts at the top of the cage, its own row.
         /// </summary>
         public InputCell Find(SourceRef source)
         {
             if (source.Table == null) return null;
+
+            int[] fromRows;
+            if (source.Column == PileTables.From && _fromRows.TryGetValue(source.Table, out fromRows))
+            {
+                if (source.Row < 0 || source.Row >= fromRows.Length) return Find(new SourceRef(source.Table, source.Row, null));
+                int above = fromRows[source.Row];
+                return Find(above < 0 ? new SourceRef(source.Table, source.Row, null) : new SourceRef(source.Table, above, PileTables.To));
+            }
 
             TableSchema schema = RebarXTables.Find(source.Table);
             if (schema == null) throw new KeyNotFoundException("RebarX has no table '" + source.Table + "'.");
@@ -118,6 +141,33 @@ namespace mbi.rebarx.ui
                 RowSnapshot row = rows[i];
                 built.Add(build(i, column => Cell(row, table, column)));
             }
+            return built;
+        }
+
+        /// <summary>
+        /// Each zone of a zone table, in the read's order, with its From: the To of the last zone of the same type above it
+        /// whose To is a number, and 0, the top of the cage, for a type's first. A type is known by its mark trimmed and
+        /// ignoring case, as the core knows it. Where each From came from is kept in <paramref name="fromRows"/>.
+        /// </summary>
+        private static IEnumerable<T> Zones<T>(IReadOnlyDictionary<string, TableSnapshot> tables, string table,
+                                               Dictionary<string, int[]> fromRows, Func<int, double, Func<string, CellValue>, T> build)
+        {
+            IReadOnlyList<RowSnapshot> rows = RowsOf(tables, table);
+            var built = new List<T>(rows.Count);
+            var above = new int[rows.Count];
+            var last = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                RowSnapshot row = rows[i];
+                Func<string, CellValue> cell = column => Cell(row, table, column);
+                string type = Mark(cell(PileTables.Type)).Trim();
+                int from;
+                above[i] = last.TryGetValue(type, out from) ? from : -1;
+                double to = Number(cell(PileTables.To));
+                built.Add(build(i, above[i] < 0 ? 0 : Number(Cell(rows[above[i]], table, PileTables.To)), cell));
+                if (!double.IsNaN(to)) last[type] = i;
+            }
+            fromRows[table] = above;
             return built;
         }
 
@@ -161,7 +211,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The row's key, as the platform built it (<see cref="RowSnapshot.Key"/>): "" for a row whose key cell is blank or
-        /// holds an error, and for the Settings row; <c>null</c> when <see cref="SheetRow"/> is 0. A row is found again by its key and its sheet
+        /// holds an error, and for the Preferences row; <c>null</c> when <see cref="SheetRow"/> is 0. A row is found again by its key and its sheet
         /// row together, since a key can be blank or shared.
         /// </summary>
         public string Key { get; }

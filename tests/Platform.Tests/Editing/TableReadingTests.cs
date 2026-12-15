@@ -356,8 +356,8 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_table_without_key_columns_holds_exactly_one_row()
         {
-            var schema = new TableSchema("settings", "RebarX_Settings", new string[0],
-                new[] { new ColumnSpec("Cover", ColumnType.Number, true) }, new TableSheetLayout("Settings"));
+            var schema = new TableSchema("preferences", "RebarX_Preferences", new string[0],
+                new[] { new ColumnSpec("Cover", ColumnType.Number, true) }, new TableSheetLayout("Preferences"));
             RawTable Settings(params object[][] rows) => Table(new object[] { "Cover" }, rows);
 
             Assert.Empty(TableReading.Read(schema, Settings(Row(75.0)), TextHasher.Instance).Problems);

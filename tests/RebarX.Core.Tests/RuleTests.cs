@@ -106,7 +106,8 @@ namespace RebarX.Core.Tests
         [InlineData(0.0, 75.0, 12000.0, 2.0, "Diameter", null)]
         [InlineData(1000.0, -5.0, 12000.0, 2.0, "Cover", null)]
         [InlineData(1000.0, 75.0, 250000.0, 2.0, "CageLength", 830.0)]     // the section does not read the cage length
-        [InlineData(1000.0, 75.0, 12000.0, 2.5, "PileCount", 830.0)]       // nor the number of piles
+        // A typed number of piles stops the type only when the type has no rows in Piles:
+        // A_typed_count_refused_without_rows_stops_the_type.
         public void An_impossible_pile_type_value_stops_the_type(double diameter, double cover, double cage, double piles,
                                                                  string field, double? inside)
         {
@@ -1870,8 +1871,9 @@ namespace RebarX.Core.Tests
             Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
             Assert.Empty(issue.Blocks);
             Expect.Only(schedule, PileRules.ValueImpossible);
-            Assert.True(schedule.IsComplete);
-            Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Empty(p1.Blocked);
+            Assert.Equal(2, p1.Piles);
         }
 
         [Theory]

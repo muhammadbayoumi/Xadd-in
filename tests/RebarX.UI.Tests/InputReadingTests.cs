@@ -477,7 +477,7 @@ namespace RebarX.UI.Tests
                 Sheet.Row("P1", 4000, 20, 25), Sheet.Row("P2", 12000, 12, 20), Sheet.Row(" p1 ", 10000, 20, 25), Sheet.Row("P1", 18000, 10, 25));
             PileInput input = PileInput.Read(Example.Workbook(types, longitudinal));
 
-            Assert.Equal(new[] { "P1 0-4000", "P2 0-12000", " p1 4000-10000", "P1 10000-18000" },
+            Assert.Equal(new[] { "P1 0-4000", "P2 0-12000", " p1  4000-10000", "P1 10000-18000" },
                          input.Project.Longitudinal.Select(z => z.Type + " " + z.From + "-" + z.To));
         }
 

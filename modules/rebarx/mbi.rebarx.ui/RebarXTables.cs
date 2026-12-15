@@ -15,7 +15,12 @@ namespace mbi.rebarx.ui
     /// - each table and its key, the zone tables keyed by Type and From (answer 4);
     /// - headers in words with no unit, the units in the sheet's description line (answer 2);
     /// - the six options as a list of words, a blank option cell taking the recommended choice (answer 3);
-    /// - creation writing the Settings row alone, its laps blank (answer 1).
+    /// - creation writing the Preferences row alone, its laps blank (answer 1).
+    /// R1b moves them to the concept page's input levels (#310, "Amended 2026-12-15 by the concept page"): the project
+    /// table is Preferences (#310 issuecomment-7747825971) and holds the cover a type takes unless it gives its own; a
+    /// type's Cover and Pile count may be left blank, the count then counted from Piles; and a zone's From is derived
+    /// from the zone above, so the zone tables hold To alone and are keyed by Type and To (#310 issuecomment-7747486697,
+    /// -7747731959).
     /// The header words, the description lines, and the colours, fonts and print setup are the page's, which the design
     /// study settles before publishing (#310, answer 4). The number formats are set when a table is created, as the page
     /// draws them (design 4.2.7, step 2): the design sets them once, at creation (4.2.3), so a table created without them
@@ -38,7 +43,7 @@ namespace mbi.rebarx.ui
         private const string Level = "0.00";
 
         /// <summary>
-        /// Each column's header and unit by the core's name of it, one entry per name, as the input tables' page has them
+        /// Each column's header and unit by the core's name of it, one entry per name a table holds, as the input tables' page has them
         /// (its <c>COLUMNS</c>, in docs/rebarx/pages/2026-12-10-input-tables-drawn/build.py). A name two tables share, such
         /// as Type or Bar, has one header, and a description line takes the header of each column it names from here, so a
         /// header the design study renames changes everywhere at once. An option's header is its name in words
@@ -57,7 +62,6 @@ namespace mbi.rebarx.ui
                 [PileTables.Cover] = ("Cover", Millimetres),
                 [PileTables.CageLength] = ("Cage length", Millimetres),
                 [PileTables.PileCount] = ("Pile count", null),
-                [PileTables.From] = ("From", Millimetres),
                 [PileTables.To] = ("To", Millimetres),
                 [PileTables.Count] = ("Count", null),
                 [PileTables.Bar] = ("Bar", Millimetres),
@@ -82,13 +86,15 @@ namespace mbi.rebarx.ui
 
         static RebarXTables()
         {
-            Settings = Add(PileTables.Settings, "The project's numbers: one row.", new Column[]
+            Preferences = Add(PileTables.Preferences, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
+                                                      + " unless it gives its own.", new Column[]
             {
-                Number(PileTables.StockLength, CellValue.FromNumber(PileSettings.DefaultStockLength)),
+                Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
                 Number(PileTables.LapLongitudinal),
                 Number(PileTables.LapSpiral),
                 Number(PileTables.LapRing),
-                Number(PileTables.MinClearSpacing, CellValue.FromNumber(PileSettings.DefaultMinClearSpacing)),
+                Number(PileTables.MinClearSpacing, CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing)),
+                Number(PileTables.Cover, CellValue.FromNumber(PilePreferences.DefaultCover), required: false),
                 Option<SizeChangeLapBar>(PileTables.SizeChangeLapBar),
                 Option<SizeChangeLapPosition>(PileTables.SizeChangeLapPosition),
                 Option<AddedBarsStart>(PileTables.AddedBarsStart),
@@ -97,25 +103,28 @@ namespace mbi.rebarx.ui
                 Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
             });
 
-            PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04.", new[]
+            PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
+                                              + Header(PileTables.Cover) + " takes the one in Preferences; a blank " + Header(PileTables.PileCount)
+                                              + " is counted from Piles.", new[]
             {
                 Mark(PileTables.Type),
                 Number(PileTables.Diameter),
-                Number(PileTables.Cover),
+                Number(PileTables.Cover, required: false),
                 Number(PileTables.CageLength),
-                Number(PileTables.PileCount),
+                Number(PileTables.PileCount, required: false),
             }, PileTables.Type);
 
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),
-                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar)), PileTables.Type, PileTables.From);
+                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar)), PileTables.Type, PileTables.To);
 
             SpiralZones = Add(PileTables.Spiral, Zones("spiral"),
-                              ZoneColumns(Number(PileTables.Bar), Number(PileTables.Pitch)), PileTables.Type, PileTables.From);
+                              ZoneColumns(Number(PileTables.Bar), Number(PileTables.Pitch)), PileTables.Type, PileTables.To);
 
             RingZones = Add(PileTables.Rings, Zones("rings"),
-                            ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, PileTables.From);
+                            ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, PileTables.To);
 
-            Piles = Add(PileTables.Piles, "One row for each pile, for the shop drawing. The schedule counts each type's " + Header(PileTables.PileCount) + ".", new[]
+            Piles = Add(PileTables.Piles, "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its "
+                                          + Header(PileTables.PileCount) + ".", new[]
             {
                 Mark(PileTables.Pile),
                 Mark(PileTables.Type),
@@ -125,22 +134,22 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Toe, required: false, format: Level),
             }, PileTables.Pile);
 
-            All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
+            All = new ReadOnlyCollection<TableSchema>(new[] { Preferences, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
         }
 
-        /// <summary>The project's numbers and options, one row with no key: <c>RebarX_Settings</c>.</summary>
-        public static TableSchema Settings { get; }
+        /// <summary>The project's values and options, one row with no key: <c>RebarX_Preferences</c>.</summary>
+        public static TableSchema Preferences { get; }
 
         /// <summary>The pile types, keyed by Type: <c>RebarX_PileTypes</c>.</summary>
         public static TableSchema PileTypes { get; }
 
-        /// <summary>The longitudinal zones, keyed by Type and From: <c>RebarX_LongitudinalZones</c>.</summary>
+        /// <summary>The longitudinal zones, keyed by Type and To: <c>RebarX_LongitudinalZones</c>.</summary>
         public static TableSchema LongitudinalZones { get; }
 
-        /// <summary>The spiral zones, keyed by Type and From: <c>RebarX_SpiralZones</c>.</summary>
+        /// <summary>The spiral zones, keyed by Type and To: <c>RebarX_SpiralZones</c>.</summary>
         public static TableSchema SpiralZones { get; }
 
-        /// <summary>The ring zones, keyed by Type and From: <c>RebarX_RingZones</c>.</summary>
+        /// <summary>The ring zones, keyed by Type and To: <c>RebarX_RingZones</c>.</summary>
         public static TableSchema RingZones { get; }
 
         /// <summary>The piles, keyed by Pile: <c>RebarX_Piles</c>.</summary>
@@ -167,20 +176,20 @@ namespace mbi.rebarx.ui
         public static string HeaderOf(string table, string column) => Spec(table, column).Header;
 
         /// <summary>
-        /// The Settings row creation writes, by header: the stock length and the minimum clear spacing at the core's
-        /// defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by the
-        /// project's code (the owner's answer 1 on the input tables' page). No other table gets a row.
+        /// The Preferences row creation writes, by header: the stock length, the minimum clear spacing and the cover at
+        /// the core's defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by
+        /// the project's code (the owner's answer 1 on the input tables' page). No other table gets a row.
         /// </summary>
-        public static IReadOnlyDictionary<string, CellValue> StartingSettingsRow()
+        public static IReadOnlyDictionary<string, CellValue> StartingPreferencesRow()
         {
-            Table settings = ByName[PileTables.Settings];
-            return new ReadOnlyDictionary<string, CellValue>(settings.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
+            Table preferences = ByName[PileTables.Preferences];
+            return new ReadOnlyDictionary<string, CellValue>(preferences.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
         }
 
         /// <summary>The core's number of the choice an option cell holds, or null when the cell holds none of its choices.</summary>
         internal static int? ChoiceNumber(string column, CellValue cell)
         {
-            Column option = Get(PileTables.Settings).Find(column);
+            Column option = Get(PileTables.Preferences).Find(column);
             string choice = option.Spec.FindChoice(cell);
             return choice == null ? (int?)null : option.Choices[choice];
         }
@@ -223,11 +232,12 @@ namespace mbi.rebarx.ui
         }
 
         private static string Zones(string bars)
-            => "Each zone of a type's " + bars + ", from " + Header(PileTables.From) + " to " + Header(PileTables.To) + ", measured down from the top of the cage.";
+            => "Each zone of a type's " + bars + ", top to bottom, down to its " + Header(PileTables.To)
+               + ", measured from the top of the cage. A zone starts where the one above it ended, the first at the top.";
 
         private static Column[] ZoneColumns(Column first, Column second)
         {
-            return new[] { Mark(PileTables.Type), Number(PileTables.From), Number(PileTables.To), first, second };
+            return new[] { Mark(PileTables.Type), Number(PileTables.To), first, second };
         }
 
         /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>
