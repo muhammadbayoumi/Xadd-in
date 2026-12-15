@@ -165,7 +165,17 @@ short:
   the source rule lists as its own, the dialog family and its `FluentButton` among them,
   and D16's one shared field shell; Supabase governs those in full. Any other control
   Xadd-in would draw is an exception the owner approves with its reason, and is then listed
-  here.
+  here. **Approved for the mbi.platform window** (W-S5, #181 issuecomment-7741202976,
+  2026-12-15):
+  - **the loading skeleton** in a page (C), in place of a progress bar: «هيكل رمادي
+    (Supabase)», because it is Supabase's base (`ds/components/skeleton.mdx@86c813ec:3`);
+  - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
+    (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
+    Toggle pattern;
+  - **the count sign** at a sidebar row's end (B1b), drawn through `TreeView`'s
+    `OwnerDrawText` for the sign only, so that selection and focus stay native: «علامة في
+    نهاية الصف (مُوصى به)», because Supabase's `SidebarMenuBadge` and Fluent's `InfoBadge`
+    agree.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.
