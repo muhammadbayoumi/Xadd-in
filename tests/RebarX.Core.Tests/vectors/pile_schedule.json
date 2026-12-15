@@ -1952,7 +1952,7 @@
   },
   {
    "id": "counts-and-levels",
-   "note": "The number of piles entered and the piles table (#310 issuecomment-7747486697): N1 is entered as 6 and has 5 rows, with or without coordinates, so the schedule takes 5 and warns; one N1 pile is 9.5 m long for a 10 m cage, one has its toe above its cut-off, one has no toe and is not checked. N2 is entered as 3 and has one row, with levels and no coordinates: the schedule takes 1 and warns. N3 is entered as 0 and has no rows.",
+   "note": "The number of piles entered and the piles table (#310 issuecomment-7747486697): N1 is entered as 6 and has 5 rows, with or without coordinates, so the schedule takes 5 and warns (P-06); 4 of them have coordinates, the fifth an easting and no northing, which P-04 warns; one N1 pile is 9.5 m long for a 10 m cage, one has its toe above its cut-off, one has no toe and is not checked. N2 is entered as 3 and has one row, with levels and no coordinates: the schedule takes 1 and warns (P-06), and P-04 is silent. N3 is entered as 0 and has no rows.",
    "input": {
     "preferences": {
      "stockLength": 12000.0,
@@ -2377,12 +2377,21 @@
       "severity": "Warning",
       "data": {
        "type": "N1",
+       "count": 5,
+       "coordinates": 4
+      }
+     },
+     {
+      "rule": "P-06",
+      "severity": "Warning",
+      "data": {
+       "type": "N1",
        "count": 6,
        "piles": 5
       }
      },
      {
-      "rule": "P-04",
+      "rule": "P-06",
       "severity": "Warning",
       "data": {
        "type": "N2",

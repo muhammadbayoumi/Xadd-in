@@ -68,7 +68,7 @@ namespace RebarX.Core.Tests
                 { "long-cage", 92 },
                 { "zones-that-do-not-cover", 68 },
                 { "clear-spacing", 77 },
-                { "counts-and-levels", 211 },     // R1b: N2 is warned too (P-04)
+                { "counts-and-levels", 212 },     // R1b: P-06 for N1 and N2, P-04 for N1
                 { "rising-count", 124 },
                 { "size-change", 109 },
                 { "size-change-options", 166 },

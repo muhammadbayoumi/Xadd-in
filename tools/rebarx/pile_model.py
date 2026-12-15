@@ -37,8 +37,10 @@ The rules of v0.1, as this model and the core both apply them:
 - lengths are rounded up to a whole mm; weight is d^2 / 162 kg per metre (the owner's workbook);
 - the inputs sit on levels, the project's preferences first (#310 issuecomment-7747486697): a type whose cover is left
   out takes the preferences' cover; a type with rows in the piles table has as many piles as it has rows there, with or
-  without coordinates and levels, and a number typed for it that differs is warned (P-04); a type with no rows has the
+  without coordinates and levels, and a number typed for it that differs is warned (P-06); a type with no rows has the
   number typed for it;
+- the piles table is also for the shop drawing: a type whose piles it gives coordinates for (x and y, both finite) in
+  another number than its piles is warned (P-04), a type with no coordinates at all is not;
 - each pile's levels hold its type's cage: a toe above the cut-off, or a cage longer than cut-off - toe (levels in m),
   is warned (P-05); a pile whose levels are not both given is not checked.
 """
@@ -93,6 +95,12 @@ def workbook_spiral(D, c, d, B, dist, L, lap_phi):
 
 def key(mark):
     return mark.strip().upper()
+
+
+def has_coordinates(pile):
+    """P-04 counts a pile's coordinates when its x and y are both given and finite."""
+    x, y = pile.get("x"), pile.get("y")
+    return x is not None and y is not None and math.isfinite(x) and math.isfinite(y)
 
 
 def issue(rule, severity, **data):
@@ -328,9 +336,11 @@ def schedule(case):
     issues, types_out, kg_all = [], [], 0.0
 
     by_key = {key(t["mark"]): t for t in case["types"]}
-    rows = {}
+    rows, coordinates = {}, {}
     for p in case["piles"]:
         rows[key(p["type"])] = rows.get(key(p["type"]), 0) + 1
+        if has_coordinates(p):
+            coordinates[key(p["type"])] = coordinates.get(key(p["type"]), 0) + 1
         t = by_key.get(key(p["type"]))
         type_mark = t["mark"].strip() if t else p["type"].strip()
         cut_off, toe = p.get("cutOff"), p.get("toe")
@@ -354,8 +364,11 @@ def schedule(case):
         piles = counted if counted else int(typed)
         if piles == 0:
             issues.append(issue("P-03", "Info", type=mark))
+        n_coordinates = coordinates.get(key(mark), 0)
+        if n_coordinates and n_coordinates != piles:
+            issues.append(issue("P-04", "Warning", type=mark, count=piles, coordinates=n_coordinates))
         if counted and typed is not None and int(typed) != counted:
-            issues.append(issue("P-04", "Warning", type=mark, count=int(typed), piles=counted))
+            issues.append(issue("P-06", "Warning", type=mark, count=int(typed), piles=counted))
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
@@ -523,9 +536,10 @@ def cases():
     yield dict(
         id="counts-and-levels",
         note="The number of piles entered and the piles table (#310 issuecomment-7747486697): N1 is entered as 6 and "
-             "has 5 rows, with or without coordinates, so the schedule takes 5 and warns; one N1 pile is 9.5 m long for "
+             "has 5 rows, with or without coordinates, so the schedule takes 5 and warns (P-06); 4 of them have "
+             "coordinates, the fifth an easting and no northing, which P-04 warns; one N1 pile is 9.5 m long for "
              "a 10 m cage, one has its toe above its cut-off, one has no toe and is not checked. N2 is entered as 3 and "
-             "has one row, with levels and no coordinates: the schedule takes 1 and warns. N3 is entered as 0 and has no "
+             "has one row, with levels and no coordinates: the schedule takes 1 and warns (P-06), and P-04 is silent. N3 is entered as 0 and has no "
              "rows.",
         input=dict(preferences=preferences(),
                    types=[dict(mark="N1", diameter=900.0, cover=75.0, cageLength=10000.0, piles=6),

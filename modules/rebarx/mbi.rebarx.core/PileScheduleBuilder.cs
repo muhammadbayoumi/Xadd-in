@@ -15,7 +15,7 @@ namespace mbi.rebarx.core
         private const double MinStock = 1000, MaxStock = 30000;
         private const double MaxLap = 200;
         private const double MaxMinSpacing = 1000;
-        private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = 200000;
+        private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MinBar = 4, MaxBar = 60;
         private const double MaxPitch = 2000;
         private const double MaxCount = 1000;
@@ -59,9 +59,9 @@ namespace mbi.rebarx.core
 
         internal PileSchedule Build()
         {
-            var repeated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var repeated = new HashSet<string>(PileMarks.Comparer);
             List<TypeState> types = ReadTypes(repeated);
-            var byMark = types.ToDictionary(t => t.Mark, StringComparer.OrdinalIgnoreCase);
+            var byMark = types.ToDictionary(t => t.Mark, PileMarks.Comparer);
             // The sizes first: where they vary, a longitudinal zone's V-01 stops the rings too (ArrangementKeys).
             foreach (LongitudinalZoneRow zone in _project.Longitudinal)
             {
@@ -120,7 +120,7 @@ namespace mbi.rebarx.core
         private List<TypeState> ReadTypes(HashSet<string> repeated)
         {
             // Each type's rows in the piles table, by its mark trimmed and ignoring case, as a pile names its type.
-            var rows = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var rows = new Dictionary<string, int>(PileMarks.Comparer);
             foreach (PileRow pile in _project.Piles)
             {
                 string typeMark = Trim(pile.Type);
@@ -129,7 +129,7 @@ namespace mbi.rebarx.core
                 rows[typeMark] = count + 1;
             }
 
-            var groups = new Dictionary<string, List<PileTypeRow>>(StringComparer.OrdinalIgnoreCase);
+            var groups = new Dictionary<string, List<PileTypeRow>>(PileMarks.Comparer);
             var order = new List<string>();
             foreach (PileTypeRow row in _project.Types)
             {
@@ -186,7 +186,7 @@ namespace mbi.rebarx.core
                 bool cageOk = Check(Cell(PileTables.Types, row.Row, PileTables.CageLength), mark, row.CageLength,
                                     0, true, MaxCage, false, all);
                 // Every bar line carries the type's number of piles, so a number refused stops them all; a type with
-                // rows in the piles table is counted from them, and the number typed for it then feeds only P-04.
+                // rows in the piles table is counted from them, and the number typed for it then feeds only P-06.
                 int counted;
                 rows.TryGetValue(mark, out counted);
                 SourceRef typedCell = Cell(PileTables.Types, row.Row, PileTables.PileCount);
@@ -299,7 +299,7 @@ namespace mbi.rebarx.core
         private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> repeated)
         {
             var piles = new List<SchedulePile>();
-            var groups = new Dictionary<string, List<PileRow>>(StringComparer.OrdinalIgnoreCase);
+            var groups = new Dictionary<string, List<PileRow>>(PileMarks.Comparer);
             var order = new List<string>();
             foreach (PileRow pile in _project.Piles)
             {
@@ -325,7 +325,11 @@ namespace mbi.rebarx.core
                 TypeState type;
                 bool known = byMark.TryGetValue(typeMark, out type);
                 piles.Add(new SchedulePile(pile, known ? type.Mark : null));
-                if (!known && !repeated.Contains(typeMark))
+                if (known)
+                {
+                    if (HasCoordinates(pile)) type.Coordinates++;
+                }
+                else if (!repeated.Contains(typeMark))
                 {
                     Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Type)),
                         null,
@@ -343,6 +347,14 @@ namespace mbi.rebarx.core
                     new[] { IssueText.Pair("pile", mark), IssueText.Pair("count", (long)group.Count) });
             }
             return piles;
+        }
+
+        /// <summary>A pile has coordinates, for P-04, when its X and Y are both given and finite: one alone places no pile.</summary>
+        private static bool HasCoordinates(PileRow pile)
+        {
+            return pile.X.HasValue && pile.Y.HasValue
+                   && !double.IsNaN(pile.X.Value) && !double.IsInfinity(pile.X.Value)
+                   && !double.IsNaN(pile.Y.Value) && !double.IsInfinity(pile.Y.Value);
         }
 
         /// <summary>
@@ -392,9 +404,15 @@ namespace mbi.rebarx.core
                 Add(PileRules.TypeWithoutPiles, IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
                     null, new[] { IssueText.Pair("type", type.Mark) });
             }
-            if (type.Typed.HasValue && type.Typed.Value != type.Piles)
+            if (type.CountOk && type.Coordinates > 0 && type.Coordinates != type.Piles)
             {
                 Add(PileRules.PileCountDiffers, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
+                    null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Piles),
+                                  IssueText.Pair("coordinates", (long)type.Coordinates) });
+            }
+            if (type.Typed.HasValue && type.Typed.Value != type.Piles)
+            {
+                Add(PileRules.TypedCountDiffers, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
                     null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Typed.Value),
                                   IssueText.Pair("piles", (long)type.Piles) });
             }
@@ -1198,10 +1216,7 @@ namespace mbi.rebarx.core
             return "ring";
         }
 
-        private static string Trim(string text)
-        {
-            return text == null ? string.Empty : text.Trim();
-        }
+        private static string Trim(string text) => PileMarks.Normalize(text);
 
         private sealed class TypeState
         {
@@ -1246,8 +1261,11 @@ namespace mbi.rebarx.core
             /// <summary>The number of piles is valid.</summary>
             internal bool CountOk { get; set; }
 
-            /// <summary>The number typed beside rows in the piles table, when valid, for P-04; null otherwise.</summary>
+            /// <summary>The number typed beside rows in the piles table, when valid, for P-06; null otherwise.</summary>
             internal int? Typed { get; set; }
+
+            /// <summary>The type's piles the piles table gives coordinates for (P-04).</summary>
+            internal int Coordinates { get; set; }
 
             internal HashSet<BarRole> Blocked { get; } = new HashSet<BarRole>();
 

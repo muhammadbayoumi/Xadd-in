@@ -21,9 +21,11 @@ namespace mbi.rebarx.ui
     ///   type's rows in Piles (R1b, #310 issuecomment-7747486697);
     /// - a zone's From and To, which no table holds, from the lengths of its type's zones in the order of their No.: each
     ///   zone starts where the one before it ended, the first at the top of the cage, and ends its Length lower; a Length
-    ///   that is not a positive number ends no zone, so the zone after it starts where the last one before it ended (R1b,
-    ///   #310 issuecomment-7747731959, #508 issuecomment-7748971714). A No. that is not a number, which the platform
-    ///   reports, puts its zone after the type's numbered ones, and zones of one No. keep the table's order.
+    ///   that is not a positive number, or that ends its zone past the core's cage limit (<see cref="PileTables.MaxCageLength"/>),
+    ///   ends no zone, so the zone after it starts where the last one before it ended, and only the zone it gave is refused
+    ///   (R1b, #310 issuecomment-7747731959, #508 issuecomment-7748971714, #512). A No. that is not a number, which the
+    ///   platform reports, puts its zone after the type's numbered ones; zones of one No., or of none, are ordered by their
+    ///   cells, never their rows, since the platform's fingerprint ignores the rows' order (design 3.6.6).
     /// The platform reports some of the same cells in its own words, such as a blank lap. The owner chose one finding per
     /// cell, the platform's with the core's folded under it, repeated keys included; R3 builds it, where findings are
     /// first shown (#335 issuecomment-7671650049, #334).
@@ -153,9 +155,9 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Each zone of a zone table, in the read's order, with its From and To (<see cref="PileInput"/>): a type's zones
-        /// taken in the order of their No., each starting where the last before it with a positive Length ended. A type is
-        /// known by its mark trimmed and ignoring case, as the core knows it. Where each From came from is kept in
-        /// <paramref name="before"/>.
+        /// taken in the order of their No., then of their cells, each starting where the last zone before it that ended within
+        /// the cage limit ended. A type is known by its mark as the core knows it (<see cref="PileMarks"/>). Where each From
+        /// came from is kept in <paramref name="before"/>.
         /// </summary>
         private static IEnumerable<T> Zones<T>(IReadOnlyDictionary<string, TableSnapshot> tables, string table,
                                                Dictionary<string, int[]> before, Func<int, double, double, Func<string, CellValue>, T> build)
@@ -171,25 +173,56 @@ namespace mbi.rebarx.ui
                 numbers[i] = Number(cells[i](RebarXTables.Zone));
             }
 
-            // OrderBy is stable, so zones of one No., and those without a number, keep the table's order.
+            // Ties of No., and the zones without one, are broken by the rows' cells, so the rows' order changes nothing.
+            IReadOnlyList<string> columns = RebarXTables.CoreColumns(table);
             IEnumerable<int> order = Enumerable.Range(0, count).OrderBy(i => double.IsNaN(numbers[i]))
-                                               .ThenBy(i => double.IsNaN(numbers[i]) ? 0 : numbers[i]);
+                                               .ThenBy(i => double.IsNaN(numbers[i]) ? 0 : numbers[i])
+                                               .ThenBy(i => i, new ByCells(cells, columns));
             var from = new double[count];
             var to = new double[count];
             var above = new int[count];
-            var last = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var last = new Dictionary<string, int>(PileMarks.Comparer);
             foreach (int i in order)
             {
-                string type = Mark(cells[i](PileTables.Type)).Trim();
+                string type = PileMarks.Normalize(Mark(cells[i](PileTables.Type)));
                 int previous;
                 above[i] = last.TryGetValue(type, out previous) ? previous : -1;
                 from[i] = above[i] < 0 ? 0 : to[above[i]];
                 double length = Number(cells[i](RebarXTables.Length));
                 to[i] = from[i] + length;
-                if (length > 0) last[type] = i;
+                // Only a zone the core can place ends the chain: one refused (V-01) would blame the correct zones after it.
+                if (length > 0 && to[i] <= PileTables.MaxCageLength) last[type] = i;
             }
             before[table] = above;
             return Enumerable.Range(0, count).Select(i => build(i, from[i], to[i], cells[i])).ToList();
+        }
+
+        /// <summary>
+        /// Orders two rows by their cells, column by column: by the cell's kind, then a number by its value and anything else
+        /// by its text, ordinal. Two rows that compare equal hold the same cells, so their order changes no From or To.
+        /// </summary>
+        private sealed class ByCells : IComparer<int>
+        {
+            private readonly Func<string, CellValue>[] _cells;
+            private readonly IReadOnlyList<string> _columns;
+
+            internal ByCells(Func<string, CellValue>[] cells, IReadOnlyList<string> columns)
+            {
+                _cells = cells;
+                _columns = columns;
+            }
+
+            public int Compare(int x, int y)
+            {
+                foreach (string column in _columns)
+                {
+                    CellValue a = _cells[x](column), b = _cells[y](column);
+                    int c = a.Kind.CompareTo(b.Kind);
+                    if (c == 0) c = a.Kind == CellKind.Number ? a.Number.CompareTo(b.Number) : string.CompareOrdinal(a.ToString(), b.ToString());
+                    if (c != 0) return c;
+                }
+                return 0;
+            }
         }
 
         private static CellValue Cell(RowSnapshot row, string table, string column) => row[RebarXTables.HeaderOf(table, column)];

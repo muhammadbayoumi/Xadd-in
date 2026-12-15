@@ -12,6 +12,13 @@ namespace mbi.rebarx.core
     public static class PileTables
     {
         /// <summary>
+        /// The longest cage the core accepts, mm, and so the lowest a zone may end: V-01 refuses a Cage length, a From or a
+        /// To past it. A range that catches typing mistakes, the core's own (no code sets it); the reading uses it too, so
+        /// that a zone's Length past it ends no zone (#512).
+        /// </summary>
+        public const double MaxCageLength = 200000;
+
+        /// <summary>
         /// The project's values, Preferences, the page's name the owner chose (#310 issuecomment-7747825971): stock length,
         /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three
         /// options for where the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the
@@ -120,6 +127,19 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: a pile's toe level, m.</summary>
         public const string Toe = "Toe";
+    }
+
+    /// <summary>
+    /// How the core knows a pile type by its mark, wherever a row names one: trimmed, and ignoring case, so " p1 " in the
+    /// piles or a zone table is the type P1 (#231). The reading of the tables matches marks by the same rule (#512).
+    /// </summary>
+    public static class PileMarks
+    {
+        /// <summary>Compares two marks once each is <see cref="Normalize"/>d: ordinal, ignoring case.</summary>
+        public static StringComparer Comparer => StringComparer.OrdinalIgnoreCase;
+
+        /// <summary>A mark as the core matches it: trimmed; "" for null.</summary>
+        public static string Normalize(string mark) => mark == null ? string.Empty : mark.Trim();
     }
 
     /// <summary>
@@ -317,7 +337,7 @@ namespace mbi.rebarx.core
         /// <param name="cageLength">The cage's length, mm.</param>
         /// <param name="piles">
         /// The number of piles of the type, a whole number, as typed; null when left blank. A type with rows in the piles
-        /// table is counted from them, and this number is only compared with them (P-04).
+        /// table is counted from them, and this number is only compared with them (P-06).
         /// </param>
         public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles)
         {
