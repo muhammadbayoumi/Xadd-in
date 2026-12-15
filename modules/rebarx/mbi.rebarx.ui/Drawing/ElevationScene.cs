@@ -78,7 +78,7 @@ namespace mbi.rebarx.ui.drawing
         public static Scene Draw(PileTypeSchedule type, string version)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            if (type.Blocked.Count > 0 || !type.SpiralInsideDiameter.HasValue)
+            if (!PileScenes.Drawable(type))
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
             double exaggeration = Exaggeration(type.Row);
             if (!Scene.TakesExaggeration(exaggeration))
