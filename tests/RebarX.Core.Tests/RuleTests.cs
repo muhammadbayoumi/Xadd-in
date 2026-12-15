@@ -1939,6 +1939,7 @@ namespace RebarX.Core.Tests
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, null);
             input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, null, -2.5, -14.5));
             input.Piles.Add(new PileRow(3, "A4", "P1", double.NaN, 2000.0, -2.5, -14.5));
+            input.Piles.Add(new PileRow(4, "A5", "P1", 1000.0, double.NaN, -2.5, -14.5));
 
             PileSchedule schedule = input.Build();
 
@@ -1946,12 +1947,12 @@ namespace RebarX.Core.Tests
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Empty(issue.Blocks);
             Assert.Equal("P1", issue.Data["type"]);
-            Assert.Equal("4", issue.Data["count"]);
+            Assert.Equal("5", issue.Data["count"]);
             Assert.Equal("2", issue.Data["coordinates"]);
             Assert.Equal(3, issue.Data.Count);
             Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
             Expect.Only(schedule, PileRules.PileCountDiffers);
-            Assert.Equal(4, Expect.Type(schedule, "P1").Piles);
+            Assert.Equal(5, Expect.Type(schedule, "P1").Piles);
         }
 
         [Fact]
