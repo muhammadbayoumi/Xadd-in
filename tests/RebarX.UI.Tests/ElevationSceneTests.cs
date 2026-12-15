@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Xml;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -31,7 +33,9 @@ namespace RebarX.UI.Tests
             Assert.Equal(4 * 1000.0 / 12000, scene.VerticalExaggeration, 12);
             Assert.Equal("v1", scene.Version);
             Assert.Empty(type.Laps);
-            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2));
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
             AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.5, 0, -12, "drawing.concrete", ("drawing.concrete", 1.0), "type", "P1");
 
@@ -53,8 +57,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(4 * 1000.0 / 18000, scene.VerticalExaggeration, 12);
             Assert.Equal("v2", scene.Version);
-            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
-                ("bar.1", Bar1, 2));
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
             AssertBox(Assert.Single(Boxes(scene, "concrete")), 0.5, 0, -18, "drawing.concrete", ("drawing.concrete", 1.0), "type", "P1");
 
@@ -78,8 +83,9 @@ namespace RebarX.UI.Tests
         {
             Scene scene = ElevationScene.Draw(SizeChange(), "v1");
 
-            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
-                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2));
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2), ("bar.2", Bar2, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
             AssertBox(Assert.Single(Boxes(scene, "lap")), 830 / 2000.0, -6, -7, PileRoles.Lap, null, "type", "P1");
 
@@ -110,8 +116,9 @@ namespace RebarX.UI.Tests
                 new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings));
             Scene scene = ElevationScene.Draw(type, "v1");
 
-            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
-                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2));
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2), ("bar.2", Bar2, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
             // The T25 takes drawing.bar.1 though the T20 comes first top down. Of its two patterns, the one that spans the
             // cage comes first and stands at the full radius; the other spans 7 m of 12, at half the radius.
@@ -142,7 +149,9 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 8, 20) },
                 Spiral, Rings));
             Scene scene = ElevationScene.Draw(three, "v1");
-            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2));
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
             AssertBars(scene, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
@@ -157,7 +166,9 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 16, 20) },
                 Spiral, Rings));
             Scene sameSpan = ElevationScene.Draw(two, "v1");
-            AssertLayers(sameSpan, ("concrete", PileRoles.Concrete, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2));
+            AssertLayers(sameSpan, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
             AssertBars(sameSpan, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
@@ -172,8 +183,10 @@ namespace RebarX.UI.Tests
         {
             Scene scene = ElevationScene.Draw(FourBars(), "v1");
 
-            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
-                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2), ("bar.3", Bar3, 2));
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
+                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2), ("bar.3", Bar3, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
             AssertBox(Assert.Single(Boxes(scene, "lap")), 830 / 2000.0, -11, -12.7, PileRoles.Lap, null, "type", "P1");
 
             AssertBars(scene, "bar.1",
@@ -216,8 +229,9 @@ namespace RebarX.UI.Tests
                 added.Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar)));
 
             Scene scene = ElevationScene.Draw(type, "v1");
-            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1),
-                ("bar.1", Bar1, 2), ("bar.2", Bar2, 2));
+            AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2), ("bar.2", Bar2, 2),
+                ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
             // The eight lines that run the whole cage are one pattern, at the full radius; the four added are the other, at half.
             // Each laps, so its T32, P1-02, is on track 1.
@@ -291,7 +305,228 @@ namespace RebarX.UI.Tests
         {
             PileTypeSchedule type = Uniform(rings: new RingZoneRow[0]);
 
-            AssertLayers(ElevationScene.Draw(type, "v1"), ("concrete", PileRoles.Concrete, 0), ("bar.1", Bar1, 2));
+            AssertLayers(ElevationScene.Draw(type, "v1"), ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
+                ("bar.1", Bar1, 2), ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
+
+            // With no ring zone the title names none: it is the type's mark alone, the last text but one, above the note.
+            Label[] texts = Labels(ElevationScene.Draw(type, "v1"), "annotation");
+            AssertLabel(texts[texts.Length - 2], 0, -12 - 18 * 12.0 / 440, "P1", LabelAlignment.Centre);
+        }
+
+        [Fact]
+        public void The_spiral_is_drawn_turn_by_turn_at_its_true_pitch()
+        {
+            // The core gives the spiral as two bars of one stretch, 0 to 12.00 m: T10 at a pitch of 150, wound on the circle of
+            // 830 + 10, so at a radius of 0.42 m. A turn is two half turns of 75 mm: a front one, solid, from the left face to
+            // the right, then the back one behind it, dashed, from the right face back to the left (the owner's answer 2). Each
+            // is drawn with the stretch's first mark.
+            PileTypeSchedule type = Uniform();
+            Assert.Equal(830.0, type.SpiralInsideDiameter);
+            Assert.Equal(new[] { ("P1-02", 0.0, 12000.0, 10.0, 150.0), ("P1-03", 0.0, 12000.0, 10.0, 150.0) },
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar, bar.B.Value)));
+
+            Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
+
+            Assert.Equal(160, turns.Length);
+            for (int k = 0; k < turns.Length; k++)
+            {
+                double side = k % 2 == 0 ? -1 : 1;
+                AssertTurn(turns[k], "P1-02", side * 0.42, -0.075 * k, -side * 0.42, -0.075 * (k + 1),
+                    k % 2 == 0 ? LineKind.Solid : LineKind.Dashed);
+            }
+        }
+
+        [Fact]
+        public void Each_spiral_stretch_is_wound_on_its_own_bar_s_centre_line_in_both_views()
+        {
+            // T12@100 down to 3.00 m, then T10@175. The core takes the spiral's inside diameter as the pile's diameter less
+            // twice the cover and twice the largest spiral bar, 1000 - 2 * 75 - 2 * 12, and each stretch is wound on the circle
+            // of it plus its own bar (#422 item 2): 826 + 12, then 826 + 10. The section draws the same circle at a cut in
+            // each stretch.
+            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20,
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 12000, 10, 175) }, Rings));
+            Assert.Equal(826.0, type.SpiralInsideDiameter);
+            Assert.Equal(new[] { ("P1-02", 0.0, 3000.0, 12.0, 100.0), ("P1-03", 0.0, 3000.0, 12.0, 100.0),
+                                 ("P1-04", 3000.0, 12000.0, 10.0, 175.0), ("P1-05", 3000.0, 12000.0, 10.0, 175.0) },
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar, bar.B.Value)));
+
+            // 3000 at a half pitch of 50 is 60 half turns, and 9000 at 87.5 takes 102: a 103rd would end at 12.0125 m, which
+            // is past the cage.
+            Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
+            Assert.Equal(162, turns.Length);
+            AssertTurn(turns[0], "P1-02", -0.419, 0, 0.419, -0.05, LineKind.Solid);
+            AssertTurn(turns[59], "P1-02", 0.419, -2.95, -0.419, -3, LineKind.Dashed);
+            AssertTurn(turns[60], "P1-04", -0.418, -3, 0.418, -3.0875, LineKind.Solid);
+            AssertTurn(turns[161], "P1-04", 0.418, -3 - 0.0875 * 101, -0.418, -3 - 0.0875 * 102, LineKind.Dashed);
+
+            IReadOnlyList<SectionCut> cuts = Cuts(type);
+            Assert.Equal(new[] { ("A", 1500.0), ("B", 7500.0) }, cuts.Select(cut => (cut.Letter, cut.At)));
+            Scene first = SectionScene.Draw(type, cuts[0], "v1"), second = SectionScene.Draw(type, cuts[1], "v1");
+            Assert.Equal(0.419, Assert.IsType<Arc>(Assert.Single(Layer(first, "spiral").Primitives)).Radius, 6);
+            Assert.Equal(0.418, Assert.IsType<Arc>(Assert.Single(Layer(second, "spiral").Primitives)).Radius, 6);
+        }
+
+        [Fact]
+        public void A_half_turn_that_ends_at_its_stretch_s_end_is_drawn()
+        {
+            // A spiral of T10@128.8 down to 1.61 m, then T10@150 over the rest of a 12 m cage; the core gives the first
+            // stretch the bars P1-02 and P1-03, the second P1-04 and P1-05. A pitch of 128.8 halves to 64.4, and 25 * 64.4 is
+            // 1610.0000000000002 in floating point: a hair past where the first stretch ends, within the core's tolerance
+            // (BarCutting.Tolerance). So its 25th half turn is drawn, and the second stretch starts with a front half turn
+            // of its own.
+            var spiral = new[]
+            {
+                new SpiralZoneRow(0, "P1", 0, 1610, 10, 128.8), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
+            };
+            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, spiral, Rings));
+
+            Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
+
+            Assert.Equal(163, turns.Length);       // 25, then 138: 10390 at a half pitch of 75
+            AssertTurn(turns[24], "P1-02", -0.42, -1.5456, 0.42, -1.61, LineKind.Solid);
+            AssertTurn(turns[25], "P1-04", -0.42, -1.61, 0.42, -1.685, LineKind.Solid);
+        }
+
+        [Fact]
+        public void Each_cut_is_marked_outside_both_faces_and_lettered()
+        {
+            // The spiral changes pitch at 4.80 m, so a cut falls at 2.40 m and another at 11.40 m. The page draws each cut's
+            // marks from 4 to 12 of its pixels outside each face, and its letter 15 outside (build.py:157-177).
+            PileTypeSchedule type = StockLap();
+            Scene scene = ElevationScene.Draw(type, "v2");
+            IReadOnlyList<SectionCut> cuts = Cuts(type);
+            Assert.Equal(new[] { ("A", 2400.0), ("B", 11400.0) }, cuts.Select(cut => (cut.Letter, cut.At)));
+            double px = 1.0 / 110;                                      // m: one of the page's pixels across
+
+            Polyline[] marks = Lines(scene, "section-cut");
+            (double From, double To, double At)[] expected =
+            {
+                (-0.5 - 12 * px, -0.5 - 4 * px, -2.4), (0.5 + 4 * px, 0.5 + 12 * px, -2.4),
+                (-0.5 - 12 * px, -0.5 - 4 * px, -11.4), (0.5 + 4 * px, 0.5 + 12 * px, -11.4),
+            };
+            Assert.Equal(expected.Length, marks.Length);
+            for (int i = 0; i < marks.Length; i++)
+            {
+                AssertPoints(marks[i].Points, (expected[i].From, expected[i].At), (expected[i].To, expected[i].At));
+                Assert.False(marks[i].Closed);
+                AssertStroke(marks[i].Stroke, "drawing.section-cut", 1.8);
+                Assert.Equal(new EntityRef("type", "P1"), marks[i].Entity);
+            }
+
+            // The letters come after the three levels' labels: each cut's on the left, then on the right.
+            Label[] texts = Labels(scene, "annotation");
+            Assert.Equal(new[] { "0.00", "4.80", "18.00" }, texts.Take(3).Select(text => text.Text));
+            AssertLabel(texts[3], -0.5 - 15 * px, -2.4, "A", LabelAlignment.MiddleRight);
+            AssertLabel(texts[4], 0.5 + 15 * px, -2.4, "A", LabelAlignment.MiddleLeft);
+            AssertLabel(texts[5], -0.5 - 15 * px, -11.4, "B", LabelAlignment.MiddleRight);
+            AssertLabel(texts[6], 0.5 + 15 * px, -11.4, "B", LabelAlignment.MiddleLeft);
+        }
+
+        [Fact]
+        public void The_texts_are_written_where_the_page_writes_them()
+        {
+            // A pile like the page's P1 (#350). Each of the page's offsets is read in its pixels: the pile 110 px wide and the
+            // cage 440 px tall, so one is 1/110 of the pile across and 1/440 of the cage down.
+            PileTypeSchedule type = TwoPatterns();
+            Scene scene = ElevationScene.Draw(type, "v1");
+            Assert.Equal(new[] { ("A", 1500.0), ("B", 7000.0), ("C", 14500.0) }, Cuts(type).Select(cut => (cut.Letter, cut.At)));
+            IReadOnlyList<Primitive> annotation = Layer(scene, "annotation").Primitives;
+            double across = 1.2 / 110, down = 18.0 / 440;      // m: one of the page's pixels, across and down
+
+            Assert.Equal(20, annotation.Count);
+
+            // 0 to 7: each level in turn, a tick from 14 px outside the left face to it, then its depth in metres beside it.
+            (double At, string Metres)[] levels = { (0, "0.00"), (-3, "3.00"), (-11, "11.00"), (-18, "18.00") };
+            for (int i = 0; i < levels.Length; i++)
+            {
+                Polyline tick = Assert.IsType<Polyline>(annotation[2 * i]);
+                AssertPoints(tick.Points, (-0.6 - 14 * across, levels[i].At), (-0.6, levels[i].At));
+                Assert.False(tick.Closed);
+                AssertStroke(tick.Stroke, "drawing.annotation", 1);
+                Assert.Equal(new EntityRef("type", "P1"), tick.Entity);
+                AssertLabel(Assert.IsType<Label>(annotation[2 * i + 1]), -0.6 - 17 * across, levels[i].At, levels[i].Metres,
+                    LabelAlignment.MiddleRight);
+            }
+
+            // 8 to 13: each cut's letter, 15 px outside the left face, then outside the right.
+            (string Letter, double At)[] letters = { ("A", -1.5), ("B", -7), ("C", -14.5) };
+            for (int i = 0; i < letters.Length; i++)
+            {
+                AssertLabel(Assert.IsType<Label>(annotation[8 + 2 * i]), -(0.6 + 15 * across), letters[i].At, letters[i].Letter,
+                    LabelAlignment.MiddleRight);
+                AssertLabel(Assert.IsType<Label>(annotation[9 + 2 * i]), 0.6 + 15 * across, letters[i].At, letters[i].Letter,
+                    LabelAlignment.MiddleLeft);
+            }
+
+            // 14 to 17: each longitudinal zone's bars, then each spiral stretch's pitch, 30 px outside the right face; a
+            // spiral's 14 px below the middle of its stretch.
+            double beside = 0.6 + 30 * across;
+            AssertLabel(Assert.IsType<Label>(annotation[14]), beside, -5.5, "20T25", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[15]), beside, -14.5, "10T25", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[16]), beside, -1.5 - 14 * down, "T12@100", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[17]), beside, -10.5 - 14 * down, "T12@150", LabelAlignment.MiddleLeft);
+
+            // 18 and 19: the title, 18 px under the cage, and the note on the cage's proportion and the scene's exaggeration,
+            // 34 px under it.
+            AssertLabel(Assert.IsType<Label>(annotation[18]), 0, -18 - 18 * down, "P1 \u00B7 rings T16 @ 2.00 m", LabelAlignment.Centre);
+            AssertLabel(Assert.IsType<Label>(annotation[19]), 0, -18 - 34 * down, "drawn 4\u00D7 as tall as wide \u00B7 vertical 0.27",
+                LabelAlignment.Centre);
+        }
+
+        [Fact]
+        public void Levels_within_the_core_s_tolerance_are_written_once()
+        {
+            // Z-01 lets a zone start within BarCutting.Tolerance, a millionth of a mm, of where the last one ended, so the
+            // ends of two kinds of zone can lie a hair apart: the longitudinal bars' first zone here ends at 1609.9999999,
+            // and the spiral's at 1610, and the core gives no issue. The elevation's levels are PileSections' own, which
+            // keep two ends within the tolerance as one, the shallower, for the cuts too; so the level is written once.
+            var longitudinal = new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 1609.9999999, 16, 20), new LongitudinalZoneRow(1, "P1", 1609.9999999, 12000, 16, 20),
+            };
+            var spiral = new[]
+            {
+                new SpiralZoneRow(0, "P1", 0, 1610, 10, 150), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
+            };
+            PileTypeSchedule type = One(Schedule(Pile, "P1", longitudinal, spiral, Rings));
+            Assert.Equal(new[] { (0.0, 1610.0), (1610.0, 12000.0) },
+                SpiralBars(type).Select(bar => (bar.From, bar.To)).Distinct());
+            IReadOnlyList<Primitive> annotation = Layer(ElevationScene.Draw(type, "v1"), "annotation").Primitives;
+            Label[] texts = annotation.OfType<Label>().ToArray();
+            Polyline[] ticks = annotation.OfType<Polyline>().ToArray();
+
+            Assert.Equal("1.61", Assert.Single(texts, text => text.Text == "1.61").Text);
+            Assert.Equal(3, ticks.Length);              // one for each of 0, 1.61 and 12.00 m
+            Assert.Equal(new[] { "0.00", "1.61", "12.00" }, texts.Take(3).Select(text => text.Text));
+            double across = 1.0 / 110;                  // m: one of the page's pixels across
+            double level = -1.6099999999;               // m: where the shallower of the two ends lies
+            AssertPoints(ticks[1].Points, (-0.5 - 14 * across, level), (-0.5, level));
+            AssertLabel(texts[1], -0.5 - 17 * across, level, "1.61", LabelAlignment.MiddleRight);
+        }
+
+        [Fact]
+        public void The_texts_write_a_point_in_every_culture()
+        {
+            // A spiral of T10@128.8 down to 1.61 m, then T10@150 over the rest of a 12 m cage: its pitch has a decimal
+            // fraction, 128.8, and its first stretch ends at 1.61 m. German writes a decimal comma, 1,61 and 0,33: every
+            // number takes the invariant culture, so no text changes with the thread's.
+            var spiral = new[]
+            {
+                new SpiralZoneRow(0, "P1", 0, 1610, 10, 128.8), new SpiralZoneRow(1, "P1", 1610, 12000, 10, 150),
+            };
+            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, spiral, Rings));
+            CultureInfo culture = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
+                Assert.Equal(new[] { "0.00", "1.61", "12.00", "A", "A", "B", "B", "16T20", "T10@128.8", "T10@150",
+                                     "P1 \u00B7 rings T16 @ 2.50 m", "drawn 4\u00D7 as tall as wide \u00B7 vertical 0.33" },
+                    Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(text => text.Text));
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = culture;
+            }
         }
 
         [Fact]
@@ -347,6 +582,9 @@ namespace RebarX.UI.Tests
             Assert.Equal("type", PileEntities.Type);
             Assert.Equal("bar", PileEntities.Bar);
             Assert.Equal("drawing.lap", PileRoles.Lap);
+            Assert.Equal("drawing.spiral", PileRoles.Spiral);
+            Assert.Equal("drawing.section-cut", PileRoles.SectionCut);
+            Assert.Equal("drawing.annotation", PileRoles.Annotation);
         }
 
         [Fact]
@@ -456,6 +694,18 @@ namespace RebarX.UI.Tests
 
         private static Layer Layer(Scene scene, string id) => scene.Layers.Single(layer => layer.Id == id);
 
+        /// <summary>The type's spiral bars, in mark order.</summary>
+        private static IEnumerable<ScheduleBar> SpiralBars(PileTypeSchedule type) => type.Bars.Where(bar => bar.Role == BarRole.Spiral);
+
+        /// <summary>Where the type's cross-sections are cut (R2c), each with its letter.</summary>
+        private static IReadOnlyList<SectionCut> Cuts(PileTypeSchedule type)
+        {
+            return PileSections.Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones);
+        }
+
+        /// <summary>The labels of a layer, in drawing order; a layer's ticks are left out.</summary>
+        private static Label[] Labels(Scene scene, string id) => Layer(scene, id).Primitives.OfType<Label>().ToArray();
+
         /// <summary>The size of the longitudinal bar a drawn bar stands for: that of its mark.</summary>
         private static double Size(PileTypeSchedule type, Polyline line)
         {
@@ -518,6 +768,35 @@ namespace RebarX.UI.Tests
             Assert.False(line.Closed);
             AssertStroke(line.Stroke, "drawing.ring", 1.6);
             Assert.Equal(new EntityRef("bar", mark), line.Entity);
+        }
+
+        /// <summary>
+        /// A half turn of the spiral: two points, not closed, the spiral's stroke 0.5 px wide, solid or dashed, and the bar
+        /// mark it is drawn with.
+        /// </summary>
+        private static void AssertTurn(Polyline turn, string mark, double x1, double y1, double x2, double y2, LineKind kind)
+        {
+            AssertPoints(turn.Points, (x1, y1), (x2, y2));
+            Assert.False(turn.Closed);
+            Assert.Equal(("drawing.spiral", kind, 0.5, SizeUnit.Device), (turn.Stroke.Role, turn.Stroke.Kind, turn.Stroke.Width, turn.Stroke.Unit));
+            Assert.Equal(new EntityRef("bar", mark), turn.Entity);
+        }
+
+        /// <summary>
+        /// A text of the page: its anchor in metres to 6 places, its text, 11 px and level, its alignment, the annotation
+        /// role, and the type it stands for.
+        /// </summary>
+        private static void AssertLabel(Label label, double x, double y, string text, LabelAlignment alignment)
+        {
+            Assert.Equal(x, label.Anchor.X, 6);
+            Assert.Equal(y, label.Anchor.Y, 6);
+            Assert.Equal(text, label.Text);
+            Assert.Equal(11.0, label.Size);
+            Assert.Equal(SizeUnit.Device, label.Unit);
+            Assert.Equal(alignment, label.Alignment);
+            Assert.Equal(0, label.Angle);
+            Assert.Equal("drawing.annotation", label.Role);
+            Assert.Equal(new EntityRef("type", "P1"), label.Entity);
         }
 
         /// <summary>A line's points, in metres to 6 places.</summary>
