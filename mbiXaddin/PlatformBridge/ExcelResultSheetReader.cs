@@ -259,7 +259,8 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(used); }
         }
 
-        private static void Size(Excel.Range range, out int rows, out int columns)
+        /// <summary>A range's row and column counts, each through its own COM get. The range stays the caller's.</summary>
+        internal static void Size(Excel.Range range, out int rows, out int columns)
         {
             Excel.Range rowRange = null, columnRange = null;
             try
