@@ -175,6 +175,14 @@ namespace Platform.Tests.Editing
             ResultSheetPlan plan = Added(Stamp(), BbsSheet());
             ResultStamp longer = Stamp(new KeyValuePair<string, string>("Matching tolerance", "5 mm"));
             Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(longer, BbsSheet(), plan)).ParamName);
+            Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), BbsSheet(scheduleRows: 12), plan)).ParamName);
+            Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), BbsSheet(scheduleRows: 8), plan)).ParamName);
+            Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), BbsSheet(summaryLines: 3), plan)).ParamName);
+            var wider = new ResultSheet("RebarX BBS", BbsSheet().Blocks.Concat(new[] { new ResultBlock("Wide", null, new ResultTable("RebarX_Wide",
+                Enumerable.Range(1, 4).Select(i => new ResultColumn("C" + i, ResultColumnKind.Number)).ToList(), new IReadOnlyList<CellValue>[0])) }).ToList());
+            ResultSheet narrower = new ResultSheet("RebarX BBS", wider.Blocks.Take(4).Concat(new[] { new ResultBlock("Wide", null, new ResultTable("RebarX_Wide",
+                Enumerable.Range(1, 3).Select(i => new ResultColumn("C" + i, ResultColumnKind.Number)).ToList(), new IReadOnlyList<CellValue>[0])) }).ToList());
+            Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), wider, Added(Stamp(), narrower))).ParamName);
             var fewerBlocks = new ResultSheet("RebarX BBS", BbsSheet().Blocks.Take(3).ToList());
             Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), fewerBlocks, plan)).ParamName);
 
@@ -200,6 +208,7 @@ namespace Platform.Tests.Editing
             Assert.Contains(mixed.RowChanges, c => c.Kind == RowChangeKind.Delete);
             long inserts = mixed.RowChanges.Where(c => c.Kind == RowChangeKind.Insert).Sum(c => (long)c.Count);
             Assert.True(ResultSheetWrite.RowsFit(mixed, RawTable.LastSheetRow - (int)inserts));
+            Assert.False(ResultSheetWrite.RowsFit(mixed, RawTable.LastSheetRow - (int)inserts + 1));
 
             ResultSheetPlan same = Rewrite(BbsSheet(), Written(BbsSheet()));
             Assert.DoesNotContain(same.RowChanges, c => c.Kind == RowChangeKind.Insert);

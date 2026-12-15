@@ -117,7 +117,7 @@ namespace mbi.platform.editing
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             CheckPlan(plan);
             ResultSheetLayout layout = plan.Layout;
-            if (layout.Blocks.Count != sheet.Blocks.Count || layout.StampLastRow != stamp.RowCount)
+            if (!SameLayout(layout, ResultSheetLayout.Of(stamp, sheet)))
                 throw new ArgumentException("The plan was made for another sheet or stamp.", nameof(plan));
 
             var stampRange = new SheetRange(1, stamp.RowCount, 1, ResultStampRead.Columns);
@@ -203,6 +203,22 @@ namespace mbi.platform.editing
             for (int r = 0; r < cells.GetLength(0); r++)
                 for (int c = 0; c < cells.GetLength(1); c++) copy[r, c] = cells[r, c];
             return copy;
+        }
+
+        // Every row and count the write takes from the layout, so a plan made for another sheet of the same shape is caught.
+        private static bool SameLayout(ResultSheetLayout planned, ResultSheetLayout actual)
+        {
+            if (planned.StampLastRow != actual.StampLastRow || planned.ColumnCount != actual.ColumnCount
+                || planned.Blocks.Count != actual.Blocks.Count)
+                return false;
+            for (int i = 0; i < planned.Blocks.Count; i++)
+            {
+                ResultBlockLayout a = planned.Blocks[i], b = actual.Blocks[i];
+                if (a.TitleRow != b.TitleRow || a.LineCount != b.LineCount || a.HeaderRow != b.HeaderRow
+                    || a.BodyRowCount != b.BodyRowCount || a.TotalRow != b.TotalRow || a.LastRow != b.LastRow)
+                    return false;
+            }
+            return true;
         }
 
         private static void CheckPlan(ResultSheetPlan plan)
