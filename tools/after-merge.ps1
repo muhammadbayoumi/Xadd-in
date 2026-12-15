@@ -32,13 +32,13 @@
 # Hence: git writes the patch itself, `apply --check` gates the revert, a `finally` restores on every
 # exit, and the patch file's existence is the resume flag.
 #
-# ONE DEPARTURE FROM .claude/review-profile.md, DELIBERATE
+# ONE DEPARTURE FROM .claude/mbi-review-profile.md, DELIBERATE
 # The profile says `/t:Compile`, never `/t:Build`, because a full build rewrites the HKCU registration
 # and can disturb an open Excel. That rule is written for a reviewer proving a change compiles. This
 # script's whole purpose is the opposite: to get the build into Excel, which needs the manifests
 # regenerated and the registration pointing at this checkout. Both of the profile's stated reasons are
 # handled rather than ignored - Excel is proven closed before the build and re-proven after, and the
-# registration is read back. See the issue filed against the profile to scope its wording.
+# registration is read back. Issue #65 is filed against the profile to scope that rule's wording.
 #
 # ASCII-only: a .ps1 without a BOM is read as ANSI by Windows PowerShell, and non-ASCII inside a
 # string literal turns into mojibake that breaks the parser with misleading errors.
@@ -282,7 +282,9 @@ if ($Plan) {
     # The run stops unless this is main tracking origin/main, so the plan says what it is.
     $planUp = Get-GitValue $R @('rev-parse','--abbrev-ref','@{u}')
     Info ('branch        ' + (Get-GitValue $R @('rev-parse','--abbrev-ref','HEAD')) + '  ' + (Get-GitValue $R @('rev-parse','--short','HEAD')) + $(if ($planUp -eq 'origin/main') { '  -> origin/main' } elseif ($planUp) { '  -> ' + $planUp + '   (the run requires origin/main)' } else { '  (no upstream; the run requires origin/main)' }))
-    Info ('dirty         ' + ((Invoke-Git $R @('status','--porcelain')).Out -replace "`n", ' | '))
+    # --no-optional-locks: a plain `git status` refreshes .git/index as a side effect, and this view
+    # changes nothing.
+    Info ('dirty         ' + ((Invoke-Git $R @('--no-optional-locks','status','--porcelain')).Out -replace "`n", ' | '))
     if (Test-Path $Dll) { Info ('dll           ' + (Get-Item $Dll).LastWriteTime) } else { Info 'dll           (not built)' }
     Info ('EXCEL procs   ' + (@(Get-Process EXCEL -ErrorAction SilentlyContinue).Count))
     Info ('patch parked  ' + $(if (Test-Path $script:PatchFile) { 'YES - ' + $script:PatchFile + '  (step 2 would resume it)' } else { 'no' }))
