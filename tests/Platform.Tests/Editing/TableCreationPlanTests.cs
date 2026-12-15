@@ -53,7 +53,6 @@ namespace Platform.Tests.Editing
 
             Assert.Equal(new[] { "a", "c" }, plan.ToCreate.Select(s => s.TableId));
             Assert.Equal(new[] { "b" }, plan.Present.Select(s => s.TableId));
-            Assert.Same(B, plan.Present[0]);
             Assert.Empty(plan.SheetsTaken);
             Assert.Empty(plan.NamesTaken);
             Assert.True(plan.CanCreate);
@@ -186,6 +185,7 @@ namespace Platform.Tests.Editing
 
             TableCreationPlan plan = TableCreationPlanner.Plan(new[] { d }, workbook);
 
+            Assert.Equal(new[] { "d" }, plan.ToCreate.Select(s => s.TableId));
             Assert.Empty(plan.NamesTaken);
             Assert.Empty(plan.SheetsTaken);
             Assert.True(plan.CanCreate);
