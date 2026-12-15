@@ -144,12 +144,23 @@ function Get-CsprojState {
 }
 
 # Does the csproj ON DISK still carry conflict markers? The status columns say whether git lists the
-# path as unmerged; this says whether the file itself is whole. The two can disagree: an owner who
-# has edited the two lines but not yet run the command that records the resolution has a file with
-# no markers and a path git still lists as UU. A message about markers is printed only when this
-# says there are any.
+# path as unmerged; this says whether the file itself is whole. The two disagree in both directions.
+# An owner who has edited the two lines but not yet run the command that records the resolution has
+# a file with no markers and a path git still lists as UU. And `restore --staged` turns UU into ` M`
+# whether or not the markers were edited out: read the status alone and that ` M` says "the override,
+# whole". The first version did, deleted the patch - the only good copy - and ended "The build is in
+# place". So this is asked wherever a ` M` is about to be trusted.
+# git is asked rather than a text search: `git diff --check HEAD` reads the file as git sees it, line
+# endings normalised, and knows a marker by its own rule. Measured on git 2.55 for a file that holds
+# three markers, with the path UU and again after `restore --staged` (exit 2, stdout, nothing else):
+#     mbiXaddin/mbiXaddin.csproj:7: leftover conflict marker
+# The same command flags trailing whitespace with the same exit code on the same stream:
+#     mbiXaddin/mbiXaddin.csproj:4: trailing whitespace.
+# So neither the exit code nor a count of lines is the answer; only the lines that say so are. And
+# the text is matched without a full stop, because this git prints none after "marker".
 function Test-CsprojHasMarkers {
-    return [bool](Select-String -Path $Csproj -Pattern '^(<<<<<<<|>>>>>>>)' -Quiet -ErrorAction SilentlyContinue)
+    $c = Invoke-Git $script:Repo @('diff','--check','HEAD','--',$script:CsprojRel)
+    return [bool](@($c.Lines | Where-Object { $_ -like '*leftover conflict marker*' }).Count)
 }
 
 # How to end a conflicted re-apply, printed wherever one is met: by the run that produced it
@@ -159,20 +170,30 @@ function Test-CsprojHasMarkers {
 # What it says about the file is read from the file, not inferred from the status: markers still
 # there, or edited and not yet recorded. To an owner who has just resolved it by hand, "resolve it by
 # hand" reads as the script not looking, which is how a STOP comes to be ignored.
+# With markers in the file the two steps are numbered, in the order that works. The command came
+# last and unnumbered in the first version, and run FIRST it turns UU into ` M` with every marker
+# still in the file: nothing in the old text said it would not.
 function Show-ConflictRemedy {
-    if (Test-CsprojHasMarkers) {
-        Write-Host '      The csproj holds CONFLICT MARKERS, not a working file. Resolve it by hand:' -ForegroundColor Yellow
-        Write-Host '      keep the pulled version and set only <ManifestKeyFile> and' -ForegroundColor Yellow
-        Write-Host '      <ManifestCertificateThumbprint> back to this machine''s values, then' -ForegroundColor Yellow
+    $markers = Test-CsprojHasMarkers
+    if ($markers) {
+        Write-Host '      The csproj holds CONFLICT MARKERS, not a working file. Two steps, in this order:' -ForegroundColor Yellow
+        Write-Host '      1. Edit the markers out: keep the pulled version of the file and set only' -ForegroundColor Yellow
+        Write-Host '         <ManifestKeyFile> and <ManifestCertificateThumbprint> back to this machine''s values.' -ForegroundColor Yellow
+        Write-Host '      2. Only then record the resolution:' -ForegroundColor Yellow
     }
     else {
         Write-Host ('      The csproj holds no conflict markers, but git still lists it as ' + (Get-CsprojState) + ': the') -ForegroundColor Yellow
         Write-Host '      resolution is not recorded. Check that <ManifestKeyFile> and' -ForegroundColor Yellow
-        Write-Host '      <ManifestCertificateThumbprint> hold this machine''s values, then' -ForegroundColor Yellow
+        Write-Host '      <ManifestCertificateThumbprint> hold this machine''s values, then record it:' -ForegroundColor Yellow
     }
     Write-Host ('      git -C "' + $script:Repo + '" restore --staged -- ' + $script:CsprojRel) -ForegroundColor Yellow
-    Write-Host '      That marks it resolved and leaves it unstaged, which is what the next run expects.' -ForegroundColor Yellow
-    Write-Host '      Then run this script again: step 2 finds the override and clears the patch itself.' -ForegroundColor Yellow
+    if ($markers) {
+        Write-Host '      That command records a resolution; it does not make one. Run before step 1, it' -ForegroundColor Yellow
+        Write-Host '      leaves the markers where they are, and the next run stops at step 2 again.' -ForegroundColor Yellow
+    }
+    Write-Host '      It leaves the file unstaged, which is what the next run expects.' -ForegroundColor Yellow
+    Write-Host '      Then run this script again: step 2 reads the file for markers, and only a file' -ForegroundColor Yellow
+    Write-Host '      without them goes on and clears the patch.' -ForegroundColor Yellow
     Write-Host ('      The patch is kept at ' + $script:PatchFile + '. See issue #32.') -ForegroundColor Yellow
 }
 
@@ -272,7 +293,8 @@ if ($Plan) {
         '                                            stopped holding the signing override. The csproj',
         '                                            decides what happens: unmerged (UU), stop and KEEP',
         '                                            the patch; a local change, the patch is stale;',
-        '                                            clean, re-apply the patch first',
+        '                                            clean, re-apply the patch first. The file is read',
+        '                                            for markers before any patch is deleted',
         '  3  record the baseline HEAD and DLL        taken after the pull it can prove nothing',
         '  4  fetch                                   BEFORE the park: every comparison below reads',
         '                                            origin/main, and only a fetch moves it. Then the',
@@ -283,7 +305,9 @@ if ($Plan) {
         '                                            back BEFORE the revert destroys the original',
         '  7  merge --ff-only                        an assertion, not a convenience: it refuses rather',
         '                                            than inventing a merge commit on main',
-        '  8  re-apply the patch                     and a finally re-applies it on every abort too',
+        '  8  re-apply the patch                     and a finally re-applies it on every abort too. Then',
+        '                                            the file is read for markers: a patch parked from',
+        '                                            a file that held them comes back clean, with them',
         '  9  prove the tree                          merge-base --is-ancestor <merge>, and HEAD...@{u}',
         '                                            must be 0 0',
         ' 10  fingerprint the tree                    so step 13 can tell whether anything wrote to it',
@@ -378,9 +402,21 @@ try {
             Die $what ('Resolve it as printed above, then run this script again. The patch is kept at ' + $script:PatchFile + '.')
         }
         if ($cs) {
-            # A plain local change. Unstaged (` M`) after the remedy above, staged (`M `) if it was
-            # `git add`ed instead: either way the file is whole and holds the override, and the patch
-            # on disk describes a tree that no longer exists.
+            # ` M` or `M `: a plain local change as far as git lists it. That is not proof of a whole
+            # file. The remedy above ends in `restore --staged`, which turns UU into ` M` whether or
+            # not the markers were edited out, and the first version read that ` M` as "the override,
+            # whole", deleted the patch - the only good copy - and ran on to "The build is in place".
+            # So the file itself is read before the patch goes.
+            if (Test-CsprojHasMarkers) {
+                Write-Host ''
+                Write-Host ('      STILL HOLDING CONFLICT MARKERS: ' + $cs + ' ' + $script:CsprojRel) -ForegroundColor Red
+                Write-Host '      Git no longer lists the path as unmerged, but the file is not whole.' -ForegroundColor Red
+                Show-ConflictRemedy
+                Die 'the csproj holds conflict markers, not a working file.' ('Edit them out as printed above, then run this script again. The patch is kept at ' + $script:PatchFile + '.')
+            }
+            # Unstaged (` M`) after the remedy above, staged (`M `) if it was `git add`ed instead.
+            # No markers in it: a whole file with a local change, which is as much as this step can
+            # see. The patch on disk describes a tree that no longer exists.
             Ok ('the csproj already holds the override as a local change (' + $cs + '), so nothing was lost - the stale patch is removed')
             Remove-Item $script:PatchFile -Force
         }
@@ -496,6 +532,16 @@ try {
         if ($script:ParkConflicted) { Die 'the signing override came back as a CONFLICT, not a file.' 'Resolve it as printed above, then run this script again. Do NOT build with conflict markers in the project file.' }
         $still = Get-CsprojState
         if (-not $still) { Die 'the csproj delta is gone after re-applying.' ('The patch is kept at ' + $script:PatchFile + '. Restore it by hand before building.') }
+        # Not `UU`, and still not proof of a whole file. The patch itself can carry markers: when no
+        # patch was on disk at step 2 nothing there read the csproj, so one that already held them
+        # was parked as it stood, and here it comes back exactly as it was, to a clean apply. The
+        # build would fail on it with an error that says nothing about this, so stop before it.
+        if (Test-CsprojHasMarkers) {
+            Write-Host ''
+            Write-Host ('      the csproj came back holding CONFLICT MARKERS (' + $still + ' ' + $script:CsprojRel + ').') -ForegroundColor Red
+            Show-ConflictRemedy
+            Die 'the csproj holds conflict markers, not a working file.' ('Edit them out as printed above, then run this script again. The patch is kept at ' + $script:PatchFile + '.')
+        }
         $script:Parked = $false
         Remove-Item $script:PatchFile -Force -ErrorAction SilentlyContinue
         Ok 'signing override is back, and the patch file is cleared'
