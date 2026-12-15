@@ -69,6 +69,8 @@ $script:ParkConflicted = $false
 $script:PatchFile = $null
 $script:Repo = $null
 $script:CsprojRel = 'mbiXaddin/mbiXaddin.csproj'
+# The `git status --porcelain` states of an UNMERGED path: UU, AA, DU, UD, DD, AU, UA.
+$script:Unmerged = '^(U.|.U|AA|DD)'
 
 function Step([string]$t) { $script:step++; Write-Host ''; Write-Host ("  [$script:step] " + $t) -ForegroundColor Cyan }
 function Info([string]$t) { Write-Host ('      ' + $t) }
@@ -122,12 +124,38 @@ $script:PatchFile = Join-Path $env:TEMP ('mbix-local-csproj-' + $tag + '.patch')
 
 # ---------------------------------------------------------------- the restore, from anywhere
 
+# The csproj's two status columns from `git status --porcelain` - ' M' unstaged, 'M ' staged, 'MM'
+# both, 'UU' unmerged - or '' when it holds nothing against HEAD. Every place that asks whether the
+# csproj holds a local change asks it HERE, staged and unstaged together. The first version asked
+# `git diff --name-only`, which answers about unstaged changes only: a resolved conflict that had
+# been `git add`ed read as clean, and an UNMERGED file was listed like any dirty one (PR #64).
+function Get-CsprojState {
+    $s = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
+    if (-not $s.Out) { return '' }
+    return $s.Out.Substring(0, 2)
+}
+
+# How to end a conflicted re-apply, printed wherever one is met: by the run that produced it
+# (Restore-Park) and by the next run if the csproj is still unmerged (step 2). The remedy leaves the
+# resolved file UNSTAGED. The first version said `git add`; the next run then saw no unstaged change,
+# called that "could not be restored", and stopped on a file that was in fact resolved.
+function Show-ConflictRemedy {
+    Write-Host '      The csproj holds CONFLICT MARKERS, not a working file. Resolve it by hand:' -ForegroundColor Yellow
+    Write-Host '      keep the pulled version and set only <ManifestKeyFile> and' -ForegroundColor Yellow
+    Write-Host '      <ManifestCertificateThumbprint> back to this machine''s values, then' -ForegroundColor Yellow
+    Write-Host ('      git -C "' + $script:Repo + '" restore --staged -- ' + $script:CsprojRel) -ForegroundColor Yellow
+    Write-Host '      That marks it resolved and leaves it unstaged, which is what the next run expects.' -ForegroundColor Yellow
+    Write-Host '      Then run this script again: step 2 finds the override and clears the patch itself.' -ForegroundColor Yellow
+    Write-Host ('      The patch is kept at ' + $script:PatchFile + '. See issue #32.') -ForegroundColor Yellow
+}
+
 function Restore-Park {
     if (-not $script:Parked) { return }
     if (-not (Test-Path $script:PatchFile)) { return }
-    # Already back? Look at BOTH staged and unstaged - a previous apply stages its result.
-    $d = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
-    if ($d.Out -match [regex]::Escape($script:CsprojRel)) { return }
+    # Already back? Look at BOTH staged and unstaged - a previous apply stages its result. An unmerged
+    # csproj lands here too, on the second pass: it was never reverted, and applying the patch onto
+    # conflict markers would only fail again.
+    if (Get-CsprojState) { return }
     Write-Host ''
     Write-Host '      restoring the parked signing override...' -ForegroundColor Yellow
     $a = Invoke-Git $script:Repo @('apply','--3way',$script:PatchFile)
@@ -136,28 +164,23 @@ function Restore-Park {
     # still reads as "the override is present" to a text search - the markers contain it. Measured:
     # the file came back as `UU mbiXaddin/mbiXaddin.csproj`, and a csproj with conflict markers
     # fails the build with an error that says nothing about this. Detect it and stop.
-    $st = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
-    if ($st.Out -match '^(U.|.U|AA|DD)') {
+    $cs = Get-CsprojState
+    if ($cs -match $script:Unmerged) {
         Write-Host '      CONFLICT re-applying the signing override.' -ForegroundColor Red
-        Write-Host ('      ' + $st.Out) -ForegroundColor Red
-        Write-Host '      The csproj now holds CONFLICT MARKERS, not a working file. Resolve it by hand:' -ForegroundColor Yellow
-        Write-Host '      keep the pulled version and set only <ManifestKeyFile> and' -ForegroundColor Yellow
-        Write-Host '      <ManifestCertificateThumbprint> back to this machine''s values, then' -ForegroundColor Yellow
-        Write-Host ('      git -C "' + $script:Repo + '" add ' + $script:CsprojRel) -ForegroundColor Yellow
-        Write-Host ('      The patch is kept at ' + $script:PatchFile + '. See issue #32.') -ForegroundColor Yellow
+        Write-Host ('      ' + $cs + ' ' + $script:CsprojRel) -ForegroundColor Red
+        Show-ConflictRemedy
         $script:ParkConflicted = $true
         return
     }
 
     # `git apply --3way` writes the INDEX as well as the working tree, so the restored delta is
     # staged. Unstage it, so the tree is in exactly the state it was parked from - an unstaged
-    # modification - and so the check below (which reads unstaged changes) is meaningful. Measured:
-    # without this, a clean apply left `M  mbiXaddin/mbiXaddin.csproj` and the verification read it
-    # as "the delta is gone after re-applying".
+    # modification, the ` M` that step 2 of a later run reads as "the override is here". Measured:
+    # without this, a clean apply left `M  mbiXaddin/mbiXaddin.csproj`, and a check that read
+    # unstaged changes alone then called the delta "gone after re-applying".
     Invoke-Git $script:Repo @('restore','--staged','--',$script:CsprojRel) | Out-Null
 
-    $d2 = Invoke-Git $script:Repo @('diff','--name-only')
-    if ($d2.Out -match [regex]::Escape($script:CsprojRel)) {
+    if (Get-CsprojState) {
         Write-Host '      OK   the signing override is back in the working tree' -ForegroundColor Green
     }
     else {
@@ -298,18 +321,31 @@ try {
     Step 'Resume - is a patch from an interrupted run still parked'
     if (Test-Path $script:PatchFile) {
         Info ('found ' + $script:PatchFile)
-        $d = Invoke-Git $R @('diff','--name-only')
-        if ($d.Out -match [regex]::Escape($script:CsprojRel)) {
-            Ok 'the csproj is already dirty, so nothing was lost - the stale patch will be replaced'
+        $cs = Get-CsprojState
+        if ($cs -match $script:Unmerged) {
+            # A previous run stopped on a conflicting re-apply and the csproj is STILL unmerged: it
+            # holds conflict markers, not the override. The first version read an unmerged file as
+            # "already dirty, so nothing was lost" and deleted the patch - the only good copy. Keep it.
+            Write-Host ''
+            Write-Host '      STILL UNRESOLVED: a previous run stopped on a conflicting re-apply.' -ForegroundColor Red
+            Write-Host ('      ' + $cs + ' ' + $script:CsprojRel) -ForegroundColor Red
+            Show-ConflictRemedy
+            Die 'the csproj is still unmerged: it holds conflict markers, not a working file.' ('Resolve it as printed above, then run this script again. The patch is kept at ' + $script:PatchFile + '.')
+        }
+        if ($cs) {
+            # A plain local change. Unstaged (` M`) after the remedy above, staged (`M `) if it was
+            # `git add`ed instead: either way the file is whole and holds the override, and the patch
+            # on disk describes a tree that no longer exists.
+            Ok ('the csproj already holds the override as a local change (' + $cs + '), so nothing was lost - the stale patch is removed')
             Remove-Item $script:PatchFile -Force
         }
         else {
             Note 'a previous run stopped while holding the signing override. Restoring it first.'
             $script:Parked = $true
             Restore-Park
-            if ($script:ParkConflicted) { Die 'the parked override came back as a CONFLICT, not a file.' ('Resolve mbiXaddin.csproj by hand as printed above, then re-run.') }
-            $d2 = Invoke-Git $R @('diff','--name-only')
-            if ($d2.Out -notmatch [regex]::Escape($script:CsprojRel)) {
+            if ($script:ParkConflicted) { Die 'the parked override came back as a CONFLICT, not a file.' 'Resolve it as printed above, then run this script again. Do NOT build with conflict markers in the project file.' }
+            $cs2 = Get-CsprojState
+            if (-not $cs2) {
                 Die ('the parked override could not be restored from ' + $script:PatchFile + '.') ('Re-apply it by hand before running again - without it the build signs with the release identity. See issue #32.')
             }
             Remove-Item $script:PatchFile -Force
@@ -339,7 +375,10 @@ try {
     Info ('on branch ' + $branch)
 
     Step 'Name the files that would block a fast-forward'
-    $dirty = @((Invoke-Git $R @('diff','--name-only')).Lines | Where-Object { $_ })
+    # Staged and unstaged together: `git diff --name-only` alone answers about unstaged changes only,
+    # and the csproj can arrive here staged (a conflict resolved, then `git add`ed). A staged change
+    # blocks a fast-forward just the same.
+    $dirty = @((Invoke-Git $R @('diff','--name-only','HEAD')).Lines | Where-Object { $_ })
     $incoming = @((Invoke-Git $R @('diff','--name-only','HEAD','@{u}')).Lines | Where-Object { $_ })
     $blocking = @($dirty | Where-Object { $incoming -contains $_ })
     Info ('dirty: ' + $(if ($dirty.Count) { $dirty -join ', ' } else { '(clean)' }))
@@ -356,7 +395,9 @@ try {
     else {
         # git writes the file itself: LF, no BOM, and a non-zero exit on failure. A PowerShell pipe
         # through Out-File -Encoding utf8 adds a BOM and CRLF, and git apply then refuses it.
-        $w = Invoke-Git $R @('diff',('--output=' + $script:PatchFile),'--',$script:CsprojRel)
+        # Against HEAD, like the dirty list in step 5: for a change that is only staged, a plain
+        # `git diff` writes an empty patch.
+        $w = Invoke-Git $R @('diff','HEAD',('--output=' + $script:PatchFile),'--',$script:CsprojRel)
         if ($w.Code -ne 0) { Die 'could not write the csproj patch.' ('git said: ' + (Get-GitSaid $w)) }
         if (-not (Test-Path $script:PatchFile) -or (Get-Item $script:PatchFile).Length -eq 0) {
             Die 'the csproj patch came out empty.' 'Nothing was parked, so nothing was lost. Investigate before re-running.'
@@ -376,7 +417,9 @@ try {
         if ($chk.Code -ne 0) { Die 'the parked patch does not describe the tree it was taken from.' ('Nothing was reverted, so the override is still safe. git said: ' + (Get-GitSaid $chk)) }
         Ok 'apply --check --reverse passes, so the patch is a faithful capture and the revert is safe'
 
-        $rv = Invoke-Git $R @('checkout','--',$script:CsprojRel)
+        # From HEAD, not from the index: that is what takes a STAGED delta out of the tree as well,
+        # so the fast-forward is not refused over it.
+        $rv = Invoke-Git $R @('checkout','HEAD','--',$script:CsprojRel)
         if ($rv.Code -ne 0) { Die 'could not revert the csproj.' ('git said: ' + (Get-GitSaid $rv)) }
         $script:Parked = $true
         Note 'The override is now only in the patch file. Every exit from here restores it.'
@@ -396,9 +439,9 @@ try {
     if ($script:Parked) {
         Step 'Re-apply the parked csproj delta, three-way'
         Restore-Park
-        if ($script:ParkConflicted) { Die 'the signing override came back as a CONFLICT, not a file.' ('Resolve mbiXaddin.csproj by hand as printed above, then re-run. Do NOT build with conflict markers in the project file.') }
-        $still = @((Invoke-Git $R @('diff','--name-only')).Lines | Where-Object { $_ })
-        if ($still -notcontains $script:CsprojRel) { Die 'the csproj delta is gone after re-applying.' ('The patch is kept at ' + $script:PatchFile + '. Restore it by hand before building.') }
+        if ($script:ParkConflicted) { Die 'the signing override came back as a CONFLICT, not a file.' 'Resolve it as printed above, then run this script again. Do NOT build with conflict markers in the project file.' }
+        $still = Get-CsprojState
+        if (-not $still) { Die 'the csproj delta is gone after re-applying.' ('The patch is kept at ' + $script:PatchFile + '. Restore it by hand before building.') }
         $script:Parked = $false
         Remove-Item $script:PatchFile -Force -ErrorAction SilentlyContinue
         Ok 'signing override is back, and the patch file is cleared'
