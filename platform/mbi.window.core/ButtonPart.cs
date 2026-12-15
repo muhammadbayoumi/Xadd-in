@@ -144,6 +144,10 @@ namespace mbi.window.core
         /// <summary>
         /// Removes every button the product added to this part, and leaves the window's own as they are: a page's actions
         /// give way to the next page's. A part that takes none keeps what it held.
+        /// <para>
+        /// A removed place keeps its action's run, if one is running: the part reaches none of them afterwards, so the
+        /// window holds each run in D5 (<see cref="ActivityList.Hold"/>) when it starts (#348 item 5).
+        /// </para>
         /// </summary>
         public void ClearOwn()
         {
