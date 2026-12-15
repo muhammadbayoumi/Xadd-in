@@ -162,7 +162,7 @@ namespace mbi.platform.editing
             table.Rows.InsertRange(position, added);
             var inserted = new List<RowRef>();
             for (int i = 0; i < added.Count; i++)
-                inserted.Add(new RowRef(TableReading.KeyOf(schema, rows[i]), table.HeaderRow + 1 + position + i));
+                inserted.Add(new RowRef(TableReading.KeyOf(schema, StoredValues(table, position + i)), table.HeaderRow + 1 + position + i));
             return WriteResult.WrittenRows(inserted);
         }
 
@@ -208,16 +208,25 @@ namespace mbi.platform.editing
             index = row.SheetRow - table.HeaderRow - 1;
             if (index >= 0 && index < table.Rows.Count)
             {
-                var values = new Dictionary<string, CellValue>(StringComparer.Ordinal);
-                for (int c = 0; c < table.Headers.Length; c++)
-                {
-                    string header = TableHeaders.Normalize(table.Headers[c]);
-                    if (!values.ContainsKey(header)) values.Add(header, table.Rows[index][c]);
-                }
-                if (TableReading.KeyComparer.Equals(TableReading.KeyOf(schema, values), row.Key)) return null;
+                if (TableReading.KeyComparer.Equals(TableReading.KeyOf(schema, StoredValues(table, index)), row.Key)) return null;
             }
             return WriteResult.Fail(WriteOutcome.Moved, "The key '" + TableReading.DisplayKey(row.Key) + "' is no longer on row " +
                                                         Row(row.SheetRow) + ".");
+        }
+
+        /// <summary>
+        /// A stored row's values by header, matched the way the read path matches them (<see cref="TableHeaders.Comparer"/>,
+        /// first column wins), so a key built here is the key a read gives for the same row.
+        /// </summary>
+        private static IReadOnlyDictionary<string, CellValue> StoredValues(Table table, int index)
+        {
+            var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+            for (int c = 0; c < table.Headers.Length; c++)
+            {
+                string header = TableHeaders.Normalize(table.Headers[c]);
+                if (!values.ContainsKey(header)) values.Add(header, table.Rows[index][c]);
+            }
+            return values;
         }
 
         private Table Get(string tableId)

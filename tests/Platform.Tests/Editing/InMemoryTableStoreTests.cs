@@ -194,6 +194,37 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Write_proves_a_key_the_way_a_read_matches_headers_ignoring_case()
+        {
+            // #527 gate (R1, R2): the read takes the first of "MARK" and "Mark"; the proof must find the same key.
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add("piles", "Piles", 4, new[] { "MARK", "Length", "Mark" },
+                new[] { new[] { T("P1"), N(1.0), T("other") } });
+            RowSnapshot row = ReadPiles(store).Rows.Single();
+            Assert.Equal("P1", row.Key);
+
+            WriteResult result = store.Write(Piles.Schema(), new[] { SetLength(row.Key, row.SheetRow, 1.0, 9.0) });
+
+            Assert.Equal(WriteOutcome.Written, result.Outcome);
+            Assert.Equal(N(9.0), Length(store, "P1"));
+        }
+
+        [Fact]
+        public void InsertRows_returns_the_key_a_read_gives_when_the_key_column_is_missing()
+        {
+            // #527 gate (R2): with no Mark column the store keeps no mark, so the inserted row's key is blank, as a read says.
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add("piles", "Piles", 4, new[] { "Length" }, new[] { new[] { N(1.0) } });
+
+            WriteResult result = store.InsertRows(Piles.Schema(), 1, new[] { NewPile("P9", 4.0) });
+
+            Assert.Equal(WriteOutcome.Written, result.Outcome);
+            RowRef inserted = result.Inserted.Single();
+            Assert.Equal(ReadPiles(store).Rows.Single(r => r.SheetRow == inserted.SheetRow).Key, inserted.Key);
+            Assert.Equal(WriteOutcome.Written, store.DeleteRows(Piles.Schema(), new[] { inserted }).Outcome);
+        }
+
+        [Fact]
         public void InsertRows_drops_unknown_headers_and_leaves_other_columns_empty()
         {
             InMemoryTableStore store = Store();
