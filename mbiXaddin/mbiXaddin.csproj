@@ -448,6 +448,7 @@
     <Compile Include="PlatformBridge\ModuleRuntimeMap.cs" />
     <Compile Include="PlatformBridge\ModuleHostAdapter.cs" />
     <Compile Include="PlatformBridge\ModuleBridge.cs" />
+    <Compile Include="PlatformBridge\ExcelTables.cs" />
     <Compile Include="UI\Modules\ModuleSession.cs" />
     <Compile Include="Core\UI\ModuleButtonView.cs" />
     <Compile Include="Core\UI\ModuleFailureCopy.cs" />
