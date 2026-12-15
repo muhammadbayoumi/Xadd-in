@@ -19,6 +19,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The stiffener rings.</summary>
         public const string Ring = "drawing.ring";
 
+        /// <summary>The stretches where a bar line's bars overlap.</summary>
+        public const string Lap = "drawing.lap";
+
         private const string BarPrefix = "drawing.bar.";
         private const int MostBarRoles = 4;
 
@@ -44,6 +47,19 @@ namespace mbi.rebarx.ui.drawing
         internal static IReadOnlyList<string> BarRoles(PileTypeSchedule type)
         {
             return Sizes(type).Select((size, index) => Role(index)).Distinct().ToList();
+        }
+
+        /// <summary>
+        /// Each of the type's longitudinal bar sizes with the role it takes, as <see cref="Bar"/> gives it, read from the
+        /// type's bar lines once: a drawing that asks for many of the type's bars looks their roles up here, rather than
+        /// ask <see cref="Bar"/>, which reads the lines again for each.
+        /// </summary>
+        internal static IReadOnlyDictionary<double, string> BarRolesBySize(PileTypeSchedule type)
+        {
+            List<double> sizes = Sizes(type);
+            var roles = new Dictionary<double, string>();
+            for (int index = 0; index < sizes.Count; index++) roles.Add(sizes[index], Role(index));
+            return roles;
         }
 
         /// <summary>The type's longitudinal bar sizes, largest first.</summary>
