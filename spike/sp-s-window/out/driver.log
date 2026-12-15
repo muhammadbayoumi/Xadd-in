@@ -1,0 +1,55 @@
+01:16:23.638 pre-existing EXCEL pids:  (never touched)
+01:16:25.803 outside register done
+01:16:30.576 [env] started my Excel pid=31992
+01:16:30.849 [env] connected; driver SetForegroundWindow(excel)=True; foreground pid now: 0 31992
+01:16:30.905 [env] -> posted env
+01:16:35.560 [env] my Excel 31992 exited by itself
+01:16:37.109 outside query done
+01:16:42.065 [q1-active] started my Excel pid=31996
+01:16:42.116 [q1-active] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:16:42.144 [q1-active] -> posted q1-active
+01:16:56.052 [q1-active] my Excel 31996 exited by itself
+01:16:57.597 outside query done
+01:17:02.492 [q1-apphwnd] started my Excel pid=33696
+01:17:02.547 [q1-apphwnd] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:17:02.571 [q1-apphwnd] -> posted q1-apphwnd
+01:17:16.530 [q1-apphwnd] my Excel 33696 exited by itself
+01:17:18.086 outside query done
+01:17:23.351 [q1-newwindow] started my Excel pid=29572
+01:17:23.407 [q1-newwindow] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:17:23.426 [q1-newwindow] -> posted q1-newwindow
+01:17:32.504 [q1-newwindow] my Excel 29572 exited by itself
+01:17:34.073 outside query done
+01:17:39.354 [s3-userclose] started my Excel pid=7780
+01:17:39.427 [s3-userclose] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:17:39.448 [s3-userclose] -> posted s3-userclose
+01:17:46.132 [s3-userclose] my Excel 7780 exited by itself
+01:17:47.687 outside query done
+01:17:52.034 [s3-cancel] started my Excel pid=29116
+01:17:52.123 [s3-cancel] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:17:52.144 [s3-cancel] -> posted s3-cancel
+01:18:01.065 [s3-cancel] my Excel 29116 exited by itself
+01:18:02.615 outside query done
+01:18:07.564 [s3-focus] started my Excel pid=32892
+01:18:07.621 [s3-focus] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:18:07.646 [s3-focus] -> posted s3-focus
+01:18:18.171 [s3-focus] my Excel 32892 exited by itself
+01:18:19.719 outside query done
+01:18:25.519 [s2-pmv2] started my Excel pid=20440
+01:18:25.570 [s2-pmv2] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:18:25.585 [s2-pmv2] -> posted s2-pmv2
+01:18:31.307 [s2-pmv2] my Excel 20440 exited by itself
+01:18:32.853 outside query done
+01:18:38.398 [quit] started my Excel pid=27840
+01:18:38.438 [quit] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:18:38.471 [quit] -> posted quit
+01:18:47.654 [quit] my Excel 27840 exited by itself
+01:18:49.204 outside query done
+01:18:54.205 [quit-wmclose] started my Excel pid=27744
+01:18:54.262 [quit-wmclose] connected; driver SetForegroundWindow(excel)=False; foreground pid now: 0 404
+01:18:54.282 [quit-wmclose] -> posted quit-wmclose
+01:19:03.954 [quit-wmclose] my Excel 27744 exited by itself
+01:19:05.537 outside query done
+01:19:07.593 outside unregister done
+01:19:10.186 outside traces scan+remove done
+01:19:10.192 EXCEL pids now: 

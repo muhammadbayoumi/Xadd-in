@@ -1,0 +1,43 @@
+01:16:25.414 [register] registered file:///C:/Users/sapac/Desktop/Claude/Xadd-in/.claude/worktrees/agent-a1d83bd78af4bcb54/spike/sp-s-window/bin/SpSWindowSpike.dll
+01:16:25.428 [register] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:16:25.439 [register] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:16:25.442 [register] mbiXaddin LoadBehavior=3 (read only)
+01:16:36.764 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:16:36.788 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:16:36.794 [query] mbiXaddin LoadBehavior=3 (read only)
+01:16:57.226 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:16:57.243 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:16:57.246 [query] mbiXaddin LoadBehavior=3 (read only)
+01:17:17.789 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:17:17.807 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:17:17.809 [query] mbiXaddin LoadBehavior=3 (read only)
+01:17:33.814 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:17:33.830 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:17:33.833 [query] mbiXaddin LoadBehavior=3 (read only)
+01:17:47.288 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:17:47.302 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:17:47.306 [query] mbiXaddin LoadBehavior=3 (read only)
+01:18:02.261 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:18:02.277 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:18:02.277 [query] mbiXaddin LoadBehavior=3 (read only)
+01:18:19.272 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:18:19.287 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:18:19.291 [query] mbiXaddin LoadBehavior=3 (read only)
+01:18:32.557 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:18:32.574 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:18:32.574 [query] mbiXaddin LoadBehavior=3 (read only)
+01:18:48.906 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:18:48.922 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:18:48.922 [query] mbiXaddin LoadBehavior=3 (read only)
+01:19:05.182 [query] keys present: 3 HKCU:\Software\Classes\SpSWindowSpike.Connect, HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}, HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:19:05.197 [query] LoadBehavior=0; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1, SpSWindowSpike.Connect
+01:19:05.200 [query] mbiXaddin LoadBehavior=3 (read only)
+01:19:07.012 [unregister] removed HKCU:\Software\Classes\SpSWindowSpike.Connect
+01:19:07.019 [unregister] removed HKCU:\Software\Classes\CLSID\{6B1C2D33-7A51-4C7E-9E0B-5F1A2B3C4D51}
+01:19:07.025 [unregister] removed HKCU:\Software\Microsoft\Office\Excel\Addins\SpSWindowSpike.Connect
+01:19:07.130 [unregister] keys present: 0 
+01:19:07.148 [unregister] LoadBehavior=; Addins: mbiSpikeE2.Connect, mbiXaddin, MicrosoftDataStreamerforExcel, PowerPivotExcelClientAddIn.NativeEntry.1
+01:19:07.154 [unregister] mbiXaddin LoadBehavior=3 (read only)
+01:19:09.743 [traces] key HKCU:\Software\Microsoft\Office\Excel\AddinsData\SpSWindowSpike.Connect
+01:19:09.751 [traces]   removed
+01:19:09.755 [traces] scan done

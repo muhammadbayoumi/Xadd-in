@@ -1,0 +1,460 @@
+﻿0001 t=86200984 tid=24812(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86200984 tid=24812(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86200984 tid=24812(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86201078 tid=33972(OTHER,MTA) [env] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=31992 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86201078 tid=24812(main) [env] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86201093 tid=24812(main) [env] early thr=SYSTEM_AWARE/a1 OnConnection thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0007 t=86201093 tid=24812(main) [env] early thr=SYSTEM_AWARE/a1 marshal control ctx=SYSTEM_AWARE/dpi144 syncctx=WindowsFormsSynchronizationContext
+0008 t=86201093 tid=24812(main) [env] env thr=SYSTEM_AWARE/a1 os=Microsoft Windows NT 10.0.26300.0 clr=4.0.30319.42000 is64=True excel=16.0.20527 systemDpi=144 WinFormsConfigDpiAwareness=unset appdomainConfig=C:\Program Files\Microsoft Office\Root\Office16\EXCEL.EXE.config
+0009 t=86201093 tid=24812(main) [env] monitors thr=SYSTEM_AWARE/a1 count=1 \\.\DISPLAY1 rect=0,0,1920,1080 effDpi=144
+0010 t=86201171 tid=24812(main) [env] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x4007A4
+0011 t=86201250 tid=24812(main) [env] excel windows thr=SYSTEM_AWARE/a1 Application.Hwnd=0x4007A4 ActiveWindow.Hwnd=0x4007A4 equal=True
+0012 t=86201250 tid=24812(main) [env] excel window ctx thr=SYSTEM_AWARE/a1 XLMAIN(app)=0x4007A4:XLMAIN vis=True icon=False en=True z=22 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | ActiveWindow=0x4007A4:XLMAIN vis=True icon=False en=True z=22 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0013 t=86201250 tid=24812(main) [env] excel child ctx thr=SYSTEM_AWARE/a1 XLDESK=0xF407AC:XLDESK vis=True icon=False en=True z=-1 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | EXCEL7=0x13094A:EXCEL7 vis=True icon=False en=True z=-1 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0014 t=86201375 tid=24812(main) [env] comaddins thr=SYSTEM_AWARE/a1 ExcelPlugInShell.PowerMapConnect=False; mbiSpikeE2.Connect=False; mbiXaddin=True; MicrosoftDataStreamerforExcel=False; PowerPivotExcelClientAddIn.NativeEntry.1=False; SpSWindowSpike.Connect=True; VS15ExcelAdaptor=True; 
+0015 t=86201390 tid=24812(main) [env] entry:Control.BeginInvoke callback thr=SYSTEM_AWARE/a1 
+0016 t=86201515 tid=24812(main) [env] entry:WinForms Timer tick thr=SYSTEM_AWARE/a1 
+0017 t=86201578 tid=24812(main) [env] entry:before await thr=SYSTEM_AWARE/a1 syncctx=WindowsFormsSynchronizationContext
+0018 t=86201640 tid=24812(main) [env] entry:await continuation thr=SYSTEM_AWARE/a1 managedThread=1 syncctx=WindowsFormsSynchronizationContext
+0019 t=86202015 tid=24812(main) [env] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0020 t=86202015 tid=24812(main) [env] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0021 t=86202031 tid=24812(main) [env] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x2C08F0
+0022 t=86202062 tid=24812(main) [env] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0023 t=86202062 tid=24812(main) [env] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0024 t=86202078 tid=24812(main) [env] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x4007A4
+0025 t=86202296 tid=24812(main) [env] form[env-noblock].HandleCreated thr=SYSTEM_AWARE/a1 self=0x17079C:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=False icon=False en=True z=20 owner=0x4007A4 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0026 t=86202296 tid=24812(main) [env] form[env-noblock].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0027 t=86202312 tid=24812(main) [env] form[env-noblock].Activated thr=SYSTEM_AWARE/a1 
+0028 t=86202312 tid=24812(main) [env] shown env-noblock thr=SYSTEM_AWARE/a1 form=0x17079C:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=21 owner=0x4007A4 ctx=SYSTEM_AWARE/dpi144 | owner=0x4007A4:XLMAIN vis=True icon=False en=True z=22 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0029 t=86202312 tid=24812(main) [env] noblock form thr=SYSTEM_AWARE/a1 form=0x17079C:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=21 owner=0x4007A4 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0030 t=86202312 tid=24812(main) [env] form[env-noblock].WM_CLOSE thr=SYSTEM_AWARE/a1 
+0031 t=86202312 tid=24812(main) [env] form[env-noblock].FormClosing thr=SYSTEM_AWARE/a1 reason=UserClosing
+0032 t=86202328 tid=24812(main) [env] form[env-noblock].FormClosed thr=SYSTEM_AWARE/a1 reason=UserClosing
+0033 t=86202328 tid=24812(main) [env] form[env-noblock].Dispose thr=SYSTEM_AWARE/a1 disposing=True
+0034 t=86202328 tid=24812(main) [env] form[env-noblock].Deactivate thr=SYSTEM_AWARE/a1 fg=0x17079C(WindowsForms10.Window.8.app.0.23f19a8_r50_ad1,pid31992,excel)
+0035 t=86202328 tid=24812(main) [env] form[env-noblock].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0036 t=86202343 tid=24812(main) [env] form[env-noblock].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=True RecreatingHandle=False
+0037 t=86202343 tid=24812(main) [env] form[env-noblock].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0038 t=86202656 tid=24812(main) [env] scenario-done thr=SYSTEM_AWARE/a1 
+0039 t=86202687 tid=24812(main) [env] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[env-noblock] alive=False vis=False disposed=True;
+0040 t=86202687 tid=24812(main) [env] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[env-noblock] alive=False vis=False disposed=True;
+0041 t=86202703 tid=24812(main) [env] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0042 t=86202703 tid=24812(main) [env] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0043 t=86202703 tid=24812(main) [env] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[env-noblock] handleCreated=False disposed=True;
+0044 t=86202796 tid=24812(main) [env] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[env-noblock] handleCreated=False disposed=True;
+0001 t=86212281 tid=31952(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86212281 tid=31952(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86212296 tid=31952(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86212312 tid=29012(OTHER,MTA) [q1-active] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=31996 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86212312 tid=31952(main) [q1-active] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86212734 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xE004A
+0007 t=86213828 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86213828 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86213859 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x2B0906
+0010 t=86213859 tid=31952(main) [q1-active] owners thr=SYSTEM_AWARE/a1 Application.Hwnd=0x2B0906 ActiveWindow.Hwnd=0x2B0906 wb1.Windows[1].Hwnd=0x2B0906 keeper=0xE004A
+0011 t=86213906 tid=31952(main) [q1-active] form[active].HandleCreated thr=SYSTEM_AWARE/a1 self=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=False icon=False en=True z=196 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0012 t=86213921 tid=31952(main) [q1-active] form[active].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0013 t=86213953 tid=31952(main) [q1-active] form[active].Activated thr=SYSTEM_AWARE/a1 
+0014 t=86213953 tid=31952(main) [q1-active] shown active thr=SYSTEM_AWARE/a1 form=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 | owner=0x2B0906:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0015 t=86214468 tid=31952(main) [q1-active] snap:after show thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=True formWin=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 | owner=0x2B0906:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x2B0906:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x13071E
+0016 t=86214484 tid=31952(main) [q1-active] form[active].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0017 t=86214500 tid=31952(main) [q1-active] SetForegroundWindow(wb1) thr=SYSTEM_AWARE/a1 ok=False
+0018 t=86215015 tid=31952(main) [q1-active] snap:wb1 activated (owner raised) thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=True formWin=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 | owner=0x2B0906:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x2B0906:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x2B0906
+0019 t=86215046 tid=31952(main) [q1-active] form[active].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=0 status=1
+0020 t=86215046 tid=31952(main) [q1-active] form[active].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=0 status=0
+0021 t=86215156 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0022 t=86215156 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0023 t=86215171 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xE004A
+0024 t=86215875 tid=31952(main) [q1-active] snap:wb1 minimised thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=True formWin=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=False icon=False en=True z=216 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 | owner=0x2B0906:XLMAIN vis=True icon=True en=True z=217 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x2B0906:XLMAIN vis=True icon=True en=True z=217 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0xE004A
+0025 t=86215921 tid=31952(main) [q1-active] form[active].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=3
+0026 t=86215921 tid=31952(main) [q1-active] form[active].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0027 t=86215937 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0028 t=86215937 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0029 t=86215968 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x2B0906
+0030 t=86216687 tid=31952(main) [q1-active] snap:wb1 restored thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=True formWin=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=198 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 | owner=0x2B0906:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x2B0906:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x2B0906
+0031 t=86217515 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0032 t=86217515 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0033 t=86217546 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book3 hwnd=0x21079C
+0034 t=86217546 tid=31952(main) [q1-active] Application.Hwnd now thr=SYSTEM_AWARE/a1 0x21079C
+0035 t=86218265 tid=31952(main) [q1-active] snap:switched to wb2 thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=True formWin=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=200 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 | owner=0x2B0906:XLMAIN vis=True icon=False en=True z=201 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x2B0906:XLMAIN vis=True icon=False en=True z=201 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | wb2=0x21079C:XLMAIN vis=True icon=False en=True z=198 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb2=False | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x21079C
+0036 t=86218328 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0037 t=86218328 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0038 t=86218343 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x2B0906
+0039 t=86219062 tid=31952(main) [q1-active] snap:back to wb1 thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=True formWin=0x13071E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=198 owner=0x2B0906 ctx=SYSTEM_AWARE/dpi144 | owner=0x2B0906:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x2B0906:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | wb2=0x21079C:XLMAIN vis=True icon=False en=True z=200 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb2=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x2B0906
+0040 t=86219078 tid=31952(main) [q1-active] wb1.Close(false) from a timer tick (object-model close, as Ctrl+W) thr=SYSTEM_AWARE/a1 
+0041 t=86219093 tid=31952(main) [q1-active] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[active] alive=True vis=True disposed=False;
+0042 t=86219125 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0043 t=86219125 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0044 t=86219343 tid=31952(main) [q1-active] form[active].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0045 t=86219343 tid=31952(main) [q1-active] form[active].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0046 t=86219343 tid=31952(main) [q1-active] form[active].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0047 t=86219343 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book3 hwnd=0x21079C
+0048 t=86219343 tid=31952(main) [q1-active] wb1.Close returned thr=SYSTEM_AWARE/a1 form alive=False
+0049 t=86220562 tid=31952(main) [q1-active] snap:after wb1 closed thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=False formWin=null | owner=0x2B0906:DESTROYED | wb2=0x21079C:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | keeper=0xE004A:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x21079C
+0050 t=86221781 tid=31952(main) [q1-active] snap:end thr=SYSTEM_AWARE/a1 form[active] disposed=False handleCreated=False formWin=null | owner=0x2B0906:DESTROYED | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x21079C
+0051 t=86221812 tid=31952(main) [q1-active] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book3 saved=True form[active] alive=False vis=False disposed=False;
+0052 t=86221843 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0053 t=86221843 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0054 t=86222078 tid=31952(main) [q1-active] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xE004A
+0055 t=86222078 tid=31952(main) [q1-active] form[active].Dispose thr=SYSTEM_AWARE/a1 disposing=True
+0056 t=86222406 tid=31952(main) [q1-active] scenario-done thr=SYSTEM_AWARE/a1 
+0057 t=86222625 tid=31952(main) [q1-active] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[active] alive=False vis=False disposed=True;
+0058 t=86222656 tid=31952(main) [q1-active] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0059 t=86222656 tid=31952(main) [q1-active] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0060 t=86222671 tid=31952(main) [q1-active] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[active] handleCreated=False disposed=True;
+0061 t=86223062 tid=31952(main) [q1-active] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[active] handleCreated=False disposed=True;
+0001 t=86232703 tid=25812(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86232718 tid=25812(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86232718 tid=25812(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86232750 tid=28480(OTHER,MTA) [q1-apphwnd] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=33696 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86232750 tid=25812(main) [q1-apphwnd] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86233140 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x470346
+0007 t=86234218 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86234218 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86234250 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x81067E
+0010 t=86234265 tid=25812(main) [q1-apphwnd] owners thr=SYSTEM_AWARE/a1 Application.Hwnd=0x81067E ActiveWindow.Hwnd=0x81067E wb1.Windows[1].Hwnd=0x81067E keeper=0x470346
+0011 t=86234296 tid=25812(main) [q1-apphwnd] form[apphwnd].HandleCreated thr=SYSTEM_AWARE/a1 self=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=False icon=False en=True z=196 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0012 t=86234312 tid=25812(main) [q1-apphwnd] form[apphwnd].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0013 t=86234328 tid=25812(main) [q1-apphwnd] form[apphwnd].Activated thr=SYSTEM_AWARE/a1 
+0014 t=86234343 tid=25812(main) [q1-apphwnd] shown apphwnd thr=SYSTEM_AWARE/a1 form=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=True icon=False en=True z=196 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 | owner=0x81067E:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0015 t=86234859 tid=25812(main) [q1-apphwnd] snap:after show thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=True formWin=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=True icon=False en=True z=196 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 | owner=0x81067E:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x81067E:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x300906
+0016 t=86234875 tid=25812(main) [q1-apphwnd] form[apphwnd].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0017 t=86234875 tid=25812(main) [q1-apphwnd] SetForegroundWindow(wb1) thr=SYSTEM_AWARE/a1 ok=False
+0018 t=86235375 tid=25812(main) [q1-apphwnd] snap:wb1 activated (owner raised) thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=True formWin=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=True icon=False en=True z=196 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 | owner=0x81067E:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x81067E:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x81067E
+0019 t=86235390 tid=25812(main) [q1-apphwnd] form[apphwnd].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=0 status=1
+0020 t=86235390 tid=25812(main) [q1-apphwnd] form[apphwnd].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=0 status=0
+0021 t=86235515 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0022 t=86235515 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0023 t=86235546 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x470346
+0024 t=86236265 tid=25812(main) [q1-apphwnd] snap:wb1 minimised thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=True formWin=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=False icon=False en=True z=216 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 | owner=0x81067E:XLMAIN vis=True icon=True en=True z=217 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x81067E:XLMAIN vis=True icon=True en=True z=217 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x470346
+0025 t=86236312 tid=25812(main) [q1-apphwnd] form[apphwnd].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=3
+0026 t=86236312 tid=25812(main) [q1-apphwnd] form[apphwnd].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0027 t=86236328 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0028 t=86236328 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0029 t=86236375 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x81067E
+0030 t=86237078 tid=25812(main) [q1-apphwnd] snap:wb1 restored thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=True formWin=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=True icon=False en=True z=198 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 | owner=0x81067E:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x81067E:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x81067E
+0031 t=86237937 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0032 t=86237937 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0033 t=86237968 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book3 hwnd=0x5A08EE
+0034 t=86237968 tid=25812(main) [q1-apphwnd] Application.Hwnd now thr=SYSTEM_AWARE/a1 0x5A08EE
+0035 t=86238671 tid=25812(main) [q1-apphwnd] snap:switched to wb2 thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=True formWin=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=True icon=False en=True z=200 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 | owner=0x81067E:XLMAIN vis=True icon=False en=True z=201 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x81067E:XLMAIN vis=True icon=False en=True z=201 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | wb2=0x5A08EE:XLMAIN vis=True icon=False en=True z=198 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb2=False | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x5A08EE
+0036 t=86238718 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0037 t=86238718 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0038 t=86238750 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x81067E
+0039 t=86239468 tid=25812(main) [q1-apphwnd] snap:back to wb1 thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=True formWin=0x300906:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=True icon=False en=True z=198 owner=0x81067E ctx=SYSTEM_AWARE/dpi144 | owner=0x81067E:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | wb1=0x81067E:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb1=True | wb2=0x5A08EE:XLMAIN vis=True icon=False en=True z=200 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb2=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x81067E
+0040 t=86239484 tid=25812(main) [q1-apphwnd] wb1.Close(false) from a timer tick (object-model close, as Ctrl+W) thr=SYSTEM_AWARE/a1 
+0041 t=86239484 tid=25812(main) [q1-apphwnd] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[apphwnd] alive=True vis=True disposed=False;
+0042 t=86239515 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0043 t=86239515 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0044 t=86239765 tid=25812(main) [q1-apphwnd] form[apphwnd].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0045 t=86239781 tid=25812(main) [q1-apphwnd] form[apphwnd].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0046 t=86239781 tid=25812(main) [q1-apphwnd] form[apphwnd].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0047 t=86239781 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book3 hwnd=0x5A08EE
+0048 t=86239781 tid=25812(main) [q1-apphwnd] wb1.Close returned thr=SYSTEM_AWARE/a1 form alive=False
+0049 t=86240984 tid=25812(main) [q1-apphwnd] snap:after wb1 closed thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=False formWin=null | owner=0x81067E:DESTROYED | wb2=0x5A08EE:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | keeper=0x470346:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x5A08EE
+0050 t=86242218 tid=25812(main) [q1-apphwnd] snap:end thr=SYSTEM_AWARE/a1 form[apphwnd] disposed=False handleCreated=False formWin=null | owner=0x81067E:DESTROYED | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x5A08EE
+0051 t=86242265 tid=25812(main) [q1-apphwnd] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book3 saved=True form[apphwnd] alive=False vis=False disposed=False;
+0052 t=86242281 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0053 t=86242281 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book3
+0054 t=86242593 tid=25812(main) [q1-apphwnd] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x470346
+0055 t=86242593 tid=25812(main) [q1-apphwnd] form[apphwnd].Dispose thr=SYSTEM_AWARE/a1 disposing=True
+0056 t=86242906 tid=25812(main) [q1-apphwnd] scenario-done thr=SYSTEM_AWARE/a1 
+0057 t=86243109 tid=25812(main) [q1-apphwnd] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[apphwnd] alive=False vis=False disposed=True;
+0058 t=86243125 tid=25812(main) [q1-apphwnd] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0059 t=86243125 tid=25812(main) [q1-apphwnd] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0060 t=86243140 tid=25812(main) [q1-apphwnd] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[apphwnd] handleCreated=False disposed=True;
+0061 t=86243468 tid=25812(main) [q1-apphwnd] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[apphwnd] handleCreated=False disposed=True;
+0001 t=86253562 tid=29928(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86253562 tid=29928(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86253562 tid=29928(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86253593 tid=17232(OTHER,MTA) [q1-newwindow] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=29572 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86253593 tid=29928(main) [q1-newwindow] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86254046 tid=29928(main) [q1-newwindow] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x490716
+0007 t=86255343 tid=29928(main) [q1-newwindow] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86255343 tid=29928(main) [q1-newwindow] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86255375 tid=29928(main) [q1-newwindow] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x5C08EE
+0010 t=86256312 tid=29928(main) [q1-newwindow] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0011 t=86256328 tid=29928(main) [q1-newwindow] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x230388
+0012 t=86256328 tid=29928(main) [q1-newwindow] windows thr=SYSTEM_AWARE/a1 w1=0x5C08EE w2=0x230388 count=2 Application.Hwnd=0x230388
+0013 t=86256375 tid=29928(main) [q1-newwindow] form[newwindow].HandleCreated thr=SYSTEM_AWARE/a1 self=0x660790:WindowsForms10.Window.8.app.0.3c4abcc_r50_ad1 vis=False icon=False en=True z=196 owner=0x5C08EE ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0014 t=86256375 tid=29928(main) [q1-newwindow] form[newwindow].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0015 t=86256421 tid=29928(main) [q1-newwindow] form[newwindow].Activated thr=SYSTEM_AWARE/a1 
+0016 t=86256437 tid=29928(main) [q1-newwindow] shown newwindow thr=SYSTEM_AWARE/a1 form=0x660790:WindowsForms10.Window.8.app.0.3c4abcc_r50_ad1 vis=True icon=False en=True z=196 owner=0x5C08EE ctx=SYSTEM_AWARE/dpi144 | owner=0x5C08EE:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0017 t=86257328 tid=29928(main) [q1-newwindow] snap:shown, owner=w1 thr=SYSTEM_AWARE/a1 form[newwindow] disposed=False handleCreated=True formWin=0x660790:WindowsForms10.Window.8.app.0.3c4abcc_r50_ad1 vis=True icon=False en=True z=196 owner=0x5C08EE ctx=SYSTEM_AWARE/dpi144 | w1=0x5C08EE:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovew1=True | w2=0x230388:XLMAIN vis=True icon=False en=True z=200 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovew2=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x660790
+0018 t=86257343 tid=29928(main) [q1-newwindow] closing w1 (Window.Close) thr=SYSTEM_AWARE/a1 
+0019 t=86257359 tid=29928(main) [q1-newwindow] form[newwindow].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0020 t=86257390 tid=29928(main) [q1-newwindow] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0021 t=86257406 tid=29928(main) [q1-newwindow] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x5C08EE
+0022 t=86257406 tid=29928(main) [q1-newwindow] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0023 t=86257718 tid=29928(main) [q1-newwindow] form[newwindow].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0024 t=86257718 tid=29928(main) [q1-newwindow] form[newwindow].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0025 t=86257718 tid=29928(main) [q1-newwindow] form[newwindow].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0026 t=86257718 tid=29928(main) [q1-newwindow] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x230388
+0027 t=86258734 tid=29928(main) [q1-newwindow] snap:after w1 closed thr=SYSTEM_AWARE/a1 form[newwindow] disposed=False handleCreated=False formWin=null | w1=0x5C08EE:DESTROYED | w2=0x230388:XLMAIN vis=True icon=False en=True z=196 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x230388
+0028 t=86258750 tid=29928(main) [q1-newwindow] workbook still open thr=SYSTEM_AWARE/a1 windows=1
+0029 t=86258765 tid=29928(main) [q1-newwindow] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[newwindow] alive=False vis=False disposed=False;
+0030 t=86258796 tid=29928(main) [q1-newwindow] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0031 t=86258796 tid=29928(main) [q1-newwindow] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0032 t=86259031 tid=29928(main) [q1-newwindow] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x490716
+0033 t=86259031 tid=29928(main) [q1-newwindow] form[newwindow].Dispose thr=SYSTEM_AWARE/a1 disposing=True
+0034 t=86259343 tid=29928(main) [q1-newwindow] scenario-done thr=SYSTEM_AWARE/a1 
+0035 t=86259578 tid=29928(main) [q1-newwindow] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[newwindow] alive=False vis=False disposed=True;
+0036 t=86259593 tid=29928(main) [q1-newwindow] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0037 t=86259593 tid=29928(main) [q1-newwindow] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0038 t=86259609 tid=29928(main) [q1-newwindow] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[newwindow] handleCreated=False disposed=True;
+0039 t=86259937 tid=29928(main) [q1-newwindow] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[newwindow] handleCreated=False disposed=True;
+0001 t=86269593 tid=5932(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86269593 tid=5932(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86269593 tid=5932(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86269625 tid=8820(OTHER,MTA) [s3-userclose] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=7780 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86269625 tid=5932(main) [s3-userclose] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86270015 tid=5932(main) [s3-userclose] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x490346
+0007 t=86271109 tid=5932(main) [s3-userclose] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86271109 tid=5932(main) [s3-userclose] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86271140 tid=5932(main) [s3-userclose] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x3B0828
+0010 t=86271187 tid=5932(main) [s3-userclose] form[userclose].HandleCreated thr=SYSTEM_AWARE/a1 self=0x6008EE:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=False icon=False en=True z=196 owner=0x3B0828 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0011 t=86271187 tid=5932(main) [s3-userclose] form[userclose].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0012 t=86271218 tid=5932(main) [s3-userclose] form[userclose].Activated thr=SYSTEM_AWARE/a1 
+0013 t=86271218 tid=5932(main) [s3-userclose] shown userclose thr=SYSTEM_AWARE/a1 form=0x6008EE:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3B0828 ctx=SYSTEM_AWARE/dpi144 | owner=0x3B0828:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0014 t=86271859 tid=5932(main) [s3-userclose] snap:shown thr=SYSTEM_AWARE/a1 form[userclose] disposed=False handleCreated=True formWin=0x6008EE:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3B0828 ctx=SYSTEM_AWARE/dpi144 | wb=0x3B0828:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x6008EE
+0015 t=86271890 tid=5932(main) [s3-userclose] posting WM_SYSCOMMAND SC_CLOSE (close box) thr=SYSTEM_AWARE/a1 0x3B0828
+0016 t=86271906 tid=5932(main) [s3-userclose] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[userclose] alive=True vis=True disposed=False;
+0017 t=86271906 tid=5932(main) [s3-userclose] hook: form at BeforeClose thr=SYSTEM_AWARE/a1 form=0x6008EE:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3B0828 ctx=SYSTEM_AWARE/dpi144 disposed=False
+0018 t=86272406 tid=5932(main) [s3-userclose] hook: write B2 thr=SYSTEM_AWARE/a1 readback=written in BeforeClose Saved after write=False
+0019 t=86272406 tid=5932(main) [s3-userclose] xl.WorkbookBeforeClose.exit thr=SYSTEM_AWARE/a1 Cancel=False
+0020 t=86272453 tid=5932(main) [s3-userclose] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0021 t=86272468 tid=5932(main) [s3-userclose] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0022 t=86272609 tid=5932(main) [s3-userclose] form[userclose].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0023 t=86272796 tid=5932(main) [s3-userclose] form[userclose].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0024 t=86272796 tid=5932(main) [s3-userclose] form[userclose].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0025 t=86272796 tid=5932(main) [s3-userclose] form[userclose].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0026 t=86272812 tid=5932(main) [s3-userclose] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x490346
+0027 t=86273125 tid=5932(main) [s3-userclose] STEP THREW thr=SYSTEM_AWARE/a1 COMException: Exception from HRESULT: 0x800401A8
+0028 t=86273453 tid=5932(main) [s3-userclose] scenario-done thr=SYSTEM_AWARE/a1 
+0029 t=86273687 tid=5932(main) [s3-userclose] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[userclose] alive=False vis=False disposed=False;
+0030 t=86273718 tid=5932(main) [s3-userclose] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0031 t=86273718 tid=5932(main) [s3-userclose] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0032 t=86273734 tid=5932(main) [s3-userclose] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[userclose] handleCreated=False disposed=False;
+0033 t=86274046 tid=5932(main) [s3-userclose] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[userclose] handleCreated=False disposed=False;
+0034 t=86276046 tid=31640(OTHER,MTA) [s3-userclose] form[userclose].Dispose thr=PER_MONITOR_AWARE/a2 disposing=False
+0001 t=86282281 tid=28784(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86282296 tid=28784(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86282296 tid=28784(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86282312 tid=14744(OTHER,MTA) [s3-cancel] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=29116 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86282312 tid=28784(main) [s3-cancel] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86282578 tid=28784(main) [s3-cancel] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xF0710
+0007 t=86283343 tid=28784(main) [s3-cancel] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86283343 tid=28784(main) [s3-cancel] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86283375 tid=28784(main) [s3-cancel] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x170870
+0010 t=86283406 tid=28784(main) [s3-cancel] form[cancel].HandleCreated thr=SYSTEM_AWARE/a1 self=0x1B05F4:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=False icon=False en=True z=196 owner=0x170870 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0011 t=86283421 tid=28784(main) [s3-cancel] form[cancel].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0012 t=86283453 tid=28784(main) [s3-cancel] form[cancel].Activated thr=SYSTEM_AWARE/a1 
+0013 t=86283468 tid=28784(main) [s3-cancel] shown cancel thr=SYSTEM_AWARE/a1 form=0x1B05F4:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=196 owner=0x170870 ctx=SYSTEM_AWARE/dpi144 | owner=0x170870:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0014 t=86283968 tid=28784(main) [s3-cancel] snap:shown thr=SYSTEM_AWARE/a1 form[cancel] disposed=False handleCreated=True formWin=0x1B05F4:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=196 owner=0x170870 ctx=SYSTEM_AWARE/dpi144 | wb=0x170870:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x1B05F4
+0015 t=86284000 tid=28784(main) [s3-cancel] posting WM_SYSCOMMAND SC_CLOSE (close box) thr=SYSTEM_AWARE/a1 0x170870
+0016 t=86284015 tid=28784(main) [s3-cancel] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[cancel] alive=True vis=True disposed=False;
+0017 t=86284015 tid=28784(main) [s3-cancel] hook: form at BeforeClose thr=SYSTEM_AWARE/a1 form=0x1B05F4:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=196 owner=0x170870 ctx=SYSTEM_AWARE/dpi144 disposed=False
+0018 t=86284437 tid=28784(main) [s3-cancel] hook: write B2 thr=SYSTEM_AWARE/a1 readback=written in BeforeClose Saved after write=False
+0019 t=86284437 tid=28784(main) [s3-cancel] xl.WorkbookBeforeClose.exit thr=SYSTEM_AWARE/a1 Cancel=True
+0020 t=86285234 tid=28784(main) [s3-cancel] snap:after close attempt, workbookOpen=True thr=SYSTEM_AWARE/a1 form[cancel] disposed=False handleCreated=True formWin=0x1B05F4:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=196 owner=0x170870 ctx=SYSTEM_AWARE/dpi144 | wb=0x170870:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x1B05F4
+0021 t=86285250 tid=28784(main) [s3-cancel] now closing from code: wb.Close(false) with Cancel once more thr=SYSTEM_AWARE/a1 
+0022 t=86285250 tid=28784(main) [s3-cancel] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[cancel] alive=True vis=True disposed=False;
+0023 t=86285265 tid=28784(main) [s3-cancel] hook: form at BeforeClose thr=SYSTEM_AWARE/a1 form=0x1B05F4:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=196 owner=0x170870 ctx=SYSTEM_AWARE/dpi144 disposed=False
+0024 t=86285265 tid=28784(main) [s3-cancel] hook: write B2 thr=SYSTEM_AWARE/a1 readback=written in BeforeClose Saved after write=False
+0025 t=86285265 tid=28784(main) [s3-cancel] xl.WorkbookBeforeClose.exit thr=SYSTEM_AWARE/a1 Cancel=True
+0026 t=86285281 tid=28784(main) [s3-cancel] wb.Close returned thr=SYSTEM_AWARE/a1 
+0027 t=86286093 tid=28784(main) [s3-cancel] snap:after code close with Cancel, workbookOpen=True thr=SYSTEM_AWARE/a1 form[cancel] disposed=False handleCreated=True formWin=0x1B05F4:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=196 owner=0x170870 ctx=SYSTEM_AWARE/dpi144 | wb=0x170870:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x1B05F4
+0028 t=86286125 tid=28784(main) [s3-cancel] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[cancel] alive=True vis=True disposed=False;
+0029 t=86286156 tid=28784(main) [s3-cancel] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0030 t=86286156 tid=28784(main) [s3-cancel] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0031 t=86286296 tid=28784(main) [s3-cancel] form[cancel].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0032 t=86286453 tid=28784(main) [s3-cancel] form[cancel].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0033 t=86286453 tid=28784(main) [s3-cancel] form[cancel].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0034 t=86286453 tid=28784(main) [s3-cancel] form[cancel].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0035 t=86286453 tid=28784(main) [s3-cancel] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xF0710
+0036 t=86287281 tid=28784(main) [s3-cancel] snap:after final close thr=SYSTEM_AWARE/a1 form[cancel] disposed=False handleCreated=False formWin=null | wb=0x170870:DESTROYED | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0xF0710
+0037 t=86287625 tid=28784(main) [s3-cancel] scenario-done thr=SYSTEM_AWARE/a1 
+0038 t=86287656 tid=28784(main) [s3-cancel] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[cancel] alive=False vis=False disposed=False;
+0039 t=86287687 tid=28784(main) [s3-cancel] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0040 t=86287703 tid=28784(main) [s3-cancel] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0041 t=86287718 tid=28784(main) [s3-cancel] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[cancel] handleCreated=False disposed=False;
+0042 t=86288109 tid=28784(main) [s3-cancel] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[cancel] handleCreated=False disposed=False;
+0043 t=86290718 tid=31300(OTHER,MTA) [s3-cancel] form[cancel].Dispose thr=PER_MONITOR_AWARE/a2 disposing=False
+0001 t=86297781 tid=6232(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86297781 tid=6232(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86297781 tid=6232(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86297828 tid=15416(OTHER,MTA) [s3-focus] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=32892 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86297828 tid=6232(main) [s3-focus] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86298218 tid=6232(main) [s3-focus] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xBA02FC
+0007 t=86299500 tid=6232(main) [s3-focus] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86299500 tid=6232(main) [s3-focus] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86299546 tid=6232(main) [s3-focus] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x1E0840
+0010 t=86299562 tid=6232(main) [s3-focus] start thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) SetForegroundWindow(wb)=False
+0011 t=86300187 tid=6232(main) [s3-focus] snap:before show thr=SYSTEM_AWARE/a1  | wb=0x1E0840:XLMAIN vis=True icon=False en=True z=196 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x1E0840
+0012 t=86300203 tid=6232(main) [s3-focus] form[focus-a].HandleCreated thr=SYSTEM_AWARE/a1 self=0x15032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=False icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0013 t=86300234 tid=6232(main) [s3-focus] form[focus-a].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0014 t=86300265 tid=6232(main) [s3-focus] form[focus-a].Activated thr=SYSTEM_AWARE/a1 
+0015 t=86300265 tid=6232(main) [s3-focus] shown focus-a thr=SYSTEM_AWARE/a1 form=0x15032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 | owner=0x1E0840:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0016 t=86300781 tid=6232(main) [s3-focus] snap:form a shown+activated thr=SYSTEM_AWARE/a1 form[focus-a] disposed=False handleCreated=True formWin=0x15032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 | wb=0x1E0840:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x15032E
+0017 t=86300796 tid=6232(main) [s3-focus] closing form a (no explicit owner activation) thr=SYSTEM_AWARE/a1 
+0018 t=86300796 tid=6232(main) [s3-focus] form[focus-a].WM_CLOSE thr=SYSTEM_AWARE/a1 
+0019 t=86300796 tid=6232(main) [s3-focus] form[focus-a].FormClosing thr=SYSTEM_AWARE/a1 reason=UserClosing
+0020 t=86300796 tid=6232(main) [s3-focus] form[focus-a].FormClosed thr=SYSTEM_AWARE/a1 reason=UserClosing
+0021 t=86300796 tid=6232(main) [s3-focus] form[focus-a].Dispose thr=SYSTEM_AWARE/a1 disposing=True
+0022 t=86300796 tid=6232(main) [s3-focus] form[focus-a].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0023 t=86300812 tid=6232(main) [s3-focus] form[focus-a].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0024 t=86300828 tid=6232(main) [s3-focus] form[focus-a].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=True RecreatingHandle=False
+0025 t=86300828 tid=6232(main) [s3-focus] form[focus-a].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0026 t=86300843 tid=6232(main) [s3-focus] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0027 t=86300859 tid=6232(main) [s3-focus] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0028 t=86300859 tid=6232(main) [s3-focus] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xBA02FC
+0029 t=86301437 tid=6232(main) [s3-focus] snap:after form a closed thr=SYSTEM_AWARE/a1  | wb=0x1E0840:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0xBA02FC
+0030 t=86301453 tid=6232(main) [s3-focus] form[focus-b].HandleCreated thr=SYSTEM_AWARE/a1 self=0x18032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=False icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0031 t=86301453 tid=6232(main) [s3-focus] form[focus-b].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0032 t=86301468 tid=6232(main) [s3-focus] form[focus-b].Activated thr=SYSTEM_AWARE/a1 
+0033 t=86301484 tid=6232(main) [s3-focus] shown focus-b thr=SYSTEM_AWARE/a1 form=0x18032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 | owner=0x1E0840:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0034 t=86301984 tid=6232(main) [s3-focus] snap:form b shown+activated thr=SYSTEM_AWARE/a1 form[focus-b] disposed=False handleCreated=True formWin=0x18032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 | wb=0x1E0840:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x18032E
+0035 t=86302015 tid=6232(main) [s3-focus] closing form b (SetForegroundWindow(owner) in OnFormClosed) thr=SYSTEM_AWARE/a1 
+0036 t=86302015 tid=6232(main) [s3-focus] form[focus-b].WM_CLOSE thr=SYSTEM_AWARE/a1 
+0037 t=86302015 tid=6232(main) [s3-focus] form[focus-b].FormClosing thr=SYSTEM_AWARE/a1 reason=UserClosing
+0038 t=86302015 tid=6232(main) [s3-focus] form[focus-b].FormClosed thr=SYSTEM_AWARE/a1 reason=UserClosing
+0039 t=86302015 tid=6232(main) [s3-focus] form[focus-b].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0040 t=86302031 tid=6232(main) [s3-focus] form[focus-b].ActivateOwner thr=SYSTEM_AWARE/a1 SetForegroundWindow=False
+0041 t=86302031 tid=6232(main) [s3-focus] form[focus-b].Dispose thr=SYSTEM_AWARE/a1 disposing=True
+0042 t=86302031 tid=6232(main) [s3-focus] form[focus-b].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0043 t=86302031 tid=6232(main) [s3-focus] form[focus-b].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=True RecreatingHandle=False
+0044 t=86302031 tid=6232(main) [s3-focus] form[focus-b].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0045 t=86302078 tid=6232(main) [s3-focus] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0046 t=86302078 tid=6232(main) [s3-focus] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0047 t=86302093 tid=6232(main) [s3-focus] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x1E0840
+0048 t=86302656 tid=6232(main) [s3-focus] snap:after form b closed thr=SYSTEM_AWARE/a1  | wb=0x1E0840:XLMAIN vis=True icon=False en=True z=196 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x1E0840
+0049 t=86302671 tid=6232(main) [s3-focus] form[focus-c].HandleCreated thr=SYSTEM_AWARE/a1 self=0x1B032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=False icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0050 t=86302671 tid=6232(main) [s3-focus] form[focus-c].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0051 t=86302703 tid=6232(main) [s3-focus] form[focus-c].Activated thr=SYSTEM_AWARE/a1 
+0052 t=86302703 tid=6232(main) [s3-focus] shown focus-c thr=SYSTEM_AWARE/a1 form=0x1B032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 | owner=0x1E0840:XLMAIN vis=True icon=False en=True z=198 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0053 t=86303203 tid=6232(main) [s3-focus] snap:form c active thr=SYSTEM_AWARE/a1 form[focus-c] disposed=False handleCreated=True formWin=0x1B032E:WindowsForms10.Window.8.app.0.cf4527_r50_ad1 vis=True icon=False en=True z=196 owner=0x1E0840 ctx=SYSTEM_AWARE/dpi144 | wb=0x1E0840:XLMAIN vis=True icon=False en=True z=198 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAbovewb=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x1B032E
+0054 t=86303218 tid=6232(main) [s3-focus] closing wb (close box) while form c active thr=SYSTEM_AWARE/a1 
+0055 t=86303218 tid=6232(main) [s3-focus] posting WM_SYSCOMMAND SC_CLOSE (close box) thr=SYSTEM_AWARE/a1 0x1E0840
+0056 t=86303234 tid=6232(main) [s3-focus] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[focus-a] alive=False vis=False disposed=True; form[focus-b] alive=False vis=False disposed=True; form[focus-c] alive=True vis=True disposed=False;
+0057 t=86303281 tid=6232(main) [s3-focus] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0058 t=86303281 tid=6232(main) [s3-focus] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0059 t=86303406 tid=6232(main) [s3-focus] form[focus-c].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0060 t=86303515 tid=6232(main) [s3-focus] form[focus-c].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0061 t=86303515 tid=6232(main) [s3-focus] form[focus-c].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0062 t=86303515 tid=6232(main) [s3-focus] form[focus-c].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0063 t=86303531 tid=6232(main) [s3-focus] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0xBA02FC
+0064 t=86304218 tid=6232(main) [s3-focus] snap:after wb closed under form c thr=SYSTEM_AWARE/a1  | keeper=0xBA02FC:XLMAIN vis=True icon=False en=True z=196 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0xBA02FC
+0065 t=86304531 tid=6232(main) [s3-focus] scenario-done thr=SYSTEM_AWARE/a1 
+0066 t=86304750 tid=6232(main) [s3-focus] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[focus-a] alive=False vis=False disposed=True; form[focus-b] alive=False vis=False disposed=True; form[focus-c] alive=False vis=False disposed=False;
+0067 t=86304765 tid=6232(main) [s3-focus] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0068 t=86304765 tid=6232(main) [s3-focus] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0069 t=86304781 tid=6232(main) [s3-focus] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[focus-a] handleCreated=False disposed=True; form[focus-b] handleCreated=False disposed=True; form[focus-c] handleCreated=False disposed=False;
+0070 t=86305125 tid=6232(main) [s3-focus] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[focus-a] handleCreated=False disposed=True; form[focus-b] handleCreated=False disposed=True; form[focus-c] handleCreated=False disposed=False;
+0071 t=86307937 tid=26836(OTHER,MTA) [s3-focus] form[focus-c].Dispose thr=PER_MONITOR_AWARE/a2 disposing=False
+0001 t=86315718 tid=18168(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86315734 tid=18168(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86315734 tid=18168(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86315765 tid=27924(OTHER,MTA) [s2-pmv2] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=20440 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86315781 tid=18168(main) [s2-pmv2] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86316156 tid=18168(main) [s2-pmv2] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x3A07B0
+0007 t=86316468 tid=18168(main) [s2-pmv2] before block thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 owner=0x3A07B0:XLMAIN vis=True icon=False en=True z=196 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0008 t=86316468 tid=18168(main) [s2-pmv2] inside block thr=PER_MONITOR_AWARE_V2/a2 old=SYSTEM_AWARE now=PER_MONITOR_AWARE_V2/a2 proc=PER_MONITOR_AWARE_V2/a2 shcore(h)=2 shcore(NULL)=2
+0009 t=86316515 tid=18168(main) [s2-pmv2] form[pmv2].HandleCreated thr=PER_MONITOR_AWARE_V2/a2 self=0x420580:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=False icon=False en=True z=196 owner=0x3A07B0 ctx=PER_MONITOR_AWARE_V2/dpi144 DeviceDpi=96
+0010 t=86316515 tid=18168(main) [s2-pmv2] form[pmv2].WM_SHOWWINDOW thr=PER_MONITOR_AWARE_V2/a2 show=1 status=0
+0011 t=86316531 tid=18168(main) [s2-pmv2] form[pmv2].Activated thr=PER_MONITOR_AWARE_V2/a2 
+0012 t=86316546 tid=18168(main) [s2-pmv2] shown pmv2 thr=PER_MONITOR_AWARE_V2/a2 form=0x420580:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3A07B0 ctx=PER_MONITOR_AWARE_V2/dpi144 | owner=0x3A07B0:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0013 t=86316546 tid=18168(main) [s2-pmv2] block restored thr=SYSTEM_AWARE/a1 returned=PER_MONITOR_AWARE_V2 now=SYSTEM_AWARE/a1
+0014 t=86316546 tid=18168(main) [s2-pmv2] after block thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 form=0x420580:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3A07B0 ctx=PER_MONITOR_AWARE_V2/dpi144 DeviceDpi=96 GetDpiForWindow=144
+0015 t=86316546 tid=18168(main) [s2-pmv2] form[system].HandleCreated thr=SYSTEM_AWARE/a1 self=0x3E0828:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=False icon=False en=True z=196 owner=0x3A07B0 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0016 t=86316546 tid=18168(main) [s2-pmv2] form[system].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0017 t=86316546 tid=18168(main) [s2-pmv2] form[pmv2].Deactivate thr=PER_MONITOR_AWARE_V2/a2 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0018 t=86316562 tid=18168(main) [s2-pmv2] form[system].Activated thr=SYSTEM_AWARE/a1 
+0019 t=86316562 tid=18168(main) [s2-pmv2] shown system thr=SYSTEM_AWARE/a1 form=0x3E0828:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3A07B0 ctx=SYSTEM_AWARE/dpi144 | owner=0x3A07B0:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0020 t=86317000 tid=18168(main) [s2-pmv2] posted to pmv2 form thr=SYSTEM_AWARE/a1 
+0021 t=86317000 tid=18168(main) [s2-pmv2] pmv2 form BeginInvoke callback (shell dispatcher route) thr=PER_MONITOR_AWARE_V2/a2 
+0022 t=86317312 tid=18168(main) [s2-pmv2] snap:pmv2 shown thr=SYSTEM_AWARE/a1 form[pmv2] disposed=False handleCreated=True formWin=0x420580:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=198 owner=0x3A07B0 ctx=PER_MONITOR_AWARE_V2/dpi144 | owner=0x3A07B0:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x3E0828
+0023 t=86317328 tid=18168(main) [s2-pmv2] activate pmv2 form thr=SYSTEM_AWARE/a1 
+0024 t=86317343 tid=18168(main) [s2-pmv2] form[system].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0025 t=86317343 tid=18168(main) [s2-pmv2] form[pmv2].Activated thr=PER_MONITOR_AWARE_V2/a2 
+0026 t=86317859 tid=18168(main) [s2-pmv2] snap:pmv2 activated thr=SYSTEM_AWARE/a1 form[pmv2] disposed=False handleCreated=True formWin=0x420580:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3A07B0 ctx=PER_MONITOR_AWARE_V2/dpi144 | owner=0x3A07B0:XLMAIN vis=True icon=False en=True z=199 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x420580
+0027 t=86317875 tid=18168(main) [s2-pmv2] form[pmv2].Deactivate thr=PER_MONITOR_AWARE_V2/a2 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0028 t=86317875 tid=18168(main) [s2-pmv2] SetForegroundWindow(owner) thr=SYSTEM_AWARE/a1 ok=False
+0029 t=86318375 tid=18168(main) [s2-pmv2] snap:owner activated (form must stay above) thr=SYSTEM_AWARE/a1 form[pmv2] disposed=False handleCreated=True formWin=0x420580:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3A07B0 ctx=PER_MONITOR_AWARE_V2/dpi144 | owner=0x3A07B0:XLMAIN vis=True icon=False en=True z=198 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144 formAboveowner=True | fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER) active=0x3A07B0
+0030 t=86318406 tid=18168(main) [s2-pmv2] screens thr=SYSTEM_AWARE/a1 count=1
+0031 t=86319218 tid=18168(main) [s2-pmv2] after move thr=SYSTEM_AWARE/a1 pmv2=0x420580:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=196 owner=0x3A07B0 ctx=PER_MONITOR_AWARE_V2/dpi144 rect=200,200,620,460 | system=0x3E0828:WindowsForms10.Window.8.app.0.261f82a_r50_ad1 vis=True icon=False en=True z=197 owner=0x3A07B0 ctx=SYSTEM_AWARE/dpi144 rect=700,200,1120,460 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0032 t=86319234 tid=18168(main) [s2-pmv2] form[pmv2].WM_CLOSE thr=PER_MONITOR_AWARE_V2/a2 
+0033 t=86319234 tid=18168(main) [s2-pmv2] form[pmv2].FormClosing thr=PER_MONITOR_AWARE_V2/a2 reason=UserClosing
+0034 t=86319234 tid=18168(main) [s2-pmv2] form[pmv2].FormClosed thr=PER_MONITOR_AWARE_V2/a2 reason=UserClosing
+0035 t=86319234 tid=18168(main) [s2-pmv2] form[pmv2].Dispose thr=PER_MONITOR_AWARE_V2/a2 disposing=True
+0036 t=86319250 tid=18168(main) [s2-pmv2] form[pmv2].WM_DESTROY thr=PER_MONITOR_AWARE_V2/a2 
+0037 t=86319250 tid=18168(main) [s2-pmv2] form[pmv2].OnHandleDestroyed thr=PER_MONITOR_AWARE_V2/a2 IsDisposed=False Disposing=True RecreatingHandle=False
+0038 t=86319250 tid=18168(main) [s2-pmv2] form[pmv2].WM_NCDESTROY thr=PER_MONITOR_AWARE_V2/a2 
+0039 t=86319250 tid=18168(main) [s2-pmv2] form[system].WM_CLOSE thr=SYSTEM_AWARE/a1 
+0040 t=86319250 tid=18168(main) [s2-pmv2] form[system].FormClosing thr=SYSTEM_AWARE/a1 reason=UserClosing
+0041 t=86319250 tid=18168(main) [s2-pmv2] form[system].FormClosed thr=SYSTEM_AWARE/a1 reason=UserClosing
+0042 t=86319250 tid=18168(main) [s2-pmv2] form[system].Dispose thr=SYSTEM_AWARE/a1 disposing=True
+0043 t=86319250 tid=18168(main) [s2-pmv2] form[system].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0044 t=86319250 tid=18168(main) [s2-pmv2] form[system].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=True RecreatingHandle=False
+0045 t=86319250 tid=18168(main) [s2-pmv2] form[system].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0046 t=86319265 tid=18168(main) [s2-pmv2] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[pmv2] alive=False vis=False disposed=True; form[system] alive=False vis=False disposed=True;
+0047 t=86319296 tid=18168(main) [s2-pmv2] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0048 t=86319312 tid=18168(main) [s2-pmv2] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0049 t=86319515 tid=18168(main) [s2-pmv2] after close thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0050 t=86319828 tid=18168(main) [s2-pmv2] scenario-done thr=SYSTEM_AWARE/a1 
+0051 t=86319875 tid=18168(main) [s2-pmv2] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[pmv2] handleCreated=False disposed=True; form[system] handleCreated=False disposed=True;
+0052 t=86319984 tid=18168(main) [s2-pmv2] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[pmv2] handleCreated=False disposed=True; form[system] handleCreated=False disposed=True;
+0001 t=86328609 tid=14552(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86328609 tid=14552(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86328609 tid=14552(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86328640 tid=31456(OTHER,MTA) [quit] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=27840 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86328640 tid=14552(main) [quit] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86328984 tid=14552(main) [quit] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x3B07B0
+0007 t=86330062 tid=14552(main) [quit] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86330078 tid=14552(main) [quit] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86330109 tid=14552(main) [quit] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x1206DE
+0010 t=86330156 tid=14552(main) [quit] form[quit].HandleCreated thr=SYSTEM_AWARE/a1 self=0x1503A8:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=False icon=False en=True z=196 owner=0x1206DE ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0011 t=86330156 tid=14552(main) [quit] form[quit].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0012 t=86330187 tid=14552(main) [quit] form[quit].Activated thr=SYSTEM_AWARE/a1 
+0013 t=86330203 tid=14552(main) [quit] shown quit thr=SYSTEM_AWARE/a1 form=0x1503A8:WindowsForms10.Window.8.app.0.3a335f6_r50_ad1 vis=True icon=False en=True z=196 owner=0x1206DE ctx=SYSTEM_AWARE/dpi144 | owner=0x1206DE:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0014 t=86330734 tid=14552(main) [quit] calling Application.Quit() thr=SYSTEM_AWARE/a1 
+0015 t=86330734 tid=14552(main) [quit] Application.Quit returned thr=SYSTEM_AWARE/a1 
+0016 t=86330734 tid=14552(main) [quit] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[quit] alive=True vis=True disposed=False;
+0017 t=86330765 tid=14552(main) [quit] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[quit] alive=True vis=True disposed=False;
+0018 t=86330796 tid=14552(main) [quit] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0019 t=86330796 tid=14552(main) [quit] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0020 t=86330843 tid=14552(main) [quit] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[quit] handleCreated=True disposed=False;
+0021 t=86331171 tid=14552(main) [quit] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[quit] handleCreated=True disposed=False;
+0022 t=86331203 tid=14552(main) [quit] form[quit].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0023 t=86332234 tid=14552(main) [quit] 1.5 s after the quit request thr=SYSTEM_AWARE/a1 workbooks=0
+0024 t=86332546 tid=14552(main) [quit] scenario-done thr=SYSTEM_AWARE/a1 
+0025 t=86334796 tid=14552(main) [quit] form[quit].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0026 t=86334796 tid=14552(main) [quit] form[quit].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0027 t=86334796 tid=14552(main) [quit] form[quit].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0028 t=86337328 tid=28076(OTHER,MTA) [quit] form[quit].Dispose thr=PER_MONITOR_AWARE/a2 disposing=False
+0001 t=86344421 tid=31788(main) [-] OnConnection.enter thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1 mode=0
+0002 t=86344421 tid=31788(main) [-] Init done thr=SYSTEM_AWARE/a1 
+0003 t=86344421 tid=31788(main) [-] OnConnection.exit thr=SYSTEM_AWARE/a1 
+0004 t=86344453 tid=31816(OTHER,MTA) [quit-wmclose] Run.entry(incoming COM call) thr=PER_MONITOR_AWARE/a2 pid=27744 proc=PER_MONITOR_AWARE/a2 shcore(h)=2 shcore(NULL)=2
+0005 t=86344453 tid=31788(main) [quit-wmclose] Start (posted to main thread) thr=SYSTEM_AWARE/a1 proc=SYSTEM_AWARE/a1 shcore(h)=1 shcore(NULL)=1
+0006 t=86344906 tid=31788(main) [quit-wmclose] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book1 hwnd=0x46093E
+0007 t=86346250 tid=31788(main) [quit-wmclose] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0008 t=86346265 tid=31788(main) [quit-wmclose] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book1
+0009 t=86346312 tid=31788(main) [quit-wmclose] xl.WindowActivate thr=SYSTEM_AWARE/a1 wb=Book2 hwnd=0x1D0876
+0010 t=86346359 tid=31788(main) [quit-wmclose] form[quit-wmclose].HandleCreated thr=SYSTEM_AWARE/a1 self=0xA20810:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=False icon=False en=True z=196 owner=0x1D0876 ctx=SYSTEM_AWARE/dpi144 DeviceDpi=96
+0011 t=86346375 tid=31788(main) [quit-wmclose] form[quit-wmclose].WM_SHOWWINDOW thr=SYSTEM_AWARE/a1 show=1 status=0
+0012 t=86346421 tid=31788(main) [quit-wmclose] form[quit-wmclose].Activated thr=SYSTEM_AWARE/a1 
+0013 t=86346437 tid=31788(main) [quit-wmclose] shown quit-wmclose thr=SYSTEM_AWARE/a1 form=0xA20810:WindowsForms10.Window.8.app.0.23f19a8_r50_ad1 vis=True icon=False en=True z=196 owner=0x1D0876 ctx=SYSTEM_AWARE/dpi144 | owner=0x1D0876:XLMAIN vis=True icon=False en=True z=197 owner=0x0 ctx=PER_MONITOR_AWARE/dpi144
+0014 t=86347109 tid=31788(main) [quit-wmclose] posting WM_CLOSE to the workbook's XLMAIN thr=SYSTEM_AWARE/a1 
+0015 t=86347125 tid=31788(main) [quit-wmclose] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book1 saved=True form[quit-wmclose] alive=True vis=True disposed=False;
+0016 t=86347156 tid=31788(main) [quit-wmclose] xl.WorkbookBeforeClose thr=SYSTEM_AWARE/a1 wb=Book2 saved=True form[quit-wmclose] alive=True vis=True disposed=False;
+0017 t=86347171 tid=31788(main) [quit-wmclose] xl.WindowDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0018 t=86347171 tid=31788(main) [quit-wmclose] xl.WorkbookDeactivate thr=SYSTEM_AWARE/a1 wb=Book2
+0019 t=86347203 tid=31788(main) [quit-wmclose] OnBeginShutdown thr=SYSTEM_AWARE/a1  form[quit-wmclose] handleCreated=True disposed=False;
+0020 t=86347578 tid=31788(main) [quit-wmclose] OnDisconnection thr=SYSTEM_AWARE/a1 mode=0 form[quit-wmclose] handleCreated=True disposed=False;
+0021 t=86347609 tid=31788(main) [quit-wmclose] form[quit-wmclose].Deactivate thr=SYSTEM_AWARE/a1 fg=0x306D8(Chrome_WidgetWin_1,pid404,OTHER)
+0022 t=86348625 tid=31788(main) [quit-wmclose] 1.5 s after the quit request thr=SYSTEM_AWARE/a1 workbooks=0
+0023 t=86348937 tid=31788(main) [quit-wmclose] scenario-done thr=SYSTEM_AWARE/a1 
+0024 t=86351250 tid=31788(main) [quit-wmclose] form[quit-wmclose].WM_DESTROY thr=SYSTEM_AWARE/a1 
+0025 t=86351250 tid=31788(main) [quit-wmclose] form[quit-wmclose].OnHandleDestroyed thr=SYSTEM_AWARE/a1 IsDisposed=False Disposing=False RecreatingHandle=False
+0026 t=86351265 tid=31788(main) [quit-wmclose] form[quit-wmclose].WM_NCDESTROY thr=SYSTEM_AWARE/a1 
+0027 t=86353609 tid=16144(OTHER,MTA) [quit-wmclose] form[quit-wmclose].Dispose thr=PER_MONITOR_AWARE/a2 disposing=False
