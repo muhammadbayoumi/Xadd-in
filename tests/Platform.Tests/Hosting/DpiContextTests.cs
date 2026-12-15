@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using mbi.platform.hosting;
+using mbiXaddin.PlatformBridge;
 using Xunit;
 
 namespace Platform.Tests.Hosting
@@ -105,7 +106,7 @@ namespace Platform.Tests.Hosting
         public void On_this_host_the_block_sets_per_monitor_v2_and_puts_the_old_context_back()
         {
             bool before = NativeDpiApi.Instance.ThreadIs(DpiAwareness.PerMonitorV2);
-            using (var block = DpiContext.Enter(DpiAwareness.PerMonitorV2))
+            using (var block = DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
             {
                 Assert.True(block.Entered);
                 Assert.True(NativeDpiApi.Instance.ThreadIs(DpiAwareness.PerMonitorV2));

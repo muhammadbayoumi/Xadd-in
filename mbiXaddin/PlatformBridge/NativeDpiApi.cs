@@ -1,38 +1,13 @@
 using System;
 using System.Runtime.InteropServices;
+using mbi.platform.hosting;
 
-namespace mbi.platform.hosting
+namespace mbiXaddin.PlatformBridge
 {
-    /// <summary>The DPI awareness a thread or a window can have (design 3.3).</summary>
-    public enum DpiAwareness
-    {
-        /// <summary>DPI unaware: bitmap-stretched by Windows on every monitor above 96 DPI.</summary>
-        Unaware,
-
-        /// <summary>System aware: sharp at the system's DPI, bitmap-stretched elsewhere. Calls from Office arrive in it.</summary>
-        SystemAware,
-
-        /// <summary>Per Monitor (v1): told of DPI changes, without the non-client area scaled.</summary>
-        PerMonitor,
-
-        /// <summary>Per Monitor v2: told of DPI changes for the whole tree, with the non-client area scaled.</summary>
-        PerMonitorV2,
-    }
-
-    /// <summary>The Windows calls the DPI block makes, behind a seam so its rules are tested without changing a thread.</summary>
-    public interface IDpiApi
-    {
-        /// <summary>The <c>DPI_AWARENESS_CONTEXT</c> pseudo-handle for an awareness.</summary>
-        IntPtr ContextOf(DpiAwareness awareness);
-
-        /// <summary>
-        /// Sets the calling thread's context, as <c>SetThreadDpiAwarenessContext</c>: returns the old context, or
-        /// <see cref="IntPtr.Zero"/> when Windows refuses the context and changes nothing.
-        /// </summary>
-        IntPtr SetThreadContext(IntPtr context);
-    }
-
-    /// <summary>The user32 DPI calls (Windows 10 1607 and later; earlier, every call reports a refusal).</summary>
+    /// <summary>
+    /// The user32 DPI calls behind <see cref="IDpiApi"/> (Windows 10 1607 and later; earlier, every call reports a refusal).
+    /// Here in the host, since platform code runs no native code (guard G13, design 2.9). Platform.Tests links this file.
+    /// </summary>
     public sealed class NativeDpiApi : IDpiApi
     {
         /// <summary>The one instance.</summary>
