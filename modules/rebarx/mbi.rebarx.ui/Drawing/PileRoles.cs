@@ -22,6 +22,12 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The stretches where a bar line's bars overlap.</summary>
         public const string Lap = "drawing.lap";
 
+        /// <summary>The marks where a section is cut.</summary>
+        public const string SectionCut = "drawing.section-cut";
+
+        /// <summary>The texts: the levels, the sections' letters, the zones and the title.</summary>
+        public const string Annotation = "drawing.annotation";
+
         private const string BarPrefix = "drawing.bar.";
         private const int MostBarRoles = 4;
 

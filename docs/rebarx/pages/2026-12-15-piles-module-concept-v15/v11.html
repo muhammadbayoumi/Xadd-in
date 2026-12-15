@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piles module concept v11, 2026-12-15</title>
+<meta name="claude:search" content="Version 11, Piles rows added and removed, with a sketch of every column: a concept of a pile cage shop-drawing module inside a desktop app window: a sidebar of pages, a main area where the pile's longitudinal bars, spiral and rings are entered zone by zone, and a side pane that redraws the cage elevation and its cross-sections as values change. It also shows a bar bending schedule, export settings for a CAD drawing and a list of checks, with example data. It resembles a rebar detailing tool or a bar bending schedule calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700&family=Poppins:wght@500;600&family=Source+Code+Pro:wght@400;500&family=Noto+Sans+Arabic:wght@400;600&display=swap">
+<style>
+/* VOICE   a working tool for a detailer: exact numbers, calm chrome, nothing decorative.
+   IDEA    the pile cage as three independent tracks of zones that the drawing and the schedule follow.
+   PICTURE the zone strip in the main area and the live elevation with its sections in the side pane.
+   COLOUR and TYPE  the approved mbi-window looks: Clay (system font, Poppins headings) and Mint (Inter, Manrope).
+   LAYOUT  mbi-window parts as drawn on 2026-12-07: title row A1/A2/D1/A3, sidebar B1a/B1b/B2, main C1, pane D2/D3, status E1/E2. */
+:root{color-scheme:light dark;--page:light-dark(#e8e7e2,#0d0e0e);--page-fg:light-dark(#1c1c1a,#e6e6e3);--page-line:light-dark(#00000024,#ffffff24);--page-btn:light-dark(#fff,#262726)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.45 Inter,"Noto Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}svg{flex:none}
+.page{min-height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.demo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;border-bottom:1px solid var(--page-line)}
+.demo .t{flex:1 1 260px}.demo .t span{opacity:.75}
+.seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line,var(--page-line));border-radius:9px}
+.seg button{padding:4px 10px;border:0;border-radius:7px;background:none;font-size:13px;cursor:pointer;min-height:30px}
+.seg button[aria-pressed=true]{background:var(--page-btn);box-shadow:0 0 0 1px var(--page-line)}
+.stage{padding:14px;display:flex;justify-content:center;min-height:680px}
+.stage[data-w=medium] .win{max-width:900px}.stage[data-w=narrow] .win{max-width:390px}
+[data-look=clay]{--bg:light-dark(#faf9f5,#262624);--side:light-dark(#f3f1ea,#1f1e1d);--card:light-dark(#fff,#30302e);--fg:light-dark(#141413,#faf9f5);--fg2:light-dark(#5e5d59,#c2c0b6);--fg3:light-dark(#6b6a64,#9c9a92);--line:light-dark(#1f1e1d26,#faf9f51f);--ctl:light-dark(#1f1e1d80,#faf9f566);--hover:light-dark(#1f1e1d0d,#faf9f50f);--sel:light-dark(#1f1e1d14,#faf9f51c);--accent:#d97757;--ink:light-dark(#ae5630,#d97757);--primary:light-dark(#ae5630,#d97757);--on-primary:light-dark(#fff,#141413);--bad:light-dark(#b3261e,#f28b82);--warn:light-dark(#b07800,#f2c14e);--info:light-dark(#3a6ea5,#8ab4f8);--good:light-dark(#2f7d4f,#7fcf9b);--r:8px;--r2:12px;--ui:system-ui,"Segoe UI","Noto Sans Arabic",sans-serif;--head:Poppins,"Noto Sans Arabic",system-ui,sans-serif}
+[data-look=mint]{--bg:light-dark(#fdfdfd,#131413);--side:light-dark(#f6f6f6,#181a19);--card:light-dark(#fff,#181a19);--fg:light-dark(#030303,#edefee);--fg2:light-dark(#464646,#bcbdbc);--fg3:light-dark(#696969,#989a99);--line:light-dark(#03030315,#eeefee13);--ctl:light-dark(#03030380,#eeefee66);--hover:light-dark(#03030307,#edefee08);--sel:light-dark(#03030314,#edefee14);--accent:light-dark(#3fcf8e,#3ecf8e);--ink:light-dark(#0a844e,#00c573);--primary:#45cd8e;--on-primary:light-dark(#030303,#131413);--bad:light-dark(#ab413e,#fa8880);--warn:light-dark(#ca8a10,#f2af48);--info:light-dark(#6c5eba,#9b8ff0);--good:light-dark(#0a844e,#00c573);--r:6px;--r2:8px;--ui:Inter,"Noto Sans Arabic",sans-serif;--head:Manrope,"Noto Sans Arabic",Inter,sans-serif}
+.win{--mono:"Source Code Pro",ui-monospace,Consolas,monospace;--sw:236px;--pw:var(--pane,420px);width:100%;max-width:1320px;height:min(820px,calc(100vh - 90px));min-height:600px;display:grid;grid-template-columns:var(--sw) minmax(0,1fr) var(--pw);grid-template-rows:44px minmax(0,1fr) 27px;background:var(--bg);color:var(--fg);font-family:var(--ui);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 12px 40px #0000002e;position:relative}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.tb{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);background:var(--side);padding:0 8px;white-space:nowrap}
+.a1{grid-area:1/1;border-inline-end:1px solid var(--line)}.a2{grid-area:1/2;background:var(--bg);gap:6px;padding:0 10px}.ptop{grid-area:1/3;padding-inline-end:0;background:var(--bg);border-inline-start:1px solid var(--line)}
+.win[data-pane=closed]{--pw:auto}.win[data-pane=closed] .ptop{border-inline-start:0}.win[data-pane=closed] :is(.ptabs,.pane){display:none}
+.mark{width:20px;height:20px;border-radius:6px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;font:700 11px/1 var(--ui);margin-inline-end:6px}
+.ib{display:inline-grid;place-items:center;width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--fg2);cursor:pointer}
+.ib:hover{background:var(--hover);color:var(--fg)}.ib[aria-disabled=true]{opacity:.38;cursor:default}.ib svg{width:16px;height:16px}
+.tt{flex:1;display:grid;line-height:1.15;overflow:hidden}.tt small{color:var(--fg3);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}.tt b{font:600 14.5px/1.25 var(--head);overflow:hidden;text-overflow:ellipsis}
+.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--ctl);border-radius:var(--r);background:var(--card);color:var(--fg);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn:hover{background-image:linear-gradient(var(--hover),var(--hover))}.btn svg{width:16px;height:16px}.act{display:flex;gap:6px}.btn.primary{background-color:var(--primary);color:var(--on-primary);border-color:transparent}.btn.ghost{border-color:transparent;background:none;color:var(--fg2)}.btn.sm{height:26px;padding:0 8px;font-size:12.5px}
+.ptabs{flex:1;display:flex;align-items:center;gap:2px;padding-inline-start:8px;overflow:hidden}
+.tab{flex:none;padding:4px 8px;border:1px solid transparent;border-radius:7px;background:none;color:var(--fg2);font-size:13px;font-weight:500;cursor:pointer}.tab[aria-selected=true]{background:var(--card);border-color:var(--line);color:var(--fg);box-shadow:0 1px 3px #00000022}
+.caps{display:flex;align-self:stretch}.caps span{width:44px;display:grid;place-items:center;color:var(--fg2)}.caps svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1}.caps span:last-child:hover{background:#c42b1c;color:#fff}
+.side{grid-area:2/1;display:flex;flex-direction:column;gap:1px;padding:8px;background:var(--side);border-inline-end:1px solid var(--line);overflow:auto;z-index:2}
+.it{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;border:0;border-radius:var(--r);background:none;color:var(--fg2);font-size:13.5px;text-align:start;cursor:pointer;white-space:nowrap}
+.it:hover{background:var(--hover);color:var(--fg)}.it[aria-current=page]{background:var(--sel);color:var(--fg);font-weight:500}.it[aria-disabled=true]{opacity:.45;cursor:default}.it.ch{padding-inline-start:34px;height:30px}
+.it .n{margin-inline-start:auto;font-size:11.5px;color:var(--fg3)}.it .n.bad{color:var(--bad);font-weight:600}
+.ph{width:16px;height:16px;border:1.3px dashed var(--fg3);border-radius:50%;flex:none}.it svg{width:16px;height:16px}
+.gh{display:flex;align-items:center;gap:4px;padding:12px 10px 4px;font-size:11.5px;color:var(--fg3)}.gh svg{width:12px;height:12px}
+.acct{margin-top:auto;border-top:1px solid var(--line);padding-top:6px}.av{width:22px;height:22px;border-radius:50%;background:var(--info);color:var(--bg);display:grid;place-items:center;font-size:11px;font-weight:600}
+.main{grid-area:2/2;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.pane{grid-area:2/3;display:grid;grid-template-rows:auto minmax(0,1fr);border-inline-start:1px solid var(--line);background:var(--bg);position:relative;min-height:0}
+.split{position:absolute;inset-block:0;inset-inline-start:-4px;width:8px;cursor:col-resize;z-index:3}.split:hover{background:linear-gradient(90deg,transparent 3px,var(--ink) 3px 5px,transparent 5px)}
+.d2{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-bottom:1px solid var(--line);color:var(--fg2);font-size:12.5px}.d2 b{flex:1;color:var(--fg);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbody{overflow:auto;padding:12px}
+.status{grid-area:3/1/4/-1;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--side);border-top:1px solid var(--line);color:var(--fg2);font-size:12px;white-space:nowrap}
+.status .live{flex:1;overflow:hidden;text-overflow:ellipsis}.dot{display:inline-block;width:7px;height:7px;margin-inline-end:6px;border-radius:50%;background:var(--c,var(--good))}
+h2{margin:0;font:600 15px/1.3 var(--head)}.sub{margin:2px 0 0;color:var(--fg2);font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:12px 14px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px 12px;margin-top:10px}
+.f{display:grid;gap:3px;font-size:12px;color:var(--fg2)}.f span{white-space:nowrap}
+.in{width:100%;height:30px;padding:0 8px;border:1px solid var(--ctl);border-radius:var(--r);background:var(--card);color:var(--fg);font:13px var(--ui);text-align:end;font-variant-numeric:tabular-nums}
+.strip{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:10px;font-size:12px}
+.axis{position:relative;height:18px;color:var(--fg3);font-variant-numeric:tabular-nums}.axis span{position:absolute;top:0;transform:translateX(-50%);font-size:11px}.axis span:first-child{transform:none}.axis span:last-child{transform:translateX(-100%)}
+.trk{display:flex;height:30px;border-radius:6px;overflow:hidden;background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--bad) 30%,transparent) 5px 7px);outline:1px solid var(--line)}
+.zn{flex:none;display:grid;place-items:center;padding:0 4px;border:0;border-inline-end:2px solid var(--bg);background:color-mix(in srgb,var(--c) 22%,var(--card));color:var(--fg);font-size:12px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+.zn[aria-pressed=true]{background:color-mix(in srgb,var(--c) 45%,var(--card));box-shadow:inset 0 -3px var(--c)}
+.tl{color:var(--fg2)}
+.tbl{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r2)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{height:34px;padding:0 8px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}tbody tr:last-child td{border-bottom:0}
+th{background:var(--side);color:var(--fg2);font-size:12px;font-weight:500;position:sticky;top:0}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}td .in{width:70px;height:28px}tr[aria-current=true]{background:var(--sel);box-shadow:inset 3px 0 var(--ink)}
+tfoot td{font-weight:600;background:var(--side)}
+.th{display:flex;align-items:center;gap:8px;margin:2px 0 6px}.th h2{flex:1}
+.sw{width:10px;height:10px;border-radius:3px;background:var(--c);flex:none}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:999px;background:var(--sel);font-size:12px;white-space:nowrap}.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--fg3))}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:13px}.kv dt{color:var(--fg3)}.kv dd{margin:0;text-align:end;font-variant-numeric:tabular-nums}
+.note{margin:0;color:var(--fg2);font-size:12.5px;line-height:1.5}.find{display:flex;gap:10px;align-items:flex-start}.find p{margin:2px 0 0;flex:1}
+.drw{width:100%;max-width:360px;height:auto;display:block;margin:0 auto;color:var(--fg)}.drw text{font:10px var(--ui);fill:var(--fg2)}.drw .lb{fill:var(--fg);font-weight:600}
+.sheet{display:grid;grid-template-columns:1.1fr 1fr 1.3fr;grid-template-rows:1fr 1fr 34px;gap:6px;aspect-ratio:1.414;padding:8px;background:light-dark(#fff,#1b1b1a);border:1px solid var(--ctl);border-radius:4px;font-size:11px;color:var(--fg2)}
+.sheet>div{border:1px dashed var(--ctl);border-radius:3px;display:grid;place-items:center;text-align:center;padding:4px}.sheet .el{grid-row:1/3}.sheet .tb2{grid-column:1/-1}
+.scrim{position:absolute;inset:44px 0 27px;background:#00000059;z-index:5}.scrim[hidden]{display:none}
+.win[data-side=rail]{--sw:58px}.win[data-side=rail] .side :is(.it span:not(.ph),.it .n,.gh,.acct span:not(.av)){display:none}.win[data-side=rail] .it{justify-content:center;padding:0}.win[data-side=rail] .it.ch{display:none}
+.win[data-side=rail] .a1 .ib:not(#tSide){display:none}
+.win[data-w=narrow]{--sw:0px;--pw:auto;grid-template-columns:auto minmax(0,1fr) auto}.win[data-w=narrow] .a1{border:0;padding-inline-end:0}.win[data-w=narrow] .a1 .ib:not(#tSide),.win[data-w=narrow] .a2 .act{display:none}
+.win[data-w=narrow] .side{display:none}.win[data-w=narrow] .main{grid-column:1/-1}.win[data-w=narrow][data-drawer] .side{display:flex;position:absolute;inset:44px auto 27px 0;width:248px;z-index:6;box-shadow:0 16px 48px #0003}
+.win[data-w=narrow] .pane{position:absolute;inset:44px 0 27px auto;width:min(340px,92%);z-index:6;box-shadow:0 16px 48px #0003}.win[data-w=narrow] .ptabs{display:none}.win[data-w=narrow] .split{display:none}
+.win[data-w=narrow] .caps span:nth-child(-n+2){display:none}
+@media(prefers-reduced-motion:no-preference){.zn{transition:background-color .15s}}
+
+/* v7: the final shape, with study #344's inputs drawn where they will sit, marked Later */
+.later{display:inline-block;font:600 10.5px var(--ui);letter-spacing:.03em;padding:0 6px;border:1px dashed var(--fg3);border-radius:999px;color:var(--fg2);margin-inline-start:6px;vertical-align:1px;white-space:nowrap}
+.lt{border:1px dashed var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:10px}
+.kind{font-size:11px;color:var(--fg3);margin-inline-start:4px}
+.srcl{font-size:11.5px;color:var(--fg3);white-space:nowrap}.srcl::after{content:" ›"}
+.ok{color:var(--fg)}.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;font-size:13px}.kv b{font-weight:600}
+.cmp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cmp>div{border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}.cmp small{display:block;color:var(--fg3);font-size:11.5px}.cmp b{font-size:15px}
+.ht svg{width:100%;max-width:300px;height:auto;color:var(--fg2)}.ht{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.ht .kind{margin:0}
+.pk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.pk svg{width:100%;height:auto;color:var(--fg2)}.pk h3{font-size:12.5px;font-weight:600;margin:0 0 4px}
+.pd{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:13px;margin:0}.pd dt{font-weight:600}.pd dd{margin:0;color:var(--fg2)}
+.ib.del{opacity:.7}.addrow td{color:var(--fg3);cursor:pointer}
+.inh{color:var(--fg3)}.inh::after{content:" ↓";font-size:10px}.der{font-style:italic;color:var(--fg2)}
+input.in.inh{border-style:dashed;background:transparent}.f .from{display:block;font-size:11px;color:var(--fg3);font-weight:400}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--fg2);margin:0 0 4px}.key i{font-style:normal}
+.lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0 16px}.lv>div{border:1px solid var(--page-line);border-radius:10px;padding:10px 12px}
+.lv h3{font-size:15px;margin:0 0 6px}.lv ul{margin:0;padding-inline-start:18px;font-size:13.5px;line-height:1.7}.lv small{opacity:.7}
+@media (max-width:900px){.lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+th.lh,td.lh{border-inline:1px dashed var(--line)}th.lh{font-style:italic}
+/* v6: every table as a page, in the order of input then output (the owner, 2026-12-15) */
+.tchip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 2px;font-size:12.5px;color:var(--fg2)}
+.tchip b{font:600 11.5px var(--ui);text-transform:uppercase;letter-spacing:.04em;padding:1px 8px;border-radius:999px;background:var(--sel);color:var(--fg)}
+.tchip code{font:12px var(--mono);color:var(--fg)}
+.order{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px;padding:0;list-style:none;font-size:14px}
+.order li{display:flex;align-items:center;gap:6px}.order li+li::before{content:"←";opacity:.6;margin-inline-end:2px}
+.order button{font:inherit;font-size:14px;padding:4px 10px;border:1px solid var(--page-line);border-radius:8px;background:var(--page-btn);color:inherit;cursor:pointer}
+.order .out button{border-style:dashed}
+/* v5: the first open (the owner's comments of 2026-12-15): RebarX is one sidebar row whose pages stay hidden until an
+   element is chosen; the empty page offers Choose element (a drop-down list, Pile first) and Recognize this workbook. */
+.empty0{display:grid;justify-items:center;text-align:center;gap:10px;padding:70px 20px}
+.empty0 svg{width:40px;height:40px;color:var(--fg3)}.empty0 h2{font-size:18px}.empty0 .sub{max-width:52ch}
+.row0{display:flex;gap:8px;margin-top:6px}.dd{position:relative}
+.ddm{position:absolute;top:34px;inset-inline-start:0;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px #0003;padding:4px;z-index:9;text-align:start}
+.ddm[hidden]{display:none}.ddm button{display:block;width:100%;text-align:start;padding:6px 10px;border:0;background:none;border-radius:6px;cursor:pointer;font-size:13px}.ddm button:hover,.ddm button:focus-visible{background:var(--hover)}
+.rvreset{margin-inline-start:14px;font:inherit;font-size:14px;padding:3px 10px;border:1px solid var(--page-line);border-radius:8px;background:var(--page-btn);color:inherit;cursor:pointer}
+/* v4: v1 kept as drawn, with a review layer. Each numbered pin on the window names one of v1's parts; the list under
+   the window says whether that part is in the plan as drawn, developed since, not in the plan, or still open. */
+.rvpin{position:absolute;z-index:40;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;color:#fff;font:700 12px/1 system-ui,"Segoe UI",sans-serif;box-shadow:0 0 0 2px #fff,0 2px 6px #0005;cursor:pointer;pointer-events:auto}
+.rvlayer{position:absolute;inset:0 auto auto 0;width:0;height:0;pointer-events:none}
+.rvlayer[hidden]{display:none}
+.rv{direction:rtl;font:15px/1.6 "Noto Sans Arabic","Segoe UI",system-ui,sans-serif;max-width:1320px;margin:0 auto;padding:6px 14px 40px;color:var(--page-fg)}
+.rv h2{font:700 21px/1.3 "Noto Sans Arabic",system-ui,sans-serif;margin:18px 0 4px}
+.rv>p{margin:0 0 10px;opacity:.85;max-width:80ch}
+.rvkey{display:flex;flex-wrap:wrap;gap:8px 14px;margin:8px 0 12px;font-size:14px}
+.rvst{display:inline-flex;align-items:center;gap:6px;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.rvst::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.rvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.rvgrid li{display:flex;gap:10px;align-items:flex-start;background:var(--page-btn);border:1px solid var(--page-line);border-radius:10px;padding:10px 12px}
+.rvgrid li:target,.rvgrid li.hot{outline:2px solid var(--c)}
+.rvgrid .rvpin{position:static;flex:none;box-shadow:none}
+.rvgrid b{display:block;font-size:15px}
+.rvgrid p{margin:2px 0 4px}
+.rvsrc{font:13px "Segoe UI",system-ui,sans-serif;direction:ltr;unicode-bidi:isolate}
+.rvsrc a{color:inherit}
+.rvgo{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;font-size:13px}
+.rvflash{outline:3px solid #c239b3!important;outline-offset:2px}
+:root{--rv-in:light-dark(#0e700e,#54b054);--rv-dev:light-dark(#0f6cbd,#479ef5);--rv-not:light-dark(#bc4b09,#faa06b);--rv-open:light-dark(#616161,#adadad);--rv-new:light-dark(#8a3ab9,#c98ae8)}
+</style>
+</head>
+<body>
+<div class="page">
+<header class="demo">
+ <div class="t"><b>Piles module · concept</b> <span>· v11: Piles rows added and removed, a sketch of every column · example data, not a project · governs nothing</span></div>
+ <div class="seg" role="group" aria-label="Look" id="dLook"><button data-v="clay">Clay</button><button data-v="mint">Mint</button></div>
+ <div class="seg" role="group" aria-label="Window width" id="dWidth"><button data-v="wide">Wide</button><button data-v="medium">Medium</button><button data-v="narrow">Narrow</button></div>
+</header>
+<main class="stage" id="stage" data-w="wide">
+<div class="win" id="win" data-look="clay" data-pane="open">
+ <div class="tb a1"><span class="mark" aria-hidden="true">m</span><button class="ib" aria-disabled="true" aria-label="Menu" data-i="menu"></button><button class="ib" id="tSide" aria-label="Show or hide the sidebar" data-i="panel-left"></button><button class="ib" aria-disabled="true" aria-label="Back" data-i="chevron-left"></button><button class="ib" aria-disabled="true" aria-label="Forward" data-i="chevron-right"></button></div>
+ <div class="tb a2"><div class="tt"><small id="crumb"></small><b id="title"></b></div><span class="act" id="acts"></span><button class="ib" aria-label="More" data-i="ellipsis"></button><button class="ib" aria-disabled="true" aria-label="Activity" data-i="list"></button></div>
+ <div class="tb ptop"><div class="ptabs" role="tablist" id="ptabs"></div><button class="ib" aria-disabled="true" aria-label="Move the pane" data-i="maximize-2"></button><button class="ib" id="tPane" aria-label="Show or hide the side pane" data-i="panel-right"></button><span class="caps" aria-hidden="true"><span><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></span><span><svg viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg></span><span><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></span></div>
+ <nav class="side" aria-label="Pages" id="side"></nav>
+ <section class="main" id="main" aria-labelledby="title"></section>
+ <aside class="pane" id="pane" aria-label="Side pane"><div class="split" aria-hidden="true" id="split"></div><div class="d2" id="d2"></div><div class="pbody" id="pbody" role="tabpanel"></div></aside>
+ <div class="scrim" id="scrim" hidden></div>
+ <footer class="status"><span class="live" id="live" role="status" aria-live="polite"></span><span id="sright"></span></footer>
+</div>
+</main>
+
+<section class="rv" lang="ar" id="rv">
+ <h2>v11: صفوف Piles تُضاف وتُحذف، ورسم يشرح كل عمود</h2>
+ <p>v11 هي v10 بتعليقك: «اضافة صفوف والغاءها غير متاح، بالاضافة الى وضع sketch توضيحى يبين قيمة كل معلومة موجودة فى الجدول وتحت sketch وصف لكل معلومة». في صفحة Piles: زر Add pile وصف «*» في آخر الجدول، وزر حذف لكل صف. وتحت الجدول رسم من مسقط ومقطع يبيّن موضع كل قيمة للخازوق المختار، وتحته وصف كل عمود. الإضافة والحذف يغيّران عدد الخوازيق المعدود في Pile types مباشرة.</p>
+ <div class="lv" id="levels">
+  <div><h3>1 · المشروع <small>(Preferences)</small></h3><ul><li>طول السيخ، والوصلات الثلاث، وأقل مسافة صافية</li><li>الخيارات الستة</li><li><b>الغطاء</b> <small>قرار جديد</small></li><li>الدخول في الـ cap، والفراغ تحت سطحه، ومسافة طرف السيخ عن منسوب الطرف <small>Later</small></li><li>المرجع ومعادلة الوزن <small>Later</small></li></ul></div>
+  <div><h3>2 · نوع الخازوق <small>(PileTypes)</small></h3><ul><li>القطر وطول القفص</li><li>الغطاء إن اختلف</li><li>عدد الخوازيق، أو يُعدّ من Piles <small>قرار جديد</small></li><li><b>عمق الـ cap</b> وLd <small>Later</small>؛ والباقي إن اختلف</li></ul></div>
+  <div><h3>3 · داخل الخازوق <small>(المناطق)</small></h3><ul><li>لكل منطقة طولها وتسليحها</li><li>«من–إلى» محسوبة من الأطوال، كما في v1 <small>مقترح</small></li><li>«انسخ المناطق من نوع آخر» <small>مقترح</small></li></ul></div>
+  <div><h3>4 · كل خازوق <small>(Piles)</small></h3><ul><li>الاسم والنوع والإحداثيات</li><li>منسوب القطع ومنسوب الطرف</li><li>اختلاف المناسيب داخل النوع: تنبيه، والمستخدم يقسّم أو يقبل تقسيمًا مقترحًا <small>قرار جديد</small></li></ul></div>
+ </div>
+ <p>كل جدول من الجداول الستة صار صفحة في النافذة، ومعها ما يخرج من «احسب». أعلى كل صفحة يذكر جدولها. الترتيب كما في الشريط الجانبي بعد اختيار العنصر:</p>
+ <ol class="order" id="order"></ol>
+ <p>النافذة أعلاه هي v1، مع ما قرّرتَه في تعليقاتك على v4: RebarX صف واحد في الشريط، وصفحاته لا تظهر حتى يُختار العنصر. والصفحة الأولى فيها «Choose element» و«Recognize this workbook». كل رقم على النافذة جزء منها، وحالته تحت هذا السطر.</p>
+ <div class="rvkey" id="rvkey"></div>
+ <label style="font-size:14px"><input type="checkbox" id="rvshow" checked> إظهار الأرقام على النافذة</label><button type="button" class="rvreset" id="rvreset">ابدأ من أول فتح</button>
+ <ol class="rvgrid" id="rvlist"></ol>
+ <h2>جديد بعد v1، ولا مكان له في رسمها</h2>
+ <ol class="rvgrid" id="rvnew"></ol>
+</section>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],W=$('#win');
+const LU={menu:'<path d="M4 12h16M4 6h16M4 18h16"/>','panel-left':'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>','panel-right':'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>','chevron-left':'<path d="m15 18-6-6 6-6"/>','chevron-right':'<path d="m9 18 6-6-6-6"/>','chevron-down':'<path d="m6 9 6 6 6-6"/>',ellipsis:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>','maximize-2':'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LU[n]}</svg>`;
+$$('[data-i]').forEach(b=>b.innerHTML=ic(b.dataset.i));
+const f2=x=>(x/1000).toFixed(2),f0=x=>Math.round(x).toLocaleString('en-US'),f1=x=>x.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
+const COL={long:'var(--fg2)',spiral:'var(--accent)',rings:'var(--info)'},NAME={long:'Longitudinal',spiral:'Spiral',rings:'Rings'};
+// Example data (mm). Zones are lengths down from the top of the cage, per bar type. Spiral values follow the workbook (T12, 60 Ø laps, 12 m bars).
+const P=[
+ {mark:'P1',D:1200,cover:75,cage:18000,count:24,stock:12000,lapL:60,lapS:60,lapR:60,long:[{len:10000,n:20,d:25},{len:8000,n:10,d:25}],spiral:[{len:3000,d:12,pitch:100},{len:15000,d:12,pitch:150}],rings:[{len:18000,d:20,sp:2000}]},
+ {mark:'P2',D:900,cover:75,cage:14000,count:16,stock:12000,lapL:60,lapS:60,lapR:60,long:[{len:8000,n:14,d:20},{len:6000,n:8,d:20}],spiral:[{len:2500,d:10,pitch:100},{len:3500,d:10,pitch:150},{len:7500,d:10,pitch:150}],rings:[{len:14000,d:16,sp:2000}]},
+ {mark:'P3',D:600,cover:75,cage:10000,count:30,stock:12000,lapL:60,lapS:60,lapR:60,long:[{len:10000,n:8,d:16}],spiral:[{len:10000,d:8,pitch:150}],rings:[{len:10000,d:12,sp:2000}]}];
+const pieces=(t,s,lap)=>{if(t<=s)return{n:1,full:0,last:Math.ceil(t)};const n=Math.ceil((t-lap)/(s-lap)-1e-9);return{n,full:n-1,last:Math.ceil(t-(n-1)*(s-lap))}};
+function calc(p){
+ const zs=t=>{let a=0;return p[t].map((r,i)=>{const o=Object.assign({},r,{i,from:a,to:a+r.len});a+=r.len;return o})};
+ const L=zs('long'),S=zs('spiral'),R=zs('rings'),ds=Math.max(...S.map(r=>r.d)),dl=Math.max(...L.map(r=>r.d)),A=p.D-2*p.cover,bars=[],chk=[];
+ const dcL=p.D-2*p.cover-2*ds-dl,nmax=Math.max(...L.map(r=>r.n)),runs={};
+ L.forEach(r=>{r.clear=Math.PI*dcL/r.n-r.d});
+ for(let k=0;k<nmax;k++){const z=L.filter(r=>r.n>k),to=Math.max(...z.map(r=>r.to)),d=Math.max(...z.map(r=>r.d)),end=to>=p.cage?p.cage:Math.min(p.cage,to+p.lapL*d),key=Math.round(end)+'|'+d;runs[key]=(runs[key]||0)+1}
+ Object.keys(runs).sort((a,b)=>b.split('|')[0]-a.split('|')[0]).forEach(k=>{const[run,d]=k.split('|').map(Number),c=runs[k],q=pieces(run,p.stock,p.lapL*d);
+  if(q.full)bars.push({t:'long',d,shape:'00',L:p.stock,each:c*q.full,run});bars.push({t:'long',d,shape:'00',L:q.last,each:c,run})});
+ S.forEach(r=>{const dc=A-r.d;r.turn=Math.hypot(Math.PI*dc,r.pitch);r.turns=r.len/r.pitch;r.total=r.turns*r.turn;const q=pieces(r.total,p.stock,p.lapS*r.d);r.q=q;
+  if(q.full)bars.push({t:'spiral',d:r.d,shape:'77',L:p.stock,each:q.full,A,B:r.pitch,C:p.stock/r.turn,z:r.i});bars.push({t:'spiral',d:r.d,shape:'77',L:q.last,each:1,A,B:r.pitch,C:q.last/r.turn,z:r.i})});
+ R.forEach((r,j)=>{r.dc=p.D-2*p.cover-2*ds-2*dl-r.d;r.no=Math.floor(r.len/r.sp+1e-9)+(j?0:1);r.cut=Math.ceil(Math.PI*r.dc+p.lapR*r.d);bars.push({t:'rings',d:r.d,shape:'ring',L:r.cut,each:r.no,z:r.i})});
+ let kg=0;bars.forEach((b,i)=>{b.mark=p.mark+'-'+String(i+1).padStart(2,'0');b.total=b.each*p.count;b.kg=b.L/1000*b.d*b.d/162*b.total;kg+=b.kg});
+ [['long',L],['spiral',S],['rings',R]].forEach(([t,z])=>{const s=z.reduce((a,r)=>a+r.len,0);if(Math.abs(s-p.cage)>0.5)chk.push({sev:'Error',t,msg:`${NAME[t]} zones cover ${f2(s)} m of the ${f2(p.cage)} m cage.`,fix:`Go to ${NAME[t].toLowerCase()} zones`})});
+ L.forEach(r=>{if(r.clear<100)chk.push({sev:'Warning',t:'long',msg:`Longitudinal zone ${r.i+1}: clear spacing ${f0(r.clear)} mm is under 100 mm (draft limit).`,fix:'Go to the zone'})});
+ return{L,S,R,A,ds,dl,dcL,bars,kg,chk};
+}
+let cur=0,page='cage',tab='drawing',sel={t:'spiral',i:1},side='expanded',drawer=false,w='wide';
+const PAGES=[['types','Pile types'],['cage','Cage'],['schedule','Bar schedule'],['drawing','Drawing'],['checks','Checks']];
+const say=m=>{$('#live').textContent=m};
+const allChecks=()=>P.flatMap((p,i)=>calc(p).chk.map(c=>Object.assign({p:i},c)));
+function sideNav(){const nc=allChecks().length;
+ $('#side').innerHTML=`<button class="it" aria-disabled="true">${ic('plus')}<span>New</span></button><button class="it" aria-disabled="true">${ic('search')}<span>Search</span></button><button class="it">${ic('ellipsis')}<span>More</span></button>
+ <div class="gh">Modules ${ic('chevron-down')}</div><button class="it" data-x>${'<i class="ph"></i>'}<span>StationX</span></button><button class="it" data-x><i class="ph"></i><span>Price analysis</span></button>
+ <button class="it" data-pg="types"><i class="ph"></i><span>RebarX</span></button>${PAGES.map(([id,l])=>`<button class="it ch" data-pg="${id}"${id===page?' aria-current="page"':''}><span>${id==='cage'?l+' · '+P[cur].mark:l}</span>${id==='types'?`<span class="n">${P.length}</span>`:id==='checks'&&nc?`<span class="n bad">${nc}</span>`:''}</button>`).join('')}
+ <div class="gh">Tools ${ic('chevron-down')}</div><button class="it" data-x><i class="ph"></i><span>Log</span></button><button class="it" data-x><i class="ph"></i><span>ETL</span></button>
+ <button class="it acct"><span class="av">U</span><span>User · Plan</span></button>`}
+const ACTS={types:[['New pile type',1]],cage:[['Write schedule'],['Export DXF',1]],schedule:[['Copy'],['Write schedule',1]],drawing:[['Export DXF',1]],checks:[]};
+function head(){const pg=PAGES.find(x=>x[0]===page)[1];$('#crumb').textContent='Xadd-in / Modules / RebarX';$('#title').textContent=page==='cage'||page==='drawing'?pg+' · '+P[cur].mark+' Ø'+P[cur].D:pg;
+ $('#acts').innerHTML=ACTS[page].map(([l,pr])=>`<button class="btn${pr?' primary':''}" data-act="${l}">${l}</button>`).join('')}
+const fld=(k,l,u,v)=>`<label class="f"><span>${l}${u?' ('+u+')':''}</span><input class="in" inputmode="decimal" data-k="${k}" value="${v}"></label>`;
+function strip(p,c){const all=[...new Set([0,p.cage,...['L','S','R'].flatMap(k=>c[k].map(r=>Math.min(r.to,p.cage)))])].sort((a,b)=>a-b),ticks=[];
+ all.forEach(t=>{if(t===p.cage){while(ticks.length>1&&(t-ticks[ticks.length-1])/p.cage<.15)ticks.pop();ticks.push(t)}else if(!ticks.length||(t-ticks[ticks.length-1])/p.cage>=.15)ticks.push(t)});
+ return`<div class="strip" role="group" aria-label="Zones by bar type"><span class="tl">Depth (m)</span><div class="axis">${ticks.map(t=>`<span style="left:${t/p.cage*100}%">${f2(t)}</span>`).join('')}</div>
+ ${[['long',c.L,r=>r.n+' T'+r.d],['spiral',c.S,r=>'T'+r.d+' @ '+r.pitch],['rings',c.R,r=>'T'+r.d+' @ '+f2(r.sp)+' m']].map(([t,z,lab])=>`<span class="tl"><span class="sw" style="--c:${COL[t]};display:inline-block;margin-inline-end:6px"></span>${NAME[t]}</span><div class="trk">${z.map(r=>`<button class="zn" style="--c:${COL[t]};width:${Math.min(r.len,Math.max(0,p.cage-r.from))/p.cage*100}%" data-z="${t}|${r.i}" aria-pressed="${sel.t===t&&sel.i===r.i}" title="${NAME[t]} zone ${r.i+1}: ${f2(r.from)}–${f2(r.to)} m, ${lab(r)}">${lab(r)}</button>`).join('')}</div>`).join('')}</div>`}
+function ztable(p,c,t){const z={long:c.L,spiral:c.S,rings:c.R}[t];
+ const H={long:['Bars','Ø (mm)','Clear spacing (mm)'],spiral:['Ø (mm)','Pitch (mm)','Turns','Length (m)','Bars'],rings:['Ø (mm)','Spacing (m)','Rings','Cut length (mm)']}[t];
+ const inp=(r,k,v)=>`<input class="in" data-z2="${t}|${r.i}|${k}" value="${v}" aria-label="${NAME[t]} zone ${r.i+1}, ${k==='n'?'bars':k==='d'?'diameter':k==='sp'?'spacing':k}">`;
+ const row=r=>t==='long'?[inp(r,'n',r.n),inp(r,'d',r.d),f0(r.clear)]:t==='spiral'?[inp(r,'d',r.d),inp(r,'pitch',r.pitch),r.turns.toFixed(1),f2(r.total),`${r.q.n} <span style="color:var(--fg3)">(last ${f0(r.q.last)})</span>`]:[inp(r,'d',r.d),inp(r,'sp',f2(r.sp)),r.no,f0(r.cut)];
+ return`<div><div class="th"><span class="sw" style="--c:${COL[t]}"></span><h2>${NAME[t]} zones</h2><button class="btn ghost sm" data-add="${t}">${ic('plus')}Add zone</button></div><div class="tbl"><table><thead><tr><th>No.</th><th class="n">Length (m)</th><th>From–to (m)</th>${H.map(h=>`<th class="n">${h}</th>`).join('')}<th></th></tr></thead><tbody>
+ ${z.map(r=>`<tr aria-current="${sel.t===t&&sel.i===r.i}" data-z="${t}|${r.i}"><td>${r.i+1}</td><td class="n">${inp(r,'len',f2(r.len)).replace(', len"',', length"')}</td><td class="mo">${f2(r.from)}–${f2(r.to)}</td>${row(r).map(v=>`<td class="n">${v}</td>`).join('')}<td><button class="ib" data-del="${t}|${r.i}" aria-label="Remove zone ${r.i+1}"${z.length<2?' aria-disabled="true"':''}>${ic('x')}</button></td></tr>`).join('')}</tbody></table></div></div>`}
+function schedule(list){let kg=0;const rows=list.flatMap(({p,c})=>c.bars.map(b=>{kg+=b.kg;return`<tr><td>${b.mark}</td><td>${p.mark}</td><td>T${b.d}</td><td>${b.shape==='ring'?'Ring *':b.shape}</td><td class="n">${b.A||''}</td><td class="n">${b.B||''}</td><td class="n">${b.C?b.C.toFixed(3):''}</td><td class="n">${f0(b.L)}</td><td class="n">${b.each}</td><td class="n">${p.count}</td><td class="n">${f0(b.total)}</td><td class="n">${f1(b.kg)}</td></tr>`}));
+ return`<div class="tbl"><table><thead><tr><th>Bar mark</th><th>Member</th><th>Type and size</th><th>Shape code</th><th class="n">A</th><th class="n">B</th><th class="n">C (turns)</th><th class="n">Length (mm)</th><th class="n">No. in each</th><th class="n">No. of members</th><th class="n">Total no.</th><th class="n">Weight (kg)</th></tr></thead><tbody>${rows.join('')}</tbody><tfoot><tr><td colspan="11">Total</td><td class="n">${f1(kg)}</td></tr></tfoot></table></div><p class="note">Weight is length × d²/162, as in the workbook. Lengths are rounded up to 1 mm, as in the workbook. * The rings' shape code is still to be decided.</p>`}
+function render(){const p=P[cur],c=calc(p);head();sideNav();const M=$('#main');
+ if(page==='cage')M.innerHTML=`<div class="card"><h2>${p.mark} · bored pile Ø${p.D}</h2><p class="sub">Each bar type has its own zones, measured down from the top of the cage. Select a zone to see its numbers in the side pane.</p>
+  <div class="fields">${fld('D','Diameter','mm',p.D)}${fld('cover','Cover','mm',p.cover)}${fld('cage','Cage length','m',f2(p.cage))}${fld('count','Piles of this type','',p.count)}${fld('stock','Bar length','m',f2(p.stock))}${fld('lapL','Lap, longitudinal','Ø',p.lapL)}${fld('lapS','Lap, spiral','Ø',p.lapS)}${fld('lapR','Lap, rings','Ø',p.lapR)}</div>
+  ${strip(p,c)}</div>${ztable(p,c,'long')}${ztable(p,c,'spiral')}${ztable(p,c,'rings')}
+  <div class="card"><dl class="kv"><dt>Steel per pile</dt><dd>${f1(c.kg/p.count)} kg</dd><dt>${p.count} piles of ${p.mark}</dt><dd>${(c.kg/1000).toFixed(2)} t</dd><dt>Bar marks</dt><dd>${c.bars.length}</dd></dl></div>`;
+ else if(page==='types')M.innerHTML=`<div class="tbl"><table><thead><tr><th>Mark</th><th class="n">Diameter (mm)</th><th class="n">Cover (mm)</th><th class="n">Cage (m)</th><th class="n">Piles</th><th class="n">Steel per pile (kg)</th><th class="n">Total (t)</th><th>Checks</th></tr></thead><tbody>${P.map((q,i)=>{const k=calc(q);return`<tr data-p="${i}" aria-current="${i===cur}" tabindex="0" style="cursor:pointer"><td>${q.mark}</td><td class="n">${q.D}</td><td class="n">${q.cover}</td><td class="n">${f2(q.cage)}</td><td class="n">${q.count}</td><td class="n">${f1(k.kg/q.count)}</td><td class="n">${(k.kg/1000).toFixed(2)}</td><td>${k.chk.length?`<span class="badge" style="--c:var(--bad)">${k.chk.length} error</span>`:'<span class="badge" style="--c:var(--good)">OK</span>'}</td></tr>`}).join('')}</tbody></table></div><p class="note">Select a pile type to open its cage. Example values, not a project.</p>`;
+ else if(page==='schedule')M.innerHTML=`<div><h2>Bar bending schedule</h2><p class="sub">All pile types, shape codes after BS 8666 as in the workbook. Write schedule puts it on the sheet “Piles schedule”, as values with a calculation stamp.</p></div>${schedule(P.map(q=>({p:q,c:calc(q)})))}`;
+ else if(page==='drawing')M.innerHTML=`<div><h2>Shop drawing for ${p.mark}</h2><p class="sub">What Export DXF writes: one drawing per pile type, in millimetres, from the same picture as the side pane. Every value below is a proposal.</p></div>
+  <div class="sheet" aria-label="Sheet layout"><div class="el">Elevation<br>1:50</div><div>Sections A–A to ${String.fromCharCode(64+sections(p,c).length)}–${String.fromCharCode(64+sections(p,c).length)}<br>1:20</div><div>Bar schedule<br>${c.bars.length} marks</div><div>Bar shapes<br>00, 77, ring</div><div>Notes<br>cover, laps, steel grade</div><div class="tb2">Title block · project · ${p.mark} · scale · date · drawing no.</div></div>
+  <div class="card"><dl class="kv"><dt>Format</dt><dd>DXF, AutoCAD 2013 format</dd><dt>Units</dt><dd>millimetres, 1 unit = 1 mm</dd><dt>Layers</dt><dd>PILE-CONC · PILE-BAR-LONG · PILE-BAR-SPIRAL · PILE-BAR-RING · PILE-DIM · PILE-TEXT</dd><dt>Paper</dt><dd>A1 landscape</dd><dt>Text</dt><dd>English; Arabic waits, as for StationX</dd></dl></div>`;
+ else M.innerHTML=allChecks().map(k=>`<div class="card find"><span class="badge" style="--c:var(--${k.sev==='Error'?'bad':'warn'})">${k.sev}</span><p>${P[k.p].mark} · ${k.msg}</p><button class="btn sm" data-fix="${k.p}|${k.t}">${k.fix}</button></div>`).join('')+`<p class="note">An error blocks only what it feeds: ${P.filter((q,i)=>!allChecks().some(k=>k.p===i)).map(q=>q.mark).join(' and ')} still calculate, draw and export.</p>`;
+ paneRender(p,c);status(c);
+}
+function sections(p,c){const b=[...new Set([0,...c.L.map(r=>r.to),...c.S.map(r=>r.to),...c.R.map(r=>r.to)])].filter(x=>x<p.cage).sort((a,b)=>a-b),out=[];
+ b.forEach((y,i)=>{const y2=Math.min(b[i+1]??p.cage,p.cage),m=(y+y2)/2,at=z=>z.find(r=>m>=r.from&&m<r.to);const l=at(c.L),s=at(c.S),r=at(c.R),key=[l&&l.n,l&&l.d,s&&s.d,s&&s.pitch,r&&r.d].join();if(!out.length||out[out.length-1].key!==key)out.push({key,m,l,s,r})});return out}
+function drawing(p,c){const X=160,H=400,y0=26,sy=H/p.cage,mp=Math.min(...c.S.map(r=>r.pitch)),secs=sections(p,c);let g='';
+ g+=`<rect x="${X-48}" y="${y0-8}" width="96" height="${H+16}" fill="none" stroke="var(--fg3)" stroke-dasharray="6 3"/>`;
+ const runs=[...new Set(c.bars.filter(b=>b.t==='long').map(b=>b.run))].sort((a,b)=>b-a);
+ [[-38,0],[38,0],[0,0],[-19,1],[19,1]].forEach(([dx,k])=>{const r=runs[Math.min(k,runs.length-1)];g+=`<line x1="${X+dx}" y1="${y0}" x2="${X+dx}" y2="${y0+r*sy}" stroke="var(--fg)" stroke-width="1.6"/>`});
+ c.S.forEach(r=>{const vp=Math.max(10,14*r.pitch/mp),a=y0+r.from*sy,b=y0+Math.min(r.to,p.cage)*sy;let d=`M${X-42} ${a}`,y=a,s=1;while(y+vp/2<=b){y+=vp/2;d+=`L${X+42*s} ${y}`;s=-s}g+=`<path d="${d}" fill="none" stroke="var(--accent)" stroke-width=".9"/>`;
+  g+=`<line x1="262" y1="${a}" x2="262" y2="${b}" stroke="var(--fg2)"/><line x1="258" y1="${a}" x2="266" y2="${a}" stroke="var(--fg2)"/><line x1="258" y1="${b}" x2="266" y2="${b}" stroke="var(--fg2)"/><text x="268" y="${(a+b)/2-2}">${f2(r.len)}</text><text x="268" y="${(a+b)/2+10}" class="lb">T${r.d}@${r.pitch}</text>`});
+ c.L.forEach(r=>{const a=y0+r.from*sy,b=y0+Math.min(r.to,p.cage)*sy;g+=`<line x1="58" y1="${a}" x2="58" y2="${b}" stroke="var(--fg2)"/><line x1="54" y1="${a}" x2="62" y2="${a}" stroke="var(--fg2)"/><line x1="54" y1="${b}" x2="62" y2="${b}" stroke="var(--fg2)"/><text x="52" y="${(a+b)/2-2}" text-anchor="end">${f2(r.len)}</text><text x="52" y="${(a+b)/2+10}" text-anchor="end" class="lb">${r.n}T${r.d}</text>`});
+ c.R.forEach((r,j)=>{for(let k=j?1:0;k<=Math.floor(r.len/r.sp+1e-9);k++){const y=y0+(r.from+k*r.sp)*sy;if(y<=y0+H+0.5)g+=`<line x1="${X-36}" y1="${y}" x2="${X+36}" y2="${y}" stroke="var(--info)" stroke-width="2.2"/>`}});
+ secs.forEach((s,i)=>{const y=y0+s.m*sy,L=String.fromCharCode(65+i);g+=`<path d="M${X-60} ${y}h8M${X+52} ${y}h8" stroke="var(--fg)" stroke-width="1.5"/><text x="${X-64}" y="${y+3}" text-anchor="end" class="lb">${L}</text><text x="${X+64}" y="${y+3}" class="lb">${L}</text>`});
+ g+=`<text x="${X}" y="${y0+H+24}" text-anchor="middle">Rings T${c.R[0].d} @ ${f2(c.R[0].sp)} m · elevation not to scale</text>`;
+ const R0=34,cols=3,yS=y0+H+52;secs.forEach((s,i)=>{const cx=60+(i%cols)*100,cy=yS+Math.floor(i/cols)*120+R0+14,sc=R0/p.D,L=String.fromCharCode(65+i);
+  g+=`<text x="${cx}" y="${cy-R0-6}" text-anchor="middle" class="lb">${L}–${L}</text><circle cx="${cx}" cy="${cy}" r="${R0}" fill="none" stroke="var(--fg3)"/>`;
+  if(s.s)g+=`<circle cx="${cx}" cy="${cy}" r="${(p.D-2*p.cover-s.s.d)/2*sc}" fill="none" stroke="var(--accent)" stroke-width="1.2"/>`;
+  if(s.r)g+=`<circle cx="${cx}" cy="${cy}" r="${s.r.dc/2*sc}" fill="none" stroke="var(--info)" stroke-width="1.6"/>`;
+  if(s.l)for(let k=0;k<s.l.n;k++){const a=2*Math.PI*k/s.l.n-Math.PI/2;g+=`<circle cx="${cx+Math.cos(a)*c.dcL/2*sc}" cy="${cy+Math.sin(a)*c.dcL/2*sc}" r="1.9" fill="var(--fg)"/>`}
+  g+=`<text x="${cx}" y="${cy+R0+14}" text-anchor="middle">${s.l?s.l.n+'T'+s.l.d:''} · ${s.s?'T'+s.s.d+'@'+s.s.pitch:''}</text>`});
+ const h=yS+Math.ceil(secs.length/cols)*120+10;return`<svg class="drw" viewBox="0 0 320 ${h}" role="img" aria-label="Elevation of ${p.mark} with ${secs.length} cross-sections">${g}</svg>`}
+function paneRender(p,c){$('#ptabs').innerHTML=[['drawing','Drawing'],['details','Details'],['help','Help']].map(([id,l])=>`<button class="tab" role="tab" data-tab="${id}" aria-selected="${tab===id}">${l}</button>`).join('')+`<button class="ib" aria-disabled="true" aria-label="All tabs">${ic('chevron-down')}</button><button class="ib" aria-label="New tab">${ic('plus')}</button>`;
+ let t,h;if(tab==='drawing'){t='Elevation and sections · '+p.mark;h=drawing(p,c)}
+ else if(tab==='details'){const z={long:c.L,spiral:c.S,rings:c.R}[sel.t][sel.i];t=NAME[sel.t]+' zone '+(sel.i+1)+' · '+p.mark;
+  h=!z?'<p class="note">Select a zone to see its numbers here.</p>':`<dl class="kv"><dt>From–to</dt><dd>${f2(z.from)}–${f2(z.to)} m</dd>${sel.t==='spiral'?`<dt>Shape code</dt><dd>77, helix</dd><dt>A, outer diameter</dt><dd>${c.A} mm</dd><dt>B, pitch</dt><dd>${z.pitch} mm</dd><dt>Bar on one turn</dt><dd>${z.turn.toFixed(1)} mm</dd><dt>Turns</dt><dd>${z.turns.toFixed(2)}</dd><dt>Spiral length</dt><dd>${f0(z.total)} mm</dd><dt>Lap</dt><dd>${p.lapS*z.d} mm (${p.lapS} Ø)</dd><dt>Bars</dt><dd>${z.q.full} × ${f0(p.stock)} + 1 × ${f0(z.q.last)}</dd><dt>C of a full bar</dt><dd>${(p.stock/z.turn).toFixed(3)} turns</dd>`
+  :sel.t==='long'?`<dt>Bars</dt><dd>${z.n} T${z.d}</dd><dt>Bar circle (centres)</dt><dd>${f0(c.dcL)} mm</dd><dt>Clear spacing</dt><dd>${f0(z.clear)} mm</dd><dt>Steel area</dt><dd>${f0(z.n*Math.PI*z.d*z.d/4)} mm²</dd><dt>Lap</dt><dd>${p.lapL*z.d} mm (${p.lapL} Ø)</dd>`
+  :`<dt>Ring centre line</dt><dd>${f0(z.dc)} mm</dd><dt>Rings</dt><dd>${z.no}</dd><dt>Cut length</dt><dd>${f0(z.cut)} mm</dd><dt>Lap</dt><dd>${p.lapR*z.d} mm (${p.lapR} Ø)</dd>`}</dl><p class="note" style="margin-top:12px">${sel.t==='spiral'?'The module uses the exact helix, √((π(A−d))²+B²) a turn. The workbook uses π(A−d), which BS 8666 allows while B ≤ A/5; for this zone the difference is '+f0(z.total-z.turns*Math.PI*(c.A-z.d))+' mm.':'Cover is to the spiral; the bars sit inside it and the rings inside the bars.'}</p>`}
+ else{t='Help';h='<p class="note">Zones are lengths, down from the top of the cage, and each bar type keeps its own. Change a value and the schedule, the drawing and the checks follow at once. Nothing on this page is written to a workbook or a file: it is a concept, with example data.</p>'}
+ $('#d2').innerHTML=`<b>${t}</b>`;$('#pbody').innerHTML=h}
+function status(c){const n=allChecks().length;$('#sright').innerHTML=`<span class="dot" style="--c:var(--${n?'bad':'good'})"></span>${n?n+' error':'No errors'} · ${W.dataset.look==='clay'?'Clay':'Mint'} · LTR · Example data`}
+function layout(){const s=w==='wide'?side:w==='medium'?(side==='hidden'?'hidden':'rail'):'hidden';W.dataset.side=s;W.dataset.w=w;if(drawer&&w==='narrow')W.dataset.drawer='';else delete W.dataset.drawer;$('#scrim').hidden=!(w==='narrow'&&(drawer||W.dataset.pane==='open'));if(s==='hidden'&&w!=='narrow')W.style.setProperty('--sw','0px');else W.style.removeProperty('--sw')}
+function num(v){const x=parseFloat(String(v).replace(',','.'));return isFinite(x)?x:null}
+$('#main').addEventListener('change',e=>{const p=P[cur],el=e.target,v=num(el.value);if(v===null||v<=0){say('Type a number above zero.');el.value=el.defaultValue;return}
+ if(el.dataset.k){const k=el.dataset.k;p[k]=k==='cage'||k==='stock'?Math.round(v*1000):v}
+ if(el.dataset.z2){const[t,i,k]=el.dataset.z2.split('|');p[t][+i][k]=k==='len'||k==='sp'?Math.round(v*1000):v;sel={t,i:+i}}
+ const f=el.dataset.k||el.dataset.z2;render();const back=$(`[data-k="${f}"],[data-z2="${f}"]`);if(back)back.focus();say('Recalculated · '+p.mark)});
+$('#main').addEventListener('click',e=>{const z=e.target.closest('[data-z]'),a=e.target.closest('[data-add]'),d=e.target.closest('[data-del]'),r=e.target.closest('tr[data-p]'),fx=e.target.closest('[data-fix]');
+ if(a){const t=a.dataset.add,arr=P[cur][t];arr.push(Object.assign({},arr[arr.length-1],{len:1000}));sel={t,i:arr.length-1};render();say(NAME[t]+' zone added: 1.00 m. The cage check updates.');return}
+ if(d&&d.getAttribute('aria-disabled')!=='true'){const[t,i]=d.dataset.del.split('|');P[cur][t].splice(+i,1);sel={t,i:0};render();say(NAME[t]+' zone '+(+i+1)+' removed');return}
+ if(r){cur=+r.dataset.p;page='cage';render();say('Opened '+P[cur].mark);return}
+ if(fx){const[pi,t]=fx.dataset.fix.split('|');cur=+pi;page='cage';sel={t,i:0};render();say(fx.textContent+' · '+P[cur].mark);return}
+ if(z&&!e.target.closest('input,button.ib')){const[t,i]=z.dataset.z.split('|');sel={t,i:+i};tab='details';render();say(NAME[t]+' zone '+(+i+1)+' selected')}});
+$('#main').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-p]');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();r.click()}});
+$('#side').onclick=e=>{const b=e.target.closest('[data-pg]');if(b){page=b.dataset.pg;drawer=false;render();layout();say(b.textContent.trim())}else if(e.target.closest('[data-x]'))say('Another module: not part of this concept')};
+$('#acts').onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,c=calc(P[cur]);
+ say(a==='Export DXF'?`Export DXF · concept only, nothing is written · would write ${P[cur].mark}.dxf with ${sections(P[cur],c).length} sections and ${c.bars.length} bar marks`:a==='Write schedule'?'Write schedule · concept only · would write the sheet “Piles schedule”, '+P.reduce((n,q)=>n+calc(q).bars.length,0)+' rows':a+' · concept only')};
+$('#ptabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;paneRender(P[cur],calc(P[cur]))}};
+$('#tPane').onclick=()=>{W.dataset.pane=W.dataset.pane==='open'?'closed':'open';layout()};
+$('#tSide').onclick=()=>{if(w==='narrow')drawer=!drawer;else side=side==='hidden'?'expanded':w==='medium'?'hidden':side==='expanded'?'rail':'hidden';layout()};
+$('#scrim').onclick=()=>{drawer=false;if(w==='narrow')W.dataset.pane='closed';layout()};
+W.addEventListener('keydown',e=>{if(e.key==='Escape'&&w==='narrow'){drawer=false;W.dataset.pane='closed';layout()}});
+const SP=$('#split');SP.onpointerdown=e=>{SP.setPointerCapture(e.pointerId);const r=$('#pane').getBoundingClientRect();SP.onpointermove=m=>W.style.setProperty('--pane',Math.max(280,Math.min(560,r.right-m.clientX))+'px');SP.onpointerup=()=>{SP.onpointermove=null}};
+$('#dLook').onclick=e=>{const b=e.target.closest('button');if(!b)return;W.dataset.look=b.dataset.v;sync();status()};
+$('#dWidth').onclick=e=>{const b=e.target.closest('button');if(b){$('#stage').dataset.w=b.dataset.v;sync()}};
+function sync(){$$('#dLook button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===W.dataset.look));$$('#dWidth button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===$('#stage').dataset.w))}
+const ro=new ResizeObserver(([en])=>{const x=en.contentRect.width,n=x<640?'narrow':x<1000?'medium':'wide';if(n!==w){w=n;drawer=false;if(n==='narrow')W.dataset.pane='closed';else W.dataset.pane='open';layout()}});ro.observe(W);
+sync();render();layout();say('Ready · '+P[cur].mark+' calculated');
+
+/* v5: the first open. RebarX alone in the sidebar until an element is chosen or a workbook recognized */
+{
+let opened=false;window.__v5={get opened(){return opened},set(v){opened=v}};
+const s0=sideNav,r1=render;
+sideNav=function(){s0();if(!opened)$$('#side .it.ch').forEach(b=>b.remove())};
+render=function(){r1();if(opened)return;
+ $('#crumb').textContent='Xadd-in / Modules / RebarX';$('#title').textContent='RebarX';$('#acts').innerHTML='';
+ $$('#side [data-pg="types"]').forEach(b=>b.setAttribute('aria-current','page'));
+ $('#main').innerHTML=`<div class="empty0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg><h2>No RebarX element in this workbook</h2><p class="sub">Choose an element to create its tables, or recognize a workbook that RebarX made before.</p>
+  <div class="row0"><span class="dd"><button class="btn primary" id="chooseEl" aria-haspopup="menu" aria-expanded="false">Choose element ▾</button><div class="ddm" role="menu" hidden><button role="menuitem" data-el="Pile">Pile</button></div></span><button class="btn" id="recog">Recognize this workbook</button></div></div>`;
+ W.dataset.pane='closed';$('#sright').innerHTML='<span class="dot" style="--c:var(--fg3)"></span>No RebarX tables · Example data'};
+const open=(pg,msg)=>{opened=true;page=pg;W.dataset.pane='open';render();layout();say(msg)};
+document.addEventListener('click',e=>{const c=e.target.closest('#chooseEl'),m=e.target.closest('[data-el]'),r=e.target.closest('#recog'),z=e.target.closest('#rvreset');
+ const menu=$('.ddm');if(c){const o=menu.hidden;menu.hidden=!o;c.setAttribute('aria-expanded',o);if(o)menu.querySelector('button').focus();return}
+ if(menu&&!menu.hidden&&!e.target.closest('.ddm')){menu.hidden=true;$('#chooseEl').setAttribute('aria-expanded','false')}
+ if(m)open('cage','Pile chosen · the six RebarX tables created · example data');
+ if(r)open('types','Recognized: a Pile workbook · its six RebarX tables read');
+ if(z){opened=false;page='types';render();layout();$('#win').scrollIntoView({block:'start'});say('First open · no RebarX element in this workbook')}});
+document.addEventListener('keydown',e=>{const menu=$('.ddm');if(e.key==='Escape'&&menu&&!menu.hidden){menu.hidden=true;$('#chooseEl').setAttribute('aria-expanded','false');$('#chooseEl').focus()}});
+render();layout();say('First open · no RebarX element in this workbook');
+}
+/* v6: every table as a page, in the order of input then output. Preferences and Piles were tables with no page */
+{
+const TB=window.__TB={"settings": {"desc": "The project's numbers: one row.", "options": [{"h": "Size change lap bar", "choices": ["Larger", "Smaller"]}, {"h": "Size change lap position", "choices": ["Upper bars run down", "Lower bars run up"]}, {"h": "Added bars start", "choices": ["One lap above", "At zone top"]}, {"h": "Lap clear spacing", "choices": ["Pair as one bar", "Each bar alone"]}, {"h": "Ring distribution", "choices": ["From top with bottom ring", "Even with both ends", "From top"]}, {"h": "Spiral end turns", "choices": ["One and a half", "None"]}], "numbers": [{"h": "Stock length", "v": "12000", "u": "mm"}, {"h": "Longitudinal lap", "v": "60", "u": "Ø"}, {"h": "Spiral lap", "v": "60", "u": "Ø"}, {"h": "Ring lap", "v": "60", "u": "Ø"}, {"h": "Minimum clear spacing", "v": "100", "u": "mm"}]}, "piles": {"desc": "One row for each pile, for the shop drawing.", "headers": ["Pile", "Type", "Easting", "Northing", "Cut-off", "Toe"], "rows": [["A-01", "P1", "512 340.20", "2 731 118.45", "-2.50", "-20.50"], ["A-02", "P1", "512 343.80", "2 731 118.45", "-2.50", "-20.50"], ["A-03", "P2", "512 347.40", "2 731 118.45", "-2.50", "-14.50"], ["B-01", "P2", "512 340.20", "2 731 122.05", "-2.50", "-15.50"], ["B-02", "P3", "512 343.80", "2 731 122.05", "-3.00", "-25.00"]], "total": "The schedule counts each type from Pile count in RebarX_PileTypes; this table places each pile for the drawing."}};
+PAGES.unshift(['settings','Preferences']);PAGES.splice(PAGES.findIndex(x=>x[0]==='cage')+1,0,['piles','Piles']);ACTS.settings=[];ACTS.piles=[];
+const ROLE={settings:['in',['RebarX_Preferences']],types:['in',['RebarX_PileTypes']],cage:['in',['RebarX_PileTypes','RebarX_LongitudinalZones','RebarX_SpiralZones','RebarX_RingZones']],piles:['in',['RebarX_Piles']],schedule:['out',['RebarX BBS (sheet)']],drawing:['out',['the drawing']],checks:['out',['the issues']],headtoe:['in',['the head and toe detail (table open)']]};
+const chip=pg=>{const[k,t]=ROLE[pg];return`<p class="tchip"><b>${k==='in'?'Input':'Output'}</b>${k==='in'?'writes '+t.map(x=>`<code>${x}</code>`).join(' · '):'from Calculate · '+t.join(' · ')}</p>`};
+const s1=sideNav;sideNav=function(){s1();if(!window.__v5.opened)return;const a=$('#side [data-pg="settings"]'),b=$('#side [data-pg="schedule"]');
+ if(a)a.insertAdjacentHTML('beforebegin','<div class="gh" style="padding-inline-start:34px">Input</div>');if(b)b.insertAdjacentHTML('beforebegin','<div class="gh" style="padding-inline-start:34px">Output</div>')};
+const rows=(h,r)=>`<div class="tbl"><table><thead><tr>${h.map(([l,n])=>`<th${n?' class="n"':''}>${l}</th>`).join('')}</tr></thead><tbody>${r.map(x=>`<tr>${x.map((v,j)=>`<td${h[j][1]?' class="n"':''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const r2=render;render=function(){r2();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='settings'){const S=TB.settings;M.innerHTML=`<div><h2>Preferences</h2><p class="sub">${S.desc} The laps are blank when the tables are created, until the engineer types them; the example shows 60.</p></div>
+  ${rows([['Column'],['Value',1],['Unit']],S.numbers.map(c=>[c.h,c.v,c.u]))}
+  <div><h2 style="margin-top:6px">Options</h2><p class="sub">Each is a list of words in the sheet; a blank cell takes the first.</p></div>
+  ${rows([['Column'],['Value'],['Other choices']],S.options.map(o=>[o.h,o.choices[0],o.choices.slice(1).join(' · ')]))}`}
+ else if(page==='piles'){const T=TB.piles;M.innerHTML=`<div><h2>Piles</h2><p class="sub">${T.desc} Easting, Northing, Cut-off and Toe are in metres; the rows below are example values.</p></div>
+  ${rows(T.headers.map((h,i)=>[h,i>1]),T.rows)}<p class="note">${T.total}</p>`}
+ M.insertAdjacentHTML('afterbegin',chip(page))};
+$('#order').innerHTML=PAGES.map(([id,l])=>`<li class="${ROLE[id][0]==='out'?'out':''}"><button type="button" data-ord="${id}">${l}</button></li>`).join('');
+document.addEventListener('click',e=>{const o=e.target.closest('[data-ord]');if(!o)return;window.__v5.set(true);W.dataset.pane='open';page=o.dataset.ord;render();layout();$('#win').scrollIntoView({block:'start'});say(o.textContent)});
+render();layout();
+}
+/* v7: study #344's inputs, where they will sit (Later). Numbers from its example D1, recomputed by the builder */
+{
+const D=window.__D1={"type": "P1", "cut": -2.5, "toe": -14.5, "depth": 1200, "embed": 100, "clear": 100, "setback": 75, "ld": 900, "projection": 900, "critical": 0, "dia": 20, "qty": 12, "stock": 12000, "lap": 1200, "density": 7850, "ref": "ACI 318-19", "src": ["#231 -7517656844, decision 1", "#231 -7517656844, decision 2", "#231 -7517656844, decision 3", "#231 -7550283817, decision 2", "#231 -7550283817, decision 5", "#231 -7550283817, decision 6 · ACI 318-19 §25.7.3.4"], "r": {"capBottom": -2.6, "capTop": -1.4000000000000001, "provided": 900, "available": 1000, "body": 11925, "run": 12825, "before": 11925, "after": 14025, "held": false, "dm": "25.2", "dkg": "62.15"}},L='<span class="later">Later · #344</span>',k=t=>`<span class="kind">${t}</span>`,n=x=>Number(x).toLocaleString('en-US');
+/* v8: no Head and toe page. The owner chose columns of RebarX_PileTypes (#344 -7747280427) */
+const s7=sideNav;sideNav=function(){s7();const b=$('#side .ch[data-pg="headtoe"] span');if(b)b.insertAdjacentHTML('beforeend','<span class="later" style="margin-inline-start:6px">Later</span>')};
+const r7=render;render=function(){r7();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='settings'){
+  M.querySelector('.tchip').insertAdjacentHTML('afterend',`<div class="lt" id="v7ref"><div><h2>Project reference ${L}</h2><p class="sub">Chosen once per project, its edition named; RebarX never infers it from the location. Each option below then shows its source in grey, and the arrow opens the clause.</p></div>
+   <div class="kv"><span>Reference</span><b>${D.ref} <span class="kind">example, selectable per project</span></b><span>Bar mass</span><b>μ = ρ × π × (d / 1000)² / 4 kg/m, ρ = ${n(D.density)} kg/m³ <span class="kind">today the workbook's d² / 162</span></b></div></div>`);
+  const opt=M.querySelectorAll('.tbl')[1];if(opt){opt.querySelector('thead tr').insertAdjacentHTML('beforeend','<th>Source '+L+'</th>');
+   opt.querySelectorAll('tbody tr').forEach((tr,i)=>tr.insertAdjacentHTML('beforeend',`<td><span class="srcl">${D.src[i]}</span></td>`))}}
+ else if(page==='cage'&&P[cur].mark===D.type){const R=D.r;M.insertAdjacentHTML('beforeend',`<section class="lt" id="v8ht">
+  <div><h2>Head and toe · ${D.type} ${L}</h2><p class="sub">Seven columns of this type's row in <code>RebarX_PileTypes</code>, edited here or in Pile types. Optional: without them the schedule is a cage only, labelled so, and the head check shows Not checked. Levels in metres on one datum; lengths in millimetres.</p></div>
+  <div class="ht"><div class="tbl"><table><thead><tr><th>Column</th><th class="n">Value</th></tr></thead><tbody>
+   <tr><td>Cut-off · Toe<br>${k('from Piles')}</td><td class="n">${D.cut.toFixed(3)} · ${D.toe.toFixed(3)} m</td></tr>
+   <tr><td>Cap depth<br>${k('required; or the cap top and soffit')}</td><td class="n">${n(D.depth)}</td></tr>
+   <tr><td>Pile embedment into the cap<br>${k('required')}</td><td class="n">${n(D.embed)}</td></tr>
+   <tr><td>Clear space below the cap top<br>${k('required')}</td><td class="n">${n(D.clear)}</td></tr>
+   <tr><td>Required development length (Ld)<br>${k('required, from the engineer; never from the cap or a lap')}</td><td class="n">${n(D.ld)}</td></tr>
+   <tr><td>Critical section above cut-off<br>${k('required, with its source')}</td><td class="n">${n(D.critical)}</td></tr>
+   <tr><td>Bar projection above cut-off (P)<br>${k('required')}</td><td class="n">${n(D.projection)}</td></tr>
+   <tr><td>Toe setback of the bar end<br>${k('required')}</td><td class="n">${n(D.setback)}</td></tr>
+   <tr><td>Cap soffit · Cap top<br>${k('derived')}</td><td class="n">${R.capBottom.toFixed(3)} · ${R.capTop.toFixed(3)} m</td></tr>
+  </tbody></table></div>
+  <svg viewBox="0 0 300 250" role="img" aria-label="Section: cap, cut-off, projection and the check"><g fill="none" stroke="currentColor" stroke-width="1.5">
+   <rect x="40" y="20" width="220" height="90"/><rect x="110" y="95" width="80" height="150" stroke-dasharray="4 3"/>
+   <path d="M130 50V245M170 50V245" stroke-width="2.5"/><path d="M30 95H270" stroke-dasharray="2 3"/></g>
+   <g font-size="11" fill="currentColor"><text x="44" y="34">Cap top ${R.capTop.toFixed(3)}</text><text x="44" y="122">Soffit ${R.capBottom.toFixed(3)}</text>
+   <text x="196" y="92">Cut-off ${D.cut.toFixed(3)}</text><text x="176" y="62">P ${n(D.projection)}</text><text x="196" y="160">Pile</text></g></svg></div>
+  <div><h2>The check</h2><p class="sub">Required Ld ≤ P − a ≤ available − a. A failed check holds this detail out of the final totals.</p></div>
+  <div class="cmp"><div><small>Required Ld</small><b>${n(D.ld)}</b></div><div><small>Provided, P − a</small><b>${n(R.provided)}</b></div><div><small>Available, depth − embedment − clear − a</small><b>${n(R.available)}</b></div><div><small>Result</small><b class="ok">${R.held?'Held':'Passes'}</b></div></div>
+  <div><h2>What it changes in the schedule</h2><p class="sub">${D.qty} Ø${D.dia} lines, stock ${n(D.stock)}, lap ${n(D.lap)}. P is added once per line; rings and spiral do not change.</p></div>
+  <div class="cmp"><div><small>Run of one line</small><b>${n(R.body)} → ${n(R.run)}</b></div><div><small>Cut steel of one line</small><b>${n(R.before)} → ${n(R.after)}</b></div><div><small>Added to the group</small><b>${R.dm} m</b></div><div><small>Added mass</small><b>${R.dkg} kg</b></div></div></section>`)}
+ else if(page==='cage'){M.insertAdjacentHTML('beforeend',`<p class="tchip" id="v8none"><b>Cage only</b>${P[cur].mark} has no head and toe detail: its seven columns in RebarX_PileTypes are blank ${L}</p>`)}
+ else if(page==='types'){const H=[['Cap depth','depth'],['Embedment','embed'],['Clear below top','clear'],['Ld','ld'],['Critical a','critical'],['Projection P','projection'],['Toe setback','setback']];
+  const tb=M.querySelector('.tbl');tb.id='v8cols';tb.querySelector('thead tr').insertAdjacentHTML('beforeend',H.map(([h])=>`<th class="n lh">${h} (mm)</th>`).join(''));
+  tb.querySelectorAll('tbody tr').forEach(tr=>{const q=P[+tr.dataset.p];tr.insertAdjacentHTML('beforeend',H.map(([,f])=>`<td class="n lh">${q&&q.mark===D.type?n(D[f]):''}</td>`).join(''))});
+  tb.insertAdjacentHTML('beforebegin',`<p class="tchip" id="v8note"><b>Later</b>The seven italic columns are each type's head and toe detail (#344), kept in RebarX_PileTypes. Blank means cage only. ${L}</p>`)}
+ else if(page==='schedule'){M.querySelector('.tchip').insertAdjacentHTML('afterend',P[cur].mark===D.type?`<p class="tchip" id="v7cage"><b>Head and toe</b>${P[cur].mark}'s bars run ${n(D.projection)} mm above cut-off and stop ${n(D.setback)} mm above the toe ${L}</p>`:`<p class="tchip" id="v7cage"><b>Cage only</b>no head and toe detail for ${P[cur].mark}: the bars stop at the cage limits ${L}</p>`)}
+};
+$('#order').innerHTML=PAGES.map(([id,l])=>`<li class="${['schedule','drawing','checks'].includes(id)?'out':''}"><button type="button" data-ord="${id}">${l}${id==='headtoe'?' (Later)':''}</button></li>`).join('');
+render();layout();
+}
+/* v9: each input on its level; a lower level writes only what differs (#310 -7747486697) */
+{
+const D=window.__D1,COVER=75,PROJ={embed:D.embed,clear:D.clear,setback:D.setback,critical:D.critical};
+const rowsOf=m=>window.__TB.piles.rows.filter(r=>r[1]===m).length;
+const KEY='<p class="key" id="v9key"><span>typed</span><i class="inh">inherited</i><i class="der">derived</i></p>';
+const r9=render;render=function(){r9();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='settings'){const t=M.querySelector('.tbl tbody');t.insertAdjacentHTML('beforeend',`<tr id="v9cover"><td>Cover <span class="later" style="border-style:solid">decided</span></td><td class="n">${COVER}</td><td>mm</td></tr>`+
+   [['Pile embedment into the cap','embed'],['Clear space below the cap top','clear'],['Toe setback of the bar end','setback'],['Critical section above cut-off','critical']].map(([h,f])=>`<tr><td>${h} <span class="later">Later · #344</span></td><td class="n">${PROJ[f]}</td><td>mm</td></tr>`).join(''));
+  M.querySelector('.tchip').insertAdjacentHTML('afterend',KEY)}
+ if(page==='types'){const tb=$('#v8cols');if(tb){const hs=[...tb.querySelectorAll('thead th')].map(th=>th.textContent);
+   const ci=hs.findIndex(h=>h.startsWith('Cover')),pi=hs.findIndex(h=>h==='Piles');
+   tb.querySelectorAll('tbody tr').forEach(tr=>{const q=P[+tr.dataset.p],td=tr.children;
+    td[ci].classList.add('inh');const nr=rowsOf(q.mark);if(nr)td[pi].innerHTML=`<span class="der">${nr}</span> <span class="badge" style="--c:var(--warn)">typed ${q.count}</span>`;
+    const hd=['depth','embed','clear','ld','critical','projection','setback'];
+    [...tr.querySelectorAll('td.lh')].forEach((c,k)=>{const f=hd[k],own=q.mark===D.type;
+     if(f in PROJ){c.textContent=n9(PROJ[f]);c.classList.add('inh')}
+     else if(f==='projection'&&own){c.textContent='= Ld';c.classList.add('der')}})});
+   $('#v8note').insertAdjacentHTML('afterend',KEY+`<p class="tchip" id="v9count"><b>Piles</b>counted from RebarX_Piles when the type has rows there; the badge shows the typed count that differs</p>`)}}
+ if(page==='cage'){const p=P[cur];
+  [['cover','from Preferences · override here',false],['stock','from Preferences',true],['lapL','from Preferences',true],['lapS','from Preferences',true],['lapR','from Preferences',true]].forEach(([k,w,ro])=>{const i=M.querySelector(`input[data-k="${k}"]`);if(!i)return;i.classList.add('inh');if(ro)i.readOnly=true;i.previousElementSibling.insertAdjacentHTML('beforeend',`<span class="from">${w}</span>`)});
+  const c=M.querySelector('input[data-k="count"]');const nr=rowsOf(p.mark);if(c&&nr){c.classList.add('der');c.value=nr;c.readOnly=true;c.previousElementSibling.insertAdjacentHTML('beforeend',`<span class="from">${nr} rows in Piles · typed ${p.count}</span>`)}
+  M.querySelectorAll('.th').forEach(h=>h.insertAdjacentHTML('beforeend','<button class="btn ghost sm" data-copyz aria-disabled="true">Copy zones from…</button>'));
+  M.querySelectorAll('td.mo').forEach(t=>t.classList.add('der'));
+  M.querySelector('.card').insertAdjacentHTML('afterbegin',KEY)}
+ if(page==='checks'){M.insertAdjacentHTML('afterbegin',`<div class="card find" id="v9split"><span class="badge" style="--c:var(--warn)">Warning</span><p>P2 · its piles have different toe levels (A-03 −14.50, B-01 −15.50), so their cut lengths differ. Split the type, or accept the proposed split.</p><span style="display:flex;gap:6px"><button class="btn sm" aria-disabled="true">Split by hand</button><button class="btn sm primary" aria-disabled="true">Accept P2a · P2b</button></span></div>`)}
+};
+function n9(x){return Number(x).toLocaleString('en-US')}
+render();layout();
+}
+/* v11: Piles rows can be added and removed, and a sketch explains every column (the owner's comment, 2026-12-15) */
+{
+const T=window.__TB.piles,DESC=["Required. The pile's own mark, as on the setting-out plan. Each pile has one row, and no two rows share a mark.", "Required. A mark from Pile types. It gives the pile its diameter, cage and bars; each row counts as one pile of that type.", "Optional. The pile centre's easting on the project grid, in metres. Used for the drawing's plan.", "Optional. The pile centre's northing on the project grid, in metres. Used for the drawing's plan.", "Optional. The level, in metres on the project datum, where the pile is cut; the cage starts here.", "Optional. The level of the pile's bottom, in metres on the project datum. With Cut-off it checks the cage length."];let pick=0;
+const fmt=v=>v.replace('-','−');
+function sketch(r){const[pile,type,e,n,co,toe]=r;const cO=parseFloat(co),tO=parseFloat(toe),y=v=>40+(-v)*8;
+ return`<div class="pk" id="v11sk"><div><h3>Plan · ${pile}</h3><svg viewBox="0 0 240 170" role="img" aria-label="Plan: Easting and Northing of ${pile}"><g fill="none" stroke="currentColor" stroke-width="1.2">
+  <path d="M20 150H225M20 150V12" /><path d="M215 146l10 4-10 4M16 22l4-10 4 10"/><circle cx="140" cy="70" r="16" stroke-width="2"/><path d="M140 70V150M20 70H140" stroke-dasharray="3 3"/></g>
+  <g font-size="10.5" fill="currentColor"><text x="200" y="164">E</text><text x="26" y="14">N</text><text x="122" y="164">E ${e}</text><text x="24" y="64">N ${n}</text><text x="160" y="66">${pile} · ${type}</text></g></svg></div>
+  <div><h3>Section · ${pile}</h3><svg viewBox="0 0 240 ${Math.max(170,y(tO)+20)}" role="img" aria-label="Section: Cut-off and Toe levels of ${pile}"><g fill="none" stroke="currentColor" stroke-width="1.2">
+  <path d="M10 ${y(0)}H230" stroke-dasharray="6 3"/><rect x="95" y="${y(cO)}" width="50" height="${y(tO)-y(cO)}" stroke-width="2"/><path d="M60 ${y(cO)}H95M60 ${y(tO)}H95"/></g>
+  <g font-size="10.5" fill="currentColor"><text x="150" y="${y(0)-4}">±0.00 datum</text><text x="4" y="${y(cO)+4}">Cut-off ${fmt(co)}</text><text x="4" y="${y(tO)+4}">Toe ${fmt(toe)}</text><text x="152" y="${(y(cO)+y(tO))/2}">${type}</text></g></svg></div></div>
+  <dl class="pd" id="v11desc">${T.headers.map((h,k)=>`<dt>${h}</dt><dd>${DESC[k]}</dd>`).join('')}</dl>`}
+const r11=render;render=function(){r11();if(!window.__v5.opened||page!=='piles')return;const M=$('#main'),chipH=M.querySelector('.tchip').outerHTML;if(pick>=T.rows.length)pick=Math.max(0,T.rows.length-1);
+ M.innerHTML=`${chipH}<div class="th"><div><h2>Piles</h2><p class="sub">${T.desc} Select a row to see it in the sketch. Easting, Northing, Cut-off and Toe are in metres.</p></div><button class="btn ghost sm" id="v11add">Add pile</button></div>
+  <div class="tbl"><table><thead><tr><th></th>${T.headers.map((h,k)=>`<th${k>1?' class="n"':''}>${h}</th>`).join('')}<th></th></tr></thead><tbody>
+  ${T.rows.map((r,i)=>`<tr data-v11="${i}" aria-current="${i===pick}" style="cursor:pointer"><td>${i===pick?'▶':''}</td>${r.map((v,k)=>`<td${k>1?' class="n"':''}>${k>3?fmt(v):v}</td>`).join('')}<td><button class="ib del" data-v11del="${i}" aria-label="Delete ${r[0]}">×</button></td></tr>`).join('')}
+  <tr class="addrow" id="v11new"><td>*</td><td colspan="${T.headers.length+1}">New pile</td></tr></tbody></table></div>
+  ${T.rows.length?sketch(T.rows[pick]):'<p class="note">No piles yet. Add one, or leave the table empty: the schedule then uses each type\'s typed count.</p>'}`};
+document.addEventListener('click',e=>{if(page!=='piles')return;const d=e.target.closest('[data-v11del]'),a=e.target.closest('#v11add,#v11new'),r=e.target.closest('[data-v11]');
+ if(d){const i=+d.dataset.v11del,m=T.rows[i][0];T.rows.splice(i,1);render();layout();say(m+' deleted · its type counts one pile fewer');return}
+ if(a){const last=T.rows[T.rows.length-1]||['A-00','P1','512 340.20','2 731 118.45','-2.50','-20.50'];const k=T.rows.length+1;
+  T.rows.push(['N-'+String(k).padStart(2,'0'),last[1],last[2],last[3],last[4],last[5]]);pick=T.rows.length-1;render();layout();say('New pile added to '+last[1]);return}
+ if(r){pick=+r.dataset.v11;render();layout()}});
+}
+/* v4's review layer, added inside v1's own script so it can follow v1's pages (page, render, layout) */
+{
+const GH='https://github.com/muhammadbayoumi/Xadd-in/',I=(n,c)=>`<a href="${GH}issues/${n}${c?'#issuecomment-'+c:''}">#${n}${c?' -'+c:''}</a>`,F=(p,l)=>`<a href="${GH}blob/main/${p}">${l||p.split('/').pop()}</a>`;
+const ST={in:['في الخطة كما رُسم','--rv-in'],dev:['تطوّر بعد v1','--rv-dev'],not:['ليس في الخطة','--rv-not'],open:['مفتوح','--rv-open'],new:['جديد بعد v1','--rv-new']};
+const RV=[{"sel": "#v11add", "pg": "piles", "st": "new", "t": "إضافة صفوف Piles وحذفها", "x": "بتعليقك: زر Add pile، وصف «*» في آخر الجدول، و× لكل صف، كما يفعل محرر الجداول في تصميم النافذة (TableEditor: إضافة الصفوف وحذفها). الإضافة والحذف يغيّران العدد المعدود في Pile types مباشرة.", "s": "artifact comment, 2026-12-15 · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/blob/main/docs/stationx/design-shell.md\">design-shell.md</a>"}, {"sel": "#v11sk", "pg": "piles", "st": "new", "t": "رسم يشرح كل عمود", "x": "مسقط يبيّن Easting وNorthing، ومقطع يبيّن Cut-off وToe على منسوب المشروع، للخازوق المختار في الجدول. وتحته وصف كل عمود، وهل هو مطلوب أم اختياري كما في الكود.", "s": "artifact comment, 2026-12-15 · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/blob/main/modules/rebarx/mbi.rebarx.ui/RebarXTables.cs\">RebarXTables.cs</a>"}, {"sel": "#side .ch[data-pg=\"settings\"]", "pg": "settings", "st": "new", "t": "الاسم: Preferences", "x": "اخترتَه بعد مقارنة البرامج: Revit وTekla يقولان Settings، وSDS2 يقول Job Settings، وCSI (ETABS وSAP2000) يقول Preferences للقيم العامة وOverwrites لكل عنصر. الجدول يتبع الاسم: RebarX_Preferences. في الكود ما زال RebarX_Settings حتى تُبنى إعادة التسمية مع الغطاء والعدد.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310\">#310</a>"}, {"sel": "#levels", "st": "new", "t": "المستويات الأربعة", "x": "المشروع، ونوع الخازوق، وداخل الخازوق (المناطق)، وكل خازوق. القيمة في أعلى مستوى تصلح له، والأدنى يكتب ما يختلف. الموروث رمادي بسهم، والمحسوب مائل.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7747486697\">#310 -7747486697</a>"}, {"sel": "#v9cover", "pg": "settings", "st": "new", "t": "الغطاء قيمة للمشروع", "x": "«المشروع، ويغيّره النوع». في Preferences مرة واحدة، والنوع يغيّره في صفحة Cage إن اختلف. يمسّ جدولَي R1، وموعد بنائه يُقرَّر مع الخطة.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7747486697\">#310 -7747486697</a>"}, {"sel": "#v9count", "pg": "types", "st": "new", "t": "عدد الخوازيق من Piles", "x": "«من Piles إن وُجدت صفوف». الصفوف في المثال جزئية، فيظهر الفرق عن العدد المكتوب. وبلا صفوف يبقى العدد المكتوب (#231 -7516569156).", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7747486697\">#310 -7747486697</a>"}, {"sel": "#v9split", "pg": "checks", "st": "new", "t": "مناسيب مختلفة داخل النوع", "x": "بكلماتك: «ينبه ويترك الخيار للمستخدم ام ان يقسم او يقترح على المستخدم التقسيم التلقائى». تنبيه، ثم يقسّم المستخدم بنفسه أو يقبل P2a وP2b. لا يتغير شيء بغير اختياره.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7747486697\">#310 -7747486697</a>"}, {"sel": "[data-copyz]", "pg": "cage", "st": "open", "t": "«من» تلقائيًا، ونسخ المناطق", "x": "«من–إلى» محسوبة من أطوال المناطق منذ v1. وزر «Copy zones from…» ينسخ مناطق نوع آخر. الاثنان مقترحان لم تُجب عنهما.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7747486697\">#310 -7747486697</a>"}, {"sel": "#v8cols", "pg": "types", "st": "not", "t": "تفصيل الرأس والطرف: سبعة أعمدة في PileTypes", "x": "بقرارك: «احفظ تفصيل الرأس والطرف كأعمدة في PileTypes». عمق الـ cap، والدخول فيه، والفراغ تحت سطحه، وLd، والقطاع الحرج a، والبروز P، ومسافة طرف السيخ عن الـ Toe. قيمة واحدة لكل نوع، واختيارية: الفارغ Cage only. من الدراسة #344، ولم تدخل R2 إلى R5.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/344#issuecomment-7747280427\">#344 -7747280427</a>"}, {"sel": "#v8ht .cmp", "pg": "cage", "st": "not", "t": "فحص الإرساء وأثره على الكميات", "x": "Ld المطلوب ≤ P − a ≤ المتاح − a. مثال D1: البروز 900 يأخذ طول الخط من 11,925 إلى 12,825، فيصير السيخ قطعتين بوصلة، ويزيد 25.2 م و62.15 كجم للمجموعة. لو فشل الفحص يُحجز التفصيل خارج الإجمالي.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/344\">#344</a>"}, {"sel": "#v7ref", "pg": "settings", "st": "not", "t": "المرجع لكل مشروع، ومعادلة الوزن", "x": "اختيارك في #344: المرجع يُختار لكل مشروع، وACI 318-19 مثال الآن. ووزن السيخ بمعادلته μ = ρπd²/4 بدل d²/162 الموجودة اليوم.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/344\">#344</a>"}, {"sel": "#main .srcl", "pg": "settings", "st": "not", "t": "مصدر بجانب كل خيار", "x": "سطر رمادي بجانب كل خيار يذكر مصدره، والسهم يفتح نص الفقرة. المكتوب هنا قرارات #231 التي اختارت كل خيار، وACI 318-19 §25.7.3.4 للفات الطرفية في الحلزون. الدراسة تمنع اختراع فقرة.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/344\">#344</a>"}, {"sel": "#v7cage", "pg": "schedule", "st": "not", "t": "Cage only", "x": "حين لا يوجد تفصيل للرأس والطرف، يُعلَّم الجدول «Cage only» ويبقى فحص الرأس Not checked. هذا ما يفعله RebarX اليوم دون أن يقوله.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/344\">#344</a>"}, {"sel": ".a2", "st": "dev", "t": "إطار النافذة وأجزاؤه", "x": "الأجزاء كما رُسمت باقية بأسمائها (A وB وC وD وE). تغيّرت مقاساتها في W-S5: الصف العلوي 45 بدل 44، وسطر الحالة 40 بدل 27، والشريط الجانبي 320 والمضغوط 48 بدل 236 و58، ويختفي الشريط عند 700 وأقل.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/181#issuecomment-7740804949\">#181 -7740804949</a> · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/blob/main/platform/mbi.window.core/WindowSizes.cs\">WindowSizes.cs</a>"}, {"sel": "#dLook", "st": "dev", "t": "الشكلان Clay وMint", "x": "الشكلان باقيان، ويختار المستخدم بينهما في Settings. ألوانهما الآن من حزم Oxygen، فاتحة وداكنة، والخط Segoe UI في واجهات WinForms (D9) بدل Poppins وInter. بأي شكل تفتح النافذة أول مرة لم يُقرر.", "s": "oxygen 0025 · 0026 · 0027"}, {"sel": "#dWidth", "st": "dev", "t": "العرض: واسع ومتوسط وضيق", "x": "صار للعرض قاعدة واحدة من W-S5: يختفي الشريط الجانبي عند 700 وأقل، ويضيق الجزء الجانبي إلى 280.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/181#issuecomment-7740804949\">#181 -7740804949</a>"}, {"sel": "[data-pg=\"types\"]", "st": "in", "t": "RebarX في الشريط الجانبي", "x": "الاسم RebarX (كان Piles في v1). زرها في تبويب Module بجانب StationX، والضغط عليه يفتح النافذة فقط.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7741476173\">#310 -7741476173</a>"}, {"sel": "#side .ch[data-pg=\"settings\"]", "pg": "settings", "st": "in", "t": "صفحة Preferences", "x": "جدول RebarX_Settings موجود منذ R1، صف واحد بأرقام المشروع: طول السيخ 12000، والوصلات فارغة حتى يكتبها المهندس، وأقل مسافة صافية 100، وست خيارات. لم تكن له صفحة في v1 إلى v5.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7584260191\">#310 -7584260191</a>"}, {"sel": "#side .ch[data-pg=\"piles\"]", "pg": "piles", "st": "in", "t": "صفحة Piles", "x": "جدول RebarX_Piles موجود منذ R1، صف لكل خازوق: Pile وType وEasting وNorthing وCut-off وToe. لم تكن له صفحة في v1 إلى v5.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7584260191\">#310 -7584260191</a>"}, {"sel": "#main .tchip", "pg": "settings", "st": "new", "t": "كل صفحة تذكر جدولها", "x": "Input تكتب في جداول RebarX، وOutput تخرج من Calculate. الترتيب في الشريط: Preferences ثم Pile types ثم Cage ثم Piles، ثم Bar schedule وDrawing وChecks. اقتراح يحتاج كلمتك.", "s": "artifact comment, 2026-12-15"}, {"sel": "[data-pg=\"types\"]", "first": true, "st": "new", "t": "صف واحد حتى يُختار العنصر", "x": "لا تظهر صفحات RebarX تحت صفها (الأنواع، والقفص، والجدول، والرسم، والأخطاء) حتى يُختار العنصر أو يُتعرَّف على الـ workbook. بعدها تظهر كما في v1. قرارك في تعليقك على v4.", "s": "artifact comment, 2026-12-15"}, {"sel": "#chooseEl", "first": true, "st": "new", "t": "Choose element: قائمة منسدلة", "x": "حلّ محل «Create the tables». القائمة فيها Pile الآن، وتزيد مع الخطط القادمة. اختيار Pile ينشئ جداوله الستة.", "s": "artifact comment, 2026-12-15 · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7741555038\">#310 -7741555038</a>"}, {"sel": "#recog", "first": true, "st": "new", "t": "Recognize this workbook", "x": "يقرأ الـ workbook كله، لا شيتًا واحدًا، ويحدد عنصره من جداوله: Pile اليوم من جداول RebarX الستة، وPile cap مثلًا لاحقًا. يجد الجداول بأسمائها (P2). إن نقص بعضها يعرض إنشاء الناقص فقط (#479).", "s": "artifact comment, 2026-12-15 · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7741555038\">#310 -7741555038</a>"}, {"sel": ".empty0", "first": true, "st": "open", "t": "فعلان في الحالة الفارغة", "x": "تصميم النافذة (الجزء 6c2) يعطي الحالة الفارغة فعلًا واحدًا، والجزء 6e2 يقرر مكان الثاني. طلبك فعلان في الحالة نفسها، فيُعرض على جلسة النافذة.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/306#issuecomment-7741492319\">#306 -7741492319</a>"}, {"sel": ".side .gh", "st": "not", "t": "Price analysis وLog وETL في الشريط", "x": "أماكن لوحدات وأدوات أخرى، رُسمت لتملأ الشريط. ليست من خطة RebarX.", "s": ""}, {"sel": ".it .n.bad", "st": "dev", "t": "عدد الأخطاء على صف Checks", "x": "صار «علامة في نهاية الصف» كما اخترتَ في W-S5.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/181#issuecomment-7741202976\">#181 -7741202976</a>"}, {"sel": "#acts [data-act=\"Write schedule\"]", "pg": "cage", "st": "dev", "t": "زر Write schedule", "x": "صار «احسب» (Calculate) الفعل الرئيسي في A2: يقرأ الجداول الستة، ويبني الجدول، ويكتب ورقة «RebarX BBS» في مكانها، ويعيد الرسم. اسم الورقة في v1 كان «Piles schedule».", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7741555038\">#310 -7741555038</a> · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7651189388\">#310 -7651189388</a>"}, {"sel": "#acts [data-act=\"Export DXF\"]", "pg": "cage", "st": "not", "t": "زر Export DXF", "x": "تصدير DXF وCAD وطباعة الرسم بعد مراجعتك، خارج المرحلة الأولى.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310\">#310</a> (Out of scope)"}, {"sel": ".fields", "pg": "cage", "st": "in", "t": "حقول النوع: القطر والغطاء وطول القفص وعدد الخوازيق", "x": "هي أعمدة جدول RebarX_PileTypes: Diameter وCover وCage length وPile count. تغيّرت الوحدة: طول القفص بالمليمتر في الجدول، وفي v1 بالمتر.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/blob/main/modules/rebarx/mbi.rebarx.ui/RebarXTables.cs\">RebarXTables.cs</a>"}, {"sel": "[data-k=\"stock\"]", "pg": "cage", "st": "dev", "t": "طول السيخ والوصلات الثلاث", "x": "انتقلت إلى جدول RebarX_Settings، صف واحد للمصنف كله لا لكل نوع: Stock length (12000 عند الإنشاء)، وLongitudinal lap وSpiral lap وRing lap فارغة حتى يكتبها المهندس، ومعها Minimum clear spacing (100).", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7584260191\">#310 -7584260191</a>"}, {"sel": ".strip", "pg": "cage", "st": "in", "t": "شريط المناطق حسب العمق", "x": "دخل الخطة بكلمتك: «اريد اضافة الجزء 11 ضمن الخطة». هو جزء من R4، في صفحة الإدخال فوق جداول المناطق، ويرسم From وTo من جداول المناطق لكل نوع سيخ على محور عمق واحد. مقاساته وألوانه تُحدَّد مع تصميم R4.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7746445570\">#310 -7746445570</a>"}, {"sel": ".main .tbl", "pg": "cage", "st": "dev", "t": "جداول المناطق: الطول، ومن–إلى، والإضافة والحذف", "x": "المناطق محفوظة في الجداول بـ From وTo، ومفتاحها (Type, From). v1 تكتب الطول وتحسب من–إلى، وهذه الطريقة يمكن أن تبقى في النافذة لأن الجدول يحفظ From وTo منها. الإضافة والحذف في محرر الجدول (TableEditor).", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7584260191\">#310 -7584260191</a> · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/blob/main/docs/stationx/design-shell.md\">design-shell.md</a>"}, {"sel": ".main .tbl td.n:nth-child(6)", "pg": "cage", "st": "not", "t": "الأعمدة المحسوبة داخل جداول المناطق", "x": "المسافة الصافية، وعدد اللفات، وطول الحلزون، وعدد الأسياخ، والحلقات، وطول القص: ليست في الخطة داخل الإدخال. النتائج مكانها ورقة BBS والرسم. يمكن اقتراحها لـ R4.", "s": ""}, {"sel": ".main .tbl", "pg": "cage", "st": "open", "t": "الإدخال في الاتجاهين، ومتى", "x": "ما يُكتب في النافذة يُكتب في Excel، وما يُكتب في Excel يظهر في النافذة. هل يدخل المرحلة الأولى أم بعدها: سؤالك المفتوح (SH-2 وSH-4، 25.5 إلى 36 يومًا).", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7741759646\">#310 -7741759646</a> · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7741555038\">#310 -7741555038</a>"}, {"sel": "#live", "pg": "cage", "st": "not", "t": "إعادة الحساب مع كل تعديل", "x": "الحساب الحي مؤجَّل إلى ما بعد المرحلة الأولى، ويُعرض عليك وقتها. في المرحلة الأولى يحسب زر «احسب».", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310\">#310</a> (Out of scope)"}, {"sel": ".main .card:last-child", "pg": "cage", "st": "not", "t": "بطاقة الحديد لكل خازوق", "x": "ليست في الخطة داخل الصفحة. الأوزان في ورقة BBS: حسب القطر وحسب نوع الخازوق.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7651189388\">#310 -7651189388</a>"}, {"sel": ".main .tbl", "pg": "types", "st": "open", "t": "صفحة أنواع الخوازيق", "x": "جدول RebarX_PileTypes موجود. أما صفحة تعرض الأنواع وتفتح كل نوع، وطريقة الانتقال بين P1 وP2 وP3، فلم تُقرر.", "s": ""}, {"sel": ".main .tbl", "pg": "schedule", "st": "dev", "t": "صفحة جدول التسليح", "x": "«قائمة الأسياخ» جزء من محتوى R4. الورقة «RebarX BBS» بالأعمدة المعتادة والوزن، وسلسلة علامات لكل نوع (P1-01)، وكل نوع كامل أو غائب. رمز شكل الحلقة ما زال مفتوحًا كما كان في v1.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7651189388\">#310 -7651189388</a>"}, {"sel": ".sheet", "pg": "drawing", "st": "not", "t": "لوحة DXF وطبقاتها وورق A1", "x": "التصدير والطباعة بعد مراجعتك، خارج المرحلة الأولى.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310\">#310</a> (Out of scope)"}, {"sel": ".main .find", "pg": "checks", "st": "dev", "t": "صفحة Checks", "x": "صارت قائمة أخطاء بجانب الرسم، وكل خطأ يذكر خليته: الجدول والصف والعمود. للقواعد أرقام ثابتة مثل Z-01. «الخطأ يمنع ما يغذّيه فقط» باقٍ: النوع الذي فيه خطأ لا يُرسم ولا يُكتب.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310\">#310</a> (Done 3) · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7690109669\">#310 -7690109669</a>"}, {"sel": ".main .find .btn", "pg": "checks", "st": "open", "t": "زر «Go to …» على كل خطأ", "x": "ماذا يحدث عند الضغط على خطأ لم يُقرر. تحديد خلية في Excel من النافذة يحتاج طبقة التحرير، فالنافذة تذكر الخلية بدلًا من ذلك.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310\">#310</a> (Out of scope)"}, {"sel": "#ptabs", "st": "dev", "t": "الجزء الجانبي وتبويباته وسحب عرضه", "x": "الجزء الجانبي 320 بلا سحب (W-S5). تبويب Drawing باقٍ. تبويبا Details وHelp ليسا في الخطة.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/181#issuecomment-7740804949\">#181 -7740804949</a>"}, {"sel": ".drw", "tab": "drawing", "st": "dev", "t": "الرسم الطولي والقطاعات", "x": "قاعدة القطاعات باقية: قطاع حيث يتغير ما يُرى. تغيّر الرسم في R2: نسبة 4 إلى 1 بدل «ليس بمقياس»، والحلزون بخطوته الحقيقية، نصفه الأمامي متصل والخلفي متقطع، والخطوة مكتوبة بجانبه، والحرف خارج الوجهين، والمناسيب والعنوان وملاحظة المقياس.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7690109669\">#310 -7690109669</a> · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/474\">#474</a>"}, {"sel": ".pbody .note", "tab": "details", "st": "in", "t": "الحلزون الدقيق", "x": "النموذج يحسب اللفة بالحلزون الدقيق √((πd)²+B²)، كما كتبت v1.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/blob/main/tools/rebarx/pile_model.py\">pile_model.py</a>"}, {"sel": ".status", "st": "in", "t": "سطر الحالة", "x": "هو E، تحت الصفحة. ارتفاعه 40.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/181#issuecomment-7740804949\">#181 -7740804949</a>"}, {"st": "open", "t": "أسماء الجداول حين يأتي عنصر ثانٍ", "x": "كل عنصر قادم يحتاج جداول بأسماء خاصة به حتى يُعرف من الـ workbook. RebarX_Settings مثلًا اسمه لا يذكر العنصر. يُقرر هذا حين يُخطَّط للعنصر الثاني.", "s": ""}, {"st": "new", "t": "الجداول الستة في المصنف هي النسخة الوحيدة", "x": "RebarX_Settings وPileTypes والمناطق الثلاثة وPiles. النافذة محرر لها، وExcel طريق ثانٍ للكميات الكبيرة. عناوين الأعمدة كلمات، والوحدات في سطر الوصف.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7584260191\">#310 -7584260191</a> · <a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7741555038\">#310 -7741555038</a>"}, {"st": "new", "t": "ثلاثة استثناءات اخترتها في W-S5", "x": "هيكل رمادي أثناء التحميل، ومفتاح مرسوم أزرق، وعلامة العدد في نهاية الصف.", "s": "<a href=\"https://github.com/muhammadbayoumi/Xadd-in/issues/181#issuecomment-7741202976\">#181 -7741202976</a>"}];
+const rvL=$('#rvlist'),rvN=$('#rvnew'),pin=(it,n)=>`<span class="rvpin" style="background:var(${ST[it.st][1]})">${n}</span>`;
+$('#rvkey').innerHTML=Object.entries(ST).map(([k,[l,c]])=>`<span class="rvst" style="--c:var(${c})">${l} · ${RV.filter(x=>x.st===k).length}</span>`).join('');
+const mine=RV.filter(x=>x.sel),extra=RV.filter(x=>!x.sel);
+const card=(it,n)=>`<li id="rv${n}" style="--c:var(${ST[it.st][1]})">${pin(it,n)}<div><b>${it.t}</b><span class="rvst" style="--c:var(${ST[it.st][1]})">${ST[it.st][0]}</span><p>${it.x}</p><span class="rvsrc">${it.s||''}</span>${it.sel?` · <button class="rvgo" data-rv="${n}">أرني</button>`:''}</div></li>`;
+rvL.innerHTML=mine.map((it,i)=>card(it,i+1)).join('');
+rvN.innerHTML=extra.map((it,i)=>card(it,mine.length+i+1)).join('');
+const layer=document.createElement('div');layer.className='rvlayer';document.body.appendChild(layer);
+function place(){layer.innerHTML='';if(!$('#rvshow').checked)return;const seen=new Map();
+ mine.forEach((it,i)=>{const op=window.__v5.opened;if(it.first&&op)return;if(it.pg&&!op)return;if(it.pg&&it.pg!==page)return;if(it.tab&&it.tab!==tab)return;const el=document.querySelector(it.sel);if(!el||!el.getClientRects().length)return;
+  const r=el.getBoundingClientRect(),box=el.closest('.main,.pbody,.side');if(box){const c=box.getBoundingClientRect();if(r.bottom<c.top+6||r.top>c.bottom-12)return}
+  const k=Math.round(r.left/8)+'|'+Math.round(r.top/8),off=(seen.get(k)||0);seen.set(k,off+1);
+  const b=document.createElement('span');b.className='rvpin';b.style.background=`var(${ST[it.st][1]})`;b.textContent=i+1;b.title=it.t;
+  b.style.left=(r.left+scrollX-6+off*26)+'px';b.style.top=(r.top+scrollY-8)+'px';b.onclick=()=>{const li=$('#rv'+(i+1));li.scrollIntoView({block:'center'});li.classList.add('hot');setTimeout(()=>li.classList.remove('hot'),1600)};layer.appendChild(b)})}
+const r0=render,l0=layout;render=function(){r0();requestAnimationFrame(place)};layout=function(){l0();requestAnimationFrame(place)};
+$('#ptabs').addEventListener('click',()=>requestAnimationFrame(place));
+addEventListener('resize',()=>requestAnimationFrame(place));document.addEventListener('scroll',()=>requestAnimationFrame(place),true);
+$('#rvshow').onchange=place;
+document.addEventListener('click',e=>{const g=e.target.closest('[data-rv]');if(!g)return;const it=mine[g.dataset.rv-1];
+ if(it.first){window.__v5.set(false);page='types';W.dataset.pane='closed'}else if(it.pg){window.__v5.set(true);W.dataset.pane='open';page=it.pg}if(it.tab)tab=it.tab;render();layout();
+ requestAnimationFrame(()=>{const el=document.querySelector(it.sel);if(!el)return;el.scrollIntoView({block:'center'});el.classList.add('rvflash');setTimeout(()=>el.classList.remove('rvflash'),1800);place()})});
+requestAnimationFrame(place);
+}
+}
+</script>
+</body>
+</html>
