@@ -20,7 +20,7 @@ namespace mbi.platform.hosting
         /// <summary>The monitor layout it was saved under (<see cref="MonitorLayout.KeyOf"/>).</summary>
         public string LayoutKey { get; }
 
-        /// <summary>The restored bounds, in the device pixels of the window's monitor.</summary>
+        /// <summary>The restored bounds, in device pixels and workspace coordinates, as <c>GetWindowPlacement</c> gave them.</summary>
         public Rectangle Normal { get; }
 
         /// <summary>Whether the window was maximised.</summary>
