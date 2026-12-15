@@ -12,11 +12,19 @@ namespace mbi.rebarx.core
     public static class PileTables
     {
         /// <summary>
-        /// The project's numbers: stock length, the three laps, the minimum clear spacing, the three options for where
-        /// the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the rings are spread
-        /// and the spiral's end turns (one row).
+        /// The longest cage the core accepts, mm, and so the lowest a zone may end: V-01 refuses a Cage length, a From or a
+        /// To past it. A range that catches typing mistakes, the core's own (no code sets it); the reading uses it too, so
+        /// that a zone's Length past it ends no zone (#512).
         /// </summary>
-        public const string Settings = "Settings";
+        public const double MaxCageLength = 200000;
+
+        /// <summary>
+        /// The project's values, Preferences, the page's name the owner chose (#310 issuecomment-7747825971): stock length,
+        /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three
+        /// options for where the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the
+        /// rings are spread and the spiral's end turns (one row).
+        /// </summary>
+        public const string Preferences = "Preferences";
 
         /// <summary>One row per pile type.</summary>
         public const string Types = "PileTypes";
@@ -72,19 +80,25 @@ namespace mbi.rebarx.core
         /// <summary>Column: the pile's diameter, mm.</summary>
         public const string Diameter = "Diameter";
 
-        /// <summary>Column: the clear cover to the spiral, mm.</summary>
+        /// <summary>Column: the clear cover to the spiral, mm, in the preferences and in the types table.</summary>
         public const string Cover = "Cover";
 
         /// <summary>Column: the cage's length, mm.</summary>
         public const string CageLength = "CageLength";
 
-        /// <summary>Column: a pile type's number of piles, as entered.</summary>
+        /// <summary>Column: a pile type's number of piles, as typed.</summary>
         public const string PileCount = "PileCount";
 
-        /// <summary>Column: where a zone starts, mm down from the top of the cage.</summary>
+        /// <summary>
+        /// Where a zone starts, mm down from the top of the cage. No table holds it: the reading sums the lengths of the
+        /// zones before it (#310 issuecomment-7747731959), and a cell cited by it is the Length it came from.
+        /// </summary>
         public const string From = "From";
 
-        /// <summary>Column: where a zone ends, mm down from the top of the cage.</summary>
+        /// <summary>
+        /// Where a zone ends, mm down from the top of the cage: its <see cref="From"/> and its length. No table holds it, and
+        /// a cell cited by it is the zone's Length.
+        /// </summary>
         public const string To = "To";
 
         /// <summary>Column: the number of longitudinal bars in a zone.</summary>
@@ -113,6 +127,19 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: a pile's toe level, m.</summary>
         public const string Toe = "Toe";
+    }
+
+    /// <summary>
+    /// How the core knows a pile type by its mark, wherever a row names one: trimmed, and ignoring case, so " p1 " in the
+    /// piles or a zone table is the type P1 (#231). The reading of the tables matches marks by the same rule (#512).
+    /// </summary>
+    public static class PileMarks
+    {
+        /// <summary>Compares two marks once each is <see cref="Normalize"/>d: ordinal, ignoring case.</summary>
+        public static StringComparer Comparer => StringComparer.OrdinalIgnoreCase;
+
+        /// <summary>A mark as the core matches it: trimmed; "" for null.</summary>
+        public static string Normalize(string mark) => mark == null ? string.Empty : mark.Trim();
     }
 
     /// <summary>
@@ -197,14 +224,25 @@ namespace mbi.rebarx.core
         None = 1,
     }
 
-    /// <summary>The project's numbers for the piles calculation (#231: the least information, grown later).</summary>
-    public sealed class PileSettings
+    /// <summary>
+    /// The project's values for the piles calculation, the Preferences page (#231: the least information, grown later).
+    /// A value set here is written once for the project, and a pile type writes only what differs (#310
+    /// issuecomment-7747486697).
+    /// </summary>
+    public sealed class PilePreferences
     {
         /// <summary>The usual stock bar, mm.</summary>
         public const double DefaultStockLength = 12000;
 
         /// <summary>The usual minimum clear spacing of longitudinal bars, mm (MNL-66's drilled pier detail).</summary>
         public const double DefaultMinClearSpacing = 100;
+
+        /// <summary>
+        /// The cover a new project starts with, mm: the concept page's example (#310, concept v9), and ACI 318-19's least
+        /// cover for concrete cast against and permanently in contact with the ground, Table 20.5.1.3.1 (from secondary
+        /// sources).
+        /// </summary>
+        public const double DefaultCover = 75;
 
         /// <summary>Creates the project's numbers.</summary>
         /// <param name="stockLength">The length of a stock bar, mm.</param>
@@ -223,13 +261,17 @@ namespace mbi.rebarx.core
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
-        public PileSettings(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
-                            double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
-                            SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
-                            AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
-                            LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
-                            RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
-                            SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf)
+        /// <param name="cover">
+        /// The clear cover to the spiral, mm, that a type which gives none takes; NaN when blank, refused only if a type
+        /// takes it.
+        /// </param>
+        public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
+                               double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
+                               SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+                               AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
+                               LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
+                               RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
+                               SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf, double cover = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -242,6 +284,7 @@ namespace mbi.rebarx.core
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
             SpiralEndTurns = spiralEndTurns;
+            Cover = cover;
         }
 
         /// <summary>The length of a stock bar, mm.</summary>
@@ -258,6 +301,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
         public double MinClearSpacing { get; }
+
+        /// <summary>The cover a type that gives none takes, mm; NaN when blank or unreadable.</summary>
+        public double Cover { get; }
 
         /// <summary>Which bar sets the lap where the longitudinal bar size changes; a value outside the enum is refused.</summary>
         public SizeChangeLapBar SizeChangeLapBar { get; }
@@ -285,10 +331,15 @@ namespace mbi.rebarx.core
         /// <param name="row">The 0-based row in the types table; -1 when built in code.</param>
         /// <param name="mark">The type's mark, such as "P1"; it starts every bar mark of the type.</param>
         /// <param name="diameter">The pile's diameter, mm.</param>
-        /// <param name="cover">The clear cover to the spiral, mm.</param>
+        /// <param name="cover">
+        /// The clear cover to the spiral, mm; null when left blank, so the type takes the preferences' cover.
+        /// </param>
         /// <param name="cageLength">The cage's length, mm.</param>
-        /// <param name="piles">The number of piles of the type, a whole number, as the user enters it for the schedule.</param>
-        public PileTypeRow(int row, string mark, double diameter, double cover, double cageLength, double piles)
+        /// <param name="piles">
+        /// The number of piles of the type, a whole number, as typed; null when left blank. A type with rows in the piles
+        /// table is counted from them, and this number is only compared with them (P-06).
+        /// </param>
+        public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles)
         {
             Row = row;
             Mark = mark;
@@ -307,17 +358,18 @@ namespace mbi.rebarx.core
         /// <summary>The pile's diameter, mm.</summary>
         public double Diameter { get; }
 
-        /// <summary>The clear cover to the spiral, mm.</summary>
-        public double Cover { get; }
+        /// <summary>The clear cover to the spiral, mm, as typed; null when blank: the type takes the preferences' cover.</summary>
+        public double? Cover { get; }
 
         /// <summary>The cage's length, mm.</summary>
         public double CageLength { get; }
 
         /// <summary>
-        /// The number of piles of the type, as read; a whole number when valid. The schedule's totals use it alone: the
-        /// piles table, entered apart, is for the shop drawing (#231 issuecomment-7516569156).
+        /// The number of piles of the type, as typed; a whole number when valid, null when blank. The schedule's totals use
+        /// it only when the piles table has no row of the type; otherwise they use the rows (#310 issuecomment-7747486697,
+        /// «من Piles إن وُجدت صفوف»).
         /// </summary>
-        public double Piles { get; }
+        public double? Piles { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>
@@ -443,9 +495,8 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// One pile, for the shop drawing: its coordinates pass through, P-04 counting the piles that have both X and Y, and
-    /// its levels are checked against its type's cage (P-05). The schedule counts each type's piles from the type's own
-    /// number, not from these rows (#231 issuecomment-7516569156).
+    /// One pile: one of its type's piles, which the schedule counts whatever it gives (#310 issuecomment-7747486697). Its
+    /// coordinates pass through to the shop drawing, and its levels are checked against its type's cage (P-05).
     /// </summary>
     public sealed class PileRow
     {
@@ -498,18 +549,18 @@ namespace mbi.rebarx.core
     public sealed class PileProject
     {
         /// <summary>Creates the input; a null list is an empty table.</summary>
-        /// <param name="settings">The project's numbers.</param>
+        /// <param name="preferences">The project's values.</param>
         /// <param name="types">The pile types.</param>
         /// <param name="longitudinal">The longitudinal zones.</param>
         /// <param name="spiral">The spiral zones.</param>
         /// <param name="rings">The ring zones.</param>
         /// <param name="piles">The piles.</param>
-        public PileProject(PileSettings settings, IEnumerable<PileTypeRow> types,
+        public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
                            IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles)
         {
-            if (settings == null) throw new ArgumentNullException(nameof(settings));
-            Settings = settings;
+            if (preferences == null) throw new ArgumentNullException(nameof(preferences));
+            Preferences = preferences;
             Types = Copy(types);
             Longitudinal = Copy(longitudinal);
             Spiral = Copy(spiral);
@@ -517,8 +568,8 @@ namespace mbi.rebarx.core
             Piles = Copy(piles);
         }
 
-        /// <summary>The project's numbers.</summary>
-        public PileSettings Settings { get; }
+        /// <summary>The project's values.</summary>
+        public PilePreferences Preferences { get; }
 
         /// <summary>The pile types, in table order.</summary>
         public IReadOnlyList<PileTypeRow> Types { get; }
