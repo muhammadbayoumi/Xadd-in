@@ -274,7 +274,9 @@ if ($Plan) {
     Write-Host ''
     Write-Host '  LIVE STATE IT WOULD ACT ON' -ForegroundColor Cyan
     Info ('checkout      ' + $R + '   (' + $Config + ')')
-    Info ('branch        ' + (Get-GitValue $R @('rev-parse','--abbrev-ref','HEAD')) + '  ' + (Get-GitValue $R @('rev-parse','--short','HEAD')))
+    # The run stops unless this is main tracking origin/main, so the plan says what it is.
+    $planUp = Get-GitValue $R @('rev-parse','--abbrev-ref','@{u}')
+    Info ('branch        ' + (Get-GitValue $R @('rev-parse','--abbrev-ref','HEAD')) + '  ' + (Get-GitValue $R @('rev-parse','--short','HEAD')) + $(if ($planUp -eq 'origin/main') { '  -> origin/main' } elseif ($planUp) { '  -> ' + $planUp + '   (the run requires origin/main)' } else { '  (no upstream; the run requires origin/main)' }))
     Info ('dirty         ' + ((Invoke-Git $R @('status','--porcelain')).Out -replace "`n", ' | '))
     if (Test-Path $Dll) { Info ('dll           ' + (Get-Item $Dll).LastWriteTime) } else { Info 'dll           (not built)' }
     Info ('EXCEL procs   ' + (@(Get-Process EXCEL -ErrorAction SilentlyContinue).Count))
@@ -370,9 +372,18 @@ try {
     if ($f.Code -ne 0) { Die 'git fetch failed.' ('Check the network, then re-run. Nothing has changed yet: ' + (Get-GitSaid $f)) }
     Ok 'origin/main is current'
 
+    # Every comparison from here on reads @{u}, a ref that only `fetch origin` moves. That is a proof
+    # about main only if this IS main, tracking origin/main. The first version checked nothing but a
+    # detached HEAD: on another branch it fast-forwarded THAT branch, proved it level with ITS
+    # upstream, built it, and said the build was in place.
     $branch = (Get-GitValue $R @('symbolic-ref','--short','-q','HEAD'))
-    if (-not $branch) { Die 'the checkout is on a detached HEAD.' ('git -C "' + $R + '" checkout main') }
-    Info ('on branch ' + $branch)
+    if (-not $branch) { Die 'the checkout is on a detached HEAD.' ('git -C "' + $R + '" switch main') }
+    if ($branch -ne 'main') { Die ('this checkout is on branch ' + $branch + ', not main.') ('git -C "' + $R + '" switch main') }
+    $upstream = Get-GitValue $R @('rev-parse','--abbrev-ref','@{u}')
+    if ($upstream -ne 'origin/main') {
+        Die ('main ' + $(if ($upstream) { 'tracks ' + $upstream } else { 'has no upstream' }) + ', not origin/main, so every upstream comparison below would read the wrong ref.') ('Point main at it: git -C "' + $R + '" branch --set-upstream-to=origin/main main')
+    }
+    Info ('on branch ' + $branch + ', tracking ' + $upstream)
 
     Step 'Name the files that would block a fast-forward'
     # Staged and unstaged together: `git diff --name-only` alone answers about unstaged changes only,
