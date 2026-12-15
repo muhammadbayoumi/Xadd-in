@@ -131,7 +131,7 @@ namespace mbiXaddin.PlatformBridge
                     Excel.Name name = null;
                     try
                     {
-                        name = (Excel.Name)names[i];
+                        name = names.Item(i);
                         definedNames.Add(WithoutSheet(name.Name));
                     }
                     finally { ComInterop.Release(name); }
