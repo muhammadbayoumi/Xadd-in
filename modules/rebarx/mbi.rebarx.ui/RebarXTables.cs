@@ -18,9 +18,11 @@ namespace mbi.rebarx.ui
     /// - creation writing the Preferences row alone, its laps blank (answer 1).
     /// R1b moves them to the concept page's input levels (#310, "Amended 2026-12-15 by the concept page"): the project
     /// table is Preferences (#310 issuecomment-7747825971) and holds the cover a type takes unless it gives its own; a
-    /// type's Cover and Pile count may be left blank, the count then counted from Piles; and a zone's From is derived
-    /// from the zone above, so the zone tables hold To alone and are keyed by Type and To (#310 issuecomment-7747486697,
-    /// -7747731959).
+    /// type's Cover and Pile count may be left blank, the count then counted from Piles; and a zone's From and To are
+    /// derived, so the zone tables hold its Length alone (#310 issuecomment-7747486697, -7747731959; the concept page,
+    /// #508 issuecomment-7748971714). They are keyed by Type and No., the zone's typed number from the top of the cage,
+    /// which also orders the zones: the platform's fingerprint sorts a table's rows (design 3.6.6), so the rows' order in
+    /// the table must change nothing.
     /// The header words, the description lines, and the colours, fonts and print setup are the page's, which the design
     /// study settles before publishing (#310, answer 4). The number formats are set when a table is created, as the page
     /// draws them (design 4.2.7, step 2): the design sets them once, at creation (4.2.3), so a table created without them
@@ -34,6 +36,18 @@ namespace mbi.rebarx.ui
         private const string Millimetres = "mm";
         private const string BarDiameters = "Ø";
         private const string Metres = "m";
+
+        /// <summary>
+        /// The column a zone table numbers its type's zones in, from the top of the cage: with Type, the zone's key, and
+        /// the zones' order. A name of the reading's own, which the core never reads.
+        /// </summary>
+        public const string Zone = "Zone";
+
+        /// <summary>
+        /// The column a zone table holds each zone's length in, mm: the reading turns the lengths into the core's
+        /// <see cref="PileTables.From"/> and <see cref="PileTables.To"/>. A name of the reading's own, which the core never reads.
+        /// </summary>
+        public const string Length = "Length";
 
         /// <summary>
         /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
@@ -62,7 +76,8 @@ namespace mbi.rebarx.ui
                 [PileTables.Cover] = ("Cover", Millimetres),
                 [PileTables.CageLength] = ("Cage length", Millimetres),
                 [PileTables.PileCount] = ("Pile count", null),
-                [PileTables.To] = ("To", Millimetres),
+                [Zone] = ("No.", null),
+                [Length] = ("Length", Millimetres),
                 [PileTables.Count] = ("Count", null),
                 [PileTables.Bar] = ("Bar", Millimetres),
                 [PileTables.Pitch] = ("Pitch", Millimetres),
@@ -115,13 +130,13 @@ namespace mbi.rebarx.ui
             }, PileTables.Type);
 
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),
-                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar)), PileTables.Type, PileTables.To);
+                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar)), PileTables.Type, Zone);
 
             SpiralZones = Add(PileTables.Spiral, Zones("spiral"),
-                              ZoneColumns(Number(PileTables.Bar), Number(PileTables.Pitch)), PileTables.Type, PileTables.To);
+                              ZoneColumns(Number(PileTables.Bar), Number(PileTables.Pitch)), PileTables.Type, Zone);
 
             RingZones = Add(PileTables.Rings, Zones("rings"),
-                            ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, PileTables.To);
+                            ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, Zone);
 
             Piles = Add(PileTables.Piles, "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its "
                                           + Header(PileTables.PileCount) + ".", new[]
@@ -143,13 +158,13 @@ namespace mbi.rebarx.ui
         /// <summary>The pile types, keyed by Type: <c>RebarX_PileTypes</c>.</summary>
         public static TableSchema PileTypes { get; }
 
-        /// <summary>The longitudinal zones, keyed by Type and To: <c>RebarX_LongitudinalZones</c>.</summary>
+        /// <summary>The longitudinal zones, keyed by Type and No.: <c>RebarX_LongitudinalZones</c>.</summary>
         public static TableSchema LongitudinalZones { get; }
 
-        /// <summary>The spiral zones, keyed by Type and To: <c>RebarX_SpiralZones</c>.</summary>
+        /// <summary>The spiral zones, keyed by Type and No.: <c>RebarX_SpiralZones</c>.</summary>
         public static TableSchema SpiralZones { get; }
 
-        /// <summary>The ring zones, keyed by Type and To: <c>RebarX_RingZones</c>.</summary>
+        /// <summary>The ring zones, keyed by Type and No.: <c>RebarX_RingZones</c>.</summary>
         public static TableSchema RingZones { get; }
 
         /// <summary>The piles, keyed by Pile: <c>RebarX_Piles</c>.</summary>
@@ -232,12 +247,12 @@ namespace mbi.rebarx.ui
         }
 
         private static string Zones(string bars)
-            => "Each zone of a type's " + bars + ", top to bottom, down to its " + Header(PileTables.To)
-               + ", measured from the top of the cage. A zone starts where the one above it ended, the first at the top.";
+            => "Each zone of a type's " + bars + ", numbered from the top of the cage by its " + Header(Zone) + ". It runs its "
+               + Header(Length) + " down from where the zone above it ended, the first from the top.";
 
         private static Column[] ZoneColumns(Column first, Column second)
         {
-            return new[] { Mark(PileTables.Type), Number(PileTables.To), first, second };
+            return new[] { Mark(PileTables.Type), Number(Zone), Number(Length), first, second };
         }
 
         /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>

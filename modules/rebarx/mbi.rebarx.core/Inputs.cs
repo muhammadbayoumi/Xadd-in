@@ -83,12 +83,15 @@ namespace mbi.rebarx.core
         public const string PileCount = "PileCount";
 
         /// <summary>
-        /// Where a zone starts, mm down from the top of the cage. No table holds it: the reading derives it from the zone
-        /// above (#310 issuecomment-7747731959), and a cell cited by it is the one it came from.
+        /// Where a zone starts, mm down from the top of the cage. No table holds it: the reading sums the lengths of the
+        /// zones before it (#310 issuecomment-7747731959), and a cell cited by it is the Length it came from.
         /// </summary>
         public const string From = "From";
 
-        /// <summary>Column: where a zone ends, mm down from the top of the cage.</summary>
+        /// <summary>
+        /// Where a zone ends, mm down from the top of the cage: its <see cref="From"/> and its length. No table holds it, and
+        /// a cell cited by it is the zone's Length.
+        /// </summary>
         public const string To = "To";
 
         /// <summary>Column: the number of longitudinal bars in a zone.</summary>
