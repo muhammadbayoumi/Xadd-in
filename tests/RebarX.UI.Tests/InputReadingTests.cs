@@ -498,7 +498,8 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// A No. that is blank or no number is the platform's finding on the key. The zone still reaches the core, after its
-        /// type's numbered zones, and two zones of one No., the platform's repeated key, keep the table's order.
+        /// type's numbered zones. Zones of one No., the platform's repeated key, are ordered by their contents, as the
+        /// platform's fingerprint is, so that the rows' order in the table changes nothing (#512 architecture S1).
         /// </summary>
         [Fact]
         public void A_zone_whose_number_is_no_number_comes_after_its_types_numbered_zones()
@@ -507,9 +508,71 @@ namespace RebarX.UI.Tests
                 Sheet.Row("P1", null, 8000, 20, 2000), Sheet.Row("P1", 1, 6000, 20, 2000), Sheet.Row("P1", 1, 4000, 20, 2000));
             PileInput input = PileInput.Read(Example.Workbook(rings));
 
-            Assert.Equal(new[] { "10000-18000", "0-6000", "6000-10000" }, input.Project.Rings.Select(z => z.From + "-" + z.To));
+            Assert.Equal(new[] { "10000-18000", "4000-10000", "0-4000" }, input.Project.Rings.Select(z => z.From + "-" + z.To));
             Assert.Equal(new[] { TableRuleIds.MissingKey, TableRuleIds.DuplicateKey, TableRuleIds.DuplicateKey },
                          rings.Problems.Select(p => p.RuleId).OrderBy(id => id == TableRuleIds.MissingKey ? 0 : 1));
+        }
+
+        /// <summary>
+        /// Two zones of one No., or two without one, swapped in the table, still start and end where they did: the tie is
+        /// broken by each row's cells, never by its place.
+        /// </summary>
+        [Theory]
+        [InlineData(1, 1)]
+        [InlineData(null, null)]
+        [InlineData("x", "x")]
+        public void Zones_of_one_number_swapped_in_the_table_start_and_end_where_they_did(object first, object second)
+        {
+            object[] a = Sheet.Row("P1", first, 6000, 20, 25), b = Sheet.Row("P1", second, 4000, 20, 25), c = Sheet.Row("P1", 2, 8000, 10, 25);
+            var orders = new[] { new[] { a, b, c }, new[] { b, a, c }, new[] { c, b, a } };
+
+            var seen = orders.Select(rows =>
+            {
+                PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones, rows)));
+                return string.Join(", ", input.Project.Longitudinal
+                    .Select(z => z.Count + "T" + z.Bar + " " + z.From + "-" + z.To).OrderBy(t => t, StringComparer.Ordinal));
+            }).ToList();
+
+            Assert.Single(seen.Distinct());
+        }
+
+        /// <summary>
+        /// A Length past the cage limit is refused on its own cell, and ends no zone: the zone after it starts where the
+        /// last one before it ended, so its own correct cells are not blamed (#512 quality 1).
+        /// </summary>
+        [Fact]
+        public void A_length_past_the_cage_limit_is_refused_alone_and_the_zone_after_it_is_not()
+        {
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones,
+                Sheet.Row("P1", 1, PileTables.MaxCageLength + 50000, 12, 100), Sheet.Row("P1", 2, 18000, 12, 150));
+            PileInput input = PileInput.Read(Example.Workbook(spiral));
+
+            Assert.Equal(new[] { 0.0, 0.0 }, input.Project.Spiral.Select(z => z.From));
+            Assert.Equal(18000, input.Project.Spiral[1].To);
+            Issue[] refused = PileSchedule.Build(input.Project).Issues.Where(i => i.RuleId == PileRules.ValueImpossible).ToArray();
+            Assert.Equal(new[] { "SpiralZones RebarX_SpiralZones 5 'P1 / 1' Length" },
+                         refused.SelectMany(i => i.Cells).Select(c => Describe(input.Find(c))).Distinct());
+        }
+
+        /// <summary>
+        /// A Length of 0, or below it, ends no zone either: its To is refused on its own Length, and the zone after it
+        /// starts at the end of the last one before it, which its From then cites.
+        /// </summary>
+        [Theory]
+        [InlineData(0, "3000 3000")]
+        [InlineData(-2000, "3000 1000")]
+        public void A_length_of_zero_or_less_is_passed_over_by_the_zone_after_it(double length, string zone2)
+        {
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones,
+                Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, length, 12, 100), Sheet.Row("P1", 3, 15000, 12, 150));
+            PileInput input = PileInput.Read(Example.Workbook(spiral));
+
+            Assert.Equal(new[] { "0 3000", zone2, "3000 18000" },
+                         input.Project.Spiral.Select(z => z.From.ToString(CultureInfo.InvariantCulture) + " " + z.To.ToString(CultureInfo.InvariantCulture)));
+            Assert.Equal("SpiralZones RebarX_SpiralZones 5 'P1 / 1' Length",
+                         Describe(input.Find(new SourceRef(PileTables.Spiral, 2, PileTables.From))));
+            Assert.Equal("SpiralZones RebarX_SpiralZones 6 'P1 / 2' Length",
+                         Describe(input.Find(new SourceRef(PileTables.Spiral, 1, PileTables.To))));
         }
 
         /// <summary>
@@ -548,6 +611,8 @@ namespace RebarX.UI.Tests
                          Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, PileTables.From))));
             Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null",
                          Describe(input.Find(new SourceRef(PileTables.Longitudinal, 9, PileTables.From))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, -1, PileTables.From))));
         }
 
         /// <summary>

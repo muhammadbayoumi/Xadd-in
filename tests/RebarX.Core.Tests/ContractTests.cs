@@ -81,6 +81,7 @@ namespace RebarX.Core.Tests
                 { "TypeWithoutPiles", "P-03" },
                 { "PileCountDiffers", "P-04" },
                 { "LevelsDoNotHoldCage", "P-05" },
+                { "TypedCountDiffers", "P-06" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));
@@ -133,6 +134,25 @@ namespace RebarX.Core.Tests
         private static string Show(Dictionary<string, string> values)
         {
             return string.Join("\n", values.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + " = " + p.Value));
+        }
+
+        /// <summary>
+        /// How a mark is matched leaves the core once, for the reading to use too (#512 quality 2): trimmed, ignoring case.
+        /// </summary>
+        [Fact]
+        public void A_mark_is_matched_trimmed_and_ignoring_case()
+        {
+            Assert.Equal("p1", PileMarks.Normalize(" p1 "));
+            Assert.Equal(string.Empty, PileMarks.Normalize(null));
+            Assert.True(PileMarks.Comparer.Equals(PileMarks.Normalize(" p1 "), PileMarks.Normalize("P1")));
+            Assert.False(PileMarks.Comparer.Equals("P1", "P 1"));
+        }
+
+        /// <summary>The longest cage, and the lowest zone end, the core accepts, mm: one number the reading uses too.</summary>
+        [Fact]
+        public void The_cage_limit_is_pinned()
+        {
+            Assert.Equal(200000.0, PileTables.MaxCageLength);
         }
     }
 }

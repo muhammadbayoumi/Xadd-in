@@ -1780,21 +1780,22 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_type_with_rows_in_piles_is_counted_from_them_and_a_typed_count_that_differs_is_warned()
         {
-            // «من Piles إن وُجدت صفوف»: the rows are the count, and a difference from the typed count is shown (P-04).
+            // «من Piles إن وُجدت صفوف»: the rows are the count, and a difference from the typed count is shown (P-06,
+            // which leaves P-04 its own meaning, #231 issuecomment-7517020486).
             var input = new Input();
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 24);
 
             PileSchedule schedule = input.Build();
 
-            Issue issue = Expect.Single(schedule, PileRules.PileCountDiffers);
+            Issue issue = Expect.Single(schedule, PileRules.TypedCountDiffers);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Empty(issue.Blocks);
             Assert.Equal("P1", issue.Data["type"]);
             Assert.Equal("24", issue.Data["count"]);
             Assert.Equal("2", issue.Data["piles"]);
-            Assert.False(issue.Data.ContainsKey("coordinates"));
+            Assert.Equal(3, issue.Data.Count);
             Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
-            Expect.Only(schedule, PileRules.PileCountDiffers);
+            Expect.Only(schedule, PileRules.TypedCountDiffers);
             Assert.True(schedule.IsComplete);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(2, p1.Piles);
@@ -1922,11 +1923,68 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Issue issue = Expect.Single(schedule, PileRules.PileCountDiffers);
+            Issue issue = Expect.Single(schedule, PileRules.TypedCountDiffers);
             Assert.Equal("0", issue.Data["count"]);
             Assert.Equal("2", issue.Data["piles"]);
-            Expect.Only(schedule, PileRules.PileCountDiffers);
+            Expect.Only(schedule, PileRules.TypedCountDiffers);
             Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
+        }
+
+        [Fact]
+        public void A_type_some_of_whose_piles_have_no_coordinates_is_warned_by_P04()
+        {
+            // P-04 keeps the owner's meaning (#231 issuecomment-7517020486, «P1: 24 piles, 23 coordinates»): the type's
+            // piles, now its rows, against those of them with an X and a Y both given and finite.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, null);
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, null, -2.5, -14.5));
+            input.Piles.Add(new PileRow(3, "A4", "P1", double.NaN, 2000.0, -2.5, -14.5));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.PileCountDiffers);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal("P1", issue.Data["type"]);
+            Assert.Equal("4", issue.Data["count"]);
+            Assert.Equal("2", issue.Data["coordinates"]);
+            Assert.Equal(3, issue.Data.Count);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
+            Expect.Only(schedule, PileRules.PileCountDiffers);
+            Assert.Equal(4, Expect.Type(schedule, "P1").Piles);
+        }
+
+        [Fact]
+        public void A_type_none_of_whose_piles_have_coordinates_is_not_warned_by_P04()
+        {
+            // The coordinates are for the shop drawing alone: a type with none at all is not warned.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, null);
+            input.Piles[0] = new PileRow(0, "A1", "P1", null, null, -2.5, -14.5);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, null, -2.5, -14.5);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+        }
+
+        [Fact]
+        public void A_typed_count_and_missing_coordinates_are_two_warnings()
+        {
+            // P-06 compares the typed count with the rows, P-04 the rows with their coordinates; each says its own.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 5);
+            input.Piles[1] = new PileRow(1, "A2", "P1", null, null, -2.5, -14.5);
+
+            PileSchedule schedule = input.Build();
+
+            Issue typed = Expect.Single(schedule, PileRules.TypedCountDiffers);
+            Assert.Equal("5", typed.Data["count"]);
+            Assert.Equal("2", typed.Data["piles"]);
+            Issue coordinates = Expect.Single(schedule, PileRules.PileCountDiffers);
+            Assert.Equal("2", coordinates.Data["count"]);
+            Assert.Equal("1", coordinates.Data["coordinates"]);
+            Expect.Only(schedule, PileRules.TypedCountDiffers, PileRules.PileCountDiffers);
         }
 
         [Fact]
@@ -2122,7 +2180,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_piles_checks_are_made_beside_a_refused_diameter()
         {
-            // P-04 and P-05 read the number entered, the piles table, the levels and the cage, never the section (owner
+            // P-06 and P-05 read the number entered, the piles table, the levels and the cage, never the section (owner
             // ruling R4).
             var input = new Input();
             input.Types[0] = new PileTypeRow(0, "P1", double.NaN, 75, 12000, 0);
@@ -2131,11 +2189,11 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.Equal(PileTables.Diameter, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
-            Expect.Single(schedule, PileRules.PileCountDiffers);
+            Expect.Single(schedule, PileRules.TypedCountDiffers);
             Issue levels = Expect.Single(schedule, PileRules.LevelsDoNotHoldCage);
             Assert.Equal("cage", levels.Data["problem"]);
             Assert.Equal("A2", levels.Data["pile"]);
-            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.PileCountDiffers, PileRules.LevelsDoNotHoldCage);
+            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.TypedCountDiffers, PileRules.LevelsDoNotHoldCage);
         }
 
         // ---- Cutting, counting and marking --------------------------------------------------------------------
