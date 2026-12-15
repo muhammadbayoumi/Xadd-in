@@ -42,6 +42,13 @@ namespace Platform.Tests.Editing
             Assert.Null(ChoiceLists.Inline(new[] { "Left", "Up, then left" }));
 
         [Fact]
+        public void Inline_gives_nothing_when_the_list_would_read_as_a_formula()
+        {
+            Assert.Null(ChoiceLists.Inline(new[] { "=Left", "Right" }));
+            Assert.Equal("Left,=Right", ChoiceLists.Inline(new[] { "Left", "=Right" }));
+        }
+
+        [Fact]
         public void Inline_keeps_a_list_of_exactly_the_limit()
         {
             string list = ChoiceLists.Inline(new[] { new string('a', 127), new string('b', 127) });
@@ -120,6 +127,19 @@ namespace Platform.Tests.Editing
         {
             TableSchema schema = OneColumn(
                 new ColumnSpec("Turn", ColumnType.Choice, required: false, choices: new[] { "Left", "Up, then left" }),
+                new string[0]);
+
+            ColumnDraft column = Assert.Single(TableSheetDraft.For(schema).Columns);
+
+            Assert.Null(column.ChoiceList);
+            Assert.True(column.ChoiceListLeftOut);
+        }
+
+        [Fact]
+        public void A_choice_list_that_would_read_as_a_formula_is_left_out_and_said_so()
+        {
+            TableSchema schema = OneColumn(
+                new ColumnSpec("Turn", ColumnType.Choice, required: false, choices: new[] { "=Left", "Right" }),
                 new string[0]);
 
             ColumnDraft column = Assert.Single(TableSheetDraft.For(schema).Columns);

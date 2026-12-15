@@ -17,8 +17,9 @@ namespace mbi.platform.editing
         /// <summary>
         /// The text of an in-cell list of these choices, as the export engine's inline lists are written (design 4.2.3):
         /// the choices in their order, as written, joined by a comma. <c>null</c> when there is none to set, because there
-        /// are no choices, a choice holds a comma, or the text is longer than <see cref="MaxInlineLength"/>. The list is a
-        /// typing aid only: the column's check is the guard (design 4.2.3).
+        /// are no choices, a choice holds a comma, the first choice starts with <c>=</c> (Excel would read the list as a
+        /// formula), or the text is longer than <see cref="MaxInlineLength"/>. The list is a typing aid only: the column's
+        /// check is the guard (design 4.2.3).
         /// </summary>
         /// <param name="choices">The column's choices.</param>
         /// <exception cref="ArgumentNullException"><paramref name="choices"/> is null.</exception>
@@ -29,8 +30,10 @@ namespace mbi.platform.editing
             if (choices.Any(c => c == null)) throw new ArgumentException("A choice is missing.", nameof(choices));
             if (choices.Count == 0) return null;
 
-            // A comma separates the items of an in-cell list, so a choice holding one cannot be typed into it.
+            // A comma separates the items of an in-cell list, so a choice holding one cannot be typed into it; and a list
+            // that starts with '=' is read by Excel as a formula, not as typed choices.
             if (choices.Any(c => c.IndexOf(',') >= 0)) return null;
+            if (choices[0].StartsWith("=", StringComparison.Ordinal)) return null;
 
             string list = string.Join(",", choices);
             return list.Length > MaxInlineLength ? null : list;
