@@ -122,7 +122,8 @@ namespace mbi.platform.editing
                 }
             }
 
-            // Each sheet row holds one row per read, so the rows A left are found by their sheet row.
+            // Each sheet row holds one row per read, so the rows A left are found by their sheet row, and a row B or C
+            // takes is never offered again: no other row of the later read sits at its sheet row.
             var oldAt = new Dictionary<int, int>();
             for (int o = 0; o < old.Count; o++)
             {
@@ -137,7 +138,6 @@ namespace mbi.platform.editing
                 if (!TableReading.KeyComparer.Equals(old[o].Key, now[n].Key)) continue;
                 partnerOf[n] = o;
                 taken[o] = true;
-                oldAt.Remove(now[n].SheetRow);
             }
 
             // C: a row left on each side at the same sheet row, both with a key, is a re-key.
@@ -149,7 +149,6 @@ namespace mbi.platform.editing
                 if (old[o].Key.Length == 0) continue;
                 partnerOf[n] = o;
                 taken[o] = true;
-                oldAt.Remove(now[n].SheetRow);
                 rekeyed.Add(new Rekey(old[o].Key, now[n].Key, now[n].SheetRow));
             }
 

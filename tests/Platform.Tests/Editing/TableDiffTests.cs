@@ -215,6 +215,30 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void A_repeated_key_is_matched_by_sheet_row_not_by_its_first_row()
+        {
+            // P1 repeated on rows 2 and 3; the user renames row 2's to P2. Row 3 keeps its match, row 2 is a re-key.
+            TableDiff diff = Diff(Read(Row("P1", 1.0), Row("P1", 2.0)), Read(Row("P2", 1.0), Row("P1", 2.0)));
+
+            Rekey rekey = Assert.Single(diff.Rekeyed);
+            Assert.Equal(("P1", "P2", 2), (rekey.OldKey, rekey.NewKey, rekey.SheetRow));
+            Assert.Empty(diff.Inserted);
+            Assert.Empty(diff.Deleted);
+        }
+
+        [Fact]
+        public void A_key_typed_over_another_to_make_a_duplicate_is_matched_by_sheet_row()
+        {
+            // The user types P1 over X on row 2, so P1 now repeats; row 3 keeps its match, row 2 is a re-key.
+            TableDiff diff = Diff(Read(Row("X", 1.0), Row("P1", 2.0)), Read(Row("P1", 1.0), Row("P1", 2.0)));
+
+            Rekey rekey = Assert.Single(diff.Rekeyed);
+            Assert.Equal(("X", "P1", 2), (rekey.OldKey, rekey.NewKey, rekey.SheetRow));
+            Assert.Empty(diff.Inserted);
+            Assert.Empty(diff.Deleted);
+        }
+
+        [Fact]
         public void Blank_keys_match_by_sheet_row()
         {
             TableDiff diff = Diff(Read(Row("P1", 1.0), Row(null, 2.0)), Read(Row("P1", 1.0), Row(null, 3.0)));
