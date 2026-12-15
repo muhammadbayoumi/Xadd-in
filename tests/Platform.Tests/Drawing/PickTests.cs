@@ -35,11 +35,12 @@ namespace Platform.Tests.Drawing
         [InlineData(SizeUnit.World, 2)]
         public void A_point_within_the_tolerance_picks_every_kind_at_grid_coordinates(SizeUnit unit, double ve)
         {
-            // Each sample of KindSamples, alone in a layer. The probe goes D px down from a point of the sample, or left
-            // from an arc's point at π, where the sample's ink lies `ink` px from that point: half a stroke's width for
-            // a line, an area or an arc (3 px in device units, 2.8346 in paper and 10,000 in world), a dot's radius (8,
-            // 7.5591 and 30,000), the same and 0.5 for a ring or a cross, nothing for a label and 24 px for a symbol. So
-            // the distance is D - ink: 2.75 at D = ink + T - 0.25, which is picked, and 3.25 at D = ink + T + 0.25.
+            // Each sample of KindSamples, alone in a layer. From a point of the sample the probe goes D px down, and for
+            // an arc it goes D px left from the arc's point at π. The sample's ink lies `ink` px from that point: half a
+            // stroke's width for a line, an area or an arc (3 px in device units, 2.8346 in paper and 10,000 in world),
+            // a dot's radius (8, 7.5591 and 30,000), the same and 0.5 for a ring or a cross, nothing for a label and
+            // 24 px for a symbol. So the distance is D - ink: 2.75 at D = ink + T - 0.25, which is picked, and 3.25 at
+            // D = ink + T + 0.25.
             var view = new ViewTransform(100_000, ve, HitTestingTests.Grid, HitTestingTests.Screen, 96);
             var failures = new List<string>();
             foreach (Primitive sample in KindSamples.All(unit, HitTestingTests.Grid))
@@ -187,8 +188,8 @@ namespace Platform.Tests.Drawing
 
             Assert.Null(HitTesting.Pick(alone, view, HitTestingTests.Grid, T, HitTestingTests.Box));
 
-            // In a layer of priority 1, it does not keep dot A, 2 px from the point in a layer of priority 0, from
-            // being picked.
+            // In a layer of priority 1, it does not keep dot A, whose disc is 2 px from the point in a layer of
+            // priority 0, from being picked.
             Marker a = Dot(new EntityRef("t", "A"), HitTestingTests.At(view, 6, 0));
             Scene both = Scene(1, new Layer("high", "drawing.structure", new Primitive[] { drawingOnly }, 1),
                                   new Layer("low", "drawing.structure", new Primitive[] { a }, 0));
@@ -199,8 +200,8 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void Nothing_beyond_the_tolerance_is_picked()
         {
-            // A dot centred 8 px from the point is 4 px from its disc at its centre, and 4.0000144 px at grid
-            // coordinates, where 8e-5 m rounds to its nearest double: beyond a tolerance of 3, within one of 4.25.
+            // A dot centred 8 px from the point, so 4 px from its disc; at grid coordinates, where 8e-5 m rounds to
+            // its nearest double, 4.0000144. That is beyond a tolerance of 3 and within one of 4.25.
             var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
             Marker far = Dot(new EntityRef("t", "A"), HitTestingTests.At(view, 8, 0));
             Scene dots = Scene(1, new Layer("dots", "drawing.structure", new Primitive[] { far }, 0));
@@ -208,7 +209,7 @@ namespace Platform.Tests.Drawing
             Assert.Null(HitTesting.Pick(dots, view, HitTestingTests.Grid, T, HitTestingTests.Box));
             Assert.Same(far, HitTesting.Pick(dots, view, HitTestingTests.Grid, 4.25, HitTestingTests.Box));
 
-            // A dot on the point is 0 px from it, so it is picked at a tolerance of 0.
+            // A dot centred on the point is 0 px from it, so it is picked at a tolerance of 0.
             Marker centre = Dot(new EntityRef("t", "A"), HitTestingTests.Grid);
             Scene one = Scene(1, new Layer("dots", "drawing.structure", new Primitive[] { centre }, 0));
 
