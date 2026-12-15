@@ -436,8 +436,11 @@ namespace mbi.platform.modules
 ```
 
 The first press (MS 3.4): `ModuleCommand` (the house command pattern, `mbiXaddin/UI/Commands/AssetCommand.cs:96`,
-`:107`) checks the click throttle, the required-update block (as `AssetCommand.cs:123-124`) and the current decision,
-because a click can race a state change; then `ModuleSession.OpenAsync` inside the `SafeExecuteAsync` shape
+`:107`) checks the required-update block and the current decision, because a click can race a state change. It
+takes no click throttle (the owner, 2026-12-13, #180 row 47). "Blocked" is read in two places: the button's drawing
+takes it from the update latch once the latch has seen the notification, and is drawn after `Observe`; a press takes
+it from the flag or the latch (as `AssetCommand.cs:123-124`), so the words hold through the install until the update
+lands (#180 row 25). Then `ModuleSession.OpenAsync` inside the `SafeExecuteAsync` shape
 (`mbiXaddin/mbiXRibbon.cs:1109-1129`); `ModuleBridge` publishes `Loading`; the runtime loads by name, checks `IModule`,
 the identity and `ModuleContract.IsCompatible`, builds `ModuleHostAdapter` from services `ModuleBridge` resolves with
 `AddinServices.Get<>()` (allowed in static helpers, Startup guide `:897-900`), calls `Initialize` in the guard,
@@ -452,7 +455,7 @@ publishes `Ready`, then calls `RunEntryAsync`. Load, initialise and window-shown
 | Type missing, not an `IModule`, constructor throws | `Failed` for the session | the loaded code cannot change within a session | the same |
 | Identity or contract mismatch | `Failed` for the session | the same | the same |
 | `Initialize` throws | `Failed`; the next press tries once more with a new instance, then `Failed` for the session | the cause can be transient (a locked settings file) | the same, after the second failure |
-| `RunEntryAsync` throws, before or after an `await` | stays `Ready` | an operation failed, not the module | one error dialog per distinct reason per session |
+| `RunEntryAsync` throws, before or after an `await` | stays `Ready` | an operation failed, not the module | one error dialog for every failed press (the owner, 2026-12-13, #180 row 37) |
 
 Each failure logs one Error with module id, version, reason and exception type; a failed module never blocks another
 module or the rest of Xadd-in, since each descriptor has its own runtime.
@@ -548,7 +551,7 @@ One row per module in `SYS_RIBBON_CONTROLS`, read by the host itself, never by t
 | `REGION` | `GLOBAL` or ISO codes (`EG,SA`) | matched with the row's own rule (`RibbonControlEntity.cs:402-412`) against the **licence** region (`SecurityContext.cs:47`), not the data-region drop-down |
 | `ACTION_CLASS`, `ACTION_TAG` | `Module`, `stationx` | non-empty, so validation passes (`RibbonControlEntity.cs:470-485`); the router never sees the row |
 | `IS_ACTIVE` | `0` off; `1` counts only under remote release (D-M3) | |
-| `SCREEN_TIP` | optional reason shown on the disabled button | clamped by `RibbonText.Clamp` (`RibbonButtonView.cs:66-85`) |
+| `SCREEN_TIP` | optional reason shown on the disabled button, written in English in phase 1 | clamped by `RibbonText.Clamp` (`RibbonButtonView.cs:66-85`); the guard that replaces an Arabic reason comes in phase 2, with #321 (#180 row 52) |
 
 `ModuleSwitchRule.Resolve(rows, licenceRegion)` (pure, `Core/Modules`): no applying row gives `None`; any applying
 `IS_ACTIVE = 0` gives `Off` (off always wins: remove-only); an applying `1` with no `0` gives `On`, treated as `None`
@@ -588,20 +591,22 @@ entryAccess)` (`mbiXaddin/Core/UI/ModuleButtonView.cs`), first match wins:
 | 6 | runtime `Loading` | visible | disabled; busy |
 | 7 | access `Pending` (a paid capability before the licence lane is ready) | visible | disabled; "checking your plan" |
 | 8 | access `Locked` | visible | enabled; a click shows the plan teaser (`RibbonContentBuilder.cs:372-386`) |
+| 8a | runtime `Failed` with its retry pending | visible | enabled; the retry's own words (`ModuleButtonCopy.RetryPending`) |
 | 9 | otherwise | visible | enabled |
 
 Row 5 takes the one `Initialize` retry of 2.4.4 into account: it does not hold while the retry is pending, so the button
 stays enabled for the press that retries, unless another row holds, and only the second failure disables it (the owner
 kept the retry on 2026-12-09, #274). `ModuleStatus.RetryPending` (2.5.6) carries the fact from `ModuleRuntime.RetryPending`.
+Row 8a gives that press its own words (#180 rows 22 and 28).
 
 Owners: the toggle's `Visible` by `ApplyModuleTabPolicy` (new, called from `ApplyStateToControls`); its `Checked` by the
 user, reset only by `CollapseModuleTabIfEmpty`; `tabModule.Visible` only by `SetTabShown`; the group and button by
 `ModuleCommand`; the button image by `IconService`. Two changes keep this true: `HasOwner` (`mbiXRibbon.cs:738-745`)
 gains `|| ModuleCatalog.OwnsControl(item.Name)`, so the required-update release skips the module's controls
 (`:788-798`, `:818-824`); and the first-run reduction, which hides every visible group and later restores all of them
-(`:341-353`, `:457-458`), skips the Module tab through a pure `ShouldReduceTab(tabName)`. Open PR #80 deletes
-`BootPresentation.cs` and brings a setup presentation with the same loop, so the decision lands beside that loop's
-own pure view (MS 0.3, 4.5).
+(`:341-353`, `:457-458`), skips the Module tab through a pure `ShouldReduceTab(tabName)`. PR #80 (merged) deleted
+`BootPresentation.cs` and brought the setup presentation with the same loop, so the decision lives beside that loop's
+own pure view: `FirstRunSetupView.ShouldReduceTab` (`mbiXaddin/Core/UI/FirstRunSetupView.cs`, #393; MS 0.3, 4.5).
 
 #### 2.5.6 Module status in the state model
 
@@ -631,7 +636,7 @@ Readers: `ModuleCommand` and `ApplyModuleTabPolicy`.
 
 | Ring | Where | Catches | Reports |
 |---|---|---|---|
-| 1. Host into module | `ModuleRuntime` (`mbi.platform`): constructor, `Initialize`, `RunEntryAsync`, `Shutdown` | anything thrown at once or by the awaited task | one Error per distinct failure (reaches telemetry); one dialog per reason per session; `Failed` for load and initialise, `Ready` for an operation |
+| 1. Host into module | `ModuleRuntime` (`mbi.platform`): constructor, `Initialize`, `RunEntryAsync`, `Shutdown` | anything thrown at once or by the awaited task | one Error per distinct failure (reaches telemetry); a load or initialise failure shows its dialog once per session, then the button's tip carries it; every failed operation shows its dialog (#180 row 37); `Failed` for load and initialise, `Ready` for an operation |
 | 2. Shell into module | `ShellGuard` (3.12): actions, view factories, pane tabs, status items, validation, refresh | the same | the failed area shows an in-window error state; Error logged |
 | 3. WinForms events inside module controls | `ModuleGuard.Run`/`Fire` around every module event handler (mandatory by G13), plus a host `Application.ThreadException` handler only if spike SP-M5 shows it fires for a modeless form on Excel's loop | a throw from a module control's handler | Error attributed to the module; no modal WinForms dialog |
 
