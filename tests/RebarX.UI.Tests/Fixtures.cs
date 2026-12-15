@@ -89,7 +89,7 @@ namespace RebarX.UI.Tests
         /// <summary>The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]).</summary>
         public const double ModelKgTotal = 41039.61362962963;
 
-        public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, "Larger", "Upper bars run down", "One lap above",
+        public static object[] PreferencesRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half");
 
         /// <summary>Each table's rows as typed, by table id.</summary>
@@ -97,17 +97,17 @@ namespace RebarX.UI.Tests
         {
             return new Dictionary<string, object[][]>
             {
-                [PileTables.Settings] = new[] { SettingsRow() },
+                [PileTables.Preferences] = new[] { PreferencesRow() },
                 [PileTables.Types] = new[] { Sheet.Row("P1", 1200, 75, 18000, 24) },
-                [PileTables.Longitudinal] = new[] { Sheet.Row("P1", 0, 10000, 20, 25), Sheet.Row("P1", 10000, 18000, 10, 25) },
-                [PileTables.Spiral] = new[] { Sheet.Row("P1", 0, 3000, 12, 100), Sheet.Row("P1", 3000, 18000, 12, 150) },
-                [PileTables.Rings] = new[] { Sheet.Row("P1", 0, 18000, 20, 2000) },
+                [PileTables.Longitudinal] = new[] { Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 8000, 10, 25) },
+                [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 15000, 12, 150) },
+                [PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 20, 2000) },
                 [PileTables.Piles] = PileCells().ToArray(),
             };
         }
 
-        public static TableSnapshot Settings(params object[][] rows)
-            => Sheet.Read(RebarXTables.Settings, rows.Length == 0 ? new[] { SettingsRow() } : rows);
+        public static TableSnapshot Preferences(params object[][] rows)
+            => Sheet.Read(RebarXTables.Preferences, rows.Length == 0 ? new[] { PreferencesRow() } : rows);
 
         public static TableSnapshot Table(string table) => Sheet.Read(RebarXTables.Find(table), Rows()[table]);
 
@@ -121,7 +121,7 @@ namespace RebarX.UI.Tests
         public static PileProject InCode()
         {
             return new PileProject(
-                new PileSettings(12000, 60, 60, 60, 100),
+                new PilePreferences(12000, 60, 60, 60, 100, cover: 75),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 24) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
@@ -138,7 +138,7 @@ namespace RebarX.UI.Tests
         private static double Y(int i) => 2000 + 3.6 * (i / 6);
     }
 
-    /// <summary>The six options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
+    /// <summary>The six options of the Preferences table: the core's name of each column, and the enum it is read as.</summary>
     internal static class Options
     {
         public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
@@ -151,10 +151,10 @@ namespace RebarX.UI.Tests
             [PileTables.SpiralEndTurns] = typeof(SpiralEndTurns),
         };
 
-        /// <summary>The value an option holds in the settings read, as its number.</summary>
-        public static int Of(PileSettings settings, string column)
+        /// <summary>The value an option holds in the preferences read, as its number.</summary>
+        public static int Of(PilePreferences settings, string column)
         {
-            object value = typeof(PileSettings).GetProperty(column).GetValue(settings);
+            object value = typeof(PilePreferences).GetProperty(column).GetValue(settings);
             return Convert.ToInt32(value, CultureInfo.InvariantCulture);
         }
     }

@@ -106,7 +106,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Blocked_rings_have_no_rings()
         {
-            var input = new Input { Settings = Input.With(lapRing: 250) };
+            var input = new Input { Preferences = Input.With(lapRing: 250) };
 
             PileSchedule schedule = input.Build();
 

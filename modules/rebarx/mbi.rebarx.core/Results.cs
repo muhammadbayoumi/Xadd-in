@@ -169,7 +169,7 @@ namespace mbi.rebarx.core
         /// <summary>How many of this bar one pile takes.</summary>
         public int PerPile { get; }
 
-        /// <summary>The pile type's number of piles, as entered.</summary>
+        /// <summary>The pile type's number of piles: its rows in the piles table, or, with none, the number typed.</summary>
         public int Piles { get; }
 
         /// <summary>How many of this bar the project takes: <see cref="PerPile"/> × <see cref="Piles"/>.</summary>
@@ -316,7 +316,10 @@ namespace mbi.rebarx.core
         /// <summary>The type's mark, trimmed.</summary>
         public string Mark { get; }
 
-        /// <summary>The type's number of piles, as entered; 0 when V-01 refused it, and every bar type is stopped.</summary>
+        /// <summary>
+        /// The type's number of piles: its rows in the piles table, or, with none, the number typed; 0 when V-01 refused
+        /// that number, and every bar type is stopped.
+        /// </summary>
         public int Piles { get; }
 
         /// <summary>

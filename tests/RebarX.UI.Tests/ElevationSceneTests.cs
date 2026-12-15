@@ -661,7 +661,7 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// Builds a schedule through the core's public API with the settings and the two piles of the tests, of the type
+        /// Builds a schedule through the core's public API with the preferences and the two piles of the tests, of the type
         /// <paramref name="mark"/>; the piles stand 3.6 m apart on a grid.
         /// </summary>
         /// <param name="lapPosition">Where the lap sits where the longitudinal bar size changes: the bars above run down, unless a test gives another.</param>
@@ -669,7 +669,7 @@ namespace RebarX.UI.Tests
                                              RingZoneRow[] rings, double toe = -14.5,
                                              SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown)
         {
-            var project = new PileProject(new PileSettings(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition), new[] { type },
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition), new[] { type },
                                           longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", mark, 1003.6, 2000.0, -2.5, toe) });
             return PileSchedule.Build(project);

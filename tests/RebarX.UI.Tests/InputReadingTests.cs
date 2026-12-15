@@ -13,7 +13,7 @@ namespace RebarX.UI.Tests
     /// The rows the platform reads become the core's rows (plan #310, part R1). The core cites a row by its 0-based place in
     /// its table's read, so a cited row reaches its sheet row only while the mapping keeps every row the platform read, in
     /// its order. The shell session asked R1 to pin three cases (#310 issuecomment-7645429423): a blank row between two,
-    /// a row without a key, and the Settings row.
+    /// a row without a key, and the Preferences row.
     /// </summary>
     public class InputReadingTests
     {
@@ -35,7 +35,7 @@ namespace RebarX.UI.Tests
                 Sheet.Row("P1", 1200, 75, 18000, 24),
                 Sheet.Row(),
                 Sheet.Row("P2", "1200", 75, 18000, 24));
-            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(), types));
+            PileInput input = PileInput.Read(Sheet.Workbook(Example.Preferences(), types));
 
             Assert.Equal(new[] { "0 P1", "1 P2" }, input.Project.Types.Select(t => t.Row + " " + t.Mark));
             Issue issue = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ValueImpossible);
@@ -49,7 +49,7 @@ namespace RebarX.UI.Tests
                 Sheet.Row("P1", 1200, 75, 18000, 24),
                 Sheet.Row(null, 1200, 75, 18000, 24),
                 Sheet.Row("P2", 1200, 75, 18000, 24));
-            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(), types));
+            PileInput input = PileInput.Read(Sheet.Workbook(Example.Preferences(), types));
 
             Assert.Equal(new[] { "P1", "", "P2" }, input.Project.Types.Select(t => t.Mark));
             Issue issue = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutMark);
@@ -62,16 +62,16 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void The_settings_row_is_row_0_of_its_table_and_has_no_key()
+        public void The_preferences_row_is_row_0_of_its_table_and_has_no_key()
         {
-            TableSnapshot settings = Example.Settings(Sheet.Row(12000, 60, null, 60, 100));
+            TableSnapshot settings = Example.Preferences(Sheet.Row(12000, 60, null, 60, 100));
             PileInput input = PileInput.Read(Example.Workbook(settings));
 
-            Assert.True(double.IsNaN(input.Project.Settings.LapSpiral));
+            Assert.True(double.IsNaN(input.Project.Preferences.LapSpiral));
             Issue issue = PileSchedule.Build(input.Project).Issues
                 .Single(i => i.RuleId == PileRules.ValueImpossible && i.Cells.Any(c => c.Column == PileTables.LapSpiral));
             InputCell cell = input.Find(issue.Cells.Single(c => c.Column == PileTables.LapSpiral));
-            Assert.Equal("Settings RebarX_Settings 5 '' Spiral lap", Describe(cell));
+            Assert.Equal("Preferences RebarX_Preferences 5 '' Spiral lap", Describe(cell));
             Assert.Equal(Place(cell), Place(settings.Problems.Single(p => p.RuleId == TableRuleIds.MissingValue)));
         }
 
@@ -85,14 +85,14 @@ namespace RebarX.UI.Tests
         [InlineData("   ")]
         public void A_blank_option_takes_the_recommended_choice(object blank)
         {
-            object[] row = Example.SettingsRow();
+            object[] row = Example.PreferencesRow();
             foreach (string option in Options.All.Keys)
-                row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(option)] = blank;
-            TableSnapshot settings = Example.Settings(row);
+                row[RebarXTables.CoreColumns(PileTables.Preferences).ToList().IndexOf(option)] = blank;
+            TableSnapshot settings = Example.Preferences(row);
             PileInput input = PileInput.Read(Sheet.Workbook(settings));
 
             Assert.Empty(settings.Problems);
-            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
+            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Preferences, option)));
         }
 
         /// <summary>Each option's choices read as the core's values of the same names, the words without their spaces.</summary>
@@ -102,11 +102,11 @@ namespace RebarX.UI.Tests
             int read = 0;
             foreach (KeyValuePair<string, Type> option in Options.All)
             {
-                ColumnSpec column = RebarXTables.Settings.FindColumn(RebarXTables.HeaderOf(PileTables.Settings, option.Key));
+                ColumnSpec column = RebarXTables.Preferences.FindColumn(RebarXTables.HeaderOf(PileTables.Preferences, option.Key));
                 foreach (string choice in column.Choices)
                 {
-                    PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(option.Key, choice))));
-                    object value = Enum.ToObject(option.Value, Options.Of(input.Project.Settings, option.Key));
+                    PileInput input = PileInput.Read(Sheet.Workbook(Example.Preferences(PreferencesWith(option.Key, choice))));
+                    object value = Enum.ToObject(option.Value, Options.Of(input.Project.Preferences, option.Key));
                     Assert.Equal(choice.Replace(" ", ""), value.ToString(), ignoreCase: true);
                     read++;
                 }
@@ -119,9 +119,9 @@ namespace RebarX.UI.Tests
         [InlineData("EVEN WITH BOTH ENDS", RingDistribution.EvenWithBothEnds)]
         public void A_choice_is_read_trimmed_and_ignoring_case(string typed, RingDistribution expected)
         {
-            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, typed))));
+            PileInput input = PileInput.Read(Sheet.Workbook(Example.Preferences(PreferencesWith(PileTables.RingDistribution, typed))));
 
-            Assert.Equal(expected, input.Project.Settings.RingDistribution);
+            Assert.Equal(expected, input.Project.Preferences.RingDistribution);
         }
 
         /// <summary>
@@ -135,14 +135,14 @@ namespace RebarX.UI.Tests
         [InlineData(-2146826246)] // #N/A, as Value2 gives an error
         public void An_option_that_holds_no_choice_is_refused_and_never_taken_as_the_default(object typed)
         {
-            TableSnapshot settings = Example.Settings(SettingsWith(PileTables.RingDistribution, typed));
+            TableSnapshot settings = Example.Preferences(PreferencesWith(PileTables.RingDistribution, typed));
             PileInput input = PileInput.Read(Example.Workbook(settings));
 
-            Assert.False(Enum.IsDefined(typeof(RingDistribution), input.Project.Settings.RingDistribution));
+            Assert.False(Enum.IsDefined(typeof(RingDistribution), input.Project.Preferences.RingDistribution));
             PileSchedule schedule = PileSchedule.Build(input.Project);
             Issue issue = schedule.Issues.Single();
             Assert.Equal(PileRules.ValueImpossible + " Error", issue.RuleId + " " + issue.Severity);
-            Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
+            Assert.Equal("Preferences RebarX_Preferences 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
             Assert.Contains(BarRole.Ring, schedule.Types.Single().Blocked);
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
         }
@@ -154,9 +154,9 @@ namespace RebarX.UI.Tests
             PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
 
             Assert.True(double.IsNaN(type.Diameter), "text");
-            Assert.True(double.IsNaN(type.Cover), "TRUE");
+            Assert.True(double.IsNaN(type.Cover.Value), "TRUE");
             Assert.True(double.IsNaN(type.CageLength), "#N/A");
-            Assert.True(double.IsNaN(type.Piles), "blank");
+            Assert.Null(type.Piles);
         }
 
         [Fact]
@@ -270,21 +270,21 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// Each of the Settings row's numbers is read from its own cell. Every other read types the same 60 in all three laps,
+        /// Each of the Preferences row's numbers is read from its own cell. Every other read types the same 60 in all three laps,
         /// so a lap read from another lap's cell would pass them all (#335's re-review, T2).
         /// </summary>
         [Fact]
-        public void Each_settings_number_is_read_from_its_own_cell()
+        public void Each_preferences_number_is_read_from_its_own_cell()
         {
-            IReadOnlyList<string> core = RebarXTables.CoreColumns(PileTables.Settings);
-            object[] row = Example.SettingsRow();
+            IReadOnlyList<string> core = RebarXTables.CoreColumns(PileTables.Preferences);
+            object[] row = Example.PreferencesRow();
             row[core.ToList().IndexOf(PileTables.StockLength)] = 11000.0;
             row[core.ToList().IndexOf(PileTables.LapLongitudinal)] = 40.0;
             row[core.ToList().IndexOf(PileTables.LapSpiral)] = 50.0;
             row[core.ToList().IndexOf(PileTables.LapRing)] = 60.0;
             row[core.ToList().IndexOf(PileTables.MinClearSpacing)] = 90.0;
 
-            PileSettings settings = PileInput.Read(Example.Workbook(Example.Settings(row))).Project.Settings;
+            PilePreferences settings = PileInput.Read(Example.Workbook(Example.Preferences(row))).Project.Preferences;
 
             Assert.Equal(new[] { 11000.0, 40.0, 50.0, 60.0, 90.0 },
                          new[] { settings.StockLength, settings.LapLongitudinal, settings.LapSpiral, settings.LapRing, settings.MinClearSpacing });
@@ -309,12 +309,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_column_the_table_lacks_reads_as_blank_cells()
         {
-            object[] headers = { "Type", "Diameter", "Cover", "Cage length" };
-            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers, Sheet.Row("P1", 1200, 75, 18000));
+            object[] headers = { "Type", "Diameter", "Cover", "Pile count" };
+            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers, Sheet.Row("P1", 1200, 75, 24));
             PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
 
-            Assert.True(double.IsNaN(type.Piles));
-            Assert.Equal(TableRuleIds.MissingHeader + " Pile count", string.Join("; ", types.Problems.Select(p => p.RuleId + " " + p.Header)));
+            Assert.True(double.IsNaN(type.CageLength));
+            Assert.Equal(TableRuleIds.MissingHeader + " Cage length", string.Join("; ", types.Problems.Select(p => p.RuleId + " " + p.Header)));
         }
 
         [Fact]
@@ -327,34 +327,34 @@ namespace RebarX.UI.Tests
             Assert.Empty(input.Project.Spiral);
             Assert.Empty(input.Project.Rings);
             Assert.Empty(input.Project.Piles);
-            Assert.True(double.IsNaN(input.Project.Settings.StockLength));
-            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
-            Assert.Equal("Settings RebarX_Settings 0 null Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
+            Assert.True(double.IsNaN(input.Project.Preferences.StockLength));
+            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Preferences, option)));
+            Assert.Equal("Preferences RebarX_Preferences 0 null Stock length", Describe(input.Find(new SourceRef(PileTables.Preferences, 0, PileTables.StockLength))));
             Assert.Equal("Piles RebarX_Piles 0 null null", Describe(input.Find(new SourceRef(PileTables.Piles, -1, null))));
         }
 
         [Fact]
-        public void A_settings_table_without_its_row_gives_blank_numbers_and_the_recommended_options()
+        public void A_preferences_table_without_its_row_gives_blank_numbers_and_the_recommended_options()
         {
-            TableSnapshot settings = Sheet.Read(RebarXTables.Settings);
+            TableSnapshot settings = Sheet.Read(RebarXTables.Preferences);
             PileInput input = PileInput.Read(Sheet.Workbook(settings));
 
-            Assert.True(double.IsNaN(input.Project.Settings.LapLongitudinal));
-            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Settings, option)));
+            Assert.True(double.IsNaN(input.Project.Preferences.LapLongitudinal));
+            Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Preferences, option)));
             Assert.Equal(TableRuleIds.WrongRowCount, settings.Problems.Single().RuleId);
-            Assert.Equal("Settings RebarX_Settings 0 null Longitudinal lap",
-                         Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.LapLongitudinal))));
+            Assert.Equal("Preferences RebarX_Preferences 0 null Longitudinal lap",
+                         Describe(input.Find(new SourceRef(PileTables.Preferences, 0, PileTables.LapLongitudinal))));
         }
 
         [Fact]
-        public void A_settings_table_of_two_rows_is_read_from_its_first()
+        public void A_preferences_table_of_two_rows_is_read_from_its_first()
         {
-            TableSnapshot settings = Example.Settings(Sheet.Row(12000, 60, 60, 60, 100), Sheet.Row(6000, 40, 40, 40, 50));
+            TableSnapshot settings = Example.Preferences(Sheet.Row(12000, 60, 60, 60, 100), Sheet.Row(6000, 40, 40, 40, 50));
             PileInput input = PileInput.Read(Sheet.Workbook(settings));
 
-            Assert.Equal(12000, input.Project.Settings.StockLength);
+            Assert.Equal(12000, input.Project.Preferences.StockLength);
             Assert.Equal(TableRuleIds.WrongRowCount, settings.Problems.Single().RuleId);
-            Assert.Equal("Settings RebarX_Settings 5 '' Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
+            Assert.Equal("Preferences RebarX_Preferences 5 '' Stock length", Describe(input.Find(new SourceRef(PileTables.Preferences, 0, PileTables.StockLength))));
         }
 
         [Fact]
@@ -364,8 +364,8 @@ namespace RebarX.UI.Tests
 
             Assert.Null(input.Find(SourceRef.None));
             Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, -1, null))));
-            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 10000' null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, null))));
-            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null To", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 2, PileTables.To))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 2' null", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, null))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null Length", Describe(input.Find(new SourceRef(PileTables.Longitudinal, 2, PileTables.To))));
             Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef("Types", 0, null)));
             Assert.Throws<KeyNotFoundException>(() => input.Find(new SourceRef(PileTables.Types, 0, PileTables.Pitch)));
             Assert.Throws<ArgumentNullException>(() => PileInput.Read(null));
@@ -404,10 +404,236 @@ namespace RebarX.UI.Tests
             Assert.Superset(new HashSet<string> { PileRules.ValueImpossible, PileRules.TypeWithoutMark, PileRules.PileWithoutMark }, rules);
         }
 
-        private static object[] SettingsWith(string column, object value)
+        // ---- R1b: the concept page's input levels (#310, "Amended 2026-12-15 by the concept page") ------------------
+
+        /// <summary>
+        /// The owner's answer «المشروع، ويغيّره النوع» (#310 issuecomment-7747486697): the cover is set once in Preferences,
+        /// and a type that leaves its own blank takes it. The project read so schedules as the same project with the cover
+        /// typed in the type.
+        /// </summary>
+        [Fact]
+        public void A_type_whose_cover_is_blank_takes_the_cover_in_preferences()
         {
-            object[] row = Example.SettingsRow();
-            row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(column)] = value;
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, 24));
+            PileInput input = PileInput.Read(Example.Workbook(types));
+
+            Assert.Null(input.Project.Types.Single().Cover);
+            Assert.Equal(75, input.Project.Preferences.Cover);
+            Assert.Empty(types.Problems);
+            Assert.Equal(Show.Schedule(PileSchedule.Build(Example.InCode())), Show.Schedule(PileSchedule.Build(input.Project)));
+        }
+
+        [Fact]
+        public void A_type_whose_cover_is_typed_keeps_it_over_the_one_in_preferences()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 50, 18000, 24));
+            PileSchedule schedule = PileSchedule.Build(PileInput.Read(Example.Workbook(types)).Project);
+
+            // The spiral's inside diameter: 1200 - 2 x 50 - 2 x 12, the 50 being the type's own.
+            Assert.Equal(1076.0, schedule.Types.Single().SpiralInsideDiameter);
+        }
+
+        /// <summary>A cover the type inherits is refused on its own cell, in Preferences, not on the type's blank one.</summary>
+        [Fact]
+        public void An_inherited_cover_that_is_blank_is_refused_on_its_cell_in_preferences()
+        {
+            object[] preferences = Example.PreferencesRow();
+            preferences[RebarXTables.CoreColumns(PileTables.Preferences).ToList().IndexOf(PileTables.Cover)] = null;
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, 24));
+            PileInput input = PileInput.Read(Example.Workbook(Example.Preferences(preferences), types));
+
+            Issue issue = PileSchedule.Build(input.Project).Issues.Single();
+            Assert.Equal(PileRules.ValueImpossible, issue.RuleId);
+            Assert.Equal("Preferences RebarX_Preferences 5 '' Cover", Describe(input.Find(issue.Cells.Single())));
+        }
+
+        /// <summary>
+        /// The owner's answer «من Piles إن وُجدت صفوف» (#310 issuecomment-7747486697): a type with rows in Piles is counted
+        /// from them, so its Pile count may be left blank.
+        /// </summary>
+        [Fact]
+        public void A_blank_pile_count_is_counted_from_the_piles_rows()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, null));
+            PileInput input = PileInput.Read(Example.Workbook(types));
+            PileSchedule schedule = PileSchedule.Build(input.Project);
+
+            Assert.Null(input.Project.Types.Single().Piles);
+            Assert.Empty(types.Problems);
+            Assert.Equal(Show.Schedule(PileSchedule.Build(Example.InCode())), Show.Schedule(schedule));
+            Assert.Equal(24, schedule.Types.Single().Piles);
+        }
+
+        /// <summary>
+        /// The owner's answer «وافق على «من» التلقائية» (#310 issuecomment-7747731959), and the concept page, which types a
+        /// zone's Length alone (#508 issuecomment-7748971714): a zone's From and To are never typed. Its type's zones run
+        /// down from the top of the cage in the order of their No., each starting where the one before it ended; another
+        /// type's rows, and the order of the rows in the table, change nothing.
+        /// </summary>
+        [Fact]
+        public void A_zones_from_and_to_are_summed_from_its_types_lengths_in_the_order_of_their_numbers()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row("P2", 900, 75, 12000, 1));
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 2, 6000, 20, 25), Sheet.Row("P2", 1, 12000, 12, 20), Sheet.Row(" p1 ", 1, 4000, 20, 25), Sheet.Row("P1", 3, 8000, 10, 25));
+            PileInput input = PileInput.Read(Example.Workbook(types, longitudinal));
+
+            Assert.Equal(new[] { "P1 4000-10000", "P2 0-12000", " p1  0-4000", "P1 10000-18000" },
+                         input.Project.Longitudinal.Select(z => z.Type + " " + z.From + "-" + z.To));
+        }
+
+        /// <summary>
+        /// The platform's fingerprint of a table sorts its rows, so a sort changes nothing it sees (design 3.6.6). The zones'
+        /// order is their No.'s, so a sort changes nothing the core sees either.
+        /// </summary>
+        [Fact]
+        public void A_zone_table_sorted_another_way_schedules_as_before()
+        {
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Example.Rows()[PileTables.Longitudinal].Reverse().ToArray());
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Example.Rows()[PileTables.Spiral].Reverse().ToArray());
+
+            Assert.Equal(Show.Schedule(PileSchedule.Build(Example.InCode())),
+                         Show.Schedule(PileSchedule.Build(PileInput.Read(Example.Workbook(longitudinal, spiral)).Project)));
+        }
+
+        /// <summary>
+        /// A No. that is blank or no number is the platform's finding on the key. The zone still reaches the core, after its
+        /// type's numbered zones. Zones of one No., the platform's repeated key, are ordered by their contents, as the
+        /// platform's fingerprint is, so that the rows' order in the table changes nothing (#512 architecture S1).
+        /// </summary>
+        [Fact]
+        public void A_zone_whose_number_is_no_number_comes_after_its_types_numbered_zones()
+        {
+            TableSnapshot rings = Sheet.Read(RebarXTables.RingZones,
+                Sheet.Row("P1", null, 8000, 20, 2000), Sheet.Row("P1", 1, 6000, 20, 2000), Sheet.Row("P1", 1, 4000, 20, 2000));
+            PileInput input = PileInput.Read(Example.Workbook(rings));
+
+            Assert.Equal(new[] { "10000-18000", "4000-10000", "0-4000" }, input.Project.Rings.Select(z => z.From + "-" + z.To));
+            Assert.Equal(new[] { TableRuleIds.MissingKey, TableRuleIds.DuplicateKey, TableRuleIds.DuplicateKey },
+                         rings.Problems.Select(p => p.RuleId).OrderBy(id => id == TableRuleIds.MissingKey ? 0 : 1));
+        }
+
+        /// <summary>
+        /// Two zones of one No., or two without one, swapped in the table, still start and end where they did: the tie is
+        /// broken by each row's cells, never by its place.
+        /// </summary>
+        [Theory]
+        [InlineData(1, 1)]
+        [InlineData(null, null)]
+        [InlineData("x", "x")]
+        public void Zones_of_one_number_swapped_in_the_table_start_and_end_where_they_did(object first, object second)
+        {
+            object[] a = Sheet.Row("P1", first, 6000, 20, 25), b = Sheet.Row("P1", second, 4000, 20, 25), c = Sheet.Row("P1", 2, 8000, 10, 25);
+            var orders = new[] { new[] { a, b, c }, new[] { b, a, c }, new[] { c, b, a } };
+
+            var seen = orders.Select(rows =>
+            {
+                PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones, rows)));
+                return string.Join(", ", input.Project.Longitudinal
+                    .Select(z => z.Count + "T" + z.Bar + " " + z.From + "-" + z.To).OrderBy(t => t, StringComparer.Ordinal));
+            }).ToList();
+
+            Assert.Single(seen.Distinct());
+        }
+
+        /// <summary>
+        /// A Length past the cage limit is refused on its own cell, and ends no zone: the zone after it starts where the
+        /// last one before it ended, so its own correct cells are not blamed (#512 quality 1).
+        /// </summary>
+        [Fact]
+        public void A_length_past_the_cage_limit_is_refused_alone_and_the_zone_after_it_is_not()
+        {
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones,
+                Sheet.Row("P1", 1, PileTables.MaxCageLength + 50000, 12, 100), Sheet.Row("P1", 2, 18000, 12, 150));
+            PileInput input = PileInput.Read(Example.Workbook(spiral));
+
+            Assert.Equal(new[] { 0.0, 0.0 }, input.Project.Spiral.Select(z => z.From));
+            Assert.Equal(18000, input.Project.Spiral[1].To);
+            Issue[] refused = PileSchedule.Build(input.Project).Issues.Where(i => i.RuleId == PileRules.ValueImpossible).ToArray();
+            Assert.Equal(new[] { "SpiralZones RebarX_SpiralZones 5 'P1 / 1' Length" },
+                         refused.SelectMany(i => i.Cells).Select(c => Describe(input.Find(c))).Distinct());
+        }
+
+        /// <summary>
+        /// A Length of 0, or below it, ends no zone either: its To is refused on its own Length, and the zone after it
+        /// starts at the end of the last one before it, which its From then cites.
+        /// </summary>
+        [Theory]
+        [InlineData(0, "3000 3000")]
+        [InlineData(-2000, "3000 1000")]
+        public void A_length_of_zero_or_less_is_passed_over_by_the_zone_after_it(double length, string zone2)
+        {
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones,
+                Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, length, 12, 100), Sheet.Row("P1", 3, 15000, 12, 150));
+            PileInput input = PileInput.Read(Example.Workbook(spiral));
+
+            Assert.Equal(new[] { "0 3000", zone2, "3000 18000" },
+                         input.Project.Spiral.Select(z => z.From.ToString(CultureInfo.InvariantCulture) + " " + z.To.ToString(CultureInfo.InvariantCulture)));
+            Assert.Equal("SpiralZones RebarX_SpiralZones 5 'P1 / 1' Length",
+                         Describe(input.Find(new SourceRef(PileTables.Spiral, 2, PileTables.From))));
+            Assert.Equal("SpiralZones RebarX_SpiralZones 6 'P1 / 2' Length",
+                         Describe(input.Find(new SourceRef(PileTables.Spiral, 1, PileTables.To))));
+        }
+
+        /// <summary>
+        /// A Length that is no number ends no zone: the zone after it starts where the last number before it ended. That
+        /// zone's To is refused, on its Length, and the zone after it is not refused again for it.
+        /// </summary>
+        [Fact]
+        public void A_length_that_is_no_number_is_passed_over_by_the_zone_after_it()
+        {
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones,
+                Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, "x", 12, 100), Sheet.Row("P1", 3, 15000, 12, 150));
+            PileInput input = PileInput.Read(Example.Workbook(spiral));
+
+            Assert.Equal(new[] { "0 3000", "3000 NaN", "3000 18000" },
+                         input.Project.Spiral.Select(z => z.From.ToString(CultureInfo.InvariantCulture) + " " + z.To.ToString(CultureInfo.InvariantCulture)));
+            Issue refused = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ValueImpossible);
+            Assert.Equal("SpiralZones RebarX_SpiralZones 6 'P1 / 2' Length", Describe(input.Find(refused.Cells.Single())));
+        }
+
+        /// <summary>
+        /// The core still knows each zone's From and To, and may cite them. The tables hold neither, so each is the Length
+        /// it came from: a To is its own zone's Length, and a From the Length of the zone before it by No., wherever that
+        /// row stands. The first zone's From, the top of the cage, comes from no cell and names its row.
+        /// </summary>
+        [Fact]
+        public void A_from_or_to_the_core_cites_is_the_length_it_came_from()
+        {
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Example.Rows()[PileTables.Longitudinal].Reverse().ToArray());
+            PileInput input = PileInput.Read(Example.Workbook(longitudinal));
+
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 1' Length",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, 0, PileTables.From))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 5 'P1 / 2' Length",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, 0, PileTables.To))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 1' null",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, 1, PileTables.From))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, 9, PileTables.From))));
+            Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 0 null null",
+                         Describe(input.Find(new SourceRef(PileTables.Longitudinal, -1, PileTables.From))));
+        }
+
+        /// <summary>
+        /// Z-01 with typed lengths: no gap or overlap can be typed, so it is the lengths' sum against the cage. A sum short
+        /// of the cage leaves its bottom uncovered, cited on the last zone's Length and the type's Cage length.
+        /// </summary>
+        [Fact]
+        public void Lengths_that_fall_short_of_the_cage_leave_its_bottom_uncovered()
+        {
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 7000, 10, 25));
+            PileInput input = PileInput.Read(Example.Workbook(longitudinal));
+
+            Issue uncovered = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ZonesDoNotCover);
+            Assert.Equal(new[] { "LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 2' Length", "PileTypes RebarX_PileTypes 5 'P1' Cage length" },
+                         uncovered.Cells.Select(c => Describe(input.Find(c))));
+        }
+
+        private static object[] PreferencesWith(string column, object value)
+        {
+            object[] row = Example.PreferencesRow();
+            row[RebarXTables.CoreColumns(PileTables.Preferences).ToList().IndexOf(column)] = value;
             return row;
         }
 
