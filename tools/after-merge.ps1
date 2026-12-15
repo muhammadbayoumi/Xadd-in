@@ -55,9 +55,11 @@ param(
     # Run only the verification, after Excel has been opened once.
     [Parameter(ParameterSetName = 'Verify')][switch]$Verify,
 
-    # Skip the MSBuild call, for when Visual Studio did the build. The pull happens inside the run, so
-    # nothing can have built after it: when compiled files come in, the DLL proof stops and says to
-    # build rather than pass judgment on a build that was skipped.
+    # Skip the MSBuild call, for when Visual Studio did the build. The DLL proof holds the DLL against
+    # a baseline taken before the pull, so it does not pass judgment on a build that was skipped: when
+    # compiled files came in and the bytes did not move, it stops and says to build in Visual Studio,
+    # then run this again with -SkipBuild. The first version ended that remedy with -Verify, which
+    # never reaches the cache step the stop leaves unreached.
     [Parameter(ParameterSetName = 'Run')][switch]$SkipBuild
 )
 
@@ -336,7 +338,9 @@ if ($Plan) {
         ' 14  prove the DLL moved                     only when the range touched compiled source - a',
         '                                            docs-only merge legitimately produces the same bytes.',
         '                                            Under -SkipBuild, compiled changes in and the same',
-        '                                            bytes means "build in Visual Studio", not a failed one',
+        '                                            bytes means "build in Visual Studio, then run this',
+        '                                            again with -SkipBuild", not a failed build. That',
+        '                                            re-run reaches step 16. -Verify reaches nothing',
         ' 15  re-fetch and re-assert 0 0              closes the interval: a merge that landed during the',
         '                                            run would otherwise pass every earlier proof',
         ' 16  clear the render cache IF icons moved   its key is the icon manifest version, not the',
@@ -632,8 +636,11 @@ try {
 
     if ($SkipBuild) {
         Step 'Build SKIPPED (-SkipBuild)'
-        Note 'The pull above happened inside this run, so nothing has been built since it: whatever'
-        Note 'Visual Studio built is from before it. If compiled files came in, the DLL proof stops.'
+        # True on a first run and on a resumed one alike. The first version said here that nothing had
+        # been built since the pull because the pull happened inside this run; a run resumed after a
+        # stop pulls nothing, and Visual Studio may well have built in between.
+        Note 'No build runs here. Step 14 holds the DLL against the baseline, taken before the pull:'
+        Note 'compiled files came in and the bytes did not move, and it stops and says to build.'
     }
     else {
         Step ('Build ' + $Config + ', full Build target, this csproj only')
@@ -677,7 +684,7 @@ try {
     Step 'Prove the DLL moved - where it should have'
     if (-not (Test-Path $Dll)) {
         $why = 'The build reported success but produced nothing at the registered path.'
-        if ($SkipBuild) { $why = 'Nothing is built there. Build now in Visual Studio, then run -Verify.' }
+        if ($SkipBuild) { $why = 'Nothing is built there. Build now in Visual Studio, then run this script again with -SkipBuild.' }
         Die ('no DLL at ' + $Dll) $why
     }
     $newHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
@@ -691,10 +698,17 @@ try {
             Info ('(the range changed ' + ((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'))).Lines.Count) + ' file(s), none of them compiled)')
         }
         elseif ($SkipBuild) {
-            # Nothing was built after the pull - it happens inside this run - so a DLL with the old
-            # bytes IS the old build. There is no build log to read for a skipped CoreCompile, and
-            # calling it "the 23:20 failure" would be a diagnosis of a build that never ran.
-            Die 'The pull brought compiled changes and -SkipBuild skipped the build: build now in Visual Studio, then run -Verify.' ($compiled.Count.ToString() + ' compiled file(s) came in and the DLL still has the bytes it had before the pull, so it does not contain them. The tree is proven and the pull is done; only the build is missing.')
+            # A DLL that still has the baseline's bytes was not built from the pulled tree: the
+            # baseline is taken before the pull (step 3), by this run or by the one it resumes. There
+            # is no build log to read for a skipped CoreCompile, and calling it "the 23:20 failure"
+            # would be a diagnosis of a build that never ran.
+            # The remedy is THIS SCRIPT again, with -SkipBuild. The first version ended it with
+            # -Verify. After this stop step 16 had not run, -Verify clears nothing, and a re-run on a
+            # baseline taken after the pull found no icon change to clear it for. Measured: an
+            # incoming mbiXaddin/UI/*.cs and an existing Cache\Renders\a.png; after the stop, -Verify
+            # and a re-run, a.png was still there. The re-run this names proves the DLL moved against
+            # the KEPT baseline, and so reaches step 16 with the range that pulled those files.
+            Die 'The pull brought compiled changes and -SkipBuild skipped the build: build now in Visual Studio, then run this script again with -SkipBuild.' ($compiled.Count.ToString() + ' compiled file(s) came in and the DLL still has the bytes it had before the pull, so it does not contain them. The tree is proven and the pull is done; only the build is missing. This run stops short of clearing the render cache (step 16), and -Verify does not clear it either: the re-run does both.')
         }
         else {
             Die 'the DLL is BYTE-IDENTICAL to the one from before the pull.' ($compiled.Count.ToString() + ' compiled file(s) changed and the compiler produced the same bytes: it did not compile them. This is the 23:20 failure. Check the build log for a skipped CoreCompile.')
