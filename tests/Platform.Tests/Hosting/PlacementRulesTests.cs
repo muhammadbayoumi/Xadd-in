@@ -106,6 +106,13 @@ namespace Platform.Tests.Hosting
             Assert.Equal(125, PlacementRules.FirstOpen(Monitor(0, 0, 1001, 1040, 96), 600, 400).Left);
         }
 
+        [Fact]
+        public void A_share_at_a_half_pixel_rounds_away_from_zero()
+        {
+            // 1006 x 0.75 = 754.5 -> 755, not the even 754.
+            Assert.Equal(755, PlacementRules.FirstOpen(Monitor(0, 0, 1006, 1040, 96), 600, 400).Width);
+        }
+
         // ForOpen
 
         [Fact]
