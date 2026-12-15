@@ -42,6 +42,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(1.0, a.Scene.VerticalExaggeration);
 
             PileTypeDrawing p2 = drawings.Types[1];
+            Assert.Equal("v1", p2.Elevation.Version);
             Assert.Equal(new[] { ("A", 2400.0), ("B", 8400.0) }, p2.Sections.Select(s => (s.Cut.Letter, s.Cut.At)));
             Assert.Equal(new[] { 150.0, 100.0 }, p2.Sections.Select(s => s.Cut.Spiral.Pitch));
             Assert.All(p2.Sections, s => Assert.Equal("v1", s.Scene.Version));
