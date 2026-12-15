@@ -70,7 +70,10 @@ $script:Parked = $false
 $script:ParkConflicted = $false
 $script:PatchFile = $null
 $script:Repo = $null
-$script:CsprojRel = 'mbiXaddin/mbiXaddin.csproj'
+# Every path below is derived from the ONE literal _mbix.ps1 holds - the copy Test-MbixLiterals
+# checks against Identity.cs - so nothing here spells the project's name a second time, unchecked.
+$script:ProjectDir = $script:MbixStorageKeyLiteral                                 # as git names it
+$script:CsprojRel = $script:ProjectDir + '/' + $script:MbixStorageKeyLiteral + '.csproj'
 # The `git status --porcelain` states of an UNMERGED path: UU, AA, DU, UD, DD, AU, UA.
 $script:Unmerged = '^(U.|.U|AA|DD)'
 
@@ -119,7 +122,7 @@ $R = $reg.Checkout
 $script:Repo = $R
 $Config = $reg.Config
 $Dll = $reg.DllPath
-$Csproj = Join-Path $R 'mbiXaddin\mbiXaddin.csproj'
+$Csproj = Join-Path $R ($script:CsprojRel.Replace('/', '\'))
 $tag = Get-Tag $R
 $StateFile = Join-Path $env:TEMP ('mbix-after-merge-' + $tag + '.json')
 $script:PatchFile = Join-Path $env:TEMP ('mbix-local-csproj-' + $tag + '.patch')
@@ -533,10 +536,10 @@ try {
     Info ('dll   ' + (Get-Item $Dll).LastWriteTime + '  ' + $newHash.Substring(0, 16) + '...')
     # Only a range that touched COMPILED SOURCE must change the bytes. PR #59 itself changed only
     # tools/ and docs/, and the first version of this step called that the 23:20 failure.
-    $compiled = @((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'),'--','mbiXaddin')).Lines | Where-Object { $_ })
+    $compiled = @((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'),'--',$script:ProjectDir)).Lines | Where-Object { $_ })
     if ($newHash -eq $baseDllHash) {
         if ($compiled.Count -eq 0) {
-            Ok 'byte-identical, and the range touched nothing under mbiXaddin - expected'
+            Ok ('byte-identical, and the range touched nothing under ' + $script:ProjectDir + ' - expected')
             Info ('(the range changed ' + ((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'))).Lines.Count) + ' file(s), none of them compiled)')
         }
         elseif ($SkipBuild) {
@@ -562,8 +565,8 @@ try {
     Ok 'still level with the upstream - no merge landed during the run'
 
     Step 'Caches that could mask a merged fix'
-    $surface = @((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'),'--','mbiXaddin/Infrastructure/Icon','mbiXaddin/UI')).Lines | Where-Object { $_ })
-    $renders = Get-MbixLocalPath 'Cache\Renders'
+    $surface = @((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'),'--',($script:ProjectDir + '/Infrastructure/Icon'),($script:ProjectDir + '/UI'))).Lines | Where-Object { $_ })
+    $renders = Get-MbixLocalPath $script:MbixRenderCacheLeaf
     if ($surface.Count -eq 0) { Ok 'nothing in the icon/ribbon surface changed - no cache to clear' }
     elseif (-not (Test-Path $renders)) { Ok ('the icon/ribbon surface changed but there is no render cache at ' + $renders) }
     else {
