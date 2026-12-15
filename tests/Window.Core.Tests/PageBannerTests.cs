@@ -175,6 +175,49 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_page_keeps_its_empty_action()
+        {
+            var create = new PageAction("rebarx.create-tables", "Create the input tables", null, null);
+
+            var page = new WindowPage("rebarx.piles", "Piles", emptyAction: create);
+
+            Assert.Same(create, page.EmptyAction);
+            Assert.Null(new WindowPage("rebarx.piles", "Piles").EmptyAction);
+        }
+
+        [Fact]
+        public void A_page_s_empty_action_may_be_one_of_its_actions()
+        {
+            var create = new PageAction("rebarx.create-tables", "Create the input tables", null, Job());
+            var page = new WindowPage("rebarx.piles", "Piles", actions: new[] { create }, emptyAction: create);
+
+            Assert.Same(create, page.EmptyAction);
+        }
+
+        [Fact]
+        public void A_page_refuses_an_empty_action_with_another_action_s_id()
+        {
+            var write = new PageAction("rebarx.write", "Write", null, Job());
+            var other = new PageAction("rebarx.write", "Write again", null, Job());
+
+            var error = Assert.Throws<ArgumentException>(
+                () => new WindowPage("rebarx.piles", "Piles", actions: new[] { write }, emptyAction: other));
+
+            Assert.Equal("emptyAction", error.ParamName);
+            Assert.StartsWith("The empty state's action 'rebarx.write'", error.Message);
+        }
+
+        [Fact]
+        public void A_page_tells_its_empty_action_s_id_apart_by_letter_case()
+        {
+            var lower = new PageAction("rebarx.write", "Write", null, Job());
+            var upper = new PageAction("REBARX.WRITE", "Write again", null, Job());
+            var page = new WindowPage("rebarx.piles", "Piles", actions: new[] { lower }, emptyAction: upper);
+
+            Assert.Same(upper, page.EmptyAction);
+        }
+
+        [Fact]
         public void A_page_s_state_changes_and_refuses_an_undefined_one()
         {
             var page = new WindowPage("rebarx.piles", "Piles");

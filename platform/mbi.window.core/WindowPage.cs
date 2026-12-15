@@ -33,26 +33,33 @@ namespace mbi.window.core
         /// The product's words for the page's empty state, such as what to do first, or null to leave them to the
         /// window.
         /// </param>
+        /// <param name="emptyAction">
+        /// The action the page's empty state offers as its button, such as the product's action that makes its first
+        /// data, or null where it offers none. It may be one of <paramref name="actions"/>, as the same object.
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="id"/> or <paramref name="title"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/>, <paramref name="title"/>, <paramref name="opensWithTab"/> or
         /// <paramref name="emptyText"/> is empty or only white space, or <paramref name="actions"/> holds a null
-        /// entry, two entries with one id, or two main actions.
+        /// entry, two entries with one id, or two main actions, or <paramref name="emptyAction"/> is not one of
+        /// <paramref name="actions"/> and has the id of one of them.
         /// </exception>
         public WindowPage(
             string id,
             string title,
             IEnumerable<PageAction> actions = null,
             string opensWithTab = null,
-            string emptyText = null)
+            string emptyText = null,
+            PageAction emptyAction = null)
         {
             CoreText.Require(id, nameof(id), "A page needs an id that is not empty.");
             CoreText.Require(title, nameof(title), "A page needs a title that is not empty.");
 
             var others = new List<PageAction>();
             PageAction main = null;
+            bool hasTheIdOfAnother = false;
             if (actions != null)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -79,6 +86,11 @@ namespace mbi.window.core
                             "A page has one main action, in A2; its other actions go in its title menu, G1 (#306).",
                             nameof(actions));
                     }
+                    if (emptyAction != null && !ReferenceEquals(action, emptyAction)
+                        && string.Equals(action.Id, emptyAction.Id, StringComparison.Ordinal))
+                    {
+                        hasTheIdOfAnother = true;
+                    }
                 }
             }
             if (opensWithTab != null && string.IsNullOrWhiteSpace(opensWithTab))
@@ -91,6 +103,13 @@ namespace mbi.window.core
                 throw new ArgumentException(
                     "A page's empty words are null, or words that are not empty.", nameof(emptyText));
             }
+            if (hasTheIdOfAnother)
+            {
+                throw new ArgumentException(
+                    "The empty state's action '" + emptyAction.Id
+                        + "' has the id of another of the page's actions: give it its own, or the same action.",
+                    nameof(emptyAction));
+            }
 
             Id = id;
             Title = title;
@@ -98,6 +117,7 @@ namespace mbi.window.core
             OtherActions = others.AsReadOnly();
             OpensWithTab = opensWithTab;
             EmptyText = emptyText;
+            EmptyAction = emptyAction;
             banners = new List<PageBanner>().AsReadOnly();
         }
 
@@ -121,6 +141,12 @@ namespace mbi.window.core
         /// window.
         /// </summary>
         public string EmptyText { get; }
+
+        /// <summary>
+        /// The action the page's empty state offers as its button, such as the action that makes its first data, or
+        /// null where it offers none. It may be one of the page's actions, as the same object.
+        /// </summary>
+        public PageAction EmptyAction { get; }
 
         /// <summary>The count a page's row shows in B1b, such as its number of issues, or null for none.</summary>
         /// <exception cref="ArgumentOutOfRangeException">A value below 0 is set.</exception>
