@@ -552,7 +552,10 @@ try {
     } | ConvertTo-Json | Out-File -FilePath $StateFile -Encoding ascii
 
     Write-Host ''
-    Write-Host '  The build is in place and proven to contain the merge.' -ForegroundColor Green
+    # Without -Merge nothing above looked for any particular commit (step 9 said so), so the last
+    # line may claim only what step 15 proved: level with origin/main.
+    if ($Merge) { Write-Host '  The build is in place and proven to contain the merge.' -ForegroundColor Green }
+    else { Write-Host '  The build is in place and level with origin/main.' -ForegroundColor Green }
     Write-Host '  Two things left, and neither can be done for you:' -ForegroundColor Cyan
     Write-Host ''
     Write-Host '    1.  Open Excel ONCE and let the add-in finish loading.'
