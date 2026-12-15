@@ -145,5 +145,45 @@ namespace Platform.Tests.Editing
             }
             Assert.Throws<ArgumentException>(() => new TableSheetLayout(name));
         }
+
+        [Fact]
+        public void A_column_keeps_its_width()
+        {
+            Assert.Equal(12.5, new ColumnSpec("Mark", ColumnType.Text, required: true, width: 12.5).Width);
+            Assert.Null(new ColumnSpec("Mark", ColumnType.Text, required: true).Width);
+        }
+
+        [Theory]
+        [InlineData(1.0)]
+        [InlineData(8.43)]
+        [InlineData(255.0)]
+        public void A_width_from_1_to_255_is_accepted(double value)
+        {
+            Assert.Equal(value, new ColumnSpec("Mark", ColumnType.Text, required: true, width: value).Width);
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.99)]
+        [InlineData(-1.0)]
+        [InlineData(255.01)]
+        [InlineData(double.NaN)]   // it is neither below 1 nor above 255, so only a check for what is accepted refuses it
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        public void A_width_outside_1_to_255_is_refused(double value)
+        {
+            ArgumentOutOfRangeException thrown = Assert.Throws<ArgumentOutOfRangeException>(
+                () => new ColumnSpec("Mark", ColumnType.Text, required: true, width: value));
+            Assert.Equal("width", thrown.ParamName);
+            Assert.StartsWith("A column's width is from 1 to 255.", thrown.Message);
+        }
+
+        [Fact]
+        public void The_input_sheets_rows_are_design_4_2_2s()
+        {
+            Assert.Equal(1, TableSheetLayout.TitleRow);
+            Assert.Equal(2, TableSheetLayout.DescriptionRow);
+            Assert.Equal(4, TableSheetLayout.HeaderRow);
+        }
     }
 }

@@ -7,6 +7,15 @@ namespace mbi.platform.editing
     /// <summary>Where a module's table sits when it is created: its own sheet, under a title and a description (design 3.6.1; D-X1 A).</summary>
     public sealed class TableSheetLayout
     {
+        /// <summary>The row of the title line, A1 (design 4.2.2).</summary>
+        public const int TitleRow = 1;
+
+        /// <summary>The row of the description line, A2 (design 4.2.2).</summary>
+        public const int DescriptionRow = 2;
+
+        /// <summary>The table's header row; the panes are frozen below it (design 4.2.2).</summary>
+        public const int HeaderRow = 4;
+
         /// <summary>Creates a layout. The sheet name keeps Excel's rules: 1 to 31 characters, none of : \ / ? * [ ], no apostrophe at either end, not "History".</summary>
         public TableSheetLayout(string sheetName, string title = null, string description = null)
         {
