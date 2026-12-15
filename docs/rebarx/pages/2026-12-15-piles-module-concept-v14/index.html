@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piles module concept</title>
+<meta name="claude:search" content="A concept page for a pile reinforcement shop-drawing module, kept in versions: a switcher at the top shows each dated version as it was drawn, the newest first. Version 2 shows the ribbon button, the side window's empty state, input mirrored in spreadsheet tables, calculation, the pile drawing and its issues list; version 1 is the first interactive concept with example data.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1f1f1f);--fg:light-dark(#242424,#fff);--fg2:light-dark(#616161,#adadad);--line:light-dark(#e0e0e0,#525252);--on:light-dark(#0f6cbd,#479ef5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg);color:var(--fg);font:15px/1.5 "Noto Sans Arabic","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 14px;border-bottom:1px solid var(--line)}
+header b{font-size:16px}header p{margin:0;flex:1 1 240px;color:var(--fg2);font-size:13px}
+nav{display:flex;gap:6px;overflow-x:auto}
+nav a{flex:none;display:grid;padding:4px 12px;min-height:44px;align-content:center;border:1px solid var(--line);border-radius:8px;color:var(--fg);text-decoration:none;font-size:14px;line-height:1.25}
+nav a small{color:var(--fg2);font-size:12px}
+nav a[aria-current=page]{border-color:var(--on);box-shadow:inset 0 -3px var(--on);font-weight:600}
+iframe{width:100%;height:100%;border:0;display:block}
+</style>
+</head>
+<body>
+<header><b>صفحة مفهوم RebarX</b><p>كل نسخة تبقى كما رُسمت. كل تحديث يضيف نسخة ولا يستبدل أخرى، فتستطيع الرجوع إلى أي مرحلة وطلب تعديل عليها.</p><nav id="v" aria-label="النسخ"></nav></header>
+<iframe id="f" title="نسخة صفحة المفهوم"></iframe>
+<script>
+{
+const VERSIONS=[
+ {id:'v14',file:'v14.html',label:'v14، 2026-12-15',note:'الوسط للإدخال واليمين للتفاصيل، والتحديد متبادل'},
+ {id:'v13',file:'v13.html',label:'v13، 2026-12-15',note:'قراراتك الثلاثة على #508: المحسوب في النافذة، تلميح Excel، Create · Recognize · Calculate'},
+ {id:'v12',file:'v12.html',label:'v12، 2026-12-15',note:'رسم ووصف تحت كل جدول، وجدول Piles ظاهر'},
+ {id:'v11',file:'v11.html',label:'v11، 2026-12-15',note:'صفوف Piles تُضاف وتُحذف، ورسم يشرح كل عمود'},
+ {id:'v10',file:'v10.html',label:'v10، 2026-12-15',note:'صفحة المشروع اسمها Preferences'},
+ {id:'v9',file:'v9.html',label:'v9، 2026-12-15',note:'كل معلومة على مستواها، والأدنى يرث'},
+ {id:'v8',file:'v8.html',label:'v8، 2026-12-15',note:'تفصيل الرأس والطرف أعمدة في PileTypes'},
+ {id:'v7',file:'v7.html',label:'v7، 2026-12-15',note:'الشكل النهائي مع مدخلات الرأس والطرف (#344)'},
+ {id:'v6',file:'v6.html',label:'v6، 2026-12-15',note:'كل جدول صفحة، بترتيب الإدخال ثم الاستخراج'},
+ {id:'v5',file:'v5.html',label:'v5، 2026-12-15',note:'أول فتح كما وصفته، وشريط المناطق في الخطة'},
+ {id:'v4',file:'v4.html',label:'v4، 2026-12-15',note:'المفهوم الأول مع مراجعته'},
+ {id:'v3',file:'v3.html',label:'v3، 2026-12-15',note:'بعد مراجعة الإدخال والتصميم'},
+ {id:'v2',file:'v2.html',label:'v2، 2026-12-15',note:'قبل مراجعة الإدخال والتصميم'},
+ {id:'v1',file:'v1.html',label:'v1، 2026-12-07',note:'المفهوم الأول، كما هو'}];
+const nav=document.getElementById('v'),fr=document.getElementById('f');
+function theme(){try{const t=document.documentElement.dataset.theme,d=fr.contentDocument.documentElement;if(t)d.dataset.theme=t;else delete d.dataset.theme}catch(e){}}
+function show(){const id=location.hash.slice(1),v=VERSIONS.find(x=>x.id===id)||VERSIONS[0];
+ nav.innerHTML=VERSIONS.map(x=>`<a href="#${x.id}"${x===v?' aria-current="page"':''}>${x.label}<small>${x.note}</small></a>`).join('');
+ if(fr.getAttribute('src')!==v.file)fr.setAttribute('src',v.file)}
+fr.addEventListener('load',theme);
+new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+addEventListener('hashchange',show);show();
+}
+</script>
+</body>
+</html>
