@@ -102,6 +102,22 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_fault_with_an_empty_aggregate_ends_the_run_with_words()
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            var list = new ActivityList();
+            ActivityRun entry = list.Hold("Write", Start(tcs));
+
+            tcs.SetException(new AggregateException());
+
+            Assert.True(list.Refresh());
+            Assert.Equal(RunOutcome.Failed, entry.Outcome);
+            Assert.Null(entry.Run);
+            Assert.False(string.IsNullOrEmpty(entry.Failure));
+            Assert.False(list.IsRunning);
+        }
+
+        [Fact]
         public void A_cancelled_run_is_recorded_cancelled()
         {
             var tcs = new TaskCompletionSource<bool>();

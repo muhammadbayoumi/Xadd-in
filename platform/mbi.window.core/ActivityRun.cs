@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 
 namespace mbi.window.core
@@ -37,8 +38,8 @@ namespace mbi.window.core
 
         /// <summary>
         /// The failure's words once the run failed: the message of the first exception the faulted task
-        /// holds, once nested aggregates are flattened. Null while the run runs, and after a run that
-        /// did not fail.
+        /// holds, once nested aggregates are flattened; where it holds none, the aggregate's own message.
+        /// Null while the run runs, and after a run that did not fail.
         /// </summary>
         public string Failure { get; private set; }
 
@@ -63,7 +64,9 @@ namespace mbi.window.core
             {
                 Outcome = RunOutcome.Failed;
                 // A fault can nest aggregates: the words are the first exception's, once they are flattened.
-                Failure = task.Exception.Flatten().InnerExceptions[0].Message;
+                // Where the flattened aggregate holds none, its own message is read instead.
+                AggregateException flat = task.Exception.Flatten();
+                Failure = flat.InnerExceptions.Count > 0 ? flat.InnerExceptions[0].Message : flat.Message;
             }
             else
             {
