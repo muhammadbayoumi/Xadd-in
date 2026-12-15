@@ -451,6 +451,7 @@
     <Compile Include="UI\Modules\ModuleSession.cs" />
     <Compile Include="Core\UI\ModuleButtonView.cs" />
     <Compile Include="Core\UI\ModuleFailureCopy.cs" />
+    <Compile Include="Core\UI\OptionalTabRule.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\EndpointCatalog.cs" />
