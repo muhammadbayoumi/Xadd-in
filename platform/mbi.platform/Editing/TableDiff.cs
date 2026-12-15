@@ -55,8 +55,10 @@ namespace mbi.platform.editing
 
     /// <summary>
     /// What changed in one table between two reads, by key and never by position (design 3.6.5, 3.6.6 step 2): rows
-    /// inserted and deleted, cells changed, and keys changed by hand. Only the schema's columns are compared, so a sort,
-    /// a user's own column or a change of format gives an empty diff.
+    /// inserted and deleted, cells changed, and keys changed by hand. Only the schema's columns are compared, so a user's
+    /// own column or a change of format gives an empty diff, and so does a sort of rows whose keys are unique and not
+    /// blank; a row with a blank or repeated key that a sort moves is matched by sheet row, so it shows as a delete and an
+    /// insert.
     /// </summary>
     public sealed class TableDiff
     {
