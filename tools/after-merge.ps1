@@ -55,7 +55,9 @@ param(
     # Run only the verification, after Excel has been opened once.
     [Parameter(ParameterSetName = 'Verify')][switch]$Verify,
 
-    # Skip the MSBuild call, for when Visual Studio did the build.
+    # Skip the MSBuild call, for when Visual Studio did the build. The pull happens inside the run, so
+    # nothing can have built after it: when compiled files come in, the DLL proof stops and says to
+    # build rather than pass judgment on a build that was skipped.
     [Parameter(ParameterSetName = 'Run')][switch]$SkipBuild
 )
 
@@ -478,7 +480,11 @@ try {
     if ($procs2.Count -gt 0) { Die ([string]$procs2.Count + ' EXCEL process(es) started since step 1.') 'Close them and re-run. A full build rewrites the HKCU registration under a live Excel.' }
     Ok 'still no EXCEL process'
 
-    if ($SkipBuild) { Step 'Build SKIPPED (-SkipBuild)'; Note 'Make sure the build you rely on happened AFTER the pull above.' }
+    if ($SkipBuild) {
+        Step 'Build SKIPPED (-SkipBuild)'
+        Note 'The pull above happened inside this run, so nothing has been built since it: whatever'
+        Note 'Visual Studio built is from before it. If compiled files came in, the DLL proof stops.'
+    }
     else {
         Step ('Build ' + $Config + ', full Build target, this csproj only')
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -518,7 +524,11 @@ try {
     Ok 'the tree is unchanged - the build compiled what was proven'
 
     Step 'Prove the DLL moved - where it should have'
-    if (-not (Test-Path $Dll)) { Die ('no DLL at ' + $Dll) 'The build reported success but produced nothing at the registered path.' }
+    if (-not (Test-Path $Dll)) {
+        $why = 'The build reported success but produced nothing at the registered path.'
+        if ($SkipBuild) { $why = 'Nothing is built there. Build now in Visual Studio, then run -Verify.' }
+        Die ('no DLL at ' + $Dll) $why
+    }
     $newHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
     Info ('dll   ' + (Get-Item $Dll).LastWriteTime + '  ' + $newHash.Substring(0, 16) + '...')
     # Only a range that touched COMPILED SOURCE must change the bytes. PR #59 itself changed only
@@ -528,6 +538,12 @@ try {
         if ($compiled.Count -eq 0) {
             Ok 'byte-identical, and the range touched nothing under mbiXaddin - expected'
             Info ('(the range changed ' + ((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'))).Lines.Count) + ' file(s), none of them compiled)')
+        }
+        elseif ($SkipBuild) {
+            # Nothing was built after the pull - it happens inside this run - so a DLL with the old
+            # bytes IS the old build. There is no build log to read for a skipped CoreCompile, and
+            # calling it "the 23:20 failure" would be a diagnosis of a build that never ran.
+            Die 'The pull brought compiled changes and -SkipBuild skipped the build: build now in Visual Studio, then run -Verify.' ($compiled.Count.ToString() + ' compiled file(s) came in and the DLL still has the bytes it had before the pull, so it does not contain them. The tree is proven and the signing override is in place; only the build is missing.')
         }
         else {
             Die 'the DLL is BYTE-IDENTICAL to the one from before the pull.' ($compiled.Count.ToString() + ' compiled file(s) changed and the compiler produced the same bytes: it did not compile them. This is the 23:20 failure. Check the build log for a skipped CoreCompile.')
