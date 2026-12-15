@@ -509,11 +509,22 @@ try {
         $baseHead = $keptHead
         $baseDllHash = $b.dllSha256
         $baseRun = $b.run
-        $nowHead = Get-GitValue $R @('rev-parse','HEAD')
+        # This run's OWN starting point, before anything moves (#483). The kept baseline proves the
+        # DLL moved against the run that stopped. It cannot prove the DLL was built again after
+        # THAT run: one rebuilt in the meantime already differs from the baseline, so step 14 read
+        # "the DLL changed" of a DLL that held nothing this run pulled. The bytes are held against
+        # these two as well, there. Kept in memory only, never in the file: the file stays the
+        # stopped run's.
+        $runHead = Get-GitValue $R @('rev-parse','HEAD')
+        $runDllHash = $null
         $nowHash = '(no dll)'
-        if (Test-Path $Dll) { $nowHash = (Get-FileHash $Dll -Algorithm SHA256).Hash.Substring(0, 16) + '...' }
+        if (Test-Path $Dll) {
+            $runDllHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
+            $nowHash = $runDllHash.Substring(0, 16) + '...'
+        }
         Note ('baseline KEPT from the run started at ' + $b.startedAt + ', which stopped before its success line')
-        Info ('HEAD  ' + $baseHead.Substring(0, 7) + '  as it was when that run began; this checkout is now at ' + $nowHead.Substring(0, 7))
+        Info ('HEAD  ' + $baseHead.Substring(0, 7) + '  as it was when that run began; this checkout is now at ' + $runHead.Substring(0, 7))
+        Info ('HEAD  ' + $runHead.Substring(0, 7) + '  is also where THIS run begins: step 14 proves the DLL against it as well')
         if ($baseDllHash) { Info ('dll   ' + $baseDllHash.Substring(0, 16) + '...  as it was when that run began; on disk now: ' + $nowHash) }
         else { Note 'no dll when that run began - that run was a first build' }
     }
@@ -525,6 +536,10 @@ try {
         }
         else { Note 'no dll yet - first build' }
         Info ('HEAD  ' + $baseHead.Substring(0, 7))
+        # A fresh baseline IS this run's starting point, so step 14's second proof, which runs only
+        # where the two differ, needs no case for a first run.
+        $runHead = $baseHead
+        $runDllHash = $baseDllHash
         if ($finished) {
             Note 'the baseline file is from a run that FINISHED and could not delete it. Its pull was'
             Note 'built, so it is no resume: a new baseline is recorded in its place.'
