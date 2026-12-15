@@ -8,6 +8,10 @@ namespace mbi.window.core
     /// beside its title. A tab that works is active. One whose use is not decided yet, or which cannot act now, is
     /// drawn inactive, and the window says its reason in its tooltip. The core holds the tab as data, set and read on
     /// the window's UI thread.
+    /// <para>
+    /// As for a page, one main button sits beside the tab's title, and the others go in the menu its title's ⌄ opens:
+    /// the owner's answer of 2026-12-14 (#306 issuecomment-7708926349).
+    /// </para>
     /// </summary>
     public sealed class SideTab
     {
@@ -25,7 +29,7 @@ namespace mbi.window.core
         /// </exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="title"/> is empty or only white space, or <paramref name="buttons"/>
-        /// holds a null entry or two buttons with one id.
+        /// holds a null entry, two buttons with one id, or two main buttons.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="inactive"/> is not one of <see cref="InactiveReason"/>.
@@ -46,6 +50,8 @@ namespace mbi.window.core
             }
 
             var copy = new List<PageAction>();
+            var others = new List<PageAction>();
+            PageAction main = null;
             if (buttons != null)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -58,6 +64,20 @@ namespace mbi.window.core
                         throw new ArgumentException(
                             "Two of a tab's buttons have the id '" + button.Id + "'.", nameof(buttons));
                     }
+                    if (!button.IsMain)
+                    {
+                        others.Add(button);
+                    }
+                    else if (main == null)
+                    {
+                        main = button;
+                    }
+                    else
+                    {
+                        throw new ArgumentException(
+                            "A tab has one main button, beside its title; its other buttons go in the menu its title "
+                            + "opens (#306).", nameof(buttons));
+                    }
                     copy.Add(button);
                 }
             }
@@ -65,6 +85,8 @@ namespace mbi.window.core
             Id = id;
             Title = title;
             Buttons = copy.AsReadOnly();
+            MainButton = main;
+            OtherButtons = others.AsReadOnly();
             Reason = inactive;
         }
 
@@ -76,6 +98,17 @@ namespace mbi.window.core
 
         /// <summary>The tab's own buttons, in the order given, which D2 draws beside its title.</summary>
         public IReadOnlyList<PageAction> Buttons { get; }
+
+        /// <summary>
+        /// The tab's main button, the one whose <see cref="PageAction.IsMain"/> is true, which D2 draws beside its
+        /// title, or null where the tab has none.
+        /// </summary>
+        public PageAction MainButton { get; }
+
+        /// <summary>
+        /// The tab's buttons other than its main one, in the order given: the menu its title's ⌄ opens.
+        /// </summary>
+        public IReadOnlyList<PageAction> OtherButtons { get; }
 
         /// <summary>
         /// Why the window draws the tab inactive, for its tooltip, or <see cref="InactiveReason.None"/> for a tab that

@@ -14,7 +14,7 @@ namespace mbi.window.core
     /// </list>
     /// A place carries the first three: <see cref="LeaveOut"/>, <see cref="Hide"/>, and <c>Put</c>, which may
     /// change the id too where the name changes with the job. The fourth adds a place, which a <see cref="ButtonPart"/>
-    /// holds where the list puts it (<see cref="ButtonPart.AddOwn"/>, #267).
+    /// holds where the list puts it (<see cref="ButtonPart.AddOwn(string, string, ButtonAction)"/>, #267).
     /// <para>
     /// The window's buttons have one model, the owner's answer of 2026-12-10 (#262, option B): what the button in a
     /// place does is a <see cref="ButtonAction"/>, so an inactive button says why (<see cref="Reason"/>), and a button
@@ -59,7 +59,7 @@ namespace mbi.window.core
             _reasonWithoutAction = InactiveReason.NotDecided;
             _madeId = id;
             _madeReason = InactiveReason.NotDecided;
-            Set(id, glyph, ToAction(press, canPress));
+            Set(id, glyph, ToAction(press, canPress), null);
         }
 
         /// <summary>
@@ -105,7 +105,7 @@ namespace mbi.window.core
             _madeId = id;
             _madeReason = reasonWithoutAction;
             _checkPutId = checkPutId;
-            Set(id, glyph, action);
+            Set(id, glyph, action, null);
         }
 
         /// <summary>Whether a product may change this place.</summary>
@@ -116,6 +116,14 @@ namespace mbi.window.core
 
         /// <summary>The glyph of the button in this place now, or null.</summary>
         public string Glyph { get; private set; }
+
+        /// <summary>
+        /// The product's words for the button in this place now, which the window draws as its text and its accessible
+        /// name, or null where the button is the window's own: its words are the window's (plan #296). It is null when
+        /// the place is made; <see cref="Put(PageAction)"/> and <see cref="ButtonPart.AddOwn(PageAction)"/> set it (the
+        /// owner's answer of 2026-12-14, #306 issuecomment-7705789443), and every other <c>Put</c> clears it.
+        /// </summary>
+        public string Label { get; internal set; }
 
         /// <summary>
         /// What the button in this place does now, or null while its use is not decided, or while a decided button's action
@@ -254,7 +262,7 @@ namespace mbi.window.core
             ButtonAction action = ToAction(press, canPress);
             if (_checkPutId != null)
                 _checkPutId(this, id);
-            Set(id, glyph, action);
+            Set(id, glyph, action, null);
             _reasonWithoutAction = string.Equals(id, _madeId, StringComparison.Ordinal) ? _madeReason : InactiveReason.NotDecided;
             _leftOut = false;
         }
@@ -296,9 +304,29 @@ namespace mbi.window.core
             RequireButton(id, glyph);
             if (_checkPutId != null)
                 _checkPutId(this, id);
-            Set(id, glyph, action);
+            Set(id, glyph, action, null);
             _reasonWithoutAction = string.Equals(id, _madeId, StringComparison.Ordinal) ? _madeReason : InactiveReason.NotDecided;
             _leftOut = false;
+        }
+
+        /// <summary>
+        /// Puts a product's button, with its label, in this per-product place: as
+        /// <see cref="Put(string, string, ButtonAction)"/> does, with the same checks in the same order, and the place
+        /// then keeps the button's label (<see cref="Label"/>), which the window draws as its text and accessible name
+        /// (the owner's answer of 2026-12-14, #306 issuecomment-7705789443). A refused put leaves the label as it was.
+        /// </summary>
+        /// <param name="button">The product's button: its id, glyph, label and what it does.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="button"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The place is fixed.</exception>
+        /// <exception cref="ArgumentException">
+        /// The place is in a <see cref="ButtonPart"/> and another place in the same part holds the button's id.
+        /// </exception>
+        public void Put(PageAction button)
+        {
+            if (button == null)
+                throw new ArgumentNullException(nameof(button));
+            Put(button.Id, button.Glyph, button.Action);
+            Label = button.Label;
         }
 
         /// <summary>Stops drawing this per-product place's button until <see cref="Show"/>: a product's change.</summary>
@@ -348,11 +376,14 @@ namespace mbi.window.core
                 _action.Run();
         }
 
-        private void Set(string id, string glyph, ButtonAction action)
+        // Sets what the place holds, its label included. A label comes only from a product's button (Put(PageAction)):
+        // every other Put gives null, since a button put by its id alone is not the product's labelled one.
+        private void Set(string id, string glyph, ButtonAction action, string label)
         {
             Id = id;
             Glyph = glyph;
             _action = action;
+            Label = label;
         }
 
         private void RequirePerProduct()

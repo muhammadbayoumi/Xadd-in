@@ -38,7 +38,8 @@ namespace Platform.Tests.Drawing
             ["drawing.concrete"] = "#a8a398",
             ["drawing.lap"] = "#1f5fbf",
             ["drawing.ring"] = "#0e7c86",
-            ["drawing.spiral"] = "#1f5fbf",
+            ["drawing.section-cut"] = "#111820",
+            ["drawing.spiral"] = "#c2185b",
             ["drawing.structure"] = "#2b2b2b",
         };
 

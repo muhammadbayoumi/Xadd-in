@@ -61,8 +61,16 @@ namespace mbi.platform.drawing
         /// </summary>
         public const double OutlineWidth = 1;
 
-        internal override double DeviceReach(ViewTransform view)
-            => view.PixelsOf(Size, Unit) / 2 + view.PixelsOf(OutlineWidth, SizeUnit.Device) / 2;
+        /// <summary>
+        /// Half its size in pixels on the device: a dot's or a ring's radius, and how far a cross's arms reach from its
+        /// centre.
+        /// </summary>
+        internal double Radius(ViewTransform view) => view.PixelsOf(Size, Unit) / 2;
+
+        /// <summary>Half the width of the pen a cross or a ring is drawn with, in pixels on the device.</summary>
+        internal static double HalfPen(ViewTransform view) => view.PixelsOf(OutlineWidth, SizeUnit.Device) / 2;
+
+        internal override double DeviceReach(ViewTransform view) => Radius(view) + HalfPen(view);
 
         private static Bounds WorldBounds(Point2 point, double size, SizeUnit unit)
             => unit == SizeUnit.World ? Bounds.Of(point).Inflate(size / 2, size / 2) : Bounds.Of(point);
