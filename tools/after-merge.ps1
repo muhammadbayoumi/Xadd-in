@@ -329,6 +329,7 @@ if ($Plan) {
         '                                            is written to a file and deleted only at the',
         '                                            success line: a run resumed after a stop compares',
         '                                            against the pre-pull DLL, not the one the pull left',
+'                                            A resumed run also checks the DLL against its own start',
         '  4  fetch                                   BEFORE the park: every comparison below reads',
         '                                            origin/main, and only a fetch moves it. Then the',
         '                                            branch must BE main, tracking origin/main',
@@ -357,6 +358,7 @@ if ($Plan) {
         '                                            bytes means "build in Visual Studio, then run this',
         '                                            again with -SkipBuild", not a failed build. That',
         '                                            re-run reaches step 16. -Verify reaches nothing',
+'                                            A resumed run also checks the DLL against its own start',
         ' 15  re-fetch and re-assert 0 0              closes the interval: a merge that landed during the',
         '                                            run would otherwise pass every earlier proof',
         ' 16  clear the render cache IF icons moved   its key is the icon manifest version, not the',
@@ -509,11 +511,22 @@ try {
         $baseHead = $keptHead
         $baseDllHash = $b.dllSha256
         $baseRun = $b.run
-        $nowHead = Get-GitValue $R @('rev-parse','HEAD')
+        # This run's OWN starting point, before anything moves (#483). The kept baseline proves the
+        # DLL moved against the run that stopped. It cannot prove the DLL was built again after
+        # THAT run: one rebuilt in the meantime already differs from the baseline, so step 14 read
+        # "the DLL changed" of a DLL that held nothing this run pulled. The bytes are held against
+        # these two as well, there. Kept in memory only, never in the file: the file stays the
+        # stopped run's.
+        $runHead = Get-GitValue $R @('rev-parse','HEAD')
+        $runDllHash = $null
         $nowHash = '(no dll)'
-        if (Test-Path $Dll) { $nowHash = (Get-FileHash $Dll -Algorithm SHA256).Hash.Substring(0, 16) + '...' }
+        if (Test-Path $Dll) {
+            $runDllHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
+            $nowHash = $runDllHash.Substring(0, 16) + '...'
+        }
         Note ('baseline KEPT from the run started at ' + $b.startedAt + ', which stopped before its success line')
-        Info ('HEAD  ' + $baseHead.Substring(0, 7) + '  as it was when that run began; this checkout is now at ' + $nowHead.Substring(0, 7))
+        Info ('HEAD  ' + $baseHead.Substring(0, 7) + '  as it was when that run began; this checkout is now at ' + $runHead.Substring(0, 7))
+        Info ('HEAD  ' + $runHead.Substring(0, 7) + '  is also where THIS run begins: step 14 proves the DLL against it as well')
         if ($baseDllHash) { Info ('dll   ' + $baseDllHash.Substring(0, 16) + '...  as it was when that run began; on disk now: ' + $nowHash) }
         else { Note 'no dll when that run began - that run was a first build' }
     }
@@ -525,6 +538,10 @@ try {
         }
         else { Note 'no dll yet - first build' }
         Info ('HEAD  ' + $baseHead.Substring(0, 7))
+        # A fresh baseline IS this run's starting point, so step 14's second proof, which runs only
+        # where the two differ, needs no case for a first run.
+        $runHead = $baseHead
+        $runDllHash = $baseDllHash
         if ($finished) {
             Note 'the baseline file is from a run that FINISHED and could not delete it. Its pull was'
             Note 'built, so it is no resume: a new baseline is recorded in its place.'
@@ -743,6 +760,32 @@ try {
         }
     }
     else { Ok 'the DLL changed' }
+
+    # The second proof: against THIS run's own start (#483). The one above holds the DLL against
+    # the kept baseline, from before the run that stopped. It cannot tell a DLL rebuilt after
+    # that run from one built for what THIS run pulled. Measured before this proof existed: X.cs
+    # pulled, then a stop here under -SkipBuild; the DLL rebuilt; Y.cs pushed; -SkipBuild again:
+    # "OK the DLL changed", exit 0, the baseline file deleted, and "The build is in place" over a
+    # DLL built before Y.cs arrived. So compiled source that came in since this run began must
+    # have moved the bytes since then too. Where this run began at the baseline's HEAD - a first
+    # run, or a resume from a stop before any pull - the range below is the one above, so this
+    # proof is skipped.
+    if ($runHead -ne $baseHead) {
+        $compiledNow = @((Invoke-Git $R @('diff','--name-only',($runHead + '..HEAD'),'--',$script:ProjectDir)).Lines | Where-Object { $_ })
+        if ($compiledNow.Count -gt 0 -and $newHash -eq $runDllHash) {
+            if ($SkipBuild) {
+                # The same remedy as above, and it holds here too: this stop leaves the baseline
+                # file in place, so the re-run proves the DLL against the KEPT baseline, and the
+                # proof above is what reaches step 16.
+                Die 'The pull brought compiled changes and -SkipBuild skipped the build: build now in Visual Studio, then run this script again with -SkipBuild.' ($compiledNow.Count.ToString() + ' compiled file(s) came in during THIS run''s pull, and the DLL still has the bytes it had when this run began, so it does not contain them. The tree is proven and the pull is done; only the build is missing. This run stops short of clearing the render cache (step 16), and -Verify does not clear it either: the re-run does both.')
+            }
+            else {
+                Die 'the DLL is BYTE-IDENTICAL to the one from before the pull.' ($compiledNow.Count.ToString() + ' compiled file(s) came in during THIS run''s pull and the compiler produced the same bytes it had when this run began: it did not compile them. This is the 23:20 failure. Check the build log for a skipped CoreCompile.')
+            }
+        }
+        elseif ($compiledNow.Count -gt 0) { Ok ('and against where THIS run began: ' + $compiledNow.Count.ToString() + ' compiled file(s) came in since, and the DLL is not the one it began with') }
+        else { Ok 'nothing compiled came in since this run began, so its own start has nothing more to prove' }
+    }
 
     Step 'Re-fetch and re-assert - close the interval'
     $f2 = Invoke-Git $R @('fetch','origin','--quiet')
