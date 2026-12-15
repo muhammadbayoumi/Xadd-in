@@ -72,7 +72,7 @@ $script:PatchFile = $null
 $script:Repo = $null
 # Every path below is derived from the ONE literal _mbix.ps1 holds - the copy Test-MbixLiterals
 # checks against Identity.cs - so nothing here spells the project's name a second time, unchecked.
-$script:ProjectDir = $script:MbixStorageKeyLiteral                                 # as git names it
+$script:ProjectDir = $script:MbixStorageKeyLiteral        # the project folder, as git names it
 $script:CsprojRel = $script:ProjectDir + '/' + $script:MbixStorageKeyLiteral + '.csproj'
 # The `git status --porcelain` states of an UNMERGED path: UU, AA, DU, UD, DD, AU, UA.
 $script:Unmerged = '^(U.|.U|AA|DD)'
@@ -525,8 +525,9 @@ try {
 
     $reg2 = Get-MbixRegistration
     if (-not $reg2 -or -not $reg2.IsDevBuild -or $reg2.Checkout -ne $R) {
-        $now = $(if (-not $reg2) { '(no registration)' } else { [string]$reg2.BinDir })
-        Die ('the registration no longer points at this checkout: it now loads ' + $now + '.') ('Something rewrote the HKCU key while this ran - Visual Studio, or another checkout''s build. The DLL proof below reads ' + $Dll + ', which Excel no longer loads. If Excel is meant to load THIS checkout, point the key back with tools\use-addin.ps1 -Dev, then re-run from the top.')
+        $now = 'the registration no longer points at this checkout: Excel now loads ' + [string]$reg2.BinDir + '.'
+        if (-not $reg2) { $now = 'the registration is gone: Excel has no ' + $script:MbixStorageKeyLiteral + ' registration any more.' }
+        Die $now ('Something rewrote the HKCU key while this ran - Visual Studio, or another checkout''s build. The DLL proof below reads ' + $Dll + ', which Excel no longer loads. If Excel is meant to load THIS checkout, point the key back with tools\use-addin.ps1 -Dev, then re-run from the top.')
     }
     Ok 'the registration still names this checkout'
 
@@ -555,7 +556,7 @@ try {
             # Nothing was built after the pull - it happens inside this run - so a DLL with the old
             # bytes IS the old build. There is no build log to read for a skipped CoreCompile, and
             # calling it "the 23:20 failure" would be a diagnosis of a build that never ran.
-            Die 'The pull brought compiled changes and -SkipBuild skipped the build: build now in Visual Studio, then run -Verify.' ($compiled.Count.ToString() + ' compiled file(s) came in and the DLL still has the bytes it had before the pull, so it does not contain them. The tree is proven and the signing override is in place; only the build is missing.')
+            Die 'The pull brought compiled changes and -SkipBuild skipped the build: build now in Visual Studio, then run -Verify.' ($compiled.Count.ToString() + ' compiled file(s) came in and the DLL still has the bytes it had before the pull, so it does not contain them. The tree is proven and the pull is done; only the build is missing.')
         }
         else {
             Die 'the DLL is BYTE-IDENTICAL to the one from before the pull.' ($compiled.Count.ToString() + ' compiled file(s) changed and the compiler produced the same bytes: it did not compile them. This is the 23:20 failure. Check the build log for a skipped CoreCompile.')
