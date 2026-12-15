@@ -19,6 +19,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The stiffener rings.</summary>
         public const string Ring = "drawing.ring";
 
+        /// <summary>The stretches where a bar line's bars overlap.</summary>
+        public const string Lap = "drawing.lap";
+
         private const string BarPrefix = "drawing.bar.";
         private const int MostBarRoles = 4;
 

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="1086" viewBox="0 0 440 1086" font-family="monospace">
+<title>P1&apos;s elevation: 20T25, ten of them stopping at 12.000 m</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="concrete" data-role="drawing.concrete" data-hit-priority="0">
+<path d="M28,28 268,28 268,988 28,988Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+</g>
+<g data-layer="lap" data-role="drawing.lap" data-hit-priority="0">
+<path d="M45.4,614.67 250.6,614.67 250.6,668 45.4,668Z" fill-rule="evenodd" fill="#1f5fbf" fill-opacity="0.35" data-fill-role="drawing.lap" data-entity="type:P1"/>
+</g>
+<g data-layer="ring" data-role="drawing.ring" data-hit-priority="1">
+<polyline points="52,28 244,28" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,134.67 244,134.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,241.33 244,241.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,348 244,348" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,454.67 244,454.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,561.33 244,561.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,668 244,668" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,774.67 244,774.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,881.33 244,881.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="52,988 244,988" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+</g>
+<g data-layer="bar.1" data-role="drawing.bar.1" data-hit-priority="2">
+<polyline points="47.9,28 47.9,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="55.9,614.67 55.9,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<polyline points="248.1,28 248.1,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="240.1,614.67 240.1,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<polyline points="97.95,28 97.95,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="198.05,28 198.05,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="28" y="28" width="240" height="960"/>
+<rect x="45.4" y="614.67" width="205.2" height="53.33"/>
+<rect x="52" y="28" width="192" height="0"/>
+<rect x="52" y="134.67" width="192" height="0"/>
+<rect x="52" y="241.33" width="192" height="0"/>
+<rect x="52" y="348" width="192" height="0"/>
+<rect x="52" y="454.67" width="192" height="0"/>
+<rect x="52" y="561.33" width="192" height="0"/>
+<rect x="52" y="668" width="192" height="0"/>
+<rect x="52" y="774.67" width="192" height="0"/>
+<rect x="52" y="881.33" width="192" height="0"/>
+<rect x="52" y="988" width="192" height="0"/>
+<rect x="47.9" y="28" width="0" height="640"/>
+<rect x="55.9" y="614.67" width="0" height="373.33"/>
+<rect x="248.1" y="28" width="0" height="640"/>
+<rect x="240.1" y="614.67" width="0" height="373.33"/>
+<rect x="97.95" y="28" width="0" height="640"/>
+<rect x="198.05" y="28" width="0" height="640"/>
+</g>
+<text x="28" y="1022" font-size="12" fill="#2b2b2b">P1&apos;s elevation: 20T25, ten of them stopping at 12.000</text>
+<text x="28" y="1038" font-size="12" fill="#2b2b2b">m</text>
+<text x="28" y="1054" font-size="11" fill="#6b6b6b">extents [-0.6, -18 .. 0.6, 0] m; local origin (0, 0);</text>
+<text x="28" y="1070" font-size="11" fill="#6b6b6b">vertical exaggeration 0.267; bounds dashed</text>
+</svg>

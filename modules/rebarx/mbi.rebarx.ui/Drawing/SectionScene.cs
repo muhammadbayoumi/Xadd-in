@@ -17,9 +17,7 @@ namespace mbi.rebarx.ui.drawing
         private static readonly Point2 Axis = new Point2(0, 0);
 
         // The stroke widths of the R2 drawing page (#350).
-        private static readonly StrokeStyle Outline = new StrokeStyle(PileRoles.Concrete, LineKind.Solid, 1, SizeUnit.Device);
         private static readonly StrokeStyle SpiralStroke = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1.4, SizeUnit.Device);
-        private static readonly StrokeStyle RingStroke = new StrokeStyle(PileRoles.Ring, LineKind.Solid, 1.6, SizeUnit.Device);
 
         /// <summary>
         /// Draws a pile type's cross-section at one cut, from the core's computation only (plan #310, part R2d). The scene
@@ -47,13 +45,13 @@ namespace mbi.rebarx.ui.drawing
 
             // The pile: a dot the full size of its diameter, and its outline.
             double diameter = Metres(type.Row.Diameter);
-            var pile = new EntityRef("type", type.Mark);
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, new Primitive[]
                 {
                     new Marker(pile, Axis, MarkerKind.Dot, diameter, SizeUnit.World, PileRoles.Concrete),
-                    new Arc(pile, Axis, diameter / 2, 0, FullTurn, Outline),
+                    new Arc(pile, Axis, diameter / 2, 0, FullTurn, PileStrokes.Concrete),
                 }, 0),
             };
 
@@ -68,7 +66,7 @@ namespace mbi.rebarx.ui.drawing
             ScheduleBar ring = InnermostRing(type, cut);
             CageRing placed = ring == null ? null : type.Rings.FirstOrDefault(r => r.Mark == ring.Mark);
             if (placed != null)
-                layers.Add(new Layer("ring", PileRoles.Ring, new Primitive[] { Circle(ring, Metres(placed.Diameter) / 2, RingStroke) }, 1));
+                layers.Add(new Layer("ring", PileRoles.Ring, new Primitive[] { Circle(ring, Metres(placed.Diameter) / 2, PileStrokes.Ring) }, 1));
 
             // The longitudinal bars at the cut, each in the list of its role's layer.
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
@@ -116,7 +114,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>A full circle about the pile's axis, standing for a bar mark.</summary>
         private static Arc Circle(ScheduleBar bar, double radius, StrokeStyle stroke)
         {
-            return new Arc(new EntityRef("bar", bar.Mark), Axis, radius, 0, FullTurn, stroke);
+            return new Arc(new EntityRef(PileEntities.Bar, bar.Mark), Axis, radius, 0, FullTurn, stroke);
         }
 
         /// <summary>
@@ -139,7 +137,7 @@ namespace mbi.rebarx.ui.drawing
                 CageBar bar = here[i];
                 string role = PileRoles.Bar(type, bar.Bar);
                 var centre = new Point2(Metres(radius * Math.Cos(angle)), Metres(radius * Math.Sin(angle)));
-                dots[role].Add(new Marker(new EntityRef("bar", bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
+                dots[role].Add(new Marker(new EntityRef(PileEntities.Bar, bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
                 if (i < turns.Length) angle -= turns[i];
             }
         }

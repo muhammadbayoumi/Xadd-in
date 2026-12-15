@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="910" viewBox="0 0 440 910" font-family="monospace">
+<title>P1&apos;s elevation: 16T25 lapping 16T20 at 6.000 m</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="concrete" data-role="drawing.concrete" data-hit-priority="0">
+<path d="M28,28 228,28 228,828 28,828Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+</g>
+<g data-layer="lap" data-role="drawing.lap" data-hit-priority="0">
+<path d="M45,428 211,428 211,494.67 45,494.67Z" fill-rule="evenodd" fill="#1f5fbf" fill-opacity="0.35" data-fill-role="drawing.lap" data-entity="type:P1"/>
+</g>
+<g data-layer="ring" data-role="drawing.ring" data-hit-priority="1">
+<polyline points="51.6,28 204.4,28" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-07"/>
+<polyline points="51.6,194.67 204.4,194.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-07"/>
+<polyline points="51.6,361.33 204.4,361.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-07"/>
+<polyline points="50.6,528 205.4,528" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="50.6,694.67 205.4,694.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="50.6,828 205.4,828" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+</g>
+<g data-layer="bar.1" data-role="drawing.bar.1" data-hit-priority="2">
+<polyline points="47.5,28 47.5,494.67" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="208.5,28 208.5,494.67" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+</g>
+<g data-layer="bar.2" data-role="drawing.bar.2" data-hit-priority="2">
+<polyline points="53.4,428 53.4,828" fill="none" stroke="#1f7a4d" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.2" data-entity="bar:P1-02"/>
+<polyline points="202.6,428 202.6,828" fill="none" stroke="#1f7a4d" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.2" data-entity="bar:P1-02"/>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="28" y="28" width="200" height="800"/>
+<rect x="45" y="428" width="166" height="66.67"/>
+<rect x="51.6" y="28" width="152.8" height="0"/>
+<rect x="51.6" y="194.67" width="152.8" height="0"/>
+<rect x="51.6" y="361.33" width="152.8" height="0"/>
+<rect x="50.6" y="528" width="154.8" height="0"/>
+<rect x="50.6" y="694.67" width="154.8" height="0"/>
+<rect x="50.6" y="828" width="154.8" height="0"/>
+<rect x="47.5" y="28" width="0" height="466.67"/>
+<rect x="208.5" y="28" width="0" height="466.67"/>
+<rect x="53.4" y="428" width="0" height="400"/>
+<rect x="202.6" y="428" width="0" height="400"/>
+</g>
+<text x="28" y="862" font-size="12" fill="#2b2b2b">P1&apos;s elevation: 16T25 lapping 16T20 at 6.000 m</text>
+<text x="28" y="878" font-size="11" fill="#6b6b6b">extents [-0.5, -12 .. 0.5, 0] m; local origin (0, 0);</text>
+<text x="28" y="894" font-size="11" fill="#6b6b6b">vertical exaggeration 0.333; bounds dashed</text>
+</svg>
