@@ -61,7 +61,7 @@ namespace RebarX.UI.Tests
             PileDrawings drawings = PileDrawings.Draw(schedule, "v1");
 
             PileLeftOut left = Assert.Single(drawings.LeftOut);
-            Assert.Equal(("P1", PileLeftOutReason.Error, 12000.0), (left.Mark, left.Reason, left.CageLength));
+            Assert.Equal(("P1", PileLeftOutReason.Error, (double?)12000.0), (left.Mark, left.Reason, left.CageLength));
             PileTypeDrawing drawn = Assert.Single(drawings.Types);
             Assert.Equal("P2", drawn.Mark);
             Assert.Equal(4 * 1200.0 / 15000, drawn.Elevation.VerticalExaggeration, 12);
@@ -83,7 +83,7 @@ namespace RebarX.UI.Tests
             PileDrawings drawings = PileDrawings.Draw(schedule, "v1");
 
             PileLeftOut left = Assert.Single(drawings.LeftOut);
-            Assert.Equal(("P1", PileLeftOutReason.Proportion, 0.03), (left.Mark, left.Reason, left.CageLength));
+            Assert.Equal(("P1", PileLeftOutReason.Proportion, (double?)0.03), (left.Mark, left.Reason, left.CageLength));
             PileTypeDrawing drawn = Assert.Single(drawings.Types);
             Assert.Equal("P2", drawn.Mark);
             Assert.Equal(1e6, drawn.Elevation.VerticalExaggeration);
@@ -104,7 +104,7 @@ namespace RebarX.UI.Tests
 
             Assert.Empty(drawings.Types);
             PileLeftOut left = Assert.Single(drawings.LeftOut);
-            Assert.Equal(("P1", PileLeftOutReason.Error, 0.03), (left.Mark, left.Reason, left.CageLength));
+            Assert.Equal(("P1", PileLeftOutReason.Error, (double?)0.03), (left.Mark, left.Reason, left.CageLength));
         }
 
         [Fact]
@@ -140,9 +140,59 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_repeated_mark_the_core_drops_is_left_out_for_its_Error()
+        {
+            // P1 is typed twice: V-03 keeps no type under it. P3 is whole, and P2's ring zone has no size.
+            PileSchedule schedule = Schedule(
+                new[]
+                {
+                    new PileTypeRow(0, "P1", 1000, 75, 12000, 1), new PileTypeRow(1, "P1", 1000, 75, 15000, 1),
+                    new PileTypeRow(2, "P2", 1000, 75, 12000, 1), new PileTypeRow(3, "P3", 1000, 75, 12000, 1),
+                },
+                new[]
+                {
+                    new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20),
+                    new LongitudinalZoneRow(2, "P3", 0, 12000, 16, 20),
+                },
+                new[]
+                {
+                    new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150),
+                    new SpiralZoneRow(2, "P3", 0, 12000, 10, 150),
+                },
+                new[]
+                {
+                    new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500),
+                    new RingZoneRow(2, "P3", 0, 12000, 16, 2500),
+                });
+            Assert.Equal(new[] { "P2", "P3" }, schedule.Types.Select(t => t.Mark));
+            Assert.Single(schedule.Issues, i => i.RuleId == "V-03");
+
+            PileDrawings drawings = PileDrawings.Draw(schedule, "v1");
+
+            Assert.Equal(new[] { ("P2", PileLeftOutReason.Error, (double?)12000.0), ("P1", PileLeftOutReason.Error, (double?)null) },
+                         drawings.LeftOut.Select(t => (t.Mark, t.Reason, t.CageLength)));
+            Assert.Equal(new[] { "P3" }, drawings.Types.Select(t => t.Mark));
+        }
+
+        [Fact]
         public void A_null_schedule_is_refused()
         {
             Assert.Throws<ArgumentNullException>(() => PileDrawings.Draw(null, "v1"));
+        }
+
+        [Fact]
+        public void A_version_no_scene_takes_is_refused_even_when_nothing_is_drawn()
+        {
+            // The one type has a ring zone of no size, so no scene would be begun.
+            PileSchedule schedule = Schedule(
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+
+            Assert.Throws<ArgumentException>(() => PileDrawings.Draw(schedule, null));
+            Assert.Throws<ArgumentException>(() => PileDrawings.Draw(schedule, ""));
+            Assert.Throws<ArgumentException>(() => PileDrawings.Draw(schedule, " "));
         }
 
         /// <summary>The core's schedule of these types, with one pile of each type.</summary>

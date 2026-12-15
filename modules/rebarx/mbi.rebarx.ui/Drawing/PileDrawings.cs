@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
 
@@ -9,7 +10,11 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>Why the project's drawings leave a pile type out (#310 -7736065657).</summary>
     public enum PileLeftOutReason
     {
-        /// <summary>An Error stopped a bar type of it, or its section is unknown. The Error itself is in the schedule's issues.</summary>
+        /// <summary>
+        /// An Error stopped a bar type of it, or its section is unknown, or its mark is repeated (V-03), so the core keeps no
+        /// type under it. The Error itself is in the schedule's issues. An Error that stops no bar type, such as a typed pile
+        /// count that is not whole, leaves the type drawn, as it leaves the type on the bar schedule.
+        /// </summary>
         Error,
 
         /// <summary>
@@ -22,7 +27,7 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>A pile type the project's drawings leave out, and why (the owner's answer, #310 -7736065657).</summary>
     public sealed class PileLeftOut
     {
-        internal PileLeftOut(string mark, PileLeftOutReason reason, double cageLength)
+        internal PileLeftOut(string mark, PileLeftOutReason reason, double? cageLength)
         {
             Mark = mark;
             Reason = reason;
@@ -35,8 +40,11 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Why it is left out.</summary>
         public PileLeftOutReason Reason { get; }
 
-        /// <summary>Its cage's length as typed, mm, which the window names for <see cref="PileLeftOutReason.Proportion"/>.</summary>
-        public double CageLength { get; }
+        /// <summary>
+        /// Its cage's length as typed, mm, which the window names for <see cref="PileLeftOutReason.Proportion"/>; <c>null</c>
+        /// for a repeated mark, whose rows give no one length.
+        /// </summary>
+        public double? CageLength { get; }
     }
 
     /// <summary>One cross-section of a pile type: where it is cut, and its scene.</summary>
@@ -91,21 +99,33 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The types drawn, in the schedule's order.</summary>
         public IReadOnlyList<PileTypeDrawing> Types { get; }
 
-        /// <summary>The types left out, in the schedule's order, each with its reason.</summary>
+        /// <summary>
+        /// The types left out, each with its reason: those of the schedule in its order, then each repeated mark in the order
+        /// of its issue.
+        /// </summary>
         public IReadOnlyList<PileLeftOut> LeftOut { get; }
 
         /// <summary>
         /// Draws every pile type of a schedule. A type that is not <see cref="PileScenes.Drawable"/> is left out for an
         /// Error; one whose elevation's exaggeration no scene takes is left out for its proportion. Each type is asked
-        /// before it is drawn, so no scene is begun and none refuses.
+        /// before it is drawn, and the version is checked first, so no scene is begun and none refuses. Each repeated mark
+        /// (V-03), which the core keeps no type under, is left out for an Error too, read from the subject its issue blocks
+        /// (<c>PileScheduleBuilder</c>, V-03), so no type is left out without a reason.
         /// </summary>
         /// <param name="schedule">The project's schedule, as the core computed it.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The types drawn and the types left out.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="schedule"/> is null.</exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="version"/> is null, empty or white space, which no scene takes (<see cref="Scene"/>'s constructor).
+        /// </exception>
         public static PileDrawings Draw(PileSchedule schedule, string version)
         {
             if (schedule == null) throw new ArgumentNullException(nameof(schedule));
+            // The scene's own rule for its version (Scene.cs, Require.Text, internal to the platform), asked before any type,
+            // so that whether it refuses does not hang on whether a type is drawn.
+            if (string.IsNullOrWhiteSpace(version))
+                throw new ArgumentException("The version is null, empty or white space.", nameof(version));
 
             var types = new List<PileTypeDrawing>();
             var leftOut = new List<PileLeftOut>();
@@ -128,6 +148,13 @@ namespace mbi.rebarx.ui.drawing
                                                              type.RingZones))
                     sections.Add(new PileSectionDrawing(cut, SectionScene.Draw(type, cut, version)));
                 types.Add(new PileTypeDrawing(type.Mark, ElevationScene.Draw(type, version), sections));
+            }
+            // One pass over the issues: each repeated mark once, whichever of its roles' outputs the issue blocks.
+            foreach (Issue issue in schedule.Issues)
+            {
+                if (issue.RuleId != PileRules.TypeMarkRepeated) continue;
+                foreach (string mark in issue.Blocks.Select(block => block.Subject).Distinct(StringComparer.Ordinal))
+                    leftOut.Add(new PileLeftOut(mark, PileLeftOutReason.Error, null));
             }
             return new PileDrawings(types, leftOut);
         }
