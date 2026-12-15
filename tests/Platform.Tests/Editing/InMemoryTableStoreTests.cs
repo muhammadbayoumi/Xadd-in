@@ -40,10 +40,11 @@ namespace Platform.Tests.Editing
         [Fact]
         public void ToValue2_round_trips_every_kind()
         {
+            // FromNumber flushes a subnormal to 0, so N(subnormal) is N(0); 0.1 and 1/3 are not exact in a float (#527 R3 S1).
             double subnormal = BitConverter.Int64BitsToDouble(1);
             CellValue[] cells =
             {
-                CellValue.Empty, N(12.5), N(-0.0), N(subnormal), T("P-001"), T("عمود"),
+                CellValue.Empty, N(12.5), N(-0.0), N(subnormal), N(0.1), N(1.0 / 3), T("P-001"), T("عمود"),
                 CellValue.FromBoolean(true), CellValue.FromBoolean(false), CellValue.FromError(2042),
             };
 
@@ -55,6 +56,7 @@ namespace Platform.Tests.Editing
             }
             Assert.Equal(Error(2042), ExcelValues.ToValue2(CellValue.FromError(2042)));
             Assert.Null(ExcelValues.ToValue2(CellValue.Empty));
+            Assert.Equal(0.1, ExcelValues.ToValue2(N(0.1)));
         }
 
         [Fact]
@@ -68,6 +70,8 @@ namespace Platform.Tests.Editing
             Assert.Equal(byHand.Problems.Select(p => p.Message), fromStore.Problems.Select(p => p.Message));
             Assert.Equal(byHand.Fingerprint, fromStore.Fingerprint);
             Assert.Equal("Piles", fromStore.ExcelName);
+            Assert.False(fromStore.HasFormulas);
+            Assert.Equal(byHand.HasFormulas, fromStore.HasFormulas);
             Assert.Equal(WriteOutcome.Written, Store().Read(Piles.Schema()).Outcome);
         }
 
@@ -210,6 +214,39 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Write_proves_a_key_from_the_first_of_two_headers_that_trim_alike()
+        {
+            // #527 gate (R3 S3): "Mark " and "Mark" trim to the same header; the read keys from the first, so must the proof.
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add("piles", "Piles", 4, new[] { "Mark ", "Length", "Mark" },
+                new[] { new[] { T("P1"), N(1.0), T("other") } });
+            RowSnapshot row = ReadPiles(store).Rows.Single();
+            Assert.Equal("P1", row.Key);
+
+            Assert.Equal(WriteOutcome.Moved, store.Write(Piles.Schema(), new[] { SetLength("other", row.SheetRow, 1.0, 9.0) }).Outcome);
+            Assert.Equal(WriteOutcome.Written, store.Write(Piles.Schema(), new[] { SetLength(row.Key, row.SheetRow, 1.0, 9.0) }).Outcome);
+            Assert.Equal(N(9.0), Length(store, "P1"));
+        }
+
+        [Fact]
+        public void A_null_element_is_an_ArgumentException()
+        {
+            // #527 gate (R3 S4): a missing write or row is refused by name, not by a NullReferenceException.
+            Assert.Throws<ArgumentException>(() => Store().Write(Piles.Schema(), new CellWrite[] { null }));
+            Assert.Throws<ArgumentException>(() => Store().InsertRows(Piles.Schema(), 0, new IReadOnlyDictionary<string, CellValue>[] { null }));
+            Assert.Throws<ArgumentException>(() => Store().DeleteRows(Piles.Schema(), new RowRef[] { null }));
+            Assert.Throws<ArgumentException>(() => new InMemoryTableStore(TextHasher.Instance).Add("t", "T", 1, Headers, new IReadOnlyList<CellValue>[] { null }));
+        }
+
+        [Fact]
+        public void SetCell_and_Remove_refuse_what_is_not_there()
+        {
+            // #527 gate (R3 S6).
+            Assert.Throws<ArgumentException>(() => Store().SetCell("piles", 5, "Notes", T("x")));
+            Assert.Throws<ArgumentException>(() => Store().Remove("nope"));
+        }
+
+        [Fact]
         public void InsertRows_returns_the_key_a_read_gives_when_the_key_column_is_missing()
         {
             // #527 gate (R2): with no Mark column the store keeps no mark, so the inserted row's key is blank, as a read says.
@@ -345,6 +382,12 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentException>(() => Store().Add("piles", "Piles", 1, Headers, new IReadOnlyList<CellValue>[0]));
             Assert.Throws<ArgumentException>(() => new InMemoryTableStore(TextHasher.Instance).Add("t", "T", 1, Headers, new[] { new[] { T("x") } }));
             Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryTableStore(TextHasher.Instance).Add("t", "T", 0, Headers, new IReadOnlyList<CellValue>[0]));
+            // #527 gate (R3 S5): the upper bounds, no columns, and a read with no snapshot.
+            Assert.Throws<ArgumentException>(() => new InMemoryTableStore(TextHasher.Instance).Add("t", "T", 1, new string[0], new IReadOnlyList<CellValue>[0]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryTableStore(TextHasher.Instance).Add("t", "T", RawTable.LastSheetRow, Headers, new IReadOnlyList<CellValue>[0]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new RowRef("P1", RawTable.LastSheetRow + 1));
+            Assert.Equal(RawTable.LastSheetRow, new RowRef("P1", RawTable.LastSheetRow).SheetRow);
+            Assert.Throws<ArgumentNullException>(() => ReadResult.Of(null));
         }
     }
 }
