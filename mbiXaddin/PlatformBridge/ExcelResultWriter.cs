@@ -31,9 +31,13 @@ namespace mbiXaddin.PlatformBridge
         HeaderRowHidden,
 
         /// <summary>
-        /// A step failed after writing began. The sheets before it are written; the one that failed is left as far as the write
-        /// got, under its old stamp, which is written last (the owner on #303, «اترك الختم للنهاية»). Nothing is rolled back:
-        /// deleting a sheet breaks every reference into it (facts-excel 6.3).
+        /// A step failed after writing began. The sheets before it are written. A sheet this write added is deleted again, since
+        /// nothing refers to it yet; one Excel would not delete is named in <see cref="ExcelResultWriteResult.LeftSheet"/>. A
+        /// sheet rewritten in place is left as far as the write got, under its old stamp, which is written last (the owner on
+        /// #303, «اترك الختم للنهاية»), and is not rolled back: undoing it could break references (facts-excel 6.3). The next
+        /// press may then read it as changed by hand (R-02), or, when rows were already inserted, refuse it
+        /// <see cref="ResultSheetRefusalKind.TablesMoved"/>, which no agreement lifts; the owner chose this knowing it
+        /// (#303 -7748861389).
         /// </summary>
         Failed,
     }
@@ -79,8 +83,10 @@ namespace mbiXaddin.PlatformBridge
     internal sealed class ExcelResultWriteResult
     {
         public ExcelResultWriteResult(ExcelResultWriteStatus status, IEnumerable<ExcelResultSheetWritten> sheets = null, string sheetName = null,
-                                      ResultSheetPlan plan = null, IEnumerable<string> tables = null, Exception error = null)
+                                      ResultSheetPlan plan = null, IEnumerable<string> tables = null, Exception error = null,
+                                      string leftSheet = null)
         {
+            LeftSheet = leftSheet;
             Status = status;
             Sheets = (sheets ?? Enumerable.Empty<ExcelResultSheetWritten>()).ToList().AsReadOnly();
             SheetName = sheetName;
@@ -98,7 +104,11 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>The sheet refused, blocked or failed; <c>null</c> when every sheet was written.</summary>
         public string SheetName { get; }
 
-        /// <summary>The refused plan, whose <see cref="ResultSheetPlan.Refusal"/> says why and what is in the way; otherwise <c>null</c>.</summary>
+        /// <summary>
+        /// For <see cref="ExcelResultWriteStatus.Refused"/>, the refused plan, whose <see cref="ResultSheetPlan.Refusal"/> says why
+        /// and what is in the way; for <see cref="ExcelResultWriteStatus.Failed"/>, the plan of the sheet that failed, whose
+        /// <see cref="ResultSheetPlan.DroppedTables"/> may already be deleted; otherwise <c>null</c>.
+        /// </summary>
         public ResultSheetPlan Plan { get; }
 
         /// <summary>The kept tables whose header row is off, under their names on the sheet, for <see cref="ExcelResultWriteStatus.HeaderRowHidden"/>; otherwise empty.</summary>
@@ -106,12 +116,16 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>The exception that stopped a write midway; otherwise <c>null</c>.</summary>
         public Exception Error { get; }
+
+        /// <summary>For <see cref="ExcelResultWriteStatus.Failed"/>, a sheet this write added that Excel would not delete again; otherwise <c>null</c>.</summary>
+        public string LeftSheet { get; }
     }
 
     /// <summary>
     /// Writes a module's result sheet set into a workbook on Excel's thread (design 3.6.9, 4.6). It plans every sheet first,
     /// and writes nothing when one refuses. A sheet already written is rewritten in place, by whole rows, so every reference
-    /// into it keeps working; no sheet is deleted or cleared whole, and the user stays on their sheet. Text is written as
+    /// into it keeps working; no sheet of the user's or of earlier results is deleted or cleared whole, and the user stays on
+    /// their sheet. Protected View and legacy shared workbooks are the caller's to refuse first (W-01, W-04; D-S4, #171). Text is written as
     /// text, the values in blocks, then the formats and the page setup, and each sheet's stamp last, with the input
     /// fingerprint it is given and the output fingerprint of the values read back. Like every write, it clears Excel's undo
     /// list (design 4.6 rule 1; SP-E1 Q2). It holds no COM object after it returns; the workbook is the caller's.
@@ -183,7 +197,9 @@ namespace mbiXaddin.PlatformBridge
                         }
                         catch (Exception ex)
                         {
-                            return new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, written, pair.Value.SheetName, error: ex);
+                            string left = pair.Value.CreatesSheet && !DeleteAdded(workbook, pair.Value.SheetName) ? pair.Value.SheetName : null;
+                            return new ExcelResultWriteResult(ExcelResultWriteStatus.Failed, written, pair.Value.SheetName, pair.Value,
+                                                              error: ex, leftSheet: left);
                         }
                     }
                 }
@@ -193,6 +209,25 @@ namespace mbiXaddin.PlatformBridge
             return new ExcelResultWriteResult(ExcelResultWriteStatus.Written, written);
         }
 
+        // Deletes a sheet this write added, alerts off in the fast-write scope; false when Excel would not (ExcelTableCreation's RollBack).
+        private static bool DeleteAdded(Excel.Workbook workbook, string sheetName)
+        {
+            Excel.Worksheet added = null;
+            try
+            {
+                added = ExcelResultSheetReader.FindWorksheet(workbook, sheetName);
+                if (added == null) return true;
+                added.Delete();
+                return true;
+            }
+            catch (Exception) { return false; }
+            finally { ComInterop.Release(added); }
+        }
+
+        /// <summary>
+        /// One sheet: open, prepare, write, read the tables back for the output fingerprint, page setup, then the stamp. Runs on
+        /// Excel's thread, inside the caller's fast-write scope.
+        /// </summary>
         private static ExcelResultSheetWritten WriteSheet(Excel.Workbook workbook, ResultStamp stamp, ResultSheet sheet, ResultSheetPlan plan,
                                                          string inputFingerprint, IContentHasher hasher)
         {
