@@ -13,7 +13,8 @@ namespace mbi.platform.drawing
     /// <summary>
     /// A north arrow or a scale bar at an anchor, sized in device-independent pixels (design-shell.md 8.1). The renderer
     /// draws it no further than <see cref="Size"/> from the anchor on each axis, so its bounds in the scene are the
-    /// anchor alone.
+    /// anchor alone. Its reach on the device (DeviceReach) is that size in pixels, and the hit test measures from the
+    /// same square.
     /// </summary>
     public sealed class Symbol : Primitive
     {

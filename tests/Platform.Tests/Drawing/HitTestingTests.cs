@@ -16,8 +16,8 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class HitTestingTests
     {
-        private static readonly Point2 Grid = new Point2(2_700_100.125, 1_234_050.25);
-        private static readonly Size Screen = new Size(640, 480);
+        internal static readonly Point2 Grid = new Point2(2_700_100.125, 1_234_050.25);
+        internal static readonly Size Screen = new Size(640, 480);
 
         /// <summary>2 device-independent pixels wide: 2 px at 96 DPI, so half its width is 1 px.</summary>
         private static readonly StrokeStyle Pen = new StrokeStyle("drawing.structure", LineKind.Solid, 2, SizeUnit.Device);
@@ -350,7 +350,7 @@ namespace Platform.Tests.Drawing
         }
 
         /// <summary>The point <paramref name="u"/> pixels across and <paramref name="v"/> pixels up from <see cref="Grid"/> in the view.</summary>
-        private static Point2 At(ViewTransform view, double u, double v)
+        internal static Point2 At(ViewTransform view, double u, double v)
             => new Point2(Grid.X + u / view.Scale, Grid.Y + v / view.ScaleUp);
 
         /// <summary>How far that point is from the shape, with the test's box should the shape be a label.</summary>
@@ -380,7 +380,7 @@ namespace Platform.Tests.Drawing
         /// The test's canvas: a label's box is half an em wide for each character of its longest line, and one and a
         /// quarter em tall for each of its lines.
         /// </summary>
-        private static SizeF Box(Label label, double em)
+        internal static SizeF Box(Label label, double em)
         {
             string[] lines = label.Text.Split('\n');
             return new SizeF((float)(0.5 * em * lines.Max(line => line.Length)), (float)(1.25 * em * lines.Length));
