@@ -4,19 +4,21 @@ The owner's concept page for RebarX is the artifact "Piles module concept"
 (https://claude.ai/artifact/9mKjkWyxTwosBxpHWAMGBL, slug `46f961dd-e409-4de5-80fc-ca4c72741fc3`, version
 `1797367770-68e8`). Its plan is #310.
 
-v16 is v14 with this session's suggestions 4 and 5 for the window's navigation, which the owner approved: «Yes, draw v16».
+v16 is v15 with the owner's seven notes of 2026-12-16 on v15, and their two answers that day:
 
-4. **Drawing and Checks leave the navigation.**
-   - Drawing becomes «⤢ Widen» in the right pane's title. It widens the pane to the window and adds a Sheet tab: the
-     DXF sheet, its layers, its paper, and Export DXF.
-   - Checks becomes the Issues tab in the right pane, with its count. Pressing the count in the status bar opens it
-     too, as #506 tests (Issues, Details, Help, Drawing).
-   - A warning that one type's piles have different toe levels is worked out from the Piles rows.
-5. **One Cage item for every type.**
-   - A type picker (P1 / P2 / P3) sits at the top of the Cage page.
-   - The three zone tables become tabs. The tab chosen is the zone type lit in the elevation.
-
-v1 to v14 are copied unchanged, with their hashes pinned.
+1. **New pile type** sits above the Pile types table, as Add pile sits above Piles.
+2. **Recognize** leaves the pages: «First open and ⋯ More only (Recommended)». It stays on the first-open screen and
+   as «Recognize again» in ⋯ More. **Calculate** moves to the status bar: «In the status bar». It shows
+   «inputs changed» until it writes the RebarX BBS sheet.
+3. and 5. **The head and toe sketch** leaves the middle. The right pane's Drawing, on Pile types and Cage, draws every
+   column of RebarX_PileTypes with its value: the diameter, the cover, the cage length and the seven head and toe columns
+   (#344), with the cut-off and toe from Piles and the two derived cap levels.
+4. **Removing a row** works the same way in every table: the same × at the end of each row, in Pile types, Piles and the
+   zone tables. It is disabled where a rule forbids it, such as a bar type's last zone (Z-02) or the last type.
+6. **Each check is a row** with what it checks, the value against the limit, the result, what a failure does and its
+   source. The Issues tab names each issue's rule id; the rule texts and sources are read from
+   `modules/rebarx/mbi.rebarx.core/Issues.cs` at build time.
+7. **Help on Cage** takes the right pane's whole width.
 
 ## Rebuild
 
