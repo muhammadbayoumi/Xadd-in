@@ -759,6 +759,32 @@ try {
     }
     else { Ok 'the DLL changed' }
 
+    # The second proof: against THIS run's own start (#483). The one above holds the DLL against
+    # the kept baseline, from before the run that stopped. It cannot tell a DLL rebuilt after
+    # that run from one built for what THIS run pulled. Measured before this proof existed: X.cs
+    # pulled, then a stop here under -SkipBuild; the DLL rebuilt; Y.cs pushed; -SkipBuild again:
+    # "OK the DLL changed", exit 0, the baseline file deleted, and "The build is in place" over a
+    # DLL built before Y.cs arrived. So compiled source that came in since this run began must
+    # have moved the bytes since then too. Where this run began at the baseline's HEAD - a first
+    # run, or a resume from a stop before any pull - the range below is the one above, so this
+    # proof is skipped.
+    if ($runHead -ne $baseHead) {
+        $compiledNow = @((Invoke-Git $R @('diff','--name-only',($runHead + '..HEAD'),'--',$script:ProjectDir)).Lines | Where-Object { $_ })
+        if ($compiledNow.Count -gt 0 -and $newHash -eq $runDllHash) {
+            if ($SkipBuild) {
+                # The same remedy as above, and it holds here too: this stop leaves the baseline
+                # file in place, so the re-run proves the DLL against the KEPT baseline, and the
+                # proof above is what reaches step 16.
+                Die 'The pull brought compiled changes and -SkipBuild skipped the build: build now in Visual Studio, then run this script again with -SkipBuild.' ($compiledNow.Count.ToString() + ' compiled file(s) came in during THIS run''s pull, and the DLL still has the bytes it had when this run began, so it does not contain them. The tree is proven and the pull is done; only the build is missing. This run stops short of clearing the render cache (step 16), and -Verify does not clear it either: the re-run does both.')
+            }
+            else {
+                Die 'the DLL is BYTE-IDENTICAL to the one from before the pull.' ($compiledNow.Count.ToString() + ' compiled file(s) came in during THIS run''s pull and the compiler produced the same bytes it had when this run began: it did not compile them. This is the 23:20 failure. Check the build log for a skipped CoreCompile.')
+            }
+        }
+        elseif ($compiledNow.Count -gt 0) { Ok ('and against where THIS run began: ' + $compiledNow.Count.ToString() + ' compiled file(s) came in since, and the DLL is not the one it began with') }
+        else { Ok 'nothing compiled came in since this run began, so its own start has nothing more to prove' }
+    }
+
     Step 'Re-fetch and re-assert - close the interval'
     $f2 = Invoke-Git $R @('fetch','origin','--quiet')
     # A failed fetch leaves @{u} where it was, so the count below would print 0 0 and prove nothing.
