@@ -205,7 +205,7 @@ namespace mbi.platform.editing
             return copy;
         }
 
-        // Every row and count the write takes from the layout, so a plan made for another sheet of the same shape is caught.
+        // The layout's inputs: every row of it follows from the stamp's rows and each block's lines, body rows and total row.
         private static bool SameLayout(ResultSheetLayout planned, ResultSheetLayout actual)
         {
             if (planned.StampLastRow != actual.StampLastRow || planned.ColumnCount != actual.ColumnCount
@@ -214,8 +214,7 @@ namespace mbi.platform.editing
             for (int i = 0; i < planned.Blocks.Count; i++)
             {
                 ResultBlockLayout a = planned.Blocks[i], b = actual.Blocks[i];
-                if (a.TitleRow != b.TitleRow || a.LineCount != b.LineCount || a.HeaderRow != b.HeaderRow
-                    || a.BodyRowCount != b.BodyRowCount || a.TotalRow != b.TotalRow || a.LastRow != b.LastRow)
+                if (a.LineCount != b.LineCount || a.BodyRowCount != b.BodyRowCount || (a.TotalRow == 0) != (b.TotalRow == 0))
                     return false;
             }
             return true;

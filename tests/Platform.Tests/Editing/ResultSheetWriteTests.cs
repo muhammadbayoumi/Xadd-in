@@ -183,6 +183,9 @@ namespace Platform.Tests.Editing
             ResultSheet narrower = new ResultSheet("RebarX BBS", wider.Blocks.Take(4).Concat(new[] { new ResultBlock("Wide", null, new ResultTable("RebarX_Wide",
                 Enumerable.Range(1, 3).Select(i => new ResultColumn("C" + i, ResultColumnKind.Number)).ToList(), new IReadOnlyList<CellValue>[0])) }).ToList());
             Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), wider, Added(Stamp(), narrower))).ParamName);
+            var totalled = new ResultSheet("RebarX BBS", BbsSheet().Blocks.Select(b => b.Table?.Name != "RebarX_BBS" ? b
+                : new ResultBlock(b.Title, b.Lines, Table("RebarX_BBS", 10, total: true))).ToList());
+            Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), totalled, plan)).ParamName);
             var fewerBlocks = new ResultSheet("RebarX BBS", BbsSheet().Blocks.Take(3).ToList());
             Assert.Equal("plan", Assert.Throws<ArgumentException>(() => ResultSheetWrite.Of(Stamp(), fewerBlocks, plan)).ParamName);
 
