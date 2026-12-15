@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace mbi.window.core
 {
     /// <summary>
-    /// One tab a product supplies to the side pane (#306, part 6): its title and its own buttons, which D2 draws
-    /// beside its title. A tab that works is active. One whose use is not decided yet, or which cannot act now, is
+    /// One tab a product supplies to the side pane (#306, part 6): its title and its own buttons, which D2 shows
+    /// with its title. A tab that works is active. One whose use is not decided yet, or which cannot act now, is
     /// drawn inactive, and the window says its reason in its tooltip. The core holds the tab as data, set and read on
     /// the window's UI thread.
     /// <para>
@@ -19,7 +19,8 @@ namespace mbi.window.core
         /// <param name="id">The tab's id.</param>
         /// <param name="title">The tab's title, as the side pane shows it.</param>
         /// <param name="buttons">
-        /// The tab's own buttons, in the order D2 draws them beside its title, or null where it has none.
+        /// The tab's own buttons, in order, or null where it has none. D2 draws the main one beside the tab's title, and
+        /// the others go in the menu its title's ⌄ opens, in this order.
         /// </param>
         /// <param name="inactive">
         /// Why the window draws the tab inactive, or <see cref="InactiveReason.None"/> for a tab that works.
@@ -96,7 +97,10 @@ namespace mbi.window.core
         /// <summary>The tab's title, as the side pane shows it.</summary>
         public string Title { get; }
 
-        /// <summary>The tab's own buttons, in the order given, which D2 draws beside its title.</summary>
+        /// <summary>
+        /// All the tab's own buttons, in the order given. D2 draws only <see cref="MainButton"/> beside the tab's title;
+        /// <see cref="OtherButtons"/> go in the menu its title's ⌄ opens (#413 item 32).
+        /// </summary>
         public IReadOnlyList<PageAction> Buttons { get; }
 
         /// <summary>
