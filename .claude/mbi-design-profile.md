@@ -183,7 +183,9 @@ short:
   here. **Approved for the mbi.platform window** (W-S5, #181 issuecomment-7741202976,
   2026-12-15):
   - **the loading skeleton** in a page (C), in place of a progress bar: «هيكل رمادي
-    (Supabase)», because it is Supabase's base (`ds/components/skeleton.mdx@86c813ec:3`);
+    (Supabase)», because it is Supabase's base (`ds/components/skeleton.mdx@86c813ec:3`). The
+    same skeleton covers the editable grid (W-S7) while its table is read from Excel, with the
+    column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806);
   - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
     (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
     Toggle pattern;
