@@ -284,6 +284,7 @@ namespace Modules.Tests
         public IUiDispatcher Ui => null;
         public CancellationToken ShutdownToken => Closing.Token;
         public Version HostVersion { get; } = new Version(1, 0, 1, 78);
+        public mbi.platform.hosting.IShell Shell => null;
 
         public bool TryGetService<T>(out T service) where T : class
         {
