@@ -249,7 +249,7 @@ namespace mbi.rebarx.ui
     /// Where a cell sits in the workbook: its table, its row and its column. A cell the core cites is one column of one
     /// row, a whole row (no header), a whole table (sheet row 0, no header), or one column of a whole table (sheet row 0
     /// with a header), as for the Preferences row of a table without one. A cell the platform reports may also sit on the
-    /// header row, with no key, as a missing or repeated header does (<see cref="TableProblem"/>).
+    /// header row, with no key, as a repeated header does (<see cref="TableProblem"/>).
     /// </summary>
     public sealed class InputCell
     {

@@ -59,7 +59,8 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// The piles' Type column is missing: the platform says so once, of the whole table, and the core finds each pile's
-        /// type blank (V-04). Both piles' issues are under the platform's one finding.
+        /// type blank (V-04). Both piles' issues are under the platform's one finding; the second pile's blank mark, on a column
+        /// the table holds, keeps its own group.
         /// </summary>
         [Fact]
         public void A_core_issue_on_a_missing_column_is_under_the_platforms_one_finding()
@@ -67,12 +68,12 @@ namespace RebarX.UI.Tests
             object[] headers = RebarXTables.Piles.Columns.Select(c => (object)c.Header).Where(h => (string)h != "Type").ToArray();
             TableSnapshot piles = Sheet.ReadUnder(RebarXTables.Piles, headers,
                 Sheet.Row("A1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A2", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row(null, 1003.6, 2000, -2.5, -20.5));
             PileInput input = PileInput.Read(Example.Workbook(piles));
 
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
 
-            Assert.Equal(new[] { "Piles 0 '' Type: table.missing-header | V-04 V-04" },
+            Assert.Equal(new[] { "Piles 0 '' Type: table.missing-header | V-04 V-04", "Piles 6 '' Pile: table.missing-key | P-02" },
                          groups.Where(g => g.Cell.TableId == PileTables.Piles).Select(Describe));
         }
 
