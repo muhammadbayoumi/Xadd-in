@@ -12,9 +12,9 @@ namespace mbi.platform.drawing
     public delegate SizeF TextMeasure(Label label, double emPixels);
 
     /// <summary>
-    /// Hit-testing in the drawing (design-shell.md 8.3): how far a point of the scene lies from what a shape draws in a
-    /// view, in device pixels. The distance is the exact one a pick compares with its tolerance; finding the candidates
-    /// by bounds, and the tolerance, come later.
+    /// Hit-testing in the drawing (design-shell.md 8.3): which shape a point of the scene picks in a view
+    /// (<see cref="Pick"/>), and how far, in device pixels, the point lies from what a shape draws
+    /// (<see cref="Distance"/>).
     /// </summary>
     public static class HitTesting
     {
@@ -25,7 +25,7 @@ namespace mbi.platform.drawing
         /// <param name="measure">How the canvas measures a label's text. It is asked only for a label, but never null.</param>
         /// <returns>The distance in device pixels: 0 on what the shape draws.</returns>
         /// <remarks>
-        /// A label's box is the size `measure` gives, its alignment point on the anchor, turned by its direction on the
+        /// A label's box is the size <paramref name="measure"/> gives, its alignment point on the anchor, turned by its direction on the
         /// device about the anchor, as Graphics.DrawString places text at a point with a StringFormat's Alignment and
         /// LineAlignment; it is never squashed. Strokes are measured from their centre lines less half their width, so ends
         /// and corners count as round: a flat end is reached up to half the pen's width early. A filled area is 0 inside by
@@ -41,6 +41,97 @@ namespace mbi.platform.drawing
             if (measure == null) throw new ArgumentNullException(nameof(measure));
             Require.Point(point, nameof(point));
 
+            return Measure(shape, view, point, measure, double.PositiveInfinity);
+        }
+
+        /// <summary>
+        /// The shape a point picks in a view (design-shell.md 8.3): of the shapes whose ink lies within the tolerance of
+        /// the point, the one in the layer of the highest <see cref="Layer.HitPriority"/>, then the nearest, then the
+        /// one drawn last. A shape with an empty <see cref="Primitive.Entity"/> is drawing only, and is never picked.
+        /// </summary>
+        /// <param name="scene">The scene, its layers in drawing order.</param>
+        /// <param name="view">The view the scene is drawn in, at the scene's vertical exaggeration.</param>
+        /// <param name="point">
+        /// A point of the scene, each coordinate within <see cref="Scene.MostCoordinate"/>: where the pointer is, through
+        /// <see cref="ViewTransform.ToWorld"/>.
+        /// </param>
+        /// <param name="tolerancePixels">
+        /// How far from a shape's ink, in device pixels, the point still picks it: 0 or more, and at most
+        /// <see cref="ViewTransform.MostMargin"/>.
+        /// </param>
+        /// <param name="measure">How the canvas measures a label's text. It is asked only for a label, but never null.</param>
+        /// <returns>The shape picked, or null when no shape is within the tolerance.</returns>
+        /// <remarks>
+        /// A shape is a candidate when its bounds, grown by its reach on the device as culling grows them, and then
+        /// by the tolerance, hold the point; only a candidate is measured, and an arc only within the tolerance of the
+        /// point. A module that draws lines over an area puts the area in a layer of lower priority: otherwise a point
+        /// a few pixels off a line, inside the area, picks the area.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">The scene, the view or the measure is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// A coordinate of the point passes <see cref="Scene.MostCoordinate"/>, or the tolerance is negative, not finite
+        /// or over <see cref="ViewTransform.MostMargin"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">The view's vertical exaggeration is not the scene's.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The measure gives a width or a height that is negative, NaN or infinite, or a shape is of a kind with no
+        /// hit test.
+        /// </exception>
+        public static Primitive Pick(Scene scene, ViewTransform view, Point2 point, double tolerancePixels, TextMeasure measure)
+        {
+            if (scene == null) throw new ArgumentNullException(nameof(scene));
+            if (view == null) throw new ArgumentNullException(nameof(view));
+            if (measure == null) throw new ArgumentNullException(nameof(measure));
+            Require.Point(point, nameof(point));
+            Require.Margin(tolerancePixels, nameof(tolerancePixels));
+            if (view.VerticalExaggeration != scene.VerticalExaggeration)
+                throw new ArgumentException("The view draws y " + view.VerticalExaggeration + " times x, and the scene "
+                                            + scene.VerticalExaggeration + " times.", nameof(view));
+
+            Primitive best = null;
+            Layer bestLayer = null;
+            double bestDistance = 0;
+            foreach (Layer layer in scene.Layers)
+            {
+                foreach (Primitive shape in layer.Primitives)
+                {
+                    if (shape.Entity.IsEmpty) continue;
+
+                    // Only a candidate is measured: its bounds grown by its reach on the device, then by the tolerance.
+                    Bounds grown = Culling.Grown(shape, view)
+                        .Inflate(tolerancePixels / view.Scale, tolerancePixels / view.ScaleUp);
+                    if (!grown.Contains(point)) continue;
+                    double distance = Measure(shape, view, point, measure, tolerancePixels);
+                    if (distance > tolerancePixels) continue;
+
+                    // The `<=` gives a tie to the shape drawn last.
+                    if (best == null || layer.HitPriority > bestLayer.HitPriority
+                        || (layer.HitPriority == bestLayer.HitPriority && distance <= bestDistance))
+                    {
+                        best = shape;
+                        bestLayer = layer;
+                        bestDistance = distance;
+                    }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// The distance <see cref="Distance"/> gives, without its checks. An arc is measured in a window round the
+        /// point grown by the distance to the arc's start or by <paramref name="most"/> and half the pen, whichever is
+        /// less, and 1 pixel more: a distance up to <paramref name="most"/> is right to 0.01 pixel, and one past it
+        /// comes out past <paramref name="most"/>, less 0.01 pixel.
+        /// </summary>
+        /// <param name="shape">The shape, of any kind.</param>
+        /// <param name="view">The view the shape is drawn in.</param>
+        /// <param name="point">A point of the scene, each coordinate within <see cref="Scene.MostCoordinate"/>.</param>
+        /// <param name="measure">How the canvas measures a label's text. It is asked only for a label, but never null.</param>
+        /// <param name="most">
+        /// How far from the shape's ink, in device pixels, the distance must be right: infinity for every distance.
+        /// </param>
+        private static double Measure(Primitive shape, ViewTransform view, Point2 point, TextMeasure measure, double most)
+        {
             switch (shape)
             {
                 case Marker marker: return MarkerDistance(marker, point, view);
@@ -48,7 +139,7 @@ namespace mbi.platform.drawing
                 case Symbol symbol: return SymbolDistance(symbol, point, view);
                 case Polyline line: return PolylineDistance(line, point, view);
                 case Polygon area: return PolygonDistance(area, point, view);
-                case Arc arc: return ArcDistance(arc, point, view);
+                case Arc arc: return ArcDistance(arc, point, view, most);
                 default: throw new InvalidOperationException("No hit test for " + shape.GetType().Name + ".");
             }
         }
@@ -62,8 +153,8 @@ namespace mbi.platform.drawing
         {
             double u, v;
             Offsets(point, marker.Point, view, out u, out v);
-            double r = view.PixelsOf(marker.Size, marker.Unit) / 2;
-            double o = view.PixelsOf(Marker.OutlineWidth, SizeUnit.Device) / 2;
+            double r = marker.Radius(view);
+            double o = Marker.HalfPen(view);
             double d = Math.Sqrt(u * u + v * v);
             switch (marker.Kind)
             {
@@ -119,7 +210,8 @@ namespace mbi.platform.drawing
         {
             double u, v;
             Offsets(point, symbol.Anchor, view, out u, out v);
-            double s = view.PixelsOf(symbol.Size, SizeUnit.Device);
+            // How far it is drawn from its anchor on each axis: the reach culling grows its bounds by.
+            double s = symbol.DeviceReach(view);
             return Hypot(Math.Max(Math.Abs(u) - s, 0), Math.Max(Math.Abs(v) - s, 0));
         }
 
@@ -172,16 +264,19 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// How far the point is from an arc, measured on its chords, less half its stroke's width. The arc is flattened to
-        /// 0.01 pixel only inside a window reaching 1 pixel more than the distance from the point to the arc's start: the
-        /// start is on the arc, so that distance bounds the arc's own from above, and every chord left coarse lies outside
-        /// the window, further still. So the answer is within 0.01 pixel of the arc at any range.
+        /// 0.01 pixel only inside a window reaching 1 pixel more than the less of the distance from the point to the
+        /// arc's start and of <paramref name="most"/> and half the stroke's width: the start is on the arc, so that
+        /// distance bounds the arc's own from above, and every chord left coarse lies outside the window, further still.
+        /// So the answer is within 0.01 pixel of the arc up to <paramref name="most"/> (<see cref="Measure"/>), and past
+        /// it comes out past it, less 0.01 pixel.
         /// </summary>
-        private static double ArcDistance(Arc arc, Point2 point, ViewTransform view)
+        private static double ArcDistance(Arc arc, Point2 point, ViewTransform view, double most)
         {
             double h = Primitive.HalfWidth(arc.Stroke, view);
             Point2 start = Arc.PointAt(arc.Centre, arc.Radius, arc.StartAngle);
             double toStart = SegmentDistance(point, start, start, view);
-            Bounds window = Bounds.Of(point).Inflate((toStart + 1) / view.Scale, (toStart + 1) / view.ScaleUp);
+            double grow = Math.Min(toStart, most + h) + 1;
+            Bounds window = Bounds.Of(point).Inflate(grow / view.Scale, grow / view.ScaleUp);
             IReadOnlyList<Point2> points = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, view, window,
                                                           Flattening.SmallestTolerance);
             return Math.Max(0, PathDistance(points, false, point, view) - h);

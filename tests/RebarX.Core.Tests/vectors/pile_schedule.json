@@ -1,5 +1,5 @@
 {
- "schema": "rebarx-pile-vectors/3",
+ "schema": "rebarx-pile-vectors/4",
  "generator": "tools/rebarx/pile_model.py",
  "units": "mm",
  "cases": [
@@ -7,12 +7,13 @@
    "id": "workbook-spiral",
    "note": "The owner's workbook (D 1200, cover 75, T12 at 150, 1 m, lap 60 bar diameters) with the exact helix: 12000 + 10483 where the workbook's simplified turn gives 12000 + 10460. No end turns, as the workbook.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 60.0,
      "lapSpiral": 60.0,
      "lapRing": 60.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -138,12 +139,13 @@
    "id": "example-p1",
    "note": "The study's example pile P1 (#231 issuecomment-7493440403): 24 piles, 20T25 to 10 m then 10T25, T12 at 100 to 3 m then at 150, T20 rings at 2 m.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 60.0,
      "lapSpiral": 60.0,
      "lapRing": 60.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -563,14 +565,15 @@
   },
   {
    "id": "spiral-sizes-and-ring-zones",
-   "note": "Two types, laps 40/48/30. Q1: two spiral sizes (the T16 sets the cage), rings at 2 m then 3 m sharing the 6 m ring. Q2: rings at 2 m to 5 m with a ring at 5 m, the zone's bottom, then at 2.5 m: the ring at 5 m is counted once, with the zone above. Zones given out of order.",
+   "note": "Two types, laps 40/48/30. Q1: two spiral sizes (the T16 sets the cage), rings at 2 m then 3 m sharing the 6 m ring. Q2: rings at 2 m to 5 m with a ring at 5 m, the zone's bottom, then at 2.5 m: the ring at 5 m is counted once, with the zone above. Zones given out of order. Q1 takes the project's cover, 75.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 48.0,
      "lapRing": 30.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -582,7 +585,7 @@
      {
       "mark": "Q1",
       "diameter": 1000.0,
-      "cover": 75.0,
+      "cover": null,
       "cageLength": 15000.0,
       "piles": 7
      },
@@ -1076,14 +1079,15 @@
   },
   {
    "id": "curtailment-at-the-bottom",
-   "note": "Bars that stop 1 m above the cage bottom run one lap (1 m) to the bottom and join the full-length group; a 12 m run is one stock bar.",
+   "note": "Bars that stop 1 m above the cage bottom run one lap (1 m) to the bottom and join the full-length group; a 12 m run is one stock bar. C1's number of piles is left out: its 3 rows in the piles table count.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -1097,7 +1101,7 @@
       "diameter": 900.0,
       "cover": 75.0,
       "cageLength": 12000.0,
-      "piles": 3
+      "piles": null
      }
     ],
     "longitudinal": [
@@ -1283,12 +1287,13 @@
    "id": "long-cage",
    "note": "A 30 m cage: T32 runs need three stock bars, the spiral many.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 50.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -1466,12 +1471,13 @@
    "id": "zones-that-do-not-cover",
    "note": "E1: a gap in the longitudinal zones, an overlap in the spiral zones, rings past the cage bottom: each bar type is blocked. E2: no spiral zones, which blocks the spiral and the rings; its longitudinal bars are still cut. E3 has a number of piles of 0.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 60.0,
      "lapSpiral": 60.0,
      "lapRing": 60.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -1754,12 +1760,13 @@
    "id": "clear-spacing",
    "note": "A 600 mm pile with 14T20 at the top: the clear spacing is about 71 mm, under 100 mm, a warning; the bars are still cut. The minimum is the project's number.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -1945,14 +1952,15 @@
   },
   {
    "id": "counts-and-levels",
-   "note": "The number of piles entered and the piles table (#231 issuecomment-7516569156, -7517020486): N1 is entered as 6 and has coordinates 4 times, a warning, and the schedule takes 6; one N1 pile is 9.5 m long for a 10 m cage, one has its toe above its cut-off, one has no toe and is not checked; a fifth has an easting and no northing, so no coordinates. N2 is entered as 3, and its one pile has levels and no coordinates: no warning. N3 is entered as 0.",
+   "note": "The number of piles entered and the piles table (#310 issuecomment-7747486697): N1 is entered as 6 and has 5 rows, with or without coordinates, so the schedule takes 5 and warns (P-06); 4 of them have coordinates, the fifth an easting and no northing, which P-04 warns; one N1 pile is 9.5 m long for a 10 m cage, one has its toe above its cut-off, one has no toe and is not checked. N2 is entered as 3 and has one row, with levels and no coordinates: the schedule takes 1 and warns (P-06), and P-04 is silent. N3 is entered as 0 and has no rows.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 60.0,
      "lapSpiral": 60.0,
      "lapRing": 60.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -2100,7 +2108,7 @@
     "types": [
      {
       "type": "N1",
-      "piles": 6,
+      "piles": 5,
       "computed": {
        "longitudinal": true,
        "spiral": true,
@@ -2108,7 +2116,7 @@
       },
       "spiralInsideDiameter": 730.0,
       "kgPerPile": 425.9848148148148,
-      "kgTotal": 2555.908888888889,
+      "kgTotal": 2129.9240740740743,
       "bars": [
        {
         "role": "longitudinal",
@@ -2123,10 +2131,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N1-01",
-        "piles": 6,
-        "total": 72,
+        "piles": 5,
+        "total": 60,
         "kgEach": 24.691358024691358,
-        "kgTotal": 1777.7777777777778
+        "kgTotal": 1481.4814814814815
        },
        {
         "role": "spiral",
@@ -2141,10 +2149,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N1-02",
-        "piles": 6,
-        "total": 84,
+        "piles": 5,
+        "total": 70,
         "kgEach": 7.4074074074074066,
-        "kgTotal": 622.2222222222222
+        "kgTotal": 518.5185185185185
        },
        {
         "role": "spiral",
@@ -2159,10 +2167,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N1-03",
-        "piles": 6,
-        "total": 6,
+        "piles": 5,
+        "total": 5,
         "kgEach": 1.6648148148148147,
-        "kgTotal": 9.988888888888889
+        "kgTotal": 8.324074074074074
        },
        {
         "role": "ring",
@@ -2177,16 +2185,16 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N1-04",
-        "piles": 6,
-        "total": 30,
+        "piles": 5,
+        "total": 25,
         "kgEach": 4.864,
-        "kgTotal": 145.92
+        "kgTotal": 121.6
        }
       ]
      },
      {
       "type": "N2",
-      "piles": 3,
+      "piles": 1,
       "computed": {
        "longitudinal": true,
        "spiral": true,
@@ -2194,7 +2202,7 @@
       },
       "spiralInsideDiameter": 730.0,
       "kgPerPile": 425.9848148148148,
-      "kgTotal": 1277.9544444444446,
+      "kgTotal": 425.9848148148148,
       "bars": [
        {
         "role": "longitudinal",
@@ -2209,10 +2217,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N2-01",
-        "piles": 3,
-        "total": 36,
+        "piles": 1,
+        "total": 12,
         "kgEach": 24.691358024691358,
-        "kgTotal": 888.8888888888889
+        "kgTotal": 296.2962962962963
        },
        {
         "role": "spiral",
@@ -2227,10 +2235,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N2-02",
-        "piles": 3,
-        "total": 42,
+        "piles": 1,
+        "total": 14,
         "kgEach": 7.4074074074074066,
-        "kgTotal": 311.1111111111111
+        "kgTotal": 103.7037037037037
        },
        {
         "role": "spiral",
@@ -2245,10 +2253,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N2-03",
-        "piles": 3,
-        "total": 3,
+        "piles": 1,
+        "total": 1,
         "kgEach": 1.6648148148148147,
-        "kgTotal": 4.9944444444444445
+        "kgTotal": 1.6648148148148147
        },
        {
         "role": "ring",
@@ -2263,10 +2271,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "N2-04",
-        "piles": 3,
-        "total": 15,
+        "piles": 1,
+        "total": 5,
         "kgEach": 4.864,
-        "kgTotal": 72.96
+        "kgTotal": 24.32
        }
       ]
      },
@@ -2369,8 +2377,26 @@
       "severity": "Warning",
       "data": {
        "type": "N1",
-       "count": 6,
+       "count": 5,
        "coordinates": 4
+      }
+     },
+     {
+      "rule": "P-06",
+      "severity": "Warning",
+      "data": {
+       "type": "N1",
+       "count": 6,
+       "piles": 5
+      }
+     },
+     {
+      "rule": "P-06",
+      "severity": "Warning",
+      "data": {
+       "type": "N2",
+       "count": 3,
+       "piles": 1
       }
      },
      {
@@ -2381,19 +2407,20 @@
       }
      }
     ],
-    "kgTotal": 3833.8633333333337
+    "kgTotal": 2555.908888888889
    }
   },
   {
    "id": "rising-count",
    "note": "A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to 15 m. The 10 bars added start one lap (1 m) above 4 m; at 9 m the bars added last stop first, 8 of them, running a lap to 10 m.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -2629,12 +2656,13 @@
    "id": "size-change",
    "note": "A bar size per zone (#231 issuecomment-7517020486, (2)), with the options left at their first choice: 20T32 to 5 m, then 20T25 to 14 m. The T32 bars run the larger bar's lap (40 x 32 = 1280) down past 5 m; the rings above 6280 sit inside the T32 bars, those below inside the T25. Over that lap the 20 lapped pairs have 98.5 mm clear, just under 100: S-01.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -2867,12 +2895,13 @@
    "id": "size-change-options",
    "note": "The other choice of each option: the smaller bar's lap (40 x 20 = 800), run up by the lower bars, and bars added at their zone's top. M2: 12T20 to 6 m, then 18T25 to 13 m: the 12 T25 bars start at 5.2 m, the 6 added at 6 m; the rings from 5.2 m down sit inside the T25. M3 changes size across a gap: Z-01 stops its longitudinal bars and its rings, and leaves its spiral.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Smaller",
      "sizeChangeLapPosition": "LowerBarsRunUp",
      "addedBarsStart": "AtZoneTop",
@@ -3206,12 +3235,13 @@
    "id": "laps-and-spacing",
    "note": "S-01 at the laps, each bar line's lapped bars as one bar (#231 issuecomment-7550283817). L4: 16T25 to 11.5 m, then 16T20; the T25 run, 12500 with its 1000 lap past 11.5 m, takes a 12 m stock bar and the rest from 11 m, so from 11.5 to 12 m each bar line holds three bars: 87.0 mm clear over the lap from 11 to 12.5 m, under 100. L5: 10T25 to 6 m, then 20T20: from 6 to 7 m, 10 lapped pairs and the 10 bars added from 5.2 m: 80.9 mm. L6: 20T25 to 6 m, 12T25 to 7.5 m, then 20T25; the 8 bars that stop run to 7 m and the 8 added start at 6.5 m in their places (#231 issuecomment-7564656022): from 6.5 to 7 m, 20 places, 8 of them pairs, 75.9 mm. Each zone alone has 100 mm or more.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -3851,12 +3881,13 @@
    "id": "laps-each-bar-alone",
    "note": "The same cages, each bar at a lap counted alone (LapClearSpacing EachBarAlone): L4's 48 bars from 11.5 to 12 m give 27.6 mm; L5's 30 bars from 6 to 7 m give 59.1 mm; L6's 28 bars from 6.5 to 7 m give 65.1 mm.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -4496,12 +4527,13 @@
    "id": "rings-even",
    "note": "Rings spread evenly with a ring at each end (RingDistribution EvenWithBothEnds). G1: T16 at 2.6 m over 12 m become 6 at 2.4 m; the T25 bars end at 7.3 m, so 4 rings sit inside them and 2 inside the T20. G2: 4 T16 over 0 to 5 m at 1.67 m, then 3 T12 to 12 m at 2.33 m, the ring at 5 m counted once, with the zone above.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",
@@ -4859,12 +4891,13 @@
    "id": "rings-from-top",
    "note": "Rings from each zone's top at its spacing alone (RingDistribution FromTop), v0.1's first reading. G1: 5 rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then 3 T12 from 5 m.",
    "input": {
-    "settings": {
+    "preferences": {
      "stockLength": 12000.0,
      "lapLongitudinal": 40.0,
      "lapSpiral": 60.0,
      "lapRing": 40.0,
      "minClearSpacing": 100.0,
+     "cover": 75.0,
      "sizeChangeLapBar": "Larger",
      "sizeChangeLapPosition": "UpperBarsRunDown",
      "addedBarsStart": "OneLapAbove",

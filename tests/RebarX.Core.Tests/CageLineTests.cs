@@ -47,7 +47,7 @@ namespace RebarX.Core.Tests
         {
             var input = new Input
             {
-                Settings = Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60),
+                Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60),
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 75, 18000, 2) },
                 Spiral = new List<SpiralZoneRow>
                 {
@@ -253,7 +253,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_blocked_longitudinal_bar_type_has_no_lines_and_no_laps()
         {
-            var input = new Input { Settings = Input.With(lapLong: 250) };
+            var input = new Input { Preferences = Input.With(lapLong: 250) };
 
             PileSchedule schedule = input.Build();
 
@@ -267,7 +267,7 @@ namespace RebarX.Core.Tests
         public void A_lap_too_long_to_cut_leaves_no_lines_and_no_laps()
         {
             // K-01 stops the T32 bars without stopping their arrangement: no line and no lap is given for them all the same.
-            var input = new Input { Settings = Input.With(stock: 6000, lapLong: 100) }.WithLongitudinal(0, 5000, 16, 32, 5000, 12000, 16, 25);
+            var input = new Input { Preferences = Input.With(stock: 6000, lapLong: 100) }.WithLongitudinal(0, 5000, 16, 32, 5000, 12000, 16, 25);
 
             PileSchedule schedule = input.Build();
 

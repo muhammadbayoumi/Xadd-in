@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RebarX concept v2, 2026-12-15</title>
+<meta name="claude:search" content="Version 2 of a concept page for a pile reinforcement module inside a desktop side window: where its button sits in a spreadsheet ribbon, the window's empty state with create and recognize actions, zone-by-zone input mirrored in a spreadsheet table, a Calculate action, the pile elevation with its spiral and lettered cross-sections, and an issues list naming cells. Open points are marked as open.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+/* v2 of the RebarX concept. Window values: Fluent's, as W-S5 approved them (#181 -7741222062); sizes from
+   platform/mbi.window.core/WindowSizes.cs, injected and asserted by build.py. Colours here are Fluent's neutral web
+   tokens, for showing only: this page decides no palette. */
+:root{color-scheme:light dark;--pg:light-dark(#f0f0f0,#141414);--bg1:light-dark(#fff,#292929);--bg2:light-dark(#fafafa,#1f1f1f);--fg1:light-dark(#242424,#fff);--fg2:light-dark(#424242,#d6d6d6);--fg3:light-dark(#616161,#adadad);--st1:light-dark(#d1d1d1,#666);--st2:light-dark(#e0e0e0,#525252);--brand:light-dark(#0f6cbd,#479ef5);--brandbg:light-dark(#0f6cbd,#115ea3);--sel:light-dark(#ebebeb,#383838);--bad:light-dark(#b10e1c,#dc626d);--warn:light-dark(#bc4b09,#faa06b);--good:light-dark(#0e700e,#54b054);--skel:light-dark(#e6e6e6,#3d3d3d);--xl:#217346;--xlg:light-dark(#d4d4d4,#4a4a4a);--ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--ar:"Noto Sans Arabic","Segoe UI",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--fg1);font:16px/1.6 var(--ar);overflow-x:clip}
+a{color:var(--brand)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header.top{background:var(--bg1);border-bottom:1px solid var(--st2);padding:22px 0 16px}
+h1{margin:0;font:700 clamp(24px,4vw,36px)/1.2 var(--ar)}
+.lead{margin:8px 0 0;color:var(--fg2);max-width:70ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;font-size:14px;color:var(--fg2)}
+.st{display:inline-flex;align-items:center;gap:6px;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.st.ok{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+.st.open{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.steps{display:flex;gap:6px;overflow-x:auto;padding:10px 0;position:sticky;top:0;background:var(--pg);z-index:5;border-bottom:1px solid var(--st2)}
+.steps a{flex:none;padding:6px 12px;border-radius:8px;background:var(--bg1);border:1px solid var(--st2);text-decoration:none;color:var(--fg1);font-size:14px;min-height:36px}
+section.s{padding:28px 0 8px}
+h2{margin:0 0 4px;font:700 22px/1.3 var(--ar)}
+.s>.wrap>p{margin:0 0 14px;color:var(--fg2);max-width:75ch}
+.scene{direction:ltr;overflow:hidden;border-radius:10px}
+.fit{transform-origin:0 0;width:1200px}
+ol.notes{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:10px}
+ol.notes li{display:flex;gap:10px;background:var(--bg1);border:1px solid var(--st2);border-radius:10px;padding:10px 12px;font-size:15px}
+ol.notes p{margin:0 0 6px}
+.src{font:13px var(--ui);direction:ltr;unicode-bidi:isolate}
+.mk{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:#c239b3;color:#fff;font:700 12px/1 var(--ui);vertical-align:middle;margin:0 4px;box-shadow:0 0 0 2px var(--bg1)}
+/* the window */
+.win{--sw:320px;--pw:320px;width:1200px;display:grid;grid-template-columns:var(--sw) minmax(0,1fr) var(--pw);grid-template-rows:var(--top) minmax(560px,auto) var(--line);background:var(--bg1);color:var(--fg1);font:14px/1.4 var(--ui);border:1px solid var(--st1);border-radius:8px;overflow:hidden;position:relative}
+.win.nopane{--pw:0px}
+.win button{font:inherit;color:inherit}
+.a1,.a2,.d1{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--st2);padding:0 8px;white-space:nowrap}
+.a1{grid-area:1/1;background:var(--bg2);border-inline-end:1px solid var(--st2)}
+.a2{grid-area:1/2;gap:6px;padding-inline:12px}.nopane .a2{padding-inline-end:150px}
+.d1{grid-area:1/3;border-inline-start:1px solid var(--st2);padding-inline-end:140px}
+.a3{position:absolute;top:0;right:0;height:44px;display:flex}.a3 span{width:46px;display:grid;place-items:center;color:var(--fg2)}
+.a3 svg{width:14px;height:14px}
+.logo{width:22px;height:22px;border-radius:5px;background:var(--brandbg);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px;margin-inline-end:6px}
+.ib{display:inline-grid;place-items:center;width:32px;height:32px;border:0;border-radius:4px;background:none;color:var(--fg2)}.ib.off{opacity:.4}.ib svg{width:18px;height:18px}
+.tt{flex:1;display:grid;line-height:1.2;overflow:hidden}.tt small{color:var(--fg3);font-size:12px}.tt b{font-size:15px;font-weight:600}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--st1);border-radius:4px;background:var(--bg1);font-weight:600;white-space:nowrap}
+.btn.pr{background:var(--brandbg);border-color:transparent;color:#fff}.btn.off{opacity:.45}
+.tab{padding:5px 10px;border-radius:4px;color:var(--fg2);font-weight:600}.tab.on{background:var(--sel);color:var(--fg1)}
+.b{grid-area:2/1/4/2;display:flex;flex-direction:column;gap:2px;padding:8px;background:var(--bg2);border-inline-end:1px solid var(--st2)}
+.it{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:4px;color:var(--fg2);white-space:nowrap}
+.it svg{width:18px;height:18px}.it.off{opacity:.45}.it.ch{padding-inline-start:40px}.it[aria-current]{background:var(--sel);color:var(--fg1);font-weight:600}
+.ph{width:18px;height:18px;border:1.4px dashed var(--fg3);border-radius:50%;flex:none}
+.sign{margin-inline-start:auto;min-width:24px;height:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font:600 12px/20px var(--ui);text-align:center}
+.gh{padding:12px 10px 4px;font-size:12px;color:var(--fg3);font-weight:600}
+.b2{margin-top:auto;border-top:1px solid var(--st2);padding-top:8px}.av{width:24px;height:24px;border-radius:50%;background:var(--brand);color:var(--bg1);display:grid;place-items:center;font-size:11px;font-weight:700}
+.c{grid-area:2/2;padding:16px;display:flex;flex-direction:column;gap:14px}
+.d{grid-area:2/3/4/4;border-inline-start:1px solid var(--st2);display:flex;flex-direction:column}
+.d2{height:40px;display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--st2);font-weight:600}
+.dp{padding:10px 12px}
+.e{grid-area:3/2;display:flex;align-items:center;gap:8px;padding:0 12px;border-top:1px solid var(--st2);color:var(--fg2);font-size:13px;white-space:nowrap}.e1{flex:1;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c,var(--good));display:inline-block;margin-inline-end:6px}
+.card{border:1px solid var(--st2);border-radius:8px;padding:12px 14px}
+.card h3,.zt h3{margin:0;font-size:15px;font-weight:600}
+.fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+.f{display:grid;gap:4px;font-size:12px;color:var(--fg2)}
+.in{height:32px;padding:0 8px;border:1px solid var(--st1);border-bottom-color:var(--fg3);border-radius:4px;background:var(--bg1);color:var(--fg1);text-align:end;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:flex-end}
+.in.edit{outline:2px solid var(--brand);outline-offset:-1px}
+.zt h3{display:flex;align-items:center;gap:8px;margin-bottom:6px}.zt h3 span{margin-inline-start:auto;font-weight:400;color:var(--brand);font-size:13px}
+table{border-collapse:collapse;width:100%}
+.zt table{font-size:13px;border:1px solid var(--st2);border-radius:8px}
+.zt th,.zt td{height:36px;padding:0 8px;border-bottom:1px solid var(--st2);text-align:end;font-variant-numeric:tabular-nums}.zt th{background:var(--bg2);color:var(--fg2);font-weight:600;font-size:12px}
+.zt td .in{height:28px}
+.empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:10px;padding:40px}
+.empty svg{width:40px;height:40px;color:var(--fg3)}.empty h3{margin:0;font-size:18px}.empty p{margin:0;color:var(--fg2);max-width:46ch}
+.empty .row{display:flex;gap:8px;margin-top:6px}
+.drw{display:block;width:100%;height:auto}.drw text{font:10px var(--ui);fill:var(--fg2)}.drw .lb{fill:var(--fg1);font-weight:600}
+.iss h4{display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:14px}.iss h4 .sign{margin-inline-start:0}
+.ir{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--st2);font-size:13px}.ir p{margin:0}
+.ir code{display:inline-block;margin-top:3px;padding:1px 6px;border-radius:4px;background:var(--sel);font:12px Consolas,monospace}
+.sev{flex:none;padding:0 8px;border-radius:10px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.menu{position:absolute;top:44px;left:calc(320px + 560px - 236px);width:236px;background:var(--bg1);border:1px dashed var(--warn);border-radius:8px;padding:4px;box-shadow:0 8px 24px #0003;z-index:3}
+.menu div{padding:7px 10px;border-radius:4px;font-size:13px}.menu .hl{background:var(--sel)}
+/* Excel thumbnail */
+.duo{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;width:1200px;margin-top:14px}
+.xl{width:520px;background:light-dark(#fff,#1f1f1f);border:1px solid var(--xlg);border-radius:6px;font:12px var(--ui);overflow:hidden}
+.xlbar{display:flex;gap:6px;align-items:center;padding:5px;border-bottom:1px solid var(--xlg);background:var(--bg2)}
+.nb{width:150px;padding:2px 6px;border:1px solid var(--xlg);background:var(--bg1)}.fv{flex:1;padding:2px 6px;border:1px solid var(--xlg);background:var(--bg1)}
+.xg td,.xg th{border:1px solid var(--xlg);height:22px;padding:0 6px;text-align:end;font-variant-numeric:tabular-nums}
+.xg th{background:var(--bg2);color:var(--fg3);font-weight:400;text-align:center;width:28px}
+.xg .h td{background:var(--xl);color:#fff;font-weight:600;text-align:start}
+.xg td.sel{outline:2px solid var(--xl);outline-offset:-2px;background:color-mix(in srgb,var(--xl) 12%,transparent)}
+.flow{direction:rtl;font:15px/1.6 var(--ar);display:grid;gap:10px}
+.flow div{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--bg1);border:1px solid var(--st2)}
+.flow b{font:700 20px var(--ui);color:var(--brand)}
+/* ribbon */
+.rib{width:1200px;background:var(--bg1);border:1px solid var(--st1);border-radius:8px;font:13px var(--ui);overflow:hidden}
+.rtabs{display:flex;gap:2px;padding:6px 10px 0;background:var(--xl);color:#fff}.rtabs span{padding:5px 12px;border-radius:4px 4px 0 0}.rtabs .on{background:var(--bg1);color:var(--fg1);font-weight:600}
+.rbody{display:flex;height:112px;padding:6px 6px 0}
+.grp{display:flex;flex-direction:column;align-items:center;padding:0 14px;border-inline-end:1px solid var(--st2)}
+.big{display:flex;flex-direction:column;align-items:center;gap:6px;width:76px;padding:6px 4px;border-radius:4px}.big.hot{background:var(--sel);outline:1px solid var(--st1)}
+.big i{width:36px;height:36px;border:1.6px dashed var(--fg3);border-radius:6px}
+.grp small{margin-top:auto;padding-bottom:4px;color:var(--fg3)}
+.arrow{direction:rtl;display:flex;align-items:center;gap:10px;font:600 16px var(--ar);color:var(--fg1);padding:14px 4px}
+.arrow svg{width:46px;height:18px;color:var(--brand);transform:scaleX(-1)}
+/* look tiles */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:1200px}
+.tile{background:var(--bg1);border:1px solid var(--st2);border-radius:10px;padding:12px;font:13px var(--ui)}
+.tile h4{margin:0 0 8px;font:600 14px var(--ar);direction:rtl}
+.sk{display:grid;gap:10px;padding:10px;border:1px solid var(--st2);border-radius:8px}.sk i{height:12px;border-radius:4px;background:var(--skel)}
+.tg{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--st2)}
+.sw{width:36px;height:20px;border-radius:10px;position:relative;border:1px solid var(--fg2)}.sw::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--fg2)}
+.sw.on{background:#257DE0;border-color:#257DE0}.sw.on::after{left:19px;background:#fff}
+.sz{position:relative;height:170px;border:1px solid var(--st1);border-radius:6px;display:grid;grid-template-columns:30% 1fr 30%;grid-template-rows:20px 1fr 18px;font-size:11px;color:var(--fg2)}
+.sz>*{border:1px dashed var(--st1);display:grid;place-items:center;text-align:center;padding:2px}
+.inset{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;direction:rtl;margin-top:14px}
+.inset svg{width:240px;height:auto;background:var(--bg1);border:1px solid var(--st2);border-radius:8px;direction:ltr}
+.inset svg text{font:11px var(--ui);fill:var(--fg2)}
+.open{background:var(--bg1);border:1px solid var(--st2);border-radius:10px;padding:4px 16px}
+.open li{margin:8px 0}
+footer.end{padding:24px 0 40px;color:var(--fg3);font-size:13px}
+@media(max-width:600px){body{font-size:15px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+ <h1>RebarX في نافذة mbi: ما اتُّفق عليه حتى 15 ديسمبر</h1>
+ <p class="lead">النسخة الثانية من صفحة المفهوم. ترسم مكان الزر، وأول فتح، والإدخال، وزر احسب، والرسم، والأخطاء، وشكل النافذة، كما قرّرتَها منذ 7 ديسمبر. كل نقطة عليها مصدرها. ما لم يُقرّر بعد معلَّم «مفتوح» ولم يُرسم كأنه مقرّر. البيانات مثال وليست مشروعًا.</p>
+ <div class="legend"><span><span class="mk">1</span> رقم على الرسم، وشرحه تحته</span><span class="st ok">متفق عليه</span><span class="st open">مفتوح</span></div>
+</div></header>
+<nav class="steps wrap" aria-label="أقسام الصفحة" id="steps"></nav>
+<main id="secs"></main>
+<footer class="end wrap" id="end"></footer>
+<script>
+{
+const DATA=/*DATA*/null;
+const $=s=>document.querySelector(s);
+const GH='https://github.com/muhammadbayoumi/Xadd-in/issues/';
+const src=(n,c)=>`<a class="src" href="${GH}${n}${c?'#issuecomment-'+c:''}">#${n}${c?' -'+c:''}</a>`;
+const OK='<span class="st ok">متفق عليه</span>',OPEN='<span class="st open">مفتوح</span>';
+const mk=n=>`<span class="mk">${n}</span>`;
+const LU={'panel-left':'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>','chevron-left':'<path d="m15 18-6-6 6-6"/>','chevron-right':'<path d="m9 18 6-6-6-6"/>',ellipsis:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',plus:'<path d="M5 12h14M12 5v14"/>',search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',table:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',min:'<path d="M5 12h14"/>',max:'<rect x="5" y="5" width="14" height="14" rx="1"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',arrow:'<path d="M2 9h40m-8-7 8 7-8 7"/>'};
+const ic=(n,vb)=>`<svg viewBox="${vb||'0 0 24 24'}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LU[n]}</svg>`;
+const ib=(n,off)=>`<span class="ib${off?' off':''}">${ic(n)}</span>`;
+const T=DATA.tables,H=DATA.headers,P1=DATA.p1,SZ=DATA.sizes;
+const f0=x=>Math.round(x).toLocaleString('en-US'),f2=x=>(x/1000).toFixed(2);
+
+/* the window, by its parts' names in #306: A1 A2 A3, B (B1a B1b B2), C, D (D1 D2), E (E1 E2) */
+const it=(i,l,o={})=>`<div class="it${o.ch?' ch':''}${o.off?' off':''}"${o.cur?' aria-current="page"':''}>${i?ic(i):'<i class="ph"></i>'}<span>${l}</span>${o.sign?`<b class="sign">${o.sign}</b>`:''}${o.mk||''}</div>`;
+function side(o){
+ const pages=o.full?['Pile types','Cage · P1','Bar schedule','Drawing'].map((l,i)=>it(null,l,{ch:1,cur:i===1})).join('')+it(null,'Issues',{ch:1,sign:o.sign,mk:o.mSign}):'';
+ return`<nav class="b"><div>${it('plus','New',{off:1})}${it('search','Search',{off:1})}</div><div class="gh">Modules</div>${it(null,'StationX')}${it(null,'RebarX',{cur:!o.full,mk:o.mB})}${pages}${o.mB1b||''}<div class="b2">${'<div class="it"><span class="av">U</span><span>User · Plan</span></div>'}</div></nav>`}
+const caps=`<div class="a3">${['min','max','x'].map(n=>`<span>${ic(n)}</span>`).join('')}</div>`;
+function win(o){return`<div class="win${o.pane?'':' nopane'}" style="--top:${SZ.TopRowHeight}px;--line:${SZ.StatusLineHeight}px;--sw:${SZ.Sidebar}px;${o.pane?'--pw:'+SZ.SidePane+'px':''}">
+ <div class="a1"><span class="logo">m</span>${ib('panel-left')}${ib('chevron-left',1)}${ib('chevron-right',1)}</div>
+ <div class="a2"><div class="tt"><small>${o.crumb}</small><b>${o.title}</b></div>${o.act}${ib('ellipsis')}${o.mG1||''}</div>
+ ${o.pane?`<div class="d1">${o.tabs}</div>`:''}${caps}${side(o)}
+ <section class="c">${o.main}</section>
+ ${o.pane?`<aside class="d"><div class="d2">${o.paneTitle}</div><div class="dp">${o.pane}</div></aside>`:''}
+ <footer class="e"><span class="e1">${o.e1}</span><span>${o.e2||''}</span></footer>${o.over||''}</div>`}
+
+/* C, the input page: zone by zone, as v1 drew it; the columns are the tables' own (RebarXTables.cs) */
+const F=(h,u,v,e)=>`<label class="f"><span>${h}${u?' ('+u+')':''}</span><span class="in${e?' edit':''}">${v}</span></label>`;
+function zt(name,cols,rows,edit,m){return`<div class="zt"><h3>${name}${m||''}<span>+ Add zone</span></h3><table><thead><tr>${cols.map(c=>`<th>${c}${c===H.Count?'':' (mm)'}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr>${r.map((v,j)=>`<td><span class="in${edit&&edit[0]===i&&edit[1]===j?' edit':''}">${f0(v)}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+function inputPage(m){const t=P1.type;return`<div class="card"><h3>${t.mark} · Ø${f0(t.diameter)}</h3><div class="fields">${F(H.Diameter,'mm',f0(t.diameter))}${F(H.Cover,'mm',f0(t.cover))}${F(H.CageLength,'mm',f0(t.cageLength))}${F(H.PileCount,'',t.piles)}</div></div>
+ ${zt('Longitudinal zones',[H.From,H.To,H.Count,H.Bar],P1.longitudinal.map(z=>[z.from,z.to,z.count,z.bar]))}
+ ${zt('Spiral zones',[H.From,H.To,H.Bar,H.Pitch],P1.spiral.map(z=>[z.from,z.to,z.bar,z.pitch]),m?[0,3]:null,m||'')}
+ ${zt('Ring zones',[H.From,H.To,H.Bar,H.Spacing],P1.ring.map(z=>[z.from,z.to,z.bar,z.spacing]))}`}
+
+/* the drawing, per R2's answers (#310 -7690109669) and R2f1 (#474): true pitch, front half solid, back half dashed,
+   pitch written beside, cuts lettered outside both faces, levels, zones, title, scale note */
+function drawing(){
+ const t=P1.type,H0=360,y0=24,cx=150,sy=H0/t.cageLength,sx=sy*t.cageLength/(4*t.diameter),Y=d=>y0+d*sy,X=w=>w*sx;
+ const half=X(t.diameter)/2,rs=X(P1.spiralCentre)/2,rl=X(P1.barCircle)/2;let g='';
+ g+=`<rect x="${cx-half}" y="${y0}" width="${2*half}" height="${H0}" fill="none" stroke="var(--fg3)" stroke-dasharray="6 3"/>`;
+ const bars=[[-rl,P1.runs[0]],[rl,P1.runs[0]],[-rl*0.45,P1.runs[1]],[rl*0.45,P1.runs[1]]];
+ bars.forEach(([dx,end])=>g+=`<line x1="${cx+dx}" y1="${y0}" x2="${cx+dx}" y2="${Y(end)}" stroke="var(--fg1)" stroke-width="1.4"/>`);
+ let front='',back='';P1.spiral.forEach(z=>{for(let y=z.from;y+z.pitch<=z.to+1e-6;y+=z.pitch){front+=`M${cx-rs} ${Y(y)}L${cx+rs} ${Y(y+z.pitch/2)}`;back+=`M${cx+rs} ${Y(y+z.pitch/2)}L${cx-rs} ${Y(y+z.pitch)}`}});
+ g+=`<path d="${back}" stroke="var(--brand)" stroke-width=".6" stroke-dasharray="2 1.5" fill="none"/><path d="${front}" stroke="var(--brand)" stroke-width=".7" fill="none"/>`;
+ P1.rings.forEach(d=>g+=`<line x1="${cx-rl}" y1="${Y(d)}" x2="${cx+rl}" y2="${Y(d)}" stroke="var(--warn)" stroke-width="2"/>`);
+ const dim=(x,a,b)=>`<line x1="${x}" y1="${Y(a)}" x2="${x}" y2="${Y(b)}" stroke="var(--fg3)"/><path d="M${x-4} ${Y(a)}h8M${x-4} ${Y(b)}h8" stroke="var(--fg3)"/>`;
+ P1.longitudinal.forEach(z=>g+=dim(34,z.from,z.to)+`<text x="40" y="${(Y(z.from)+Y(z.to))/2+3}" class="lb">${z.count}T${z.bar}</text>`);
+ P1.spiral.forEach(z=>g+=dim(226,z.from,z.to)+`<text x="232" y="${(Y(z.from)+Y(z.to))/2+3}" class="lb">T${z.bar}@${z.pitch}</text>`);
+ P1.levels.forEach(d=>g+=`<text x="2" y="${Y(d)+3}">${f2(d)}</text>`);
+ P1.sections.forEach(s=>{const y=Y(s.at);g+=`<path d="M${cx-half-14} ${y}h10M${cx+half+4} ${y}h10" stroke="var(--fg1)" stroke-width="2"/><text x="${cx-half-17}" y="${y+4}" text-anchor="end" class="lb">${s.letter}</text><text x="${cx+half+17}" y="${y+4}" class="lb">${s.letter}</text>`});
+ g+=`<text x="${cx}" y="${y0+H0+18}" text-anchor="middle" class="lb">${t.mark} · rings T${P1.ring[0].bar} @ ${f2(P1.ring[0].spacing)} m</text><text x="${cx}" y="${y0+H0+32}" text-anchor="middle">drawn 4× as tall as wide</text>`;
+ const yS=y0+H0+96,R0=34;P1.sections.forEach((s,i)=>{const x=50+i*100,sc=R0/(t.diameter/2);
+  g+=`<text x="${x}" y="${yS-R0-8}" text-anchor="middle" class="lb">${s.letter}–${s.letter}</text><circle cx="${x}" cy="${yS}" r="${R0}" fill="none" stroke="var(--fg3)"/><circle cx="${x}" cy="${yS}" r="${P1.spiralCentre/2*sc}" fill="none" stroke="var(--brand)"/>`;
+  for(let k=0;k<s.count;k++){const a=2*Math.PI*k/s.count-Math.PI/2;g+=`<circle cx="${(x+Math.cos(a)*P1.barCircle/2*sc).toFixed(1)}" cy="${(yS+Math.sin(a)*P1.barCircle/2*sc).toFixed(1)}" r="1.8" fill="var(--fg1)"/>`}
+  g+=`<text x="${x}" y="${yS+R0+14}" text-anchor="middle">${s.count}T${s.bar} · T${s.sbar}@${s.pitch}</text>`});
+ return`<svg class="drw" viewBox="0 0 296 ${yS+R0+22}" role="img" aria-label="Elevation of P1 with sections ${P1.sections.map(s=>s.letter).join(', ')}">${g}</svg>`}
+const issues=m=>`<div class="iss"><h4>Issues <b class="sign">2</b>${m||''}</h4>
+ <div class="ir"><span class="sev" style="--c:var(--bad)">Error</span><div><p>Z-01 · P2 is not drawn: its spiral zones end at 11,000 mm; the cage is 12,000 mm.</p><code>${T[3]} · row 4 · ${H.To}</code></div></div>
+ <div class="ir"><span class="sev" style="--c:var(--fg2)">Not drawn</span><div><p>P3 not drawn: cage 0.03 mm long.</p><code>${T[1]} · row 3 · ${H.CageLength}</code></div></div></div>`;
+
+const rib=`<div class="rib"><div class="rtabs">${['File','Home','Insert','Page Layout','Formulas','Data','Review','View'].map(t=>`<span>${t}</span>`).join('')}<span class="on">Module</span></div>
+ <div class="rbody"><div class="grp"><div class="big"><i></i>StationX</div><small>StationX</small></div><div class="grp"><div class="big hot"><i></i>RebarX ${mk(1)}</div><small>RebarX</small></div></div></div>
+ <div class="arrow">${ic('arrow','0 0 46 18')} الضغط يفتح نافذة mbi على RebarX، ولا يفعل شيئًا آخر ${mk(2)}</div>`;
+
+const S=[
+ {id:'button',nav:'1 · الزر',h:'زر RebarX في تبويب Module بجانب StationX، والضغط يفتح النافذة فقط',p:'كل ضغطة، الأولى وما بعدها، تفتح النافذة. الإنشاء والتعرف والحساب كلها من داخل النافذة.',
+  scene:rib,notes:[
+  [1,'الزر في تبويب Module، في مجموعة خاصة بـ RebarX بجانب مجموعة StationX، على نمط #180 (مجموعة لكل وحدة).',src(310,7741476173),OK],
+  [2,'الضغطة لا تحسب ولا تنشئ جداول. الضغطة الثانية لا تحسب أيضًا: الحساب زر داخل النافذة.',src(310,7741476173),OK],
+  [1,'أيقونة الزر هنا مكان فارغ فقط: لم تُختر أيقونة لـ RebarX بعد.','',OPEN]]},
+ {id:'empty',nav:'2 · أول فتح',h:'مصنف بلا جداول RebarX: النافذة تعرض إنشاء الجداول أو التعرف على شيت سابق',p:'أول فتح على مصنف جديد. القراءة والإنشاء لأول مرة كلاهما من داخل النافذة.',
+  scene:()=>win({crumb:'Modules / RebarX',title:'RebarX',act:`<span class="btn pr off">Calculate</span>${mk(5)}`,mG1:mk(4),full:0,mB:'',
+   main:`<div class="empty">${ic('table')}<h3>No RebarX tables in this workbook</h3><p>Create the six tables, or recognize a sheet that RebarX made before, to read it and edit it.</p><div class="row"><span class="btn pr">Create the tables</span><span class="btn">Recognize this sheet</span>${mk(3)}</div></div>`,
+   e1:'<span class="dot" style="--c:var(--fg3)"></span>No RebarX tables',e2:'Example',
+   over:`<div class="menu"><div>Create the tables</div><div class="hl">Recognize this sheet</div><div>…</div></div>`}),
+  notes:[
+  [3,'الحالة الفارغة (C) تعرض فعلين: «إنشاء الجداول» ينشئ الجداول الستة، و«التعرف على شيت سابق» يقرأ جداول RebarX الموجودة لتعديلها. إن نقص بعضها يعرض إنشاء الناقص فقط (#479).',src(310,7741476173)+' · '+src(310,7741555038),OK],
+  [4,'أين يقع «التعرف»: بجانب «الإنشاء» في الحالة الفارغة (كما هنا)، أو في قائمة العنوان G1 (الإطار المتقطع). الحالة الفارغة في الجزء 6c2 تأخذ فعلًا واحدًا، فيقرر الجزء 6e2 ذلك.',src(306,7741492319),OPEN],
+  [5,'«احسب» في A2، الفعل الرئيسي للصفحة. حالته قبل وجود الجداول (غير نشط هنا) ونص الأزرار مسودة.',src(306,7741492319),OPEN]]},
+ {id:'input',nav:'3 · الإدخال',h:'الإدخال في النافذة أولًا، منطقةً منطقة، ويُحفظ في جداول المصنف الستة',p:'كل ما يُكتب في النافذة يُكتب في Excel في الحال، فإذا فتحتَ الملف لاحقًا تصل إلى النتائج نفسها. Excel طريق ثانٍ للكميات الكبيرة، وما يُكتب فيه يظهر في النافذة.',
+  scene:()=>win({crumb:'Modules / RebarX',title:'Cage · P1',act:'<span class="btn pr">Calculate</span>',full:1,sign:'',main:inputPage(mk(6)),
+   e1:'<span class="dot"></span>Saved to '+T[3],e2:'Example'})+`<div class="duo"><div class="xl"><div class="xlbar"><span class="nb">${T[3]}</span><span>fx</span><span class="fv">${P1.spiral[0].pitch}</span></div><table class="xg"><tr><th></th>${'ABCDE'.split('').map(c=>`<th>${c}</th>`).join('')}</tr><tr class="h"><th>1</th>${[H.Type,H.From,H.To,H.Bar,H.Pitch].map(h=>`<td>${h}</td>`).join('')}</tr>${DATA.xlSpiral.map((r,i)=>`<tr><th>${i+2}</th>${r.map((v,j)=>`<td${i===0&&j===4?' class="sel"':''}>${v}</td>`).join('')}</tr>`).join('')}</table></div>
+   <div class="flow"><div><b>←</b> النافذة إلى Excel: الطريق الرئيسي. التعديل في النافذة يُكتب في الخلية نفسها ${mk(7)}</div><div><b>→</b> Excel إلى النافذة: للكميات الكبيرة بأدوات Excel (اللصق، التعبئة)، ويظهر في النافذة ${mk(8)}</div></div></div>`,
+  notes:[
+  [6,'النافذة هي مكان الكتابة الأول، منطقةً منطقة لكل نوع سيخ، كما رسمتها v1.',src(310,7741759646),OK],
+  [7,'كل مدخل محفوظ في جداول المصنف الستة: '+T.map(x=>`<span class="src">${x}</span>`).join('، ')+'. الجداول هي النسخة الوحيدة، والنافذة محرر لها (قاعدة StationX R2، #169).',src(310,7741759646)+' · '+src(310,7741555038),OK],
+  [8,'Excel طريق ثانٍ، وما يُكتب فيه يظهر في النافذة.',src(310,7741759646),OK],
+  [8,'هل يُبنى الإدخال في الاتجاهين في المرحلة الأولى أم بعدها مباشرة؟ يعرضه عليك جلسة RebarX بأرقام: SH-2 من 6.5 إلى 9 أيام، SH-4 من 7 إلى 9.5 أيام.',src(310,7741759646),OPEN],
+  [6,'وحدات النافذة هنا ملّيمتر كالجداول، وشكل الحقول من v1: لم يُقرر شكل صفحة الإدخال في النافذة بعد.','',OPEN]]},
+ {id:'calc',nav:'4 · احسب والرسم',h:'«احسب» يحسب الجدول، ويكتب ورقة BBS في مكانها، ويعيد الرسم',p:'الرسم كما قررتَ في R2: الحلزون بخطوته الحقيقية، ونصفه الأمامي متصل والخلفي متقطع، والخطوة مكتوبة بجانبه، والقطاعات حيث يتغير ما يُرى.',
+  scene:()=>win({crumb:'Modules / RebarX',title:'Cage · P1',act:`<span class="btn pr">Calculate</span>${mk(9)}`,full:1,sign:2,mSign:mk(14),main:inputPage(),
+   tabs:'<span class="tab on">Drawing</span><span class="tab">Bar list</span>',paneTitle:`P1 · elevation and sections ${mk(10)}`,pane:drawing()+issues(mk(13)),
+   e1:`<span class="dot" style="--c:var(--bad)"></span>Calculated · P1 drawn · P2 and P3 not drawn · BBS sheet written`,e2:'Example'})+`<div class="inset"><svg id="zoom" viewBox="0 0 240 150"></svg><div class="flow"><div>${mk(11)} مكبّر من الوجه الأيسر للمنطقة الأولى (T${P1.spiral[0].bar}@${P1.spiral[0].pitch}). في الرسم كاملًا يبدو الحلزون شريطًا كثيفًا، وحين تكبّر تنفصل اللفات: الأمامي متصل والخلفي متقطع.</div></div></div>`,
+  notes:[
+  [9,'«احسب» هو الفعل الرئيسي للنافذة، في A2. يقرأ الجداول الستة، ويبني الجدول، ويكتب ورقة BBS في مكانها، ويعيد الرسم.',src(306,7741492319)+' · '+src(310,7741555038),OK],
+  [10,'الرسم الطولي بنسبة 4 إلى 1، والحلزون بخطوته الحقيقية، والخطوة مكتوبة بجانبه: T12@100 وT12@150.',src(310,7690109669)+' · '+src(474),OK],
+  [11,'نصف اللفة الأمامي متصل والخلفي متقطع.',src(310,7690109669),OK],
+  [12,'القطاعات حيث يتغير ما يُرى: A وB وC لـ P1، والحرف خارج الوجهين. معها المناسيب والمناطق والعنوان وملاحظة المقياس.',src(310,7690109669)+' · '+src(474),OK],
+  [10,'ألوان الرسم هنا للعرض فقط: لوحة مسار الرسم (#457) لم تُطبّق في هذه الصفحة. مكان الرسم في الجزء D وتبويباته (Drawing، Bar list) مسودة.',src(457),OPEN]]},
+ {id:'issues',nav:'5 · الأخطاء',h:'قائمة الأخطاء بجانب الرسم: كل خطأ يذكر خليته، وكل نوع لم يُرسم يُذكر بسببه',p:'النوع الذي فيه خطأ لا يُرسم، ويظهر خطؤه هنا. النوع الذي لا يتسع له الرسم يُذكر أيضًا، فلا يختفي نوع بلا سبب. الأرقام 13 و14 على رسم القسم 4 أعلاه.',
+  scene:'',notes:[
+  [13,'كل خطأ يذكر خليته: الجدول والصف والعمود، مثل «'+T[3]+' · row 4 · '+H.To+'».',src(310,7690109669),OK],
+  [13,'النوع الذي لم يُرسم يُذكر بسببه، مثل «P3 لم يُرسم: قفص طوله 0.03 مم» (مثالك في السؤال).',src(310,7736065657),OK],
+  [14,'عدد الأخطاء علامة في نهاية صف الشريط الجانبي (B1b)، كما اخترتَ في W-S5.',src(181,7741202976),OK],
+  [13,'ماذا يحدث عند الضغط على خطأ (يذهب إلى الخلية في Excel أو في النافذة)، ومكان القائمة بالضبط داخل الجزء D، لم يُقرر. «بجانب الرسم» هو المقرر.','',OPEN]]},
+ {id:'look',nav:'6 · الشكل',h:'شكل النافذة كما اعتمدتَ في W-S5: قيم Fluent، وثلاثة استثناءات اخترتها',p:'',
+  scene:()=>`<div class="tiles">
+   <div class="tile"><h4>قيم Fluent ${mk(15)}</h4><div class="sz"><span style="grid-column:1/-1">top row ${SZ.TopRowHeight}</span><span>B ${SZ.Sidebar}<br>compact ${SZ.Compact}</span><span>C ≥ ${SZ.PageFloor}</span><span>D ${SZ.SidePane}<br>narrowest ${SZ.SidePaneNarrowest}</span><span></span><span>E ${SZ.StatusLineHeight}</span><span></span></div><p style="margin:8px 0 0">Sidebar hidden at ${SZ.SidebarHiddenUpTo} px and narrower</p></div>
+   <div class="tile"><h4>التحميل: هيكل رمادي ${mk(16)}</h4><div class="sk">${[90,70,100,60,85,75].map(w=>`<i style="width:${w}%"></i>`).join('')}</div></div>
+   <div class="tile"><h4>المفتاح: مرسوم أزرق ${mk(17)}</h4><div class="tg"><span>On</span><span class="sw on"></span></div><div class="tg"><span>Off</span><span class="sw"></span></div><p style="margin:8px 0 0">36 × 20 · #257DE0</p></div>
+   <div class="tile"><h4>العدد: علامة في نهاية الصف ${mk(18)}</h4><div class="b" style="border:1px solid var(--st2);border-radius:8px">${it(null,'Issues',{sign:2})}${it(null,'Drawing')}</div></div></div>`,
+  notes:[
+  [15,'المقاسات: الشريط 320 (المضغوط 48)، الجزء الجانبي 320 بلا سحب ويضيق إلى 280، الصف العلوي 45 وسطر الحالة 40 تحت الصفحة فقط، ويختفي الشريط عند 700 وأقل.',src(181,7741202976),OK],
+  [16,'«هيكل رمادي (Supabase)» أثناء تحميل الصفحة.',src(181,7741202976),OK],
+  [17,'«مفتاح مرسوم أزرق (مُوصى به)» في الإعدادات.',src(181,7741202976),OK],
+  [18,'«علامة في نهاية الصف (مُوصى به)» لعدد على صف الشريط الجانبي.',src(181,7741202976),OK],
+  [15,'ألوان هذه الصفحة ألوان Fluent المحايدة للعرض: لا تقرر لوحة ألوان النافذة.','',OPEN]]}];
+
+$('#steps').innerHTML=S.map(s=>`<a href="#${s.id}">${s.nav}</a>`).join('')+'<a href="#open">ما زال مفتوحًا</a>';
+$('#secs').innerHTML=S.map(s=>`<section class="s" id="${s.id}"><div class="wrap"><h2>${s.h}</h2>${s.p?`<p>${s.p}</p>`:''}${s.scene?`<div class="scene"><div class="fit">${typeof s.scene==='function'?s.scene():s.scene}</div></div>`:''}<ol class="notes">${s.notes.map(([n,t,c,st])=>`<li>${mk(n)}<div><p>${t}</p>${st} ${c}</div></li>`).join('')}</ol></div></section>`).join('')+
+ `<section class="s" id="open"><div class="wrap"><h2>ما زال مفتوحًا</h2><p>لم يُرسم شيء منها كأنه مقرّر. كل بند يُعرض عليك باختيارات حين يحين.</p><ol class="open">${S.flatMap(s=>s.notes.filter(n=>n[3]===OPEN).map(n=>`<li>${n[1]}</li>`)).join('')}</ol></div></section>`;
+$('#end').textContent='v2، 2026-12-15 · مثال وليس مشروعًا · لا تحكم هذه الصفحة البناء · بُنيت بـ build.py من جداول RebarX ومقاسات النافذة ونموذج P1.';
+
+/* the zoom: a crop at the left face, uniform zoom of the 4:1 drawing, so the turns are nearly level lines */
+{const z=P1.spiral[0],t=P1.type,k=0.15,sy=k,sx=k*t.cageLength/(4*t.diameter)*1,rs=P1.spiralCentre/2*sx;let g='';const x0=20;
+ for(let y=0;y<=z.pitch*5;y+=z.pitch){const a=10+y*sy,slope=(z.pitch/2*sy)/(2*rs);g+=`<line x1="${x0}" y1="${a}" x2="230" y2="${a+(230-x0)*slope}" stroke="var(--brand)" stroke-width="1.4"/><line x1="230" y1="${a+(z.pitch*sy)-(230-x0)*slope}" x2="${x0}" y2="${a+z.pitch*sy}" stroke="var(--brand)" stroke-width="1.2" stroke-dasharray="5 4"/>`}
+ g+=`<line x1="${x0}" y1="0" x2="${x0}" y2="150" stroke="var(--fg3)" stroke-dasharray="6 3"/><text x="${x0+6}" y="146">T${z.bar}@${z.pitch}</text>`;$('#zoom').innerHTML=g}
+
+const ro=new ResizeObserver(es=>es.forEach(e=>{const f=e.target.firstElementChild,k=Math.min(1,e.contentRect.width/1200);f.style.transform=`scale(${k})`;e.target.style.height=f.offsetHeight*k+'px'}));
+document.querySelectorAll('.scene').forEach(s=>ro.observe(s));
+}
+</script>
+</body>
+</html>

@@ -7,9 +7,10 @@
 # marker and the %LOCALAPPDATA% layout each decided in two or three places - and the marker decided
 # twice inside ONE file, with two different strings. By this project's own definition of DRY
 # (mbiXaddin/GUIDE/DRY.md) that is a finding on sight: one piece of knowledge, one source of truth.
-# The two new scripts read all four from here. tools/use-addin.ps1 still holds its own copies of the
-# key and the decode; migrating it is issue #65, so this file is not yet the only place - only the
-# place the new tools use.
+# The two new scripts read all four from here. Since #453 the render cache leaf is here as well, for
+# the same reason: after-merge.ps1 had decided it for itself, a second copy of what Paths.cs owns.
+# tools/use-addin.ps1 still holds its own copies of the key and the decode, and migrating it is
+# issue #65: this file is not yet the only place, only the place the new tools use.
 #
 # It also holds Invoke-Git, which exists because of a defect the gate demonstrated: in Windows
 # PowerShell 5.1, redirecting a native command's stderr wraps every stderr line in a
@@ -33,6 +34,13 @@ $script:MbixAddinKey = 'HKCU:\Software\Microsoft\Office\Excel\Addins\' + $script
 # mbiXaddin/UI/TaskPane/Views/LogViewerPanel.cs:352. Test-MbixLiterals checks that AddinServices.cs
 # still produces it, so a renamed marker fails loudly rather than making check 5 match nothing.
 $script:MbixSessionMarker = '>>> Core Orchestration: Starting <<<'
+
+# The render cache, as a leaf under the root Get-MbixLocalPath builds: Cache, then Renders. Both are
+# mbiXaddin/Core/Paths.cs's to decide (CacheDir = Path.Combine(LocalRoot, "Cache"); RenderCacheDir =
+# Path.Combine(CacheDir, "Renders")), and Test-MbixLiterals reads both back out of Paths.cs to check
+# this copy. after-merge.ps1 clears the folder when a merge moves an icon - its key is the icon
+# manifest version, not the build (#63) - so a stale copy here would clear a folder that is not there.
+$script:MbixRenderCacheLeaf = 'Cache\Renders'
 
 # ---------------------------------------------------------------- git, without the terminating trap
 
@@ -188,8 +196,9 @@ Check the bootstrap literals against the C# that owns them. Returns an array of 
 when everything agrees.
 .DESCRIPTION
 Identity.cs owns VendorKey and StorageKey and marks them "DO NOT change after the first release";
-AddinServices.cs produces the session-start marker. These tools cannot read a C# const at run time,
-so they hold copies - and this turns each copy into a CHECKED copy.
+AddinServices.cs produces the session-start marker; Paths.cs builds the render cache. These tools
+cannot read a C# const at run time, so they hold copies - and this turns each copy into a CHECKED
+copy. A file that cannot be read is a drift message, not a pass.
 
 It also reads VendorKey into $script:MbixVendorKey, which Get-MbixLocalPath needs. That is a side
 effect, so the callers that use Get-MbixLocalPath call this first, and Get-MbixLocalPath falls back to
@@ -221,6 +230,27 @@ function Test-MbixLiterals {
     }
     else { $drift += ('Could not read ' + $svc + ' to check the session-start marker.') }
 
+    # Paths.cs builds the render cache in two steps - CacheDir under the local root, RenderCacheDir
+    # under CacheDir - so it is read in two steps and put back together for the comparison.
+    $paths = Join-Path $Checkout ($script:MbixStorageKeyLiteral + '\Core\Paths.cs')
+    if (Test-Path $paths) {
+        $t = Get-Content $paths -Raw
+        $cache = [regex]::Match($t, 'CacheDir\s*=\s*Path\.Combine\(\s*LocalRoot\s*,\s*"([^"]+)"\s*\)')
+        $render = [regex]::Match($t, 'RenderCacheDir\s*=\s*Path\.Combine\(\s*CacheDir\s*,\s*"([^"]+)"\s*\)')
+        if ($cache.Success -and $render.Success) {
+            $leaf = $cache.Groups[1].Value + '\' + $render.Groups[1].Value
+            if ($leaf -ne $script:MbixRenderCacheLeaf) {
+                $drift += ('Paths.cs puts the render cache at ' + $leaf + ' but these tools assume ' +
+                    $script:MbixRenderCacheLeaf + ' - after-merge.ps1 would clear a folder that is not there.')
+            }
+        }
+        else {
+            $drift += ('Could not read how ' + $paths + ' builds CacheDir and RenderCacheDir, so the' +
+                ' render cache leaf ' + $script:MbixRenderCacheLeaf + ' is unchecked.')
+        }
+    }
+    else { $drift += ('Could not read ' + $paths + ' to check the render cache leaf.') }
+
     return $drift
 }
 
@@ -230,7 +260,8 @@ function Test-MbixLiterals {
 .SYNOPSIS
 A folder under the add-in's LocalApplicationData root, as Core/Paths.cs lays it out:
 %LOCALAPPDATA%\<VendorKey>\<StorageKey>, with Logs, Cache and Icons beneath it and the render cache
-at Cache\Renders. Call Test-MbixLiterals first so VendorKey is read from Identity.cs.
+at Cache\Renders (that leaf is $script:MbixRenderCacheLeaf, checked against Paths.cs). Call
+Test-MbixLiterals first so VendorKey is read from Identity.cs.
 #>
 function Get-MbixLocalPath {
     param([string]$Leaf)

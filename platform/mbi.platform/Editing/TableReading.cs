@@ -156,25 +156,80 @@ namespace mbi.platform.editing
             return key.Replace(KeySeparator.ToString(), " / ");
         }
 
+        /// <summary>
+        /// The key a row holding these values would have, by the rule <see cref="RowSnapshot.Key"/> states, so a key the
+        /// edit model builds from new values matches the one a read gives (design 3.6.4, 3.6.5). Values are found by header,
+        /// trimmed and ignoring case; a key header with no value counts as a blank cell.
+        /// </summary>
+        public static string KeyOf(TableSchema schema, IReadOnlyDictionary<string, CellValue> values)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            if (values == null) throw new ArgumentNullException(nameof(values));
+
+            var parts = new string[schema.KeyHeaders.Count];
+            for (int k = 0; k < parts.Length; k++)
+            {
+                string header = schema.KeyHeaders[k];
+                parts[k] = KeyPart(ValueUnder(values, header), schema.FindColumn(header));
+                if (parts[k] == null) return string.Empty;
+            }
+            return JoinKey(parts);
+        }
+
+        /// <summary>
+        /// The value rules of one cell (stage 1, design 3.6.4 step 1, 3.6.8): exactly the check a read makes of that cell,
+        /// or <c>null</c> when the value is fine or the header is not one the schema knows (a user's own column). The key
+        /// and the sheet row are only carried into the problem; the key may be <c>null</c>.
+        /// </summary>
+        public static TableProblem CheckCell(TableSchema schema, string header, CellValue cell, string key, int sheetRow)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            if (header == null) throw new ArgumentNullException(nameof(header));
+
+            ColumnSpec spec = schema.FindColumn(header);
+            if (spec == null) return null;
+            bool isKey = schema.KeyHeaders.Contains(spec.Header, TableHeaders.Comparer);
+            return Check(spec, cell, isKey, key, sheetRow);
+        }
+
         private static string KeyOf(CellValue[] cells, int[] keyColumns, ColumnSpec[] specs)
         {
-            if (keyColumns.Length == 0) return string.Empty;
-
             var parts = new string[keyColumns.Length];
             for (int k = 0; k < keyColumns.Length; k++)
             {
                 if (keyColumns[k] < 0) return string.Empty;
-                CellValue cell = cells[keyColumns[k]];
-                if (cell.IsBlank || cell.Kind == CellKind.Error) return string.Empty;
-
-                // The one rule for what a choice cell stands for is FindChoice's; a cell that stands for none keeps its text.
-                ColumnSpec spec = specs[keyColumns[k]];
-                string choice = spec.Type == ColumnType.Choice ? spec.FindChoice(cell) : null;
-                parts[k] = choice ?? cell.ToString().Trim();
+                parts[k] = KeyPart(cells[keyColumns[k]], specs[keyColumns[k]]);
+                if (parts[k] == null) return string.Empty;
             }
+            return JoinKey(parts);
+        }
 
+        /// <summary>One key cell's part, or <c>null</c> when the cell is blank or an error, so the row has no key.</summary>
+        private static string KeyPart(CellValue cell, ColumnSpec spec)
+        {
+            if (cell.IsBlank || cell.Kind == CellKind.Error) return null;
+
+            // The one rule for what a choice cell stands for is FindChoice's; a cell that stands for none keeps its text.
+            string choice = spec.Type == ColumnType.Choice ? spec.FindChoice(cell) : null;
+            return choice ?? cell.ToString().Trim();
+        }
+
+        private static string JoinKey(string[] parts)
+        {
+            if (parts.Length == 0) return string.Empty;
             if (parts.Length == 1) return parts[0];
             return string.Join(KeySeparator.ToString(), parts.Select(part => part.Replace("\\", "\\\\").Replace("\u001F", "\\x1F")));
+        }
+
+        private static CellValue ValueUnder(IReadOnlyDictionary<string, CellValue> values, string header)
+        {
+            CellValue value;
+            if (values.TryGetValue(header, out value)) return value;
+            foreach (KeyValuePair<string, CellValue> entry in values)
+            {
+                if (entry.Key != null && TableHeaders.Comparer.Equals(TableHeaders.Normalize(entry.Key), header)) return entry.Value;
+            }
+            return CellValue.Empty;
         }
 
         private static TableProblem Check(ColumnSpec spec, CellValue cell, bool isKey, string key, int sheetRow)

@@ -22,7 +22,7 @@ namespace RebarX.Core.Tests
         {
             var pinned = new Dictionary<string, string>
             {
-                { "Settings", "Settings" },
+                { "Preferences", "Preferences" },
                 { "Types", "PileTypes" },
                 { "Longitudinal", "LongitudinalZones" },
                 { "Spiral", "SpiralZones" },
@@ -81,13 +81,14 @@ namespace RebarX.Core.Tests
                 { "TypeWithoutPiles", "P-03" },
                 { "PileCountDiffers", "P-04" },
                 { "LevelsDoNotHoldCage", "P-05" },
+                { "TypedCountDiffers", "P-06" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));
         }
 
         /// <summary>
-        /// Every option the settings take, found from <see cref="PileSettings"/>'s constructor so that a new one is pinned
+        /// Every option the preferences take, found from <see cref="PilePreferences"/>'s constructor so that a new one is pinned
         /// too, with its choices' numbers. The default is 0: the choice the owner made (#231 issuecomment-7517656844 and
         /// issuecomment-7550283817), which a blank cell takes. The constructor's default is that 0 too, so a project built
         /// in code agrees with one whose option cells are left blank.
@@ -105,7 +106,7 @@ namespace RebarX.Core.Tests
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
             };
 
-            List<ParameterInfo> options = typeof(PileSettings).GetConstructors().Single().GetParameters()
+            List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()
                 .Where(p => p.ParameterType.IsEnum).ToList();
             Assert.Equal(Show(pinned), Show(options.ToDictionary(p => p.ParameterType.Name, p => Choices(p.ParameterType))));
             foreach (ParameterInfo option in options)
@@ -133,6 +134,25 @@ namespace RebarX.Core.Tests
         private static string Show(Dictionary<string, string> values)
         {
             return string.Join("\n", values.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + " = " + p.Value));
+        }
+
+        /// <summary>
+        /// How a mark is matched leaves the core once, for the reading to use too (#512 quality 2): trimmed, ignoring case.
+        /// </summary>
+        [Fact]
+        public void A_mark_is_matched_trimmed_and_ignoring_case()
+        {
+            Assert.Equal("p1", PileMarks.Normalize(" p1 "));
+            Assert.Equal(string.Empty, PileMarks.Normalize(null));
+            Assert.True(PileMarks.Comparer.Equals(PileMarks.Normalize(" p1 "), PileMarks.Normalize("P1")));
+            Assert.False(PileMarks.Comparer.Equals("P1", "P 1"));
+        }
+
+        /// <summary>The longest cage, and the lowest zone end, the core accepts, mm: one number the reading uses too.</summary>
+        [Fact]
+        public void The_cage_limit_is_pinned()
+        {
+            Assert.Equal(200000.0, PileTables.MaxCageLength);
         }
     }
 }

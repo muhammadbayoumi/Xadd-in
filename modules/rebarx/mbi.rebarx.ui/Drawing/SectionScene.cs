@@ -40,7 +40,7 @@ namespace mbi.rebarx.ui.drawing
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (cut == null) throw new ArgumentNullException(nameof(cut));
-            if (type.Blocked.Count > 0 || !type.SpiralInsideDiameter.HasValue)
+            if (!PileScenes.Drawable(type))
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
 
             // The pile: a dot the full size of its diameter, and its outline.
@@ -58,7 +58,7 @@ namespace mbi.rebarx.ui.drawing
             // The spiral and the ring at the cut: one circle each, about the pile's axis.
             ScheduleBar spiral = Holding(type, BarRole.Spiral, cut);
             if (spiral != null)
-                layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(spiral.A.Value - spiral.Bar) / 2, SpiralStroke) }, 1));
+                layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(PileScenes.SpiralRadius(type, spiral)), SpiralStroke) }, 1));
 
             // Where two ring marks hold the cut, they meet at a shared end: the rings inside one bar size end where those
             // inside the next start. The ring drawn is the one with the smaller diameter, inside the larger bar: it is where

@@ -7,6 +7,7 @@
     Locally: dotnet test -c Release, then the run setting RunConfiguration.TargetPlatform=x86.
 
     HashUtility.cs is linked so that the fingerprints are hashed here exactly as the host hashes them (design 3.6.6).
+    NativeDpiApi.cs is linked so that the DPI block is tested against the host's real Windows calls (H1, #541).
   -->
 
   <PropertyGroup>
@@ -30,6 +31,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="NativeDpiApi.cs" />
   </ItemGroup>
 
   <ItemGroup>

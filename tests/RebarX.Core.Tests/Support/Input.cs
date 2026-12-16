@@ -13,7 +13,7 @@ namespace RebarX.Core.Tests.Support
     /// </summary>
     internal sealed class Input
     {
-        public PileSettings Settings = new PileSettings(12000, 40, 60, 40, 100);
+        public PilePreferences Preferences = new PilePreferences(12000, 40, 60, 40, 100);
 
         public List<PileTypeRow> Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 12000, 2) };
 
@@ -35,12 +35,12 @@ namespace RebarX.Core.Tests.Support
         /// <summary>Builds the schedule, and holds it to the invariants every schedule obeys.</summary>
         public PileSchedule Build()
         {
-            PileSchedule schedule = PileSchedule.Build(new PileProject(Settings, Types, Longitudinal, Spiral, Rings, Piles));
+            PileSchedule schedule = PileSchedule.Build(new PileProject(Preferences, Types, Longitudinal, Spiral, Rings, Piles));
             Expect.Consistent(schedule);
             return schedule;
         }
 
-        public static PileSettings With(double stock = 12000, double lapLong = 40, double lapSpiral = 60,
+        public static PilePreferences With(double stock = 12000, double lapLong = 40, double lapSpiral = 60,
                                         double lapRing = 40, double minimum = 100,
                                         SizeChangeLapBar lapBar = SizeChangeLapBar.Larger,
                                         SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -49,7 +49,7 @@ namespace RebarX.Core.Tests.Support
                                         RingDistribution rings = RingDistribution.FromTopWithBottomRing,
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf)
         {
-            return new PileSettings(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
+            return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
                                     rings, endTurns);
         }
 

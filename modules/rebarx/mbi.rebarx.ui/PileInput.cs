@@ -17,6 +17,15 @@ namespace mbi.rebarx.ui
     /// - a mark as Excel shows it, a number in it as the platform writes its key, and an error as "";
     /// - an option left blank as its choice numbered 0, the recommended one (#278 item 11), and an option that holds none
     ///   of its choices as a number outside them, which V-01 refuses, so a mistyped option never becomes the default.
+    /// - a type's cover or pile count left blank as null: the core then takes the cover in Preferences, and counts the
+    ///   type's rows in Piles (R1b, #310 issuecomment-7747486697);
+    /// - a zone's From and To, which no table holds, from the lengths of its type's zones in the order of their No.: each
+    ///   zone starts where the one before it ended, the first at the top of the cage, and ends its Length lower; a Length
+    ///   that is not a positive number, or that ends its zone past the core's cage limit (<see cref="PileTables.MaxCageLength"/>),
+    ///   ends no zone, so the zone after it starts where the last one before it ended, and only the zone it gave is refused
+    ///   (R1b, #310 issuecomment-7747731959, #508 issuecomment-7748971714, #512). A No. that is not a number, which the
+    ///   platform reports, puts its zone after the type's numbered ones; zones of one No., or of none, are ordered by their
+    ///   cells, never their rows, since the platform's fingerprint ignores the rows' order (design 3.6.6).
     /// The platform reports some of the same cells in its own words, such as a blank lap. The owner chose one finding per
     /// cell, the platform's with the core's folded under it, repeated keys included; R3 builds it, where findings are
     /// first shown (#335 issuecomment-7671650049, #334).
@@ -28,10 +37,17 @@ namespace mbi.rebarx.ui
 
         private readonly IReadOnlyDictionary<string, TableSnapshot> _tables;
 
-        private PileInput(PileProject project, IReadOnlyDictionary<string, TableSnapshot> tables)
+        /// <summary>
+        /// For each zone table, by each row's place in the read: the place of the zone whose end is that zone's From, or -1
+        /// for a zone that starts at the top of the cage.
+        /// </summary>
+        private readonly IReadOnlyDictionary<string, int[]> _before;
+
+        private PileInput(PileProject project, IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
             _tables = tables;
+            _before = before;
         }
 
         /// <summary>The six tables as the core takes them.</summary>
@@ -39,7 +55,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Maps a read of the six tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
-        /// an empty table. The Settings table is read from its first row; without one, its numbers are blank and its
+        /// an empty table. The Preferences table is read from its first row; without one, its numbers are blank and its
         /// options take their recommended choices. The platform's own findings say what is wrong with either.
         /// </summary>
         public static PileInput Read(WorkbookSnapshot read)
@@ -47,11 +63,12 @@ namespace mbi.rebarx.ui
             if (read == null) throw new ArgumentNullException(nameof(read));
             IReadOnlyDictionary<string, TableSnapshot> tables = read.Tables;
 
-            RowSnapshot settings = RowsOf(tables, PileTables.Settings).FirstOrDefault();
-            Func<string, CellValue> setting = column => settings == null ? CellValue.Empty : Cell(settings, PileTables.Settings, column);
+            RowSnapshot preferences = RowsOf(tables, PileTables.Preferences).FirstOrDefault();
+            Func<string, CellValue> setting = column => preferences == null ? CellValue.Empty : Cell(preferences, PileTables.Preferences, column);
 
+            var before = new Dictionary<string, int[]>(StringComparer.Ordinal);
             var project = new PileProject(
-                new PileSettings(
+                new PilePreferences(
                     Number(setting(PileTables.StockLength)),
                     Number(setting(PileTables.LapLongitudinal)),
                     Number(setting(PileTables.LapSpiral)),
@@ -62,30 +79,45 @@ namespace mbi.rebarx.ui
                     Option<AddedBarsStart>(PileTables.AddedBarsStart, setting),
                     Option<LapClearSpacing>(PileTables.LapClearSpacing, setting),
                     Option<RingDistribution>(PileTables.RingDistribution, setting),
-                    Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting)),
+                    Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting),
+                    Number(setting(PileTables.Cover))),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
-                    Number(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Number(cell(PileTables.PileCount)))),
-                Map(tables, PileTables.Longitudinal, (i, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
-                    Number(cell(PileTables.From)), Number(cell(PileTables.To)), Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)))),
-                Map(tables, PileTables.Spiral, (i, cell) => new SpiralZoneRow(i, Mark(cell(PileTables.Type)),
-                    Number(cell(PileTables.From)), Number(cell(PileTables.To)), Number(cell(PileTables.Bar)), Number(cell(PileTables.Pitch)))),
-                Map(tables, PileTables.Rings, (i, cell) => new RingZoneRow(i, Mark(cell(PileTables.Type)),
-                    Number(cell(PileTables.From)), Number(cell(PileTables.To)), Number(cell(PileTables.Bar)), Number(cell(PileTables.Spacing)))),
+                    Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)))),
+                Zones(tables, PileTables.Longitudinal, before, (i, from, to, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
+                    from, to, Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)))),
+                Zones(tables, PileTables.Spiral, before, (i, from, to, cell) => new SpiralZoneRow(i, Mark(cell(PileTables.Type)),
+                    from, to, Number(cell(PileTables.Bar)), Number(cell(PileTables.Pitch)))),
+                Zones(tables, PileTables.Rings, before, (i, from, to, cell) => new RingZoneRow(i, Mark(cell(PileTables.Type)),
+                    from, to, Number(cell(PileTables.Bar)), Number(cell(PileTables.Spacing)))),
                 Map(tables, PileTables.Piles, (i, cell) => new PileRow(i, Mark(cell(PileTables.Pile)), Mark(cell(PileTables.Type)),
                     Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)))));
 
-            return new PileInput(project, tables);
+            return new PileInput(project, tables, before);
         }
 
         /// <summary>
         /// The cell an issue cites (<see cref="Issue.Cells"/>), or <c>null</c> for <see cref="SourceRef.None"/>. A table
         /// and a column are the core's names; one the tables do not hold is the core's mistake, and throws
-        /// <see cref="KeyNotFoundException"/>. A row the read does not hold, such as the Settings row of a table without
+        /// <see cref="KeyNotFoundException"/>. A row the read does not hold, such as the Preferences row of a table without
         /// one, names its table and, when the issue names one, its column, with <see cref="InputCell.SheetRow"/> 0 and no key.
+        /// A zone's From and To, which no table holds, are the Length they came from: a To its own zone's, and a From the
+        /// Length of the zone before it, or, for a zone that starts at the top of the cage, its own row.
         /// </summary>
         public InputCell Find(SourceRef source)
         {
             if (source.Table == null) return null;
+
+            int[] before;
+            if (_before.TryGetValue(source.Table, out before))
+            {
+                if (source.Column == PileTables.To) return Find(new SourceRef(source.Table, source.Row, RebarXTables.Length));
+                if (source.Column == PileTables.From)
+                {
+                    if (source.Row < 0 || source.Row >= before.Length || before[source.Row] < 0)
+                        return Find(new SourceRef(source.Table, source.Row, null));
+                    return Find(new SourceRef(source.Table, before[source.Row], RebarXTables.Length));
+                }
+            }
 
             TableSchema schema = RebarXTables.Find(source.Table);
             if (schema == null) throw new KeyNotFoundException("RebarX has no table '" + source.Table + "'.");
@@ -119,6 +151,78 @@ namespace mbi.rebarx.ui
                 built.Add(build(i, column => Cell(row, table, column)));
             }
             return built;
+        }
+
+        /// <summary>
+        /// Each zone of a zone table, in the read's order, with its From and To (<see cref="PileInput"/>): a type's zones
+        /// taken in the order of their No., then of their cells, each starting where the last zone before it that ended within
+        /// the cage limit ended. A type is known by its mark as the core knows it (<see cref="PileMarks"/>). Where each From
+        /// came from is kept in <paramref name="before"/>.
+        /// </summary>
+        private static IEnumerable<T> Zones<T>(IReadOnlyDictionary<string, TableSnapshot> tables, string table,
+                                               Dictionary<string, int[]> before, Func<int, double, double, Func<string, CellValue>, T> build)
+        {
+            IReadOnlyList<RowSnapshot> rows = RowsOf(tables, table);
+            int count = rows.Count;
+            var cells = new Func<string, CellValue>[count];
+            var numbers = new double[count];
+            for (int i = 0; i < count; i++)
+            {
+                RowSnapshot row = rows[i];
+                cells[i] = column => Cell(row, table, column);
+                numbers[i] = Number(cells[i](RebarXTables.Zone));
+            }
+
+            // Ties of No., and the zones without one, are broken by the rows' cells, so the rows' order changes nothing.
+            IReadOnlyList<string> columns = RebarXTables.CoreColumns(table);
+            IEnumerable<int> order = Enumerable.Range(0, count).OrderBy(i => double.IsNaN(numbers[i]))
+                                               .ThenBy(i => double.IsNaN(numbers[i]) ? 0 : numbers[i])
+                                               .ThenBy(i => i, new ByCells(cells, columns));
+            var from = new double[count];
+            var to = new double[count];
+            var above = new int[count];
+            var last = new Dictionary<string, int>(PileMarks.Comparer);
+            foreach (int i in order)
+            {
+                string type = PileMarks.Normalize(Mark(cells[i](PileTables.Type)));
+                int previous;
+                above[i] = last.TryGetValue(type, out previous) ? previous : -1;
+                from[i] = above[i] < 0 ? 0 : to[above[i]];
+                double length = Number(cells[i](RebarXTables.Length));
+                to[i] = from[i] + length;
+                // Only a zone the core can place ends the chain: one refused (V-01) would blame the correct zones after it.
+                if (length > 0 && to[i] <= PileTables.MaxCageLength) last[type] = i;
+            }
+            before[table] = above;
+            return Enumerable.Range(0, count).Select(i => build(i, from[i], to[i], cells[i])).ToList();
+        }
+
+        /// <summary>
+        /// Orders two rows by their cells, column by column: by the cell's kind, then a number by its value and anything else
+        /// by its text, ordinal. Two rows that compare equal hold the same cells, so their order changes no From or To.
+        /// </summary>
+        private sealed class ByCells : IComparer<int>
+        {
+            private readonly Func<string, CellValue>[] _cells;
+            private readonly IReadOnlyList<string> _columns;
+
+            internal ByCells(Func<string, CellValue>[] cells, IReadOnlyList<string> columns)
+            {
+                _cells = cells;
+                _columns = columns;
+            }
+
+            public int Compare(int x, int y)
+            {
+                foreach (string column in _columns)
+                {
+                    CellValue a = _cells[x](column), b = _cells[y](column);
+                    int c = a.Kind.CompareTo(b.Kind);
+                    if (c == 0) c = a.Kind == CellKind.Number ? a.Number.CompareTo(b.Number) : string.CompareOrdinal(a.ToString(), b.ToString());
+                    if (c != 0) return c;
+                }
+                return 0;
+            }
         }
 
         private static CellValue Cell(RowSnapshot row, string table, string column) => row[RebarXTables.HeaderOf(table, column)];
@@ -161,7 +265,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The row's key, as the platform built it (<see cref="RowSnapshot.Key"/>): "" for a row whose key cell is blank or
-        /// holds an error, and for the Settings row; <c>null</c> when <see cref="SheetRow"/> is 0. A row is found again by its key and its sheet
+        /// holds an error, and for the Preferences row; <c>null</c> when <see cref="SheetRow"/> is 0. A row is found again by its key and its sheet
         /// row together, since a key can be blank or shared.
         /// </summary>
         public string Key { get; }

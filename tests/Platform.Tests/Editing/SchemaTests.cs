@@ -99,7 +99,7 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentException>(() => new TableSchema(" ", "RebarX_Piles", new[] { "Mark" }, columns, Layout));
             Assert.Throws<ArgumentException>(() => new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, new ColumnSpec[0], Layout));
             // With no key to look up, only the column check can refuse a table without columns (#307, tests SF-4).
-            Assert.Throws<ArgumentException>(() => new TableSchema("settings", "RebarX_Settings", new string[0], new ColumnSpec[0], Layout));
+            Assert.Throws<ArgumentException>(() => new TableSchema("preferences", "RebarX_Preferences", new string[0], new ColumnSpec[0], Layout));
             Assert.Throws<ArgumentNullException>(() => new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, columns, null));
         }
 
@@ -117,9 +117,9 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_schema_without_key_columns_is_a_table_of_one_row()
         {
-            // Plan #303: no key header means exactly one row, such as a table of settings (accepted 2026-12-09).
-            var settings = new TableSchema("settings", "RebarX_Settings", new string[0],
-                new[] { new ColumnSpec("Cover", ColumnType.Number, true) }, new TableSheetLayout("Settings"));
+            // Plan #303: no key header means exactly one row, such as the Preferences table (accepted 2026-12-09).
+            var settings = new TableSchema("preferences", "RebarX_Preferences", new string[0],
+                new[] { new ColumnSpec("Cover", ColumnType.Number, true) }, new TableSheetLayout("Preferences"));
             Assert.Empty(settings.KeyHeaders);
         }
 
@@ -144,6 +144,46 @@ namespace Platform.Tests.Editing
                 return;
             }
             Assert.Throws<ArgumentException>(() => new TableSheetLayout(name));
+        }
+
+        [Fact]
+        public void A_column_keeps_its_width()
+        {
+            Assert.Equal(12.5, new ColumnSpec("Mark", ColumnType.Text, required: true, width: 12.5).Width);
+            Assert.Null(new ColumnSpec("Mark", ColumnType.Text, required: true).Width);
+        }
+
+        [Theory]
+        [InlineData(1.0)]
+        [InlineData(8.43)]
+        [InlineData(255.0)]
+        public void A_width_from_1_to_255_is_accepted(double value)
+        {
+            Assert.Equal(value, new ColumnSpec("Mark", ColumnType.Text, required: true, width: value).Width);
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.99)]
+        [InlineData(-1.0)]
+        [InlineData(255.01)]
+        [InlineData(double.NaN)]   // it is neither below 1 nor above 255, so only a check for what is accepted refuses it
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        public void A_width_outside_1_to_255_is_refused(double value)
+        {
+            ArgumentOutOfRangeException thrown = Assert.Throws<ArgumentOutOfRangeException>(
+                () => new ColumnSpec("Mark", ColumnType.Text, required: true, width: value));
+            Assert.Equal("width", thrown.ParamName);
+            Assert.StartsWith("A column's width is from 1 to 255.", thrown.Message);
+        }
+
+        [Fact]
+        public void The_input_sheets_rows_are_design_4_2_2s()
+        {
+            Assert.Equal(1, TableSheetLayout.TitleRow);
+            Assert.Equal(2, TableSheetLayout.DescriptionRow);
+            Assert.Equal(4, TableSheetLayout.HeaderRow);
         }
     }
 }

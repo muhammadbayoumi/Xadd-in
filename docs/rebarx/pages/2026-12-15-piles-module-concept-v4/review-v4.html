@@ -1,0 +1,64 @@
+<!--CSS-->
+/* v4: v1 kept as drawn, with a review layer. Each numbered pin on the window names one of v1's parts; the list under
+   the window says whether that part is in the plan as drawn, developed since, not in the plan, or still open. */
+.rvpin{position:absolute;z-index:40;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;color:#fff;font:700 12px/1 system-ui,"Segoe UI",sans-serif;box-shadow:0 0 0 2px #fff,0 2px 6px #0005;cursor:pointer;pointer-events:auto}
+.rvlayer{position:absolute;inset:0 auto auto 0;width:0;height:0;pointer-events:none}
+.rvlayer[hidden]{display:none}
+.rv{direction:rtl;font:15px/1.6 "Noto Sans Arabic","Segoe UI",system-ui,sans-serif;max-width:1320px;margin:0 auto;padding:6px 14px 40px;color:var(--page-fg)}
+.rv h2{font:700 21px/1.3 "Noto Sans Arabic",system-ui,sans-serif;margin:18px 0 4px}
+.rv>p{margin:0 0 10px;opacity:.85;max-width:80ch}
+.rvkey{display:flex;flex-wrap:wrap;gap:8px 14px;margin:8px 0 12px;font-size:14px}
+.rvst{display:inline-flex;align-items:center;gap:6px;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.rvst::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.rvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.rvgrid li{display:flex;gap:10px;align-items:flex-start;background:var(--page-btn);border:1px solid var(--page-line);border-radius:10px;padding:10px 12px}
+.rvgrid li:target,.rvgrid li.hot{outline:2px solid var(--c)}
+.rvgrid .rvpin{position:static;flex:none;box-shadow:none}
+.rvgrid b{display:block;font-size:15px}
+.rvgrid p{margin:2px 0 4px}
+.rvsrc{font:13px "Segoe UI",system-ui,sans-serif;direction:ltr;unicode-bidi:isolate}
+.rvsrc a{color:inherit}
+.rvgo{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;font-size:13px}
+.rvflash{outline:3px solid #c239b3!important;outline-offset:2px}
+:root{--rv-in:light-dark(#0e700e,#54b054);--rv-dev:light-dark(#0f6cbd,#479ef5);--rv-not:light-dark(#bc4b09,#faa06b);--rv-open:light-dark(#616161,#adadad);--rv-new:light-dark(#8a3ab9,#c98ae8)}
+<!--/CSS-->
+<!--HTML-->
+<section class="rv" lang="ar" id="rv">
+ <h2>v4: المفهوم الأول نفسه، مع مراجعته</h2>
+ <p>النافذة أعلاه هي v1 كما رسمتها في 7 ديسمبر، بطريقة إدخالها وشريط المناطق، ولم يتغير فيها شيء. كل رقم على النافذة جزء منها، وتحت هذا السطر حالته اليوم. اضغط رقمًا لتذهب إلى الجزء.</p>
+ <div class="rvkey" id="rvkey"></div>
+ <label style="font-size:14px"><input type="checkbox" id="rvshow" checked> إظهار الأرقام على النافذة</label>
+ <ol class="rvgrid" id="rvlist"></ol>
+ <h2>جديد بعد v1، ولا مكان له في رسمها</h2>
+ <ol class="rvgrid" id="rvnew"></ol>
+</section>
+<!--/HTML-->
+<!--JS-->
+/* v4's review layer, added inside v1's own script so it can follow v1's pages (page, render, layout) */
+{
+const GH='https://github.com/muhammadbayoumi/Xadd-in/',I=(n,c)=>`<a href="${GH}issues/${n}${c?'#issuecomment-'+c:''}">#${n}${c?' -'+c:''}</a>`,F=(p,l)=>`<a href="${GH}blob/main/${p}">${l||p.split('/').pop()}</a>`;
+const ST={in:['في الخطة كما رُسم','--rv-in'],dev:['تطوّر بعد v1','--rv-dev'],not:['ليس في الخطة','--rv-not'],open:['مفتوح','--rv-open'],new:['جديد بعد v1','--rv-new']};
+const RV=/*REVIEW*/null;
+const rvL=$('#rvlist'),rvN=$('#rvnew'),pin=(it,n)=>`<span class="rvpin" style="background:var(${ST[it.st][1]})">${n}</span>`;
+$('#rvkey').innerHTML=Object.entries(ST).map(([k,[l,c]])=>`<span class="rvst" style="--c:var(${c})">${l} · ${RV.filter(x=>x.st===k).length}</span>`).join('');
+const mine=RV.filter(x=>x.sel),extra=RV.filter(x=>!x.sel);
+const card=(it,n)=>`<li id="rv${n}" style="--c:var(${ST[it.st][1]})">${pin(it,n)}<div><b>${it.t}</b><span class="rvst" style="--c:var(${ST[it.st][1]})">${ST[it.st][0]}</span><p>${it.x}</p><span class="rvsrc">${it.s||''}</span>${it.sel?` · <button class="rvgo" data-rv="${n}">أرني</button>`:''}</div></li>`;
+rvL.innerHTML=mine.map((it,i)=>card(it,i+1)).join('');
+rvN.innerHTML=extra.map((it,i)=>card(it,mine.length+i+1)).join('');
+const layer=document.createElement('div');layer.className='rvlayer';document.body.appendChild(layer);
+function place(){layer.innerHTML='';if(!$('#rvshow').checked)return;const seen=new Map();
+ mine.forEach((it,i)=>{if(it.pg&&it.pg!==page)return;if(it.tab&&it.tab!==tab)return;const el=document.querySelector(it.sel);if(!el||!el.getClientRects().length)return;
+  const r=el.getBoundingClientRect(),box=el.closest('.main,.pbody,.side');if(box){const c=box.getBoundingClientRect();if(r.bottom<c.top+6||r.top>c.bottom-12)return}
+  const k=Math.round(r.left/8)+'|'+Math.round(r.top/8),off=(seen.get(k)||0);seen.set(k,off+1);
+  const b=document.createElement('span');b.className='rvpin';b.style.background=`var(${ST[it.st][1]})`;b.textContent=i+1;b.title=it.t;
+  b.style.left=(r.left+scrollX-6+off*26)+'px';b.style.top=(r.top+scrollY-8)+'px';b.onclick=()=>{const li=$('#rv'+(i+1));li.scrollIntoView({block:'center'});li.classList.add('hot');setTimeout(()=>li.classList.remove('hot'),1600)};layer.appendChild(b)})}
+const r0=render,l0=layout;render=function(){r0();requestAnimationFrame(place)};layout=function(){l0();requestAnimationFrame(place)};
+$('#ptabs').addEventListener('click',()=>requestAnimationFrame(place));
+addEventListener('resize',()=>requestAnimationFrame(place));document.addEventListener('scroll',()=>requestAnimationFrame(place),true);
+$('#rvshow').onchange=place;
+document.addEventListener('click',e=>{const g=e.target.closest('[data-rv]');if(!g)return;const it=mine[g.dataset.rv-1];
+ if(it.pg&&it.pg!==page)page=it.pg;if(it.tab)tab=it.tab;render();layout();
+ requestAnimationFrame(()=>{const el=document.querySelector(it.sel);if(!el)return;el.scrollIntoView({block:'center'});el.classList.add('rvflash');setTimeout(()=>el.classList.remove('rvflash'),1800);place()})});
+requestAnimationFrame(place);
+}
+<!--/JS-->

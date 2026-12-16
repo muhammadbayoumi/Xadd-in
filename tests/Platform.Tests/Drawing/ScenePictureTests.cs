@@ -39,11 +39,12 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void Each_rebar_role_has_a_colour_of_its_own()
         {
-            // RebarX's pile sections draw in these roles (#231): each has a colour of its own, neither the grey of a role
+            // RebarX's pile drawings draw in these roles (#231, #310): each has a colour of its own, neither the grey of a role
             // the table does not know nor the colour of another.
             string[] roles =
             {
                 "drawing.concrete", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4", "drawing.spiral", "drawing.ring",
+                "drawing.lap", "drawing.section-cut",
             };
             var colours = new HashSet<string>();
             foreach (string role in roles)

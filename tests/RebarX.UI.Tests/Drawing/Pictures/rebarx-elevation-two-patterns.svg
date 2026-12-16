@@ -1,54 +1,616 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="440" height="1086" viewBox="0 0 440 1086" font-family="monospace">
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="1161" viewBox="0 0 440 1161" font-family="monospace">
 <title>P1&apos;s elevation: 20T25, ten of them stopping at 12.000 m</title>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <g data-layer="concrete" data-role="drawing.concrete" data-hit-priority="0">
-<path d="M28,28 268,28 268,988 28,988Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<path d="M65.09,28 305.09,28 305.09,988 65.09,988Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+</g>
+<g data-layer="spiral" data-role="drawing.spiral" data-hit-priority="1">
+<polyline points="81.29,28 288.89,30.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,30.67 81.29,33.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,33.33 288.89,36" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,36 81.29,38.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,38.67 288.89,41.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,41.33 81.29,44" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,44 288.89,46.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,46.67 81.29,49.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,49.33 288.89,52" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,52 81.29,54.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,54.67 288.89,57.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,57.33 81.29,60" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,60 288.89,62.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,62.67 81.29,65.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,65.33 288.89,68" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,68 81.29,70.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,70.67 288.89,73.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,73.33 81.29,76" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,76 288.89,78.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,78.67 81.29,81.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,81.33 288.89,84" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,84 81.29,86.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,86.67 288.89,89.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,89.33 81.29,92" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,92 288.89,94.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,94.67 81.29,97.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,97.33 288.89,100" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,100 81.29,102.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,102.67 288.89,105.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,105.33 81.29,108" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,108 288.89,110.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,110.67 81.29,113.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,113.33 288.89,116" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,116 81.29,118.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,118.67 288.89,121.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,121.33 81.29,124" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,124 288.89,126.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,126.67 81.29,129.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,129.33 288.89,132" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,132 81.29,134.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,134.67 288.89,137.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,137.33 81.29,140" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,140 288.89,142.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,142.67 81.29,145.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,145.33 288.89,148" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,148 81.29,150.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,150.67 288.89,153.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,153.33 81.29,156" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,156 288.89,158.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,158.67 81.29,161.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,161.33 288.89,164" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,164 81.29,166.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,166.67 288.89,169.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,169.33 81.29,172" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,172 288.89,174.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,174.67 81.29,177.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,177.33 288.89,180" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,180 81.29,182.67" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,182.67 288.89,185.33" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="288.89,185.33 81.29,188" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="81.29,188 288.89,192" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,192 81.29,196" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,196 288.89,200" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,200 81.29,204" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,204 288.89,208" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,208 81.29,212" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,212 288.89,216" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,216 81.29,220" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,220 288.89,224" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,224 81.29,228" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,228 288.89,232" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,232 81.29,236" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,236 288.89,240" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,240 81.29,244" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,244 288.89,248" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,248 81.29,252" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,252 288.89,256" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,256 81.29,260" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,260 288.89,264" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,264 81.29,268" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,268 288.89,272" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,272 81.29,276" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,276 288.89,280" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,280 81.29,284" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,284 288.89,288" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,288 81.29,292" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,292 288.89,296" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,296 81.29,300" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,300 288.89,304" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,304 81.29,308" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,308 288.89,312" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,312 81.29,316" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,316 288.89,320" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,320 81.29,324" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,324 288.89,328" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,328 81.29,332" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,332 288.89,336" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,336 81.29,340" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,340 288.89,344" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,344 81.29,348" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,348 288.89,352" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,352 81.29,356" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,356 288.89,360" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,360 81.29,364" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,364 288.89,368" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,368 81.29,372" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,372 288.89,376" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,376 81.29,380" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,380 288.89,384" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,384 81.29,388" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,388 288.89,392" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,392 81.29,396" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,396 288.89,400" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,400 81.29,404" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,404 288.89,408" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,408 81.29,412" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,412 288.89,416" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,416 81.29,420" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,420 288.89,424" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,424 81.29,428" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,428 288.89,432" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,432 81.29,436" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,436 288.89,440" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,440 81.29,444" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,444 288.89,448" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,448 81.29,452" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,452 288.89,456" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,456 81.29,460" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,460 288.89,464" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,464 81.29,468" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,468 288.89,472" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,472 81.29,476" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,476 288.89,480" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,480 81.29,484" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,484 288.89,488" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,488 81.29,492" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,492 288.89,496" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,496 81.29,500" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,500 288.89,504" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,504 81.29,508" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,508 288.89,512" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,512 81.29,516" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,516 288.89,520" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,520 81.29,524" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,524 288.89,528" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,528 81.29,532" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,532 288.89,536" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,536 81.29,540" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,540 288.89,544" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,544 81.29,548" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,548 288.89,552" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,552 81.29,556" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,556 288.89,560" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,560 81.29,564" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,564 288.89,568" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,568 81.29,572" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,572 288.89,576" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,576 81.29,580" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,580 288.89,584" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,584 81.29,588" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,588 288.89,592" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,592 81.29,596" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,596 288.89,600" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,600 81.29,604" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,604 288.89,608" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,608 81.29,612" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,612 288.89,616" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,616 81.29,620" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,620 288.89,624" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,624 81.29,628" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,628 288.89,632" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,632 81.29,636" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,636 288.89,640" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,640 81.29,644" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,644 288.89,648" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,648 81.29,652" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,652 288.89,656" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,656 81.29,660" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,660 288.89,664" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,664 81.29,668" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,668 288.89,672" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,672 81.29,676" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,676 288.89,680" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,680 81.29,684" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,684 288.89,688" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,688 81.29,692" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,692 288.89,696" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,696 81.29,700" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,700 288.89,704" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,704 81.29,708" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,708 288.89,712" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,712 81.29,716" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,716 288.89,720" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,720 81.29,724" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,724 288.89,728" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,728 81.29,732" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,732 288.89,736" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,736 81.29,740" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,740 288.89,744" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,744 81.29,748" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,748 288.89,752" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,752 81.29,756" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,756 288.89,760" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,760 81.29,764" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,764 288.89,768" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,768 81.29,772" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,772 288.89,776" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,776 81.29,780" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,780 288.89,784" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,784 81.29,788" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,788 288.89,792" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,792 81.29,796" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,796 288.89,800" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,800 81.29,804" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,804 288.89,808" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,808 81.29,812" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,812 288.89,816" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,816 81.29,820" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,820 288.89,824" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,824 81.29,828" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,828 288.89,832" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,832 81.29,836" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,836 288.89,840" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,840 81.29,844" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,844 288.89,848" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,848 81.29,852" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,852 288.89,856" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,856 81.29,860" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,860 288.89,864" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,864 81.29,868" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,868 288.89,872" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,872 81.29,876" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,876 288.89,880" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,880 81.29,884" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,884 288.89,888" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,888 81.29,892" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,892 288.89,896" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,896 81.29,900" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,900 288.89,904" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,904 81.29,908" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,908 288.89,912" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,912 81.29,916" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,916 288.89,920" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,920 81.29,924" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,924 288.89,928" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,928 81.29,932" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,932 288.89,936" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,936 81.29,940" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,940 288.89,944" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,944 81.29,948" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,948 288.89,952" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,952 81.29,956" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,956 288.89,960" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,960 81.29,964" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,964 288.89,968" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,968 81.29,972" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,972 288.89,976" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,976 81.29,980" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="81.29,980 288.89,984" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-06"/>
+<polyline points="288.89,984 81.29,988" fill="none" stroke="#c2185b" stroke-width="0.5" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-06"/>
 </g>
 <g data-layer="lap" data-role="drawing.lap" data-hit-priority="0">
-<path d="M45.4,614.67 250.6,614.67 250.6,668 45.4,668Z" fill-rule="evenodd" fill="#1f5fbf" fill-opacity="0.35" data-fill-role="drawing.lap" data-entity="type:P1"/>
+<path d="M82.49,614.67 287.69,614.67 287.69,668 82.49,668Z" fill-rule="evenodd" fill="#1f5fbf" fill-opacity="0.35" data-fill-role="drawing.lap" data-entity="type:P1"/>
 </g>
 <g data-layer="ring" data-role="drawing.ring" data-hit-priority="1">
-<polyline points="52,28 244,28" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,134.67 244,134.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,241.33 244,241.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,348 244,348" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,454.67 244,454.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,561.33 244,561.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,668 244,668" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,774.67 244,774.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,881.33 244,881.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
-<polyline points="52,988 244,988" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,28 281.09,28" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,134.67 281.09,134.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,241.33 281.09,241.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,348 281.09,348" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,454.67 281.09,454.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,561.33 281.09,561.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,668 281.09,668" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,774.67 281.09,774.67" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,881.33 281.09,881.33" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+<polyline points="89.09,988 281.09,988" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
 </g>
 <g data-layer="bar.1" data-role="drawing.bar.1" data-hit-priority="2">
-<polyline points="47.9,28 47.9,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
-<polyline points="55.9,614.67 55.9,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
-<polyline points="248.1,28 248.1,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
-<polyline points="240.1,614.67 240.1,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
-<polyline points="97.95,28 97.95,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
-<polyline points="198.05,28 198.05,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="84.99,28 84.99,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="92.99,614.67 92.99,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<polyline points="285.19,28 285.19,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="277.19,614.67 277.19,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<polyline points="135.04,28 135.04,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="235.14,28 235.14,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+</g>
+<g data-layer="section-cut" data-role="drawing.section-cut" data-hit-priority="1">
+<polyline points="38.91,108 56.36,108" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+<polyline points="313.82,108 331.27,108" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+<polyline points="38.91,401.33 56.36,401.33" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+<polyline points="313.82,401.33 331.27,401.33" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+<polyline points="38.91,801.33 56.36,801.33" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+<polyline points="313.82,801.33 331.27,801.33" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+</g>
+<g data-layer="annotation" data-role="drawing.annotation" data-hit-priority="1">
+<polyline points="34.55,28 65.09,28" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="28" y="28" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0.35em">0.00</tspan></text>
+<polyline points="34.55,188 65.09,188" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="28" y="188" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0.35em">3.00</tspan></text>
+<polyline points="34.55,614.67 65.09,614.67" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="28" y="614.67" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0.35em">11.00</tspan></text>
+<polyline points="34.55,988 65.09,988" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="28" y="988" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0.35em">18.00</tspan></text>
+<text x="32.36" y="108" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="32.36" dy="0.35em">A</tspan></text>
+<text x="337.82" y="108" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="337.82" dy="0.35em">A</tspan></text>
+<text x="32.36" y="401.33" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="32.36" dy="0.35em">B</tspan></text>
+<text x="337.82" y="401.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="337.82" dy="0.35em">B</tspan></text>
+<text x="32.36" y="801.33" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="32.36" dy="0.35em">C</tspan></text>
+<text x="337.82" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="337.82" dy="0.35em">C</tspan></text>
+<text x="370.55" y="321.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">20T25</tspan></text>
+<text x="370.55" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">10T25</tspan></text>
+<text x="370.55" y="138.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">T12@100</tspan></text>
+<text x="370.55" y="618.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">T12@150</tspan></text>
+<text x="185.09" y="1027.27" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="185.09" dy="0.35em">P1 · rings T16 @ 2.00 m</tspan></text>
+<text x="185.09" y="1062.18" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="185.09" dy="0.35em">drawn 4× as tall as wide · vertical 0.27</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
-<rect x="28" y="28" width="240" height="960"/>
-<rect x="45.4" y="614.67" width="205.2" height="53.33"/>
-<rect x="52" y="28" width="192" height="0"/>
-<rect x="52" y="134.67" width="192" height="0"/>
-<rect x="52" y="241.33" width="192" height="0"/>
-<rect x="52" y="348" width="192" height="0"/>
-<rect x="52" y="454.67" width="192" height="0"/>
-<rect x="52" y="561.33" width="192" height="0"/>
-<rect x="52" y="668" width="192" height="0"/>
-<rect x="52" y="774.67" width="192" height="0"/>
-<rect x="52" y="881.33" width="192" height="0"/>
-<rect x="52" y="988" width="192" height="0"/>
-<rect x="47.9" y="28" width="0" height="640"/>
-<rect x="55.9" y="614.67" width="0" height="373.33"/>
-<rect x="248.1" y="28" width="0" height="640"/>
-<rect x="240.1" y="614.67" width="0" height="373.33"/>
-<rect x="97.95" y="28" width="0" height="640"/>
-<rect x="198.05" y="28" width="0" height="640"/>
+<rect x="65.09" y="28" width="240" height="960"/>
+<rect x="81.29" y="28" width="207.6" height="2.67"/>
+<rect x="81.29" y="30.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="33.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="36" width="207.6" height="2.67"/>
+<rect x="81.29" y="38.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="41.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="44" width="207.6" height="2.67"/>
+<rect x="81.29" y="46.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="49.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="52" width="207.6" height="2.67"/>
+<rect x="81.29" y="54.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="57.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="60" width="207.6" height="2.67"/>
+<rect x="81.29" y="62.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="65.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="68" width="207.6" height="2.67"/>
+<rect x="81.29" y="70.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="73.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="76" width="207.6" height="2.67"/>
+<rect x="81.29" y="78.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="81.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="84" width="207.6" height="2.67"/>
+<rect x="81.29" y="86.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="89.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="92" width="207.6" height="2.67"/>
+<rect x="81.29" y="94.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="97.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="100" width="207.6" height="2.67"/>
+<rect x="81.29" y="102.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="105.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="108" width="207.6" height="2.67"/>
+<rect x="81.29" y="110.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="113.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="116" width="207.6" height="2.67"/>
+<rect x="81.29" y="118.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="121.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="124" width="207.6" height="2.67"/>
+<rect x="81.29" y="126.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="129.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="132" width="207.6" height="2.67"/>
+<rect x="81.29" y="134.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="137.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="140" width="207.6" height="2.67"/>
+<rect x="81.29" y="142.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="145.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="148" width="207.6" height="2.67"/>
+<rect x="81.29" y="150.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="153.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="156" width="207.6" height="2.67"/>
+<rect x="81.29" y="158.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="161.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="164" width="207.6" height="2.67"/>
+<rect x="81.29" y="166.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="169.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="172" width="207.6" height="2.67"/>
+<rect x="81.29" y="174.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="177.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="180" width="207.6" height="2.67"/>
+<rect x="81.29" y="182.67" width="207.6" height="2.67"/>
+<rect x="81.29" y="185.33" width="207.6" height="2.67"/>
+<rect x="81.29" y="188" width="207.6" height="4"/>
+<rect x="81.29" y="192" width="207.6" height="4"/>
+<rect x="81.29" y="196" width="207.6" height="4"/>
+<rect x="81.29" y="200" width="207.6" height="4"/>
+<rect x="81.29" y="204" width="207.6" height="4"/>
+<rect x="81.29" y="208" width="207.6" height="4"/>
+<rect x="81.29" y="212" width="207.6" height="4"/>
+<rect x="81.29" y="216" width="207.6" height="4"/>
+<rect x="81.29" y="220" width="207.6" height="4"/>
+<rect x="81.29" y="224" width="207.6" height="4"/>
+<rect x="81.29" y="228" width="207.6" height="4"/>
+<rect x="81.29" y="232" width="207.6" height="4"/>
+<rect x="81.29" y="236" width="207.6" height="4"/>
+<rect x="81.29" y="240" width="207.6" height="4"/>
+<rect x="81.29" y="244" width="207.6" height="4"/>
+<rect x="81.29" y="248" width="207.6" height="4"/>
+<rect x="81.29" y="252" width="207.6" height="4"/>
+<rect x="81.29" y="256" width="207.6" height="4"/>
+<rect x="81.29" y="260" width="207.6" height="4"/>
+<rect x="81.29" y="264" width="207.6" height="4"/>
+<rect x="81.29" y="268" width="207.6" height="4"/>
+<rect x="81.29" y="272" width="207.6" height="4"/>
+<rect x="81.29" y="276" width="207.6" height="4"/>
+<rect x="81.29" y="280" width="207.6" height="4"/>
+<rect x="81.29" y="284" width="207.6" height="4"/>
+<rect x="81.29" y="288" width="207.6" height="4"/>
+<rect x="81.29" y="292" width="207.6" height="4"/>
+<rect x="81.29" y="296" width="207.6" height="4"/>
+<rect x="81.29" y="300" width="207.6" height="4"/>
+<rect x="81.29" y="304" width="207.6" height="4"/>
+<rect x="81.29" y="308" width="207.6" height="4"/>
+<rect x="81.29" y="312" width="207.6" height="4"/>
+<rect x="81.29" y="316" width="207.6" height="4"/>
+<rect x="81.29" y="320" width="207.6" height="4"/>
+<rect x="81.29" y="324" width="207.6" height="4"/>
+<rect x="81.29" y="328" width="207.6" height="4"/>
+<rect x="81.29" y="332" width="207.6" height="4"/>
+<rect x="81.29" y="336" width="207.6" height="4"/>
+<rect x="81.29" y="340" width="207.6" height="4"/>
+<rect x="81.29" y="344" width="207.6" height="4"/>
+<rect x="81.29" y="348" width="207.6" height="4"/>
+<rect x="81.29" y="352" width="207.6" height="4"/>
+<rect x="81.29" y="356" width="207.6" height="4"/>
+<rect x="81.29" y="360" width="207.6" height="4"/>
+<rect x="81.29" y="364" width="207.6" height="4"/>
+<rect x="81.29" y="368" width="207.6" height="4"/>
+<rect x="81.29" y="372" width="207.6" height="4"/>
+<rect x="81.29" y="376" width="207.6" height="4"/>
+<rect x="81.29" y="380" width="207.6" height="4"/>
+<rect x="81.29" y="384" width="207.6" height="4"/>
+<rect x="81.29" y="388" width="207.6" height="4"/>
+<rect x="81.29" y="392" width="207.6" height="4"/>
+<rect x="81.29" y="396" width="207.6" height="4"/>
+<rect x="81.29" y="400" width="207.6" height="4"/>
+<rect x="81.29" y="404" width="207.6" height="4"/>
+<rect x="81.29" y="408" width="207.6" height="4"/>
+<rect x="81.29" y="412" width="207.6" height="4"/>
+<rect x="81.29" y="416" width="207.6" height="4"/>
+<rect x="81.29" y="420" width="207.6" height="4"/>
+<rect x="81.29" y="424" width="207.6" height="4"/>
+<rect x="81.29" y="428" width="207.6" height="4"/>
+<rect x="81.29" y="432" width="207.6" height="4"/>
+<rect x="81.29" y="436" width="207.6" height="4"/>
+<rect x="81.29" y="440" width="207.6" height="4"/>
+<rect x="81.29" y="444" width="207.6" height="4"/>
+<rect x="81.29" y="448" width="207.6" height="4"/>
+<rect x="81.29" y="452" width="207.6" height="4"/>
+<rect x="81.29" y="456" width="207.6" height="4"/>
+<rect x="81.29" y="460" width="207.6" height="4"/>
+<rect x="81.29" y="464" width="207.6" height="4"/>
+<rect x="81.29" y="468" width="207.6" height="4"/>
+<rect x="81.29" y="472" width="207.6" height="4"/>
+<rect x="81.29" y="476" width="207.6" height="4"/>
+<rect x="81.29" y="480" width="207.6" height="4"/>
+<rect x="81.29" y="484" width="207.6" height="4"/>
+<rect x="81.29" y="488" width="207.6" height="4"/>
+<rect x="81.29" y="492" width="207.6" height="4"/>
+<rect x="81.29" y="496" width="207.6" height="4"/>
+<rect x="81.29" y="500" width="207.6" height="4"/>
+<rect x="81.29" y="504" width="207.6" height="4"/>
+<rect x="81.29" y="508" width="207.6" height="4"/>
+<rect x="81.29" y="512" width="207.6" height="4"/>
+<rect x="81.29" y="516" width="207.6" height="4"/>
+<rect x="81.29" y="520" width="207.6" height="4"/>
+<rect x="81.29" y="524" width="207.6" height="4"/>
+<rect x="81.29" y="528" width="207.6" height="4"/>
+<rect x="81.29" y="532" width="207.6" height="4"/>
+<rect x="81.29" y="536" width="207.6" height="4"/>
+<rect x="81.29" y="540" width="207.6" height="4"/>
+<rect x="81.29" y="544" width="207.6" height="4"/>
+<rect x="81.29" y="548" width="207.6" height="4"/>
+<rect x="81.29" y="552" width="207.6" height="4"/>
+<rect x="81.29" y="556" width="207.6" height="4"/>
+<rect x="81.29" y="560" width="207.6" height="4"/>
+<rect x="81.29" y="564" width="207.6" height="4"/>
+<rect x="81.29" y="568" width="207.6" height="4"/>
+<rect x="81.29" y="572" width="207.6" height="4"/>
+<rect x="81.29" y="576" width="207.6" height="4"/>
+<rect x="81.29" y="580" width="207.6" height="4"/>
+<rect x="81.29" y="584" width="207.6" height="4"/>
+<rect x="81.29" y="588" width="207.6" height="4"/>
+<rect x="81.29" y="592" width="207.6" height="4"/>
+<rect x="81.29" y="596" width="207.6" height="4"/>
+<rect x="81.29" y="600" width="207.6" height="4"/>
+<rect x="81.29" y="604" width="207.6" height="4"/>
+<rect x="81.29" y="608" width="207.6" height="4"/>
+<rect x="81.29" y="612" width="207.6" height="4"/>
+<rect x="81.29" y="616" width="207.6" height="4"/>
+<rect x="81.29" y="620" width="207.6" height="4"/>
+<rect x="81.29" y="624" width="207.6" height="4"/>
+<rect x="81.29" y="628" width="207.6" height="4"/>
+<rect x="81.29" y="632" width="207.6" height="4"/>
+<rect x="81.29" y="636" width="207.6" height="4"/>
+<rect x="81.29" y="640" width="207.6" height="4"/>
+<rect x="81.29" y="644" width="207.6" height="4"/>
+<rect x="81.29" y="648" width="207.6" height="4"/>
+<rect x="81.29" y="652" width="207.6" height="4"/>
+<rect x="81.29" y="656" width="207.6" height="4"/>
+<rect x="81.29" y="660" width="207.6" height="4"/>
+<rect x="81.29" y="664" width="207.6" height="4"/>
+<rect x="81.29" y="668" width="207.6" height="4"/>
+<rect x="81.29" y="672" width="207.6" height="4"/>
+<rect x="81.29" y="676" width="207.6" height="4"/>
+<rect x="81.29" y="680" width="207.6" height="4"/>
+<rect x="81.29" y="684" width="207.6" height="4"/>
+<rect x="81.29" y="688" width="207.6" height="4"/>
+<rect x="81.29" y="692" width="207.6" height="4"/>
+<rect x="81.29" y="696" width="207.6" height="4"/>
+<rect x="81.29" y="700" width="207.6" height="4"/>
+<rect x="81.29" y="704" width="207.6" height="4"/>
+<rect x="81.29" y="708" width="207.6" height="4"/>
+<rect x="81.29" y="712" width="207.6" height="4"/>
+<rect x="81.29" y="716" width="207.6" height="4"/>
+<rect x="81.29" y="720" width="207.6" height="4"/>
+<rect x="81.29" y="724" width="207.6" height="4"/>
+<rect x="81.29" y="728" width="207.6" height="4"/>
+<rect x="81.29" y="732" width="207.6" height="4"/>
+<rect x="81.29" y="736" width="207.6" height="4"/>
+<rect x="81.29" y="740" width="207.6" height="4"/>
+<rect x="81.29" y="744" width="207.6" height="4"/>
+<rect x="81.29" y="748" width="207.6" height="4"/>
+<rect x="81.29" y="752" width="207.6" height="4"/>
+<rect x="81.29" y="756" width="207.6" height="4"/>
+<rect x="81.29" y="760" width="207.6" height="4"/>
+<rect x="81.29" y="764" width="207.6" height="4"/>
+<rect x="81.29" y="768" width="207.6" height="4"/>
+<rect x="81.29" y="772" width="207.6" height="4"/>
+<rect x="81.29" y="776" width="207.6" height="4"/>
+<rect x="81.29" y="780" width="207.6" height="4"/>
+<rect x="81.29" y="784" width="207.6" height="4"/>
+<rect x="81.29" y="788" width="207.6" height="4"/>
+<rect x="81.29" y="792" width="207.6" height="4"/>
+<rect x="81.29" y="796" width="207.6" height="4"/>
+<rect x="81.29" y="800" width="207.6" height="4"/>
+<rect x="81.29" y="804" width="207.6" height="4"/>
+<rect x="81.29" y="808" width="207.6" height="4"/>
+<rect x="81.29" y="812" width="207.6" height="4"/>
+<rect x="81.29" y="816" width="207.6" height="4"/>
+<rect x="81.29" y="820" width="207.6" height="4"/>
+<rect x="81.29" y="824" width="207.6" height="4"/>
+<rect x="81.29" y="828" width="207.6" height="4"/>
+<rect x="81.29" y="832" width="207.6" height="4"/>
+<rect x="81.29" y="836" width="207.6" height="4"/>
+<rect x="81.29" y="840" width="207.6" height="4"/>
+<rect x="81.29" y="844" width="207.6" height="4"/>
+<rect x="81.29" y="848" width="207.6" height="4"/>
+<rect x="81.29" y="852" width="207.6" height="4"/>
+<rect x="81.29" y="856" width="207.6" height="4"/>
+<rect x="81.29" y="860" width="207.6" height="4"/>
+<rect x="81.29" y="864" width="207.6" height="4"/>
+<rect x="81.29" y="868" width="207.6" height="4"/>
+<rect x="81.29" y="872" width="207.6" height="4"/>
+<rect x="81.29" y="876" width="207.6" height="4"/>
+<rect x="81.29" y="880" width="207.6" height="4"/>
+<rect x="81.29" y="884" width="207.6" height="4"/>
+<rect x="81.29" y="888" width="207.6" height="4"/>
+<rect x="81.29" y="892" width="207.6" height="4"/>
+<rect x="81.29" y="896" width="207.6" height="4"/>
+<rect x="81.29" y="900" width="207.6" height="4"/>
+<rect x="81.29" y="904" width="207.6" height="4"/>
+<rect x="81.29" y="908" width="207.6" height="4"/>
+<rect x="81.29" y="912" width="207.6" height="4"/>
+<rect x="81.29" y="916" width="207.6" height="4"/>
+<rect x="81.29" y="920" width="207.6" height="4"/>
+<rect x="81.29" y="924" width="207.6" height="4"/>
+<rect x="81.29" y="928" width="207.6" height="4"/>
+<rect x="81.29" y="932" width="207.6" height="4"/>
+<rect x="81.29" y="936" width="207.6" height="4"/>
+<rect x="81.29" y="940" width="207.6" height="4"/>
+<rect x="81.29" y="944" width="207.6" height="4"/>
+<rect x="81.29" y="948" width="207.6" height="4"/>
+<rect x="81.29" y="952" width="207.6" height="4"/>
+<rect x="81.29" y="956" width="207.6" height="4"/>
+<rect x="81.29" y="960" width="207.6" height="4"/>
+<rect x="81.29" y="964" width="207.6" height="4"/>
+<rect x="81.29" y="968" width="207.6" height="4"/>
+<rect x="81.29" y="972" width="207.6" height="4"/>
+<rect x="81.29" y="976" width="207.6" height="4"/>
+<rect x="81.29" y="980" width="207.6" height="4"/>
+<rect x="81.29" y="984" width="207.6" height="4"/>
+<rect x="82.49" y="614.67" width="205.2" height="53.33"/>
+<rect x="89.09" y="28" width="192" height="0"/>
+<rect x="89.09" y="134.67" width="192" height="0"/>
+<rect x="89.09" y="241.33" width="192" height="0"/>
+<rect x="89.09" y="348" width="192" height="0"/>
+<rect x="89.09" y="454.67" width="192" height="0"/>
+<rect x="89.09" y="561.33" width="192" height="0"/>
+<rect x="89.09" y="668" width="192" height="0"/>
+<rect x="89.09" y="774.67" width="192" height="0"/>
+<rect x="89.09" y="881.33" width="192" height="0"/>
+<rect x="89.09" y="988" width="192" height="0"/>
+<rect x="84.99" y="28" width="0" height="640"/>
+<rect x="92.99" y="614.67" width="0" height="373.33"/>
+<rect x="285.19" y="28" width="0" height="640"/>
+<rect x="277.19" y="614.67" width="0" height="373.33"/>
+<rect x="135.04" y="28" width="0" height="640"/>
+<rect x="235.14" y="28" width="0" height="640"/>
+<rect x="38.91" y="108" width="17.45" height="0"/>
+<rect x="313.82" y="108" width="17.45" height="0"/>
+<rect x="38.91" y="401.33" width="17.45" height="0"/>
+<rect x="313.82" y="401.33" width="17.45" height="0"/>
+<rect x="38.91" y="801.33" width="17.45" height="0"/>
+<rect x="313.82" y="801.33" width="17.45" height="0"/>
+<rect x="34.55" y="28" width="30.55" height="0"/>
+<rect x="34.55" y="188" width="30.55" height="0"/>
+<rect x="34.55" y="614.67" width="30.55" height="0"/>
+<rect x="34.55" y="988" width="30.55" height="0"/>
 </g>
-<text x="28" y="1022" font-size="12" fill="#2b2b2b">P1&apos;s elevation: 20T25, ten of them stopping at 12.000</text>
-<text x="28" y="1038" font-size="12" fill="#2b2b2b">m</text>
-<text x="28" y="1054" font-size="11" fill="#6b6b6b">extents [-0.6, -18 .. 0.6, 0] m; local origin (0, 0);</text>
-<text x="28" y="1070" font-size="11" fill="#6b6b6b">vertical exaggeration 0.267; bounds dashed</text>
+<text x="28" y="1096.18" font-size="12" fill="#2b2b2b">P1&apos;s elevation: 20T25, ten of them stopping at 12.000</text>
+<text x="28" y="1112.18" font-size="12" fill="#2b2b2b">m</text>
+<text x="28" y="1128.18" font-size="11" fill="#6b6b6b">extents [-0.785, -19.391 .. 0.927, 0] m; local origin</text>
+<text x="28" y="1144.18" font-size="11" fill="#6b6b6b">(0, 0); vertical exaggeration 0.267; bounds dashed</text>
 </svg>
