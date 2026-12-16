@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using mbi.platform;
+using mbi.platform.drawing;
+using Xunit;
+using DrawingLabel = mbi.platform.drawing.Label;
+
+namespace Platform.Tests.Drawing
+{
+    /// <summary>
+    /// The canvas's renderer (#149, C1) draws a scene through a view into an off-screen bitmap: no window is opened
+    /// (mbi-skills#179). Each test reads pixels where the view puts a shape, so a shape drawn in the wrong place, the wrong
+    /// colour or not at all fails.
+    /// </summary>
+    public class SceneRendererTests
+    {
+        private static readonly Color Paper = Color.FromArgb(250, 249, 245);
+        private static readonly Color Ink = Color.FromArgb(20, 20, 19);
+        private static readonly Color Selected = Color.FromArgb(174, 86, 48);
+        private static readonly Color Bar = Color.FromArgb(180, 68, 27);
+        private static readonly Color Concrete = Color.FromArgb(120, 116, 106);
+
+        private static readonly DrawingPalette Palette = new DrawingPalette(Paper, Ink, Selected, new Dictionary<string, Color>
+        {
+            ["drawing.bar.1"] = Bar,
+            ["drawing.concrete"] = Concrete,
+        });
+
+        private static readonly EntityRef P1 = new EntityRef("pile", "P1");
+
+        [Fact]
+        public void The_background_is_the_palettes()
+        {
+            using (Bitmap picture = Draw(Scene(), View(100, 100, 0, 0, 1)))
+            {
+                AssertColour(Paper, picture.GetPixel(10, 10));
+                AssertColour(Paper, picture.GetPixel(90, 90));
+            }
+        }
+
+        [Fact]
+        public void A_line_is_drawn_where_the_view_puts_it_in_its_roles_colour()
+        {
+            // A line along y = 0, 3 DIP wide: at 96 DPI it covers rows 48.5 to 51.5, so rows 49 and 50 are fully inked.
+            Scene scene = Scene(Line(-40, 0, 40, 0, "drawing.bar.1", 3));
+            using (Bitmap picture = Draw(scene, View(100, 100, 0, 0, 1)))
+            {
+                AssertColour(Bar, picture.GetPixel(50, 50));
+                AssertColour(Bar, picture.GetPixel(20, 49));
+                AssertColour(Paper, picture.GetPixel(50, 45));
+                AssertColour(Paper, picture.GetPixel(50, 55));
+                AssertColour(Paper, picture.GetPixel(5, 50));  // the line ends at x = 10
+            }
+        }
+
+        [Fact]
+        public void A_stroke_sized_in_device_pixels_grows_with_the_dpi()
+        {
+            // 2 DIP at 192 DPI is 4 pixels: rows 48 to 52.
+            Scene scene = Scene(Line(-40, 0, 40, 0, "drawing.bar.1", 2));
+            using (Bitmap picture = Draw(scene, new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 192)))
+            {
+                AssertColour(Bar, picture.GetPixel(50, 48));
+                AssertColour(Bar, picture.GetPixel(50, 51));
+                AssertColour(Paper, picture.GetPixel(50, 46));
+            }
+        }
+
+        [Fact]
+        public void A_role_the_palette_does_not_know_is_drawn_in_ink()
+        {
+            Scene scene = Scene(Line(-40, 0, 40, 0, "drawing.unknown", 3));
+            using (Bitmap picture = Draw(scene, View(100, 100, 0, 0, 1)))
+            {
+                AssertColour(Ink, picture.GetPixel(50, 50));
+            }
+        }
+
+        [Fact]
+        public void A_dashed_line_has_gaps_and_a_solid_one_has_none()
+        {
+            using (Bitmap solid = Draw(Scene(Line(-45, 0, 45, 0, "drawing.bar.1", 2, LineKind.Solid)), View(100, 100, 0, 0, 1)))
+            using (Bitmap dashed = Draw(Scene(Line(-45, 0, 45, 0, "drawing.bar.1", 2, LineKind.Dashed)), View(100, 100, 0, 0, 1)))
+            {
+                Assert.Equal(0, PaperAlong(solid, 49, 10, 90));
+                Assert.True(PaperAlong(dashed, 49, 10, 90) >= 20, "A dashed line leaves the paper showing in its gaps.");
+                Assert.True(PaperAlong(dashed, 49, 10, 90) <= 60, "A dashed line is mostly dashes.");
+            }
+        }
+
+        [Fact]
+        public void An_area_is_filled_translucent_by_the_even_odd_rule_and_its_hole_left_empty()
+        {
+            var outer = new[] { new Point2(-40, -40), new Point2(40, -40), new Point2(40, 40), new Point2(-40, 40) };
+            var hole = new[] { new Point2(-10, -10), new Point2(10, -10), new Point2(10, 10), new Point2(-10, 10) };
+            var area = new Polygon(P1, outer, new IReadOnlyList<Point2>[] { hole }, "drawing.bar.1", null);
+            using (Bitmap picture = Draw(Scene(area), View(100, 100, 0, 0, 1)))
+            {
+                Color filled = picture.GetPixel(25, 25);
+                Assert.InRange(filled.R, Blend(Bar.R, Paper.R) - 3, Blend(Bar.R, Paper.R) + 3);
+                Assert.InRange(filled.G, Blend(Bar.G, Paper.G) - 3, Blend(Bar.G, Paper.G) + 3);
+                AssertColour(Paper, picture.GetPixel(50, 50));
+            }
+        }
+
+        [Fact]
+        public void An_area_with_a_stroke_and_no_fill_draws_only_its_edge()
+        {
+            var outer = new[] { new Point2(-30, -30), new Point2(30, -30), new Point2(30, 30), new Point2(-30, 30) };
+            var area = new Polygon(P1, outer, Array.Empty<IReadOnlyList<Point2>>(), null,
+                new StrokeStyle("drawing.concrete", LineKind.Solid, 3, SizeUnit.Device));
+            using (Bitmap picture = Draw(Scene(area), View(100, 100, 0, 0, 1)))
+            {
+                AssertColour(Concrete, picture.GetPixel(50, 20));   // the top edge at y = 30 is row 20
+                AssertColour(Paper, picture.GetPixel(50, 50));
+            }
+        }
+
+        [Fact]
+        public void Grid_coordinates_near_2_7_million_metres_draw_at_their_pixel()
+        {
+            // The view is centred 2.7 million metres out; a single-precision transform would lose the half metre.
+            double x = 2_700_000.5;
+            Scene scene = Scene(Line(x - 40, 0.5, x + 40, 0.5, "drawing.bar.1", 3));
+            using (Bitmap picture = Draw(scene, View(100, 100, x, 0, 1)))
+            {
+                AssertColour(Bar, picture.GetPixel(50, 49));   // y = 0.5 is row 49.5
+                AssertColour(Paper, picture.GetPixel(50, 55));
+            }
+        }
+
+        [Fact]
+        public void A_line_far_longer_than_the_device_is_cut_to_it_and_still_drawn()
+        {
+            // At a million pixels to the metre the line's ends are 2e12 pixels away: clipped in the scene first, it draws.
+            Scene scene = Scene(Line(-2e6, 0, 2e6, 0, "drawing.bar.1", 3));
+            using (Bitmap picture = Draw(scene, View(100, 100, 0, 0, 1e6)))
+            {
+                AssertColour(Bar, picture.GetPixel(1, 50));
+                AssertColour(Bar, picture.GetPixel(98, 50));
+            }
+        }
+
+        [Fact]
+        public void A_shape_outside_the_view_draws_nothing()
+        {
+            Scene scene = Scene(Line(500, 0, 600, 0, "drawing.bar.1", 3));
+            using (Bitmap picture = Draw(scene, View(100, 100, 0, 0, 1)))
+            {
+                Assert.Equal(100 * 100, PaperIn(picture));
+            }
+        }
+
+        [Fact]
+        public void A_dot_sized_in_device_pixels_keeps_its_size_at_any_zoom()
+        {
+            var dot = new Marker(P1, new Point2(0, 0), MarkerKind.Dot, 10, SizeUnit.Device, "drawing.bar.1");
+            using (Bitmap near = Draw(Scene(dot), View(100, 100, 0, 0, 1)))
+            using (Bitmap far = Draw(Scene(dot), View(100, 100, 0, 0, 1000)))
+            {
+                AssertColour(Bar, near.GetPixel(50, 50));
+                AssertColour(Bar, far.GetPixel(50, 50));
+                AssertColour(Paper, near.GetPixel(50, 58));
+                AssertColour(Paper, far.GetPixel(50, 58));
+            }
+        }
+
+        [Fact]
+        public void A_dot_sized_in_metres_grows_with_the_zoom()
+        {
+            var dot = new Marker(P1, new Point2(0, 0), MarkerKind.Dot, 1, SizeUnit.World, "drawing.bar.1");
+            using (Bitmap small = Draw(Scene(dot), View(100, 100, 0, 0, 4)))
+            using (Bitmap large = Draw(Scene(dot), View(100, 100, 0, 0, 60)))
+            {
+                AssertColour(Paper, small.GetPixel(50, 60));   // 4 px across
+                AssertColour(Bar, large.GetPixel(50, 60));     // 60 px across: rows 20 to 80
+            }
+        }
+
+        [Fact]
+        public void A_label_is_drawn_from_its_anchor_by_its_alignment_within_its_measured_box()
+        {
+            var label = new DrawingLabel(P1, new Point2(-30, 10), "P1 toe", 14, SizeUnit.Device, LabelAlignment.TopLeft, 0, "drawing.bar.1");
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(label), View(100, 100, 0, 0, 1), renderer))
+            {
+                SizeF box = renderer.Measure(label, 14);
+                Assert.True(box.Width > 14 && box.Height > 10, "The box holds the text: " + box);
+
+                // The anchor is at (20, 40): every inked pixel lies right of it and below it, inside the box.
+                Rectangle inked = InkedArea(picture);
+                Assert.False(inked.IsEmpty, "The label is drawn.");
+                Assert.True(inked.Left >= 19 && inked.Top >= 39, "Inked from " + inked.Location + ".");
+                Assert.True(inked.Right <= 20 + Math.Ceiling(box.Width) + 1, "Inked to x " + inked.Right + "; box " + box.Width + ".");
+                Assert.True(inked.Bottom <= 40 + Math.Ceiling(box.Height) + 1, "Inked to y " + inked.Bottom + "; box " + box.Height + ".");
+            }
+        }
+
+        [Fact]
+        public void A_label_measures_larger_at_a_larger_size()
+        {
+            var label = new DrawingLabel(P1, new Point2(0, 0), "Zone 2", 10, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.bar.1");
+            using (var renderer = new SceneRenderer(Palette))
+            {
+                SizeF small = renderer.Measure(label, 10), large = renderer.Measure(label, 20);
+                Assert.InRange(large.Width / small.Width, 1.7, 2.3);
+                Assert.InRange(large.Height / small.Height, 1.7, 2.3);
+            }
+        }
+
+        [Fact]
+        public void A_turned_label_is_drawn_along_its_direction()
+        {
+            // Turned a quarter turn counter-clockwise in the scene, the text runs up the device from its anchor.
+            var label = new DrawingLabel(P1, new Point2(0, -30), "Level -12.000", 12, SizeUnit.Device, LabelAlignment.BottomLeft,
+                Math.PI / 2, "drawing.bar.1");
+            using (Bitmap picture = Draw(Scene(label), View(100, 100, 0, 0, 1)))
+            {
+                Rectangle inked = InkedArea(picture);
+                Assert.True(inked.Height > inked.Width * 2, "The text runs up: " + inked + ".");
+                Assert.True(inked.Bottom <= 81, "It starts at the anchor, row 80: " + inked + ".");
+            }
+        }
+
+        [Fact]
+        public void Symbols_are_drawn_in_ink()
+        {
+            var bar = new Symbol(default(EntityRef), SymbolKind.ScaleBar, new Point2(-30, 0), 60);
+            using (Bitmap picture = Draw(Scene(bar), View(100, 100, 0, 0, 1)))
+            {
+                Assert.True(Count(picture, c => Near(c, Ink)) > 30, "The scale bar is inked.");
+            }
+        }
+
+        [Fact]
+        public void A_highlight_draws_the_shapes_over_the_drawing_in_its_colour_and_wider()
+        {
+            Polyline line = Line(-40, 0, 40, 0, "drawing.bar.1", 1);
+            ViewTransform view = View(100, 100, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(line), view, renderer))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                renderer.Highlight(g, view, new Primitive[] { line }, Selected, 4);
+                AssertColour(Selected, picture.GetPixel(50, 50));
+                AssertColour(Selected, picture.GetPixel(50, 48));   // 1 + 4 DIP: rows 47.5 to 52.5
+                AssertColour(Paper, picture.GetPixel(50, 44));
+            }
+        }
+
+        [Fact]
+        public void The_renderer_refuses_what_it_cannot_draw()
+        {
+            using (var renderer = new SceneRenderer(Palette))
+            using (var picture = new Bitmap(10, 10))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                Assert.Throws<ArgumentNullException>(() => renderer.Draw(null, Scene(), View(10, 10, 0, 0, 1)));
+                Assert.Throws<ArgumentNullException>(() => renderer.Draw(g, null, View(10, 10, 0, 0, 1)));
+                Assert.Throws<ArgumentNullException>(() => renderer.Draw(g, Scene(), null));
+                Assert.Throws<ArgumentNullException>(() => new SceneRenderer(null));
+            }
+
+            var disposed = new SceneRenderer(Palette);
+            disposed.Dispose();
+            using (var picture = new Bitmap(10, 10))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                Assert.Throws<ObjectDisposedException>(() => disposed.Draw(g, Scene(), View(10, 10, 0, 0, 1)));
+            }
+        }
+
+        [Fact]
+        public void A_palette_names_its_colours_and_falls_back_to_ink()
+        {
+            Assert.Equal(Bar, Palette.Of("drawing.bar.1"));
+            Assert.Equal(Ink, Palette.Of("drawing.unknown"));
+            Assert.Equal(Ink, Palette.Of(null));
+            Assert.Throws<ArgumentNullException>(() => new DrawingPalette(Paper, Ink, Selected, null));
+        }
+
+        internal static Bitmap Draw(Scene scene, ViewTransform view, SceneRenderer renderer = null)
+        {
+            var picture = new Bitmap(view.Device.Width, view.Device.Height, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                if (renderer != null)
+                {
+                    renderer.Draw(g, scene, view);
+                }
+                else
+                {
+                    using (var own = new SceneRenderer(Palette))
+                    {
+                        own.Draw(g, scene, view);
+                    }
+                }
+            }
+
+            return picture;
+        }
+
+        private static ViewTransform View(int width, int height, double centreX, double centreY, double scale)
+            => new ViewTransform(scale, 1, new Point2(centreX, centreY), new Size(width, height), 96);
+
+        private static Scene Scene(params Primitive[] primitives)
+            => new Scene(new Point2(0, 0), new[] { new Layer("all", "drawing.bar.1", primitives, 0) }, 1, "v1");
+
+        private static Polyline Line(double x1, double y1, double x2, double y2, string role, double width, LineKind kind = LineKind.Solid)
+            => new Polyline(P1, new[] { new Point2(x1, y1), new Point2(x2, y2) }, false, new StrokeStyle(role, kind, width, SizeUnit.Device));
+
+        private static int Blend(int colour, int paper) => (int)Math.Round(colour * 89 / 255.0 + paper * (1 - 89 / 255.0));
+
+        private static int PaperAlong(Bitmap picture, int row, int from, int to)
+        {
+            int count = 0;
+            for (int x = from; x < to; x++)
+            {
+                if (Near(picture.GetPixel(x, row), Paper)) count++;
+            }
+
+            return count;
+        }
+
+        private static int PaperIn(Bitmap picture) => Count(picture, c => Near(c, Paper));
+
+        private static int Count(Bitmap picture, Func<Color, bool> test)
+        {
+            int count = 0;
+            for (int y = 0; y < picture.Height; y++)
+            {
+                for (int x = 0; x < picture.Width; x++)
+                {
+                    if (test(picture.GetPixel(x, y))) count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static Rectangle InkedArea(Bitmap picture)
+        {
+            int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+            for (int y = 0; y < picture.Height; y++)
+            {
+                for (int x = 0; x < picture.Width; x++)
+                {
+                    if (Near(picture.GetPixel(x, y), Paper)) continue;
+                    left = Math.Min(left, x);
+                    top = Math.Min(top, y);
+                    right = Math.Max(right, x + 1);
+                    bottom = Math.Max(bottom, y + 1);
+                }
+            }
+
+            return right < 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right, bottom);
+        }
+
+        private static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) <= 2 && Math.Abs(a.G - b.G) <= 2 && Math.Abs(a.B - b.B) <= 2;
+
+        private static void AssertColour(Color expected, Color actual)
+            => Assert.True(Near(expected, actual), "Expected " + expected + ", drawn " + actual + ".");
+    }
+}
