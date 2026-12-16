@@ -205,15 +205,17 @@ namespace RebarX.UI.Tests
             }, Lines(settings));
         }
 
-        [Fact]
-        public void A_mark_that_looks_like_a_number_is_written_as_typed()
+        [Theory]
+        [InlineData("01")]     // parses as 1
+        [InlineData("1e+20")]  // the G17 of its number is 1E+20: equal but for case
+        public void A_mark_that_looks_like_a_number_is_written_as_typed(string mark)
         {
-            // Two piles share the mark 01, which parses as the number 1.
+            // Two piles share the mark.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("01", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("01", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row(mark, "P1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row(mark, "P1", 1003.6, 2000, -2.5, -20.5));
 
-            Assert.Contains(Lines(piles), l => l.EndsWith("P-01 Warning (pile 01, count 2) and 1 more cell", StringComparison.Ordinal));
+            Assert.Contains(Lines(piles), l => l.EndsWith("P-01 Warning (pile " + mark + ", count 2) and 1 more cell", StringComparison.Ordinal));
         }
 
         [Fact]

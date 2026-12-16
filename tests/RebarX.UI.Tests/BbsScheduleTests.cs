@@ -266,6 +266,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_null_input_is_refused()
         {
+            Assert.Equal("problem", Assert.Throws<ArgumentNullException>(() => PileInput.IsWarning(null)).ParamName);
             Assert.Equal("input", Assert.Throws<ArgumentNullException>(() => BbsSchedule.Of((PileInput)null)).ParamName);
         }
 
