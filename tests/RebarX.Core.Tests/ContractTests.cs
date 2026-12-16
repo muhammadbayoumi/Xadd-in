@@ -69,6 +69,7 @@ namespace RebarX.Core.Tests
                 { "TypeWithoutMark", "V-02" },
                 { "TypeMarkRepeated", "V-03" },
                 { "UnknownType", "V-04" },
+                { "TypeMarkTooLong", "V-05" },
                 { "ZonesDoNotCover", "Z-01" },
                 { "NoZones", "Z-02" },
                 { "NoRoom", "F-01" },

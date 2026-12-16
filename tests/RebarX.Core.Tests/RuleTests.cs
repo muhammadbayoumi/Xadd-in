@@ -331,6 +331,43 @@ namespace RebarX.Core.Tests
             Assert.All(schedule.Piles, p => Assert.Null(p.TypeMark));
         }
 
+        /// <summary>
+        /// A mark one character past the longest the core takes is refused (V-05), so no bar mark outgrows its cell, and the
+        /// zones and piles naming it raise no V-04. The longest is taken, and its bar marks fit in a cell of 32,767 characters.
+        /// </summary>
+        [Fact]
+        public void A_type_mark_too_long_for_its_bar_marks_is_left_out()
+        {
+            string tooLong = new string('P', 32767 - 7);
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, tooLong, 1000, 75, 12000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, tooLong, 0, 12000, 16, 20);
+            input.Spiral[0] = new SpiralZoneRow(0, tooLong, 0, 12000, 10, 150);
+            input.Rings[0] = new RingZoneRow(0, tooLong, 0, 12000, 16, 2500);
+            input.Piles.Clear();
+            input.Piles.Add(new PileRow(0, "A1", tooLong, 1000.0, 2000.0, -2.5, -14.5));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.TypeMarkTooLong);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.Type);
+            Assert.Equal(new[] { "length 32760", "max 32759" }, issue.Data.Select(d => d.Key + " " + d.Value));
+            Assert.Empty(issue.Blocks);
+            Expect.Only(schedule, PileRules.TypeMarkTooLong);
+            Assert.Empty(schedule.Types);
+
+            string longest = new string('P', 32767 - 8);
+            var taken = new Input();
+            taken.Types[0] = new PileTypeRow(0, longest, 1000, 75, 12000, 2);
+            taken.Longitudinal[0] = new LongitudinalZoneRow(0, longest, 0, 12000, 16, 20);
+            taken.Spiral[0] = new SpiralZoneRow(0, longest, 0, 12000, 10, 150);
+            taken.Rings[0] = new RingZoneRow(0, longest, 0, 12000, 16, 2500);
+            taken.Piles.Clear();
+            PileSchedule built = taken.Build();
+            Assert.Empty(built.Issues);
+            Assert.All(built.Types.Single().Bars, b => Assert.True(b.Mark.Length <= 32767));
+        }
+
         [Fact]
         public void Two_types_with_one_mark_stop_that_mark_and_nothing_else_is_raised()
         {
