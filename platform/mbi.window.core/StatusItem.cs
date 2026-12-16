@@ -11,6 +11,12 @@ namespace mbi.window.core
     /// as the shell design's pull does (<c>IShellContext.Refresh(parts)</c>, docs/stationx/design-shell.md 1.4 and
     /// 6.3); a page's <c>Count</c> is read the same way (#413 item 4, settled on #438). The core holds the item as
     /// data, made and read on the window's UI thread.
+    /// <para>
+    /// In place of a tab or a page, an item may carry an action that pressing it runs, such as RebarX's Calculate, which
+    /// writes the BBS sheet and its issues. Its <see cref="Text"/> then follows the page's state: «Calculate · inputs
+    /// changed» until the action has run, then what it wrote (the owner's answer of 2026-12-16, #526
+    /// issuecomment-7750097586). An item does one thing: it opens a tab, opens a page, or runs its action.
+    /// </para>
     /// </summary>
     public sealed class StatusItem
     {
@@ -29,6 +35,10 @@ namespace mbi.window.core
         /// <param name="opensPage">
         /// The id of the page the item opens when it is pressed, or null where it opens no page.
         /// </param>
+        /// <param name="action">
+        /// What pressing the item runs, or null where it runs nothing: a job or background work, as a button's, with its
+        /// condition, confirm text and run (<see cref="Place"/>).
+        /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> or <paramref name="text"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="tone"/> is not one of <see cref="StatusTone"/>.
@@ -36,14 +46,16 @@ namespace mbi.window.core
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="text"/> is empty or only white space; <paramref name="id"/> is
         /// one of the window's list; <paramref name="opensTab"/> or <paramref name="opensPage"/> is empty or only
-        /// white space; or both of them are given.
+        /// white space; or more than one of <paramref name="opensTab"/>, <paramref name="opensPage"/> and
+        /// <paramref name="action"/> is given.
         /// </exception>
         public StatusItem(
             string id,
             string text,
             StatusTone tone = StatusTone.Neutral,
             string opensTab = null,
-            string opensPage = null)
+            string opensPage = null,
+            ButtonAction action = null)
         {
             CoreText.Require(id, nameof(id), "A status item needs an id that is not empty.");
             if (WindowButtons.HasId(id))
@@ -68,12 +80,20 @@ namespace mbi.window.core
             {
                 throw new ArgumentException("A status item opens one thing: a tab or a page.", nameof(opensPage));
             }
+            if (action != null && (opensTab != null || opensPage != null))
+            {
+                throw new ArgumentException(
+                    "A status item does one thing: it opens a tab, opens a page, or runs its action.", nameof(action));
+            }
 
             Id = id;
             this.text = text;
             this.tone = tone;
             OpensTab = opensTab;
             OpensPage = opensPage;
+            // Fixed: what the item runs never changes, as a ButtonAction's job never does. The place gives the item a
+            // button's rules: inactive while the action cannot run or its work runs, a confirm text, and the last run.
+            Place = action == null ? null : new ButtonSlot(ButtonScope.Fixed, id, null, action);
         }
 
         /// <summary>The item's id, which is not one of the window's list (#267).</summary>
@@ -115,8 +135,26 @@ namespace mbi.window.core
         public string OpensPage { get; }
 
         /// <summary>
+        /// What pressing the item runs, or null where it runs nothing. The window presses it through
+        /// <see cref="Place"/>.
+        /// </summary>
+        public ButtonAction Action
+        {
+            get { return Place == null ? null : Place.Action; }
+        }
+
+        /// <summary>
+        /// The place that holds the item's action, with the item's id and no glyph, or null where the item has no action.
+        /// The window draws the item as this place says (<see cref="ButtonSlot.State"/>, <see cref="ButtonSlot.Reason"/>,
+        /// <see cref="ButtonSlot.Running"/>) and presses it with <see cref="ButtonSlot.Press"/>, or with
+        /// <see cref="ButtonSlot.PressConfirmed"/> once it has asked the action's confirm text. The place is fixed: a
+        /// product changes what an item runs by giving the content another item.
+        /// </summary>
+        public ButtonSlot Place { get; }
+
+        /// <summary>
         /// Whether the item opens something when it is pressed: true exactly when <see cref="OpensTab"/> or
-        /// <see cref="OpensPage"/> is given. An item that opens nothing only shows.
+        /// <see cref="OpensPage"/> is given. An item that opens nothing and has no <see cref="Action"/> only shows.
         /// </summary>
         public bool Opens
         {

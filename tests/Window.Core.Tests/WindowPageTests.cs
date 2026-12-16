@@ -21,7 +21,7 @@ namespace Window.Core.Tests
             yield return new object[] { new string((char)0x09, 1), typeof(ArgumentException) };
         }
 
-        // The job of an action of a page's title menu, G1.
+        // The job of an action of a page's ⋯ More menu, A2.5.
         private static ButtonAction Job()
         {
             return new ButtonAction(() => { });
