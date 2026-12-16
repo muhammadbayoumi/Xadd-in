@@ -42,7 +42,9 @@ The rules of v0.1, as this model and the core both apply them:
 - the piles table is also for the shop drawing: a type whose piles it gives coordinates for (x and y, both finite) in
   another number than its piles is warned (P-04), a type with no coordinates at all is not;
 - each pile's levels hold its type's cage: a toe above the cut-off, or a cage longer than cut-off - toe (levels in m),
-  is warned (P-05); a pile whose levels are not both given is not checked.
+  is warned (P-05); a pile whose levels are not both given is not checked;
+- a type's piles are one length, cut-off - toe: piles of more than one length are warned once for the type, each length
+  with its number of piles, from the shortest (P-07, #592: «طول الخازوق (مُوصى به)»).
 """
 import json
 import math
@@ -336,7 +338,7 @@ def schedule(case):
     issues, types_out, kg_all = [], [], 0.0
 
     by_key = {key(t["mark"]): t for t in case["types"]}
-    rows, coordinates = {}, {}
+    rows, coordinates, lengths = {}, {}, {}
     for p in case["piles"]:
         rows[key(p["type"])] = rows.get(key(p["type"]), 0) + 1
         if has_coordinates(p):
@@ -346,6 +348,8 @@ def schedule(case):
         cut_off, toe = p.get("cutOff"), p.get("toe")
         if cut_off is None or toe is None:
             continue
+        if t and toe <= cut_off:
+            lengths.setdefault(key(p["type"]), []).append((cut_off - toe) * 1000)
         if toe > cut_off:
             issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="toe",
                                 cutOff=cut_off, toe=toe))
@@ -369,6 +373,17 @@ def schedule(case):
             issues.append(issue("P-04", "Warning", type=mark, count=piles, coordinates=n_coordinates))
         if counted and typed is not None and int(typed) != counted:
             issues.append(issue("P-06", "Warning", type=mark, count=int(typed), piles=counted))
+        kinds = []                                      # P-07: [shortest length, piles], from the shortest
+        for length in sorted(lengths.get(key(mark), [])):
+            if kinds and length - kinds[-1][0] <= TOL:
+                kinds[-1][1] += 1
+            else:
+                kinds.append([length, 1])
+        if len(kinds) > 1:
+            data = dict(type=mark, lengths=len(kinds))
+            for i, (length, n) in enumerate(kinds, 1):
+                data["length%d" % i], data["piles%d" % i] = length, n
+            issues.append(issue("P-07", "Warning", **data))
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1

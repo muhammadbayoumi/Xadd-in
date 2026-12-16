@@ -368,7 +368,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// P-05: a toe above the cut-off reads the two levels alone; a cage longer than the pile reads them and the type's
-        /// cage. A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check.
+        /// cage. A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
+        /// of a known type whose toe is not above its cut-off gives that type its length, for P-07.
         /// </summary>
         private void Levels(PileRow pile, string mark, string typeMark, TypeState type)
         {
@@ -381,6 +382,7 @@ namespace mbi.rebarx.core
             if (!(cutOffOk && toeOk)) return;
 
             double cutOff = pile.CutOff.Value, toe = pile.Toe.Value;
+            if (type != null && toe <= cutOff) type.Lengths.Add(new PileLength(pile.Row, (cutOff - toe) * 1000));
             SourceRef[] levels = { Cell(PileTables.Piles, pile.Row, PileTables.CutOff), Cell(PileTables.Piles, pile.Row, PileTables.Toe) };
             if (toe > cutOff)
             {
@@ -397,6 +399,36 @@ namespace mbi.rebarx.core
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", mark), IssueText.Pair("problem", "cage"),
                         IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe),
                         IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("length", length) });
+        }
+
+        /// <summary>
+        /// P-07: the type's pile lengths, from the shortest; a length within the tolerance of the shortest of its kind is
+        /// that kind. Sorting the n lengths costs n log n, and each is then placed once.
+        /// </summary>
+        private void LengthsDiffer(TypeState type)
+        {
+            var kinds = new List<List<PileLength>>();
+            foreach (PileLength pile in type.Lengths.OrderBy(l => l.Length))     // a stable sort: rows keep their order
+            {
+                if (kinds.Count > 0 && pile.Length - kinds[kinds.Count - 1][0].Length <= Tol) kinds[kinds.Count - 1].Add(pile);
+                else kinds.Add(new List<PileLength> { pile });
+            }
+            if (kinds.Count < 2) return;
+
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair("lengths", (long)kinds.Count),
+            };
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                data.Add(IssueText.Pair("length" + IssueText.Integer(i + 1), kinds[i][0].Length));
+                data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
+            }
+            Add(PileRules.PileLengthsDiffer, IssueSeverity.Warning,
+                kinds.SelectMany(k => k.SelectMany(p => new[]
+                {
+                    Cell(PileTables.Piles, p.Row, PileTables.CutOff), Cell(PileTables.Piles, p.Row, PileTables.Toe),
+                })), null, data);
         }
 
         // ---- One pile type -------------------------------------------------------------------------------------
@@ -425,6 +457,7 @@ namespace mbi.rebarx.core
                     null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Typed.Value),
                                   IssueText.Pair("piles", (long)type.Piles) });
             }
+            LengthsDiffer(type);
 
             // Each bar type's zones, sorted. Z-01 reads only where each zone starts and ends, so it is checked unless a From or
             // a To was refused.
@@ -1227,6 +1260,20 @@ namespace mbi.rebarx.core
 
         private static string Trim(string text) => PileMarks.Normalize(text);
 
+        /// <summary>A pile's row and its length, cut-off − toe, mm (P-07).</summary>
+        private struct PileLength
+        {
+            internal PileLength(int row, double length)
+            {
+                Row = row;
+                Length = length;
+            }
+
+            internal int Row { get; }
+
+            internal double Length { get; }
+        }
+
         private sealed class TypeState
         {
             private readonly Dictionary<BarRole, List<PileZoneRow>> _zones = new Dictionary<BarRole, List<PileZoneRow>>
@@ -1247,6 +1294,9 @@ namespace mbi.rebarx.core
             internal PileTypeRow Row { get; }
 
             internal string Mark { get; }
+
+            /// <summary>The lengths of the type's piles, in the order of their rows (P-07).</summary>
+            internal List<PileLength> Lengths { get; } = new List<PileLength>();
 
             /// <summary>The pile's diameter and the cover it takes are valid.</summary>
             internal bool SectionOk { get; set; }

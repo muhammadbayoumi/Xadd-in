@@ -2391,6 +2391,18 @@
       }
      },
      {
+      "rule": "P-07",
+      "severity": "Warning",
+      "data": {
+       "type": "N1",
+       "lengths": 2,
+       "length1": 9500.0,
+       "piles1": 1,
+       "length2": 10000.0,
+       "piles2": 1
+      }
+     },
+     {
       "rule": "P-06",
       "severity": "Warning",
       "data": {
