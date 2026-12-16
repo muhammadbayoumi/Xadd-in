@@ -1,7 +1,7 @@
 {
-  "updated": "14 ديسمبر 2026، الساعة 20:37",
-  "finish": "ضغطة واحدة على زر RebarX تقرأ جداول الإدخال الستة في ملفك، وتبني جدول الحديد، وتكتب ورقة BBS، وتفتح RebarX في نافذة mbi بالرسم وقائمة الأسياخ والمشاكل.",
-  "order": "الترتيب كما في الخطة: R0 ثم R1 ثم R2، ثم R3 وR5 وبهما أول ضغطة لك، ثم R4 حين تتسع له نافذة mbi.",
+  "updated": "16 ديسمبر 2026، الساعة 03:20",
+  "finish": "كل ضغطة على زر RebarX في تبويب Module بجانب StationX تفتح RebarX في نافذة mbi فقط. ومن داخل النافذة: إنشاء الجداول الستة، أو التعرّف على ملف RebarX سابق، والإدخال في النافذة أو في Excel وكل منهما يظهر في الآخر، ثم «احسب» يرسم ويكتب ورقة BBS.",
+  "order": "الترتيب بعد تعديل 15 ديسمبر: R2 وتعديل الجداول R1b (اكتملا)، ثم R3، ثم R4 (النافذة بأزرارها والإدخال في الاتجاهين)، ثم R5 وبه أول ضغطة لك.",
   "parts": [
     {
       "id": "R0",
@@ -15,42 +15,41 @@
       "id": "R1",
       "name": "جداول الإدخال الستة وملف القالب",
       "state": "done",
-      "note": "دُمج 14 ديسمبر",
-      "ref": "PR #335",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/335"
+      "note": "دُمج 14 ديسمبر؛ وتعديله R1b دُمج 15 ديسمبر: جدول Preferences، والغطاء من المشروع ويغيّره النوع، وعدد الخوازيق من صفوف Piles، وطول كل منطقة بدل From وTo",
+      "ref": "PR #512",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/512"
     },
     {
       "id": "R2",
       "name": "الرسم من الحسابات: المقاطع والواجهة",
-      "state": "doing",
-      "note": "4 مهام من 6",
-      "share": 0.6666666666666666,
-      "ref": "الخطة",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7690083367"
+      "state": "done",
+      "note": "اكتمل 16 ديسمبر: 7 مهام من 7",
+      "ref": "PR #537",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/537"
     },
     {
       "id": "R3",
       "name": "ورقة BBS في ملف Excel",
       "state": "todo",
-      "note": "يبدأ بعد R2، فقد دُمج P3b",
+      "note": "التالي: R2 اكتمل، وP3c اكتمل عند مسار المنصّة",
       "ref": "PR #370",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
     },
     {
-      "id": "R5",
-      "name": "زر RebarX، ومعه تبدأ مراجعتك",
-      "state": "waiting",
-      "note": "ينتظر b4",
-      "ref": "#127",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
-    },
-    {
       "id": "R4",
-      "name": "RebarX في نافذة mbi، ومعه تنتهي المرحلة الأولى",
+      "name": "RebarX في نافذة mbi: صفحاته السبع وأزرار الإنشاء والتعرّف والحساب والإدخال في الاتجاهين",
       "state": "waiting",
-      "note": "ينتظر R2 ولوحة الرسم وH2 والنافذة",
+      "note": "ينتظر R3 ولوحة الرسم وH2 والنافذة وطبقة التحرير؛ ومرجعه الآن المفهوم v15",
       "ref": "#306",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+    },
+    {
+      "id": "R5",
+      "name": "زر RebarX يفتح النافذة، ومعه أول ضغطة لك وتنتهي المرحلة الأولى",
+      "state": "waiting",
+      "note": "ينتظر b4 وR4",
+      "ref": "#127",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
     }
   ],
   "r2": [
@@ -89,26 +88,35 @@
     {
       "id": "R2e",
       "name": "رسم الواجهة (الرسم الطولي)",
-      "state": "doing",
-      "note": "جلسة جديدة تكتب مهمتها لـ GLM"
+      "state": "done",
+      "note": "دُمج",
+      "ref": "PR #460",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/460"
     },
     {
       "id": "R2f",
       "name": "رسومات المشروع ونصوصها",
-      "state": "todo",
-      "note": "بعد R2e"
+      "state": "done",
+      "note": "R2f1 (الحلزون وعلامات المقاطع والنصوص) دُمج 16 ديسمبر (PR #476)؛ وR2f2 (رسومات المشروع كله وقائمة ما لم يُرسم وسببه) دُمج 16 ديسمبر",
+      "ref": "PR #537",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/537"
     }
   ],
   "now": [
     {
-      "text": "R2e، رسم الواجهة (الرسم الطولي) من الحسابات: بدأت جلسته الجديدة، وتكتب الآن مهمته لـ GLM، ثم تراجع ما يبنيه وتدمجه.",
-      "ref": "#310",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7707948798"
+      "text": "R2 اكتمل: R2f2 دُمج، فصارت رسومات المشروع كله في الكود. كل نوع خوازيق يُرسم كاملًا (الواجهة ومقطع عند كل حرف)، أو يُذكر في قائمة ما لم يُرسم وسببه: خطأ، أو قفص لا يتسع له الرسم، كما اخترت. بنيته بنفسي، وأخذ جولتي مراجعة.",
+      "ref": "PR #537",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/537"
     },
     {
-      "text": "SH-5b، النقر على أشكال الرسم واختيارها: أولى مهامه الأربع دُمجت، والثانية، إيجاد أقرب خط أو مساحة أو قوس، يبنيها GLM الآن في جلسة جديدة للمهام الثلاث الباقية.",
-      "ref": "#423",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/423"
+      "text": "R1b دُمج: جداول الإدخال صارت على مستوياتك. Preferences بدل Settings، والغطاء يُكتب مرة للمشروع ويغيّره النوع إن أراد، وعدد خوازيق النوع يُعدّ من صفوفه في Piles، وكل منطقة تكتب طولها ورقمها (No.) فقط وتُحسب بدايتها ونهايتها. التحذير P-04 بقي بمعناه (خوازيق بلا إحداثيات)، والجديد P-06 حين يختلف العدد المكتوب عن الصفوف. أصلحتُ ما وجدته المراجعة بنفسي لأن GLM متوقف.",
+      "ref": "PR #512",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/512"
+    },
+    {
+      "text": "التالي R3، ورقة BBS في Excel: P3c اكتمل عند مسار المنصّة. ومرجع R4 صار المفهوم v15.",
+      "ref": "#310",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7751479767"
     }
   ],
   "waits": [
@@ -133,6 +141,54 @@
           "text": "P3b، مكان ورقة النتائج وخطة إعادة كتابتها: دُمج 14 ديسمبر",
           "ref": "PR #370",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
+        },
+        {
+          "state": "done",
+          "text": "P3c، كتابة ورقة النتائج في Excel: اكتمل عند مسار المنصّة (PR #532)",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+        }
+      ]
+    },
+    {
+      "part": "R4",
+      "title": "RebarX في نافذة mbi",
+      "items": [
+        {
+          "state": "done",
+          "text": "R2، الرسم: اكتمل 16 ديسمبر",
+          "ref": "#310",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"
+        },
+        {
+          "state": "doing",
+          "text": "لوحة الرسم: SH-5a دُمج، ومن مهام SH-5b الأربع دُمجت ثلاث، والباقية (اختيار الشكل بالنقر) في طابور GLM، ثم اللوحة نفسها",
+          "ref": "#141",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/141"
+        },
+        {
+          "state": "todo",
+          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، ولا جلسة تملك هذا المسار الآن",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+        },
+        {
+          "state": "doing",
+          "text": "نافذة mbi: أجزاء الجزء 6 تُبنى واحدًا بعد الآخر (6d في الطابور)، ثم النافذة الظاهرة",
+          "ref": "#402",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/402"
+        },
+        {
+          "state": "done",
+          "text": "P2b، إنشاء الجداول في Excel: دُمج، ويستدعيه زر «إنشاء الجداول» في النافذة",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+        },
+        {
+          "state": "todo",
+          "text": "طبقة التحرير للإدخال في الاتجاهين (SP-E2 وSH-2 وSH-3 وSH-4) يملكها مسار المنصّة، والجدول القابل للتحرير لجلسة النافذة",
+          "ref": "#328",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/328"
         }
       ]
     },
@@ -147,49 +203,19 @@
           "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/354"
         },
         {
-          "state": "waiting",
-          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): التالي، بعد فحصك في Excel",
+          "state": "doing",
+          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): يُبنى الآن، وصار في طريق RebarX في طابور GLM",
           "ref": "#127",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127#issuecomment-7705971071"
         },
         {
           "state": "todo",
-          "text": "ملف Excel الذي جاءت منه الضغطة: تضعه المنصّة بعد b4",
-          "ref": "#303",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
-        }
-      ]
-    },
-    {
-      "part": "R4",
-      "title": "RebarX في نافذة mbi",
-      "items": [
-        {
-          "state": "doing",
-          "text": "R2، الرسم: 3 مهام من 6",
+          "text": "R4: الزر يفتح النافذة، فينتظر محتواها",
           "ref": "#310",
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"
-        },
-        {
-          "state": "doing",
-          "text": "لوحة الرسم: SH-5a دُمج، وأولى مهام SH-5b الأربع دُمجت (PR #418)، ثم الثلاث الباقية، ثم اللوحة نفسها",
-          "ref": "#141",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/141"
-        },
-        {
-          "state": "todo",
-          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، فقد دُمج P3b",
-          "ref": "#303",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
-        },
-        {
-          "state": "doing",
-          "text": "نافذة mbi: الجزء 5b دُمج، والجزء 6a مسجّل للبناء، ثم النافذة الظاهرة",
-          "ref": "#402",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/402"
         }
       ]
     }
   ],
-  "you": "لا قرار في RebarX ينتظرك الآن."
+  "you": "لا قرار في RebarX ينتظرك الآن. سيعرض عليك مسار المنصّة ثلاث سياسات قبل طبقة التحرير: D-S3 وD-S4 وD-S5."
 }
