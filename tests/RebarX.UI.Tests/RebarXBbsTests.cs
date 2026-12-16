@@ -51,6 +51,8 @@ namespace RebarX.UI.Tests
             Assert.Empty(sheet.Blocks[2].Lines);
             Assert.Empty(sheet.Blocks[3].Lines);
             Assert.Empty(sheet.DroppedTables);
+            Assert.Equal(new object[] { ResultOrientation.Portrait, true, null },
+                         new object[] { sheet.PageSetup.Orientation, sheet.PageSetup.FitToPageWidth, sheet.PageSetup.RepeatHeaderOf });
         }
 
         [Fact]

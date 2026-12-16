@@ -53,8 +53,8 @@ namespace mbi.rebarx.ui.results
         /// gives it. A BBS of a schedule alone is refused, as the summary refuses it.
         /// </summary>
         /// <param name="bbs">The BBS of the input pressed.</param>
-        /// <param name="calculated">When the press calculated it, from the caller's clock: the core has none.</param>
-        /// <param name="workbookName">The workbook's name when written.</param>
+        /// <param name="calculated">When the press calculated it, from the caller's clock, since the core has none; the stamp keeps it to the second.</param>
+        /// <param name="workbookName">The workbook's name when written: not blank, and short enough for a cell, as the stamp refuses otherwise.</param>
         public static ResultSheetSet Of(BbsSchedule bbs, DateTimeOffset calculated, string workbookName)
         {
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
