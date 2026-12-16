@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-07: ماذا يقارن تحذير اختلاف المناسيب؟</title>
+<style>
+/* The look of docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-drawn/template.html (palette, light and dark,
+   cards), one self-contained file with no remote font. The layout check's styles are mbi-ask's builder/page.html. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--warn:light-dark(#b42318,#ff9b8f);--conc:light-dark(#e3e8ee,#1d3a5c);--g1:light-dark(#1f4fd1,#86a8ff);--g2:light-dark(#b4440e,#ffa070);--g3:light-dark(#0e7c86,#5fd0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,4vw,42px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.25;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(20px,2.5vw,26px);line-height:1.3;margin:0 0 12px;font-weight:700;text-wrap:balance}
+p{margin:0 0 12px;max-width:84ch}
+.lead{font-size:17px}.spec{color:var(--mut);font-size:15px}
+.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:12px;margin-top:10px}
+.opt>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.opt>div.recd{border:2px solid var(--acc)}
+.opt h4{margin:0 0 6px;font-size:16px}
+.opt p{font-size:15px;margin:0 0 8px}
+.opt p.mut{color:var(--mut);margin-bottom:2px}
+.opt p.src{font-size:13px}
+.warnbox{direction:ltr;text-align:left;border-left:3px solid var(--warn);padding:4px 8px;background:var(--bg);font-size:14px;overflow-wrap:anywhere}
+.fig{direction:ltr;margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px;overflow-x:auto}
+.fig svg{display:block;width:100%;height:auto}
+.fig.main svg{max-width:760px;min-width:520px;margin-inline:auto}
+.fig.small svg{max-width:300px;margin-inline:auto}
+svg{direction:ltr}
+svg *{vector-effect:non-scaling-stroke}
+svg text{font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;fill:var(--ink);font-size:12px}
+svg .conc{fill:var(--conc);stroke:var(--mut);stroke-width:1}
+svg .cage{fill:var(--acc);fill-opacity:.22;stroke:var(--acc);stroke-width:1.4}
+svg .left{fill:var(--warn);fill-opacity:.25;stroke:none}
+svg .tick{stroke:var(--mut)}
+svg .faint{stroke:var(--line)}
+svg .dim{stroke:var(--ink);fill:none}
+svg .dimt{fill:var(--ink);font-weight:600}
+svg .mut{fill:var(--mut)}
+svg .acct{fill:var(--acc)}
+svg .warnt{fill:var(--warn)}
+svg .g1{fill:var(--g1);fill-opacity:.55;stroke:var(--g1)}svg .g2{fill:var(--g2);fill-opacity:.55;stroke:var(--g2)}svg .g3{fill:var(--g3);fill-opacity:.55;stroke:var(--g3)}
+svg .g1t{fill:var(--g1)}svg .g2t{fill:var(--g2)}svg .g3t{fill:var(--g3)}
+.g1t{color:var(--g1)}.g2t{color:var(--g2)}.g3t{color:var(--g3)}
+table.t{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}
+.t th,.t td{border:1px solid var(--line);padding:4px 8px;text-align:start;vertical-align:top}
+.t th{background:var(--panel)}
+.tablewrap{overflow-x:auto}
+.n{display:inline-block;min-width:1.7em;height:1.7em;line-height:1.7em;text-align:center;border:1.5px solid var(--acc);border-radius:50%;color:var(--acc);font-weight:700;font-size:14px;margin-inline-end:8px}
+.tag{display:inline-block;padding:0 8px;border-radius:10px;font-size:13px;font-weight:700;margin-inline-start:6px}
+.tag.go{border:1.5px solid var(--ok);color:var(--ok)}
+span[data-key]{direction:ltr;unicode-bidi:isolate}
+code{direction:ltr;unicode-bidi:isolate;font-size:14px;overflow-wrap:anywhere}
+cite{font-style:normal;color:var(--mut);overflow-wrap:anywhere}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:10px 0 0}
+.legend i{display:inline-block;width:18px;height:12px;vertical-align:middle;margin-inline-end:6px;border:1px solid var(--mut)}
+.note{border-inline-start:3px solid var(--acc);padding-inline-start:10px}
+svg text.overlap{fill:var(--warn);stroke:var(--warn);stroke-width:.2px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--warn);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header class="band top"><div class="wrap">
+<h1><span data-name="">P-07</span>: ماذا يقارن تحذير اختلاف المناسيب؟</h1>
+<p class="lead">{{intro}}</p>
+</div></header>
+<main>
+
+<section class="band"><div class="wrap">
+<h2>الخوازيق الثلاثة بمقياس مناسيب واحد</h2>
+<p>{{example}}</p>
+<div class="fig main">{{main_svg}}</div>
+<div class="legend"><span><i style="background:var(--conc)"></i>الخازوق من Cut-off إلى Toe</span><span><i style="background:var(--acc);opacity:.5"></i>القفص من Cut-off إلى أسفل</span><span><i style="background:var(--warn);opacity:.4"></i>ما تحت القفص</span><span>الأرقام على اليسار: الطول بالمليمتر</span></div>
+<div class="tablewrap">{{table}}</div>
+<p class="spec" style="margin-top:10px">{{model}}</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ثلاث قراءات، الموصى بها أولًا</h2>
+<div class="opt">{{cards}}</div>
+<p class="note" style="margin-top:14px">{{bbs}}</p>
+</div></section>
+</main>
+<script>
+{{LAYOUT_CHECK}}
+</script>
+</body>
+</html>
