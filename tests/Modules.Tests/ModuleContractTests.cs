@@ -36,6 +36,18 @@ namespace Modules.Tests
         }
 
         [Fact]
+        public void The_host_gives_a_module_its_shell_as_the_per_module_facade_and_never_the_host()
+        {
+            // Design 2.2.3 and 3.5.1 (H1 task 8, #303): a module reaches its window through IModuleHost.Shell, typed as the
+            // facade, so no cast reaches the host's CloseAll or Shutdown.
+            var shell = typeof(IModuleHost).GetProperty("Shell");
+            Assert.NotNull(shell);
+            Assert.Equal(typeof(mbi.platform.hosting.IShell), shell.PropertyType);
+            Assert.Null(shell.SetMethod);
+            Assert.False(typeof(mbi.platform.hosting.IShellHost).IsAssignableFrom(typeof(mbi.platform.hosting.IShell)));
+        }
+
+        [Fact]
         public void The_operation_names_a_failure_is_reported_under_are_fixed_and_each_is_its_own()
         {
             // The host tells an entry failure, which the failure table gives a dialog (design 2.4.4), from a shutdown or a
