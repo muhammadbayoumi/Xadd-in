@@ -41,6 +41,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      W-S7's mock-up (#147): the editable grid lives in mbi.platform, and its scenarios read RebarX's real tables.
+      Oxygen/ holds Oxygen's generated C# tokens, copied unchanged from muhammadbayoumi/oxygen dist/csharp at main
+      d242716c (the profile, section 3: tokens come from Oxygen's generated C#; Xadd-in pins no Oxygen release yet).
+    -->
+    <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.window.core\mbi.window.core.csproj" />
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Gallery.Tests" />
   </ItemGroup>
 

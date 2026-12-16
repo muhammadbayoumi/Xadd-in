@@ -45,6 +45,18 @@ namespace mbi.gallery
             Control = control ?? throw new ArgumentNullException(nameof(control));
         }
 
+        /// <summary>
+        /// A marker on a part of a control that is no control of its own, such as a grid's cell: <paramref name="area"/>
+        /// gives the part in the control's client coordinates once the surface is shown.
+        /// </summary>
+        public Marker(string element, Control control, Func<Rectangle> area) : this(element, control)
+        {
+            Area = area ?? throw new ArgumentNullException(nameof(area));
+        }
+
+        /// <summary>The part of the control the marker points at, or null for the whole control.</summary>
+        public Func<Rectangle> Area { get; }
+
         /// <summary>What the owner calls it on the sheet: "Button OK (default)".</summary>
         public string Element { get; }
 

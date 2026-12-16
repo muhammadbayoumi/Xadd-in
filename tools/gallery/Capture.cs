@@ -80,7 +80,7 @@ namespace mbi.gallery
                 record.Bounds = Native.VisibleFrame(form.Handle, form.Bounds);
 
                 List<Marker> markers = scenario.Markers(form).ToList();
-                var placed = markers.Select(m => ScreenBounds(m.Control)).ToList();
+                var placed = markers.Select(m => m.Area != null ? m.Control.RectangleToScreen(m.Area()) : ScreenBounds(m.Control)).ToList();
                 record.Markers.AddRange(markers.Select(m => new MarkerRow(m.Element, m.Type)));
 
                 using (Bitmap picture = Native.CopyScreen(area))
