@@ -174,7 +174,7 @@ namespace Platform.Tests.Hosting
                     Marshal.WriteInt32(rect, 4, 50);
                     Marshal.WriteInt32(rect, 8, 1300);
                     Marshal.WriteInt32(rect, 12, 950);
-                    var m = Message.Create(w.Handle, WM_DPICHANGED, new IntPtr((144 << 16) | 144), rect);
+                    var m = Message.Create(w.Handle, WM_DPICHANGED, new IntPtr((96 << 16) | 144), rect); // Windows sends equal words; the low word is the one read.
                     m.Result = new IntPtr(99);
 
                     w.Send(ref m);
@@ -263,6 +263,8 @@ namespace Platform.Tests.Hosting
             int raised = 0;
             w.Destroyed += (s, e) => raised++;
 
+            w.Kill();
+            Assert.NotEqual(IntPtr.Zero, w.Handle); // a later touch makes a new handle, not a re-creation
             w.Kill();
             w.Dispose();
 
