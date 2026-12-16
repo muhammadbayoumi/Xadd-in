@@ -14,7 +14,7 @@ using Xunit;
 namespace RebarX.UI.Tests
 {
     /// <summary>
-    /// A pile type's elevation as a scene (plan #310, part R2e), the entity kinds and the lap role. Every schedule is built
+    /// A pile type's elevation as a scene (plan #310, parts R2e and R2f1), the entity kinds and the lap role. Every schedule is built
     /// through the core's public API, so each size and place checked here is the core's computation.
     /// </summary>
     public class ElevationSceneTests
@@ -476,9 +476,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Levels_within_the_core_s_tolerance_are_written_once()
         {
-            // Z-01 lets a zone start within BarCutting.Tolerance, a millionth of a mm, of where the last one ended, so the
-            // ends of two kinds of zone can lie a hair apart: the longitudinal bars' first zone here ends at 1609.9999999,
-            // and the spiral's at 1610, and the core gives no issue. The elevation's levels are PileSections' own, which
+            // The ends of two kinds of zone are not checked against each other, so they can lie a hair apart: the
+            // longitudinal bars' first zone here ends at 1609.9999999, and the spiral's at 1610, and the core gives no issue. The elevation's levels are PileSections' own, which
             // keep two ends within the tolerance as one, the shallower, for the cuts too; so the level is written once.
             var longitudinal = new[]
             {
@@ -502,6 +501,17 @@ namespace RebarX.UI.Tests
             double level = -1.6099999999;               // m: where the shallower of the two ends lies
             AssertPoints(ticks[1].Points, (-0.5 - 14 * across, level), (-0.5, level));
             AssertLabel(texts[1], -0.5 - 17 * across, level, "1.61", LabelAlignment.MiddleRight);
+        }
+
+        [Fact]
+        public void The_title_lists_each_ring_zone()
+        {
+            // Rings T16@2000 down to 6 m, then T12@3000 to the cage's 12 m bottom: the title names both, in zone order.
+            var rings = new[] { new RingZoneRow(0, "P1", 0, 6000, 16, 2000), new RingZoneRow(1, "P1", 6000, 12000, 12, 3000) };
+            PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, Spiral, rings));
+
+            Assert.Contains("P1 \u00B7 rings T16 @ 2.00 m, T12 @ 3.00 m",
+                Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(text => text.Text));
         }
 
         [Fact]
