@@ -2,10 +2,11 @@
 
 The owner's concept page for RebarX is the artifact "Piles module concept"
 (https://claude.ai/artifact/9mKjkWyxTwosBxpHWAMGBL, slug `46f961dd-e409-4de5-80fc-ca4c72741fc3`, version
-`1797416391-fc0e`). Its plan is #310; the gaps between it and the code are on #508.
+`1797416731-ab0c`). Its plan is #310; the gaps between it and the code are on #508.
 
 v24 is v23 brought to the code on main after R3 (#563, #586), from the review on #508 (issuecomment-7765387371), and the
 owner's answer of 2026-12-16 on the Drawing page, «المرحلة 2 (مُوصى به)» (#508 issuecomment-7766973941):
+- **The sheet RebarX BBS** follows RebarXBbs.cs (#591): the stamp, the summary, the schedule, the masses.
 - **The BBS** has BbsSchedule.cs's columns in their order (Member first, Mass, C to two places), then the two mass tables
   `RebarX_MassBySize` and `RebarX_MassByType`, and the summary lines of BbsSummary.cs. A type an Error stops is left out
   whole, as the code does. The builder reads every name and format from the code.

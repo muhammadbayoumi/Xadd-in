@@ -613,14 +613,15 @@ schedule=function(list){const rows=[],size={},types=[],out=[];let ring=false;
  const warn=K.filter(k=>k.sev==='Warning').length+f.length;
  const sz=Object.keys(size).sort((a,b)=>+a.slice(1)-+b.slice(1));
  const lines=[`Errors ${err} · Warnings ${warn} · Info 0`].concat(err?[]:[B24.complete]).concat(out).concat(ring?[B24.rings]:[]);
- return`<div class="tbl" id="v24bbs"><table><caption class="xt">${B24.table}</caption>${head(B24.bbs)}<tbody>${rows.join('')}</tbody></table></div>
+ return`<div class="colcard" id="v24stamp"><h3>${B24.title}</h3><p>${B24.note}</p></div>
+  <h4>${B24.summaryTitle}</h4><ul id="v24sum" class="note">${lines.map(l=>`<li>${l}</li>`).join('')}<li>Then one line for each cell an issue names, such as «RebarX Pile types, P2, Cage length: …» (BbsSummary.cs).</li></ul>
+  <h4>${B24.scheduleTitle}</h4><p class="note">${B24.units}</p><div class="tbl" id="v24bbs"><table><caption class="xt">${B24.table}</caption>${head(B24.bbs)}<tbody>${rows.join('')}</tbody></table></div>
   <div id="v24mass" style="display:grid;gap:12px;margin-top:12px">
   <div class="tbl"><table><caption class="xt">${B24.bySizeName}</caption>${head(B24.bySize)}<tbody>${sz.map(s=>`<tr><td>${s}</td><td class="n">${fm24(size[s],'0.0')}</td></tr>`).join('')}</tbody>
    <tfoot><tr><td>${err?'Total written':'Total'}</td><td class="n">${fm24(sum(sz.map(s=>size[s])),'0.0')}</td></tr></tfoot></table></div>
   <div class="tbl"><table><caption class="xt">${B24.byTypeName}</caption>${head(B24.byType)}<tbody>${types.map(t=>`<tr><td>${t[0]}</td><td class="n">${fm24(t[1],'0')}</td><td class="n">${fm24(t[2],'0.0')}</td><td class="n">${fm24(t[3],'0.0')}</td><td>${t[4]}</td></tr>`).join('')}</tbody>
    <tfoot><tr><td>${err?'Total written':'Total'}</td><td></td><td></td><td class="n">${fm24(sum(types.map(t=>t[3])),'0.0')}</td><td></td></tr></tfoot></table></div></div>
-  <h4>Summary, below the tables</h4><ul id="v24sum" class="note">${lines.map(l=>`<li>${l}</li>`).join('')}<li>Then one line for each cell an issue names, such as «RebarX Pile types, P2, Cage length: …» (BbsSummary.cs).</li></ul>
-  <p class="note">The sheet RebarX BBS holds these three tables and the summary, whose lines are the issues; nothing else is written for them. Mass is length × d²/162, as in the workbook (Results.cs); μ = ρπd²/4 waits for #344. A ring's shape code is left blank until it is decided.</p>`};
+  <p class="note">The sheet RebarX BBS holds, in this order, the stamp, the summary, whose lines are the issues, the schedule and the two mass tables; nothing else is written for the issues. Mass is length × d²/162, as in the workbook (Results.cs); μ = ρπd²/4 waits for #344. A ring's shape code is left blank until it is decided.</p>`};
 function strips24(){document.querySelectorAll('.xl[id^="x13"]').forEach(x=>{const s=X24[x.id.slice(3)];const h=x.querySelector('h3');if(s&&h&&!h.dataset.v24){h.dataset.v24=1;h.textContent=`In Excel · sheet «${s.sheet}» · table ${s.table}`}})}
 const p24=paneRender;paneRender=function(p,c){p24(p,c);if(!window.__v5.opened)return;strips24();
  const n=$('#ptabs [data-tab=issues] .n');if(n&&!n.dataset.v24){n.dataset.v24=1;n.textContent=+n.textContent+found24().length}

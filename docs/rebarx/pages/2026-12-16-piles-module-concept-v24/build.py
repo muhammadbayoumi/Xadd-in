@@ -159,7 +159,7 @@ def blob(path, label=None):
 
 REVIEW = [
     dict(sel="#v24bbs", pg="schedule", st="new", t="جدول BBS كما يكتبه الكود",
-         x="ترتيب الأعمدة وأسماؤها من BbsSchedule.cs، بالترتيب الذي اخترتَه: Member أولًا، وMass بدل Weight، وC بخانتين. وتحته جدولا الكتلة RebarX_MassBySize وRebarX_MassByType، وسطور الملخص من BbsSummary.cs، وهي الـ issues نفسها: لا يُكتب لها شيء آخر.",
+         x="الورقة RebarX BBS كما في RebarXBbs.cs: الختم، ثم الملخص (سطوره هي الـ issues نفسها)، ثم الجدول بأعمدة BbsSchedule.cs بالترتيب الذي اخترتَه: Member أولًا، وMass بدل Weight، وC بخانتين، ثم جدولا الكتلة RebarX_MassBySize وRebarX_MassByType.",
          s=src(310, 7651189388) + " · " + blob("modules/rebarx/mbi.rebarx.ui/Results/BbsSchedule.cs") + " · " + blob("modules/rebarx/mbi.rebarx.ui/Results/BbsMasses.cs")),
     dict(sel="#v24issues", pg="cage", tab="issues", st="new", t="P-05 وP-06 كما يرفعهما الكود",
          x="مثال الصفحة يرفع في الكود تحذيرين لم تُظهرهما v23: قفص P2 بطول 14000 مم أطول من المسافة بين Cut-off وToe في A-03 وB-01، والعدد المكتوب لكل نوع غير عدد صفوفه في Piles. وتحذير اختلاف منسوب الطرف ليس له قاعدة في الكود بعد: #592.",
@@ -599,16 +599,21 @@ assert len(RULES) >= 15, len(RULES)
 BBS_CS = read(REPO, "modules/rebarx/mbi.rebarx.ui/Results/BbsSchedule.cs")
 MASS_CS = read(REPO, "modules/rebarx/mbi.rebarx.ui/Results/BbsMasses.cs")
 SUM_CS = read(REPO, "modules/rebarx/mbi.rebarx.ui/Results/BbsSummary.cs")
+SHEET_CS = read(REPO, "modules/rebarx/mbi.rebarx.ui/Results/RebarXBbs.cs")  # the sheet's order and words (#591)
+sheet = lambda k: re.search(r'public const string %s = "([^"]+)";' % k, SHEET_CS).group(1)  # noqa: E731
 cols = lambda s: [(h, k, f or "") for h, k, f in re.findall(r'new ResultColumn\("([^"]+)", ResultColumnKind\.(\w+)(?:, "([^"]+)")?\)', s)]  # noqa: E731
 BBS24 = dict(bbs=cols(BBS_CS), bySize=cols(MASS_CS)[:2], byType=cols(MASS_CS)[2:],
              table=re.search(r'TableName = "(\w+)"', BBS_CS).group(1),
              bySizeName=re.search(r'BySizeName = "(\w+)"', MASS_CS).group(1), byTypeName=re.search(r'ByTypeName = "(\w+)"', MASS_CS).group(1),
+             title=sheet("Title"), note=sheet("Note"), summaryTitle=sheet("SummaryTitle"),
+             scheduleTitle=sheet("ScheduleTitle"), units=sheet("Units"),
              complete=re.search(r'Complete = "([^"]+)"', SUM_CS).group(1), rings=re.search(r'RingsPending = "([^"]+)"', SUM_CS).group(1))
 assert [h for h, _, _ in BBS24["bbs"]] == ["Member", "Bar mark", "Type and size", "No. of members", "No. in each", "Total no.", "Length",
                                           "Shape code", "A", "B", "C", "Mass"], BBS24["bbs"]
 assert [h for h, _, _ in BBS24["byType"]] == ["Member", "No. of members", "Mass per pile", "Mass", "Not calculated"], BBS24
 assert BBS24["table"] == "RebarX_BBS" and '"Total written" : "Total"' in MASS_CS and "Errors {0} · Warnings {1} · Info {2}" in SUM_CS
 assert 'public static string Size(double bar) => "T" + bar' in BBS_CS
+assert sheet("SheetName") == "RebarX BBS" and "the stamp, then the summary, the bar bending" in SHEET_CS
 assert "V-05" in RULES and "P-05" in RULES and "P-06" in RULES, sorted(RULES)
 RULES24 = {k: RULES[k] for k in ("P-05", "P-06")}
 assert RULES24["P-05"]["sev"] == RULES24["P-06"]["sev"] == "Warning"
