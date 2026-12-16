@@ -348,14 +348,15 @@ def schedule(case):
         cut_off, toe = p.get("cutOff"), p.get("toe")
         if cut_off is None or toe is None:
             continue
+        length = (cut_off - toe) * 1000                 # mm: what P-05 holds against the cage, and P-07 compares
         if t and toe <= cut_off:
-            lengths.setdefault(key(p["type"]), []).append((cut_off - toe) * 1000)
+            lengths.setdefault(key(p["type"]), []).append(length)
         if toe > cut_off:
             issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="toe",
                                 cutOff=cut_off, toe=toe))
-        elif t and t["cageLength"] > (cut_off - toe) * 1000 + TOL:
+        elif t and t["cageLength"] > length + TOL:
             issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="cage",
-                                cutOff=cut_off, toe=toe, cage=t["cageLength"], length=(cut_off - toe) * 1000))
+                                cutOff=cut_off, toe=toe, cage=t["cageLength"], length=length))
 
     for t in case["types"]:
         mark = t["mark"].strip()
@@ -574,6 +575,20 @@ def cases():
                           dict(mark="N-4", type="N1", x=1010.8, y=2000.0, cutOff=-1.5, toe=None),
                           dict(mark="N-5", type="N1", x=1014.4, y=None, cutOff=None, toe=None),
                           dict(mark="N2-1", type="N2", x=None, y=None, cutOff=-1.5, toe=-11.5)]))
+    yield dict(
+        id="lengths-in-a-type",
+        note="P-07 (#592, «طول الخازوق (مُوصى به)»): L1's piles are 12 m (two, at two seats), 13 m (one), and one whose "
+             "toe is above its cut-off, which has no length and is warned by P-05 alone. The cage is 11 m, so P-05 holds "
+             "for the others.",
+        input=dict(preferences=preferences(),
+                   types=[dict(mark="L1", diameter=900.0, cover=75.0, cageLength=11000.0, piles=4)],
+                   longitudinal=[{"type": "L1", "from": 0.0, "to": 11000.0, "count": 12, "bar": 20.0}],
+                   spiral=[{"type": "L1", "from": 0.0, "to": 11000.0, "bar": 10.0, "pitch": 150.0}],
+                   ring=[{"type": "L1", "from": 0.0, "to": 11000.0, "bar": 16.0, "spacing": 2500.0}],
+                   piles=[dict(mark="L-1", type="L1", x=1000.0, y=2000.0, cutOff=-2.0, toe=-15.0),
+                          dict(mark="L-2", type="L1", x=1003.6, y=2000.0, cutOff=-2.0, toe=-14.0),
+                          dict(mark="L-3", type="L1", x=1007.2, y=2000.0, cutOff=-3.0, toe=-15.0),
+                          dict(mark="L-4", type="L1", x=1010.8, y=2000.0, cutOff=-15.0, toe=-3.0)]))
     yield dict(
         id="rising-count",
         note="A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to "

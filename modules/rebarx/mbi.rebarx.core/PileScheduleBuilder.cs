@@ -382,7 +382,6 @@ namespace mbi.rebarx.core
             if (!(cutOffOk && toeOk)) return;
 
             double cutOff = pile.CutOff.Value, toe = pile.Toe.Value;
-            if (type != null && toe <= cutOff) type.Lengths.Add(new PileLength(pile.Row, (cutOff - toe) * 1000));
             SourceRef[] levels = { Cell(PileTables.Piles, pile.Row, PileTables.CutOff), Cell(PileTables.Piles, pile.Row, PileTables.Toe) };
             if (toe > cutOff)
             {
@@ -391,8 +390,10 @@ namespace mbi.rebarx.core
                             IssueText.Pair("problem", "toe"), IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe) });
                 return;
             }
-            if (type == null || !type.CageOk) return;
-            double length = (cutOff - toe) * 1000;
+            if (type == null) return;
+            double length = (cutOff - toe) * 1000;      // mm: the length P-05 holds against the cage, and P-07 compares
+            type.Lengths.Add(new PileLength(pile.Row, length));
+            if (!type.CageOk) return;
             if (type.Row.CageLength <= length + Tol) return;
             Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning,
                 levels.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
@@ -403,12 +404,13 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// P-07: the type's pile lengths, from the shortest; a length within the tolerance of the shortest of its kind is
-        /// that kind. Sorting the n lengths costs n log n, and each is then placed once.
+        /// that kind, and each kind's piles are cited in the order of their rows, which lengths a hair apart could
+        /// otherwise reorder. Sorting the n lengths costs n log n, and each is then placed once.
         /// </summary>
         private void LengthsDiffer(TypeState type)
         {
             var kinds = new List<List<PileLength>>();
-            foreach (PileLength pile in type.Lengths.OrderBy(l => l.Length))     // a stable sort: rows keep their order
+            foreach (PileLength pile in type.Lengths.OrderBy(l => l.Length))
             {
                 if (kinds.Count > 0 && pile.Length - kinds[kinds.Count - 1][0].Length <= Tol) kinds[kinds.Count - 1].Add(pile);
                 else kinds.Add(new List<PileLength> { pile });
@@ -425,7 +427,7 @@ namespace mbi.rebarx.core
                 data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
             }
             Add(PileRules.PileLengthsDiffer, IssueSeverity.Warning,
-                kinds.SelectMany(k => k.SelectMany(p => new[]
+                kinds.SelectMany(k => k.OrderBy(p => p.Row).SelectMany(p => new[]
                 {
                     Cell(PileTables.Piles, p.Row, PileTables.CutOff), Cell(PileTables.Piles, p.Row, PileTables.Toe),
                 })), null, data);

@@ -232,10 +232,12 @@ namespace mbi.rebarx.core
         /// P-07, Warning: a pile type's piles are not all one length, so one cage does not suit them all, and the user may
         /// split the type, one type per length (#592; the owner's answer «طول الخازوق (مُوصى به)», #592
         /// issuecomment-7769602871). A pile's length is cut-off − toe, mm, the length P-05 checks; a pile whose levels are
-        /// not both given and valid, or whose toe is above its cut-off, has none. Lengths closer than the tolerance are one,
+        /// not both given and valid, or whose toe is above its cut-off, has none and is in no kind, so the piles of the kinds
+        /// can be fewer than the type's. Any difference counts, so only lengths within the core's tolerance (1e-6 mm) are
+        /// one (the owner's «Any difference (Recommended)», #592 issuecomment-7770199724),
         /// each the shortest of its kind. Raised once per type (data: type; lengths, how many; length1, piles1, length2,
         /// piles2 …, the lengths from the shortest, each with its number of piles). The cells are each pile's cut-off and
-        /// toe, two to a pile, in the same order: the piles of length1 in the order of their rows, then those of length2, and
+        /// toe, two to a pile: the piles of length1 in the order of their rows, then those of length2, and
         /// so on. A new id, since an id never takes another meaning (#512).
         /// </summary>
         public const string PileLengthsDiffer = "P-07";

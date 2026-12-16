@@ -2273,9 +2273,10 @@ namespace RebarX.Core.Tests
             Assert.Equal("1", issue.Data["piles2"]);
             Assert.Equal(14000.0, Number(issue, "length3"));
             Assert.Equal("2", issue.Data["piles3"]);
-            Assert.Equal(8, issue.Cells.Count);
-            Expect.Cell(issue.Cells[4], PileTables.Piles, 2, PileTables.CutOff);
-            Expect.Cell(issue.Cells[7], PileTables.Piles, 3, PileTables.Toe);
+            Assert.Equal(new[] { 0, 0, 1, 1, 2, 2, 3, 3 }, issue.Cells.Select(c => c.Row).ToArray());
+            Assert.Equal(new[] { PileTables.CutOff, PileTables.Toe, PileTables.CutOff, PileTables.Toe, PileTables.CutOff,
+                                 PileTables.Toe, PileTables.CutOff, PileTables.Toe },
+                         issue.Cells.Select(c => c.Column).ToArray());
         }
 
         [Theory]
@@ -2289,6 +2290,45 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Expect.Only(schedule);
+        }
+
+        [Fact]
+        public void The_piles_of_one_length_are_cited_in_the_order_of_their_rows()
+        {
+            // A1's 12.2 m reads 12200.000000000002 mm and A2's 12200 mm: one length, A1 still first.
+            var input = new Input();
+            input.Piles.Clear();
+            input.Piles.Add(new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.1, -14.3));
+            input.Piles.Add(new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.7));
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -15.5));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.PileLengthsDiffer);
+            Assert.Equal("2", issue.Data["piles1"]);
+            Assert.Equal(new[] { 0, 0, 1, 1, 2, 2 }, issue.Cells.Select(c => c.Row).ToArray());
+        }
+
+        [Fact]
+        public void A_kind_is_held_to_its_shortest_length_not_to_the_last_it_took()
+        {
+            // 12000 mm, then 0.0000006 mm and 0.0000012 mm longer, then 13000 mm. The second is within the 1e-6 mm tolerance
+            // of the first; the third of the second, not of the first, so it starts a kind of its own.
+            var input = new Input();
+            input.Piles.Clear();
+            input.Piles.Add(new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.5));
+            input.Piles.Add(new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5 - 6e-10));
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.5 - 12e-10));
+            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -15.5));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.PileLengthsDiffer);
+            Assert.Equal("3", issue.Data["lengths"]);
+            Assert.Equal(12000.0, Number(issue, "length1"));     // the kind's shortest, not A2's
+            Assert.Equal("2", issue.Data["piles1"]);
+            Assert.Equal("1", issue.Data["piles2"]);
+            Assert.Equal(13000.0, Number(issue, "length3"));
         }
 
         [Fact]
@@ -2309,7 +2349,8 @@ namespace RebarX.Core.Tests
         [InlineData(-2.5, -1.5, "P1", PileRules.LevelsDoNotHoldCage)]  // the toe above the cut-off: no length
         [InlineData(-2.5, null, "P1", null)]                           // no toe: no length
         [InlineData(-2.5, -2000.0, "P1", PileRules.ValueImpossible)]   // a toe V-01 refuses: no length
-        [InlineData(-2.5, -10.5, "Q9", PileRules.UnknownType)]         // a pile of no known type: no type to split
+        [InlineData(-2.5, -10.5, "Q9", PileRules.UnknownType)]         // a pile of no known type: no type to split; P1
+                                                                       // then has one row for its two typed (P-06)
         public void A_pile_without_a_length_of_its_type_is_not_compared(double cutOff, double? toe, string type, string other)
         {
             // A1 is 12 m long; A2 would be 8 m, or has no length of P1's.
@@ -2320,7 +2361,8 @@ namespace RebarX.Core.Tests
 
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.PileLengthsDiffer);
             if (other == null) Expect.Only(schedule);
-            else Expect.Only(schedule, other, PileRules.TypedCountDiffers, PileRules.PileCountDiffers);
+            else if (type == "Q9") Expect.Only(schedule, other, PileRules.TypedCountDiffers);
+            else Expect.Only(schedule, other);
         }
 
         [Fact]

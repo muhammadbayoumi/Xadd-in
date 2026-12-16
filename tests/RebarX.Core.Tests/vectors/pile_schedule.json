@@ -2423,6 +2423,212 @@
    }
   },
   {
+   "id": "lengths-in-a-type",
+   "note": "P-07 (#592, \u00ab\u0637\u0648\u0644 \u0627\u0644\u062e\u0627\u0632\u0648\u0642 (\u0645\u064f\u0648\u0635\u0649 \u0628\u0647)\u00bb): L1's piles are 12 m (two, at two seats), 13 m (one), and one whose toe is above its cut-off, which has no length and is warned by P-05 alone. The cage is 11 m, so P-05 holds for the others.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "sizeChangeLapBar": "Larger",
+     "sizeChangeLapPosition": "UpperBarsRunDown",
+     "addedBarsStart": "OneLapAbove",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf"
+    },
+    "types": [
+     {
+      "mark": "L1",
+      "diameter": 900.0,
+      "cover": 75.0,
+      "cageLength": 11000.0,
+      "piles": 4
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "L1",
+      "from": 0.0,
+      "to": 11000.0,
+      "count": 12,
+      "bar": 20.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "L1",
+      "from": 0.0,
+      "to": 11000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [
+     {
+      "type": "L1",
+      "from": 0.0,
+      "to": 11000.0,
+      "bar": 16.0,
+      "spacing": 2500.0
+     }
+    ],
+    "piles": [
+     {
+      "mark": "L-1",
+      "type": "L1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.0,
+      "toe": -15.0
+     },
+     {
+      "mark": "L-2",
+      "type": "L1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.0,
+      "toe": -14.0
+     },
+     {
+      "mark": "L-3",
+      "type": "L1",
+      "x": 1007.2,
+      "y": 2000.0,
+      "cutOff": -3.0,
+      "toe": -15.0
+     },
+     {
+      "mark": "L-4",
+      "type": "L1",
+      "x": 1010.8,
+      "y": 2000.0,
+      "cutOff": -15.0,
+      "toe": -3.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "L1",
+      "piles": 4,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 730.0,
+      "kgPerPile": 470.4358518518518,
+      "kgTotal": 1881.7434074074072,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 20.0,
+        "length": 11000,
+        "perPile": 12,
+        "A": 11000.0,
+        "B": null,
+        "C": null,
+        "from": 0.0,
+        "to": 11000.0,
+        "mark": "L1-01",
+        "piles": 4,
+        "total": 48,
+        "kgEach": 27.160493827160494,
+        "kgTotal": 1303.7037037037037
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 750.0,
+        "B": 150.0,
+        "C": 5.151070801575565,
+        "from": 0.0,
+        "to": 11000.0,
+        "mark": "L1-02",
+        "piles": 4,
+        "total": 60,
+        "kgEach": 7.4074074074074066,
+        "kgTotal": 444.4444444444444
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 6828,
+        "perPile": 1,
+        "A": 750.0,
+        "B": 150.0,
+        "C": 2.9309592860964964,
+        "from": 0.0,
+        "to": 11000.0,
+        "mark": "L1-03",
+        "piles": 4,
+        "total": 4,
+        "kgEach": 4.214814814814814,
+        "kgTotal": 16.859259259259257
+       },
+       {
+        "role": "ring",
+        "shape": "ring",
+        "code": null,
+        "bar": 16.0,
+        "length": 3078,
+        "perPile": 6,
+        "A": null,
+        "B": null,
+        "C": null,
+        "from": 0.0,
+        "to": 11000.0,
+        "mark": "L1-04",
+        "piles": 4,
+        "total": 24,
+        "kgEach": 4.864,
+        "kgTotal": 116.73599999999999
+       }
+      ]
+     }
+    ],
+    "issues": [
+     {
+      "rule": "P-05",
+      "severity": "Warning",
+      "data": {
+       "type": "L1",
+       "pile": "L-4",
+       "problem": "toe",
+       "cutOff": -15.0,
+       "toe": -3.0
+      }
+     },
+     {
+      "rule": "P-07",
+      "severity": "Warning",
+      "data": {
+       "type": "L1",
+       "lengths": 2,
+       "length1": 12000.0,
+       "piles1": 2,
+       "length2": 13000.0,
+       "piles2": 1
+      }
+     }
+    ],
+    "kgTotal": 1881.7434074074072
+   }
+  },
+  {
    "id": "rising-count",
    "note": "A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to 15 m. The 10 bars added start one lap (1 m) above 4 m; at 9 m the bars added last stop first, 8 of them, running a lap to 10 m.",
    "input": {
