@@ -66,6 +66,21 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void TryFind_gives_each_key_its_own_book_when_several_are_held()
+        {
+            var table = new WorkbookKeyTable<Book>();
+            var a = new Book();
+            var b = new Book();
+            var aRef = table.RefFor(a, "A.xlsx", out _);
+            var bRef = table.RefFor(b, "B.xlsx", out _);
+
+            Assert.True(table.TryFind(bRef.Key, out var foundB));
+            Assert.Same(b, foundB);
+            Assert.True(table.TryFind(aRef.Key, out var foundA));
+            Assert.Same(a, foundA);
+        }
+
+        [Fact]
         public void RemoveWhere_drops_only_the_gone_books_and_gives_them_back()
         {
             var table = new WorkbookKeyTable<Book>();

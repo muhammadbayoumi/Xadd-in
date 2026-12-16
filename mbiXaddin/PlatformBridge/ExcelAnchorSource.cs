@@ -74,11 +74,11 @@ namespace mbiXaddin.PlatformBridge
             {
                 Excel.Workbook book = null;
                 bool held = workbook != null && _keys.TryFind(workbook.Key, out book);
-                if (!held)
-                    return AnchorRules.Decide(new AnchorFacts(null, ProtectedViewActive(app), false, IntPtr.Zero, IntPtr.Zero));
+                bool protectedView = ProtectedViewActive(app);
+                if (!held) return AnchorRules.Decide(new AnchorFacts(null, protectedView, false, IntPtr.Zero, IntPtr.Zero));
 
                 return AnchorRules.Decide(new AnchorFacts(
-                    workbook, false, book.MultiUserEditing, ActiveWindowOf(app, book), FirstVisibleWindow(book)));
+                    workbook, protectedView, book.MultiUserEditing, ActiveWindowOf(app, book), FirstVisibleWindow(book)));
             }
             catch (COMException)
             {
@@ -105,9 +105,15 @@ namespace mbiXaddin.PlatformBridge
             {
                 return book.Name == null;
             }
-            catch (Exception ex) when (ex is COMException || ex is InvalidComObjectException)
+            catch (InvalidComObjectException)
             {
                 return true;
+            }
+            catch (COMException ex)
+            {
+                // Only a disconnected workbook has closed. Any other failure (Excel busy, a rejected call) keeps the book
+                // held, so its shared RCW stays alive for the session that holds it; the next prune checks it again.
+                return AnchorRules.MeansClosed(ex.ErrorCode);
             }
         }
 

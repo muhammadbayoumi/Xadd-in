@@ -45,6 +45,15 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void The_active_window_owns_the_shell_even_when_no_first_visible_window_was_read()
+        {
+            var result = Decide(Book, active: Active);
+
+            Assert.True(result.IsFound);
+            Assert.Equal(Active, result.Owner);
+        }
+
+        [Fact]
         public void The_first_visible_window_owns_it_when_the_active_window_shows_another_workbook()
         {
             var result = Decide(Book, first: First);
@@ -63,6 +72,25 @@ namespace Platform.Tests.Hosting
         public void Protected_View_in_front_does_not_refuse_a_held_workbook()
         {
             Assert.True(Decide(Book, protectedView: true, first: First).IsFound);
+        }
+
+        [Theory]
+        [InlineData(unchecked((int)0x800A01A8))]
+        [InlineData(unchecked((int)0x80010108))]
+        public void A_disconnected_workbook_has_closed(int hresult)
+        {
+            Assert.True(AnchorRules.MeansClosed(hresult));
+        }
+
+        [Theory]
+        [InlineData(unchecked((int)0x800AC472))]
+        [InlineData(unchecked((int)0x80010001))]
+        [InlineData(unchecked((int)0x800A03EC))]
+        [InlineData(unchecked((int)0x80004005))]
+        [InlineData(0)]
+        public void A_passing_failure_keeps_the_workbook_held(int hresult)
+        {
+            Assert.False(AnchorRules.MeansClosed(hresult));
         }
     }
 }

@@ -4,7 +4,7 @@ using mbi.platform.modules;
 namespace mbi.platform.hosting
 {
     /// <summary>What the host read from Excel to resolve a workbook to its owner window.</summary>
-    public struct AnchorFacts
+    public readonly struct AnchorFacts
     {
         /// <summary>The facts as read.</summary>
         public AnchorFacts(WorkbookRef workbook, bool protectedViewActive, bool shared, IntPtr activeWindowOfWorkbook,
@@ -36,6 +36,18 @@ namespace mbi.platform.hosting
     /// <summary>The anchor decision of design 3.2.2 step 2 (STATIONX-DESIGN.md:940-942), apart from Excel.</summary>
     public static class AnchorRules
     {
+        /// <summary>Excel's "object required" (0x800A01A8): the member's object no longer exists.</summary>
+        public const int ObjectRequired = unchecked((int)0x800A01A8);
+
+        /// <summary>RPC_E_DISCONNECTED (0x80010108): the object has disconnected from its clients.</summary>
+        public const int Disconnected = unchecked((int)0x80010108);
+
+        /// <summary>
+        /// Whether a COM failure read on a held workbook means it has closed. Only these two do; any other failure, such as
+        /// Excel being busy (0x800AC472) or a rejected call, is passing, and the workbook stays held for the next check.
+        /// </summary>
+        public static bool MeansClosed(int hresult) => hresult == ObjectRequired || hresult == Disconnected;
+
         /// <summary>
         /// Refuses no workbook (or Protected View, which is outside <c>Workbooks</c>, so it arrives as no workbook) and a
         /// shared workbook; otherwise the owner is the active window when it shows the workbook, else its first visible one.
