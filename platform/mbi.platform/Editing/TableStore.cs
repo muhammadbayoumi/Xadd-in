@@ -53,10 +53,13 @@ namespace mbi.platform.editing
         /// <summary>Done: written, or for a read, read.</summary>
         Written,
 
-        /// <summary>Excel refused the call because it was busy, for example while a cell is being edited.</summary>
+        /// <summary>
+        /// Excel refused the call because it was busy: a cell being edited, a calculation, a modal dialog. The edit waits,
+        /// with no timer (design 3.6.4 step 5); <see cref="ExcelRefusals.OutcomeOf"/> maps the codes.
+        /// </summary>
         Busy,
 
-        /// <summary>A locked cell on a protected sheet.</summary>
+        /// <summary>A locked cell on a protected sheet; the edit waits until the sheet is unprotected or the edit discarded.</summary>
         Locked,
 
         /// <summary>A row's key is no longer at the sheet row the snapshot saw (a sort): read again once and retry.</summary>
