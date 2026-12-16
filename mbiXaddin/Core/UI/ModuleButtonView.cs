@@ -3,12 +3,16 @@
 // result to the ribbon; this file decides, first match wins.
 
 using System;
+using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Modules;
 
 namespace mbiXaddin.Core.UI
 {
     /// <summary>Which row of design 2.5.5 decided the view.</summary>
     public enum ModuleButtonState { Hidden, Blocked, SwitchedOff, Failed, Opening, CheckingPlan, Locked, RetryPending, Ready }
+
+    /// <summary>What a press does (design 2.4.3): open the module, say the plan does not include it, or nothing.</summary>
+    public enum ModuleClickAction { Ignore, Open, ShowLocked }
 
     /// <summary>
     /// A module's ribbon view: whether its group shows, which row decided, and the button's words and state.
@@ -139,6 +143,56 @@ namespace mbiXaddin.Core.UI
                 return Shown(ModuleButtonState.RetryPending, name, ModuleButtonCopy.RetryPending(name), true);
 
             return Shown(ModuleButtonState.Ready, name, ModuleButtonCopy.Open(name, module.PurposePhrase), true);
+        }
+
+        /// <summary>
+        /// The view of a module's first entry command, from the facts its command reads in the state: the access
+        /// policy decides the command's capability (design 2.7), then <see cref="From"/> decides the view. M1 has one
+        /// entry command per module (design 2.2.1), so the group and its one button share the view.
+        /// </summary>
+        /// <param name="module">The module's descriptor.</param>
+        /// <param name="status">The module's status in the state.</param>
+        /// <param name="developerBuild">Whether this is a Developer build.</param>
+        /// <param name="blocked">Whether a required update locks the ribbon: the latch's answer (design 2.4.3).</param>
+        /// <param name="licenseLaneReady">Whether the licence lane has answered.</param>
+        /// <param name="licenseActive">Whether the licence is active now.</param>
+        /// <param name="tier">The licence's tier.</param>
+        public static ModuleRibbonView ForEntry(ModuleDescriptor module, ModuleStatus status, bool developerBuild, bool blocked,
+                                                bool licenseLaneReady, bool licenseActive, LicenseTier tier)
+        {
+            if (module == null) throw new ArgumentNullException(nameof(module));
+            if (status == null) throw new ArgumentNullException(nameof(status));
+
+            CapabilityDescriptor capability = module.FindCapability(module.Commands[0].CapabilityId);
+            var facts = new AccessFacts(status.Switch, licenseLaneReady, licenseActive, tier);
+            ModuleAccessDecision access = ModuleAccessPolicy.Decide(capability.DefaultMinTier, facts);
+            return From(module, developerBuild, blocked, status, access);
+        }
+
+        /// <summary>
+        /// What a press does in each state (design 2.4.3): a click can race a state change, so the command decides again
+        /// at the press. Only Ready and a pending retry open the module; Locked says the plan does not include it; every
+        /// other state draws a disabled button, so the press is a race and does nothing.
+        /// </summary>
+        public static ModuleClickAction ClickActionFor(ModuleButtonState state)
+        {
+            switch (state)
+            {
+                case ModuleButtonState.Ready:
+                case ModuleButtonState.RetryPending:
+                    return ModuleClickAction.Open;
+                case ModuleButtonState.Locked:
+                    return ModuleClickAction.ShowLocked;
+                case ModuleButtonState.Hidden:
+                case ModuleButtonState.Blocked:
+                case ModuleButtonState.SwitchedOff:
+                case ModuleButtonState.Failed:
+                case ModuleButtonState.Opening:
+                case ModuleButtonState.CheckingPlan:
+                    return ModuleClickAction.Ignore;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(state), state, "A module button state with no click action.");
+            }
         }
 
         private static ModuleRibbonView Shown(ModuleButtonState state, string name, string superTip, bool enabled)
