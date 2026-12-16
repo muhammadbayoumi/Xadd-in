@@ -28,6 +28,8 @@ namespace mbi.platform.window
         private int _dpi = 96;
         private LineMessage _message = LineMessage.Ready;
         private IReadOnlyList<StatusItem> _status = new StatusItem[0];
+        private Font _font;
+        private int _fontDpi;
 
         public StatusLine(WindowTheme theme, ButtonPart e1, string host)
         {
@@ -39,7 +41,6 @@ namespace mbi.platform.window
             GripStyle = ToolStripGripStyle.Hidden;
             AutoSize = false;
             Dock = DockStyle.Bottom;
-            LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             ShowItemToolTips = true;
             TabStop = true;
             Renderer = new WindowRenderer(theme);
@@ -96,7 +97,11 @@ namespace mbi.platform.window
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) DisposeOwned();
+            if (disposing)
+            {
+                DisposeOwned();
+                _font?.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -107,9 +112,14 @@ namespace mbi.platform.window
             // What the line drew with until now is disposed only once the new fonts and icons are in place.
             var previous = new List<IDisposable>(_owned);
             _owned.Clear();
-            var font = new Font("Segoe UI", 12f * dpi / 96f, GraphicsUnit.Pixel);
-            _owned.Add(font);
-            Font = font;
+            // The font is made once for each DPI and kept until it changes: an item may still measure with it.
+            if (_font == null || _fontDpi != dpi)
+            {
+                if (_font != null) previous.Add(_font);
+                _font = new Font("Segoe UI", 12f * dpi / 96f, GraphicsUnit.Pixel);
+                _fontDpi = dpi;
+            }
+            Font = _font;
             Height = Scale(WindowSizes.StatusLineHeight);
             Padding = new Padding(Scale(12), Scale(1), Scale(12), 0);
             int itemHeight = Scale(28);

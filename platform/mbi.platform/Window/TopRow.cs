@@ -34,6 +34,9 @@ namespace mbi.platform.window
         private bool _sidebarOn = true;
         private bool _activityOn;
         private bool _windowActive = true;
+        private Font _font;
+        private Font _semibold;
+        private int _fontDpi;
         private ButtonSlot _mainSlot;
         private IReadOnlyList<ButtonSlot> _morePlaces = new ButtonSlot[0];
 
@@ -189,7 +192,12 @@ namespace mbi.platform.window
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) DisposeImages();
+            if (disposing)
+            {
+                DisposeImages();
+                _font?.Dispose();
+                _semibold?.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -259,10 +267,17 @@ namespace mbi.platform.window
             int pad = Scale(8);
             _a1.Padding = new Padding(Scale(8), 0, 0, 0);
             _a2.Padding = new Padding(pad, 0, Scale(4), 0);
-            var font = new Font("Segoe UI", 12f * dpi / 96f, GraphicsUnit.Pixel);
-            var semibold = new Font("Segoe UI Semibold", 12f * dpi / 96f, GraphicsUnit.Pixel);
-            _images.Add(font);
-            _images.Add(semibold);
+            // The fonts are made once for each DPI and kept until it changes: a control may still measure with them.
+            if (_font == null || _fontDpi != dpi)
+            {
+                Font oldFont = _font, oldSemibold = _semibold;
+                _font = new Font("Segoe UI", 12f * dpi / 96f, GraphicsUnit.Pixel);
+                _semibold = new Font("Segoe UI Semibold", 12f * dpi / 96f, GraphicsUnit.Pixel);
+                _fontDpi = dpi;
+                if (oldFont != null) previous.Add(oldFont);
+                if (oldSemibold != null) previous.Add(oldSemibold);
+            }
+            Font font = _font, semibold = _semibold;
             _a1.Font = font;
             _a2.Font = font;
             _more.DropDown.Font = font;

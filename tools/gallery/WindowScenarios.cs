@@ -76,7 +76,9 @@ namespace mbi.gallery
         private static Form Open(Pack pack, Size client, State state)
         {
             var owner = new Form { ShowInTaskbar = false, FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual,
-                Location = new Point(-32000, -32000), Size = new Size(1, 1) };
+                Location = new Point(-32000, -32000), Size = new Size(1, 1), TopMost = true };
+            // The capture's backdrop is topmost; the window is owned by this form, never by the backdrop (ShellWindow's
+            // owner is fixed when its handle is made), so the owner is topmost too and the window shows above the backdrop.
             IntPtr ownerHandle = owner.Handle;
             ShellWindow window = null;
             WindowView view = null;
