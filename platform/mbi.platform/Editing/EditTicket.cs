@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+
+namespace mbi.platform.editing
+{
+    /// <summary>Where a submitted batch stands (design 3.6.4).</summary>
+    public enum EditStatus
+    {
+        /// <summary>Written to the tables; <see cref="EditService.Current"/> shows it.</summary>
+        Written,
+
+        /// <summary>Not written yet: Excel refused for now, or an older edit waits before it. No timer tries again.</summary>
+        Waiting,
+
+        /// <summary>Not written and dropped, for <see cref="EditTicket.Refusal"/>.</summary>
+        Refused,
+    }
+
+    /// <summary>Why a batch was refused.</summary>
+    public enum EditRefusal
+    {
+        /// <summary>Not refused.</summary>
+        None,
+
+        /// <summary>The workbook is read-only, so the window only shows it (D-S4 #171, option B).</summary>
+        ReadOnly,
+
+        /// <summary>A value breaks its column's rules; <see cref="EditTicket.Problems"/> says which (stage 1).</summary>
+        InvalidValue,
+
+        /// <summary>After the batch, two rows would share a key; <see cref="EditTicket.Problems"/> says which (design 3.6.5).</summary>
+        DuplicateKey,
+
+        /// <summary>A row or a cell is no longer what the window saw: changed by hand, never overwritten.</summary>
+        Conflict,
+
+        /// <summary>The table or a column is gone.</summary>
+        Missing,
+
+        /// <summary>Excel failed for another reason; <see cref="EditTicket.Detail"/> says what.</summary>
+        Failed,
+    }
+
+    /// <summary>What a waiting batch waits for.</summary>
+    public enum WaitReason
+    {
+        /// <summary>Not waiting.</summary>
+        None,
+
+        /// <summary>Excel is busy: a cell being edited, a calculation, a modal dialog.</summary>
+        Busy,
+
+        /// <summary>A locked cell on a protected sheet.</summary>
+        Locked,
+
+        /// <summary>An older waiting edit goes first, so edits keep their order (design 3.6.4 step 6).</summary>
+        Queued,
+    }
+
+    /// <summary>The end of <see cref="EditService.Submit"/>, or of a waiting batch.</summary>
+    public sealed class EditTicket
+    {
+        private static readonly IReadOnlyList<TableProblem> None = new ReadOnlyCollection<TableProblem>(new TableProblem[0]);
+
+        private EditTicket(EditBatch batch, EditStatus status, EditRefusal refusal, WaitReason waitingFor,
+                           IReadOnlyList<TableProblem> problems, string detail, bool partlyWritten)
+        {
+            Batch = batch;
+            Status = status;
+            Refusal = refusal;
+            WaitingFor = waitingFor;
+            Problems = problems;
+            Detail = detail;
+            PartlyWritten = partlyWritten;
+        }
+
+        /// <summary>The batch this ticket is for.</summary>
+        public EditBatch Batch { get; }
+
+        /// <summary>Written, waiting or refused.</summary>
+        public EditStatus Status { get; }
+
+        /// <summary>Why it was refused; <see cref="EditRefusal.None"/> otherwise.</summary>
+        public EditRefusal Refusal { get; }
+
+        /// <summary>What it waits for; <see cref="WaitReason.None"/> otherwise.</summary>
+        public WaitReason WaitingFor { get; }
+
+        /// <summary>The values or keys that refused it, each naming its row and column.</summary>
+        public IReadOnlyList<TableProblem> Problems { get; }
+
+        /// <summary>A sentence for the log; <c>null</c> when written.</summary>
+        public string Detail { get; }
+
+        /// <summary>
+        /// Whether a refused batch had already written part of itself: a batch over several tables, or a write followed by
+        /// an insert, is several store calls, and a call refused after another was written leaves the first written.
+        /// </summary>
+        public bool PartlyWritten { get; }
+
+        internal static EditTicket Written(EditBatch batch) =>
+            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false);
+
+        internal static EditTicket Waiting(EditBatch batch, WaitReason reason, string detail) =>
+            new EditTicket(batch, EditStatus.Waiting, EditRefusal.None, reason, None, detail, false);
+
+        internal static EditTicket Refused(EditBatch batch, EditRefusal refusal, string detail, bool partlyWritten = false,
+                                           IReadOnlyList<TableProblem> problems = null) =>
+            new EditTicket(batch, EditStatus.Refused, refusal, WaitReason.None,
+                           problems == null ? None : new ReadOnlyCollection<TableProblem>(new List<TableProblem>(problems)), detail,
+                           partlyWritten);
+    }
+
+    /// <summary>Who changed the tables.</summary>
+    public enum ChangeOrigin
+    {
+        /// <summary>The window, through <see cref="EditService.Submit"/>.</summary>
+        Window,
+
+        /// <summary>The user by hand in the sheet.</summary>
+        Manual,
+
+        /// <summary>A co-author.</summary>
+        Remote,
+
+        /// <summary>A read of the tables that was not prompted by a change signal.</summary>
+        Reload,
+    }
+
+    /// <summary>A row whose key changed, so selection, an open editor and findings follow it (design 3.6.5).</summary>
+    public sealed class KeyChange
+    {
+        internal KeyChange(string tableId, string oldKey, string newKey, int sheetRow)
+        {
+            TableId = tableId;
+            OldKey = oldKey;
+            NewKey = newKey;
+            SheetRow = sheetRow;
+        }
+
+        /// <summary>The schema's table id.</summary>
+        public string TableId { get; }
+
+        /// <summary>The key the row had.</summary>
+        public string OldKey { get; }
+
+        /// <summary>The key the row has now.</summary>
+        public string NewKey { get; }
+
+        /// <summary>The sheet row the row sits at now.</summary>
+        public int SheetRow { get; }
+    }
+
+    /// <summary>The tables changed; <see cref="EditService.Current"/> already shows it.</summary>
+    public sealed class ModelChange : EventArgs
+    {
+        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed)
+        {
+            Origin = origin;
+            Tables = new ReadOnlyCollection<string>(new List<string>(tables));
+            Rekeyed = new ReadOnlyCollection<KeyChange>(new List<KeyChange>(rekeyed));
+        }
+
+        /// <summary>Who changed them.</summary>
+        public ChangeOrigin Origin { get; }
+
+        /// <summary>The table ids whose snapshot changed.</summary>
+        public IReadOnlyList<string> Tables { get; }
+
+        /// <summary>Every row whose key changed, old key to new.</summary>
+        public IReadOnlyList<KeyChange> Rekeyed { get; }
+    }
+
+    /// <summary>A batch Excel has not accepted yet: what is left of it, as the window marks it (design 3.6.4 step 5).</summary>
+    public sealed class PendingEdit
+    {
+        internal PendingEdit(EditBatch batch, WaitReason waitingFor, IReadOnlyList<CellSet> sets, IReadOnlyList<RowInsert> inserts,
+                             IReadOnlyList<RowDelete> deletes)
+        {
+            Batch = batch;
+            WaitingFor = waitingFor;
+            Sets = sets;
+            Inserts = inserts;
+            Deletes = deletes;
+        }
+
+        /// <summary>The batch as submitted.</summary>
+        public EditBatch Batch { get; }
+
+        /// <summary>What it waits for.</summary>
+        public WaitReason WaitingFor { get; }
+
+        /// <summary>The cells still to set, each addressed as <see cref="EditService.Current"/> shows its row now.</summary>
+        public IReadOnlyList<CellSet> Sets { get; }
+
+        /// <summary>The rows still to insert.</summary>
+        public IReadOnlyList<RowInsert> Inserts { get; }
+
+        /// <summary>The rows still to delete.</summary>
+        public IReadOnlyList<RowDelete> Deletes { get; }
+    }
+}
