@@ -11,6 +11,13 @@
  * A closed workbook is dropped and released the next time the active workbook is read; ReleaseAll lets go of the rest
  * at shutdown, so no held RCW keeps Excel's process alive after the user quits.
  *
+ * ONE TABLE, AND ITS RELEASE ORDER (agreed with the two-way lane, #557). The workbook session (SH-4) takes the
+ * Workbook from this table by key and holds no second RCW; its events hang on this one for the window's life (design
+ * 3.6.6, risk R10). So a held workbook is released only when Excel has closed it (its RCW fails on Name), never while
+ * it is open. A session unsubscribes in its window's OnHandleDestroyed cleanup or once the workbook is gone, never on
+ * WorkbookBeforeClose, which a Cancel at the save prompt leaves open and still raising events (SP-E2, #130). ReleaseAll
+ * runs last in IShellHost.Shutdown, after every window and session has closed (task 7).
+ *
  * The decision itself is AnchorRules.Decide, which Platform.Tests proves; this file only reads Excel. H1 task 5, #557.
  * ======================================================================================================== */
 
