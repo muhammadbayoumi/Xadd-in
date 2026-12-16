@@ -27,11 +27,13 @@ namespace Modules.Tests
     public class DependencyRuleTests
     {
         /// <summary>A referenced assembly, by the table's columns.</summary>
-        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, Core, Ui, AddIn, NotInTheTable }
+        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, Core, Ui, AddIn, NotInTheTable }
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
-        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library, and RebarX's two,
+        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library; the window core's
+        /// column, which the platform and each module's ui may reference (H2, #588: the platform hosts the window's data,
+        /// #306 part 6, and a module's ui builds it); and RebarX's two,
         /// which take StationX's rows: its core, which its own guard (RebarX.Core.Tests' CoreRuleGuardTests) also holds to
         /// the base library, and its ui (plan #310, part R1). A module's Core and Ui are its own: no module references
         /// another's (<see cref="No_assembly_references_another_modules_assemblies"/>).
@@ -39,10 +41,10 @@ namespace Modules.Tests
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
-            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
+            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.Core },
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
-            ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing },
-            ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
+            ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.WindowCore },
+            ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.Core },
             ["mbi.window.core"] = new[] { Column.BaseLibrary },
         };
 
@@ -152,6 +154,9 @@ namespace Modules.Tests
         [InlineData("stdole", Column.OfficeOrVsto)]
         [InlineData("Extensibility", Column.OfficeOrVsto)]
         [InlineData("mbi.platform", Column.Platform)]
+        [InlineData("mbi.window.core", Column.WindowCore)]
+        [InlineData("MBI.Window.Core", Column.WindowCore)]
+        [InlineData("mbi.window.core.extra", Column.NotInTheTable)]
         [InlineData("mbi.stationx.core", Column.Core)]
         [InlineData("mbi.stationx.ui", Column.Ui)]
         [InlineData("mbi.rebarx.core", Column.Core)]
@@ -271,6 +276,7 @@ namespace Modules.Tests
         public static Column Classify(string name)
         {
             if (Is(name, "mbi.platform")) return Column.Platform;
+            if (Is(name, "mbi.window.core")) return Column.WindowCore;
             if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
             if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
             if (Is(name, "mbiXaddin")) return Column.AddIn;

@@ -564,6 +564,10 @@
       <Name>mbi.platform</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.window.core\mbi.window.core.csproj">
+      <Name>mbi.window.core</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj">
       <Name>mbi.stationx.core</Name>
       <Private>True</Private>

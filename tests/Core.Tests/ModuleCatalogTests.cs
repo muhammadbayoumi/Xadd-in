@@ -68,7 +68,7 @@ namespace Core.Tests
             Assert.All(assemblies, name =>
             {
                 Assert.StartsWith("mbi.", name, StringComparison.Ordinal);
-                Assert.NotEqual(ModuleCatalog.PlatformAssembly, name, StringComparer.OrdinalIgnoreCase);
+                Assert.DoesNotContain(name, ModuleCatalog.PlatformAssemblies, StringComparer.OrdinalIgnoreCase);
             });
             Assert.Equal(assemblies.Length, assemblies.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             Assert.All(ModuleCatalog.All, module => Assert.Equal(module.AssemblyName, module.Assemblies[0]));
@@ -90,6 +90,7 @@ namespace Core.Tests
                 Assert.Equal(Sorted(built), Sorted(module.Assemblies));
             });
             Assert.Equal(ModuleCatalog.PlatformAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.platform", "mbi.platform.csproj")));
+            Assert.Equal(ModuleCatalog.WindowCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.window.core", "mbi.window.core.csproj")));
         }
 
         // Guard G12 (design 2.3.2 and 2.9) checks the package in a release; G12Tests runs its script and holds each row to
@@ -104,7 +105,7 @@ namespace Core.Tests
         public void The_add_in_references_the_project_of_every_catalogue_assembly_and_of_the_platform_copy_local_and_unconditionally()
         {
             string addin = Path.Combine(RepoRoot(), "mbiXaddin", "mbiXaddin.csproj");
-            string[] shipped = ModuleCatalog.All.SelectMany(m => m.Assemblies).Concat(new[] { ModuleCatalog.PlatformAssembly }).ToArray();
+            string[] shipped = ModuleCatalog.All.SelectMany(m => m.Assemblies).Concat(ModuleCatalog.PlatformAssemblies).ToArray();
 
             string[] problems = ShippingReferenceProblems(File.ReadAllText(addin), Path.GetDirectoryName(addin), shipped);
 
