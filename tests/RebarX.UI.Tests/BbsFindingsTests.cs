@@ -134,6 +134,136 @@ namespace RebarX.UI.Tests
             Assert.Throws<ArgumentNullException>(() => BbsFindings.Group(input, null));
         }
 
+        [Fact]
+        public void A_mark_typed_twice_counts_once_at_its_highest_severity()
+        {
+            // The platform finds the key A1 on rows 5 and 6 (two Errors); the core's P-01 Warning cites both rows, so the three
+            // are one finding, an Error. Only two piles name P1, which types 24: P-06, a Warning on the types' row.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+
+            Assert.Equal("E1 W1 I0", Counts(piles));
+        }
+
+        [Fact]
+        public void A_key_of_several_columns_typed_twice_counts_once()
+        {
+            // Two longitudinal zones of P1 are both zone 1: the platform finds the key 'P1 / 1' on rows 5 and 6, and no core
+            // issue cites both, yet it is one key repeated.
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 1, 8000, 10, 25));
+
+            Assert.Equal("E1 W0 I0", Counts(zones));
+        }
+
+        [Fact]
+        public void Keys_the_platform_takes_as_one_count_once_however_spelled()
+        {
+            // Rows 5 and 6 are zone 1 of P1 and of p1: one key to the platform, which finds it repeated on each row.
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("p1", 1, 8000, 10, 25));
+            PileInput input = PileInput.Read(Example.Workbook(zones));
+            Assert.Equal(2, BbsFindings.Group(input, new Issue[0]).SelectMany(g => g.Problems).Count(p => p.Kind == TableProblemKind.DuplicateKey));
+
+            Assert.Equal("E1 W0 I0", Counts(zones));
+        }
+
+        [Fact]
+        public void Core_issues_that_share_a_cell_join_their_other_cells_into_one_finding()
+        {
+            // The longitudinal zone and the ring zone both reach 20000, beyond P1's 18000 mm cage: each issue cites its
+            // zone's To and the cage length, so the shared cage length joins the two zones into one finding.
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 20000, 20, 25));
+            TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 20000, 16, 2000));
+
+            Assert.Equal("E1 W0 I0", Counts(longitudinal, rings));
+        }
+
+        [Fact]
+        public void Two_cells_of_one_row_count_twice_though_they_share_its_key()
+        {
+            // Pile A1's cut-off and toe are text: two findings on two cells of one row, not a repeated key.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, "high", "low"));
+
+            Assert.Equal("E2", Counts(piles).Substring(0, 2));
+        }
+
+        [Fact]
+        public void A_cell_with_an_error_and_a_later_warning_counts_as_an_error()
+        {
+            // Row 6 has no mark: the platform's missing key (an Error) and then the core's P-02 (a Warning), on one cell.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row(null, "P1", 1003.6, 2000, -2.5, -20.5));
+
+            Assert.Equal("E1", Counts(piles).Substring(0, 2));
+        }
+
+        [Fact]
+        public void Findings_on_two_cells_count_twice()
+        {
+            // The stock length is 0 and P1's ring size is 0: a V-01 on each of two cells.
+            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+                                                                "Pair as one bar", "From top with bottom ring", "One and a half"));
+            TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
+
+            Assert.Equal("E2 W0 I0", Counts(settings, rings));
+        }
+
+        [Fact]
+        public void A_platform_finding_and_a_core_issue_on_one_cell_count_once()
+        {
+            // P1's Cover is text: the platform's WrongType and the core's V-01 on the blank it reads, both on that cell.
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, "wide", 18000, 24));
+
+            Assert.Equal("E1 W0 I0", Counts(types));
+        }
+
+        [Fact]
+        public void Info_alone_counts_as_info()
+        {
+            // P1 types a count of 0 and no pile names it: P-03, Info.
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles);
+
+            Assert.Equal("E0 W0 I1", Counts(types, piles));
+        }
+
+        [Fact]
+        public void Issues_folded_under_a_missing_column_count_with_it_once()
+        {
+            // The piles lack the Type column: the platform's one finding, with the core's V-04 on each row under it; the
+            // second row also lacks its mark (the platform's missing key and the core's P-02 on that cell).
+            object[] headers = RebarXTables.Piles.Columns.Select(c => (object)c.Header).Where(h => (string)h != "Type").ToArray();
+            TableSnapshot piles = Sheet.ReadUnder(RebarXTables.Piles, headers,
+                Sheet.Row("A1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row(null, 1003.6, 2000, -2.5, -20.5));
+            PileInput input = PileInput.Read(Example.Workbook(piles));
+            IReadOnlyList<Issue> issues = PileSchedule.Build(input.Project).Issues;
+            int pilesFindings = BbsFindings.Group(input, issues).Count(g => g.Cell != null && g.Cell.TableId == PileTables.Piles);
+
+            FindingCounts counts = BbsFindings.Count(input, issues);
+
+            Assert.Equal(2, pilesFindings);
+            Assert.Equal(BbsFindings.Group(input, issues).Count, counts.Errors + counts.Warnings + counts.Info);
+        }
+
+        [Fact]
+        public void A_null_input_or_issue_list_is_refused_by_count()
+        {
+            PileInput input = PileInput.Read(Example.Workbook());
+
+            Assert.Equal("input", Assert.Throws<ArgumentNullException>(() => BbsFindings.Count(null, new Issue[0])).ParamName);
+            Assert.Equal("issues", Assert.Throws<ArgumentNullException>(() => BbsFindings.Count(input, null)).ParamName);
+        }
+
+        /// <summary>The counts of the example workbook with the tables given in place of its own, as "E1 W0 I0".</summary>
+        private static string Counts(params TableSnapshot[] instead)
+        {
+            PileInput input = PileInput.Read(Example.Workbook(instead));
+            FindingCounts counts = BbsFindings.Count(input, PileSchedule.Build(input.Project).Issues);
+            return string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info);
+        }
+
         private static string Describe(CellFindings group)
         {
             return group.Cell.TableId + " " + group.Cell.SheetRow.ToString(CultureInfo.InvariantCulture) + " '" + group.Cell.Key + "' " + group.Cell.Header + ": "
