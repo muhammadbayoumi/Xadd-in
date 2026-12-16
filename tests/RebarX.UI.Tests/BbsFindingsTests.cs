@@ -206,21 +206,23 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Two_cells_of_one_row_count_twice_though_they_share_its_key()
         {
-            // Pile A1's cut-off and toe are text: two findings on two cells of one row, not a repeated key.
+            // Pile A1's cut-off and toe are text: two findings on two cells of one row, not a repeated key. P1 types 24
+            // piles and one names it: P-06, a Warning.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, "high", "low"));
 
-            Assert.Equal("E2", Counts(piles).Substring(0, 2));
+            Assert.Equal("E2 W1 I0", Counts(piles));
         }
 
         [Fact]
         public void A_cell_with_an_error_and_a_later_warning_counts_as_an_error()
         {
-            // Row 6 has no mark: the platform's missing key (an Error) and then the core's P-02 (a Warning), on one cell.
+            // Row 6 has no mark: the platform's missing key (an Error) and then the core's P-02 (a Warning), on one cell. P1
+            // types 24 piles and one names it: P-06, a Warning.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
                 Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
                 Sheet.Row(null, "P1", 1003.6, 2000, -2.5, -20.5));
 
-            Assert.Equal("E1", Counts(piles).Substring(0, 2));
+            Assert.Equal("E1 W1 I0", Counts(piles));
         }
 
         [Fact]
@@ -269,7 +271,7 @@ namespace RebarX.UI.Tests
             FindingCounts counts = BbsFindings.Count(input, issues);
 
             Assert.Equal(2, pilesFindings);
-            Assert.Equal(BbsFindings.Group(input, issues).Count, counts.Errors + counts.Warnings + counts.Info);
+            Assert.Equal("E2 W0 I0", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
         }
 
         [Fact]
