@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.gallery;
 using mbi.platform.editing;
+using mbi.rebarx.core;
 using mbi.platform.window;
 using mbi.rebarx.ui;
 using Xunit;
@@ -21,11 +22,13 @@ namespace Gallery.Tests
     {
         private static readonly Point OffScreen = new Point(-20000, -20000);
 
-        private static void With(TableSchema schema, IReadOnlyList<CellValue[]> rows, Action<TestEditor> act, bool contrastTheme = false)
+        private static void With(TableSchema schema, IReadOnlyList<CellValue[]> rows, Action<TestEditor> act, bool contrastTheme = false,
+                                 Action<TestEditor> setUp = null)
         {
             Sta.Run(() =>
             {
                 var editor = new TestEditor(schema, EditorTheme.Light.Colours, contrastTheme) { NumberFormat = RebarXSamples.ExcelNumbers };
+                setUp?.Invoke(editor);
                 using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = OffScreen, Size = new Size(1000, 400), ShowInTaskbar = false })
                 {
                     editor.Dock = DockStyle.Fill;
@@ -160,7 +163,10 @@ namespace Gallery.Tests
                 editor.ClearSelection();
                 editor.Rows[4].Cells["Easting"].Selected = true;
                 editor.Press(Keys.Delete);
-                Assert.Equal(editor.Words.DeletingRowLocked, editor.LastAnnouncement);
+                // The clear is refused as the paste is: "Error:" first, on the cell's glyph (#147 third review).
+                string locked = editor.Words.ErrorPrefix + " " + editor.Words.DeletingRowLocked;
+                Assert.Equal(locked, editor.LastAnnouncement);
+                Assert.Equal(locked, editor.Rows[4].Cells["Easting"].ErrorText);
                 Assert.Equal(0, edits);
                 Assert.Equal(CellValue.FromNumber(512343.80), b02["Easting"]);
 
@@ -246,6 +252,186 @@ namespace Gallery.Tests
                 Assert.Equal(SystemColors.Window, editor.DefaultCellStyle.BackColor);
                 Assert.Equal(SystemColors.WindowText, editor.DefaultCellStyle.ForeColor);
                 Assert.False(editor.EnableHeadersVisualStyles);
+            }, contrastTheme: true);
+        }
+
+        [Fact]
+        public void A_read_row_under_another_key_on_a_waiting_rows_sheet_row_is_a_new_row()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                // A-01 waits for Excel; then A-01 is deleted in Excel and Z-09 typed into its sheet row (#147 S1).
+                TableEditorRow a01 = editor.FindRow("A-01");
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteText("512340.25"));
+                Assert.True(editor.SetPending(a01, "Easting", true));
+                List<CellValue[]> read = Piles();
+                read[0][0] = CellValue.FromText("Z-09");
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, read));
+
+                TableEditorRow z09 = editor.FindRow("Z-09");
+                Assert.NotNull(z09);
+                Assert.NotSame(a01, z09);
+                Assert.Null(editor.FindRow("A-01"));
+                Assert.Equal(CellValue.FromNumber(512340.20), z09["Easting"]);
+                Assert.DoesNotContain(editor.Words.Waiting, editor.Rows[0].Cells["Easting"].AccessibilityObject.Description ?? string.Empty);
+                Assert.False(editor.EndPending(a01, "Easting"));
+                Assert.False(editor.ShowConflict(a01, "Easting", CellValue.FromNumber(512340.30), "no longer holds the value the window saw."));
+            });
+
+            List<CellValue[]> blank = Piles();
+            blank[2][0] = CellValue.Empty;
+            With(RebarXTables.Piles, blank, editor =>
+            {
+                // Both keys blank: the row on the same sheet row is the same row, and keeps its wait.
+                TableEditorRow row = editor.EditorRows[2];
+                Assert.True(editor.SetPending(row, "Toe", true));
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, blank));
+                Assert.Same(row, editor.EditorRows[2]);
+                Assert.Contains(editor.Words.Waiting, editor.Rows[2].Cells["Toe"].AccessibilityObject.Description);
+            });
+        }
+
+        [Fact]
+        public void After_a_reread_a_glyphed_cells_column_is_at_least_its_preferred_size()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Northing"];
+                Assert.False(editor.PasteText("2731 118.45"));
+                Assert.True(editor.ShowConflict(editor.FindRow("A-02"), "Northing", CellValue.FromNumber(2731118.46), "no longer holds the value the window saw."));
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, Piles()));
+
+                foreach (DataGridViewCell cell in new[] { editor.Rows[0].Cells["Northing"], editor.Rows[1].Cells["Northing"] })
+                {
+                    Assert.NotEmpty(cell.ErrorText);
+                    Assert.True(cell.OwningColumn.Width >= cell.PreferredSize.Width,
+                                "Northing is " + cell.OwningColumn.Width + " px; row " + cell.RowIndex + " with its glyph needs " + cell.PreferredSize.Width + ".");
+                }
+            });
+        }
+
+        [Fact]
+        public void Excels_refusing_answers_stay_across_a_reread_until_the_users_next_edit()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                TableEditorRow a02 = editor.FindRow("A-02"), b01 = editor.FindRow("B-01"), a03 = editor.FindRow("A-03");
+                Assert.True(editor.ShowConflict(a02, "Easting", CellValue.FromNumber(512343.90), "'Easting' on row 3 no longer holds the value the window saw."));
+                Assert.True(editor.ShowRefusedDelete(b01, "The key 'B-01' is no longer on row 5."));
+                Assert.True(editor.ShowConflict(a03, "Toe", CellValue.FromNumber(-14.60), "'Toe' on row 4 no longer holds the value the window saw."));
+                string conflict = editor.Rows[1].Cells["Easting"].ErrorText, refused = editor.Rows[3].ErrorText;
+                Assert.StartsWith(editor.Words.ErrorPrefix, conflict);
+                Assert.StartsWith(editor.Words.ErrorPrefix, refused);
+
+                List<CellValue[]> read = Piles();
+                read[1][2] = CellValue.FromNumber(512343.90);
+                read.RemoveAt(2);
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, read));
+
+                Assert.Same(a02, editor.FindRow("A-02"));
+                Assert.Equal(conflict, editor.Rows[1].Cells["Easting"].ErrorText);
+                Assert.Equal(conflict, editor.Rows[1].ErrorText);
+                Assert.Same(b01, editor.EditorRows[2]);
+                Assert.Equal(refused, editor.Rows[2].ErrorText);
+                // A row the read no longer holds loses its answer.
+                Assert.Null(editor.FindRow("A-03"));
+                Assert.DoesNotContain(editor.Rows.Cast<DataGridViewRow>().SelectMany(r => r.Cells.Cast<DataGridViewCell>()), c => c.ErrorText.Contains("'Toe' on row 4"));
+
+                // The user's next edit of the cell takes its answer away; an edit of another cell of the row, the row's.
+                editor.CurrentCell = editor.Rows[1].Cells["Easting"];
+                Assert.True(editor.PasteText("512343.95"));
+                Assert.Empty(editor.Rows[1].Cells["Easting"].ErrorText);
+                Assert.Empty(editor.Rows[1].ErrorText);
+                editor.CurrentCell = editor.Rows[2].Cells["Toe"];
+                Assert.True(editor.PasteText("-15.60"));
+                Assert.Empty(editor.Rows[2].ErrorText);
+
+                // A finding the user has not acted on stays across a second read too.
+                Assert.True(editor.ShowConflict(a02, "Northing", CellValue.FromNumber(2731118.46), "'Northing' on row 3 no longer holds the value the window saw."));
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, read));
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, read));
+                Assert.NotEmpty(editor.Rows[1].Cells["Northing"].ErrorText);
+                editor.ClearFindings();
+                Assert.Empty(editor.Rows[1].Cells["Northing"].ErrorText);
+            });
+        }
+
+        [Fact]
+        public void An_edit_open_on_a_row_the_window_deletes_is_cancelled_not_sent()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                TableEditorRow b02 = editor.FindRow("B-02");
+                int edits = 0;
+                editor.CellEdited += (s, e) => edits++;
+                editor.EditsCommitted += (s, e) => edits++;
+                editor.Focus();
+                editor.CurrentCell = editor.Rows[4].Cells["Easting"];
+                Assert.True(editor.BeginEdit(true));
+                editor.EditingControl.Text = "512343.9";
+                editor.NotifyCurrentCellDirty(true);
+
+                Assert.True(editor.SetRowPending(b02, RowPending.Deleted));
+                Assert.False(editor.IsCurrentCellInEditMode);
+                Assert.Equal(0, edits);
+                Assert.Equal(CellValue.FromNumber(512343.80), b02["Easting"]);
+                Assert.Equal(CellValue.FromNumber(512343.80), editor.Rows[4].Cells["Easting"].Value);
+            });
+        }
+
+        [Fact]
+        public void The_delete_column_after_the_key_stands_before_derived_columns_in_either_order()
+        {
+            foreach (bool placeFirst in new[] { true, false })
+            {
+                With(RebarXTables.LongitudinalZones, RebarXSamples.RowsOf(RebarXTables.LongitudinalZones), editor =>
+                {
+                    if (!placeFirst) editor.DeletePlace = DeletePlace.AfterKey;
+                    DataGridViewColumn delete = editor.Columns[editor.Columns.Count - 1];
+                    DataGridViewColumn zone = editor.Columns[editor.Schema.KeyHeaders.Last()], length = editor.Columns[RebarXTables.Length];
+                    DataGridViewColumn from = editor.Columns[PileTables.From], to = editor.Columns[PileTables.To];
+                    string order = (placeFirst ? "placed first: " : "placed last: ")
+                                   + string.Join(", ", editor.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Name));
+                    Assert.True(zone.DisplayIndex + 1 == delete.DisplayIndex, order);
+                    Assert.True(length.DisplayIndex + 1 == from.DisplayIndex && from.DisplayIndex + 1 == to.DisplayIndex, order);
+                    Assert.True(delete.Frozen);
+                    Assert.True(zone.Frozen);
+                    Assert.False(length.Frozen);
+                    Assert.Equal(length.DisplayIndex + 1, from.DisplayIndex);
+                    Assert.Equal(from.DisplayIndex + 1, to.DisplayIndex);
+                    Assert.False(from.Frozen);
+                    Assert.Equal(editor.Columns.Cast<DataGridViewColumn>().Count(), editor.Columns.Cast<DataGridViewColumn>().Select(c => c.DisplayIndex).Distinct().Count());
+
+                    // A paste runs past the × and stops at a derived column; one into Length alone is taken.
+                    var refused = new List<PasteRefusedEventArgs>();
+                    editor.PasteRefused += (s, e) => refused.Add(e);
+                    editor.CurrentCell = editor.Rows[0].Cells[zone.Index];
+                    Assert.False(editor.PasteText("1\t12.5\t0"));
+                    Assert.Equal(PileTables.From, Assert.Single(refused).Header);
+                    CellValue fromBefore = (CellValue)editor.Rows[1].Cells[from.Index].Value;
+                    editor.CurrentCell = editor.Rows[0].Cells[length.Index];
+                    Assert.True(editor.PasteText("13"));
+                    Assert.Equal(CellValue.FromNumber(13), editor.EditorRows[0][RebarXTables.Length]);
+                    Assert.NotEqual(fromBefore, (CellValue)editor.Rows[1].Cells[from.Index].Value);
+                }, setUp: editor =>
+                {
+                    if (placeFirst) editor.DeletePlace = DeletePlace.AfterKey;
+                    RebarXSamples.AddFromTo(editor);
+                });
+            }
+        }
+
+        [Fact]
+        public void Under_a_contrast_theme_a_waiting_cells_column_keeps_room_for_its_inset_frame()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                DataGridViewCell cell = editor.Rows[0].Cells["Northing"];
+                int before = cell.OwningColumn.Width;
+                Assert.True(editor.SetPending(editor.FindRow("A-01"), "Northing", true));
+                Assert.True(cell.OwningColumn.Width > before, "Northing stayed " + before + " px with its frame inside.");
+                Assert.True(cell.OwningColumn.Width >= cell.PreferredSize.Width);
             }, contrastTheme: true);
         }
 

@@ -106,6 +106,19 @@ namespace Gallery.Tests
             Report(name, "selected waiting cell: Highlight on its fill", highlight, c.PendingCellBack);
         }
 
+        /// <summary>
+        /// Windows' error glyph, a red disc with a white "!" (pure red, sampled from the raw pictures), on a selected cell:
+        /// the disc against Windows' highlight is reported; the glyph is read by its mark, the "!" on the disc, which WCAG 2.2
+        /// Understanding SC 1.4.11 measures as the part needed to understand the graphic (#147 S3).
+        /// </summary>
+        [Fact]
+        public void The_error_glyph_is_read_by_its_mark()
+        {
+            Report("windows", "error glyph's disc on a selected cell (Highlight), no rule", Color.Red, SystemColors.Highlight);
+            double mark = Report("windows", "error glyph's \"!\" on its disc, 3", Color.White, Color.Red);
+            Assert.True(mark >= Contrast.MinimumForGraphics, $"the glyph's mark is {mark:0.00}:1.");
+        }
+
         private void Check(string theme, RowRoles roles, string row, RowRole role, Color background)
         {
             string what = $"({roles}) {row}";
