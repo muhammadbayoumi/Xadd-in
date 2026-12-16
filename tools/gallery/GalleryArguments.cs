@@ -7,13 +7,14 @@ namespace mbi.gallery
     {
         Picker,
         Capture,
+        Render,
         Usage
     }
 
     /// <summary>The parsed command line: no argument opens the picker; --capture &lt;folder&gt; captures.</summary>
     public sealed class GalleryArguments
     {
-        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder";
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --render <folder>    draws the canvas mock-up (#149) off-screen into the folder";
 
         private GalleryArguments(GalleryCommand command, string folder)
         {
@@ -34,6 +35,11 @@ namespace mbi.gallery
                 && string.Equals(args[0], "--capture", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(args[1]))
                 return new GalleryArguments(GalleryCommand.Capture, args[1]);
+
+            if (args.Length == 2
+                && string.Equals(args[0], "--render", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(args[1]))
+                return new GalleryArguments(GalleryCommand.Render, args[1]);
 
             return new GalleryArguments(GalleryCommand.Usage, null);
         }

@@ -30,6 +30,19 @@ namespace mbi.gallery
         /// </summary>
         internal static int RunCommand(GalleryArguments parsed, IReadOnlyList<Scenario> scenarios, TextWriter error)
         {
+            if (parsed.Command == GalleryCommand.Render)
+            {
+                try
+                {
+                    return CanvasRender.Run(parsed.Folder);    // off-screen: no window is shown (#149 stage 4 mock)
+                }
+                catch (Exception ex)
+                {
+                    error.WriteLine(ex);
+                    return 1;
+                }
+            }
+
             if (parsed.Command != GalleryCommand.Capture)
             {
                 error.WriteLine(GalleryArguments.Help);

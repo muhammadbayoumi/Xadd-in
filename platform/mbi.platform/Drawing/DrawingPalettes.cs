@@ -1,0 +1,81 @@
+using System.Collections.Generic;
+using System.Drawing;
+
+namespace mbi.platform.drawing
+{
+    /// <summary>
+    /// MOCK (#149 stage 4, branch claude/canvas-149-stage4-mock, never merges). The palettes the owner chose at stage 3
+    /// (#149 issuecomment-7769594435): light on Clay's background, dark following Office's theme, plus a contrast-theme
+    /// palette that is only a proposal (class R: the profile keeps contrast themes native). The shipped values come from
+    /// Oxygen after its pin; these are typed here only so the mock-up can be drawn.
+    /// </summary>
+    public static class DrawingPalettes
+    {
+        /// <summary>Light: Clay background #FAF9F5, ink #141413, selection brandLink #AE5630; roles of the test palette, concrete #969083.</summary>
+        public static DrawingPalette Light()
+        {
+            return new DrawingPalette(Hex("#FAF9F5"), Hex("#141413"), Hex("#AE5630"), new Dictionary<string, Color>
+            {
+                ["drawing.alignment"] = Hex("#1f5fbf"),
+                ["drawing.annotation"] = Hex("#2b2b2b"),
+                ["drawing.bar"] = Hex("#b4441b"),
+                ["drawing.bar.1"] = Hex("#b4441b"),
+                ["drawing.bar.2"] = Hex("#1f7a4d"),
+                ["drawing.bar.3"] = Hex("#6b3fa0"),
+                ["drawing.bar.4"] = Hex("#8a5a00"),
+                ["drawing.concrete"] = Hex("#969083"),
+                ["drawing.lap"] = Hex("#1f5fbf"),
+                ["drawing.ring"] = Hex("#0e7c86"),
+                ["drawing.section-cut"] = Hex("#111820"),
+                ["drawing.spiral"] = Hex("#c2185b"),
+                ["drawing.structure"] = Hex("#2b2b2b"),
+            });
+        }
+
+        /// <summary>
+        /// Dark: background #262624, ink #FAF9F5, selection brand500 #D97757; the eleven lightened roles of the owner's
+        /// answer. Concrete and ring "keep their colours": read as the test palette's #a8a398 and #0e7c86.
+        /// </summary>
+        public static DrawingPalette Dark()
+        {
+            return new DrawingPalette(Hex("#262624"), Hex("#FAF9F5"), Hex("#D97757"), new Dictionary<string, Color>
+            {
+                ["drawing.alignment"] = Hex("#236BD7"),
+                ["drawing.annotation"] = Hex("#FAF9F5"),
+                ["drawing.bar"] = Hex("#BF481D"),
+                ["drawing.bar.1"] = Hex("#BF481D"),
+                ["drawing.bar.2"] = Hex("#207E4F"),
+                ["drawing.bar.3"] = Hex("#8659BD"),
+                ["drawing.bar.4"] = Hex("#996400"),
+                ["drawing.concrete"] = Hex("#a8a398"),
+                ["drawing.lap"] = Hex("#236BD7"),
+                ["drawing.ring"] = Hex("#0e7c86"),
+                ["drawing.section-cut"] = Hex("#FAF9F5"),
+                ["drawing.spiral"] = Hex("#D51A64"),
+                ["drawing.structure"] = Hex("#FAF9F5"),
+            });
+        }
+
+        /// <summary>
+        /// PROPOSAL only (class R): in a Windows contrast theme, Window behind, WindowText for every role, Highlight for the
+        /// selection, all read from SystemColors when called.
+        /// </summary>
+        public static DrawingPalette ContrastProposal()
+        {
+            var roles = new Dictionary<string, Color>();
+            foreach (string role in Roles) roles[role] = Opaque(SystemColors.WindowText);
+            return new DrawingPalette(Opaque(SystemColors.Window), Opaque(SystemColors.WindowText), Opaque(SystemColors.Highlight), roles);
+        }
+
+        /// <summary>The roles the palettes name.</summary>
+        public static readonly IReadOnlyList<string> Roles = new[]
+        {
+            "drawing.alignment", "drawing.annotation", "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4",
+            "drawing.concrete", "drawing.lap", "drawing.ring", "drawing.section-cut", "drawing.spiral", "drawing.structure",
+        };
+
+        private static Color Opaque(Color c) => Color.FromArgb(255, c.R, c.G, c.B);
+
+        private static Color Hex(string hex) => ColorTranslator.FromHtml(hex);
+    }
+}
