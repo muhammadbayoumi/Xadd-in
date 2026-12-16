@@ -6,7 +6,7 @@ namespace mbi.window.core
     /// <summary>
     /// One page of a product, as the core holds it for the window (#306, part 6): what the sidebar's B1b lists for it,
     /// and what the open page brings to the title bar: its title, its one main action for A2, its other actions for
-    /// the title menu G1, and the side-pane tab it opens with. A page's actions are built once and kept while their
+    /// the menu A2.5's ⋯ More opens (#526), and the side-pane tab it opens with. A page's actions are built once and kept while their
     /// work may run, because a run belongs to its <see cref="ButtonAction"/> object (#342 item 10). The page's state
     /// and its banners change while it is open, and the core gives no signal for it: the window reads them again
     /// when it redraws, as for <see cref="Count"/> and a status item's words (#438, task 6c). The core holds the page
@@ -23,7 +23,7 @@ namespace mbi.window.core
         /// <param name="title">The page's title, as B1b and the title bar show it.</param>
         /// <param name="actions">
         /// The actions the page offers, or null where it offers none. One of them may be its main action: the others
-        /// go in the title menu, G1, in this order.
+        /// go in the menu ⋯ More opens, A2.5, in this order.
         /// </param>
         /// <param name="opensWithTab">
         /// The tab of the side pane the page opens with, or null where it opens with none. Whether the product has
@@ -89,7 +89,7 @@ namespace mbi.window.core
                     else
                     {
                         throw new ArgumentException(
-                            "A page has one main action, in A2; its other actions go in its title menu, G1 (#306).",
+                            "A page has one main action, in A2; its other actions go in its ⋯ More menu, A2.5 (#306, #526).",
                             nameof(actions));
                     }
                     if (emptyAction != null && !ReferenceEquals(action, emptyAction)

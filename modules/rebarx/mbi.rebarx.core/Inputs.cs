@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 
 namespace mbi.rebarx.core
@@ -142,11 +143,30 @@ namespace mbi.rebarx.core
         public static string Normalize(string mark) => mark == null ? string.Empty : mark.Trim();
 
         /// <summary>
-        /// The longest pile type mark the core takes, trimmed: a bar mark is the type's mark, a hyphen and a number, and it
-        /// must fit in one Excel cell of 32,767 characters, so the mark leaves room for a hyphen and up to seven digits.
-        /// V-05 refuses a longer one.
+        /// The digits a bar's number has room for in its mark (<see cref="BarMark"/>): seven, for up to 9,999,999 bars in
+        /// one type. The core does not check this bound: the most bars come from rings, one mark per ring zone and
+        /// longitudinal stretch, so a type passes it only with thousands of rows in both zone tables.
         /// </summary>
-        public const int MaxLength = 32767 - 8;
+        public const int BarNumberDigits = 7;
+
+        /// <summary>
+        /// The longest pile type mark the core takes, trimmed: a bar mark (<see cref="BarMark"/>) is the type's mark, a
+        /// hyphen and a number, and it must fit in one Excel cell of <see cref="CellLength"/> characters, so the mark leaves
+        /// room for the hyphen and <see cref="BarNumberDigits"/> digits. V-05 refuses a longer one.
+        /// </summary>
+        public const int MaxLength = CellLength - 1 - BarNumberDigits;
+
+        /// <summary>The most characters an Excel cell holds.</summary>
+        private const int CellLength = 32767;
+
+        /// <summary>
+        /// A bar's mark: the type's mark, a hyphen, and the bar's number in the type, from 1, with at least two digits
+        /// ("P1-01"). <see cref="MaxLength"/> leaves it room for <see cref="BarNumberDigits"/>.
+        /// </summary>
+        internal static string BarMark(string typeMark, int number)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", typeMark, number);
+        }
     }
 
     /// <summary>

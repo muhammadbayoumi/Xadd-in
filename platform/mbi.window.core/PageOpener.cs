@@ -5,11 +5,15 @@ namespace mbi.window.core
 {
     /// <summary>
     /// Fills the window's places from the page that is open (#306, part 6, task 6e2; #348 item 1). The page's main
-    /// action goes in A2's place, and its other actions in its title menu, G1. The main button of the side pane's tab
-    /// goes beside D2's title, and the tab's other buttons stay on <see cref="Tab"/> for the menu its title's ⌄ opens.
-    /// The open product's status items are what E2 shows after the window's own.
+    /// action goes in A2.2's place. Its other actions go in the menu A2.5's ⋯ More opens, not in the title menu G1 (the
+    /// owner, 2026-12-16, #526 issuecomment-7750097586): they stay on <see cref="MoreActions"/>, and ⋯ More is drawn
+    /// only while there are some. The main button of the side pane's tab goes beside D2's title, and the tab's other
+    /// buttons stay on <see cref="Tab"/> for the menu its title's ⌄ opens. The open product's status items are what E2
+    /// shows after the window's own.
     /// <para>
-    /// The opener changes only the places a product fills: A2.2's place, and the product's own places in G1 and D2.
+    /// The opener changes only the places a product fills: A2.2's place, whether A2.5's place is drawn, and the
+    /// product's own places in D2. It owns A2.5's place, which nothing else hides, shows or leaves out. G1 keeps the
+    /// window's own items and its row for a product's own, G1.2, which the opener does not fill.
     /// It gives no signal: the window reads the places again when it redraws, and keeps its history itself
     /// (<see cref="NavigationHistory.Visit"/>). An item of the status line that opens a tab or a page is opened with
     /// <see cref="ShowTab"/> or <see cref="Open"/>. Not thread-safe: the window uses it on its UI thread, as it uses
@@ -20,29 +24,38 @@ namespace mbi.window.core
     {
         private static readonly IReadOnlyList<StatusItem> NoItems = new List<StatusItem>().AsReadOnly();
 
+        private static readonly IReadOnlyList<PageAction> NoActions = new List<PageAction>().AsReadOnly();
+        private static readonly IReadOnlyList<ButtonSlot> NoPlaces = new List<ButtonSlot>().AsReadOnly();
+
         private readonly ButtonPart _a2;
-        private readonly ButtonPart _g1;
         private readonly ButtonPart _d2;
         private readonly ButtonSlot _main;
+        private readonly ButtonSlot _more;
 
-        /// <summary>Makes the opener of the window's parts A2, G1 and D2.</summary>
-        /// <param name="a2">The window's part A2, whose row A2.2 holds the page's main action.</param>
-        /// <param name="g1">The window's part G1, the title menu, which holds the page's other actions.</param>
+        /// <summary>
+        /// Makes the opener of the window's parts A2 and D2. A2.5's ⋯ More is hidden until a page with further actions
+        /// opens.
+        /// </summary>
+        /// <param name="a2">
+        /// The window's part A2, whose row A2.2 holds the page's main action and whose row A2.5, ⋯ More, opens the menu
+        /// of its other actions.
+        /// </param>
         /// <param name="d2">The window's part D2, the side pane's title, which holds the tab's main button.</param>
-        /// <exception cref="ArgumentNullException">
-        /// <paramref name="a2"/>, <paramref name="g1"/> or <paramref name="d2"/> is null.
-        /// </exception>
+        /// <exception cref="ArgumentNullException"><paramref name="a2"/> or <paramref name="d2"/> is null.</exception>
         /// <exception cref="ArgumentException">A part is not the one its parameter names, by its code.</exception>
-        public PageOpener(ButtonPart a2, ButtonPart g1, ButtonPart d2)
+        /// <exception cref="InvalidOperationException">A2.5's place was left out before the opener was made.</exception>
+        public PageOpener(ButtonPart a2, ButtonPart d2)
         {
             RequirePart(a2, "A2", nameof(a2));
-            RequirePart(g1, "G1", nameof(g1));
             RequirePart(d2, "D2", nameof(d2));
             _main = a2.PlaceOf(RowOf(a2, "A2.2"));
+            _more = a2.PlaceOf(RowOf(a2, "A2.5"));
+            _more.Hide();
             _a2 = a2;
-            _g1 = g1;
             _d2 = d2;
             StatusItems = NoItems;
+            MoreActions = NoActions;
+            MorePlaces = NoPlaces;
         }
 
         /// <summary>The content of the open page's product, or null while no page is open.</summary>
@@ -59,14 +72,29 @@ namespace mbi.window.core
         public SideTab Tab { get; private set; }
 
         /// <summary>
+        /// The open page's actions other than its main one, in its order, which the menu A2.5's ⋯ More opens lists: an
+        /// empty list while no page is open or the page has none, and ⋯ More is then hidden.
+        /// </summary>
+        public IReadOnlyList<PageAction> MoreActions { get; private set; }
+
+        /// <summary>
+        /// The places the menu ⋯ More opens draws and presses, one for each of <see cref="MoreActions"/> in its order:
+        /// each fixed, with the action's id, glyph, label and action, so it keeps a button's rules (its state and reason,
+        /// its confirm text, its run), and inactive as not decided where the action has none, as G1's items were. Made
+        /// again at each open, and empty while ⋯ More is hidden.
+        /// </summary>
+        public IReadOnlyList<ButtonSlot> MorePlaces { get; private set; }
+
+        /// <summary>
         /// The items E2 shows after the window's own: the open product's, in its order, or an empty list while no page
         /// is open.
         /// </summary>
         public IReadOnlyList<StatusItem> StatusItems { get; private set; }
 
         /// <summary>
-        /// Opens a page of a product: A2 takes its main action, or leaves its place out where it has none; G1 takes its
-        /// other actions in order; the side pane shows the tab it opens with, or none; and E2 shows the product's items.
+        /// Opens a page of a product: A2 takes its main action, or leaves its place out where it has none; ⋯ More is
+        /// drawn with its other actions in order, or hidden where it has none; the side pane shows the tab it opens with,
+        /// or none; and E2 shows the product's items.
         /// The page, its tab and every id they put are checked before any place changes, so a refused open leaves the
         /// window as it was.
         /// </summary>
@@ -74,8 +102,8 @@ namespace mbi.window.core
         /// <param name="pageId">The page's id, compared letter by letter.</param>
         /// <exception cref="ArgumentNullException"><paramref name="content"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// The content has no page with that id, or the id is null; or the page's main action, one of its other actions,
-        /// or its tab's main button has the id of a window's place that a product gave that id with <c>Put</c>.
+        /// The content has no page with that id, or the id is null; or the page's main action or its tab's main button
+        /// has the id of a window's place that a product gave that id with <c>Put</c>.
         /// </exception>
         public void Open(WindowContent content, string pageId)
         {
@@ -91,17 +119,20 @@ namespace mbi.window.core
             SideTab tab = page.OpensWithTab == null ? null : content.Tab(page.OpensWithTab);
             if (page.MainAction != null)
                 RequireFree(_a2, page.MainAction, _main, nameof(pageId));
-            foreach (PageAction action in page.OtherActions)
-                RequireFree(_g1, action, null, nameof(pageId));
             RequireFree(_d2, tab, nameof(pageId));
 
+            // ⋯ More first: Show and Hide are the one step that can refuse (a place left out from outside), so a
+            // refusal leaves every other place as it was.
+            if (page.OtherActions.Count > 0)
+                _more.Show();
+            else
+                _more.Hide();
             if (page.MainAction != null)
                 _main.Put(page.MainAction);
             else
                 _main.LeaveOut();
-            _g1.ClearOwn();
-            foreach (PageAction action in page.OtherActions)
-                _g1.AddOwn(action);
+            MoreActions = page.OtherActions;
+            MorePlaces = PlacesOf(page.OtherActions);
             Content = content;
             Page = page;
             StatusItems = content.StatusItems;
@@ -137,18 +168,38 @@ namespace mbi.window.core
         }
 
         /// <summary>
-        /// Closes the open page, if any: A2's place is left out, G1 and D2 lose the product's own places, and E2 shows
-        /// no product's items.
+        /// Closes the open page, if any: A2.2's place is left out, ⋯ More is hidden with no actions, D2 loses the
+        /// product's own places, and E2 shows no product's items.
         /// </summary>
         public void Close()
         {
+            // ⋯ More first, for the reason Open gives.
+            _more.Hide();
             _main.LeaveOut();
-            _g1.ClearOwn();
+            MoreActions = NoActions;
+            MorePlaces = NoPlaces;
             _d2.ClearOwn();
             Content = null;
             Page = null;
             Tab = null;
             StatusItems = NoItems;
+        }
+
+        // A menu's places for a page's actions: fixed, since the menu is made again at each open, and labelled as
+        // ButtonPart.AddOwn labels a product's button.
+        private static IReadOnlyList<ButtonSlot> PlacesOf(IReadOnlyList<PageAction> actions)
+        {
+            if (actions.Count == 0)
+                return NoPlaces;
+            var places = new List<ButtonSlot>(actions.Count);
+            foreach (PageAction action in actions)
+            {
+                var place = new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action,
+                    InactiveReason.NotDecided, null);
+                place.Label = action.Label;
+                places.Add(place);
+            }
+            return places.AsReadOnly();
         }
 
         // D2 holds the tab's main button alone among the product's own: the others are on the tab, for its menu.
