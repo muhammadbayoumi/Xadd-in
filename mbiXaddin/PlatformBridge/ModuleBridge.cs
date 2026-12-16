@@ -131,7 +131,16 @@ namespace mbiXaddin.PlatformBridge
                 }
 
                 var sw = Stopwatch.StartNew();
-                entry.Runtime.Stop(reasonCode);
+                try
+                {
+                    // At Excel's exit (#584) one module's failing stop must not skip the others'.
+                    entry.Runtime.Stop(reasonCode);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogError($"Module '{pair.Key}' failed to stop.", ex, SourceName);
+                }
+
                 sw.Stop();
 
                 if (sw.ElapsedMilliseconds > ShutdownWarningMs)
