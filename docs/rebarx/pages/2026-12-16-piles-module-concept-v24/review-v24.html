@@ -1,0 +1,664 @@
+<!--CSS-->
+/* v7: the final shape, with study #344's inputs drawn where they will sit, marked Later */
+.later{display:inline-block;font:600 10.5px var(--ui);letter-spacing:.03em;padding:0 6px;border:1px dashed var(--fg3);border-radius:999px;color:var(--fg2);margin-inline-start:6px;vertical-align:1px;white-space:nowrap}
+.lt{border:1px dashed var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:10px}
+.kind{font-size:11px;color:var(--fg3);margin-inline-start:4px}
+.srcl{font-size:11.5px;color:var(--fg3);white-space:nowrap}.srcl::after{content:" ›"}
+.ok{color:var(--fg)}.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;font-size:13px}.kv b{font-weight:600}
+.cmp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cmp>div{border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}.cmp small{display:block;color:var(--fg3);font-size:11.5px}.cmp b{font-size:15px}
+.ht svg{width:100%;max-width:300px;height:auto;color:var(--fg2)}.ht{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.ht .kind{margin:0}
+.main>*{flex-shrink:0}
+.xt{font-size:10.5px;font-weight:400;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-inline-start:6px;color:var(--fg3);white-space:nowrap}
+.xt.xtw{font-style:italic;color:var(--accent);border-color:currentColor}
+.xl{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font-size:12.5px}.xl h3{font-size:12.5px;font-weight:600;margin:0}
+.xl p{margin:2px 0 8px;color:var(--fg2)}.xlrow{display:flex;flex-wrap:wrap;margin:0 0 8px 1px}
+.xlc{border:1px solid #c6c6c6;background:#f3f3f3;color:#000;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;margin:-1px 0 0 -1px}
+.xlc[aria-pressed=true]{outline:2px solid #217346;outline-offset:-2px;background:#fff}
+.xlm{background:#ffffe1;border:1px solid #767676;padding:6px 8px;max-width:360px;color:#000;font-size:12px}.xlm b{display:block;margin-bottom:2px}
+.colcard{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:12px}.colcard h3{font-size:13px;margin:0 0 4px}
+.colcard p{margin:0 0 8px;font-size:12.5px;color:var(--fg2)}.pbody .pk{grid-template-columns:1fr}.pbody .pd{margin:10px 0}.pbody .xl{margin-top:10px}
+.pbody h4{font-size:12px;font-weight:600;margin:14px 0 4px;color:var(--fg2)}.tbl th[data-c14]{cursor:help}.tbl th[aria-current=true]{box-shadow:inset 0 -2px var(--accent)}
+.zov{fill:var(--accent);fill-opacity:0;cursor:pointer}.zov:hover{fill-opacity:.08}.zov[aria-current=true]{fill-opacity:.16}
+.pl circle{cursor:pointer}.pl circle[aria-current=true]{stroke-width:3;fill:var(--accent)}
+.win[data-wide15]{grid-template-columns:var(--sw) 0 minmax(0,1fr)!important}.win[data-wide15] .main{visibility:hidden;padding:0;overflow:hidden}
+.seg15{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}.seg15 button{border:0;background:none;font:inherit;font-size:12.5px;padding:4px 12px;cursor:pointer;color:var(--fg2)}
+.seg15 button[aria-pressed=true]{background:var(--fg);color:var(--bg)}.row15{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#ptabs .tab{padding-inline:4px}#ptabs{gap:0!important;padding-inline-start:0!important}#ptabs .n{font-size:10.5px;margin-inline-start:4px;padding:0 5px;border-radius:8px;background:var(--bad);color:#fff}#sright{cursor:pointer}
+#v17mv[aria-expanded=true]{background:var(--line)}
+.mn17{position:absolute;z-index:9;width:230px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px #0002;padding:6px;font-size:13px}
+.mn17 h5{margin:2px 6px 6px;font-size:11.5px;font-weight:600;color:var(--fg3)}.mn17 .pos{display:flex;gap:4px;margin:0 4px 6px}
+.mn17 .pos button{flex:1;height:30px;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer;display:grid;place-items:center}.mn17 .pos button[aria-pressed=true]{background:var(--line);border-color:var(--fg3)}
+.mn17 .pos i{display:block;width:18px;height:13px;border:1.5px solid currentColor;border-radius:2px;position:relative}.mn17 .pos i::after{content:"";position:absolute;background:currentColor;opacity:.55}
+.mn17 .pos [data-pos=left] i::after{inset:0 auto 0 0;width:6px}.mn17 .pos [data-pos=right] i::after{inset:0 0 0 auto;width:6px}.mn17 .pos [data-pos=top] i::after{inset:0 0 auto 0;height:4px}.mn17 .pos [data-pos=bottom] i::after{inset:auto 0 0 0;height:4px}
+.mn17 .it{display:flex;justify-content:space-between;width:100%;border:0;background:none;font:inherit;padding:6px 8px;border-radius:4px;cursor:pointer;text-align:start}.mn17 .it:hover{background:var(--line)}.mn17 kbd{font:inherit;font-size:11.5px;color:var(--fg3)}
+.mn17 .sc{font-size:11px;color:var(--fg3);margin:4px 8px 2px}
+#v18where{margin:6px 0}#v18where td{padding:4px 8px}
+.pd{grid-template-columns:minmax(0,13em) minmax(0,1fr)!important}.pd dt{overflow-wrap:anywhere}.pd>.xl,.pd>.xlm{grid-column:1/-1}
+.pk{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))!important}.pk svg,#v16hs svg{max-width:420px;max-height:62vh;display:block;margin-inline:auto}
+.sh20{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto auto auto;gap:8px;border:1.5px solid var(--fg2);border-radius:4px;padding:8px;background:var(--bg)}
+.sh20>div{border:1px solid var(--line);border-radius:3px;padding:8px;min-width:0}.sh20 h4{margin:0 0 6px;font-size:11.5px;font-weight:600;color:var(--fg2);display:flex;justify-content:space-between}.sh20 h4 small{font-weight:400;color:var(--fg3)}
+.sh20 .e{grid-row:1/3}.sh20 .e svg{width:100%;height:auto;max-height:560px;display:block;margin:auto}.sh20 .tb{grid-column:1/-1;display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;color:var(--fg2)}.sh20 .tb b{color:var(--fg)}
+.sh20 table{width:100%;border-collapse:collapse;font-size:11px}.sh20 th,.sh20 td{border-bottom:1px solid var(--line);padding:2px 4px;text-align:end}.sh20 th:first-child,.sh20 td:first-child{text-align:start}
+.sh20 .shp{display:flex;gap:10px;flex-wrap:wrap}.sh20 .shp figure{margin:0;text-align:center;font-size:11px;color:var(--fg2)}.sh20 .shp svg{width:92px;height:70px;color:var(--fg)}.sh20 ol{margin:0;padding-inline-start:18px;font-size:11.5px;color:var(--fg2)}
+.cq20{container-type:inline-size}@container (max-width:720px){.sh20{grid-template-columns:minmax(0,1fr)}.sh20 .e{grid-row:auto}.sh20 .e svg{max-height:420px}}
+.row20{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 8px}
+.sec22{margin:0 0 18px}.sec22>h2{display:flex;align-items:baseline;gap:8px}.sec22>h2 small{font-size:12px;font-weight:400;color:var(--fg3)}
+.sec22 .tbl td:nth-child(4){color:var(--fg3);font-size:12px}.fix22{color:var(--fg3)}.sep22{border-top:1px solid var(--line);margin:8px 12px 4px}
+.ct{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0 10px}.ct th,.ct td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:start;vertical-align:top}
+.ct th{font-weight:600;color:var(--fg2)}.ct .ok{color:var(--good);font-weight:600}.ct .bad{color:var(--bad);font-weight:600}.ct small{color:var(--fg3);display:block}
+.hs h4{font-size:12.5px;margin:14px 0 4px}.hs svg{width:100%;height:auto;color:var(--fg2)}.hs .lg{font-size:11.5px;color:var(--fg3)}
+#v16calc{font:inherit;font-size:11.5px;padding:1px 8px;border-radius:4px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;margin-inline-end:6px}
+#v16calc[data-clean]{background:none;color:var(--fg2);border-color:var(--line)}.mn16{position:absolute;z-index:9;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px #0002;padding:4px}
+.mn16 button{display:block;width:100%;text-align:start;border:0;background:none;font:inherit;font-size:13px;padding:6px 12px;cursor:pointer;border-radius:4px}.mn16 button:hover{background:var(--line)}
+.sub13{font-size:11.5px;color:var(--fg3);display:block}
+.pk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.pk svg{width:100%;height:auto;color:var(--fg2)}.pk h3{font-size:12.5px;font-weight:600;margin:0 0 4px}
+.pd{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:13px;margin:0}.pd dt{font-weight:600}.pd dd{margin:0;color:var(--fg2)}
+.ib.del{opacity:.7}.addrow td{color:var(--fg3);cursor:pointer}
+.inh{color:var(--fg3)}.inh::after{content:" ↓";font-size:10px}.der{font-style:italic;color:var(--fg2)}
+input.in.inh{border-style:dashed;background:transparent}.f .from{display:block;font-size:11px;color:var(--fg3);font-weight:400}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--fg2);margin:0 0 4px}.key i{font-style:normal}
+.lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0 16px}.lv>div{border:1px solid var(--page-line);border-radius:10px;padding:10px 12px}
+.lv h3{font-size:15px;margin:0 0 6px}.lv ul{margin:0;padding-inline-start:18px;font-size:13.5px;line-height:1.7}.lv small{opacity:.7}
+@media (max-width:900px){.lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+th.lh,td.lh{border-inline:1px dashed var(--line)}th.lh{font-style:italic}
+/* v6: every table as a page, in the order of input then output (the owner, 2026-12-15) */
+.tchip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 2px;font-size:12.5px;color:var(--fg2)}
+.tchip b{font:600 11.5px var(--ui);text-transform:uppercase;letter-spacing:.04em;padding:1px 8px;border-radius:999px;background:var(--sel);color:var(--fg)}
+.tchip code{font:12px var(--mono);color:var(--fg)}
+.order{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px;padding:0;list-style:none;font-size:14px}
+.order li{display:flex;align-items:center;gap:6px}.order li+li::before{content:"←";opacity:.6;margin-inline-end:2px}
+.order button{font:inherit;font-size:14px;padding:4px 10px;border:1px solid var(--page-line);border-radius:8px;background:var(--page-btn);color:inherit;cursor:pointer}
+.order .out button{border-style:dashed}
+/* v5: the first open (the owner's comments of 2026-12-15): RebarX is one sidebar row whose pages stay hidden until an
+   element is chosen; the empty page offers Choose element (a drop-down list, Pile first) and Recognize this workbook. */
+.empty0{display:grid;justify-items:center;text-align:center;gap:10px;padding:70px 20px}
+.empty0 svg{width:40px;height:40px;color:var(--fg3)}.empty0 h2{font-size:18px}.empty0 .sub{max-width:52ch}
+.row0{display:flex;gap:8px;margin-top:6px}.dd{position:relative}
+.ddm{position:absolute;top:34px;inset-inline-start:0;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px #0003;padding:4px;z-index:9;text-align:start}
+.ddm[hidden]{display:none}.ddm button{display:block;width:100%;text-align:start;padding:6px 10px;border:0;background:none;border-radius:6px;cursor:pointer;font-size:13px}.ddm button:hover,.ddm button:focus-visible{background:var(--hover)}
+.rvreset{margin-inline-start:14px;font:inherit;font-size:14px;padding:3px 10px;border:1px solid var(--page-line);border-radius:8px;background:var(--page-btn);color:inherit;cursor:pointer}
+/* v4: v1 kept as drawn, with a review layer. Each numbered pin on the window names one of v1's parts; the list under
+   the window says whether that part is in the plan as drawn, developed since, not in the plan, or still open. */
+.rvpin{position:absolute;z-index:40;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;color:#fff;font:700 12px/1 system-ui,"Segoe UI",sans-serif;box-shadow:0 0 0 2px #fff,0 2px 6px #0005;cursor:pointer;pointer-events:auto}
+.rvlayer{position:absolute;inset:0 auto auto 0;width:0;height:0;pointer-events:none}
+.rvlayer[hidden]{display:none}
+.rv{direction:rtl;font:15px/1.6 "Noto Sans Arabic","Segoe UI",system-ui,sans-serif;max-width:1320px;margin:0 auto;padding:6px 14px 40px;color:var(--page-fg)}
+.rv h2{font:700 21px/1.3 "Noto Sans Arabic",system-ui,sans-serif;margin:18px 0 4px}
+.rv>p{margin:0 0 10px;opacity:.85;max-width:80ch}
+.rvkey{display:flex;flex-wrap:wrap;gap:8px 14px;margin:8px 0 12px;font-size:14px}
+.rvst{display:inline-flex;align-items:center;gap:6px;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.rvst::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.rvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.rvgrid li{display:flex;gap:10px;align-items:flex-start;background:var(--page-btn);border:1px solid var(--page-line);border-radius:10px;padding:10px 12px}
+.rvgrid li:target,.rvgrid li.hot{outline:2px solid var(--c)}
+.rvgrid .rvpin{position:static;flex:none;box-shadow:none}
+.rvgrid b{display:block;font-size:15px}
+.rvgrid p{margin:2px 0 4px}
+.rvsrc{font:13px "Segoe UI",system-ui,sans-serif;direction:ltr;unicode-bidi:isolate}
+.rvsrc a{color:inherit}
+.rvgo{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;font-size:13px}
+.rvflash{outline:3px solid #c239b3!important;outline-offset:2px}
+:root{--rv-in:light-dark(#0e700e,#54b054);--rv-dev:light-dark(#0f6cbd,#479ef5);--rv-not:light-dark(#bc4b09,#faa06b);--rv-open:light-dark(#616161,#adadad);--rv-new:light-dark(#8a3ab9,#c98ae8)}
+<!--/CSS-->
+<!--HTML-->
+<section class="rv" lang="ar" id="rv">
+ <h2>v23: الجدول RebarX_Settings</h2>
+ <p>أجبتَ: «Rename to RebarX_Settings». فصار اسم الجدول في Excel RebarX_Settings، تابعًا لاسم الصفحة، وحلّ محل قرار 2026-12-15 («Preferences»، #310). والكود ما زال يكتب RebarX_Preferences حتى تُبنى #569.</p>
+ <h2>v22: Settings آخر القائمة، وأقسامها الثلاثة</h2>
+ <p>طلبتَ أن تصير Preferences اسمها Settings، وأن تكون آخر عنصر في القائمة لا تحت Input ولا Output. وطلبتَ تقسيم جداولها، واقترحتَ: ما يأتي من الكود، ومعلومات الأسياخ، ومواصفات المشروع. فصارت ثلاثة أقسام:
+ (1) من الكود: المرجع المختار للمشروع (ACI 318-19 مثلًا)، ومعادلة وزن السيخ، وأقل وصلة 300 mm (ثابتة، K-03)، وأقل مسافة صافية بين الأسياخ، وكيف يعدّها الفحص عند الوصلة، ولفّات نهاية الحلزون.
+ (2) الأسياخ: طول السيخ المورَّد، ووصلات الطولي والحلزون والكانات، ومكان وصلة تغيّر القطر وسيخها، وبداية الأسياخ المضافة، وتوزيع الكانات.
+ (3) مواصفات المشروع: الغطاء، والدخول في الـ cap، والفراغ تحت سطحه، ومسافة طرف السيخ عن الـ Toe.
+ الجدول في Excel بقي اسمه RebarX_Preferences، كما في الكود بعد R1b.</p>
+ <h2>v21: إصلاح وسم «window only»</h2>
+ <p>في صورتك ظهر وسم «window only» صندوقًا فارغًا بطول 600 px. كان اسم صنفه win، وهو اسم صنف النافذة نفسها، فأخذ الوسم شكل النافذة: grid بارتفاع 600 px. تغيّر اسم صنفه، فعاد وسمًا صغيرًا بجانب اسم العمود.</p>
+ <h2>v20: صفحة Drawing، وإصلاح عرض اليمين</h2>
+ <p>اخترتَ أن يبقى الوضع كما هو ويُضاف الاختيار الموصى به. فبقي تبويب Sheet في Expand، وعاد عنصر Drawing تحت Output. يفتح اللوحة التي يكتبها Export DXF كصفحة كاملة، وفي كل خانة رسمها الحقيقي: الواجهة بالقطاعات، وجدول الأسياخ، وأشكالها (00 و77 والحلقة)، والملاحظات، والـ title block.
+ وأُصلح ما في صورك: قائمة الأوصاف في اليمين كان عمودها الأول بعرض 1,091 px والثاني بعرض صفر، فصار للعنوان عرض محدود والوصف يأخذ الباقي. والرسوم صار لها حد أقصى بدل أن تتمدد مع عرض اللوحة. وما فات v19 من أطوال بالمتر صار بالمليمتر: مسافة الكانات في الشريط، وطول القفص في الرسم، وعنوان Cage في Excel.</p>
+ <h2>v19: الأطوال بالمليمتر، كما في الكود</h2>
+ <p>أجبتَ على #553: «mm, as the code». فصارت كل الأطوال بالمليمتر: طول القفص، وطول السيخ، وطول كل منطقة ومداها من أعلى القفص، ومسافة الكانات، كما في RebarXTables.cs. وبقيت المناسيب والإحداثيات بالمتر (Cut-off وToe وCap top وEasting وNorthing)، وكذلك محور العمق في الرسم وأطوال القطع في الجدول.</p>
+ <h2>v18: توزيع أعمدة الرأس والطرف بإجابتك</h2>
+ <p>اخترتَ «حسب ما تعتمد عليه (موصى به)». كل قيمة تُكتب مرة واحدة حيث تتغير:
+ Preferences تأخذ الدخول في الـ cap، والفراغ تحت سطحه، ومسافة طرف السيخ عن الـ Toe، ويغيّرها النوع كما يغيّر الغطاء.
+ Pile types تُبقي Ld والقطاع الحرج a والبروز P.
+ Piles تأخذ منسوب سطح الـ cap لكل خازوق، بجانب Cut-off وToe.
+ وفي النافذة فقط: منسوب أسفل الـ cap = Cut-off − الدخول، وعمق الـ cap = سطحه − أسفله.
+ فصار جدول Cage بلا جدول الرأس والطرف: يقول أين كل قيمة، ورسمها في اليمين. وهذا يغيّر قرار #344.</p>
+ <h2>v17: مكان ⤢ بقرارك على #306</h2>
+ <p>أجبتَ بصورة من نافذة Claude نفسها: «كما فى الصورة المرفقة screenshoot من claude». فصار ⤢ في صف التبويبات بجانب زر إظهار اللوحة، لا في عنوان اللوحة (D1.4). كان مرسومًا هناك معطّلًا منذ v1، وصار يعمل. يفتح قائمة «Move to» فيها: أربعة أزرار للمكان (يسار، يمين، أعلى، أسفل) والحالي بارز، ثم Expand واختصاره Ctrl+Shift+\، ثم Move to new window. Expand يعمل كما في v15: اللوحة تأخذ النافذة بجانب الشريط الجانبي، والضغط مرة ثانية أو الاختصار يعيد الأجزاء الثلاثة. الأماكن الأربعة والنافذة الجديدة مرسومة هنا، ونطاقهما يُعرض عليك قبل البناء (W-S6 part 4).</p>
+ <h2>v16: ملاحظاتك السبع على v15</h2>
+ <p>(1) زر New pile type فوق جدول Pile types، كزر Add pile.
+ (2) بإجابتيك: Recognize خرج من الصفحات، وبقي في أول فتح، وفي قائمة ⋯ More باسم «Recognize again». وCalculate صار في شريط الحالة: «Calculate · inputs changed».
+ (3) و(5) معك حق: الرسم كان في الوسط، ومكانه اليمين. Drawing في Pile types وCage صار فيه رسم الرأس والطرف بكل أعمدة RebarX_PileTypes: القطر والغطاء وطول القفص والأعمدة السبعة، وكل قيمة باسم عمودها.
+ (4) الحذف صار طريقة واحدة: زر × بالأيقونة نفسها في آخر كل صف، في Pile types وPiles والمناطق. ويُعطَّل حيث يمنعه قيد، مثل آخر منطقة لنوع أسياخ.
+ (6) كل فحص صار صفًا فيه: رقم القاعدة، وما يفحصه، والقيمة مقابل الحد، والنتيجة، وأثره إن فشل، ومصدره من الكود أو الدراسة. وكذلك تبويب Issues.
+ (7) Help في Cage كان يُعرض في عمود ضيق. صار بعرض اليمين كله.</p>
+ <div class="lv" id="levels">
+  <div><h3>1 · المشروع <small>(Preferences)</small></h3><ul><li>طول السيخ، والوصلات الثلاث، وأقل مسافة صافية</li><li>الخيارات الستة</li><li><b>الغطاء</b> <small>قرار جديد</small></li><li>الدخول في الـ cap، والفراغ تحت سطحه، ومسافة طرف السيخ عن منسوب الطرف <small>Later</small></li><li>المرجع ومعادلة الوزن <small>Later</small></li></ul></div>
+  <div><h3>2 · نوع الخازوق <small>(PileTypes)</small></h3><ul><li>القطر وطول القفص</li><li>الغطاء إن اختلف</li><li>عدد الخوازيق، أو يُعدّ من Piles <small>قرار جديد</small></li><li><b>عمق الـ cap</b> وLd <small>Later</small>؛ والباقي إن اختلف</li></ul></div>
+  <div><h3>3 · داخل الخازوق <small>(المناطق)</small></h3><ul><li>لكل منطقة طولها وتسليحها</li><li>«من–إلى» محسوبة من الأطوال، كما في v1 <small>مقترح</small></li><li>«انسخ المناطق من نوع آخر» <small>مقترح</small></li></ul></div>
+  <div><h3>4 · كل خازوق <small>(Piles)</small></h3><ul><li>الاسم والنوع والإحداثيات</li><li>منسوب القطع ومنسوب الطرف</li><li>اختلاف المناسيب داخل النوع: تنبيه، والمستخدم يقسّم أو يقبل تقسيمًا مقترحًا <small>قرار جديد</small></li></ul></div>
+ </div>
+ <p>كل جدول من الجداول الستة صار صفحة في النافذة، ومعها ما يخرج من «احسب». أعلى كل صفحة يذكر جدولها. الترتيب كما في الشريط الجانبي بعد اختيار العنصر:</p>
+ <ol class="order" id="order"></ol>
+ <p>النافذة أعلاه هي v1، مع ما قرّرتَه في تعليقاتك على v4: RebarX صف واحد في الشريط، وصفحاته لا تظهر حتى يُختار العنصر. والصفحة الأولى فيها «Choose element» و«Recognize this workbook». كل رقم على النافذة جزء منها، وحالته تحت هذا السطر.</p>
+ <div class="rvkey" id="rvkey"></div>
+ <label style="font-size:14px"><input type="checkbox" id="rvshow" checked> إظهار الأرقام على النافذة</label><button type="button" class="rvreset" id="rvreset">ابدأ من أول فتح</button>
+ <ol class="rvgrid" id="rvlist"></ol>
+ <h2>جديد بعد v1، ولا مكان له في رسمها</h2>
+ <ol class="rvgrid" id="rvnew"></ol>
+</section>
+<!--/HTML-->
+<!--JS-->
+/* v5: the first open. RebarX alone in the sidebar until an element is chosen or a workbook recognized */
+{
+let opened=false;window.__v5={get opened(){return opened},set(v){opened=v}};
+const s0=sideNav,r1=render;
+sideNav=function(){s0();if(!opened)$$('#side .it.ch').forEach(b=>b.remove())};
+render=function(){r1();if(opened)return;
+ $('#crumb').textContent='Xadd-in / Modules / RebarX';$('#title').textContent='RebarX';$('#acts').innerHTML='';
+ $$('#side [data-pg="types"]').forEach(b=>b.setAttribute('aria-current','page'));
+ $('#main').innerHTML=`<div class="empty0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg><h2>No RebarX element in this workbook</h2><p class="sub">Choose an element to create its tables, or recognize a workbook that RebarX made before.</p>
+  <div class="row0"><span class="dd"><button class="btn primary" id="chooseEl" aria-haspopup="menu" aria-expanded="false">Choose element ▾</button><div class="ddm" role="menu" hidden><button role="menuitem" data-el="Pile">Pile</button></div></span><button class="btn" id="recog">Recognize this workbook</button></div></div>`;
+ W.dataset.pane='closed';$('#sright').innerHTML='<span class="dot" style="--c:var(--fg3)"></span>No RebarX tables · Example data'};
+const open=(pg,msg)=>{opened=true;page=pg;W.dataset.pane='open';render();layout();say(msg)};
+document.addEventListener('click',e=>{const c=e.target.closest('#chooseEl'),m=e.target.closest('[data-el]'),r=e.target.closest('#recog'),z=e.target.closest('#rvreset');
+ const menu=$('.ddm');if(c){const o=menu.hidden;menu.hidden=!o;c.setAttribute('aria-expanded',o);if(o)menu.querySelector('button').focus();return}
+ if(menu&&!menu.hidden&&!e.target.closest('.ddm')){menu.hidden=true;$('#chooseEl').setAttribute('aria-expanded','false')}
+ if(m)open('cage','Pile chosen · the six RebarX tables created · example data');
+ if(r)open('types','Recognized: a Pile workbook · its six RebarX tables read');
+ if(z){opened=false;page='types';render();layout();$('#win').scrollIntoView({block:'start'});say('First open · no RebarX element in this workbook')}});
+document.addEventListener('keydown',e=>{const menu=$('.ddm');if(e.key==='Escape'&&menu&&!menu.hidden){menu.hidden=true;$('#chooseEl').setAttribute('aria-expanded','false');$('#chooseEl').focus()}});
+render();layout();say('First open · no RebarX element in this workbook');
+}
+/* v6: every table as a page, in the order of input then output. Preferences and Piles were tables with no page */
+{
+const TB=window.__TB=/*TABLES*/null;
+PAGES.unshift(['settings','Preferences']);PAGES.splice(PAGES.findIndex(x=>x[0]==='cage')+1,0,['piles','Piles']);ACTS.settings=[];ACTS.piles=[];
+const ROLE={settings:['in',['RebarX_Preferences']],types:['in',['RebarX_PileTypes']],cage:['in',['RebarX_PileTypes','RebarX_LongitudinalZones','RebarX_SpiralZones','RebarX_RingZones']],piles:['in',['RebarX_Piles']],schedule:['out',['RebarX BBS (sheet)']],drawing:['out',['the drawing']],checks:['out',['the issues']],headtoe:['in',['the head and toe detail (table open)']]};
+const chip=pg=>{const[k,t]=ROLE[pg];return`<p class="tchip"><b>${k==='in'?'Input':'Output'}</b>${k==='in'?'writes '+t.map(x=>`<code>${x}</code>`).join(' · '):'from Calculate · '+t.join(' · ')}</p>`};
+const s1=sideNav;sideNav=function(){s1();if(!window.__v5.opened)return;const a=$('#side [data-pg="settings"]'),b=$('#side [data-pg="schedule"]');
+ if(a)a.insertAdjacentHTML('beforebegin','<div class="gh" style="padding-inline-start:34px">Input</div>');if(b)b.insertAdjacentHTML('beforebegin','<div class="gh" style="padding-inline-start:34px">Output</div>')};
+const rows=(h,r)=>`<div class="tbl"><table><thead><tr>${h.map(([l,n])=>`<th${n?' class="n"':''}>${l}</th>`).join('')}</tr></thead><tbody>${r.map(x=>`<tr>${x.map((v,j)=>`<td${h[j][1]?' class="n"':''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const r2=render;render=function(){r2();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='settings'){const S=TB.settings;M.innerHTML=`<div><h2>Preferences</h2><p class="sub">${S.desc} The laps are blank when the tables are created, until the engineer types them; the example shows 60.</p></div>
+  ${rows([['Column'],['Value',1],['Unit']],S.numbers.map(c=>[c.h,c.v,c.u]))}
+  <div><h2 style="margin-top:6px">Options</h2><p class="sub">Each is a list of words in the sheet; a blank cell takes the first.</p></div>
+  ${rows([['Column'],['Value'],['Other choices']],S.options.map(o=>[o.h,o.choices[0],o.choices.slice(1).join(' · ')]))}`}
+ else if(page==='piles'){const T=TB.piles;M.innerHTML=`<div><h2>Piles</h2><p class="sub">${T.desc} Easting, Northing, Cut-off and Toe are in metres; the rows below are example values.</p></div>
+  ${rows(T.headers.map((h,i)=>[h,i>1]),T.rows)}<p class="note">${T.total}</p>`}
+ M.insertAdjacentHTML('afterbegin',chip(page))};
+$('#order').innerHTML=PAGES.map(([id,l])=>`<li class="${ROLE[id][0]==='out'?'out':''}"><button type="button" data-ord="${id}">${l}</button></li>`).join('');
+document.addEventListener('click',e=>{const o=e.target.closest('[data-ord]');if(!o)return;window.__v5.set(true);W.dataset.pane='open';page=o.dataset.ord;render();layout();$('#win').scrollIntoView({block:'start'});say(o.textContent)});
+render();layout();
+}
+/* v7: study #344's inputs, where they will sit (Later). Numbers from its example D1, recomputed by the builder */
+{
+const D=window.__D1=/*D1*/null,L='<span class="later">Later · #344</span>',k=t=>`<span class="kind">${t}</span>`,n=x=>Number(x).toLocaleString('en-US');
+/* v8: no Head and toe page. The owner chose columns of RebarX_PileTypes (#344 -7747280427) */
+const s7=sideNav;sideNav=function(){s7();const b=$('#side .ch[data-pg="headtoe"] span');if(b)b.insertAdjacentHTML('beforeend','<span class="later" style="margin-inline-start:6px">Later</span>')};
+const r7=render;render=function(){r7();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='settings'){
+  M.querySelector('.tchip').insertAdjacentHTML('afterend',`<div class="lt" id="v7ref"><div><h2>Project reference ${L}</h2><p class="sub">Chosen once per project, its edition named; RebarX never infers it from the location. Each option below then shows its source in grey, and the arrow opens the clause.</p></div>
+   <div class="kv"><span>Reference</span><b>${D.ref} <span class="kind">example, selectable per project</span></b><span>Bar mass</span><b>μ = ρ × π × (d / 1000)² / 4 kg/m, ρ = ${n(D.density)} kg/m³ <span class="kind">today the workbook's d² / 162</span></b></div></div>`);
+  const opt=M.querySelectorAll('.tbl')[1];if(opt){opt.querySelector('thead tr').insertAdjacentHTML('beforeend','<th>Source '+L+'</th>');
+   opt.querySelectorAll('tbody tr').forEach((tr,i)=>tr.insertAdjacentHTML('beforeend',`<td><span class="srcl">${D.src[i]}</span></td>`))}}
+ else if(page==='cage'&&P[cur].mark===D.type){const R=D.r;M.insertAdjacentHTML('beforeend',`<section class="lt" id="v8ht">
+  <div><h2>Head and toe · ${D.type} ${L}</h2><p class="sub">Seven columns of this type's row in <code>RebarX_PileTypes</code>, edited here or in Pile types. Optional: without them the schedule is a cage only, labelled so, and the head check shows Not checked. Levels in metres on one datum; lengths in millimetres.</p></div>
+  <div class="ht"><div class="tbl"><table><thead><tr><th>Column</th><th class="n">Value</th></tr></thead><tbody>
+   <tr><td>Cut-off · Toe<br>${k('from Piles')}</td><td class="n">${D.cut.toFixed(3)} · ${D.toe.toFixed(3)} m</td></tr>
+   <tr><td>Cap depth<br>${k('required; or the cap top and soffit')}</td><td class="n">${n(D.depth)}</td></tr>
+   <tr><td>Pile embedment into the cap<br>${k('required')}</td><td class="n">${n(D.embed)}</td></tr>
+   <tr><td>Clear space below the cap top<br>${k('required')}</td><td class="n">${n(D.clear)}</td></tr>
+   <tr><td>Required development length (Ld)<br>${k('required, from the engineer; never from the cap or a lap')}</td><td class="n">${n(D.ld)}</td></tr>
+   <tr><td>Critical section above cut-off<br>${k('required, with its source')}</td><td class="n">${n(D.critical)}</td></tr>
+   <tr><td>Bar projection above cut-off (P)<br>${k('required')}</td><td class="n">${n(D.projection)}</td></tr>
+   <tr><td>Toe setback of the bar end<br>${k('required')}</td><td class="n">${n(D.setback)}</td></tr>
+   <tr><td>Cap soffit · Cap top<br>${k('derived')}</td><td class="n">${R.capBottom.toFixed(3)} · ${R.capTop.toFixed(3)} m</td></tr>
+  </tbody></table></div>
+  <svg viewBox="0 0 300 250" role="img" aria-label="Section: cap, cut-off, projection and the check"><g fill="none" stroke="currentColor" stroke-width="1.5">
+   <rect x="40" y="20" width="220" height="90"/><rect x="110" y="95" width="80" height="150" stroke-dasharray="4 3"/>
+   <path d="M130 50V245M170 50V245" stroke-width="2.5"/><path d="M30 95H270" stroke-dasharray="2 3"/></g>
+   <g font-size="11" fill="currentColor"><text x="44" y="34">Cap top ${R.capTop.toFixed(3)}</text><text x="44" y="122">Soffit ${R.capBottom.toFixed(3)}</text>
+   <text x="196" y="92">Cut-off ${D.cut.toFixed(3)}</text><text x="176" y="62">P ${n(D.projection)}</text><text x="196" y="160">Pile</text></g></svg></div>
+  <div><h2>The check</h2><p class="sub">Required Ld ≤ P − a ≤ available − a. A failed check holds this detail out of the final totals.</p></div>
+  <div class="cmp"><div><small>Required Ld</small><b>${n(D.ld)}</b></div><div><small>Provided, P − a</small><b>${n(R.provided)}</b></div><div><small>Available, depth − embedment − clear − a</small><b>${n(R.available)}</b></div><div><small>Result</small><b class="ok">${R.held?'Held':'Passes'}</b></div></div>
+  <div><h2>What it changes in the schedule</h2><p class="sub">${D.qty} Ø${D.dia} lines, stock ${n(D.stock)}, lap ${n(D.lap)}. P is added once per line; rings and spiral do not change.</p></div>
+  <div class="cmp"><div><small>Run of one line</small><b>${n(R.body)} → ${n(R.run)}</b></div><div><small>Cut steel of one line</small><b>${n(R.before)} → ${n(R.after)}</b></div><div><small>Added to the group</small><b>${R.dm} m</b></div><div><small>Added mass</small><b>${R.dkg} kg</b></div></div></section>`)}
+ else if(page==='cage'){M.insertAdjacentHTML('beforeend',`<p class="tchip" id="v8none"><b>Cage only</b>${P[cur].mark} has no head and toe detail: its Ld, a and P in RebarX_PileTypes are blank ${L}</p>`)}
+ else if(page==='types'){const H=[['Ld','ld'],['Critical a','critical'],['Projection P','projection'],['Embedment','embed',1],['Clear below top','clear',1],['Toe setback','setback',1]];
+  const tb=M.querySelector('.tbl');tb.id='v8cols';tb.querySelector('thead tr').insertAdjacentHTML('beforeend',H.map(([h])=>`<th class="n lh">${h} (mm)</th>`).join(''));
+  tb.querySelectorAll('tbody tr').forEach(tr=>{const q=P[+tr.dataset.p];tr.insertAdjacentHTML('beforeend',H.map(([,f,i])=>`<td class="n lh">${q&&q.mark===D.type?n(D[f]):''}</td>`).join(''))});
+  tb.insertAdjacentHTML('beforebegin',`<p class="tchip" id="v8note"><b>Later</b>Ld, a and P are typed for each type; the grey columns come from Preferences and a type may override them (#344, as the owner placed them on 2026-12-16). Blank Ld means cage only. ${L}</p>`)}
+ else if(page==='schedule'){M.querySelector('.tchip').insertAdjacentHTML('afterend',P[cur].mark===D.type?`<p class="tchip" id="v7cage"><b>Head and toe</b>${P[cur].mark}'s bars run ${n(D.projection)} mm above cut-off and stop ${n(D.setback)} mm above the toe ${L}</p>`:`<p class="tchip" id="v7cage"><b>Cage only</b>no head and toe detail for ${P[cur].mark}: the bars stop at the cage limits ${L}</p>`)}
+};
+$('#order').innerHTML=PAGES.map(([id,l])=>`<li class="${['schedule','drawing','checks'].includes(id)?'out':''}"><button type="button" data-ord="${id}">${l}${id==='headtoe'?' (Later)':''}</button></li>`).join('');
+render();layout();
+}
+/* v9: each input on its level; a lower level writes only what differs (#310 -7747486697) */
+{
+const D=window.__D1,COVER=window.__COVER=/*COVER*/null,PROJ={embed:D.embed,clear:D.clear,setback:D.setback,critical:D.critical};
+const rowsOf=m=>window.__TB.piles.rows.filter(r=>r[1]===m).length;
+const KEY='<p class="key" id="v9key"><span>typed</span><i class="inh">inherited</i><i class="der">derived</i></p>';
+const r9=render;render=function(){r9();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='settings'){const t=M.querySelector('.tbl tbody');t.insertAdjacentHTML('beforeend',`<tr id="v9cover"><td>Cover <span class="later" style="border-style:solid">decided</span></td><td class="n">${COVER}</td><td>mm</td></tr>`+
+   [['Pile embedment into the cap','embed'],['Clear space below the cap top','clear'],['Toe setback of the bar end','setback']].map(([h,f])=>`<tr><td>${h} <span class="later">Later · #344</span></td><td class="n">${PROJ[f]}</td><td>mm</td></tr>`).join(''));
+  M.querySelector('.tchip').insertAdjacentHTML('afterend',KEY)}
+ if(page==='types'){const tb=$('#v8cols');if(tb){const hs=[...tb.querySelectorAll('thead th')].map(th=>th.textContent);
+   const ci=hs.findIndex(h=>h.startsWith('Cover')),pi=hs.findIndex(h=>h==='Piles');
+   tb.querySelectorAll('tbody tr').forEach(tr=>{const q=P[+tr.dataset.p],td=tr.children;
+    td[ci].classList.add('inh');const nr=rowsOf(q.mark);if(nr)td[pi].innerHTML=`<span class="der">${nr}</span> <span class="badge" style="--c:var(--warn)">typed ${q.count}</span>`;
+    const hd=['ld','critical','projection','embed','clear','setback'];
+    [...tr.querySelectorAll('td.lh')].forEach((c,k)=>{const f=hd[k],own=q.mark===D.type;
+     if(f in PROJ&&f!=='critical'){c.textContent=n9(PROJ[f]);c.classList.add('inh');c.title='from Preferences · override here'}})});
+   $('#v8note').insertAdjacentHTML('afterend',KEY+`<p class="tchip" id="v9count"><b>Piles</b>counted from RebarX_Piles when the type has rows there; the badge shows the typed count that differs</p>`)}}
+ if(page==='cage'){const p=P[cur];
+  [['cover','from Preferences · override here',false],['stock','from Preferences',true],['lapL','from Preferences',true],['lapS','from Preferences',true],['lapR','from Preferences',true]].forEach(([k,w,ro])=>{const i=M.querySelector(`input[data-k="${k}"]`);if(!i)return;i.classList.add('inh');if(ro)i.readOnly=true;i.previousElementSibling.insertAdjacentHTML('beforeend',`<span class="from">${w}</span>`)});
+  const c=M.querySelector('input[data-k="count"]');const nr=rowsOf(p.mark);if(c&&nr){c.classList.add('der');c.value=nr;c.readOnly=true;c.previousElementSibling.insertAdjacentHTML('beforeend',`<span class="from">${nr} rows in Piles · typed ${p.count}</span>`)}
+  M.querySelectorAll('.th').forEach(h=>h.insertAdjacentHTML('beforeend','<button class="btn ghost sm" data-copyz aria-disabled="true">Copy zones from…</button>'));
+  M.querySelectorAll('td.mo').forEach(t=>t.classList.add('der'));
+  M.querySelector('.card').insertAdjacentHTML('afterbegin',KEY)}
+ if(page==='checks'){M.insertAdjacentHTML('afterbegin',`<div class="card find" id="v9split"><span class="badge" style="--c:var(--warn)">Warning</span><p>P2 · its piles have different toe levels (A-03 −14.50, B-01 −15.50), so their cut lengths differ. Split the type, or accept the proposed split.</p><span style="display:flex;gap:6px"><button class="btn sm" aria-disabled="true">Split by hand</button><button class="btn sm primary" aria-disabled="true">Accept P2a · P2b</button></span></div>`)}
+};
+function n9(x){return Number(x).toLocaleString('en-US')}
+render();layout();
+}
+/* v11: Piles rows can be added and removed, and a sketch explains every column (the owner's comment, 2026-12-15) */
+{
+const T=window.__TB.piles,DESC=/*PDESC*/null;let pick=0;
+const fmt=v=>v.replace('-','−');
+function sketch(r){const[pile,type,e,n,co,toe]=r;const cO=parseFloat(co),tO=parseFloat(toe),y=v=>40+(-v)*8;
+ return`<div class="pk" id="v11sk"><div><h3>Plan · ${pile}</h3><svg viewBox="0 0 240 170" role="img" aria-label="Plan: Easting and Northing of ${pile}"><g fill="none" stroke="currentColor" stroke-width="1.2">
+  <path d="M20 150H225M20 150V12" /><path d="M215 146l10 4-10 4M16 22l4-10 4 10"/><circle cx="140" cy="70" r="16" stroke-width="2"/><path d="M140 70V150M20 70H140" stroke-dasharray="3 3"/></g>
+  <g font-size="10.5" fill="currentColor"><text x="200" y="164">E</text><text x="26" y="14">N</text><text x="122" y="164">E ${e}</text><text x="24" y="64">N ${n}</text><text x="160" y="66">${pile} · ${type}</text></g></svg></div>
+  <div><h3>Section · ${pile}</h3><svg viewBox="0 0 240 ${Math.max(170,y(tO)+20)}" role="img" aria-label="Section: Cut-off and Toe levels of ${pile}"><g fill="none" stroke="currentColor" stroke-width="1.2">
+  <path d="M10 ${y(0)}H230" stroke-dasharray="6 3"/><rect x="95" y="${y(cO)}" width="50" height="${y(tO)-y(cO)}" stroke-width="2"/><path d="M60 ${y(cO)}H95M60 ${y(tO)}H95"/></g>
+  <g font-size="10.5" fill="currentColor"><text x="150" y="${y(0)-4}">±0.00 datum</text><text x="4" y="${y(cO)+4}">Cut-off ${fmt(co)}</text><text x="4" y="${y(tO)+4}">Toe ${fmt(toe)}</text><text x="152" y="${(y(cO)+y(tO))/2}">${type}</text></g></svg></div></div>
+  <dl class="pd" id="v11desc">${T.headers.map((h,k)=>`<dt>${h}</dt><dd>${DESC[k]}</dd>`).join('')}</dl>`}
+const r11=render;render=function(){r11();if(!window.__v5.opened||page!=='piles')return;const M=$('#main'),chipH=M.querySelector('.tchip').outerHTML;if(pick>=T.rows.length)pick=Math.max(0,T.rows.length-1);
+ M.innerHTML=`${chipH}<div class="th"><div><h2>Piles</h2><p class="sub">${T.desc} Select a row to see it in the sketch. Easting, Northing, Cut-off and Toe are in metres.</p></div><button class="btn ghost sm" id="v11add">Add pile</button></div>
+  <div class="tbl"><table><thead><tr><th></th>${T.headers.map((h,k)=>`<th${k>1?' class="n"':''}>${h}</th>`).join('')}<th></th></tr></thead><tbody>
+  ${T.rows.map((r,i)=>`<tr data-v11="${i}" aria-current="${i===pick}" style="cursor:pointer"><td>${i===pick?'▶':''}</td>${r.map((v,k)=>`<td${k>1?' class="n"':''}>${k>3?fmt(v):v}</td>`).join('')}<td><button class="ib del" data-v11del="${i}" aria-label="Delete ${r[0]}">×</button></td></tr>`).join('')}
+  <tr class="addrow" id="v11new"><td>*</td><td colspan="${T.headers.length+1}">New pile</td></tr></tbody></table></div>
+  ${T.rows.length?sketch(T.rows[pick]):'<p class="note">No piles yet. Add one, or leave the table empty: the schedule then uses each type\'s typed count.</p>'}`};
+document.addEventListener('click',e=>{if(page!=='piles')return;const d=e.target.closest('[data-v11del]'),a=e.target.closest('#v11add,#v11new'),r=e.target.closest('[data-v11]');
+ if(d){const i=+d.dataset.v11del,m=T.rows[i][0];T.rows.splice(i,1);render();layout();say(m+' deleted · its type counts one pile fewer');return}
+ if(a){const last=T.rows[T.rows.length-1]||['A-00','P1','512 340.20','2 731 118.45','-2.50','-20.50'];const k=T.rows.length+1;
+  T.rows.push(['N-'+String(k).padStart(2,'0'),last[1],last[2],last[3],last[4],last[5],last[6]]);pick=T.rows.length-1;render();layout();say('New pile added to '+last[1]);return}
+ if(r){pick=+r.dataset.v11;render();layout()}});
+}
+/* v12: a sketch and a description under every input table (the owner, 2026-12-15) */
+{
+const X=/*V12DESC*/null,pd=(id,list)=>`<dl class="pd" id="${id}">${list.map(([h,d])=>`<dt>${h}</dt><dd>${d}</dd>`).join('')}</dl>`;
+const box=(id,parts)=>`<div class="pk" id="${id}">${parts.map(([h,svg])=>`<div><h3>${h}</h3>${svg}</div>`).join('')}</div>`;
+const G=(w,h,body)=>`<svg viewBox="0 0 ${w} ${h}" role="img"><g fill="none" stroke="currentColor" stroke-width="1.2">${body[0]}</g><g font-size="10.5" fill="currentColor">${body[1]}</g></svg>`;
+function prefSk(){const pr=window.__TB.settings.numbers,v=h=>pr.find(x=>x.h===h).v;
+ return box('v12pref',[['A bar line in stock lengths',G(300,110,[`<path d="M15 40H200" stroke-width="3"/><path d="M160 52H290" stroke-width="3"/><path d="M160 30V64M200 30V64" stroke-dasharray="2 2"/><path d="M15 80H200M15 75V85M200 75V85"/>`,`<text x="60" y="98">Stock length ${n12(v('Stock length'))}</text><text x="150" y="22">Lap = ${v('Longitudinal lap')} Ø</text>`])],
+  ['Cage section',G(220,150,[`<circle cx="80" cy="75" r="60"/><circle cx="80" cy="75" r="48" stroke-dasharray="4 3"/>${[...Array(10)].map((_,k)=>{const a=k*Math.PI/5;return`<circle cx="${80+48*Math.cos(a)}" cy="${75+48*Math.sin(a)}" r="4" fill="currentColor"/>`}).join('')}<path d="M128 75L119 103" stroke-width="2"/>`,`<text x="134" y="92">clear spacing</text><text x="134" y="106">≥ ${v('Minimum clear spacing')} mm</text><text x="40" y="146">cover ${window.__COVER} mm</text>`])]])+pd('v12prefd',X.pref)}
+function typeSk(){const p=P[cur];return box('v12type',[['Section · '+p.mark,G(220,160,[`<circle cx="90" cy="80" r="66"/><circle cx="90" cy="80" r="56" stroke-dasharray="4 3"/><path d="M24 80H156"/><path d="M146 80H156" stroke-width="3"/>`,`<text x="60" y="74">Ø ${p.D}</text><text x="160" y="84">cover ${p.cover}</text>`])],
+  ['Elevation · '+p.mark,G(220,160,[`<rect x="80" y="14" width="40" height="132" stroke-dasharray="4 3"/><path d="M140 14H160M140 146H160M150 14V146"/>`,`<text x="164" y="84">Cage ${f2(p.cage)} m</text><text x="20" y="84">${p.count} piles</text>`])]])+pd('v12typed',X.types)}
+function zoneSk(t){const p=P[cur],c=calc(p),z={long:c.L,spiral:c.S,rings:c.R}[t],H=200,sc=H/p.cage;let body='',txt='';
+ z.forEach((r,k)=>{const y0=10+r.from*sc,y1=10+Math.min(r.to,p.cage)*sc;body+=`<path d="M40 ${y0}H60"/>`;txt+=`<text x="${t==='long'?150:150}" y="${(y0+y1)/2+4}">${k+1}: ${t==='long'?r.n+' T'+r.d:t==='spiral'?'T'+r.d+' @ '+r.pitch:'T'+r.d+' @ '+f2(r.sp)+' m'}</text><text x="4" y="${y0+12}">${f2(r.from)}</text>`;
+  if(t==='long')for(let q=0;q<Math.min(r.n,12);q++)body+=`<path d="M${70+q*5} ${y0}V${y1}"/>`;
+  else if(t==='spiral'){const st=Math.max(4,r.pitch*sc);for(let y=y0;y<y1-st;y+=st)body+=`<path d="M70 ${y}L130 ${y+st/2}L70 ${y+st}" />`}
+  else{const st=Math.max(4,r.sp*sc);for(let y=y0;y<=y1;y+=st)body+=`<path d="M70 ${y}H130"/>`}});
+ body+=`<path d="M40 ${10+p.cage*sc}H60"/>`;txt+=`<text x="4" y="${10+p.cage*sc+4}">${f2(p.cage)}</text>`;
+ return box('v12z'+t,[[NAME[t]+' zones down the cage · '+p.mark,G(260,H+20,[body,txt])]])+pd('v12z'+t+'d',X[t])}
+const r12=render;render=function(){r12();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='settings')M.insertAdjacentHTML('beforeend',prefSk());
+ else if(page==='types')M.insertAdjacentHTML('beforeend',typeSk());
+ else if(page==='cage'){['long','spiral','rings'].forEach(t=>{const th=[...M.querySelectorAll('.th')].find(h=>h.querySelector(`[data-add="${t}"]`));if(th)th.parentElement.insertAdjacentHTML('beforeend',zoneSk(t))})}};
+function n12(x){return Number(x).toLocaleString('en-US')}
+render();layout();
+}
+/* v13: the owner's three answers on #508 (2026-12-15) */
+{
+const TIPS=window.__TIPS14=/*TIPS*/null;
+const A13={settings:[['Recognize'],['Calculate',1]],types:[['New pile type'],['Recognize'],['Calculate',1]],cage:[['Recognize'],['Calculate',1]],piles:[['Recognize'],['Calculate',1]],
+ schedule:[['Copy'],['Calculate',1]],drawing:[['Export DXF'],['Calculate',1]],checks:[['Calculate',1]]};
+Object.keys(A13).forEach(k=>{ACTS[k]=A13[k]});
+const say13={Calculate:'Calculate: read the six tables, wrote the sheet RebarX BBS, redrew the drawing and checked the inputs',
+ Recognize:'Recognize: this workbook holds the RebarX tables · element Pile'};
+function strip(dl){const T=TIPS[dl.id];if(!T)return'';const cols=Object.keys(T);
+ return`<div class="xl" id="x13${dl.id}"><h3>In Excel</h3><p>The sheet holds only the columns typed. Select a heading to see the tooltip Excel shows on its cells; it is the first part of the description above, from the same source.</p>
+  <div class="xlrow">${cols.map((c,k)=>`<button class="xlc" data-xc="${c}" aria-pressed="${k===0}">${c}</button>`).join('')}</div>
+  <div class="xlm" data-xm><b>${T[cols[0]].t}</b>${T[cols[0]].m}</div></div>`}
+const r13=render;render=function(){r13();const M=$('#main');
+ M.querySelectorAll('[data-el=Pile]').forEach(b=>{if(!b.querySelector('.sub13'))b.insertAdjacentHTML('beforeend','<span class="sub13">Create: makes the six tables</span>')});
+ if(!window.__v5.opened)return;
+ M.querySelectorAll('dl.pd').forEach(dl=>{dl.querySelectorAll('dt').forEach(dt=>{const d=dt.nextElementSibling.textContent;
+  const k=/^Derived/.test(d)?['xtw','window only']:/^Later/.test(d)?['','later']:['','Excel'];dt.insertAdjacentHTML('beforeend',`<span class="xt ${k[0]}">${k[1]}</span>`)});
+  dl.insertAdjacentHTML('afterend',strip(dl))})};
+document.addEventListener('click',e=>{const c=e.target.closest('.xlc');if(c){const x=c.closest('.xl'),T=TIPS[x.id.slice(3)][c.dataset.xc];
+  x.querySelectorAll('.xlc').forEach(b=>b.setAttribute('aria-pressed',b===c));x.querySelector('[data-xm]').innerHTML=`<b>${T.t}</b>${T.m}`;return}
+ const a=e.target.closest('#acts [data-act]');if(a&&say13[a.dataset.act])setTimeout(()=>say(say13[a.dataset.act]),0)});
+render();layout();
+}
+/* v14: the middle holds the tables; the right pane follows the page and the selection (the owner, 2026-12-15) */
+{
+const PARTS={},PK={v12prefd:'v12pref',v12typed:'v12type',v12zlongd:'v12zlong',v12zspirald:'v12zspiral',v12zringsd:'v12zrings',v11desc:'v11sk'};
+const MINE=['settings','types','cage','piles'];let last='',F={},pile=0;
+const dlOf=()=>page==='settings'?'v12prefd':page==='types'?'v12typed':page==='piles'?'v11desc':F.dl&&F.dl.startsWith('v12z')?F.dl:'v12z'+sel.t+'d';
+const name=dt=>dt.firstChild.textContent.trim();
+const r14=render;render=function(){r14();if(!window.__v5.opened)return;const M=$('#main');
+ M.querySelectorAll('.pk,dl.pd,.xl').forEach(n=>{PARTS[n.id]=n;n.remove()});
+ if(page!==last){last=page;F={};tab='drawing'}
+ M.querySelectorAll('.tbl table').forEach(tb=>{const z=tb.closest('.tbl').parentElement.querySelector('[data-add]'),dl=page==='cage'&&z?'v12z'+z.dataset.add+'d':dlOf();
+  tb.querySelectorAll('th').forEach((th,k)=>{th.dataset.c14=dl+'|'+k;th.setAttribute('aria-current',F.dl===dl&&F.k===k)})});
+ paneRender(P[cur],calc(P[cur]))};
+function colCard(dl){const D=PARTS[dl];if(!D)return'';const dts=[...D.querySelectorAll('dt')];let dt=dts.find(d=>name(d)===F.col)||dts[0];
+ const tip=(window.__TIPS14||{})[dl]||{},t=tip[name(dt)];
+ return`<div class="colcard" id="v14col"><h3>${name(dt)} ${dt.querySelector('.xt')?dt.querySelector('.xt').outerHTML:''}</h3><p>${dt.nextElementSibling.textContent}</p>
+  ${t?`<div class="xlm"><b>${t.t}</b>${t.m}</div><p style="margin:4px 0 0">The tooltip on this column's cells in Excel.</p>`:'<p style="margin:0">Shown in the window only: not a column in Excel.</p>'}</div>`}
+function sitePlan(){const R=window.__TB.piles.rows,xy=R.map(r=>[parseFloat(r[2].replace(/\s/g,'')),parseFloat(r[3].replace(/\s/g,''))]);if(!R.length)return'<p class="note">No piles yet.</p>';
+ const xs=xy.map(a=>a[0]),ys=xy.map(a=>a[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),sc=Math.min(300/Math.max(x1-x0,1),180/Math.max(y1-y0,1));
+ return`<svg class="pl" id="v14plan" viewBox="0 0 380 260" role="img" aria-label="Site plan of ${R.length} piles"><g fill="none" stroke="currentColor" stroke-width="1.2">
+  ${xy.map((a,i)=>`<circle data-p14="${i}" aria-current="${i===pile}" cx="${40+(a[0]-x0)*sc}" cy="${220-(a[1]-y0)*sc}" r="9"/>`).join('')}<path d="M20 240H360M20 240V20" stroke-dasharray="3 3"/></g>
+  <g font-size="10.5" fill="currentColor">${xy.map((a,i)=>`<text x="${52+(a[0]-x0)*sc}" y="${216-(a[1]-y0)*sc}">${R[i][0]} · ${R[i][1]}</text>`).join('')}<text x="330" y="254">E</text><text x="6" y="26">N</text></g></svg>
+  <p class="note">Select a pile here or in the table: both mark it, and Details shows its plan and section.</p>`}
+const p14=paneRender;paneRender=function(p,c){if(!window.__v5.opened||!MINE.includes(page))return p14(p,c);
+ const T=page==='piles'?[['drawing','Plan'],['details','Details'],['help','Help']]:page==='cage'?[['drawing','Drawing'],['details','Details'],['help','Help']]:[['drawing','Drawing'],['help','Help']];
+ if(!T.some(x=>x[0]===tab))tab='drawing';
+ if(page==='cage'&&tab!=='help'){p14(p,c);$('#ptabs').innerHTML=$('#ptabs').innerHTML;if(tab==='drawing')zones(p,c);return}
+ $('#ptabs').innerHTML=T.map(([id,l])=>`<button class="tab" role="tab" data-tab="${id}" aria-selected="${tab===id}">${l}</button>`).join('');
+ const dl=dlOf();let t,h;
+ if(tab==='help'){t='About · '+(F.col||'this table');h=colCard(dl)+`<h4>Every column</h4>`;
+  $('#d2').innerHTML=`<b>${t}</b>`;$('#pbody').innerHTML=h;const B=$('#pbody');if(PARTS[PK[dl]]&&page!=='piles')B.append(PARTS[PK[dl]]);if(PARTS[dl])B.append(PARTS[dl]);if(PARTS['x13'+dl])B.append(PARTS['x13'+dl]);return}
+ if(tab==='details'){$('#d2').innerHTML='<b>Pile '+((window.__TB.piles.rows[pile]||[''])[0])+'</b>';$('#pbody').innerHTML='';if(PARTS.v11sk)$('#pbody').append(PARTS.v11sk);return}
+ $('#d2').innerHTML=`<b>${page==='settings'?'Laps and cover':page==='types'?'Pile type':'Site plan'}</b>`;
+ if(page==='piles'){$('#pbody').innerHTML=sitePlan();return}
+ $('#pbody').innerHTML='';const k=PK[dl];if(PARTS[k])$('#pbody').append(PARTS[k])};
+function zones(p,c){const g=$('#pbody svg');if(!g)return;const sy=400/p.cage,Z={long:c.L,spiral:c.S,rings:c.R}[sel.t];
+ g.insertAdjacentHTML('beforeend',`<g id="v14zones">${Z.map((r,i)=>`<rect class="zov" data-z14="${sel.t}|${i}" aria-current="${i===sel.i}" x="112" y="${26+r.from*sy}" width="96" height="${(Math.min(r.to,p.cage)-r.from)*sy}"><title>${NAME[sel.t]} zone ${i+1}</title></rect>`).join('')}</g>`)}
+document.addEventListener('click',e=>{if(!window.__v5.opened)return;
+ const th=e.target.closest('#main th[data-c14]'),td=e.target.closest('#main td'),zr=e.target.closest('[data-z14]'),pc=e.target.closest('[data-p14]'),pr=e.target.closest('tr[data-v11]');
+ if(zr){const row=$(`#main tr[data-z="${zr.dataset.z14}"]`);if(row){row.click();tab='drawing';render();say(NAME[sel.t]+' zone '+(sel.i+1)+' selected from the drawing')}return}
+ if(pc){pile=+pc.dataset.p14;const row=$(`#main tr[data-v11="${pile}"]`);if(row)row.click();return}
+ if(pr&&!e.target.closest('[data-v11del]')){pile=+pr.dataset.v11;paneRender(P[cur],calc(P[cur]))}
+ const cell=th||td;if(cell&&!e.target.closest('input,button')){const tb=cell.closest('table'),k=[...cell.parentElement.children].indexOf(cell),h=tb.querySelectorAll('th')[k];if(!h||!h.dataset.c14)return;
+  const[dl]=h.dataset.c14.split('|');F={dl,k,col:h.textContent.trim()};if(page==='settings'&&td)F.col=cell.parentElement.children[0].textContent.trim();
+  if(th){tab='help';render()}else if(page!=='cage'&&!pr){tab='help';render()}}});
+render();layout();
+}
+/* v15: simpler navigation, suggestions 4 and 5 (the owner, 2026-12-15) */
+{
+for(let k=PAGES.length-1;k>=0;k--)if(PAGES[k][0]==='drawing'||PAGES[k][0]==='checks')PAGES.splice(k,1);
+ACTS.cage=[['Recognize'],['Calculate',1]];
+const O=$('#order');if(O)O.innerHTML=PAGES.map(([id,l])=>`<li class="${id==='schedule'?'out':''}"><button type="button" data-ord="${id}">${l}${id==='headtoe'?' (Later)':''}</button></li>`).join('')+'<li class="out"><span>Drawing (⤢) and Issues: in the right pane</span></li>';
+const W15=()=>'wide15' in W.dataset;
+function sheet(){const p=P[cur],c=calc(p),n=sections(p,c).length,L=String.fromCharCode(64+n);
+ return`<p class="sub">What Export DXF writes: one drawing per pile type, in millimetres, from the same picture as the Drawing tab. Every value below is a proposal.</p>
+  <div class="sheet" aria-label="Sheet layout"><div class="el">Elevation<br>1:50</div><div>Sections A–A to ${L}–${L}<br>1:20</div><div>Bar schedule<br>${c.bars.length} marks</div><div>Bar shapes<br>00, 77, ring</div><div>Notes<br>cover, laps, steel grade</div><div class="tb2">Title block · project · ${p.mark} · scale · date · drawing no.</div></div>
+  <div class="card"><dl class="kv"><dt>Format</dt><dd>DXF, AutoCAD 2013 format</dd><dt>Units</dt><dd>millimetres, 1 unit = 1 mm</dd><dt>Layers</dt><dd>PILE-CONC · PILE-BAR-LONG · PILE-BAR-SPIRAL · PILE-BAR-RING · PILE-DIM · PILE-TEXT</dd><dt>Paper</dt><dd>A1 landscape</dd><dt>Text</dt><dd>English; Arabic waits, as for StationX</dd></dl></div>`}
+function issues(){const K=allChecks(),R=window.__TB.piles.rows,by={};R.forEach(r=>{(by[r[1]]=by[r[1]]||[]).push(r)});
+ const split=Object.entries(by).filter(([t,rs])=>new Set(rs.map(r=>r[5])).size>1).map(([t,rs])=>`<div class="card find" id="v15split"><span class="badge" style="--c:var(--warn)">Warning</span><p>${t} · its piles have different toe levels (${rs.map(r=>r[0]+' '+r[5].replace('-','−')).join(', ')}), so their cut lengths differ. Split the type, or accept the proposed split.</p><span style="display:flex;gap:6px"><button class="btn sm" aria-disabled="true">Split by hand</button><button class="btn sm primary" aria-disabled="true">Accept ${t}a · ${t}b</button></span></div>`).join('');
+ return K.map(k=>`<div class="card find"><span class="badge" style="--c:var(--${k.sev==='Error'?'bad':'warn'})">${k.sev}</span><p>${P[k.p].mark} · ${k.msg}</p><button class="btn sm" data-fix="${k.p}|${k.t}">${k.fix}</button></div>`).join('')+split+(K.length||split?'':'<p class="note">No issues.</p>')}
+const r15=render;render=function(){r15();if(!window.__v5.opened)return;const c=$('#side .ch[data-pg="cage"] span');if(c)c.textContent='Cage';
+ if(page!=='cage')return;const M=$('#main');
+ M.insertAdjacentHTML('afterbegin',`<div class="row15" id="v15types"><span class="sub" style="margin:0">Pile type</span><span class="seg15" role="group" aria-label="Pile type">${P.map((q,i)=>`<button data-t15="${i}" aria-pressed="${i===cur}">${q.mark}</button>`).join('')}</span></div>`);
+ const secs=['long','spiral','rings'].map(t=>[t,M.querySelector(`[data-add="${t}"]`)?.closest('.th')?.parentElement]).filter(x=>x[1]);
+ if(secs.length===3&&new Set(secs.map(x=>x[1])).size===3){secs[0][1].insertAdjacentHTML('beforebegin',`<div class="row15" id="v15zt"><span class="seg15" role="tablist" aria-label="Zone tables">${secs.map(([t])=>`<button role="tab" data-zt15="${t}" aria-pressed="${sel.t===t}" aria-selected="${sel.t===t}">${NAME[t]}</button>`).join('')}</span></div>`);
+  secs.forEach(([t,el])=>{el.hidden=t!==sel.t})}};
+const p15=paneRender;paneRender=function(p,c){const sh=tab==='sheet'?sheet():'',want=tab,n=allChecks().length+(issues().includes('v15split')?1:0);
+ if(want==='issues'||want==='sheet'){tab='drawing';p15(p,c);tab=want}else p15(p,c);
+ const T=$('#ptabs');T.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));T.querySelectorAll('.ib').forEach(b=>b.remove());
+ T.insertAdjacentHTML('beforeend',`<button class="tab" role="tab" data-tab="issues" aria-selected="${tab==='issues'}">Issues${n?`<span class="n">${n}</span>`:''}</button>`+(W15()?`<button class="tab" role="tab" data-tab="sheet" aria-selected="${tab==='sheet'}">Sheet</button>`:''));
+ if(tab==='issues'){$('#d2').innerHTML='<b>Issues</b>';$('#pbody').innerHTML=issues()}
+ if(tab==='sheet'){$('#d2').innerHTML='<b>Sheet · '+P[cur].mark+'</b>';$('#pbody').innerHTML=sh+'<p><button class="btn" id="v15dxf" aria-disabled="true">Export DXF</button></p>'}
+ $('#d2').insertAdjacentHTML('beforeend',`<button class="btn ghost sm" id="v15wide" style="float:inline-end;margin-top:-3px" aria-pressed="${W15()}" title="${W15()?'Back to three parts':'Widen the pane to the window: the drawing and its sheet'}">${W15()?'⤡ Back':'⤢ Widen'}</button>`)};
+document.addEventListener('click',e=>{if(!window.__v5.opened)return;
+ const t=e.target.closest('[data-t15]'),z=e.target.closest('[data-zt15]'),wd=e.target.closest('#v15wide'),fx=e.target.closest('#pbody [data-fix]'),st=e.target.closest('#sright');
+ if(t){cur=+t.dataset.t15;render();say('Cage · '+P[cur].mark);return}
+ if(z){sel={t:z.dataset.zt15,i:0};render();say(NAME[sel.t]+' zones');return}
+ if(wd){if(W15()){delete W.dataset.wide15;if(tab==='sheet')tab='drawing'}else{W.dataset.wide15='';tab='drawing'}render();layout();say(W15()?'The pane is widened: the drawing and its sheet':'Back to three parts');return}
+ if(fx){const[pi,k]=fx.dataset.fix.split('|');cur=+pi;page='cage';sel={t:k,i:0};render();say(fx.textContent+' · '+P[cur].mark);return}
+ if(st){tab='issues';paneRender(P[cur],calc(P[cur]));if(W.dataset.pane==='closed'){W.dataset.pane='open';layout()}}});
+render();layout();
+}
+/* v16: the owner's seven notes on v15 (2026-12-16) */
+{
+const RULES=/*RULES*/null,SEV={Error:'Stops the outputs it feeds',Warning:'Reported; the outputs are still made',Info:'For information'};
+let dirty=true,at='';
+Object.keys(ACTS).forEach(k=>{ACTS[k]=k==='schedule'?[['Copy']]:[]});
+const X16=ic('x'),f3=v=>v.toFixed(3),n0=v=>Math.round(v).toLocaleString('en-US');
+const r16=render;render=function(){r16();if(!window.__v5.opened)return;const M=$('#main');
+ if(page==='types'){const tb=M.querySelector('.tbl');if(tb&&!$('#v16newtype'))tb.insertAdjacentHTML('beforebegin','<div class="row15" style="justify-content:flex-end"><button class="btn ghost sm" id="v16newtype">'+ic('plus')+'New pile type</button></div>');
+  const t=M.querySelector('.tbl table');if(t){t.querySelector('thead tr').insertAdjacentHTML('beforeend','<th aria-label="Remove"></th>');
+   t.querySelectorAll('tbody tr').forEach(tr=>{const i=+tr.dataset.p;if(isNaN(i))return;tr.insertAdjacentHTML('beforeend',`<td><button class="ib" data-v16del="${i}" aria-label="Remove ${P[i].mark}"${P.length<2?' aria-disabled="true"':''}>${X16}</button></td>`)})}}
+ M.querySelectorAll('[data-v11del]').forEach(b=>{b.innerHTML=X16;b.classList.remove('del')});
+ const ht=$('#v8ht');if(ht){ht.querySelector('.ht svg')?.remove();let n=[...ht.children].find(d=>/The check/.test(d.textContent));while(n){const x=n.nextElementSibling;n.remove();n=x}
+  ht.insertAdjacentHTML('beforeend','<p class="note">The sketch of every column and the check are in the right pane, under Drawing.</p>')}};
+function lev(p){const D=window.__D1,R=window.__TB.piles.rows.filter(r=>r[1]===p.mark),c=R.length?parseFloat(R[0][4]):D.cut,t=R.length?parseFloat(R[0][5]):D.toe;return{c,t,head:p.mark===D.type}}
+function headSection(p){const D=window.__D1,L=lev(p),H=L.head,R=D.r;
+ const sk=`<svg viewBox="0 0 380 430" role="img" aria-label="Every column of ${p.mark} in RebarX_PileTypes, drawn"><g fill="none" stroke="currentColor" stroke-width="1.3">
+  ${H?`<rect x="70" y="30" width="240" height="108"/><path d="M70 39H310" stroke-dasharray="2 3"/>`:`<path d="M70 129H310" stroke-dasharray="6 4" opacity=".5"/>`}
+  <path d="M40 129H340" stroke-dasharray="2 3"/><path d="M150 ${H?138:129}V300M230 ${H?138:129}V300M150 320V398M230 320V398M150 398H230" stroke-width="2"/><path d="M142 306L158 296M222 306L238 296M142 324L158 314M222 324L238 314"/>
+  <path d="M162 ${H?48:129}V386M218 ${H?48:129}V386" stroke-width="2.6"/><path d="M162 133H218" stroke-dasharray="1 3"/>
+  <path d="M30 30V138M26 30H34M26 138H34" ${H?'':'opacity="0"'}/><path d="M350 48V129M346 48H354M346 129H354" ${H?'':'opacity="0"'}/><path d="M250 129V386M246 129H254M246 386H254"/>
+  <path d="M150 412H230M150 407V417M230 407V417"/><path d="M218 360H230M218 356V364" /><path d="M110 386V398M106 386H114M106 398H114"/></g>
+  <g font-size="10.5" fill="currentColor">
+  ${H?`<text x="76" y="26">Cap top ${f3(R.capTop)} (derived)</text><text x="36" y="88" transform="rotate(-90 36 88)">Cap depth ${n0(D.depth)}</text><text x="78" y="52">Clear space below cap top ${n0(D.clear)}</text>
+  <text x="76" y="152">Soffit ${f3(R.capBottom)} (derived) · Embedment ${n0(D.embed)}</text><text x="356" y="92">P ${n0(D.projection)}</text><text x="356" y="104">= Ld ${n0(D.ld)}</text><text x="236" y="122">Critical a ${n0(D.critical)}</text>`
+  :`<text x="76" y="122">No head detail: cage only. Its Ld, a and P are blank (#344).</text>`}
+  <text x="4" y="126">Cut-off ${f3(L.c)}</text><text x="256" y="262">Cage ${f2(p.cage)} m</text><text x="164" y="424">Diameter ${n0(p.D)}</text><text x="234" y="372">Cover ${p.cover}</text>
+  <text x="4" y="402">Toe ${f3(L.t)}</text>${H?`<text x="40" y="384">Toe setback ${n0(D.setback)}</text>`:''}<text x="240" y="300">not to scale</text></g></svg>
+  <p class="lg">Every value is a column of ${p.mark}'s row in RebarX_PileTypes, or derived from them; Cut-off and Toe come from its piles in RebarX_Piles.</p>`;
+ const ck=H?`<h4>Checks on this type's head</h4><table class="ct"><thead><tr><th>Check</th><th>Value · limit</th><th>Result</th><th>If it fails</th><th>Source</th></tr></thead><tbody>
+  <tr><td>Required Ld ≤ provided P − a<small>No rule id yet</small></td><td>${n0(D.ld)} ≤ ${n0(R.provided)}</td><td class="${D.ld<=R.provided?'ok':'bad'}">${D.ld<=R.provided?'Passes':'Fails'}</td><td>The head detail is held out of the totals; the cage is still scheduled</td><td>Study #344</td></tr>
+  <tr><td>P − a ≤ available − a<small>available = depth − embedment − clear</small></td><td>${n0(R.provided)} ≤ ${n0(R.available)}</td><td class="${R.provided<=R.available?'ok':'bad'}">${R.provided<=R.available?'Passes':'Fails'}</td><td>The same</td><td>Study #344</td></tr></tbody></table>
+  <h4>What it adds to the schedule</h4><table class="ct"><tbody><tr><td>Run of one line</td><td>${n0(R.body)} → ${n0(R.run)}</td></tr><tr><td>Cut steel of one line</td><td>${n0(R.before)} → ${n0(R.after)}</td></tr><tr><td>Added to the group · mass</td><td>${R.dm} m · ${R.dkg} kg</td></tr></tbody></table>`:'';
+ return`<div class="hs" id="v16hs" style="grid-column:1/-1"><h4>${p.mark} · every column, drawn</h4>${sk}${ck}</div>`}
+function ruleOf(k){return /zones cover/.test(k.msg)?'Z-01':/clear spacing/.test(k.msg)?'S-01':''}
+function issues16(){const K=allChecks(),rows=K.map(k=>{const id=ruleOf(k),R=RULES[id]||{};return`<tr><td><b>${id}</b><small>${k.sev}</small></td><td>${P[k.p].mark} · ${k.msg}<small>${R.text||''}</small></td><td>${SEV[k.sev]}</td><td>${R.src||''}</td><td><button class="btn sm" data-fix="${k.p}|${k.t}">${k.fix}</button></td></tr>`});
+ const by={};window.__TB.piles.rows.forEach(r=>{(by[r[1]]=by[r[1]]||[]).push(r)});
+ Object.entries(by).filter(([t,rs])=>new Set(rs.map(r=>r[5])).size>1).forEach(([t,rs])=>rows.push(`<tr id="v15split"><td><b>—</b><small>Warning</small></td><td>${t} · its piles have different toe levels (${rs.map(r=>r[0]+' '+r[5].replace('-','−')).join(', ')}), so their cut lengths differ.<small>Split the type by hand, or accept ${t}a · ${t}b.</small></td><td>${SEV.Warning}</td><td>The owner's answer on #508; no rule id yet (R4)</td><td><button class="btn sm" aria-disabled="true">Accept ${t}a · ${t}b</button></td></tr>`));
+ return rows.length?`<table class="ct"><thead><tr><th>Rule</th><th>What it found · what the rule checks</th><th>If it stands</th><th>Source</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`:'<p class="note">No issues.</p>'}
+const p16=paneRender;paneRender=function(p,c){p16(p,c);const B=$('#pbody');B.style.display=['help','issues','sheet'].includes(tab)?'block':'';if(!window.__v5.opened)return;
+ if(tab==='issues')B.innerHTML=issues16();
+ if(tab==='drawing'&&page==='types'){B.innerHTML=headSection(P[cur]);$('#d2').firstChild.textContent=P[cur].mark+' · Pile type'}
+ if(tab==='drawing'&&page==='cage')B.insertAdjacentHTML('beforeend',headSection(P[cur]))};
+const s16=status;status=function(c){s16(c);const S=$('#sright');if(!S)return;S.insertAdjacentHTML('afterbegin',dirty?'<button id="v16calc">Calculate</button><span>inputs changed · </span>':`<button id="v16calc" data-clean>Calculate</button><span>RebarX BBS written ${at} · </span>`)};
+document.addEventListener('change',e=>{if(e.target.closest('#main')){dirty=true;status(calc(P[cur]))}},true);
+document.addEventListener('click',e=>{if(!window.__v5.opened)return;const q=x=>e.target.closest(x);
+ if(q('#v16calc')){e.stopPropagation();dirty=false;at=new Date().toTimeString().slice(0,5);status(calc(P[cur]));say('Calculate: wrote the sheet RebarX BBS and the issues to the workbook');return}
+ if(q('.mn16 [data-rg]')){$('.mn16')?.remove();say('Recognize again: read the workbook; it holds the RebarX tables, element Pile');return}
+ const more=q('.ib[aria-label="More"]');$('.mn16')?.remove();if(more){const r=more.getBoundingClientRect(),w=$('.win').getBoundingClientRect();$('.win').insertAdjacentHTML('beforeend',`<div class="mn16" role="menu" style="top:${r.bottom-w.top+4}px;left:${r.left-w.left-150}px"><button role="menuitem" data-rg>Recognize again</button></div>`);return}
+ if(q('#v16newtype')){const b=JSON.parse(JSON.stringify(P[P.length-1]));b.mark='P'+(P.length+1);P.push(b);cur=P.length-1;dirty=true;render();say(b.mark+' added, a copy of '+P[P.length-2].mark);return}
+ const d=q('[data-v16del]');if(d)e.stopPropagation();if(d&&d.getAttribute('aria-disabled')!=='true'){const i=+d.dataset.v16del,m=P[i].mark,n=window.__TB.piles.rows.filter(r=>r[1]===m).length;P.splice(i,1);cur=Math.min(cur,P.length-1);dirty=true;render();say(m+' removed'+(n?' · its '+n+' piles in Piles now name no type (V-04)':''));return}
+ if(q('[data-add],[data-del],#v11add,#v11new,[data-v11del]'))dirty=true},true);
+render();layout();
+}
+/* v17: the owner's answer on #306 (-7749688133): the move button sits in the tab row and opens Move to */
+{
+const X17=()=>'wide15' in W.dataset;
+function expand17(){if(X17()){delete W.dataset.wide15;if(tab==='sheet')tab='drawing'}else{W.dataset.wide15='';tab='drawing'}render();layout();say(X17()?'Expanded: the pane takes the window. Ctrl+Shift+\\ restores the three parts':'Restored the three parts')}
+const p17=paneRender;paneRender=function(p,c){p17(p,c);$('#v15wide')?.remove();const b=$('#v17mv')||document.querySelector('.ptop .ib[aria-label="Move the pane"]');if(b&&b.id!=='v17mv'){b.id='v17mv';b.removeAttribute('aria-disabled');b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');b.title='Move'}};
+function menu17(b){$('.mn17')?.remove();const r=b.getBoundingClientRect(),w=$('.win').getBoundingClientRect(),P=[['left','Left'],['right','Right'],['top','Top'],['bottom','Bottom']];
+ $('.win').insertAdjacentHTML('beforeend',`<div class="mn17" role="menu" aria-label="Move to" style="top:${r.bottom-w.top+4}px;left:${Math.max(8,r.right-w.left-230)}px"><h5>Move to</h5>
+  <div class="pos">${P.map(([k,l])=>`<button role="menuitemradio" data-pos="${k}" aria-checked="${k==='right'}" aria-pressed="${k==='right'}" aria-label="${l}" title="${l}"><i></i></button>`).join('')}</div>
+  <button class="it" role="menuitemcheckbox" aria-checked="${X17()}" data-x17><span>${X17()?'Restore':'Expand'}</span><kbd>Ctrl+Shift+\\</kbd></button>
+  <button class="it" role="menuitem" data-nw17><span>Move to new window</span></button>
+  <p class="sc">The four positions and a new window: their scope goes to the owner before W-S6 part 4 builds them.</p></div>`);
+ b.setAttribute('aria-expanded','true');$('.mn17 [aria-checked=true]')?.focus()}
+const close17=()=>{$('.mn17')?.remove();$('#v17mv')?.setAttribute('aria-expanded','false')};
+document.addEventListener('click',e=>{if(!window.__v5.opened)return;const q=x=>e.target.closest(x);
+ if(q('#v17mv')){e.stopPropagation();$('.mn17')?close17():menu17(q('#v17mv'));return}
+ if(q('.mn17 [data-x17]')){e.stopPropagation();close17();expand17();return}
+ const ps=q('.mn17 [data-pos]');if(ps){e.stopPropagation();close17();say(ps.dataset.pos==='right'?'The pane is on the right':'Move to '+ps.getAttribute('aria-label')+': drawn only; its scope goes to the owner (G6.1)');return}
+ if(q('.mn17 [data-nw17]')){e.stopPropagation();close17();say('Move to new window: drawn only; its scope goes to the owner (G6.3)');return}
+ if(!q('.mn17'))close17()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.mn17')){close17();$('#v17mv')?.focus();return}
+ if(window.__v5.opened&&e.ctrlKey&&e.shiftKey&&(e.code==='Backslash'||e.key==='\\'||e.key==='|')){e.preventDefault();expand17()}},true);
+render();layout();
+}
+/* v18: the owner's answer of 2026-12-16: each head and toe value lives where it varies */
+{
+const r18=render;render=function(){r18();if(!window.__v5.opened||page!=='cage')return;const h=$('#v8ht'),c=P[cur],R=window.__TB.piles.rows.filter(r=>r[1]===c.mark);
+ if(!h)return;const D=window.__D1,ct=R.length&&R[0][6]?parseFloat(R[0][6]):null,cut=R.length?parseFloat(R[0][4]):D.cut,sof=cut-D.embed/1000;
+ h.outerHTML=`<section class="lt" id="v18where"><div><h2>Head and toe · ${c.mark}</h2><p class="sub">Each value is typed once, in the table where it varies; the right pane's Drawing shows them together with the check.</p></div>
+ <div class="tbl"><table><thead><tr><th>Value</th><th>Typed in</th><th class="n">${c.mark}</th></tr></thead><tbody>
+ <tr><td>Ld · critical section a · projection P</td><td>Pile types (this type)</td><td class="n">${D.ld} · ${D.critical} · ${D.projection}</td></tr>
+ <tr><td>Embedment · clear space below the cap top · toe setback</td><td>Preferences; a type may override</td><td class="n">${D.embed} · ${D.clear} · ${D.setback}</td></tr>
+ <tr><td>Cut-off · Toe · Cap top</td><td>Piles (each pile)</td><td class="n">${cut.toFixed(3)} · ${R.length?parseFloat(R[0][5]).toFixed(3):''} · ${ct==null?'':ct.toFixed(3)} m</td></tr>
+ <tr><td>Cap soffit · cap depth</td><td>Derived, in the window only</td><td class="n">${sof.toFixed(3)} m · ${ct==null?'':Math.round((ct-sof)*1000).toLocaleString('en-US')}</td></tr>
+ </tbody></table></div></section>`};
+const p18=paneRender;paneRender=function(p,c){p18(p,c);const L=document.querySelector('#v16hs .lg');if(L)L.textContent='Ld, a and P are typed in Pile types; embedment, clear space and toe setback in Preferences (a type may override them); cut-off, toe and cap top in Piles, for each pile. The cap soffit and depth are derived.';
+ document.querySelectorAll('#v16hs svg text').forEach(t=>{if(/^Cap depth/.test(t.textContent))t.textContent=t.textContent+' (derived)'})};
+render();layout();
+}
+/* v19: the owner's answer on #553, «mm, as the code»: every typed length in mm, as RebarXTables.cs gives it */
+{
+const LEN={cage:1,stock:1},ZL={len:1,sp:1},mm=v=>Math.round(v).toLocaleString('en-US');
+document.addEventListener('change',e=>{const el=e.target;if(!el.closest||!el.closest('#main'))return;const k=el.dataset.k,z=el.dataset.z2;
+ if((k&&LEN[k])||(z&&ZL[z.split('|')[2]])){const v=parseFloat(String(el.value).replace(/[\s,]/g,''));if(isFinite(v))el.value=String(v/1000)}},true);
+function mmView(){const M=$('#main');if(!M)return;const p=P[cur];
+ M.querySelectorAll('input[data-k]').forEach(i=>{const k=i.dataset.k;if(!LEN[k])return;i.value=String(p[k]);i.defaultValue=i.value;const l=i.previousElementSibling;if(l&&l.firstChild&&l.firstChild.nodeType===3)l.firstChild.textContent=l.firstChild.textContent.replace('(m)','(mm)')});
+ M.querySelectorAll('input[data-z2]').forEach(i=>{const[t,n,k]=i.dataset.z2.split('|');if(!ZL[k])return;i.value=String(p[t][+n][k]);i.defaultValue=i.value});
+ M.querySelectorAll('table').forEach(tb=>{if(!tb.querySelector('input[data-z2]'))return;const th=[...tb.querySelectorAll('thead th')];
+  th.forEach((h,j)=>{if(j===1&&h.textContent==='Length (m)')h.textContent='Length (mm)';if(/^From.to \(m\)$/.test(h.textContent))h.textContent='From–to (mm)';if(h.textContent==='Spacing (m)')h.textContent='Spacing (mm)'});
+  tb.querySelectorAll('tbody td').forEach(td=>{const m=td.textContent.match(/^(\d+\.\d\d)–(\d+\.\d\d)$/);if(m&&!td.querySelector('input'))td.textContent=mm(m[1]*1000)+'–'+mm(m[2]*1000)})});
+ if(page==='types'){const tb=M.querySelector('.tbl table');if(tb){const th=[...tb.querySelectorAll('thead th')],j=th.findIndex(h=>h.textContent==='Cage (m)');
+  if(j>=0){th[j].textContent='Cage (mm)';tb.querySelectorAll('tbody tr').forEach(tr=>{const q=P[+tr.dataset.p],c=tr.children[j];if(q&&c&&c.firstChild&&c.firstChild.nodeType===3)c.firstChild.textContent=mm(q.cage)})}}}}
+const r19=render;render=function(){r19();if(window.__v5.opened)mmView()};
+render();layout();
+}
+/* v20: the owner's answer of 2026-12-16: keep Expand and Sheet, and add Drawing under Output, the sheet as a page */
+{
+if(!PAGES.some(x=>x[0]==='drawing'))PAGES.splice(PAGES.findIndex(x=>x[0]==='schedule')+1,0,['drawing','Drawing']);
+const mmT=v=>Math.round(v).toLocaleString('en-US');
+function sheet20(p){const c=calc(p),n=sections(p,c).length,L=String.fromCharCode(64+n),pad=i=>String(i+1).padStart(2,'0');
+ const rows=c.bars.map((b,i)=>`<tr><td>${p.mark}-${pad(i)}</td><td>T${b.d}</td><td>${b.shape}</td><td>${mmT(b.L)}</td><td>${b.each}</td><td>${b.each*p.count}</td></tr>`).join('');
+ const shp=`<figure><svg viewBox="0 0 92 70"><path d="M8 35H84" stroke="currentColor" stroke-width="3"/></svg><figcaption>00 · straight</figcaption></figure>
+  <figure><svg viewBox="0 0 92 70" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 10C78 14 78 24 14 28C78 32 78 42 14 46C78 50 78 60 14 62"/></svg><figcaption>77 · spiral</figcaption></figure>
+  <figure><svg viewBox="0 0 92 70" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="46" cy="35" r="25"/><path d="M58 13l6 6" /></svg><figcaption>ring, lapped</figcaption></figure>`;
+ return`<div class="row20"><span class="seg15" role="group" aria-label="Pile type">${P.map((q,i)=>`<button data-t20="${i}" aria-pressed="${i===cur}">${q.mark}</button>`).join('')}</span><button class="btn primary sm" id="v20dxf">Export DXF</button></div>
+ <div class="cq20"><div class="sh20" id="v20sheet" aria-label="Shop drawing of ${p.mark}"><div class="e"><h4>Elevation and sections A–A to ${L}–${L}<small>1:50 · 1:20</small></h4>${drawing(p,c)}</div>
+  <div><h4>Bar schedule<small>${c.bars.length} marks · ${p.count} piles</small></h4><table><thead><tr><th>Mark</th><th>Bar</th><th>Shape</th><th>Length (mm)</th><th>Each</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div><h4>Bar shapes<small>BS 8666 codes</small></h4><div class="shp">${shp}</div></div>
+  <div><h4>Notes</h4><ol><li>Cover ${p.cover} mm to the cage.</li><li>Laps: longitudinal ${p.lapL}Ø, spiral ${p.lapS}Ø, rings ${p.lapR}Ø.</li><li>Stock bars ${mmT(p.stock)} mm.</li><li>Steel grade: from the project, not set here.</li><li>Levels in metres; lengths in millimetres.</li></ol></div>
+  <div><h4>Pile<small>${p.mark}</small></h4><ol><li>Diameter ${p.D} mm, cage ${mmT(p.cage)} mm.</li><li>${p.count} piles of this type.</li><li>Head and toe: see Pile types and Piles.</li></ol></div>
+  <div class="tb"><span><b>Project</b> example data</span><span><b>Drawing</b> ${p.mark} pile cage</span><span><b>Scale</b> 1:50, 1:20</span><span><b>Paper</b> A1 landscape</span><span><b>Date</b> —</span><span><b>No.</b> —</span></div></div></div>
+ <p class="note">One drawing per pile type, in millimetres, written by Export DXF. Layers: PILE-CONC · PILE-BAR-LONG · PILE-BAR-SPIRAL · PILE-BAR-RING · PILE-DIM · PILE-TEXT. Every value is a proposal.</p>`}
+function mm20(){document.querySelectorAll('#main .zn').forEach(b=>{b.textContent=b.textContent.replace(/@ (\d+\.\d\d) m$/,(m,v)=>'@ '+mmT(v*1000))});
+ document.querySelectorAll('#pbody svg text, #main svg text').forEach(t=>{t.textContent=t.textContent.replace(/^Cage (\d+\.\d\d) m$/,(m,v)=>'Cage '+mmT(v*1000)).replace(/@ (\d+\.\d\d) m/g,(m,v)=>'@ '+mmT(v*1000))});
+ document.querySelectorAll('#pbody dt, #pbody .xlc, #pbody .xlm b').forEach(e=>{const f=e.firstChild;if(f&&f.nodeType===3&&f.textContent==='Cage (m)')f.textContent='Cage (mm)'})}
+const r20=render;render=function(){r20();if(!window.__v5.opened)return;mm20();if(page!=='drawing')return;const p=P[cur];
+ $('#title').textContent='Drawing · '+p.mark+' Ø'+p.D;$('#main').innerHTML=`<div><h2>Shop drawing · ${p.mark}</h2><p class="sub">The sheet Export DXF writes. The same sheet opens from the side pane: ⤢ › Expand › Sheet.</p></div>`+sheet20(p);mm20()};
+const p20=paneRender;paneRender=function(p,c){p20(p,c);mm20()};
+document.addEventListener('click',e=>{if(!window.__v5.opened)return;const t=e.target.closest('[data-t20]');if(t){e.stopPropagation();cur=+t.dataset.t20;render();layout();say('Drawing · '+P[cur].mark);return}
+ if(e.target.closest('#v20dxf')){e.stopPropagation();say('Export DXF: writes '+P[cur].mark+'.dxf, A1, millimetres (concept only)')}},true);
+render();layout();
+}
+/* v22: the owner's request of 2026-12-16: Preferences becomes Settings, the list's last item outside Input and Output, its tables in three parts */
+{
+const k=PAGES.findIndex(x=>x[0]==='settings');if(k>=0){PAGES.splice(k,1);PAGES.push(['settings','Settings'])}
+const s22=sideNav;sideNav=function(){s22();if(!window.__v5.opened)return;const S=$('#side'),gi=[...S.querySelectorAll('.gh')].find(g=>g.textContent==='Input'),t=S.querySelector('[data-pg="types"]'),st=S.querySelector('[data-pg="settings"]');
+ if(gi&&t)t.before(gi);if(st&&!S.querySelector('.sep22')){const last=[...S.querySelectorAll('.ch')].filter(c=>c!==st).pop();if(last){last.after(st);st.insertAdjacentHTML('beforebegin','<div class="sep22" role="separator"></div>')}}};
+const PART={code:['Minimum clear spacing','Lap clear spacing','Spiral end turns'],bars:['Stock length','Longitudinal lap','Spiral lap','Ring lap','Size change lap bar','Size change lap position','Added bars start','Ring distribution'],
+ spec:['Cover','Pile embedment into the cap','Clear space below the cap top','Toe setback of the bar end']};
+const SRC={'Minimum clear spacing':'MNL-66 drilled pier detail, the default','Stock length':'the supplier','Longitudinal lap':'the engineer; at least 300 mm (K-03)','Spiral lap':'the engineer; at least 300 mm (K-03)','Ring lap':'the engineer; a welded ring takes its weld','Cover':'decided, #310'};
+function settings22(){const M=$('#main'),trs=[...M.querySelectorAll('.tbl tbody tr')],name=tr=>tr.cells[0].childNodes[0].textContent.trim(),row=n=>trs.find(tr=>name(tr)===n);
+ const mk=(id,h,sub,names,extra)=>{const rows=names.map(row).filter(Boolean);rows.forEach(tr=>{if(tr.cells.length<4)tr.insertAdjacentHTML('beforeend',`<td>${SRC[name(tr)]||''}</td>`)});
+  const d=document.createElement('section');d.className='sec22';d.id=id;d.innerHTML=`<h2>${h}<small>${sub}</small></h2>${extra||''}<div class="tbl"><table><thead><tr><th>Column</th><th class="n">Value</th><th>Unit or other choices</th><th>Source</th></tr></thead><tbody></tbody></table></div>`;
+  d.querySelector('tbody').append(...rows);return d};
+ const ref=$('#v7ref'),code=mk('v22code','From the code','what the project\'s reference sets; RebarX checks against it',PART.code,''),bars=mk('v22bars','Bars','stock, laps, and how the bars are cut and placed',PART.bars),spec=mk('v22spec','Project specs','the project\'s own values; a pile type may override them',PART.spec);
+ code.querySelector('tbody').insertAdjacentHTML('afterbegin','<tr id="v22lap"><td>Minimum lap <span class="later" style="border-style:solid">fixed</span></td><td class="n fix22">300</td><td>mm</td><td>ACI 318-19 Table 25.5.2.1 and §25.7.3.6; refused under it (K-03)</td></tr>');
+ if(ref){ref.querySelector('h2')?.remove();code.querySelector('h2').after(ref)}
+ const old=[...M.children].filter(c=>c.classList.contains('tbl')||(c.querySelector&&c.querySelector(':scope>h2')&&/^(Preferences|Options)/.test(c.textContent.trim())));
+ const head=document.createElement('div');head.innerHTML=`<h2>Settings</h2><p class="sub">The project's values, one row in <code>RebarX_Preferences</code>. A pile type takes them unless it gives its own.</p>`;
+ (old[0]||M.lastChild).before(head);old.forEach(o=>o.remove());head.after(code,bars,spec);
+ const c=M.querySelector('.tchip');if(c)c.innerHTML='<b>Settings</b>writes <code>RebarX_Preferences</code>'}
+function words22(root){if(!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(/\bPreferences\b/.test(n.textContent)&&!/RebarX_Preferences/.test(n.textContent))n.textContent=n.textContent.replace(/\bPreferences\b/g,'Settings')}}
+const r22=render;render=function(){r22();if(!window.__v5.opened)return;if(page==='settings'){settings22();$('#title').textContent='Settings'}words22($('#main'));words22($('#pbody'))};
+const p22=paneRender;paneRender=function(p,c){p22(p,c);words22($('#pbody'));words22($('#d2'))};
+render();layout();
+}
+/* v23: the owner's answer of 2026-12-16, «Rename to RebarX_Settings»: the table follows the page's name (#310, build #569) */
+{
+function words23(root){if(!root)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(n.textContent.includes('RebarX_Preferences'))n.textContent=n.textContent.replace(/RebarX_Preferences/g,'RebarX_Settings')}}
+const r23=render;render=function(){r23();if(!window.__v5.opened)return;words23($('#main'));words23($('#pbody'))};
+const p23=paneRender;paneRender=function(p,c){p23(p,c);words23($('#pbody'))};
+render();layout();
+}
+/* v4's review layer, added inside v1's own script so it can follow v1's pages (page, render, layout) */
+{
+// v24: the page follows the code on main after R3 (#508 issuecomment-7765387371). Every name and format below is read from the
+// code by build.py: BbsSchedule.cs, BbsMasses.cs, BbsSummary.cs, RebarXTables.cs and Issues.cs.
+const B24=/*BBS24*/null,X24=/*SHEETS24*/null,R24=/*RULES24*/null;
+const SEV24={Error:'Stops the outputs it feeds',Warning:'Reported; the outputs are still made',Info:'For information'};
+const typed24=P.map(p=>p.count);
+const fm24=(v,f)=>v===''||v==null?'':f==='0.00'?(+v).toFixed(2):f==='0.0'?(+v).toFixed(1):f==='0'?(+v).toFixed(0):String(v);  // Excel's number formats, no grouping
+const rule24=k=>/zones cover/.test(k.msg)?'Z-01':/clear spacing/.test(k.msg)?'S-01':'';
+// P-05 and P-06 as Issues.cs raises them for the page's own example: a pile whose cut-off − toe is shorter than its type's
+// cage, and a type whose typed count is not its number of rows in Piles.
+function found24(){const by={},out=[];window.__TB.piles.rows.forEach(r=>{(by[r[1]]=by[r[1]]||[]).push(r)});
+ P.forEach((p,i)=>{const rs=by[p.mark]||[];
+  rs.forEach(r=>{const len=Math.round((parseFloat(r[4])-parseFloat(r[5]))*1000);if(p.cage>len)out.push({id:'P-05',msg:`${p.mark} · ${r[0]}: the cage, ${f0(p.cage)} mm, is longer than cut-off − toe, ${f0(len)} mm`})});
+  if(rs.length&&typed24[i]!==rs.length)out.push({id:'P-06',msg:`${p.mark}: ${typed24[i]} typed, ${rs.length} rows`})});
+ return out}
+function ruleRow24(k){const R=R24[k.id];return`<tr data-v24="${k.id}"><td><b>${k.id}</b><small>${R.sev}</small></td><td>${k.msg}<small>${R.text}</small></td><td>${SEV24[R.sev]}</td><td>${R.src}</td><td></td></tr>`}
+// The BBS as BbsSchedule.Columns orders it, then the two mass tables and the summary lines.
+schedule=function(list){const rows=[],size={},types=[],out=[];let ring=false;
+ const K=allChecks(),bad={};K.filter(k=>k.sev==='Error').forEach(k=>{(bad[k.p]=bad[k.p]||[]).includes(rule24(k))||bad[k.p].push(rule24(k))});
+ // A type an Error stops is left out whole: no bars, its row in the mass by type says why (BbsSchedule.LeftOut)
+ list.forEach(({p,c})=>{const x=bad[P.indexOf(p)];if(x){types.push([p.mark,p.count,'','',x.join(', ')]);out.push(`${p.mark} is not written: ${x.join(', ')}.`);return}
+  let m=0;c.bars.forEach(b=>{m+=b.kg;size['T'+b.d]=(size['T'+b.d]||0)+b.kg;if(b.shape==='ring')ring=true;
+   const v={'Member':p.mark,'Bar mark':b.mark,'Type and size':'T'+b.d,'No. of members':p.count,'No. in each':b.each,'Total no.':b.total,'Length':b.L,
+    'Shape code':b.shape==='ring'?'':b.shape,'A':b.A||'','B':b.B||'','C':b.C||'','Mass':b.kg};
+   rows.push('<tr>'+B24.bbs.map(([h,k,f])=>`<td${k==='Number'?' class="n"':''}>${fm24(v[h],f)}</td>`).join('')+'</tr>')});
+  types.push([p.mark,p.count,m/p.count,m,''])});
+ const head=cols=>'<thead><tr>'+cols.map(([h,k])=>`<th${k==='Number'?' class="n"':''}>${h}</th>`).join('')+'</tr></thead>';
+ const sum=a=>a.reduce((s,x)=>s+(+x||0),0),f=found24(),err=K.filter(k=>k.sev==='Error').length;
+ const warn=K.filter(k=>k.sev==='Warning').length+f.length;
+ const sz=Object.keys(size).sort((a,b)=>+a.slice(1)-+b.slice(1));
+ const lines=[`Errors ${err} · Warnings ${warn} · Info 0`].concat(err?[]:[B24.complete]).concat(out).concat(ring?[B24.rings]:[]);
+ return`<div class="tbl" id="v24bbs"><table><caption class="xt">${B24.table}</caption>${head(B24.bbs)}<tbody>${rows.join('')}</tbody></table></div>
+  <div id="v24mass" style="display:grid;gap:12px;margin-top:12px">
+  <div class="tbl"><table><caption class="xt">${B24.bySizeName}</caption>${head(B24.bySize)}<tbody>${sz.map(s=>`<tr><td>${s}</td><td class="n">${fm24(size[s],'0.0')}</td></tr>`).join('')}</tbody>
+   <tfoot><tr><td>${err?'Total written':'Total'}</td><td class="n">${fm24(sum(sz.map(s=>size[s])),'0.0')}</td></tr></tfoot></table></div>
+  <div class="tbl"><table><caption class="xt">${B24.byTypeName}</caption>${head(B24.byType)}<tbody>${types.map(t=>`<tr><td>${t[0]}</td><td class="n">${fm24(t[1],'0')}</td><td class="n">${fm24(t[2],'0.0')}</td><td class="n">${fm24(t[3],'0.0')}</td><td>${t[4]}</td></tr>`).join('')}</tbody>
+   <tfoot><tr><td>${err?'Total written':'Total'}</td><td></td><td></td><td class="n">${fm24(sum(types.map(t=>t[3])),'0.0')}</td><td></td></tr></tfoot></table></div></div>
+  <h4>Summary, below the tables</h4><ul id="v24sum" class="note">${lines.map(l=>`<li>${l}</li>`).join('')}<li>Then one line for each cell an issue names, such as «RebarX Pile types, P2, Cage length: …» (BbsSummary.cs).</li></ul>
+  <p class="note">The sheet RebarX BBS holds these three tables and the summary, whose lines are the issues; nothing else is written for them. Mass is length × d²/162, as in the workbook (Results.cs); μ = ρπd²/4 waits for #344. A ring's shape code is left blank until it is decided.</p>`};
+function strips24(){document.querySelectorAll('.xl[id^="x13"]').forEach(x=>{const s=X24[x.id.slice(3)];const h=x.querySelector('h3');if(s&&h&&!h.dataset.v24){h.dataset.v24=1;h.textContent=`In Excel · sheet «${s.sheet}» · table ${s.table}`}})}
+const p24=paneRender;paneRender=function(p,c){p24(p,c);if(!window.__v5.opened)return;strips24();
+ const n=$('#ptabs [data-tab=issues] .n');if(n&&!n.dataset.v24){n.dataset.v24=1;n.textContent=+n.textContent+found24().length}
+ if(tab==='issues'){const tb=$('#pbody table.ct tbody');const add=found24().map(ruleRow24).join('');
+  if(tb)tb.insertAdjacentHTML('beforeend',add);else if(add)$('#pbody').innerHTML=`<table class="ct"><thead><tr><th>Rule</th><th>What it found · what the rule checks</th><th>If it stands</th><th>Source</th><th></th></tr></thead><tbody>${add}</tbody></table>`;
+  const sp=$('#v15split td:nth-child(4)');if(sp)sp.innerHTML='The owner\'s answer on #508 · the rule: <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/592">#592</a> (P-07 proposed) · the split: R4';
+  const t=$('#pbody table.ct');if(t)t.id='v24issues'}};
+const r24=render;render=function(){r24();const M=$('#main');
+ strips24();
+ if(page==='schedule')M.querySelectorAll('p.sub').forEach(s=>{if(/Piles schedule/.test(s.textContent))s.textContent='All pile types, shape codes after BS 8666 as in the workbook. Calculate writes it on the sheet «RebarX BBS»: the table RebarX_BBS, the two mass tables and the summary.'});
+ if(page==='drawing'){const s=$('#v20sheet');if(s&&!$('#v24later'))s.insertAdjacentHTML('beforebegin','<p class="tchip" id="v24later"><b>Later (phase 2)</b>The owner\'s answer, 2026-12-16: «المرحلة 2 (مُوصى به)». R4 shows the window\'s drawing, the BBS and the issues; this sheet and Export DXF come in phase 2 (#310: «After the owner\'s review»).</p>')}};
+document.addEventListener('click',e=>{if(e.target.closest('#v16calc'))setTimeout(()=>say('Calculate: wrote the sheet RebarX BBS: the schedule, the two mass tables, and the summary whose lines are the issues'),0)});
+render();layout();
+}
+{
+const GH='https://github.com/muhammadbayoumi/Xadd-in/',I=(n,c)=>`<a href="${GH}issues/${n}${c?'#issuecomment-'+c:''}">#${n}${c?' -'+c:''}</a>`,F=(p,l)=>`<a href="${GH}blob/main/${p}">${l||p.split('/').pop()}</a>`;
+const ST={in:['في الخطة كما رُسم','--rv-in'],dev:['تطوّر بعد v1','--rv-dev'],not:['ليس في الخطة','--rv-not'],open:['مفتوح','--rv-open'],new:['جديد بعد v1','--rv-new']};
+const RV=/*REVIEW*/null;
+const rvL=$('#rvlist'),rvN=$('#rvnew'),pin=(it,n)=>`<span class="rvpin" style="background:var(${ST[it.st][1]})">${n}</span>`;
+$('#rvkey').innerHTML=Object.entries(ST).map(([k,[l,c]])=>`<span class="rvst" style="--c:var(${c})">${l} · ${RV.filter(x=>x.st===k).length}</span>`).join('');
+const mine=RV.filter(x=>x.sel),extra=RV.filter(x=>!x.sel);
+const card=(it,n)=>`<li id="rv${n}" style="--c:var(${ST[it.st][1]})">${pin(it,n)}<div><b>${it.t}</b><span class="rvst" style="--c:var(${ST[it.st][1]})">${ST[it.st][0]}</span><p>${it.x}</p><span class="rvsrc">${it.s||''}</span>${it.sel?` · <button class="rvgo" data-rv="${n}">أرني</button>`:''}</div></li>`;
+rvL.innerHTML=mine.map((it,i)=>card(it,i+1)).join('');
+rvN.innerHTML=extra.map((it,i)=>card(it,mine.length+i+1)).join('');
+const layer=document.createElement('div');layer.className='rvlayer';document.body.appendChild(layer);
+function place(){layer.innerHTML='';if(!$('#rvshow').checked)return;const seen=new Map();
+ mine.forEach((it,i)=>{const op=window.__v5.opened;if(it.first&&op)return;if(it.pg&&!op)return;if(it.pg&&it.pg!==page)return;if(it.tab&&it.tab!==tab)return;const el=document.querySelector(it.sel);if(!el||!el.getClientRects().length)return;
+  const r=el.getBoundingClientRect(),box=el.closest('.main,.pbody,.side');if(box){const c=box.getBoundingClientRect();if(r.bottom<c.top+6||r.top>c.bottom-12)return}
+  const k=Math.round(r.left/8)+'|'+Math.round(r.top/8),off=(seen.get(k)||0);seen.set(k,off+1);
+  const b=document.createElement('span');b.className='rvpin';b.style.background=`var(${ST[it.st][1]})`;b.textContent=i+1;b.title=it.t;
+  b.style.left=(r.left+scrollX-6+off*26)+'px';b.style.top=(r.top+scrollY-8)+'px';b.onclick=()=>{const li=$('#rv'+(i+1));li.scrollIntoView({block:'center'});li.classList.add('hot');setTimeout(()=>li.classList.remove('hot'),1600)};layer.appendChild(b)})}
+const r0=render,l0=layout;render=function(){r0();requestAnimationFrame(place)};layout=function(){l0();requestAnimationFrame(place)};
+$('#ptabs').addEventListener('click',()=>requestAnimationFrame(place));
+addEventListener('resize',()=>requestAnimationFrame(place));document.addEventListener('scroll',()=>requestAnimationFrame(place),true);
+$('#rvshow').onchange=place;
+document.addEventListener('click',e=>{const g=e.target.closest('[data-rv]');if(!g)return;const it=mine[g.dataset.rv-1];
+ if(it.first){window.__v5.set(false);page='types';W.dataset.pane='closed'}else if(it.pg){window.__v5.set(true);W.dataset.pane='open';page=it.pg}if(it.tab)tab=it.tab;render();layout();
+ requestAnimationFrame(()=>{const el=document.querySelector(it.sel);if(!el)return;el.scrollIntoView({block:'center'});el.classList.add('rvflash');setTimeout(()=>el.classList.remove('rvflash'),1800);place()})});
+requestAnimationFrame(place);
+}
+<!--/JS-->
