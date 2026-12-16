@@ -22,23 +22,29 @@ namespace mbi.rebarx.ui.results
         public const string RingsPending = "The shape code of rings is pending.";
 
         /// <summary>
-        /// The summary of the BBS and the input its schedule was built from. The issues are the schedule's own
-        /// (<see cref="BbsSchedule.Schedule"/>). The counts cover the core's issues and the platform's findings in every table
-        /// the input read: a missing optional column is a Warning, and every other platform finding an Error.
+        /// The summary of a BBS built from an input (<see cref="BbsSchedule.Of(PileInput)"/>): the issues are its schedule's,
+        /// and the findings its input's, so the two always belong together. The counts cover both, a platform finding at its
+        /// severity (<see cref="PileInput.IsWarning"/>); the complete line follows while no Error stands
+        /// (<see cref="BbsSchedule.HasError"/>), as the mass tables' totals read. A BBS of a schedule alone is refused.
         /// </summary>
-        public static IReadOnlyList<string> Lines(BbsSchedule bbs, PileInput input)
+        public static IReadOnlyList<string> Lines(BbsSchedule bbs)
         {
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
-            if (input == null) throw new ArgumentNullException(nameof(input));
+            if (bbs.Input == null) throw new ArgumentException("The summary needs the BBS of an input.", nameof(bbs));
+            PileInput input = bbs.Input;
             IReadOnlyList<Issue> issues = bbs.Schedule.Issues;
 
-            // One pass over the issues and one over the platform's findings.
-            int errors = issues.Count(i => i.Severity == IssueSeverity.Error);
-            int warnings = issues.Count(i => i.Severity == IssueSeverity.Warning);
-            int info = issues.Count(i => i.Severity == IssueSeverity.Info);
+            // One pass over the issues, then one over the platform's findings.
+            int errors = 0, warnings = 0, info = 0;
+            foreach (Issue issue in issues)
+            {
+                if (issue.Severity == IssueSeverity.Error) errors++;
+                else if (issue.Severity == IssueSeverity.Warning) warnings++;
+                else info++;
+            }
             foreach (TableProblem problem in input.Tables.Values.SelectMany(t => t.Problems))
             {
-                if (problem.Kind == TableProblemKind.MissingOptionalHeader) warnings++;
+                if (PileInput.IsWarning(problem)) warnings++;
                 else errors++;
             }
 
@@ -46,13 +52,24 @@ namespace mbi.rebarx.ui.results
             {
                 string.Format(CultureInfo.InvariantCulture, "Errors {0} · Warnings {1} · Info {2}", errors, warnings, info),
             };
-            if (errors == 0) lines.Add(Complete);
+            if (!bbs.HasError) lines.Add(Complete);
             foreach (BbsLeftOut left in bbs.LeftOut)
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");
             foreach (CellFindings group in BbsFindings.Group(input, issues))
                 lines.Add(Where(group.Cell) + ": " + string.Join("; ", group.Problems.Select(p => p.Message.TrimEnd('.')).Concat(group.Issues.Select(Item))));
             if (bbs.Written.Any(t => t.Bars.Any(b => b.Role == BarRole.Ring))) lines.Add(RingsPending);
             return lines.AsReadOnly();
+        }
+
+        /// <summary>
+        /// A data value as the user typed it: the core writes numbers in G17, so -2.1 reads
+        /// -2.1000000000000001; it is written again round-trip, and a blank (NaN) as "empty". Text stays as it is.
+        /// </summary>
+        private static string Value(string value)
+        {
+            double number;
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return value;
+            return double.IsNaN(number) ? "empty" : number.ToString("R", CultureInfo.InvariantCulture);
         }
 
         private static string Where(InputCell cell)
@@ -66,7 +83,7 @@ namespace mbi.rebarx.ui.results
         private static string Item(Issue issue)
         {
             string item = issue.RuleId + " " + issue.Severity;
-            if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + d.Value)) + ")";
+            if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Value(d.Value))) + ")";
             int others = issue.Cells.Count - 1;
             if (others > 0) item += " and " + others.ToString(CultureInfo.InvariantCulture) + (others == 1 ? " more cell" : " more cells");
             return item;

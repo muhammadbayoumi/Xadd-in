@@ -105,6 +105,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Text_in_an_optional_number_column_counts_as_an_error()
+        {
+            // P1's Cover is text: the platform's WrongType is an Error, and the core refuses the blank it reads (V-01).
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, "wide", 18000, 24));
+
+            IReadOnlyList<string> lines = Lines(types);
+
+            Assert.Equal("Errors 2 \u00B7 Warnings 0 \u00B7 Info 0", lines[0]);
+        }
+
+        [Fact]
         public void A_missing_optional_column_counts_as_a_warning_on_its_column()
         {
             // The types table has no Pile count column.
@@ -148,20 +159,33 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_null_argument_is_refused()
+        public void A_number_in_the_data_reads_as_typed_and_a_blank_as_empty()
         {
-            PileInput input = PileInput.Read(Example.Workbook());
-            BbsSchedule bbs = BbsSchedule.Of(PileSchedule.Build(input.Project));
+            // One pile from -2.1 to -10.1 m, 8000 mm, shorter than its 18000 mm cage (P-05, with the levels in its data);
+            // and the Settings row has no stock length (V-01, value blank).
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.1, -10.1));
+            TableSnapshot settings = Example.Settings(Sheet.Row(null, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+                                                                "Pair as one bar", "From top with bottom ring", "One and a half"));
 
-            Assert.Equal("bbs", Assert.Throws<ArgumentNullException>(() => BbsSummary.Lines(null, input)).ParamName);
-            Assert.Equal("input", Assert.Throws<ArgumentNullException>(() => BbsSummary.Lines(bbs, null)).ParamName);
+            IReadOnlyList<string> lines = Lines(piles, settings);
+
+            Assert.Contains(lines, l => l.Contains("cutOff -2.1, toe -10.1,"));
+            Assert.Contains(lines, l => l.Contains("(field StockLength, value empty, min 1000, max 30000)"));
+        }
+
+        [Fact]
+        public void A_bbs_of_a_schedule_alone_is_refused_and_a_null_too()
+        {
+            BbsSchedule alone = BbsSchedule.Of(PileSchedule.Build(PileInput.Read(Example.Workbook()).Project));
+
+            Assert.Equal("bbs", Assert.Throws<ArgumentException>(() => BbsSummary.Lines(alone)).ParamName);
+            Assert.Equal("bbs", Assert.Throws<ArgumentNullException>(() => BbsSummary.Lines(null)).ParamName);
         }
 
         /// <summary>The summary of the example workbook with the tables given in place of its own: one read and one build.</summary>
         private static IReadOnlyList<string> Lines(params TableSnapshot[] instead)
         {
-            PileInput input = PileInput.Read(Example.Workbook(instead));
-            return BbsSummary.Lines(BbsSchedule.Of(PileSchedule.Build(input.Project)), input);
+            return BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Example.Workbook(instead))));
         }
     }
 }

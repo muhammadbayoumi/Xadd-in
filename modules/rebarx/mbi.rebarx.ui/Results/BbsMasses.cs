@@ -60,8 +60,8 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// Builds both tables from the BBS and the schedule it was written from (<see cref="BbsSchedule.Schedule"/>), so the
-        /// two can never disagree. A total row reads "Total" when the schedule is complete (<see cref="PileSchedule.IsComplete"/>),
-        /// and "Total written" while any Error stands, even one that blocks nothing; its mass is the sum of the column, 0 when
+        /// two can never disagree. A total row reads "Total written" while any Error stands (<see cref="BbsSchedule.HasError"/>),
+        /// even one that blocks nothing or one of the platform's, and "Total" otherwise; its mass is the sum of the column, 0 when
         /// no type is written.
         /// </summary>
         public static BbsMasses Of(BbsSchedule bbs)
@@ -69,7 +69,7 @@ namespace mbi.rebarx.ui.results
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
             PileSchedule schedule = bbs.Schedule;
 
-            string total = schedule.IsComplete ? "Total" : "Total written";
+            string total = bbs.HasError ? "Total written" : "Total";
 
             // One pass over the bars written, keyed by the size as printed; the sizes are few, so the sort is of a handful.
             var bySize = new Dictionary<string, Size>(StringComparer.Ordinal);

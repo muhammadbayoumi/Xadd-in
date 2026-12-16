@@ -35,8 +35,10 @@ namespace mbi.rebarx.ui.results
         /// <summary>The Excel table's name.</summary>
         public const string TableName = "RebarX_BBS";
 
-        private BbsSchedule(PileSchedule schedule, IList<PileTypeSchedule> written, IList<BbsLeftOut> leftOut, ResultTable table)
+        private BbsSchedule(PileInput input, PileSchedule schedule, IList<PileTypeSchedule> written, IList<BbsLeftOut> leftOut,
+                            ResultTable table)
         {
+            Input = input;
             Schedule = schedule;
             Written = new ReadOnlyCollection<PileTypeSchedule>(written);
             LeftOut = new ReadOnlyCollection<BbsLeftOut>(leftOut);
@@ -45,6 +47,16 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>The schedule this BBS was written from, so a table built from the BBS reads the same schedule.</summary>
         public PileSchedule Schedule { get; }
+
+        /// <summary>The input the schedule was built from, with the platform's findings; null for a BBS of a schedule alone.</summary>
+        public PileInput Input { get; }
+
+        /// <summary>
+        /// Whether an Error stands: one of the core's, or one of the platform's findings in the input
+        /// (<see cref="PileInput.IsWarning"/>). The summary's complete line and the mass tables' totals both read it, as the
+        /// page the owner answered reads one <c>hasError</c> for both (#310 issuecomment-7651189388, answer 1).
+        /// </summary>
+        public bool HasError => !Schedule.IsComplete || (Input != null && Input.HasError);
 
         /// <summary>The types written, in the schedule's order.</summary>
         public IReadOnlyList<PileTypeSchedule> Written { get; }
@@ -87,6 +99,21 @@ namespace mbi.rebarx.ui.results
         public static BbsSchedule Of(PileSchedule schedule)
         {
             if (schedule == null) throw new ArgumentNullException(nameof(schedule));
+            return Of(null, schedule);
+        }
+
+        /// <summary>
+        /// Builds the schedule of the input's project and splits it as <see cref="Of(PileSchedule)"/> does, keeping the input,
+        /// so the summary reads the findings of the very input the schedule was built from.
+        /// </summary>
+        public static BbsSchedule Of(PileInput input)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            return Of(input, PileSchedule.Build(input.Project));
+        }
+
+        private static BbsSchedule Of(PileInput input, PileSchedule schedule)
+        {
 
             var written = new List<PileTypeSchedule>();
             var leftOut = new List<BbsLeftOut>();
@@ -105,7 +132,7 @@ namespace mbi.rebarx.ui.results
                 foreach (ScheduleBar bar in type.Bars)
                     rows.Add(Row(type, bar));
             }
-            return new BbsSchedule(schedule, written, leftOut, new ResultTable(TableName, Columns, rows));
+            return new BbsSchedule(input, schedule, written, leftOut, new ResultTable(TableName, Columns, rows));
         }
 
         /// <summary>
