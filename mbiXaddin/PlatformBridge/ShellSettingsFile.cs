@@ -70,7 +70,7 @@ namespace mbiXaddin.PlatformBridge
             }
 
             JObject root = ReadRoot(path, out bool unreadable);
-            if (unreadable) return;   // locked or denied: the read already warned, and a write now would fail the same way
+            if (unreadable) return;   // the read already warned; a write that cannot see the other layouts would drop them
 
             root = root ?? new JObject();
             if (!(root[PlacementsName] is JObject placements))
@@ -152,8 +152,8 @@ namespace mbiXaddin.PlatformBridge
         private static int? IntOf(JObject entry, string name)
         {
             var token = entry[name];
-            if (token == null || token.Type != JTokenType.Integer) return null;
-            long value = (long)token;
+            // An integer too big for 64 bits is a BigInteger here, still typed Integer; a cast to long would throw.
+            if (token == null || token.Type != JTokenType.Integer || !(((JValue)token).Value is long value)) return null;
             return value < int.MinValue || value > int.MaxValue ? (int?)null : (int)value;
         }
 

@@ -132,6 +132,13 @@ namespace Platform.Tests.Hosting
         [InlineData("{ \"x\": 0, \"y\": 0, \"width\": 9999999999, \"height\": 600, \"maximized\": false, \"dpi\": 96 }")]
         [InlineData("{ \"x\": 0, \"y\": 0, \"width\": 0, \"height\": 600, \"maximized\": false, \"dpi\": 96 }")]
         [InlineData("{ \"x\": 0, \"y\": 0, \"width\": 900, \"height\": 600, \"maximized\": false, \"dpi\": 0 }")]
+        [InlineData("{ \"x\": 99999999999999999999, \"y\": 0, \"width\": 900, \"height\": 600, \"maximized\": false, \"dpi\": 96 }")]
+        [InlineData("{ \"x\": 0, \"y\": 0, \"width\": 900, \"height\": 600, \"maximized\": false, \"dpi\": -99999999999999999999 }")]
+        [InlineData("{ \"x\": 0, \"width\": 900, \"height\": 600, \"maximized\": false, \"dpi\": 96 }")]
+        [InlineData("{ \"x\": 0, \"y\": 0, \"height\": 600, \"maximized\": false, \"dpi\": 96 }")]
+        [InlineData("{ \"x\": 0, \"y\": 0, \"width\": 900, \"maximized\": false, \"dpi\": 96 }")]
+        [InlineData("{ \"x\": 0, \"y\": 0, \"width\": 900, \"height\": 600, \"dpi\": 96 }")]
+        [InlineData("{ \"x\": 0, \"y\": 0, \"width\": 900, \"height\": 600, \"maximized\": null, \"dpi\": 96 }")]
         [InlineData("7")]
         public void A_damaged_or_unusable_entry_reads_null(string entry)
         {
