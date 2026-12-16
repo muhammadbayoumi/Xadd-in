@@ -80,7 +80,6 @@ namespace mbi.platform.window
         private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
         private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
         private readonly HashSet<DataGridViewCell> _pending = new HashSet<DataGridViewCell>();
-        // A choice column a glyph or a frame widened: its width before, and the width it was given (#147 round 8).
         private readonly Dictionary<DataGridViewCell, Finding> _findings = new Dictionary<DataGridViewCell, Finding>();
         private readonly Dictionary<TableEditorRow, Finding> _rowFindings = new Dictionary<TableEditorRow, Finding>();
 
