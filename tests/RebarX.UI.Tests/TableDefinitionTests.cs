@@ -12,10 +12,10 @@ namespace RebarX.UI.Tests
     /// <summary>
     /// The six input tables as the owner chose them on the input tables' page, 2026-12-10, whose four answers the record
     /// quotes word for word (#310 issuecomment-7584260191): the names and keys (answer 4); word headers, with the units in the description line (answer 2); the options as a list of words
-    /// (answer 3); and creation writing the Preferences row with its laps blank (answer 1). The header words and the
+    /// (answer 3); and creation writing the Settings row with its laps blank (answer 1). The header words and the
     /// description lines are the page's, which the design study settles before publishing (#310, answer 4). R1b moves
     /// them to the concept page's input levels (#310, "Amended 2026-12-15 by the concept page"): the project table is
-    /// Preferences and holds the cover a type inherits; a type's cover and pile count may be left blank; and a zone's From and To are derived from the lengths above it, so the zone tables hold its Length and are keyed by Type
+    /// Settings and holds the cover a type inherits; a type's cover and pile count may be left blank; and a zone's From and To are derived from the lengths above it, so the zone tables hold its Length and are keyed by Type
     /// and No., the zone's number from the top of the cage (#508 issuecomment-7748971714).
     /// </summary>
     public class TableDefinitionTests
@@ -25,7 +25,7 @@ namespace RebarX.UI.Tests
         {
             string[] expected =
             {
-                "Preferences | RebarX_Preferences | RebarX Preferences | ",
+                "Settings | RebarX_Settings | RebarX Settings | ",
                 "PileTypes | RebarX_PileTypes | RebarX Pile types | Type",
                 "LongitudinalZones | RebarX_LongitudinalZones | RebarX Longitudinal zones | Type, No.",
                 "SpiralZones | RebarX_SpiralZones | RebarX Spiral zones | Type, No.",
@@ -53,7 +53,7 @@ namespace RebarX.UI.Tests
         {
             var expected = new Dictionary<string, string[]>
             {
-                [PileTables.Preferences] = new[]
+                [PileTables.Settings] = new[]
                 {
                     "Stock length | Number | required | mm",
                     "Longitudinal lap | Number | required | Ø",
@@ -131,11 +131,11 @@ namespace RebarX.UI.Tests
         {
             string[] expected =
             {
-                "The project's values, one row. A pile type takes its " + RebarXTables.HeaderOf(PileTables.Preferences, PileTables.Cover)
+                "The project's values, one row. A pile type takes its " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)
                     + " unless it gives its own. Units: millimetres; laps in bar diameters (Ø).",
                 "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
-                    + " takes the one in Preferences; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
+                    + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
                     + " is counted from Piles. Units: millimetres.",
                 Zones(PileTables.Longitudinal, "longitudinal bars"),
                 Zones(PileTables.Spiral, "spiral"),
@@ -161,7 +161,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Every_table_and_column_is_named_from_the_cores_names()
         {
-            string[] tables = { PileTables.Preferences, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles };
+            string[] tables = { PileTables.Settings, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles };
             Assert.Equal(tables, RebarXTables.All.Select(t => t.TableId));
 
             var used = new HashSet<string>(StringComparer.Ordinal);
@@ -186,7 +186,7 @@ namespace RebarX.UI.Tests
         public void A_header_is_found_from_the_cores_names_and_nothing_else()
         {
             Assert.Equal("Cage length", RebarXTables.HeaderOf(PileTables.Types, PileTables.CageLength));
-            Assert.Equal("Longitudinal lap", RebarXTables.HeaderOf(PileTables.Preferences, PileTables.LapLongitudinal));
+            Assert.Equal("Longitudinal lap", RebarXTables.HeaderOf(PileTables.Settings, PileTables.LapLongitudinal));
             Assert.Equal("Easting", RebarXTables.HeaderOf(PileTables.Piles, PileTables.X));
 
             // A column of another table, a header's words and a table of nobody's are the caller's mistake.
@@ -208,7 +208,7 @@ namespace RebarX.UI.Tests
         {
             foreach (KeyValuePair<string, Type> option in Options.All)
             {
-                ColumnSpec column = RebarXTables.Preferences.FindColumn(RebarXTables.HeaderOf(PileTables.Preferences, option.Key));
+                ColumnSpec column = RebarXTables.Settings.FindColumn(RebarXTables.HeaderOf(PileTables.Settings, option.Key));
                 IEnumerable<int> numbers = Enum.GetValues(option.Value).Cast<object>().Select(Convert.ToInt32);
                 Assert.Equal(Enumerable.Range(0, column.Choices.Count), numbers);
             }
@@ -217,17 +217,17 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Creation_writes_the_preferences_row_with_its_laps_blank_and_the_cover_at_75()
         {
-            IReadOnlyDictionary<string, CellValue> row = RebarXTables.StartingPreferencesRow();
+            IReadOnlyDictionary<string, CellValue> row = RebarXTables.StartingSettingsRow();
 
             // Looked up by header in the table's column order: a dictionary promises no order of its own.
-            Assert.Equal(RebarXTables.Preferences.Columns.Count, row.Count);
+            Assert.Equal(RebarXTables.Settings.Columns.Count, row.Count);
             Assert.Equal(new[]
             {
                 CellValue.FromNumber(PilePreferences.DefaultStockLength), CellValue.Empty, CellValue.Empty, CellValue.Empty,
                 CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing), CellValue.FromNumber(PilePreferences.DefaultCover), CellValue.FromText("Larger"), CellValue.FromText("Upper bars run down"),
                 CellValue.FromText("One lap above"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
                 CellValue.FromText("One and a half"),
-            }, RebarXTables.Preferences.Columns.Select(c => row[c.Header]));
+            }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
             Assert.Equal(75, PilePreferences.DefaultCover);
@@ -242,11 +242,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_read_after_creation_reports_each_blank_lap_from_the_platform_and_from_the_core_and_nothing_else()
         {
-            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingPreferencesRow();
-            TableSnapshot read = Sheet.Read(RebarXTables.Preferences, RebarXTables.Preferences.Columns.Select(c => Value2(start[c.Header])).ToArray());
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            TableSnapshot read = Sheet.Read(RebarXTables.Settings, RebarXTables.Settings.Columns.Select(c => Value2(start[c.Header])).ToArray());
             PileInput input = PileInput.Read(Sheet.Workbook(read));
             IReadOnlyList<Issue> issues = PileSchedule.Build(input.Project).Issues
-                                                      .Where(i => i.Cells.Any(c => c.Table == PileTables.Preferences)).ToList();
+                                                      .Where(i => i.Cells.Any(c => c.Table == PileTables.Settings)).ToList();
 
             string[] laps = { "Longitudinal lap 5", "Spiral lap 5", "Ring lap 5" };
             Assert.Equal(laps.Select(lap => "value.missing " + lap), read.Problems.Select(p => p.RuleId + " " + p.Header + " " + p.SheetRow));

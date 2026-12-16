@@ -181,7 +181,7 @@ namespace mbi.rebarx.core
                 else
                 {
                     type.Cover = _preferences.Cover;
-                    type.CoverCell = Cell(PileTables.Preferences, 0, PileTables.Cover);
+                    type.CoverCell = Cell(PileTables.Settings, 0, PileTables.Cover);
                 }
                 bool cageOk = Check(Cell(PileTables.Types, row.Row, PileTables.CageLength), mark, row.CageLength,
                                     0, true, MaxCage, false, all);
@@ -214,7 +214,7 @@ namespace mbi.rebarx.core
             // The preferences' cover, checked once for every type that takes it: refused, it stops them all.
             List<TypeState> inheriting = types.Where(t => !t.Row.Cover.HasValue).ToList();
             if (inheriting.Count > 0
-                && !Check(Cell(PileTables.Preferences, 0, PileTables.Cover), null, _preferences.Cover, 0, false, MaxCover, false,
+                && !Check(Cell(PileTables.Settings, 0, PileTables.Cover), null, _preferences.Cover, 0, false, MaxCover, false,
                           inheriting.SelectMany(t => AllRoles.Select(r => new OutputKey(Kind(r), t.Mark))).ToArray()))
             {
                 foreach (TypeState type in inheriting)
@@ -531,7 +531,7 @@ namespace mbi.rebarx.core
                         int length = fit.Value.Max(dl => RingLength(inner, dl, zone.Bar));     // the ring inside the smallest bar
                         if (length <= _preferences.StockLength) continue;
                         Add(PileRules.RingLongerThanStock, IssueSeverity.Error,
-                            Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Preferences, 0, PileTables.StockLength)),
+                            Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Settings, 0, PileTables.StockLength)),
                             Keys(type.Mark, BarRole.Ring),
                             new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("length", (long)length),
                                     IssueText.Pair("stock", _preferences.StockLength) });
@@ -646,7 +646,7 @@ namespace mbi.rebarx.core
             if (!lap.Ok) return;
             List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && !LapCuts(role, z.Bar)).ToList();
             if (over.Count == 0) return;
-            var cells = new List<SourceRef> { Cell(PileTables.Preferences, 0, lap.Column), Cell(PileTables.Preferences, 0, PileTables.StockLength) };
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
             cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
@@ -674,7 +674,7 @@ namespace mbi.rebarx.core
             if (!lap.Ok) return;
             List<PileZoneRow> under = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) < MinLap - Tol).ToList();
             if (under.Count == 0) return;
-            var cells = new List<SourceRef> { Cell(PileTables.Preferences, 0, lap.Column) };
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column) };
             cells.AddRange(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             bool longitudinal = role == BarRole.Longitudinal;
             Add(PileRules.LapTooShort, IssueSeverity.Error, cells, longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
@@ -1081,7 +1081,7 @@ namespace mbi.rebarx.core
 
         private bool CheckPreference(string column, double value, double min, double max, IEnumerable<OutputKey> blocks)
         {
-            return Check(Cell(PileTables.Preferences, 0, column), null, value, min, false, max, false, blocks.ToArray());
+            return Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, false, blocks.ToArray());
         }
 
         /// <summary>
@@ -1091,7 +1091,7 @@ namespace mbi.rebarx.core
         private bool CheckOption<T>(string column, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
         {
             int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
-            return Check(Cell(PileTables.Preferences, 0, column), null, Convert.ToInt32(value, CultureInfo.InvariantCulture),
+            return Check(Cell(PileTables.Settings, 0, column), null, Convert.ToInt32(value, CultureInfo.InvariantCulture),
                          0, false, last, true, blocks.ToArray());
         }
 
