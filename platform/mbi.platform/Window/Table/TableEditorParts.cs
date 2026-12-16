@@ -4,17 +4,28 @@ using mbi.platform.editing;
 
 namespace mbi.platform.window
 {
-    /// <summary>How a cell waiting for Excel is marked (W-S7, #147).</summary>
-    public enum PendingMark
+    /// <summary>How a row waiting for Excel is marked (W-S7, #147; the owner chooses between the two).</summary>
+    public enum RowMark
     {
-        /// <summary>
-        /// The cell's background and text take the waiting colours, as Supabase's grid marks a cell with unsaved changes
-        /// (<c>apps/studio/styles/grid.css@86c813ec:48-51</c>).
-        /// </summary>
-        Fill,
+        /// <summary>The row's background only: the owner's #147 colours.</summary>
+        Tint,
 
-        /// <summary>A 3-px edge on the cell's leading side, the text in the normal foreground: for a theme whose fill fails 4.5:1.</summary>
-        Edge,
+        /// <summary>
+        /// The background, and also the text and a 2-px edge on the first cell, as Supabase's grid marks them: an added row's
+        /// text in the link colour, a deleted row's in the destructive colour and struck through
+        /// (<c>apps/studio/styles/grid.css@86c813ec:53-91</c>).
+        /// </summary>
+        TintAndText,
+    }
+
+    /// <summary>How the delete button is drawn (W-S7; the owner chooses between the two).</summary>
+    public enum DeleteLook
+    {
+        /// <summary>Windows' own button cell (D16).</summary>
+        Native,
+
+        /// <summary>A flat × in the cell, in the theme's colours, with its own hover and pressed backgrounds.</summary>
+        Flat,
     }
 
     /// <summary>What a row waits for Excel to do.</summary>

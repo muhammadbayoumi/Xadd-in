@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -139,18 +140,39 @@ namespace mbi.gallery
                     Cell(h, 1, "Easting", "Excel's value shown again; error glyph with the conflict"),
                 });
 
-                foreach (PendingMark mark in new[] { PendingMark.Fill, PendingMark.Edge })
+                // The owner chooses how a waiting row is marked (round 2): the #147 tints alone, or with Supabase's text marks.
+                foreach (RowMark mark in new[] { RowMark.Tint, RowMark.TintAndText })
                 {
-                    PendingMark kept = mark;
-                    string name = mark == PendingMark.Fill ? "fill" : "edge";
-                    yield return Make("Piles, waiting for Excel (" + name + ")", theme, () => Editor(RebarXTables.Piles, theme, pending: kept), Waiting, null, h => new[]
+                    RowMark kept = mark;
+                    string name = mark == RowMark.Tint ? "tints only" : "tints and text";
+                    yield return Make("Piles, waiting for Excel (" + name + ")", theme, () => Editor(RebarXTables.Piles, theme, rowMark: kept), Waiting, null, h => new[]
                     {
                         Whole(h),
-                        Cell(h, 1, "Easting", "Cell waiting (" + name + ")"),
-                        RowHeaderOf(h, 4, "Row deleted, waiting (destructive-300 at 0.3)"),
-                        RowHeaderOf(h, 5, "Row added, waiting (brand-200 at 0.3)"),
+                        Cell(h, 1, "Easting", "Cell waiting: warning-300 at 0.75, warning-600 text"),
+                        RowHeaderOf(h, 4, kept == RowMark.Tint ? "Row deleted, waiting: destructive-300 at 0.3"
+                                                               : "Row deleted, waiting: destructive-300 at 0.3, destructive-default text struck through, 2-px edge"),
+                        RowHeaderOf(h, 5, kept == RowMark.Tint ? "Row added, waiting: brand-200 at 0.3"
+                                                               : "Row added, waiting: brand-200 at 0.3, brand-link text, 2-px brand-default edge"),
                     });
                 }
+
+                // The owner chooses the delete button (round 2): (a) Windows' button cell is "Piles, normal list" and
+                // "Preferences, one row"; (b) is a flat × drawn in the cell, shown at rest, under the pointer and pressed.
+                yield return Make("Piles, delete x flat (b)", theme, () => Editor(RebarXTables.Piles, theme, deleteLook: DeleteLook.Flat,
+                    shown: new Dictionary<int, PushButtonState> { [1] = PushButtonState.Hot, [2] = PushButtonState.Pressed }), null, null, h => new[]
+                {
+                    Whole(h),
+                    Delete(h, 0, "Flat ×, at rest: foreground-muted"),
+                    Delete(h, 1, "Flat ×, under the pointer: accent"),
+                    Delete(h, 2, "Flat ×, pressed: tertiary"),
+                });
+
+                yield return Make("Preferences, one row, delete x flat (b)", theme, () => Editor(RebarXTables.Preferences, theme, deleteLook: DeleteLook.Flat),
+                    h => h.Editor.FirstDisplayedScrollingColumnIndex = h.Editor.Columns.Count - 2, null, h => new[]
+                {
+                    Whole(h),
+                    Delete(h, 0, "Flat × off: tertiary-foreground (tooltip: the one-row rule)"),
+                });
 
                 yield return Make("LongitudinalZones, paste refused over From", theme, () => Editor(RebarXTables.LongitudinalZones, theme),
                     h =>
@@ -205,15 +227,15 @@ namespace mbi.gallery
 
         /// <summary>An editor on one of RebarX's tables, its descriptions and derived values set, bound to a read of its rows.</summary>
         private static TableEditor Editor(TableSchema schema, EditorTheme theme, IReadOnlyList<CellValue[]> rows = null,
-                                          PendingMark pending = PendingMark.Fill)
+                                          RowMark rowMark = RowMark.Tint, DeleteLook deleteLook = DeleteLook.Native,
+                                          IReadOnlyDictionary<int, PushButtonState> shown = null)
         {
-            var editor = new TableEditor(schema, theme.Colours)
-            {
-                NumberFormat = RebarXSamples.ExcelNumbers,
-                PendingMark = pending,
-                // A table of one row: its own description's first sentence names the rule.
-                OneRowRule = schema.KeyHeaders.Count == 0 ? FirstSentence(schema.Layout.Description) : null,
-            };
+            TableEditor editor = shown == null ? new TableEditor(schema, theme.Colours) : new ShownStatesEditor(schema, theme.Colours, shown);
+            editor.NumberFormat = RebarXSamples.ExcelNumbers;
+            editor.RowMark = rowMark;
+            editor.DeleteLook = deleteLook;
+            // A table of one row: its own description's first sentence names the rule.
+            editor.OneRowRule = schema.KeyHeaders.Count == 0 ? FirstSentence(schema.Layout.Description) : null;
             foreach (KeyValuePair<string, string> tip in RebarXSamples.TipsOf(schema)) editor.SetTip(tip.Key, new ColumnTip(tip.Key, tip.Value));
             if (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones)
                 RebarXSamples.AddFromTo(editor);
@@ -299,5 +321,26 @@ namespace mbi.gallery
 
         private static Marker RowHeaderOf(TableEditorHost host, int row, string element) =>
             Area(host, element, e => e.GetCellDisplayRectangle(-1, row, false));
+
+        /// <summary>
+        /// An editor that shows the delete button of some rows under the pointer or pressed, for a still picture: a scripted
+        /// capture moves no pointer.
+        /// </summary>
+        private sealed class ShownStatesEditor : TableEditor
+        {
+            private readonly IReadOnlyDictionary<int, PushButtonState> _shown;
+
+            public ShownStatesEditor(TableSchema schema, TableEditorColours colours, IReadOnlyDictionary<int, PushButtonState> shown)
+                : base(schema, colours)
+            {
+                _shown = shown;
+            }
+
+            protected override PushButtonState DeleteState(int rowIndex)
+            {
+                PushButtonState state;
+                return _shown.TryGetValue(rowIndex, out state) ? state : base.DeleteState(rowIndex);
+            }
+        }
     }
 }

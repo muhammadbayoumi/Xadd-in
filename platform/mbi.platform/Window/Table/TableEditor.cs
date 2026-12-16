@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 using mbi.platform.editing;
@@ -14,8 +15,9 @@ namespace mbi.platform.window
     /// The window's editable grid, bound to one table of a module (W-S7, #147; design-shell.md's component list,
     /// <c>TableEditor</c>). It is Windows' own <see cref="DataGridView"/>, customised and never rebuilt (D16): Windows draws
     /// its cells, headers, focus, scrollbars, editor and error glyphs; the editor sets their colours from
-    /// <see cref="TableEditorColours"/> and draws only the loading skeleton (W-S5's approved exception), a waiting cell's
-    /// edge, and a delete button that a rule turns off.
+    /// <see cref="TableEditorColours"/> and draws only the loading skeleton (W-S5's approved exception), a delete button
+    /// that a rule turns off or that is drawn flat (<see cref="DeleteLook"/>), and a waiting row's edge
+    /// (<see cref="RowMark"/>).
     /// <para>
     /// It never writes to Excel. A committed value raises <see cref="CellEdited"/>, a delete press <see cref="DeleteRequested"/>,
     /// and the window sends them on; what Excel answers comes back as <see cref="SetPending"/>, <see cref="SetRowPending"/>,
@@ -34,8 +36,8 @@ namespace mbi.platform.window
         /// <summary>The width of the delete column and of the row headers, which hold the error glyph, in logical pixels.</summary>
         private const int GlyphColumnWidth = 32;
 
-        /// <summary>The width of a waiting cell's edge, in logical pixels (#147).</summary>
-        private const int PendingEdgeWidth = 3;
+        /// <summary>The width of a waiting row's edge on its first cell, in logical pixels (grid.css@86c813ec:67, 88).</summary>
+        private const int RowEdgeWidth = 2;
 
         /// <summary>The delete button's text (#147: «one × per row»).</summary>
         private const string DeleteText = "×";
@@ -56,6 +58,10 @@ namespace mbi.platform.window
         private readonly List<TableProblem> _tableProblems = new List<TableProblem>();
         private NumberFormatInfo _numbers = CultureInfo.CurrentCulture.NumberFormat;
         private Font _italic;
+        private Font _struck;
+        private Font _italicStruck;
+        private int _deleteHoverRow = -1;
+        private int _deletePressedRow = -1;
         private CellValue _editBefore;
         private bool _loading;
         private string _oneRowRule;
@@ -99,8 +105,11 @@ namespace mbi.platform.window
         /// <summary>Whether the skeleton covers the grid while the table is read.</summary>
         public bool IsLoading => _loading;
 
-        /// <summary>How a cell waiting for Excel is marked.</summary>
-        public PendingMark PendingMark { get; set; } = PendingMark.Fill;
+        /// <summary>How a row waiting for Excel is marked.</summary>
+        public RowMark RowMark { get; set; } = RowMark.Tint;
+
+        /// <summary>How the delete button is drawn.</summary>
+        public DeleteLook DeleteLook { get; set; } = DeleteLook.Native;
 
         /// <summary>The separators numbers are shown and typed with: Excel's. Defaults to the current culture's.</summary>
         public NumberFormatInfo NumberFormat
@@ -424,6 +433,8 @@ namespace mbi.platform.window
             if (row.Pending == RowPending.Added) e.CellStyle.BackColor = _colours.AddedRowBack;
             else if (row.Pending == RowPending.Deleted) e.CellStyle.BackColor = _colours.DeletedRowBack;
             if (column.Name == DeleteColumnName) return;
+            bool marked = RowMark == RowMark.TintAndText && row.Pending != RowPending.None;
+            if (marked) e.CellStyle.ForeColor = row.Pending == RowPending.Added ? _colours.AddedRowFore : _colours.DeletedRowFore;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
             string format = FormatOf(column.Name);
@@ -445,9 +456,10 @@ namespace mbi.platform.window
             e.CellStyle.Alignment = value.Kind == CellKind.Number ? DataGridViewContentAlignment.MiddleRight
                                   : value.Kind == CellKind.Boolean || value.Kind == CellKind.Error ? DataGridViewContentAlignment.MiddleCenter
                                   : DataGridViewContentAlignment.MiddleLeft;
-            if (italic) e.CellStyle.Font = Italic();
+            bool struck = marked && row.Pending == RowPending.Deleted;
+            if (italic || struck) e.CellStyle.Font = italic && struck ? ItalicStruck() : italic ? Italic() : Struck();
 
-            if (_pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]) && PendingMark == PendingMark.Fill)
+            if (_pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]))
             {
                 e.CellStyle.BackColor = _colours.PendingCellBack;
                 e.CellStyle.ForeColor = _colours.PendingCellFore;
@@ -576,29 +588,65 @@ namespace mbi.platform.window
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             DataGridViewRow gridRow = Rows[e.RowIndex];
 
-            if (Columns[e.ColumnIndex].Name == DeleteColumnName && (gridRow.IsNewRow || !CanDelete))
+            if (Columns[e.ColumnIndex].Name == DeleteColumnName)
             {
-                // The new-row line has nothing to delete; a table of one row keeps its row, so its button is drawn off.
-                e.PaintBackground(e.ClipBounds, false);
-                if (!gridRow.IsNewRow)
-                {
-                    Rectangle button = Rectangle.Inflate(e.CellBounds, -Scaled(2), -Scaled(2));
-                    button.Height -= 1;
-                    ButtonRenderer.DrawButton(e.Graphics, button, DeleteText, Font, false, PushButtonState.Disabled);
-                }
-                e.Handled = true;
+                if (DeleteLook == DeleteLook.Flat) PaintFlatDelete(e, gridRow);
+                else if (gridRow.IsNewRow || !CanDelete) PaintNativeDeleteOff(e, gridRow);
                 return;
             }
 
-            if (PendingMark == PendingMark.Edge && !gridRow.IsNewRow && _pending.Contains(gridRow.Cells[e.ColumnIndex]))
+            var row = gridRow.Tag as TableEditorRow;
+            if (RowMark == RowMark.TintAndText && row != null && row.Pending != RowPending.None && e.ColumnIndex == FirstDataColumn())
             {
+                // Supabase's grid gives the row's first cell «a stronger left border» (grid.css@86c813ec:66-69, 87-90).
                 e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
-                using (var edge = new SolidBrush(_colours.PendingEdge))
+                using (var edge = new SolidBrush(row.Pending == RowPending.Added ? _colours.AddedRowEdge : _colours.DeletedRowEdge))
                 {
-                    e.Graphics.FillRectangle(edge, e.CellBounds.X, e.CellBounds.Y, Scaled(PendingEdgeWidth), e.CellBounds.Height - 1);
+                    e.Graphics.FillRectangle(edge, e.CellBounds.X, e.CellBounds.Y, Scaled(RowEdgeWidth), e.CellBounds.Height - 1);
                 }
                 e.Handled = true;
             }
+        }
+
+        /// <summary>
+        /// The delete button's state on a row: pressed, under the pointer, turned off or normal. The editor tracks the pointer
+        /// itself; a gallery may show a state without one.
+        /// </summary>
+        /// <param name="rowIndex">The row's index in the grid.</param>
+        protected virtual PushButtonState DeleteState(int rowIndex)
+        {
+            if (Rows[rowIndex].IsNewRow || !CanDelete) return PushButtonState.Disabled;
+            if (rowIndex == _deletePressedRow) return PushButtonState.Pressed;
+            return rowIndex == _deleteHoverRow ? PushButtonState.Hot : PushButtonState.Normal;
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseEnter(DataGridViewCellEventArgs e)
+        {
+            base.OnCellMouseEnter(e);
+            if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && Columns[e.ColumnIndex].Name == DeleteColumnName) TrackDelete(e.RowIndex, _deletePressedRow);
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseLeave(DataGridViewCellEventArgs e)
+        {
+            base.OnCellMouseLeave(e);
+            if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && Columns[e.ColumnIndex].Name == DeleteColumnName) TrackDelete(-1, -1);
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseDown(DataGridViewCellMouseEventArgs e)
+        {
+            base.OnCellMouseDown(e);
+            if (e.Button == MouseButtons.Left && e.RowIndex >= 0 && e.ColumnIndex >= 0 && Columns[e.ColumnIndex].Name == DeleteColumnName)
+                TrackDelete(e.RowIndex, e.RowIndex);
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseUp(DataGridViewCellMouseEventArgs e)
+        {
+            base.OnCellMouseUp(e);
+            TrackDelete(_deleteHoverRow, -1);
         }
 
         /// <inheritdoc />
@@ -632,6 +680,7 @@ namespace mbi.platform.window
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            if (_colours.Dark) AskForDarkNativeParts();
             ApplySizes();
             FitColumns();
         }
@@ -641,14 +690,21 @@ namespace mbi.platform.window
         {
             base.OnFontChanged(e);
             _italic?.Dispose();
-            _italic = null;
+            _struck?.Dispose();
+            _italicStruck?.Dispose();
+            _italic = _struck = _italicStruck = null;
             if (IsHandleCreated) FitColumns();
         }
 
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _italic?.Dispose();
+            if (disposing)
+            {
+                _italic?.Dispose();
+                _struck?.Dispose();
+                _italicStruck?.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -669,6 +725,81 @@ namespace mbi.platform.window
         }
 
         private Font Italic() => _italic ?? (_italic = new Font(Font, FontStyle.Italic));
+
+        private Font Struck() => _struck ?? (_struck = new Font(Font, FontStyle.Strikeout));
+
+        private Font ItalicStruck() => _italicStruck ?? (_italicStruck = new Font(Font, FontStyle.Italic | FontStyle.Strikeout));
+
+        private int FirstDataColumn()
+        {
+            DataGridViewColumn first = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            return first?.Index ?? -1;
+        }
+
+        private void TrackDelete(int hover, int pressed)
+        {
+            if (hover == _deleteHoverRow && pressed == _deletePressedRow) return;
+            int[] changed = { _deleteHoverRow, _deletePressedRow, hover, pressed };
+            _deleteHoverRow = hover;
+            _deletePressedRow = pressed;
+            DataGridViewColumn delete = Columns[DeleteColumnName];
+            foreach (int rowIndex in changed.Where(r => r >= 0 && r < Rows.Count).Distinct()) InvalidateCell(delete.Index, rowIndex);
+        }
+
+        /// <summary>Windows' button cell, drawn off: the new-row line has nothing to delete, and a table of one row keeps its row.</summary>
+        private void PaintNativeDeleteOff(DataGridViewCellPaintingEventArgs e, DataGridViewRow gridRow)
+        {
+            e.PaintBackground(e.ClipBounds, false);
+            if (!gridRow.IsNewRow)
+            {
+                Rectangle button = Rectangle.Inflate(e.CellBounds, -Scaled(2), -Scaled(2));
+                button.Height -= 1;
+                ButtonRenderer.DrawButton(e.Graphics, button, DeleteText, Font, false, PushButtonState.Disabled);
+            }
+            e.Handled = true;
+        }
+
+        /// <summary>A flat × on the row's background; under the pointer or pressed, a rounded block in the theme's colours.</summary>
+        private void PaintFlatDelete(DataGridViewCellPaintingEventArgs e, DataGridViewRow gridRow)
+        {
+            e.PaintBackground(e.ClipBounds, false);
+            e.Handled = true;
+            if (gridRow.IsNewRow) return;
+
+            PushButtonState state = DeleteState(e.RowIndex);
+            Rectangle block = Rectangle.Inflate(e.CellBounds, -Scaled(4), -Scaled(4));
+            block.Height -= 1;
+            if (state == PushButtonState.Hot || state == PushButtonState.Pressed)
+            {
+                using (var fill = new SolidBrush(state == PushButtonState.Pressed ? _colours.DeletePressed : _colours.DeleteHover))
+                using (GraphicsPath path = Rounded(block, Scaled(4)))
+                {
+                    SmoothingMode before = e.Graphics.SmoothingMode;
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    e.Graphics.FillPath(fill, path);
+                    e.Graphics.SmoothingMode = before;
+                }
+            }
+            Color mark = state == PushButtonState.Disabled ? _colours.DeleteOff : _colours.DeleteFore;
+            TextRenderer.DrawText(e.Graphics, DeleteText, Font, e.CellBounds, mark,
+                                  TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
+        /// <summary>
+        /// Asks Windows for the dark look of its own parts of the grid: the grid's scrollbars, its corner and its editor
+        /// (<c>SetWindowTheme(hwnd, "DarkMode_Explorer", null)</c>, the theme Explorer's dark mode uses).
+        /// </summary>
+        private void AskForDarkNativeParts()
+        {
+            SetWindowTheme(Handle, "DarkMode_Explorer", null);
+            foreach (Control child in Controls)
+            {
+                if (child is ScrollBar) SetWindowTheme(child.Handle, "DarkMode_Explorer", null);
+            }
+        }
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
 
         private void ApplyColours()
         {
