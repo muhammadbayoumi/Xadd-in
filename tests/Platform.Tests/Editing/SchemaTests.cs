@@ -99,7 +99,7 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentException>(() => new TableSchema(" ", "RebarX_Piles", new[] { "Mark" }, columns, Layout));
             Assert.Throws<ArgumentException>(() => new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, new ColumnSpec[0], Layout));
             // With no key to look up, only the column check can refuse a table without columns (#307, tests SF-4).
-            Assert.Throws<ArgumentException>(() => new TableSchema("preferences", "RebarX_Preferences", new string[0], new ColumnSpec[0], Layout));
+            Assert.Throws<ArgumentException>(() => new TableSchema("settings", "RebarX_Settings", new string[0], new ColumnSpec[0], Layout));
             Assert.Throws<ArgumentNullException>(() => new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, columns, null));
         }
 
@@ -117,9 +117,9 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_schema_without_key_columns_is_a_table_of_one_row()
         {
-            // Plan #303: no key header means exactly one row, such as the Preferences table (accepted 2026-12-09).
-            var settings = new TableSchema("preferences", "RebarX_Preferences", new string[0],
-                new[] { new ColumnSpec("Cover", ColumnType.Number, true) }, new TableSheetLayout("Preferences"));
+            // Plan #303: no key header means exactly one row, such as the Settings table (accepted 2026-12-09).
+            var settings = new TableSchema("settings", "RebarX_Settings", new string[0],
+                new[] { new ColumnSpec("Cover", ColumnType.Number, true) }, new TableSheetLayout("Settings"));
             Assert.Empty(settings.KeyHeaders);
         }
 

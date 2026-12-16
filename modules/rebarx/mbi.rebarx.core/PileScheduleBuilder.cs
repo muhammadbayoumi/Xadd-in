@@ -59,8 +59,10 @@ namespace mbi.rebarx.core
 
         internal PileSchedule Build()
         {
-            var repeated = new HashSet<string>(PileMarks.Comparer);
-            List<TypeState> types = ReadTypes(repeated);
+            // The marks of type rows read but scheduled under no type, one typed twice (V-03) or too long (V-05): a zone or
+            // a pile naming one raises no V-04, since its type is there and has its own Error.
+            var unscheduled = new HashSet<string>(PileMarks.Comparer);
+            List<TypeState> types = ReadTypes(unscheduled);
             var byMark = types.ToDictionary(t => t.Mark, PileMarks.Comparer);
             // The sizes first: where they vary, a longitudinal zone's V-01 stops the rings too (ArrangementKeys).
             foreach (LongitudinalZoneRow zone in _project.Longitudinal)
@@ -68,9 +70,9 @@ namespace mbi.rebarx.core
                 TypeState type;
                 if (byMark.TryGetValue(Trim(zone.Type), out type) && IsValidBar(zone.Bar)) type.Sizes.Add(zone.Bar);
             }
-            ReadZones(_project.Longitudinal, byMark, repeated);
-            ReadZones(_project.Spiral, byMark, repeated);
-            ReadZones(_project.Rings, byMark, repeated);
+            ReadZones(_project.Longitudinal, byMark, unscheduled);
+            ReadZones(_project.Spiral, byMark, unscheduled);
+            ReadZones(_project.Rings, byMark, unscheduled);
 
             // The preferences, once the zones are read: where a type's longitudinal bar size changes, its rings sit inside
             // the arrangement of those bars, so a preference that stops the arrangement stops those rings too.
@@ -108,7 +110,7 @@ namespace mbi.rebarx.core
             _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
             CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
 
-            List<SchedulePile> piles = ReadPiles(byMark, repeated);
+            List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type, stockOk, minimumOk));
@@ -117,7 +119,7 @@ namespace mbi.rebarx.core
 
         // ---- Reading -------------------------------------------------------------------------------------------
 
-        private List<TypeState> ReadTypes(HashSet<string> repeated)
+        private List<TypeState> ReadTypes(HashSet<string> unscheduled)
         {
             // Each type's rows in the piles table, by its mark trimmed and ignoring case, as a pile names its type.
             var rows = new Dictionary<string, int>(PileMarks.Comparer);
@@ -140,6 +142,13 @@ namespace mbi.rebarx.core
                         null, null);
                     continue;
                 }
+                if (mark.Length > PileMarks.MaxLength)
+                {
+                    unscheduled.Add(mark);
+                    Add(PileRules.TypeMarkTooLong, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                        null, new[] { IssueText.Pair("length", (long)mark.Length), IssueText.Pair("max", (long)PileMarks.MaxLength) });
+                    continue;
+                }
                 List<PileTypeRow> group;
                 if (!groups.TryGetValue(mark, out group))
                 {
@@ -156,7 +165,7 @@ namespace mbi.rebarx.core
                 List<PileTypeRow> group = groups[mark];
                 if (group.Count > 1)
                 {
-                    repeated.Add(mark);
+                    unscheduled.Add(mark);
                     Add(PileRules.TypeMarkRepeated, IssueSeverity.Error,
                         group.Select(r => Cell(PileTables.Types, r.Row, PileTables.Type)),
                         AllRoles.Select(r => new OutputKey(Kind(r), mark)),
@@ -181,7 +190,7 @@ namespace mbi.rebarx.core
                 else
                 {
                     type.Cover = _preferences.Cover;
-                    type.CoverCell = Cell(PileTables.Preferences, 0, PileTables.Cover);
+                    type.CoverCell = Cell(PileTables.Settings, 0, PileTables.Cover);
                 }
                 bool cageOk = Check(Cell(PileTables.Types, row.Row, PileTables.CageLength), mark, row.CageLength,
                                     0, true, MaxCage, false, all);
@@ -214,7 +223,7 @@ namespace mbi.rebarx.core
             // The preferences' cover, checked once for every type that takes it: refused, it stops them all.
             List<TypeState> inheriting = types.Where(t => !t.Row.Cover.HasValue).ToList();
             if (inheriting.Count > 0
-                && !Check(Cell(PileTables.Preferences, 0, PileTables.Cover), null, _preferences.Cover, 0, false, MaxCover, false,
+                && !Check(Cell(PileTables.Settings, 0, PileTables.Cover), null, _preferences.Cover, 0, false, MaxCover, false,
                           inheriting.SelectMany(t => AllRoles.Select(r => new OutputKey(Kind(r), t.Mark))).ToArray()))
             {
                 foreach (TypeState type in inheriting)
@@ -226,7 +235,7 @@ namespace mbi.rebarx.core
             return types;
         }
 
-        private void ReadZones<T>(IEnumerable<T> rows, Dictionary<string, TypeState> byMark, HashSet<string> repeated)
+        private void ReadZones<T>(IEnumerable<T> rows, Dictionary<string, TypeState> byMark, HashSet<string> unscheduled)
             where T : PileZoneRow
         {
             foreach (T zone in rows)
@@ -235,7 +244,7 @@ namespace mbi.rebarx.core
                 TypeState type;
                 if (!byMark.TryGetValue(mark, out type))
                 {
-                    if (!repeated.Contains(mark))
+                    if (!unscheduled.Contains(mark))
                     {
                         Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(zone.Table, zone.Row, PileTables.Type)),
                             null, new[] { IssueText.Pair("type", mark) });
@@ -296,7 +305,7 @@ namespace mbi.rebarx.core
         /// Gives each pile the type it belongs to, for the shop drawing; the types were counted from the same rows
         /// (<see cref="ReadTypes"/>). P-01 and P-02 look at every row, its mark alone; P-05 at its levels.
         /// </summary>
-        private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> repeated)
+        private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> unscheduled)
         {
             var piles = new List<SchedulePile>();
             var groups = new Dictionary<string, List<PileRow>>(PileMarks.Comparer);
@@ -329,7 +338,7 @@ namespace mbi.rebarx.core
                 {
                     if (HasCoordinates(pile)) type.Coordinates++;
                 }
-                else if (!repeated.Contains(typeMark))
+                else if (!unscheduled.Contains(typeMark))
                 {
                     Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Type)),
                         null,
@@ -531,7 +540,7 @@ namespace mbi.rebarx.core
                         int length = fit.Value.Max(dl => RingLength(inner, dl, zone.Bar));     // the ring inside the smallest bar
                         if (length <= _preferences.StockLength) continue;
                         Add(PileRules.RingLongerThanStock, IssueSeverity.Error,
-                            Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Preferences, 0, PileTables.StockLength)),
+                            Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Settings, 0, PileTables.StockLength)),
                             Keys(type.Mark, BarRole.Ring),
                             new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("length", (long)length),
                                     IssueText.Pair("stock", _preferences.StockLength) });
@@ -646,7 +655,7 @@ namespace mbi.rebarx.core
             if (!lap.Ok) return;
             List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && !LapCuts(role, z.Bar)).ToList();
             if (over.Count == 0) return;
-            var cells = new List<SourceRef> { Cell(PileTables.Preferences, 0, lap.Column), Cell(PileTables.Preferences, 0, PileTables.StockLength) };
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
             cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
@@ -674,7 +683,7 @@ namespace mbi.rebarx.core
             if (!lap.Ok) return;
             List<PileZoneRow> under = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) < MinLap - Tol).ToList();
             if (under.Count == 0) return;
-            var cells = new List<SourceRef> { Cell(PileTables.Preferences, 0, lap.Column) };
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column) };
             cells.AddRange(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             bool longitudinal = role == BarRole.Longitudinal;
             Add(PileRules.LapTooShort, IssueSeverity.Error, cells, longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
@@ -1081,7 +1090,7 @@ namespace mbi.rebarx.core
 
         private bool CheckPreference(string column, double value, double min, double max, IEnumerable<OutputKey> blocks)
         {
-            return Check(Cell(PileTables.Preferences, 0, column), null, value, min, false, max, false, blocks.ToArray());
+            return Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, false, blocks.ToArray());
         }
 
         /// <summary>
@@ -1091,7 +1100,7 @@ namespace mbi.rebarx.core
         private bool CheckOption<T>(string column, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
         {
             int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
-            return Check(Cell(PileTables.Preferences, 0, column), null, Convert.ToInt32(value, CultureInfo.InvariantCulture),
+            return Check(Cell(PileTables.Settings, 0, column), null, Convert.ToInt32(value, CultureInfo.InvariantCulture),
                          0, false, last, true, blocks.ToArray());
         }
 
