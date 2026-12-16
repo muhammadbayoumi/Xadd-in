@@ -1,0 +1,12 @@
+## Visible run
+
+Real keyboard and mouse input into the spike's own visible Excel window; input is sent only while a window of Excel's process is in front.
+
+| Question | Action | Events | State after |
+|---|---|---|---|
+| Q1 | Find and Replace: Ctrl+H, type K0, Tab, type Q0, Replace All pressed through UI Automation, then Escape for the dialogs [a window of class NUIDialog was left open: Escape] [a window of class bosa_sdm_XL9 was left open: Escape] | #12 +7487ms SheetChange S1!A2 areas 1 cells 1 [after, main] ; #13 +7487ms SheetChange S1!A3 areas 1 cells 1 [after, main] ; #14 +7487ms SheetChange S1!A4 areas 1 cells 1 [after, main] ; #15 +7487ms SheetChange S1!A5 areas 1 cells 1 [after, main] ; #16 +7487ms SheetChange S1!A6 areas 1 cells 1 [after, main] ; #17 +7487ms SheetChange S1!A7 areas 1 cells 1 [after, main] ; #18 +7487ms SheetChange S1!A8 areas 1 cells 1 [after, main] ; #19 +7487ms SheetChange S1!A9 areas 1 cells 1 [after, main] ; #20 +7487ms SheetChange S1!A10 areas 1 cells 1 [after, main] ; #21 +7487ms AfterCalculate  [after, main] | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10 |
+| Q1 | filter off: Ctrl+Shift+L (no dialog open before) |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter False; A2=String "Q01" B2=Double 10 |
+| Q1 | filter on: Ctrl+Shift+L |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10 |
+| Q1 | filter through the header menu: B1, Alt+Down, then Escape (control: menu only) |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10 |
+| Q1 | resize handle: drag the table's bottom-right corner down two rows (mouse) |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10 |
+| Q1 | Data > Sort: key tips Alt, A, S, S, then OK pressed through UI Automation [a window of class NUIDialog was left open: Escape] [a window of class NUIDialog was left open: Escape] |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10 |

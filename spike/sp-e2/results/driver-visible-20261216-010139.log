@@ -1,0 +1,45 @@
+01:01:39.432 mode visible, what all, out C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\out
+01:01:44.826 started our own Excel, pid 31588, visible False
+01:02:00.772 excel.version=16.0
+excel.build=20527
+process.is64bit=True intptr=8
+process.id=31588
+clr=4.0.30319.42000
+thread.culture=en-US ui=en-US
+excel.decimalSeparator=. thousandsSeparator=, useSystemSeparators=True
+excel.international.decimal=InvalidCastException Unable to cast object of type 'System.Object[*]' to type 'System.Object[]'.
+excel.visible=False interactive=True ready=True
+excel.calculation=COMException 0x80020005 Type mismatch. (Exception from HRESULT: 0x80020005 (DISP_E_TYPEMISMATCH)) automationSecurity=msoAutomationSecurityLow
+excel.autoExpandListRange=True
+comAddins.connected=mbiSpikeE2.Connect,mbiXaddin,VS15ExcelAdaptor
+
+01:02:01.784 Q1 visible: tblA A1:D11 rows 10
+01:02:04.241 Q1 | type 123 + Enter in B2 | #12 +3315ms AfterCalculate  [after, main] ; #13 +3316ms SheetChange S1!B2 areas 1 cells 1 [after, main] | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:05.296 Q1 | select B3:B5, type 7, Ctrl+Enter | #14 +4508ms AfterCalculate  [after, main] ; #15 +4508ms SheetChange S1!B3:B5 areas 1 cells 3 [after, main] | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:06.304 Q1 | Delete on a multi-area selection C2,C4,D6 | #16 +5510ms SheetChange S1!C2,C4,D6 areas 3 cells 3 [after, main] ; #17 +5511ms AfterCalculate  [after, main] | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:07.597 Q1/SP-X3 | type K77 + Tab + 77 + Enter in the row just below the table | #18 +6656ms AfterCalculate  [after, main] ; #19 +6656ms SheetChange S1!A12 areas 1 cells 1 [after, main] ; #20 +6813ms AfterCalculate  [after, main] ; #21 +6813ms SheetChange S1!B12 areas 1 cells 1 [after, main] | tblA A1:D12 rows 11; validation on C12 3 'A,B,C', on C13 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:09.611 Q1/SP-X3 | Ctrl+C on H2:K2, select the cell below the table, Ctrl+V (paste that extends) | #22 +8460ms SheetChange S1!A13:D13 areas 1 cells 4 [after, main] ; #23 +8460ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:11.266 Q1 | Ctrl+X on B3, select F14, Ctrl+V (cut and paste) | #24 +10470ms SheetChange S1!B3 areas 1 cells 1 [after, main] ; #25 +10470ms SheetChange S1!F14 areas 1 cells 1 [after, main] ; #26 +10470ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:13.694 Q1 | drag B4 by its bottom border to G16 (mouse) | #27 +12732ms SheetChange S1!B4 areas 1 cells 1 [after, main] ; #28 +12732ms SheetChange S1!G22 areas 1 cells 1 [after, main] ; #29 +12732ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:17.439 Q1 | Find and Replace: Ctrl+H, K0 -> Q0, Replace All (Alt+A), Enter, Escape |  | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:19.119 Q1 | validation drop-down on C3: Alt+Down, Down, Down, Enter | #30 +18326ms AfterCalculate  [after, main] ; #31 +18326ms SheetChange S1!C3 areas 1 cells 1 [after, main] ; #32 +18326ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:20.411 Q1 | table row insert: Shift+Space (table row), Ctrl+Shift+=  | #33 +19616ms SheetChange S1!A4:D4 areas 1 cells 4 [after, main] ; #34 +19616ms AfterCalculate  [after, main] | tblA A1:D14 rows 13; validation on C14 3 'A,B,C', on C15 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:21.680 Q1 | table row delete: Shift+Space (table row), Ctrl+- | #35 +20880ms SheetChange S1!A4:D4 areas 1 cells 4 [after, main] ; #36 +20880ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:23.564 Q1 | sheet row delete from the row header: right-click row 6's header, D | #37 +22779ms SheetChange S1!6:6 areas 1 cells 16384 [after, main] ; #38 +22779ms AfterCalculate  [after, main] | tblA A1:D12 rows 11; validation on C12 3 'A,B,C', on C13 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:25.450 Q1 | sheet row insert from the row header: right-click row 6's header, I | #39 +24657ms SheetChange S1!6:6 areas 1 cells 16384 [after, main] ; #40 +24657ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K01" B2=Double 123
+01:02:27.142 Q1 | header sort: B1, Alt+Down (filter menu), S (smallest to largest) | #41 +26341ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K04" B2=Double 7
+01:02:30.255 Q1 | Data > Sort: key tips Alt, A, S, S, then Enter (the dialog's defaults) | #42 +29189ms AfterCalculate  [after, main] | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K04" B2=Double 7
+01:02:31.276 Q1 | filter off: Ctrl+Shift+L |  | tblA A1:D13 rows 12; validation on C13 3 'A,B,C', on C14 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "K04" B2=Double 7
+01:02:31.297 FATAL System.Runtime.InteropServices.COMException (0x800AC472): Exception from HRESULT: 0x800AC472
+   at System.Dynamic.ComRuntimeHelpers.CheckThrowException(Int32 hresult, ExcepInfo& excepInfo, UInt32 argErr, String message)
+   at CallSite.Target(Closure , CallSite , ComObject , String )
+   at SpE2Driver.Program.Act(Object hObj, IntPtr xlHwnd, String q, String label, String select, Action input, Int32 waitMs) in C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\src\SpE2Driver\Program.cs:line 190
+   at SpE2Driver.Program.VisibleQ1(Object xl, Object h, IntPtr x) in C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\src\SpE2Driver\Program.cs:line 266
+   at System.Dynamic.UpdateDelegates.UpdateAndExecuteVoid4[T0,T1,T2,T3](CallSite site, T0 arg0, T1 arg1, T2 arg2, T3 arg3)
+   at SpE2Driver.Program.Visible(Object xl, Object h, String what) in C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\src\SpE2Driver\Program.cs:line 156
+   at CallSite.Target(Closure , CallSite , Type , Object , Object , String )
+   at System.Dynamic.UpdateDelegates.UpdateAndExecute4[T0,T1,T2,T3,TRet](CallSite site, T0 arg0, T1 arg1, T2 arg2, T3 arg3)
+   at SpE2Driver.Program.Main(String[] args) in C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\src\SpE2Driver\Program.cs:line 57
+01:02:31.433 NOT quitting: workbooks still open in our instance: Book1
+01:02:31.439 quit: Exception from HRESULT: 0x800AC472
+01:03:01.450 Q15: our Excel (pid 31588) is still running 30 s after Quit

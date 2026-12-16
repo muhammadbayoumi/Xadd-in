@@ -1,0 +1,12 @@
+excel.version=16.0
+excel.build=20527
+process.is64bit=True intptr=8
+process.id=24292
+clr=4.0.30319.42000
+thread.culture=en-US ui=en-US
+excel.decimalSeparator=. thousandsSeparator=, useSystemSeparators=True
+excel.international.decimal=InvalidCastException Unable to cast object of type 'System.Object[*]' to type 'System.Object[]'.
+excel.visible=False interactive=True ready=True
+excel.calculation=COMException 0x80020005 Type mismatch. (Exception from HRESULT: 0x80020005 (DISP_E_TYPEMISMATCH)) automationSecurity=msoAutomationSecurityLow
+excel.autoExpandListRange=True
+comAddins.connected=mbiSpikeE2.Connect,mbiXaddin,VS15ExcelAdaptor

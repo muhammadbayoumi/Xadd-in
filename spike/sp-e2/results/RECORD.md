@@ -4,7 +4,7 @@
 
 Evidence: code and raw results on the never-merging branch [`claude/stationx-excel-spike-2`](https://github.com/muhammadbayoumi/Xadd-in/tree/claude/stationx-excel-spike-2/spike/sp-e2) (folder `spike/sp-e2`, SP-E1's harness under new names). Raw file per question in [`results/`](https://github.com/muhammadbayoumi/Xadd-in/tree/claude/stationx-excel-spike-2/spike/sp-e2/results).
 
-**Excel measured:** Excel 16.0 build 20527, **64-bit**, culture en-US, decimal ".", hidden instance started by the spike (never the owner's), `AutomationSecurity` Low (as for every automation-started Excel). Xadd-in's own build and a development-tools adaptor load in every new instance as before. **32-bit: not measured** (only 64-bit Excel is installed). **Nothing here used a keyboard, a mouse or a visible window**; the UI-driven halves are prepared as the visible run (below) and not run.
+**Excel measured:** Excel 16.0 build 20527, **64-bit**, culture en-US, decimal ".", hidden instance started by the spike (never the owner's), `AutomationSecurity` Low (as for every automation-started Excel). Xadd-in's own build and a development-tools adaptor load in every new instance as before. **32-bit: not measured** (only 64-bit Excel is installed). **The sections above used no keyboard, mouse or visible window**; the UI-driven halves are in "Visible run (2026-12-16)" below.
 
 **How:** a plain COM add-in in-process on Excel's main thread. Every Application event is logged with its thread, whether it was raised **inside** the driver's step call or **after** the call returned (300 ms with Excel's message loop free), and whether the spike's own write (`Probe.Run`, which sets a flag around the assignment) was on the managed stack.
 
@@ -151,9 +151,49 @@ Needs a Microsoft 365 account and a second signed-in session.
 6. **Custom properties do not travel with a copied sheet**, and table names change on a copy into a workbook that has them: identity must rest on the comment (or headers), not the name or a sheet property.
 7. **`Application.Intersect` across sheets throws**; the handler must filter by sheet first.
 
-### The visible run (prepared, not run)
+### The visible run (prepared; run 2026-12-16, see the next section)
 
 In `spike/sp-e2/README.md`: Q1 and SP-X3 with real typing, Ctrl+Enter, Delete on a multi-area selection, typing and pasting below the table, cut/paste and drag, Find and Replace, the validation drop-down, table and row-header insert/delete, header sort, Data > Sort, filter, the resize handle; Q7 with B3 in edit mode (timer tick, modeless window button, background thread, outside the process); Q15's Cancel at the save prompt. Input goes only to the spike's own Excel windows and stops if the focus leaves them.
+
+### Visible run (2026-12-16)
+
+Run after the owner's go-ahead, in the spike's own visible Excel (build 20527, 64-bit), with real keyboard and mouse input through `SendInput`. Input went only to windows of the spike's Excel process, every click point was checked first, and the run would stop if focus left. Raw files: [visible-all.md](https://github.com/muhammadbayoumi/Xadd-in/blob/claude/stationx-excel-spike-2/spike/sp-e2/results/visible-all.md) (Q1, Q7, SP-X3, Q15) and [visible-q1b.md](https://github.com/muhammadbayoumi/Xadd-in/blob/claude/stationx-excel-spike-2/spike/sp-e2/results/visible-q1b.md) (a second pass for the Q1 items the first pass spoiled), plus the three `driver-visible-*.log`.
+
+**Q1 by hand.** Every SheetChange from real input arrived on Excel's main thread, after the keystroke, in Excel's own message loop.
+
+| Action | SheetChange |
+|---|---|
+| typing + Enter | 1, the cell |
+| Ctrl+Enter into B3:B5 | **1**, Target `B3:B5` (3 cells) |
+| Delete on the multi-area selection C2,C4,D6 | **1**, Target `C2,C4,D6`, `Areas.Count` 3 |
+| Ctrl+X, then Ctrl+V | 2: the source, then the destination |
+| mouse drag of a cell by its border | 2: the source, then the destination |
+| Find and Replace, Replace All | **one per replaced cell** (9 events, one cell each) |
+| validation drop-down choice | 1, the cell |
+| table row insert / delete (Shift+Space, Ctrl+Shift+= / Ctrl+-) | 1, the table row `A4:D4` |
+| row-header right-click, Delete / Insert | 1, the whole row `6:6` (16,384 cells) |
+| header sort through the filter menu (Alt+Down, S) | **none** (the rows were sorted) |
+| filter off / on (Ctrl+Shift+L) | **none** |
+| header rename by typing; Ctrl+Z of it | 1 each, `D1` |
+| resize-handle drag; Data > Sort | **not measured**: the drag did not resize the table (the corner point missed the handle), and Data > Sort's dialog stayed open without sorting after OK (Enter, then OK pressed through UI Automation). In the first pass the open Sort dialog also took the filter keystrokes; those rows are void, and the second pass replaces them. |
+
+**SP-X3, typing below the table.** Typing `K77`, Tab, `77`, Enter in the row just below the table auto-expanded it by that row, and the new row's Kind cell had the list validation. A Ctrl+V paste into the row below did the same, raising one SheetChange for the four pasted cells. The cell below the new last row never had the validation.
+
+**Q7 and SP-S9, edit mode.** B3 was put in edit mode (F2, then typing "9"), then B2 was written:
+- **Every write failed at once with 0x800A03EC, not 0x800AC472.** That held from a WinForms timer tick, from a click on the spike's modeless window, from a background STA thread in Excel's process (with retry and without) and from outside the process (with retry and without). The calls returned after 0 to 73 ms; none waited about 3 s.
+- **`RetryRejectedCall` never saw it**, in process or out. The refusal comes back as the call's result.
+- `Application.Ready` read in the timer and window handlers returned **True** while the cell was in edit mode, so `Ready` is no sign of edit mode here.
+- Escape left edit mode without committing; B2 kept its old value.
+- So the refusal code is 0x800A03EC in edit mode and 0x800AC472 while Excel calculates (hidden part). §3.6.4's resubmission has to catch both, in our own code.
+- One more case from this run: while a modal dialog of Excel is open (the Sort dialog), the add-in's own main-thread calls are refused with **0x800AC472**. That refusal stopped the first visible pass.
+
+**Q15, cancelling at the save prompt.** Ctrl+W on a dirty workbook:
+- `WorkbookBeforeClose` fired **before** the prompt (saved=False).
+- The prompt (an `NUIDialog`) came to the front 162 ms after the keystroke.
+- Escape (Cancel) kept the workbook open. **The held `Workbook` reference stayed valid**, a write through it worked, and its workbook-level SheetChange subscription still raised events (1 to 2).
+- Hours of normal use: not run.
+
+**On the way.** The first visible pass stopped itself at the Sort dialog (above). The spike's own Excel (pid 31588, holding only its unsaved test workbook) was ended with `Stop-Process`, and it left no recovery file. The driver now presses Escape on any dialog of Excel's process left in front after an action and logs it, and it retries harness calls refused with 0x800AC472. After the runs, `unregister.ps1` removed the add-in's keys and the two values Excel wrote (the ribbon validation cache and the add-in data key) and found no trace left. No "recent" shortcuts were made. `out` and `bin`/`obj` are deleted, and no Excel process is running.
 
 ### The machine left as found
 

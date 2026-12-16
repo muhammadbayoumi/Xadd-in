@@ -1,0 +1,25 @@
+07:39:44.120 mode visible, what q1b, out C:\Users\sapac\Desktop\Claude\Xadd-in\.claude\worktrees\agent-ac30637683ac602be\spike\sp-e2\out
+07:39:47.431 started our own Excel, pid 24292, visible False
+07:40:02.831 excel.version=16.0
+excel.build=20527
+process.is64bit=True intptr=8
+process.id=24292
+clr=4.0.30319.42000
+thread.culture=en-US ui=en-US
+excel.decimalSeparator=. thousandsSeparator=, useSystemSeparators=True
+excel.international.decimal=InvalidCastException Unable to cast object of type 'System.Object[*]' to type 'System.Object[]'.
+excel.visible=False interactive=True ready=True
+excel.calculation=COMException 0x80020005 Type mismatch. (Exception from HRESULT: 0x80020005 (DISP_E_TYPEMISMATCH)) automationSecurity=msoAutomationSecurityLow
+excel.autoExpandListRange=True
+comAddins.connected=mbiSpikeE2.Connect,mbiXaddin,VS15ExcelAdaptor
+
+07:40:03.316 Q1b visible: tblA A1:D11 rows 10
+07:40:08.086 find/replace: invoked 'Replace All' in bosa_sdm_XL9
+07:40:11.285 Q1 | Find and Replace: Ctrl+H, type K0, Tab, type Q0, Replace All pressed through UI Automation, then Escape for the dialogs [a window of class NUIDialog was left open: Escape] [a window of class bosa_sdm_XL9 was left open: Escape] | #12 +7487ms SheetChange S1!A2 areas 1 cells 1 [after, main] ; #13 +7487ms SheetChange S1!A3 areas 1 cells 1 [after, main] ; #14 +7487ms SheetChange S1!A4 areas 1 cells 1 [after, main] ; #15 +7487ms SheetChange S1!A5 areas 1 cells 1 [after, main] ; #16 +7487ms SheetChange S1!A6 areas 1 cells 1 [after, main] ; #17 +7487ms SheetChange S1!A7 areas 1 cells 1 [after, main] ; #18 +7487ms SheetChange S1!A8 areas 1 cells 1 [after, main] ; #19 +7487ms SheetChange S1!A9 areas 1 cells 1 [after, main] ; #20 +7487ms SheetChange S1!A10 areas 1 cells 1 [after, main] ; #21 +7487ms AfterCalculate  [after, main] | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10
+07:40:12.310 Q1 | filter off: Ctrl+Shift+L (no dialog open before) |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter False; A2=String "Q01" B2=Double 10
+07:40:13.316 Q1 | filter on: Ctrl+Shift+L |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10
+07:40:14.991 Q1 | filter through the header menu: B1, Alt+Down, then Escape (control: menu only) |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10
+07:40:17.378 Q1 | resize handle: drag the table's bottom-right corner down two rows (mouse) |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10
+07:40:20.004 sort: invoked 'OK' in NUIDialog
+07:40:22.420 Q1 | Data > Sort: key tips Alt, A, S, S, then OK pressed through UI Automation [a window of class NUIDialog was left open: Escape] [a window of class NUIDialog was left open: Escape] |  | tblA A1:D11 rows 10; validation on C11 3 'A,B,C', on C12 COMException 0x800A03EC Exception from HRESULT: 0x800A03EC; ShowAutoFilter True; A2=String "Q01" B2=Double 10
+07:40:22.516 Quit sent

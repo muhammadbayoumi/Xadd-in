@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Windows.Automation;
 
 namespace SpE2Driver
 {
@@ -154,6 +155,7 @@ namespace SpE2Driver
             try
             {
                 if (parts.Contains("q1")) VisibleQ1(xl, h, xlHwnd);
+                if (parts.Contains("q1b")) VisibleQ1b(xl, h, xlHwnd);
                 if (parts.Contains("q7")) VisibleQ7(xl, h, xlHwnd);
                 if (parts.Contains("q15")) VisibleQ15(xl, h, xlHwnd);
             }
@@ -186,13 +188,41 @@ namespace SpE2Driver
         private static void Act(object hObj, IntPtr xlHwnd, string q, string label, string select, Action input, int waitMs = 700)
         {
             dynamic h = hObj;
-            if (select != null) h.VSelect(select);
+            if (select != null) Retry(() => (string)h.VSelect(select));
             Thread.Sleep(250);
             if (!Foreground(xlHwnd)) throw new AbortException("Excel not in front before: " + label);
-            h.VTake();
+            Retry(() => (string)h.VTake());
             input();
             Thread.Sleep(waitMs);
-            Row(q, label, (string)h.VTake(), (string)h.VState());
+            string left = CloseDialogs(xlHwnd);
+            Row(q, label + left, Retry(() => (string)h.VTake()), Retry(() => (string)h.VState()));
+        }
+
+        /// <summary>Calls into the harness are refused (0x800AC472) while Excel shows a modal dialog or is busy: retry for up to 5 s.</summary>
+        private static string Retry(Func<string> f)
+        {
+            var sw = Stopwatch.StartNew();
+            while (true)
+            {
+                try { return f(); }
+                catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x800AC472) && sw.ElapsedMilliseconds < 5000) { Log("harness call refused 0x800AC472, retrying"); Thread.Sleep(300); }
+            }
+        }
+
+        /// <summary>If a window of the spike's Excel other than its main window is in front (a dialog left open), press Escape, at most 3 times.</summary>
+        private static string CloseDialogs(IntPtr xlHwnd)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < 3; i++)
+            {
+                var fg = Native.GetForegroundWindow();
+                Native.GetWindowThreadProcessId(fg, out uint pid);
+                if (fg == xlHwnd || pid != ExcelPid) break;
+                sb.Append(" [a window of class " + Native.ClassOf(fg) + " was left open: Escape]");
+                Input.Key(Native.VK_ESCAPE, xlHwnd);
+                Thread.Sleep(500);
+            }
+            return sb.ToString();
         }
 
         private static void VisibleQ1(dynamic xl, dynamic h, IntPtr x)
@@ -223,9 +253,9 @@ namespace SpE2Driver
             });
             Act((object)h, x, "Q1", "Find and Replace: Ctrl+H, K0 -> Q0, Replace All (Alt+A), Enter, Escape", "A1", () =>
             {
-                Input.Chord(Native.VK_CONTROL, 0x48, x); Thread.Sleep(800);
+                Input.Chord(Native.VK_CONTROL, 0x48, x); Thread.Sleep(1500); Log("after Ctrl+H the window in front is " + Native.ClassOf(Native.GetForegroundWindow()));
                 Input.Text("K0", x); Input.Key(Native.VK_TAB, x); Input.Text("Q0", x);
-                Input.Chord(Native.VK_MENU, 0x41, x); Thread.Sleep(800);
+                Input.Chord(Native.VK_MENU, 0x41, x); Thread.Sleep(1500); Log("after Alt+A the window in front is " + Native.ClassOf(Native.GetForegroundWindow()));
                 Input.Key(Native.VK_RETURN, x); Thread.Sleep(400); Input.Key(Native.VK_ESCAPE, x);
             }, 1000);
             Act((object)h, x, "Q1", "validation drop-down on C3: Alt+Down, Down, Down, Enter", "C3", () =>
@@ -259,7 +289,7 @@ namespace SpE2Driver
             });
             Act((object)h, x, "Q1", "Data > Sort: key tips Alt, A, S, S, then Enter (the dialog's defaults)", "B2", () =>
             {
-                Input.Key(Native.VK_MENU, x); Thread.Sleep(300); Input.Text("a", x); Thread.Sleep(300); Input.Text("ss", x); Thread.Sleep(1000); Input.Key(Native.VK_RETURN, x);
+                Input.Key(Native.VK_MENU, x); Thread.Sleep(300); Input.Text("a", x); Thread.Sleep(300); Input.Text("ss", x); Thread.Sleep(1500); Log("after Alt A S S the window in front is " + Native.ClassOf(Native.GetForegroundWindow())); Input.Key(Native.VK_RETURN, x); Thread.Sleep(800);
             }, 1000);
             Act((object)h, x, "Q1", "filter off: Ctrl+Shift+L", "B2", () => Input.Chord2(Native.VK_CONTROL, Native.VK_SHIFT, 0x4C, x));
             Act((object)h, x, "Q1", "filter on: Ctrl+Shift+L", "B2", () => Input.Chord2(Native.VK_CONTROL, Native.VK_SHIFT, 0x4C, x));
@@ -276,6 +306,48 @@ namespace SpE2Driver
             });
             Act((object)h, x, "Q1", "header rename by typing: D1, Note2 + Enter", "D1", () => { Input.Text("Note2", x); Input.Key(Native.VK_RETURN, x); });
             Act((object)h, x, "Q1", "Ctrl+Z (undo the rename)", null, () => Input.Chord(Native.VK_CONTROL, 0x5A, x));
+            h.VClose();
+        }
+
+        /// <summary>Presses a dialog button of the spike's Excel through UI Automation (Invoke), found by its name in the window in front.</summary>
+        private static string InvokeButton(IntPtr xlHwnd, string name)
+        {
+            var fg = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(fg, out uint pid);
+            if (pid != ExcelPid) throw new AbortException("the window in front is not the spike's Excel");
+            var el = AutomationElement.FromHandle(fg).FindFirst(TreeScope.Descendants, new AndCondition(
+                new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
+            if (el == null) return "button '" + name + "' not found in " + Native.ClassOf(fg);
+            ((InvokePattern)el.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            return "invoked '" + name + "' in " + Native.ClassOf(fg);
+        }
+
+        private static void VisibleQ1b(dynamic xl, dynamic h, IntPtr x)
+        {
+            Log("Q1b visible: " + h.VSetup("q1"));
+            Thread.Sleep(800);
+            if (!Foreground(x)) throw new AbortException("Excel could not be brought to the front");
+            string note = "";
+            Act((object)h, x, "Q1", "Find and Replace: Ctrl+H, type K0, Tab, type Q0, Replace All pressed through UI Automation, then Escape for the dialogs", "A1", () =>
+            {
+                Input.Chord(Native.VK_CONTROL, 0x48, x); Thread.Sleep(1500);
+                Input.Text("K0", x); Input.Key(Native.VK_TAB, x); Input.Text("Q0", x); Thread.Sleep(300);
+                note = InvokeButton(x, "Replace All"); Log("find/replace: " + note); Thread.Sleep(1500);
+            }, 500);
+            Act((object)h, x, "Q1", "filter off: Ctrl+Shift+L (no dialog open before)", "B2", () => Input.Chord2(Native.VK_CONTROL, Native.VK_SHIFT, 0x4C, x));
+            Act((object)h, x, "Q1", "filter on: Ctrl+Shift+L", "B2", () => Input.Chord2(Native.VK_CONTROL, Native.VK_SHIFT, 0x4C, x));
+            Act((object)h, x, "Q1", "filter through the header menu: B1, Alt+Down, then Escape (control: menu only)", "B1", () => { Input.Chord(Native.VK_MENU, Native.VK_DOWN, x); Thread.Sleep(600); Input.Key(Native.VK_ESCAPE, x); });
+            Act((object)h, x, "Q1", "resize handle: drag the table's bottom-right corner down two rows (mouse)", null, () =>
+            {
+                int lastRow = int.Parse(((string)h.VBelow()).Replace("A", ""), Inv) - 1;
+                var r = Rect((object)h, "D" + lastRow); var d = Rect((object)h, "D" + (lastRow + 2));
+                Input.Drag(r.x2 - 2, r.y2 - 2, d.x2 - 2, d.y2 - 2, x);
+            });
+            Act((object)h, x, "Q1", "Data > Sort: key tips Alt, A, S, S, then OK pressed through UI Automation", "B2", () =>
+            {
+                Input.Key(Native.VK_MENU, x); Thread.Sleep(300); Input.Text("a", x); Thread.Sleep(300); Input.Text("ss", x); Thread.Sleep(1500);
+                note = InvokeButton(x, "OK"); Log("sort: " + note); Thread.Sleep(800);
+            }, 500);
             h.VClose();
         }
 

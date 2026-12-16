@@ -22,7 +22,7 @@ two never collide.
    never made visible; nothing is typed or clicked.
 4. `unregister.ps1`, `remove-recent.ps1`, and `out` deleted.
 
-## The visible run (prepared, NOT run: owner's go-ahead only)
+## The visible run (run 2026-12-16 with the owner's go-ahead; `q1b` is a second pass for Find and Replace, filter, resize handle and Data > Sort)
 
     register.ps1
     src\SpE2Driver\bin\Release\SpE2Driver.exe visible <out> all      (or q1 / q7 / q15)
