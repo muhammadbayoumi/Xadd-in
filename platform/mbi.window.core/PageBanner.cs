@@ -13,7 +13,7 @@ namespace mbi.window.core
     public sealed class PageBanner
     {
         private const string TooManyActionsMessage =
-            "A banner has one or two actions (design-shell 5.4); a page's others go in its title menu, G1.";
+            "A banner has one or two actions (design-shell 5.4); a page's others go in its ⋯ More menu, A2.5.";
 
         /// <summary>Makes one banner at the top of a page.</summary>
         /// <param name="id">The banner's id, which tells it from the page's other banners, by letter case too.</param>
