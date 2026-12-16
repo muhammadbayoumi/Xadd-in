@@ -29,6 +29,7 @@ namespace mbi.platform.hosting
         private readonly ShellSessionRegistry<ShellWindow> _registry = new ShellSessionRegistry<ShellWindow>();
         private readonly Dictionary<ShellWindow, Session> _sessions = new Dictionary<ShellWindow, Session>();
         private bool _shutDown;
+        private bool _inDestroyed;
 
         /// <summary>
         /// A shell host over the host's services and Windows calls. <paramref name="ui"/> posts a destroyed window's
@@ -87,8 +88,9 @@ namespace mbi.platform.hosting
                     TryDispose(session.Window, "a window");
                 }
 
-                // Waiting edits join through SH-2's IShellContext.Edits; until then there are none to count.
-                _log.Info($"Excel's exit closed {sessions.Count} shell window(s), without prompts.");
+                // Waiting edits join through SH-2's IShellContext.Edits; until then there are none, so the count is 0.
+                const int discardedEdits = 0;
+                _log.Info($"Excel's exit closed {sessions.Count} shell window(s), without prompts; {discardedEdits} waiting edit(s) discarded.");
             }
             catch (Exception ex)
             {
@@ -115,8 +117,9 @@ namespace mbi.platform.hosting
             ShellWindow existing;
             if (_registry.TryGet(moduleId, workbook, out existing))
             {
-                if (existing.WindowState == FormWindowState.Minimized) existing.WindowState = FormWindowState.Normal;
-                existing.Activate();
+                // SW_RESTORE brings a minimised window back as it was, maximised included; then it is brought forward.
+                if (existing.WindowState == FormWindowState.Minimized) _windows.Restore(existing.Handle);
+                _windows.Activate(existing.Handle);
                 return;
             }
 
@@ -181,17 +184,39 @@ namespace mbi.platform.hosting
 
         private void OnDestroyed(object sender, EventArgs e)
         {
-            var window = (ShellWindow)sender;
-            Session session;
-            if (!_sessions.TryGetValue(window, out session)) return;
-            Forget(session);
-            // The handle is gone, so the dispose is posted, not invoked on the window (SP-S: the form is never disposed).
-            _ui.Post(() => TryDispose(window, "a window"));
+            // Inside WM_DESTROY: nothing may escape into the window procedure (it would raise .NET's dialog over Excel).
+            try
+            {
+                var window = (ShellWindow)sender;
+                Session session;
+                if (!_sessions.TryGetValue(window, out session)) return;
+                Forget(session);
+                // The handle is gone, so the dispose is posted, not invoked on the window (SP-S: the form is never
+                // disposed). A dispatcher with no UI context runs the action at once, here: then it is skipped, since
+                // disposing a form inside its own WM_DESTROY is what the post avoids.
+                _inDestroyed = true;
+                try
+                {
+                    _ui.Post(() =>
+                    {
+                        if (!_inDestroyed) TryDispose(window, "a window");
+                    });
+                }
+                finally
+                {
+                    _inDestroyed = false;
+                }
+            }
+            catch (Exception ex)
+            {
+                TryLogError("Cleaning up a destroyed shell window failed.", ex);
+            }
         }
 
         private void Forget(Session session)
         {
-            _sessions.Remove(session.Window);
+            // Once per window: a content's Dispose may close another window, whose Destroyed forgets it first.
+            if (!_sessions.Remove(session.Window)) return;
             session.Window.MoveSizeEnded -= OnMoveSizeEnded;
             session.Window.Destroyed -= OnDestroyed;
             _registry.Remove(session.ModuleId, session.Workbook, session.Window);

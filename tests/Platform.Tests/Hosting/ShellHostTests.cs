@@ -70,7 +70,12 @@ namespace Platform.Tests.Hosting
             public readonly List<string> Errors = new List<string>();
             public readonly List<string> Infos = new List<string>();
             public readonly List<(string Module, WindowPlacementRecord Record)> Written = new List<(string, WindowPlacementRecord)>();
-            public WindowPlacementRecord Saved;
+            public readonly Dictionary<string, WindowPlacementRecord> Saved = new Dictionary<string, WindowPlacementRecord>();
+            public bool ReadThrows;
+            public bool PostInline;
+            public readonly IDialogs Dialogs = new SentinelDialogs();
+            public readonly List<IntPtr> DialogOwners = new List<IntPtr>();
+            public Action<string> BeforeContentDispose;
             public bool ShowThrows;
             public Action OnShow;
             public bool WriteThrows;
@@ -88,11 +93,15 @@ namespace Platform.Tests.Hosting
             }
 
             // IHostServices
-            public IModuleLog CreateLog(string sourceName) => this;
+            public IModuleLog CreateLog(string sourceName) => new NamedLog(sourceName, this);
             public IContentHasher Hasher => null;
             IAnchorSource IHostServices.Anchors => this;
             public IShellSettingsStore Settings => this;
-            public IDialogs DialogsFor(IntPtr owner) => null;
+            public IDialogs DialogsFor(IntPtr owner)
+            {
+                DialogOwners.Add(owner);
+                return Dialogs;
+            }
 
             // IAnchorSource
             public AnchorResult Resolve(WorkbookRef workbook)
@@ -108,7 +117,12 @@ namespace Platform.Tests.Hosting
             }
 
             // IShellSettingsStore
-            public WindowPlacementRecord ReadPlacement(string moduleId, string layoutKey) => Saved;
+            public WindowPlacementRecord ReadPlacement(string moduleId, string layoutKey)
+            {
+                if (ReadThrows) throw new System.IO.InvalidDataException("damaged window.json");
+                WindowPlacementRecord record;
+                return Saved.TryGetValue(moduleId, out record) ? record : null;
+            }
 
             public void WritePlacement(string moduleId, WindowPlacementRecord record)
             {
@@ -127,7 +141,11 @@ namespace Platform.Tests.Hosting
 
             // IUiDispatcher
             public bool IsUiThread => true;
-            public void Post(Action action) => Posted.Add(action);
+            public void Post(Action action)
+            {
+                if (PostInline) action();
+                else Posted.Add(action);
+            }
 
             // IModuleLog
             public void Info(string message) => Infos.Add(message);
@@ -135,14 +153,41 @@ namespace Platform.Tests.Hosting
             public void Error(string message, Exception exception) => Errors.Add(message);
         }
 
+        private sealed class NamedLog : IModuleLog
+        {
+            private readonly Fakes _f;
+
+            public NamedLog(string name, Fakes f)
+            {
+                Name = name;
+                _f = f;
+            }
+
+            public string Name { get; }
+
+            public void Info(string message) => _f.Info(message);
+            public void Warning(string message) => _f.Warning(message);
+            public void Error(string message, Exception exception) => _f.Error(message, exception);
+        }
+
+        private sealed class SentinelDialogs : IDialogs
+        {
+            public void Inform(string title, string message) { }
+            public void Warn(string title, string message) { }
+            public void Error(string title, string message) { }
+            public bool Confirm(string title, string message, string confirmLabel) => false;
+        }
+
         private sealed class Content : IShellContent
         {
+            public Action OnDispose;
             public int Disposed;
             public bool Throws;
 
             public void Dispose()
             {
                 Disposed++;
+                OnDispose?.Invoke();
                 if (Throws) throw new InvalidOperationException("content dispose failed");
             }
         }
@@ -217,6 +262,10 @@ namespace Platform.Tests.Hosting
             Assert.Equal(1, _host.Count);
             Assert.Same(_book, factory.Context.Workbook);
             Assert.Same(w, factory.Context.Dispatcher);
+            Assert.Same(_f.Dialogs, factory.Context.Dialogs);
+            Assert.Equal(new[] { w.Handle }, _f.DialogOwners);
+            Assert.Equal("stationx", ((NamedLog)factory.Context.Log).Name);
+            Assert.Equal(new[] { _owner.Handle }, _f.Windows.MonitorAsked);
         }
 
         [Fact]
@@ -242,6 +291,21 @@ namespace Platform.Tests.Hosting
             Assert.Empty(_trail);
             Assert.Single(_f.Made);
             Assert.Equal(1, _host.Count);
+            Assert.Equal(new[] { _f.Made[0].Handle }, _f.Windows.Activated);
+            Assert.Empty(_f.Windows.Restored);
+        }
+
+        [Fact]
+        public void A_second_press_restores_a_minimised_window_then_activates_it()
+        {
+            Open();
+            var w = _f.Made.Single();
+            w.WindowState = FormWindowState.Minimized;
+
+            Open();
+
+            Assert.Equal(new[] { w.Handle }, _f.Windows.Restored);
+            Assert.Equal(new[] { w.Handle }, _f.Windows.Activated);
         }
 
         [Fact]
@@ -314,11 +378,13 @@ namespace Platform.Tests.Hosting
         {
             string layout = MonitorLayout.KeyOf(_f.Windows.MonitorList);
             var normal = new Rectangle(50, 60, 900, 700);
-            _f.Saved = new WindowPlacementRecord(layout, normal, false, 96);
+            _f.Saved["stationx"] = new WindowPlacementRecord(layout, normal, false, 96);
 
             Open();
+            Open("rebarx");
 
-            Assert.Equal(new[] { normal }, _f.Windows.Placed);
+            var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
+            Assert.Equal(new[] { normal, first }, _f.Windows.Placed);
         }
 
         [Fact]
@@ -328,6 +394,34 @@ namespace Platform.Tests.Hosting
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
             Assert.Equal(new[] { first }, _f.Windows.Placed);
+        }
+
+        [Fact]
+        public void A_store_that_fails_to_read_opens_at_the_first_open_place_and_is_logged()
+        {
+            _f.ReadThrows = true;
+
+            Open();
+
+            var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
+            Assert.Equal(new[] { first }, _f.Windows.Placed);
+            Assert.Single(_f.Errors);
+            Assert.Equal(1, _host.Count);
+        }
+
+        [Fact]
+        public void Without_a_ui_context_a_destroyed_window_is_not_disposed_inside_its_own_destroy()
+        {
+            _f.PostInline = true;
+            var factory = Open();
+            var w = _f.Made.Single();
+
+            w.Kill();
+
+            Assert.False(w.IsDisposed);
+            Assert.Equal(0, _host.Count);
+            Assert.Equal(1, factory.Created.Single().Disposed);
+            Assert.Empty(_f.Errors);
         }
 
         [Fact]
@@ -389,9 +483,24 @@ namespace Platform.Tests.Hosting
             _host.CloseAll("stationx", "switched off");
 
             Assert.Equal(1, _host.Count);
-            Assert.True(_f.Made[0].IsDisposed || !_f.Made[0].IsHandleCreated);
+            Assert.False(_f.Made[0].IsHandleCreated);
             Assert.False(_f.Made[1].IsDisposed);
+            Assert.Single(_f.Posted);
             Assert.Contains(_f.Infos, i => i.Contains("switched off"));
+        }
+
+        [Fact]
+        public void A_content_that_closes_another_window_during_shutdown_leaves_each_content_disposed_once()
+        {
+            var a = Open("stationx");
+            var b = Open("rebarx");
+            a.Created.Single().OnDispose = () => _f.Made[1].Kill();
+
+            _host.Shutdown();
+
+            Assert.Equal(1, a.Created.Single().Disposed);
+            Assert.Equal(1, b.Created.Single().Disposed);
+            Assert.Equal(0, _host.Count);
         }
 
         [Fact]
@@ -409,7 +518,7 @@ namespace Platform.Tests.Hosting
             Assert.Equal("release-all", _trail.Last());
             Assert.Equal(0, _host.Count);
             Assert.Empty(_f.Posted);
-            Assert.Contains(_f.Infos, i => i.Contains("2 shell window"));
+            Assert.Contains(_f.Infos, i => i.Contains("2 shell window") && i.Contains("0 waiting edit"));
 
             _host.Shutdown();
             Assert.Equal(1, _f.ReleaseAllCalls);

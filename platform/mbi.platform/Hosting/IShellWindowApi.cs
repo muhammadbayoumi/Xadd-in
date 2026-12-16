@@ -51,6 +51,9 @@ namespace mbi.platform.hosting
         /// <summary>The foreground window (<c>GetForegroundWindow</c>), or zero.</summary>
         IntPtr Foreground();
 
+        /// <summary>Restores a minimised window as it was before (<c>ShowWindow(SW_RESTORE)</c>), maximised included.</summary>
+        void Restore(IntPtr hwnd);
+
         /// <summary>Brings the window to the foreground and activates it.</summary>
         void Activate(IntPtr hwnd);
     }
