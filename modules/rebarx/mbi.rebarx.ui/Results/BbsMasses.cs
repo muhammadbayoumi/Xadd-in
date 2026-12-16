@@ -25,7 +25,10 @@ namespace mbi.rebarx.ui.results
             ByType = byType;
         }
 
-        /// <summary>The mass by bar size: one row for each diameter of the bars written, smallest first.</summary>
+        /// <summary>
+        /// The mass by bar size: one row for each size of the bars written as the sheet prints it (<see cref="BbsSchedule.Size"/>),
+        /// smallest first, so two diameters that print alike share one row.
+        /// </summary>
         public ResultTable BySize { get; }
 
         /// <summary>
@@ -34,49 +37,58 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         public ResultTable ByType { get; }
 
-        /// <summary>The by-size table's columns: Bar size, and Mass in kg.</summary>
+        /// <summary>The by-size table's columns, as the BBS page the owner answered heads them: Type and size, and Mass in kg.</summary>
         public static IReadOnlyList<ResultColumn> BySizeColumns { get; } = Array.AsReadOnly(new[]
         {
-            new ResultColumn("Bar size", ResultColumnKind.Text),
+            new ResultColumn("Type and size", ResultColumnKind.Text),
             new ResultColumn("Mass", ResultColumnKind.Number, "0.0"),
         });
 
         /// <summary>
-        /// The by-type table's columns: Member, No. of members, Mass of one and Mass, both in kg, and Not calculated, which
-        /// holds the rule ids of a type left out.
+        /// The by-type table's columns, as the BBS page the owner answered heads them: Member, No. of members, Mass per pile and
+        /// Mass, both in kg; then Not calculated, which holds the rule ids of a type left out and is there at every press, so
+        /// the columns never change between presses.
         /// </summary>
         public static IReadOnlyList<ResultColumn> ByTypeColumns { get; } = Array.AsReadOnly(new[]
         {
             new ResultColumn("Member", ResultColumnKind.Text),
             new ResultColumn("No. of members", ResultColumnKind.Number, "0"),
-            new ResultColumn("Mass of one", ResultColumnKind.Number, "0.0"),
+            new ResultColumn("Mass per pile", ResultColumnKind.Number, "0.0"),
             new ResultColumn("Mass", ResultColumnKind.Number, "0.0"),
             new ResultColumn("Not calculated", ResultColumnKind.Text),
         });
 
         /// <summary>
-        /// Builds both tables from the schedule and the BBS written from it. A total row reads "Total written" when any issue
-        /// is an Error, even one that blocks nothing, and "Total" otherwise; its mass is the sum of the column, 0 when no
-        /// type is written.
+        /// Builds both tables from the schedule and the BBS written from it. A total row reads "Total" when the schedule is
+        /// complete (<see cref="PileSchedule.IsComplete"/>), and "Total written" while any Error stands, even one that blocks
+        /// nothing; its mass is the sum of the column, 0 when no type is written. A <paramref name="bbs"/> that writes a type
+        /// not of <paramref name="schedule"/> is refused.
         /// </summary>
         public static BbsMasses Of(PileSchedule schedule, BbsSchedule bbs)
         {
             if (schedule == null) throw new ArgumentNullException(nameof(schedule));
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
+            // Linear in the types: the types written must be the schedule's own, or the two tables would disagree.
+            var types = new HashSet<PileTypeSchedule>(schedule.Types);
+            if (!bbs.Written.All(types.Contains))
+                throw new ArgumentException("The BBS was not written from this schedule.", nameof(bbs));
 
-            string total = schedule.Issues.Any(i => i.Severity == IssueSeverity.Error) ? "Total written" : "Total";
+            string total = schedule.IsComplete ? "Total" : "Total written";
 
-            // One pass over the bars written; the sizes are few, so the sort is of a handful.
-            var bySize = new SortedDictionary<double, double>();
+            // One pass over the bars written, keyed by the size as printed; the sizes are few, so the sort is of a handful.
+            var bySize = new Dictionary<string, Size>(StringComparer.Ordinal);
             foreach (ScheduleBar bar in bbs.Written.SelectMany(t => t.Bars))
             {
-                double kg;
-                bySize.TryGetValue(bar.Bar, out kg);
-                bySize[bar.Bar] = kg + bar.KgTotal;
+                string text = BbsSchedule.Size(bar.Bar);
+                Size size;
+                if (!bySize.TryGetValue(text, out size)) bySize.Add(text, size = new Size(text, bar.Bar));
+                size.Diameter = Math.Min(size.Diameter, bar.Bar);
+                size.Kg += bar.KgTotal;
             }
-            var sizeRows = bySize.Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(BbsSchedule.Size(s.Key)), CellValue.FromNumber(s.Value) })
+            var sizeRows = bySize.Values.OrderBy(s => s.Diameter)
+                                 .Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Text), CellValue.FromNumber(s.Kg) })
                                  .ToList();
-            var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(bySize.Values.Sum()) };
+            var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(bySize.Values.Sum(s => s.Kg)) };
 
             // One row per type in the schedule's order, then the marks typed twice: linear in the types.
             var leftOut = bbs.LeftOut.ToDictionary(l => l.Mark, PileMarks.Comparer);
@@ -87,7 +99,8 @@ namespace mbi.rebarx.ui.results
                 BbsLeftOut left;
                 if (leftOut.TryGetValue(type.Mark, out left))
                 {
-                    typeRows.Add(LeftOutRow(left));
+                    // The page writes a left-out type's pile count; 0 is a count the core refused or found none for.
+                    typeRows.Add(LeftOutRow(left, type.Piles > 0 ? CellValue.FromNumber(type.Piles) : CellValue.Empty));
                     leftOut.Remove(type.Mark);
                     continue;
                 }
@@ -100,7 +113,7 @@ namespace mbi.rebarx.ui.results
             }
             foreach (BbsLeftOut left in bbs.LeftOut)
             {
-                if (leftOut.ContainsKey(left.Mark)) typeRows.Add(LeftOutRow(left));
+                if (leftOut.ContainsKey(left.Mark)) typeRows.Add(LeftOutRow(left, CellValue.Empty));
             }
             var typeTotal = new[] { CellValue.FromText(total), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(written), CellValue.Empty };
 
@@ -108,13 +121,29 @@ namespace mbi.rebarx.ui.results
                                  new ResultTable(ByTypeName, ByTypeColumns, typeRows, typeTotal));
         }
 
-        private static IReadOnlyList<CellValue> LeftOutRow(BbsLeftOut left)
+        private static IReadOnlyList<CellValue> LeftOutRow(BbsLeftOut left, CellValue piles)
         {
             return new[]
             {
-                CellValue.FromText(left.Mark), CellValue.Empty, CellValue.Empty, CellValue.Empty,
+                CellValue.FromText(left.Mark), piles, CellValue.Empty, CellValue.Empty,
                 CellValue.FromText(string.Join(", ", left.RuleIds)),
             };
+        }
+
+        /// <summary>One size as the sheet prints it, its smallest diameter for the order, and the mass of its bars.</summary>
+        private sealed class Size
+        {
+            internal Size(string text, double diameter)
+            {
+                Text = text;
+                Diameter = diameter;
+            }
+
+            internal string Text { get; }
+
+            internal double Diameter { get; set; }
+
+            internal double Kg { get; set; }
         }
     }
 }

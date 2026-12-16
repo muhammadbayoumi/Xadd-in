@@ -18,9 +18,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_columns_are_in_order_with_their_kinds_and_formats()
         {
-            Assert.Equal(new[] { "Bar size Text @", "Mass Number 0.0" },
+            Assert.Equal(new[] { "Type and size Text @", "Mass Number 0.0" },
                          BbsMasses.BySizeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
-            Assert.Equal(new[] { "Member Text @", "No. of members Number 0", "Mass of one Number 0.0", "Mass Number 0.0", "Not calculated Text @" },
+            Assert.Equal(new[] { "Member Text @", "No. of members Number 0", "Mass per pile Number 0.0", "Mass Number 0.0", "Not calculated Text @" },
                          BbsMasses.ByTypeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
         }
 
@@ -90,11 +90,64 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 new[] { CellValue.FromText("P1"), CellValue.FromNumber(2), CellValue.FromNumber(p1.KgPerPile), CellValue.FromNumber(p1.KgTotal), CellValue.Empty },
-                new[] { CellValue.FromText("P2"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText(p2Rules) },
+                new[] { CellValue.FromText("P2"), CellValue.FromNumber(2), CellValue.Empty, CellValue.Empty, CellValue.FromText(p2Rules) },
                 new[] { CellValue.FromText("P3"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("V-03") },
             }, table.Rows);
             Assert.Equal(new[] { CellValue.FromText("Total written"), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(p1.KgTotal), CellValue.Empty },
                          table.TotalRow);
+        }
+
+        [Fact]
+        public void Two_diameters_that_print_alike_share_one_row_by_size()
+        {
+            // P2's longitudinal bars are 16.000000000000004, which prints "T16" as P1's 16 does; every other bar is size 10.
+            PileSchedule schedule = Schedule(1,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 16.000000000000004) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 10, 2500), new RingZoneRow(1, "P2", 0, 12000, 10, 2500) });
+            Assert.Empty(schedule.Issues);
+            double kg16 = schedule.Types.SelectMany(t => t.Bars).Where(b => b.Bar > 15).Sum(b => b.KgTotal);
+
+            ResultTable table = BbsMasses.Of(schedule, BbsSchedule.Of(schedule)).BySize;
+
+            Assert.Equal(new[] { "T10", "T16" }, table.Rows.Select(r => r[0].Text));
+            Assert.Equal(kg16, table.Rows[1][1].Number, 6);
+        }
+
+        [Fact]
+        public void A_type_left_out_with_no_piles_has_an_empty_count()
+        {
+            // P1 has no piles, and its ring zone has no size (V-01), so it is left out with a count of 0.
+            PileSchedule schedule = Schedule(0,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+            Assert.Equal(0, schedule.Types.Single().Piles);
+
+            IReadOnlyList<CellValue> row = BbsMasses.Of(schedule, BbsSchedule.Of(schedule)).ByType.Rows.Single();
+
+            Assert.Equal("P1", row[0].Text);
+            Assert.Equal(CellKind.Empty, row[1].Kind);
+        }
+
+        [Fact]
+        public void A_bbs_written_from_another_schedule_is_refused()
+        {
+            // Two schedules built from the same input are two schedules: a BBS of one does not belong to the other.
+            PileSchedule first = Schedule(1,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
+            PileSchedule second = Schedule(1,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
+
+            Assert.Equal("bbs", Assert.Throws<ArgumentException>(() => BbsMasses.Of(second, BbsSchedule.Of(first))).ParamName);
         }
 
         [Fact]
