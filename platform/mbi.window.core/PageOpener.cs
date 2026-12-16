@@ -25,6 +25,7 @@ namespace mbi.window.core
         private static readonly IReadOnlyList<StatusItem> NoItems = new List<StatusItem>().AsReadOnly();
 
         private static readonly IReadOnlyList<PageAction> NoActions = new List<PageAction>().AsReadOnly();
+        private static readonly IReadOnlyList<ButtonSlot> NoPlaces = new List<ButtonSlot>().AsReadOnly();
 
         private readonly ButtonPart _a2;
         private readonly ButtonPart _d2;
@@ -54,6 +55,7 @@ namespace mbi.window.core
             _d2 = d2;
             StatusItems = NoItems;
             MoreActions = NoActions;
+            MorePlaces = NoPlaces;
         }
 
         /// <summary>The content of the open page's product, or null while no page is open.</summary>
@@ -74,6 +76,14 @@ namespace mbi.window.core
         /// empty list while no page is open or the page has none, and ⋯ More is then hidden.
         /// </summary>
         public IReadOnlyList<PageAction> MoreActions { get; private set; }
+
+        /// <summary>
+        /// The places the menu ⋯ More opens draws and presses, one for each of <see cref="MoreActions"/> in its order:
+        /// each fixed, with the action's id, glyph, label and action, so it keeps a button's rules (its state and reason,
+        /// its confirm text, its run), and inactive as not decided where the action has none, as G1's items were. Made
+        /// again at each open, and empty while ⋯ More is hidden.
+        /// </summary>
+        public IReadOnlyList<ButtonSlot> MorePlaces { get; private set; }
 
         /// <summary>
         /// The items E2 shows after the window's own: the open product's, in its order, or an empty list while no page
@@ -111,15 +121,18 @@ namespace mbi.window.core
                 RequireFree(_a2, page.MainAction, _main, nameof(pageId));
             RequireFree(_d2, tab, nameof(pageId));
 
-            if (page.MainAction != null)
-                _main.Put(page.MainAction);
-            else
-                _main.LeaveOut();
+            // ⋯ More first: Show and Hide are the one step that can refuse (a place left out from outside), so a
+            // refusal leaves every other place as it was.
             if (page.OtherActions.Count > 0)
                 _more.Show();
             else
                 _more.Hide();
+            if (page.MainAction != null)
+                _main.Put(page.MainAction);
+            else
+                _main.LeaveOut();
             MoreActions = page.OtherActions;
+            MorePlaces = PlacesOf(page.OtherActions);
             Content = content;
             Page = page;
             StatusItems = content.StatusItems;
@@ -160,14 +173,33 @@ namespace mbi.window.core
         /// </summary>
         public void Close()
         {
-            _main.LeaveOut();
+            // ⋯ More first, for the reason Open gives.
             _more.Hide();
+            _main.LeaveOut();
             MoreActions = NoActions;
+            MorePlaces = NoPlaces;
             _d2.ClearOwn();
             Content = null;
             Page = null;
             Tab = null;
             StatusItems = NoItems;
+        }
+
+        // A menu's places for a page's actions: fixed, since the menu is made again at each open, and labelled as
+        // ButtonPart.AddOwn labels a product's button.
+        private static IReadOnlyList<ButtonSlot> PlacesOf(IReadOnlyList<PageAction> actions)
+        {
+            if (actions.Count == 0)
+                return NoPlaces;
+            var places = new List<ButtonSlot>(actions.Count);
+            foreach (PageAction action in actions)
+            {
+                var place = new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action,
+                    InactiveReason.NotDecided, null);
+                place.Label = action.Label;
+                places.Add(place);
+            }
+            return places.AsReadOnly();
         }
 
         // D2 holds the tab's main button alone among the product's own: the others are on the tab, for its menu.

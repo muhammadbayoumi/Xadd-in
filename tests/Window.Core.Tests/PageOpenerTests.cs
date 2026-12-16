@@ -86,6 +86,7 @@ namespace Window.Core.Tests
             Assert.Null(window.Opener.Tab);
             Assert.Empty(window.Opener.StatusItems);
             Assert.Empty(window.Opener.MoreActions);
+            Assert.Empty(window.Opener.MorePlaces);
             Assert.Equal(ButtonState.Hidden, window.MorePlace.State);
         }
 
@@ -136,6 +137,53 @@ namespace Window.Core.Tests
             Assert.Equal(ButtonState.Active, more.State);
             Assert.True(more.Press());
             Assert.Equal(1, opened);
+        }
+
+        [Fact]
+        public void More_s_places_carry_each_action_with_its_label_and_press_it()
+        {
+            int checkedInputs = 0;
+            var check = new PageAction("rebarx.check", "Check the inputs", "list-checks", new ButtonAction(() => checkedInputs++));
+            var undecided = new PageAction("rebarx.later", "Later", null, null);
+            var page = new WindowPage("rebarx.p", "P", actions: new[] { check, undecided });
+            var content = new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module,
+                new[] { new PageElement("rebarx.e", "E", new[] { page }) }) });
+            var window = new Window();
+
+            window.Opener.Open(content, "rebarx.p");
+
+            ButtonSlot[] places = window.Opener.MorePlaces.ToArray();
+            Assert.Equal(new[] { "rebarx.check", "rebarx.later" }, places.Select(place => place.Id));
+            Assert.Equal(new[] { "Check the inputs", "Later" }, places.Select(place => place.Label));
+            Assert.Equal("list-checks", places[0].Glyph);
+            Assert.Equal(ButtonScope.Fixed, places[0].Scope);
+            Assert.True(places[0].Press());
+            Assert.Equal(1, checkedInputs);
+            Assert.Equal(ButtonState.Inactive, places[1].State);
+            Assert.Equal(InactiveReason.NotDecided, places[1].Reason);
+
+            window.Opener.Close();
+            Assert.Empty(window.Opener.MorePlaces);
+        }
+
+        [Fact]
+        public void An_open_or_a_close_refused_by_More_left_out_changes_nothing()
+        {
+            // The opener owns A2.5, but the part is public: a place left out from outside refuses Show and Hide, and the
+            // refusal comes before any other change (#624's gate).
+            var window = new Window();
+            WindowContent content = Content();
+            window.Opener.Open(content, "rebarx.schedule");
+            window.MorePlace.LeaveOut();
+
+            Assert.Throws<InvalidOperationException>(() => window.Opener.Open(content, "rebarx.issues-page"));
+            Assert.Equal("rebarx.schedule", window.Opener.Page.Id);
+            Assert.Equal("rebarx.write-schedule", window.MainPlace.Id);
+            Assert.Equal(new[] { "rebarx.check", "rebarx.export" }, window.More);
+
+            Assert.Throws<InvalidOperationException>(() => window.Opener.Close());
+            Assert.Equal("rebarx.schedule", window.Opener.Page.Id);
+            Assert.Equal(ButtonState.Active, window.MainPlace.State);
         }
 
         [Fact]
