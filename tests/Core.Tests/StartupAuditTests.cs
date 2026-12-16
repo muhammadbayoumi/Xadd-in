@@ -34,7 +34,7 @@ namespace Core.Tests
         [Fact]
         public void An_activated_module_s_own_assemblies_and_the_platform_are_expected()
         {
-            string[] loaded = { "mbi.platform", "mbi.stationx.ui", "mbi.stationx.core" };
+            string[] loaded = { "mbi.platform", "mbi.stationx.ui", "mbi.stationx.core", "mbi.window.core" };
 
             Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "stationx" }));
         }
@@ -44,7 +44,7 @@ namespace Core.Tests
         {
             string[] loaded = { "mbi.platform", "mbi.stationx.ui", "mbi.rebarx.core", "mbi.window.core" };
 
-            Assert.Equal(new[] { "mbi.rebarx.core", "mbi.window.core" }, StartupAudit.Unexpected(loaded, new[] { "stationx" }));
+            Assert.Equal(new[] { "mbi.rebarx.core" }, StartupAudit.Unexpected(loaded, new[] { "stationx" }));
         }
 
         [Fact]
@@ -67,7 +67,7 @@ namespace Core.Tests
         [Fact]
         public void An_activation_the_catalogue_does_not_know_allows_the_platform_only()
         {
-            string[] loaded = { "mbi.platform", "mbi.stationx.ui" };
+            string[] loaded = { "mbi.platform", "mbi.stationx.ui", "mbi.window.core" };
 
             Assert.Equal(new[] { "mbi.stationx.ui" }, StartupAudit.Unexpected(loaded, new[] { "unknown" }));
         }

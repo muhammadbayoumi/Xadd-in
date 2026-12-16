@@ -158,12 +158,19 @@ namespace Window.Core.Tests
             => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 #endif
 
+        // The platform references the core from H2 on (#588, agreed with the window session), so the add-in ships it with
+        // the platform: one copy-local reference, as Core.Tests' ModuleCatalogTests holds every shipped assembly. Before
+        // H2 this guard held the add-in off the core until the window used it.
         [Fact]
-        public void The_add_in_does_not_reference_the_core_before_the_window_uses_it()
+        public void The_add_in_ships_the_core_with_the_platform_through_one_reference()
         {
-            string addin = ReadRepoFile("mbiXaddin", "mbiXaddin.csproj");
+            var references = XDocument.Parse(ReadRepoFile("mbiXaddin", "mbiXaddin.csproj")).Descendants()
+                .Where(element => element.Name.LocalName == "ProjectReference")
+                .Select(element => (string)element.Attribute("Include"))
+                .Where(include => include != null && include.IndexOf("mbi.window", StringComparison.OrdinalIgnoreCase) >= 0)
+                .ToList();
 
-            Assert.DoesNotContain("mbi.window", addin, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(new[] { @"..\platform\mbi.window.core\mbi.window.core.csproj" }, references);
         }
 
         [Fact]

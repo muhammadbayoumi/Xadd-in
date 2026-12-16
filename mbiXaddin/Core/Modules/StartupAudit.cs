@@ -14,7 +14,7 @@ namespace mbiXaddin.Core.Modules
 
         /// <summary>
         /// Every loaded assembly whose name starts with "mbi.", in load order and each once, except the assemblies of an
-        /// activated module and, once any module is activated, the platform's. Names compare without regard to case, as
+        /// activated module and, once any module is activated, the platform's (mbi.platform and the window core it references). Names compare without regard to case, as
         /// the runtime binds them; a missing name or id is skipped. The ribbon is usable long before FinalizeStartup, so
         /// a user may legitimately press a module first: that is why the activations are an input.
         /// </summary>
@@ -27,7 +27,7 @@ namespace mbiXaddin.Core.Modules
             foreach (string id in activatedIds)
             {
                 if (string.IsNullOrEmpty(id)) continue;
-                expected.Add(ModuleCatalog.PlatformAssembly);
+                expected.UnionWith(ModuleCatalog.PlatformAssemblies);
                 ModuleDescriptor module = ModuleCatalog.Find(id);
                 if (module != null) expected.UnionWith(module.Assemblies);
             }
