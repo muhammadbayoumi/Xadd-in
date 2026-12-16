@@ -40,13 +40,21 @@ namespace Platform.Tests.Hosting
 
         public IReadOnlyList<MonitorInfo> Monitors() => MonitorList;
 
-        public MonitorInfo MonitorOf(IntPtr hwnd) => MonitorList[0];
+        public MonitorInfo MonitorOf(IntPtr hwnd)
+        {
+            MonitorAsked.Add(hwnd);
+            return MonitorList[0];
+        }
 
         public Point PrimaryWorkAreaOrigin() => MonitorList[0].WorkArea.Location;
 
         public bool IsWindow(IntPtr hwnd) => OwnerAlive;
 
         public IntPtr ForegroundWindow;
+        public readonly List<IntPtr> Restored = new List<IntPtr>();
+        public readonly List<IntPtr> MonitorAsked = new List<IntPtr>();
+
+        public void Restore(IntPtr hwnd) => Restored.Add(hwnd);
 
         public IntPtr Foreground() => ForegroundWindow;
 

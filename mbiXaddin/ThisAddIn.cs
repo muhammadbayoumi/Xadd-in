@@ -288,6 +288,17 @@ namespace mbiXaddin
             // Ensure the shutdown logic runs only once
             if (Interlocked.Exchange(ref _isShutdownProcessed, 1) == 1) return;
 
+            // 0. Modules and their shell windows first, while Excel's windows still exist (design 3.2.6; SP-S, #131).
+            //    It touches nothing when no module was pressed this session (rule L7).
+            try
+            {
+                mbiXaddin.UI.Modules.ModuleSession.ShutdownIfActivated();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("Module shutdown error: " + ex.Message);
+            }
+
             try
             {
                 // 1. Shut down the Ribbon first (unhook events + clean up commands)
