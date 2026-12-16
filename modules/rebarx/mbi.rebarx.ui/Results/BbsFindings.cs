@@ -9,37 +9,21 @@ namespace mbi.rebarx.ui.results
 {
     /// <summary>
     /// The findings on one cell: the platform's, with the core's folded under them (#334, the owner's one finding per
-    /// cell, #335 issuecomment-7671650049). The cell is a table's column on one row, a whole row (no header), a whole
-    /// table (sheet row 0), or none at all for the project's findings, which cite no cell.
+    /// cell, #335 issuecomment-7671650049).
     /// </summary>
     public sealed class CellFindings
     {
-        internal CellFindings(string tableId, string excelName, int sheetRow, string key, string header,
-                              IList<TableProblem> problems, IList<Issue> issues)
+        internal CellFindings(InputCell cell, IList<TableProblem> problems, IList<Issue> issues)
         {
-            TableId = tableId;
-            ExcelName = excelName;
-            SheetRow = sheetRow;
-            Key = key;
-            Header = header;
+            Cell = cell;
             Problems = new ReadOnlyCollection<TableProblem>(problems);
             Issues = new ReadOnlyCollection<Issue>(issues);
         }
 
-        /// <summary>The table's id, such as "PileTypes"; <c>null</c> for the project's findings.</summary>
-        public string TableId { get; }
-
-        /// <summary>The Excel table's name as the read found it; <c>null</c> for the project's findings.</summary>
-        public string ExcelName { get; }
-
-        /// <summary>The row on the sheet, counted from 1; 0 for a whole table, or for the project's findings.</summary>
-        public int SheetRow { get; }
-
-        /// <summary>The row's key, "" for a row without one; <c>null</c> when the cell is in no row.</summary>
-        public string Key { get; }
-
-        /// <summary>The column's header; <c>null</c> when the cell is a whole row or table.</summary>
-        public string Header { get; }
+        /// <summary>
+        /// Where the findings are (<see cref="InputCell"/>), or <c>null</c> for the project's findings, which cite no cell.
+        /// </summary>
+        public InputCell Cell { get; }
 
         /// <summary>The platform's findings on the cell, in the order its read gave them.</summary>
         public IReadOnlyList<TableProblem> Problems { get; }
@@ -61,7 +45,10 @@ namespace mbi.rebarx.ui.results
         ///   when the table has one;
         /// - a core issue is on the first of its cells that names a table (<see cref="PileInput.Find"/>), so an issue that
         ///   cites several cells, such as a repeated pile mark, is listed once; an issue that names no table is in the
-        ///   project's group.
+        ///   project's group;
+        /// - a core issue on a column the table lacks is under the platform's one finding of the missing column, whatever
+        ///   row it cites: the core finds the column blank on every row (#334).
+        /// A table the core cites that RebarX does not hold is the core's mistake, and throws, as <see cref="PileInput.Find"/> does.
         /// The groups follow the tables' order (<see cref="RebarXTables.All"/>), then the sheet row, then the column, a whole
         /// row before its cells and a column the schema does not hold after them. The project's group is last.
         /// </summary>
@@ -84,10 +71,17 @@ namespace mbi.rebarx.ui.results
                 return found;
             };
 
+            // Each column a table lacks, by table id and header: the place of the platform's finding.
+            var missing = new Dictionary<Place, Place>();
             foreach (TableSnapshot table in input.Tables.Values)
             {
                 foreach (TableProblem problem in table.Problems)
-                    at(new Place(table.TableId, table.ExcelName, problem.SheetRow, problem.Key, HeaderOf(table.TableId, problem))).Problems.Add(problem);
+                {
+                    var place = new Place(table.TableId, table.ExcelName, problem.SheetRow, problem.Key, HeaderOf(table.TableId, problem));
+                    at(place).Problems.Add(problem);
+                    if (problem.Kind == TableProblemKind.MissingHeader && problem.Header != null)
+                        missing[Place.Column(table.TableId, problem.Header)] = place;
+                }
             }
 
             foreach (Issue issue in issues)
@@ -95,6 +89,9 @@ namespace mbi.rebarx.ui.results
                 InputCell cell = issue.Cells.Select(input.Find).FirstOrDefault(c => c != null);
                 Place place = cell == null ? Place.Project
                                            : new Place(cell.TableId, cell.ExcelName, cell.SheetRow, cell.Key, cell.Header);
+                Place lacking;
+                if (cell != null && cell.Header != null && missing.TryGetValue(Place.Column(cell.TableId, cell.Header), out lacking))
+                    place = lacking;
                 at(place).Issues.Add(issue);
             }
 
@@ -104,7 +101,7 @@ namespace mbi.rebarx.ui.results
                         .ThenBy(p => ColumnIndex(p.TableId, p.Header))
                         .ThenBy(p => p.Header, StringComparer.Ordinal)
                         .ThenBy(p => p.Key, StringComparer.Ordinal)
-                        .Select(p => new CellFindings(p.TableId, p.ExcelName, p.SheetRow, p.Key, p.Header,
+                        .Select(p => new CellFindings(p.TableId == null ? null : new InputCell(p.TableId, p.ExcelName, p.SheetRow, p.Key, p.Header),
                                                       groups[p].Problems, groups[p].Issues))
                         .ToList();
         }
@@ -154,6 +151,9 @@ namespace mbi.rebarx.ui.results
         private struct Place : IEquatable<Place>
         {
             internal static readonly Place Project = new Place(null, null, 0, null, null);
+
+            /// <summary>A whole column of a table, by its id and header: no row, so it matches no finding's place.</summary>
+            internal static Place Column(string tableId, string header) => new Place(tableId, null, -1, null, header);
 
             internal Place(string tableId, string excelName, int sheetRow, string key, string header)
             {

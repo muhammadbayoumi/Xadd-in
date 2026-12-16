@@ -245,7 +245,12 @@ namespace mbi.rebarx.ui
         }
     }
 
-    /// <summary>Where a cell the core cites sits in the workbook: its table, its row and its column.</summary>
+    /// <summary>
+    /// Where a cell sits in the workbook: its table, its row and its column. A cell the core cites is one column of one
+    /// row, a whole row (no header), a whole table (sheet row 0, no header), or one column of a whole table (sheet row 0
+    /// with a header), as for the Preferences row of a table without one. A cell the platform reports may also sit on the
+    /// header row, with no key, as a missing or repeated header does (<see cref="TableProblem"/>).
+    /// </summary>
     public sealed class InputCell
     {
         internal InputCell(string tableId, string excelName, int sheetRow, string key, string header)
@@ -263,17 +268,21 @@ namespace mbi.rebarx.ui
         /// <summary>The Excel table's name as the read found it, or the name it is created with when the read lacks it.</summary>
         public string ExcelName { get; }
 
-        /// <summary>The row on the sheet, counted from 1; 0 when the cell names its whole table, or a row the read does not hold.</summary>
+        /// <summary>
+        /// The row on the sheet, counted from 1, the header row included; 0 when the cell names its whole table, or a row
+        /// the read does not hold.
+        /// </summary>
         public int SheetRow { get; }
 
         /// <summary>
         /// The row's key, as the platform built it (<see cref="RowSnapshot.Key"/>): "" for a row whose key cell is blank or
-        /// holds an error, and for the Preferences row; <c>null</c> when <see cref="SheetRow"/> is 0. A row is found again by its key and its sheet
-        /// row together, since a key can be blank or shared.
+        /// holds an error, and for the Preferences row; <c>null</c> when the cell is in no body row: <see cref="SheetRow"/>
+        /// 0, or the header row. A row is found again by its key and its sheet row together, since a key can be blank or
+        /// shared.
         /// </summary>
         public string Key { get; }
 
-        /// <summary>The column's header; <c>null</c> when the issue names no column, as for a whole row or table.</summary>
+        /// <summary>The column's header; <c>null</c> when the cell is in no one column, as for a whole row or table.</summary>
         public string Header { get; }
     }
 }

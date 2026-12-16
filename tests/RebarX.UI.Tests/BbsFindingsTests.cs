@@ -36,7 +36,7 @@ namespace RebarX.UI.Tests
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
 
             Assert.Equal(new[] { "PileTypes 5 'P1' Diameter", "PileTypes 5 'P1' Cage length", "PileTypes 6 '' Type", "Piles 5 '' Pile" },
-                         groups.Select(g => g.TableId + " " + g.SheetRow + " '" + g.Key + "' " + g.Header));
+                         groups.Select(g => g.Cell.TableId + " " + g.Cell.SheetRow + " '" + g.Cell.Key + "' " + g.Cell.Header));
         }
 
         /// <summary>
@@ -54,7 +54,45 @@ namespace RebarX.UI.Tests
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
 
             Assert.Equal(new[] { "Piles 5 'A1' Pile: table.duplicate-key | P-01", "Piles 6 'A1' Pile: table.duplicate-key | " },
-                         groups.Where(g => g.TableId == PileTables.Piles).Select(Describe));
+                         groups.Where(g => g.Cell.TableId == PileTables.Piles).Select(Describe));
+        }
+
+        /// <summary>
+        /// The piles' Type column is missing: the platform says so once, of the whole table, and the core finds each pile's
+        /// type blank (V-04). Both piles' issues are under the platform's one finding.
+        /// </summary>
+        [Fact]
+        public void A_core_issue_on_a_missing_column_is_under_the_platforms_one_finding()
+        {
+            object[] headers = RebarXTables.Piles.Columns.Select(c => (object)c.Header).Where(h => (string)h != "Type").ToArray();
+            TableSnapshot piles = Sheet.ReadUnder(RebarXTables.Piles, headers,
+                Sheet.Row("A1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row("A2", 1003.6, 2000, -2.5, -20.5));
+            PileInput input = PileInput.Read(Example.Workbook(piles));
+
+            IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
+
+            Assert.Equal(new[] { "Piles 0 '' Type: table.missing-header | V-04 V-04" },
+                         groups.Where(g => g.Cell.TableId == PileTables.Piles).Select(Describe));
+        }
+
+        /// <summary>
+        /// A zone's key is its Type and its No. together: a key of two columns names no one cell, so the platform's repeated
+        /// key stays on the whole row, and that row's group comes before its cells' groups, such as a Count that is text.
+        /// </summary>
+        [Fact]
+        public void A_repeated_key_of_several_columns_stays_on_its_row_before_its_cells()
+        {
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 10000, "twenty", 25),
+                Sheet.Row("P1", 1, 8000, 10, 25));
+            PileInput input = PileInput.Read(Example.Workbook(longitudinal));
+
+            IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
+
+            // The platform joins a key's parts with U+001F.
+            Assert.Equal(new[] { "LongitudinalZones 5 'P1\u001F1' : table.duplicate-key | ", "LongitudinalZones 5 'P1\u001F1' Count: value.wrong-type | V-01" },
+                         groups.Where(g => g.Cell.TableId == PileTables.Longitudinal && g.Cell.SheetRow == 5).Select(Describe));
         }
 
         [Fact]
@@ -76,7 +114,7 @@ namespace RebarX.UI.Tests
 
         private static string Describe(CellFindings group)
         {
-            return group.TableId + " " + group.SheetRow.ToString(CultureInfo.InvariantCulture) + " '" + group.Key + "' " + group.Header + ": "
+            return group.Cell.TableId + " " + group.Cell.SheetRow.ToString(CultureInfo.InvariantCulture) + " '" + group.Cell.Key + "' " + group.Cell.Header + ": "
                    + string.Join(" ", group.Problems.Select(p => p.RuleId)) + " | " + string.Join(" ", group.Issues.Select(i => i.RuleId));
         }
     }
