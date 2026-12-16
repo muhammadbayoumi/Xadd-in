@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.window;
 using mbiXaddin.Infrastructure.UI;
@@ -53,6 +54,19 @@ namespace mbi.gallery
             _step?.Invoke(this);
             _stepped = true;
         }
+
+        /// <summary>
+        /// Shows the focus cues Windows hides until the keyboard is used (WM_CHANGEUISTATE, UIS_CLEAR, UISF_HIDEFOCUS), as a
+        /// keyboard user sees them: a scripted capture presses no key.
+        /// </summary>
+        public void ShowFocusCues()
+        {
+            SendMessage(Handle, 0x0127, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+            Editor.Invalidate();
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
         protected override void Dispose(bool disposing)
         {

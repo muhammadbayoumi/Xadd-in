@@ -32,80 +32,16 @@ namespace mbi.gallery
     {
         public static readonly NumberFormatInfo ExcelNumbers = new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," };
 
-        // ---- the column descriptions, word for word ----
+        // ---- the column descriptions ----
 
-        private const string ZoneNo = "The zone's number, counted from the top of the cage.";
-        private const string ZoneLength = "Typed. The zone's length. It is the only depth typed: From and To follow from the lengths above it.";
-        private const string ZoneFromTo = "Derived. Where the zone starts and ends, measured down from the top of the cage.";
+        /// <summary>
+        /// The header tooltip of every column: ColumnSpec holds no description yet (Xadd-in#577), so the gallery shows the
+        /// placeholder rather than borrow the concept page's sentences (#147 item 18).
+        /// </summary>
+        public const string TipPending = "[words pending #577]";
 
-        public static readonly IReadOnlyDictionary<string, string> PreferencesTips = new Dictionary<string, string>
-        {
-            ["Stock length"] = "The length of a stock bar, in mm. A longer bar line is cut into stock pieces that lap.",
-            ["Longitudinal lap"] = "The lap of the longitudinal bars, in bar diameters. Shorter than 300 mm with one of a type's bars, it is refused for that type (K-03).",
-            ["Spiral lap"] = "The lap of the spiral bars, in bar diameters. Under 300 mm it is refused, as the longitudinal lap is.",
-            ["Ring lap"] = "The lap that closes a ring, in bar diameters. A welded ring takes its weld length, so it has no minimum.",
-            ["Minimum clear spacing"] = "The least clear gap between longitudinal bars, in mm; 100 by default, after MNL-66's drilled pier detail.",
-            ["Cover"] = "The clear cover to the cage, in mm, for every type. A type overrides it on its Cage page.",
-            ["Size change lap bar"] = "Where the longitudinal bar size changes between two zones, which bar sets the lap: the larger (default) or the smaller.",
-            ["Size change lap position"] = "Where that lap sits: the bars above run one lap down past the change (default), or the bars below start one lap above it.",
-            ["Added bars start"] = "Where bars added going down start: one lap above the top of the zone that needs them (default), or at that zone's top.",
-            ["Lap clear spacing"] = "How the spacing check counts the bars at a lap: the pair as one bar (default), or each bar alone.",
-            ["Ring distribution"] = "How a zone's rings are spread: from its top at its spacing with a ring at its bottom (default), evenly with a ring at each end, or from its top alone.",
-            ["Spiral end turns"] = "Extra turns at the spiral's top and bottom: one and a half, as ACI 318-19 §25.7.3.4 asks (default), or none, as the workbook.",
-        };
-
-        public static readonly IReadOnlyDictionary<string, string> PileTypesTips = new Dictionary<string, string>
-        {
-            ["Type"] = "Typed. The type's mark; it starts every bar mark, such as P1-04.",
-            ["Diameter"] = "Typed. The pile's diameter.",
-            ["Cover"] = "Inherited from Preferences, unless the type overrides it: the clear cover from the pile's face to the cage.",
-            ["Cage length"] = "Typed. The cage's length, from its top at cut-off down.",
-            ["Pile count"] = "Counted from Piles when the type has rows there, else typed. The schedule multiplies by it.",
-        };
-
-        public static readonly IReadOnlyDictionary<string, string> LongitudinalTips = new Dictionary<string, string>
-        {
-            ["No."] = ZoneNo,
-            ["Length"] = ZoneLength,
-            ["Count"] = "Typed. How many longitudinal bars run in the zone.",
-            ["Bar"] = "Typed. The bar diameter. A change between zones is lapped as Preferences says.",
-        };
-
-        public static readonly IReadOnlyDictionary<string, string> SpiralTips = new Dictionary<string, string>
-        {
-            ["No."] = ZoneNo,
-            ["Length"] = ZoneLength,
-            ["Bar"] = "Typed. The spiral bar's diameter.",
-            ["Pitch"] = "Typed. The height of one turn.",
-        };
-
-        public static readonly IReadOnlyDictionary<string, string> RingTips = new Dictionary<string, string>
-        {
-            ["No."] = ZoneNo,
-            ["Length"] = ZoneLength,
-            ["Bar"] = "Typed. The ring bar's diameter.",
-            ["Spacing"] = "Typed. The distance between rings.",
-        };
-
-        public static readonly IReadOnlyDictionary<string, string> PilesTips = new Dictionary<string, string>
-        {
-            ["Pile"] = "Required. The pile's own mark, as on the setting-out plan. Each pile has one row, and no two rows share a mark.",
-            ["Type"] = "Required. A mark from Pile types. It gives the pile its diameter, cage and bars; each row counts as one pile of that type.",
-            ["Easting"] = "Optional. The pile centre's easting on the project grid, in metres. Used for the drawing's plan.",
-            ["Northing"] = "Optional. The pile centre's northing on the project grid, in metres. Used for the drawing's plan.",
-            ["Cut-off"] = "Optional. The level, in metres on the project datum, where the pile is cut; the cage starts here.",
-            ["Toe"] = "Optional. The level of the pile's bottom, in metres on the project datum. With Cut-off it checks the cage length.",
-        };
-
-        public static IReadOnlyDictionary<string, string> TipsOf(TableSchema schema)
-        {
-            if (schema == RebarXTables.Preferences) return PreferencesTips;
-            if (schema == RebarXTables.PileTypes) return PileTypesTips;
-            if (schema == RebarXTables.LongitudinalZones) return LongitudinalTips;
-            if (schema == RebarXTables.SpiralZones) return SpiralTips;
-            if (schema == RebarXTables.RingZones) return RingTips;
-            return PilesTips;
-        }
+        public static IReadOnlyDictionary<string, string> TipsOf(TableSchema schema) =>
+            schema.Columns.ToDictionary(c => c.Header, c => TipPending);
 
         // ---- the rows ----
 
@@ -210,6 +146,18 @@ namespace mbi.gallery
             return store;
         }
 
+        /// <summary>The table as a workbook holds it with one of its columns gone, as when a user deletes a column in Excel.</summary>
+        public static TableSnapshot ReadWithout(TableSchema schema, IEnumerable<CellValue[]> rows, string header)
+        {
+            int gone = schema.Columns.ToList().FindIndex(c => c.Header == header);
+            if (gone < 0) throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
+            var store = new InMemoryTableStore(Hasher.Instance);
+            store.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow,
+                      schema.Columns.Where((c, i) => i != gone).Select(c => c.Header).ToArray(),
+                      rows.Select(r => r.Where((v, i) => i != gone).ToArray()));
+            return store.Read(schema).Snapshot;
+        }
+
         // ---- what the window derives ----
 
         /// <summary>
@@ -239,8 +187,10 @@ namespace mbi.gallery
 
             // The headers are the core's names of the two values, PileTables.From and PileTables.To; RebarXTables names no
             // header for them, since no table holds them.
-            editor.AddDerived(new DerivedColumn(PileTables.From, "Length", rows => each(rows, z => z.From), tip: new ColumnTip(PileTables.From, ZoneFromTo)));
-            editor.AddDerived(new DerivedColumn(PileTables.To, "Length", rows => each(rows, z => z.To), tip: new ColumnTip(PileTables.To, ZoneFromTo)));
+            editor.AddDerived(new DerivedColumn(PileTables.From, "Length", rows => each(rows, z => z.From), tip: new ColumnTip(PileTables.From, TipPending),
+                                                description: TableEditorWords.Pending, refusal: TableEditorWords.Pending));
+            editor.AddDerived(new DerivedColumn(PileTables.To, "Length", rows => each(rows, z => z.To), tip: new ColumnTip(PileTables.To, TipPending),
+                                                description: TableEditorWords.Pending, refusal: TableEditorWords.Pending));
         }
 
         /// <summary>
@@ -251,14 +201,14 @@ namespace mbi.gallery
         {
             CellValue cover = RebarXTables.StartingPreferencesRow()["Cover"];
             int typeColumn = RebarXTables.Piles.Columns.ToList().FindIndex(c => c.Header == "Type");
-            editor.SetFallback(new BlankFallback("Cover", row => cover));
+            editor.SetFallback(new BlankFallback("Cover", row => cover, TableEditorWords.Pending));
             editor.SetFallback(new BlankFallback("Pile count", row =>
             {
                 string type = row["Type"].ToString().Trim();
                 if (type.Length == 0) return CellValue.Empty;
                 int count = piles.Count(p => TableReading.KeyComparer.Equals(p[typeColumn].ToString().Trim(), type));
                 return CellValue.FromNumber(count);
-            }));
+            }, TableEditorWords.Pending));
         }
 
         private static CellValue N(double value) => CellValue.FromNumber(value);

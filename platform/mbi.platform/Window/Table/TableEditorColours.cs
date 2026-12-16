@@ -18,24 +18,28 @@ namespace mbi.platform.window
         /// <param name="gridLine">The lines between cells.</param>
         /// <param name="headerBack">The headers' background, or <c>null</c> to let Windows draw the headers (light themes).</param>
         /// <param name="headerFore">The headers' text, or <c>null</c> with <paramref name="headerBack"/>.</param>
+        /// <param name="headerEdge">The line under the column headers when the theme draws them, or <c>null</c>.</param>
         /// <param name="pendingCellBack">A cell waiting for Excel: its background.</param>
         /// <param name="pendingCellFore">A cell waiting for Excel: its text.</param>
-        /// <param name="addedRowBack">A row added in the window and waiting for Excel: its background.</param>
-        /// <param name="addedRowFore">An added row's text, when rows are marked with their text too.</param>
-        /// <param name="addedRowEdge">An added row's edge on its first cell, when rows are marked with their text too.</param>
-        /// <param name="deletedRowBack">A row deleted in the window and waiting for Excel: its background.</param>
-        /// <param name="deletedRowFore">A deleted row's text and its strikethrough, when rows are marked with their text too.</param>
-        /// <param name="deletedRowEdge">A deleted row's edge on its first cell, when rows are marked with their text too.</param>
+        /// <param name="added">A row added in the window and waiting for Excel.</param>
+        /// <param name="deleted">A row deleted in the window and waiting for Excel; struck through.</param>
+        /// <param name="error">A row with an error.</param>
+        /// <param name="warning">A row with a warning and no error.</param>
         /// <param name="deleteFore">A flat delete button's ×.</param>
         /// <param name="deleteHover">A flat delete button's background under the pointer.</param>
         /// <param name="deletePressed">A flat delete button's background while pressed.</param>
         /// <param name="deleteOff">A flat delete button's × when a rule turns it off.</param>
         /// <param name="skeleton">The loading skeleton's blocks.</param>
-        public TableEditorColours(bool dark, Color background, Color foreground, Color gridLine, Color? headerBack, Color? headerFore,
+        /// <param name="menuBack">The row menu's background.</param>
+        /// <param name="menuFore">The row menu's text.</param>
+        /// <param name="menuHover">The row menu's item under the pointer or the keyboard.</param>
+        /// <param name="menuBorder">The row menu's edge.</param>
+        /// <param name="menuOff">The row menu's text of an item a rule turns off.</param>
+        public TableEditorColours(bool dark, Color background, Color foreground, Color gridLine, Color? headerBack, Color? headerFore, Color? headerEdge,
                                   Color pendingCellBack, Color pendingCellFore,
-                                  Color addedRowBack, Color addedRowFore, Color addedRowEdge,
-                                  Color deletedRowBack, Color deletedRowFore, Color deletedRowEdge,
-                                  Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton)
+                                  RowRole added, RowRole deleted, RowRole error, RowRole warning,
+                                  Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton,
+                                  Color menuBack, Color menuFore, Color menuHover, Color menuBorder, Color menuOff)
         {
             if (headerBack.HasValue != headerFore.HasValue)
                 throw new ArgumentException("The headers' background and text are both given or both left out.", nameof(headerFore));
@@ -46,19 +50,23 @@ namespace mbi.platform.window
             GridLine = Opaque(gridLine, nameof(gridLine));
             HeaderBack = headerBack.HasValue ? Opaque(headerBack.Value, nameof(headerBack)) : (Color?)null;
             HeaderFore = headerFore.HasValue ? Opaque(headerFore.Value, nameof(headerFore)) : (Color?)null;
+            HeaderEdge = headerEdge.HasValue ? Opaque(headerEdge.Value, nameof(headerEdge)) : (Color?)null;
             PendingCellBack = Opaque(pendingCellBack, nameof(pendingCellBack));
             PendingCellFore = Opaque(pendingCellFore, nameof(pendingCellFore));
-            AddedRowBack = Opaque(addedRowBack, nameof(addedRowBack));
-            AddedRowFore = Opaque(addedRowFore, nameof(addedRowFore));
-            AddedRowEdge = Opaque(addedRowEdge, nameof(addedRowEdge));
-            DeletedRowBack = Opaque(deletedRowBack, nameof(deletedRowBack));
-            DeletedRowFore = Opaque(deletedRowFore, nameof(deletedRowFore));
-            DeletedRowEdge = Opaque(deletedRowEdge, nameof(deletedRowEdge));
+            Added = added ?? throw new ArgumentNullException(nameof(added));
+            Deleted = deleted ?? throw new ArgumentNullException(nameof(deleted));
+            Error = error ?? throw new ArgumentNullException(nameof(error));
+            Warning = warning ?? throw new ArgumentNullException(nameof(warning));
             DeleteFore = Opaque(deleteFore, nameof(deleteFore));
             DeleteHover = Opaque(deleteHover, nameof(deleteHover));
             DeletePressed = Opaque(deletePressed, nameof(deletePressed));
             DeleteOff = Opaque(deleteOff, nameof(deleteOff));
             Skeleton = Opaque(skeleton, nameof(skeleton));
+            MenuBack = Opaque(menuBack, nameof(menuBack));
+            MenuFore = Opaque(menuFore, nameof(menuFore));
+            MenuHover = Opaque(menuHover, nameof(menuHover));
+            MenuBorder = Opaque(menuBorder, nameof(menuBorder));
+            MenuOff = Opaque(menuOff, nameof(menuOff));
         }
 
         /// <summary>Whether the theme is dark.</summary>
@@ -79,29 +87,26 @@ namespace mbi.platform.window
         /// <summary>The headers' text, or <c>null</c> when Windows draws the headers.</summary>
         public Color? HeaderFore { get; }
 
+        /// <summary>The line under the column headers when the theme draws them, or <c>null</c>.</summary>
+        public Color? HeaderEdge { get; }
+
         /// <summary>A cell waiting for Excel: its background.</summary>
         public Color PendingCellBack { get; }
 
         /// <summary>A cell waiting for Excel: its text.</summary>
         public Color PendingCellFore { get; }
 
-        /// <summary>A row added in the window and waiting for Excel: its background.</summary>
-        public Color AddedRowBack { get; }
+        /// <summary>A row added in the window and waiting for Excel.</summary>
+        public RowRole Added { get; }
 
-        /// <summary>An added row's text, when rows are marked with their text too.</summary>
-        public Color AddedRowFore { get; }
+        /// <summary>A row deleted in the window and waiting for Excel.</summary>
+        public RowRole Deleted { get; }
 
-        /// <summary>An added row's edge on its first cell, when rows are marked with their text too.</summary>
-        public Color AddedRowEdge { get; }
+        /// <summary>A row with an error.</summary>
+        public RowRole Error { get; }
 
-        /// <summary>A row deleted in the window and waiting for Excel: its background.</summary>
-        public Color DeletedRowBack { get; }
-
-        /// <summary>A deleted row's text and strikethrough, when rows are marked with their text too.</summary>
-        public Color DeletedRowFore { get; }
-
-        /// <summary>A deleted row's edge on its first cell, when rows are marked with their text too.</summary>
-        public Color DeletedRowEdge { get; }
+        /// <summary>A row with a warning and no error.</summary>
+        public RowRole Warning { get; }
 
         /// <summary>A flat delete button's ×.</summary>
         public Color DeleteFore { get; }
@@ -117,6 +122,21 @@ namespace mbi.platform.window
 
         /// <summary>The loading skeleton's blocks.</summary>
         public Color Skeleton { get; }
+
+        /// <summary>The row menu's background.</summary>
+        public Color MenuBack { get; }
+
+        /// <summary>The row menu's text.</summary>
+        public Color MenuFore { get; }
+
+        /// <summary>The row menu's item under the pointer or the keyboard.</summary>
+        public Color MenuHover { get; }
+
+        /// <summary>The row menu's edge.</summary>
+        public Color MenuBorder { get; }
+
+        /// <summary>The row menu's text of an item a rule turns off.</summary>
+        public Color MenuOff { get; }
 
         /// <summary>
         /// <paramref name="colour"/> laid at <paramref name="opacity"/> over the opaque <paramref name="under"/>, as a browser

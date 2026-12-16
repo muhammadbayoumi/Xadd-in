@@ -7,9 +7,9 @@ using Xunit.Abstractions;
 namespace Gallery.Tests
 {
     /// <summary>
-    /// The table editor's colours in Clay against WCAG 2.2 AA (W-S7, #147, round 2). The owner's fill for a waiting cell,
-    /// warning-600 text on warning-300 at 0.75, and the tinted rows' text must hold 4.5:1; the options the owner chooses
-    /// between (the rows' text marks, the flat ×) are measured and written to the test's output, each against its rule.
+    /// The table editor's colours in Clay against WCAG 2.2 AA (W-S7, #147, round 3): 4.5:1 for text, 3:1 for an edge or a
+    /// glyph. The owner's fill for a waiting cell must hold; each row-role mapping the owner chooses from, (A), (B) and (C),
+    /// must hold too, or it cannot be offered (#147 item 8). Every ratio is written to the test's output for the sheet.
     /// </summary>
     public class TableEditorContrastTests
     {
@@ -19,36 +19,72 @@ namespace Gallery.Tests
 
         public static TheoryData<string> Themes() => new TheoryData<string> { "light", "dark" };
 
+        public static TheoryData<string, RowRoles> ThemesAndRoles()
+        {
+            var data = new TheoryData<string, RowRoles>();
+            foreach (string theme in new[] { "light", "dark" })
+            {
+                foreach (RowRoles roles in new[] { RowRoles.A, RowRoles.B, RowRoles.C }) data.Add(theme, roles);
+            }
+            return data;
+        }
+
         private static EditorTheme Find(string name) => name == "light" ? EditorTheme.Light : EditorTheme.Dark;
 
         [Theory]
         [MemberData(nameof(Themes))]
-        public void The_waiting_cell_and_the_tinted_rows_meet_AA(string name)
+        public void The_waiting_cell_meets_AA(string name)
         {
             TableEditorColours c = Find(name).Colours;
             double fill = Report(name, "waiting cell text (warning-600 on warning-300 at 0.75)", c.PendingCellFore, c.PendingCellBack);
-            double added = Report(name, "added row, tint only, text (foreground)", c.Foreground, c.AddedRowBack);
-            double deleted = Report(name, "deleted row, tint only, text (foreground)", c.Foreground, c.DeletedRowBack);
-
             Assert.True(fill >= Contrast.MinimumForText, $"{name}: a waiting cell's text is {fill:0.00}:1.");
-            Assert.True(added >= Contrast.MinimumForText, $"{name}: an added row's text is {added:0.00}:1.");
-            Assert.True(deleted >= Contrast.MinimumForText, $"{name}: a deleted row's text is {deleted:0.00}:1.");
+        }
+
+        [Theory]
+        [MemberData(nameof(ThemesAndRoles))]
+        public void Each_row_role_option_meets_AA(string name, RowRoles roles)
+        {
+            TableEditorColours c = Find(name).ColoursFor(roles);
+            Check(name, roles, "added", c.Added, c.Background);
+            Check(name, roles, "deleted (struck)", c.Deleted, c.Background);
+            Check(name, roles, "error", c.Error, c.Background);
+            Check(name, roles, "warning", c.Warning, c.Background);
         }
 
         [Theory]
         [MemberData(nameof(Themes))]
-        public void The_options_are_measured(string name)
+        public void The_other_parts_are_measured(string name)
         {
             TableEditorColours c = Find(name).Colours;
-            Report(name, "added row, text mark (brand-link), text 4.5", c.AddedRowFore, c.AddedRowBack);
-            Report(name, "added row edge (brand-default), graphic 3", c.AddedRowEdge, c.AddedRowBack);
-            Report(name, "deleted row, text mark (destructive-default), text 4.5", c.DeletedRowFore, c.DeletedRowBack);
-            Report(name, "deleted row edge (destructive-default), graphic 3", c.DeletedRowEdge, c.DeletedRowBack);
             Report(name, "flat x at rest (foreground-muted), text 4.5", c.DeleteFore, c.Background);
             Report(name, "flat x under the pointer (on accent), text 4.5", c.DeleteFore, c.DeleteHover);
             Report(name, "flat x pressed (on tertiary), text 4.5", c.DeleteFore, c.DeletePressed);
             Report(name, "flat x off (tertiary-foreground), exempt", c.DeleteOff, c.Background);
-            if (c.HeaderBack.HasValue) Report(name, "headers drawn in the pack (foreground on secondary)", c.HeaderFore.Value, c.HeaderBack.Value);
+            Report(name, "row menu text (foreground on popover), text 4.5", c.MenuFore, c.MenuBack);
+            Report(name, "row menu text on the item under the pointer (accent), text 4.5", c.MenuFore, c.MenuHover);
+            Report(name, "row menu edge (border on popover), graphic 3", c.MenuBorder, c.Background);
+            Report(name, "row menu item off (tertiary-foreground), exempt", c.MenuOff, c.MenuBack);
+            Report(name, "skeleton (muted on bg), no rule", c.Skeleton, c.Background);
+            if (c.HeaderBack.HasValue)
+            {
+                Report(name, "headers drawn in the pack (foreground on secondary), text 4.5", c.HeaderFore.Value, c.HeaderBack.Value);
+                Report(name, "header area against the rows (secondary on bg), no rule", c.HeaderBack.Value, c.Background);
+                Report(name, "header edge (input on secondary) against the header, graphic 3", c.HeaderEdge.Value, c.HeaderBack.Value);
+                Report(name, "header edge (input on secondary) against the rows, graphic 3", c.HeaderEdge.Value, c.Background);
+            }
+        }
+
+        private void Check(string theme, RowRoles roles, string row, RowRole role, Color background)
+        {
+            string what = $"({roles}) {row}";
+            double text = Report(theme, what + " text, 4.5", role.Fore, role.Back);
+            Assert.True(text >= Contrast.MinimumForText, $"{theme} {what}: text {text:0.00}:1.");
+            Report(theme, what + " row against the background, no rule", role.Back, background);
+            if (role.Edge.HasValue)
+            {
+                double edge = Report(theme, what + " edge on the row, 3", role.Edge.Value, role.Back);
+                Assert.True(edge >= Contrast.MinimumForGraphics, $"{theme} {what}: edge {edge:0.00}:1.");
+            }
         }
 
         private double Report(string theme, string what, Color fore, Color back)

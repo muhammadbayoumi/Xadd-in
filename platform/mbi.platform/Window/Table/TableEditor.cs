@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Forms.Automation;
 using System.Windows.Forms.VisualStyles;
 using mbi.platform.editing;
 
@@ -14,16 +15,20 @@ namespace mbi.platform.window
     /// <summary>
     /// The window's editable grid, bound to one table of a module (W-S7, #147; design-shell.md's component list,
     /// <c>TableEditor</c>). It is Windows' own <see cref="DataGridView"/>, customised and never rebuilt (D16): Windows draws
-    /// its cells, headers, focus, scrollbars, editor and error glyphs; the editor sets their colours from
-    /// <see cref="TableEditorColours"/> and draws only the loading skeleton (W-S5's approved exception), a delete button
-    /// that a rule turns off or that is drawn flat (<see cref="DeleteLook"/>), and a waiting row's edge
-    /// (<see cref="RowMark"/>).
+    /// its cells, headers, focus, scrollbars, editor, drop-down lists, menu and error glyphs; the editor sets their colours
+    /// from <see cref="TableEditorColours"/> and draws only the loading skeleton (W-S5's approved exception), the delete
+    /// button (Windows' push button through <c>ButtonRenderer</c>, or flat: <see cref="DeleteLook"/>), and a row's edge.
     /// <para>
-    /// It never writes to Excel. A committed value raises <see cref="CellEdited"/>, a delete press <see cref="DeleteRequested"/>,
-    /// and the window sends them on; what Excel answers comes back as <see cref="SetPending"/>, <see cref="SetRowPending"/>,
-    /// <see cref="ShowConflict"/> and <see cref="SetFinding"/>. A value is checked before it leaves the cell by the platform's
-    /// stage 1, <see cref="TableReading.CheckCell"/>: a refused value keeps the cell's editor open with its message.
+    /// It never writes to Excel. A committed value raises <see cref="CellEdited"/>, a paste or a cleared selection
+    /// <see cref="EditsCommitted"/>, a delete <see cref="DeleteRequested"/>, and the window sends them on; what Excel answers
+    /// comes back as <see cref="SetPending"/>, <see cref="SetRowPending"/>, <see cref="EndPending"/>,
+    /// <see cref="EndRowPending"/>, <see cref="Rekey"/>, <see cref="ShowConflict"/>, <see cref="ShowRefusedDelete"/>,
+    /// <see cref="ShowPartlyWritten"/> and <see cref="SetFinding"/>. An answer for a row the grid no longer shows, such as
+    /// one a re-read replaced, is ignored and returns <c>false</c>. A value is checked before it leaves the cell by the
+    /// platform's stage 1, <see cref="TableReading.CheckCell"/>.
     /// </para>
+    /// <para>What only colour, italics or a glyph would show is also in words: on the cell's tooltip, in its accessible
+    /// description, and, for a refusal, a conflict and waiting, as a UI Automation notification (#147 items 4 and 24).</para>
     /// <para>The owner's decisions on #147 it keeps: rows 28 px high; headers in words, the description in their tooltip;
     /// derived values read-only and in italics; errors and warnings on Windows' error glyph; one × per row; numbers in the
     /// column's format, right-aligned, and text left-aligned, as Excel's General; left to right only (#566).</para>
@@ -36,7 +41,7 @@ namespace mbi.platform.window
         /// <summary>The width of the delete column and of the row headers, which hold the error glyph, in logical pixels.</summary>
         private const int GlyphColumnWidth = 32;
 
-        /// <summary>The width of a waiting row's edge on its first cell, in logical pixels (grid.css@86c813ec:67, 88).</summary>
+        /// <summary>The width of a row's edge on its leading cell, in logical pixels (grid.css@86c813ec:67, 88: 2px).</summary>
         private const int RowEdgeWidth = 2;
 
         /// <summary>The delete button's text (#147: «one × per row»).</summary>
@@ -44,18 +49,34 @@ namespace mbi.platform.window
 
         private const string DeleteColumnName = "mbi.delete";
 
-        /// <summary>The room Windows' error glyph takes at a cell's trailing side, in logical pixels.</summary>
+        /// <summary>
+        /// The room Windows' error glyph takes at a cell's trailing side, in logical pixels: its 12-px icon and the margins
+        /// DataGridView leaves around it. A cell with a finding keeps this much padding, so the glyph covers no digit.
+        /// </summary>
         private const int GlyphRoom = 20;
 
+        /// <summary>The flat ×'s block: Supabase's tiny button, 26 px high (packages/ui/src/lib/constants.ts@86c813ec:61), rounded-md.</summary>
+        private const int FlatBlock = 26;
+
+        /// <summary>Tailwind 4.2's rounded-md, 0.375rem (Supabase pins tailwindcss ^4.2.4 and does not override it).</summary>
+        private const int RoundedMd = 6;
+
         private readonly TableSchema _schema;
-        private readonly TableEditorColours _colours;
         private readonly List<TableEditorRow> _rows = new List<TableEditorRow>();
+        private readonly Dictionary<TableEditorRow, DataGridViewRow> _gridRowOf = new Dictionary<TableEditorRow, DataGridViewRow>();
+        private readonly Dictionary<TableEditorRow, FindingKind?> _rowKind = new Dictionary<TableEditorRow, FindingKind?>();
         private readonly Dictionary<string, ColumnTip> _tips = new Dictionary<string, ColumnTip>(TableHeaders.Comparer);
         private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
         private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
         private readonly HashSet<DataGridViewCell> _pending = new HashSet<DataGridViewCell>();
-        private readonly Dictionary<DataGridViewCell, string> _findings = new Dictionary<DataGridViewCell, string>();
+        private readonly Dictionary<DataGridViewCell, Finding> _findings = new Dictionary<DataGridViewCell, Finding>();
+        private readonly Dictionary<TableEditorRow, Finding> _rowFindings = new Dictionary<TableEditorRow, Finding>();
         private readonly List<TableProblem> _tableProblems = new List<TableProblem>();
+        private readonly ContextMenuStrip _menu = new ContextMenuStrip();
+        private readonly ToolStripMenuItem _menuDelete = new ToolStripMenuItem();
+        private readonly ToolStripMenuItem _menuShow = new ToolStripMenuItem();
+        private TableEditorColours _colours;
+        private TableEditorWords _words = new TableEditorWords();
         private NumberFormatInfo _numbers = CultureInfo.CurrentCulture.NumberFormat;
         private Font _italic;
         private Font _struck;
@@ -64,9 +85,13 @@ namespace mbi.platform.window
         private int _deletePressedRow = -1;
         private CellValue _editBefore;
         private bool _loading;
-        private string _oneRowRule;
+        private bool _leaving;
+        private bool _rebinding;
+        private string _readOnlyReason;
         private float _scale;
-        private string _rowTextBeforeRefusal;
+        private DataGridViewCell _refusal;
+        private string _refusalText;
+        private TableEditorRow _menuRow;
 
         /// <summary>Creates an editor for one table, with no rows, in the window's colours.</summary>
         public TableEditor(TableSchema schema, TableEditorColours colours)
@@ -76,27 +101,44 @@ namespace mbi.platform.window
 
             DoubleBuffered = true;
             AutoGenerateColumns = false;
-            AllowUserToAddRows = schema.KeyHeaders.Count > 0;
+            // Rows are added by the page's own button ("Add pile", #147 stage 3) through InsertRow, never by Windows'
+            // new-row line (#147 item 9).
+            AllowUserToAddRows = false;
             AllowUserToDeleteRows = false;
             AllowUserToOrderColumns = false;
             AllowUserToResizeRows = false;
-            SelectionMode = DataGridViewSelectionMode.CellSelect;
+            // The row header selects its row, for Delete and the row menu (#147 item 11); a click in a cell selects cells.
+            SelectionMode = Keyed ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.CellSelect;
             MultiSelect = true;
             RightToLeft = RightToLeft.No;
             EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2;
+            // A table of one row has no row to pick, so it shows no row header (#147 item 17).
+            RowHeadersVisible = Keyed;
             RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             ShowCellToolTips = true;
 
-            ApplyColours();
-            foreach (ColumnSpec spec in schema.Columns) Columns.Add(DataColumn(spec.Header));
+            RowTemplate.HeaderCell = new TableRowHeaderCell();
+            foreach (ColumnSpec spec in schema.Columns) Columns.Add(DataColumn(spec));
             Columns.Add(DeleteColumn());
+            foreach (DataGridViewColumn column in Columns) column.HeaderCell = new TableColumnHeaderCell { Value = column.HeaderText };
+
+            // The key columns stay in view as the grid scrolls, so a row is always named (#147 item 11; map row 14).
+            int lastKey = schema.KeyHeaders.Select(h => Columns[schema.FindColumn(h).Header].Index).DefaultIfEmpty(-1).Max();
+            if (lastKey >= 0) Columns[lastKey].Frozen = true;
+
+            _menuDelete.Click += (s, e) => { if (_menuRow != null) RequestDelete(new[] { _menuRow }); };
+            _menuShow.Click += (s, e) => { if (_menuRow != null) ShowInSheetRequested?.Invoke(this, new RowEventArgs(_menuRow)); };
+            _menu.Items.Add(_menuDelete);
+            _menu.Items.Add(_menuShow);
+
+            ApplyColours();
         }
 
         /// <summary>The table the editor is bound to.</summary>
         public TableSchema Schema => _schema;
 
-        /// <summary>The rows shown, in the read's order and then the rows added in the window.</summary>
+        /// <summary>The rows shown, in the grid's order.</summary>
         public IReadOnlyList<TableEditorRow> EditorRows => _rows.AsReadOnly();
 
         /// <summary>The problems of the whole table from the last read, which no row or column of the grid can show.</summary>
@@ -105,11 +147,41 @@ namespace mbi.platform.window
         /// <summary>Whether the skeleton covers the grid while the table is read.</summary>
         public bool IsLoading => _loading;
 
-        /// <summary>How a row waiting for Excel is marked.</summary>
-        public RowMark RowMark { get; set; } = RowMark.Tint;
-
         /// <summary>How the delete button is drawn.</summary>
         public DeleteLook DeleteLook { get; set; } = DeleteLook.Native;
+
+        /// <summary>The row menu, for a picture of it open.</summary>
+        public ContextMenuStrip RowMenu => _menu;
+
+        /// <summary>The last words the editor announced to UI Automation, or <c>null</c>.</summary>
+        public string LastAnnouncement { get; private set; }
+
+        /// <summary>Whether Windows took the last announcement (<see cref="AccessibleObject.RaiseAutomationNotification"/>).</summary>
+        public bool LastAnnouncementRaised { get; private set; }
+
+        /// <summary>The colours. Setting them while the grid is shown redraws it in the new theme (#147 item 15).</summary>
+        public TableEditorColours Colours
+        {
+            get => _colours;
+            set
+            {
+                _colours = value ?? throw new ArgumentNullException(nameof(value));
+                ApplyColours();
+                if (IsHandleCreated) AskForNativeParts();
+                Invalidate();
+            }
+        }
+
+        /// <summary>The words the editor says.</summary>
+        public TableEditorWords Words
+        {
+            get => _words;
+            set
+            {
+                _words = value ?? throw new ArgumentNullException(nameof(value));
+                Invalidate();
+            }
+        }
 
         /// <summary>The separators numbers are shown and typed with: Excel's. Defaults to the current culture's.</summary>
         public NumberFormatInfo NumberFormat
@@ -122,28 +194,26 @@ namespace mbi.platform.window
             }
         }
 
-        /// <summary>
-        /// The words a table of one row gives for keeping it, the tooltip of its turned-off delete button; <c>null</c> for
-        /// none. Only a table without key columns turns its delete button off.
-        /// </summary>
-        public string OneRowRule
-        {
-            get => _oneRowRule;
-            set
-            {
-                _oneRowRule = value;
-                Invalidate();
-            }
-        }
+        /// <summary>Why the table cannot be changed now, such as a workbook that cannot keep a write (D-S4); <c>null</c> when it can.</summary>
+        public string ReadOnlyReason => _readOnlyReason;
 
-        /// <summary>Raised when the user commits a value that passed stage 1.</summary>
+        /// <summary>Raised when the user commits a value in one cell that passed stage 1.</summary>
         public event EventHandler<CellEditedEventArgs> CellEdited;
 
-        /// <summary>Raised when the user presses a row's delete button and the table allows it.</summary>
+        /// <summary>Raised once for a gesture that changed several cells or added rows: a paste, or Delete over a selection.</summary>
+        public event EventHandler<EditsCommittedEventArgs> EditsCommitted;
+
+        /// <summary>Raised when the user asks to delete rows the table allows to be deleted.</summary>
         public event EventHandler<RowDeleteEventArgs> DeleteRequested;
 
-        /// <summary>Raised when a paste reaches a column the user does not type; nothing of it is applied.</summary>
+        /// <summary>Raised when the user asks to see a row in the sheet.</summary>
+        public event EventHandler<RowEventArgs> ShowInSheetRequested;
+
+        /// <summary>Raised when a paste is refused whole; it names the first cell that refused it.</summary>
         public event EventHandler<PasteRefusedEventArgs> PasteRefused;
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Setting the grid up
 
         /// <summary>Sets a column's description, the header's tooltip: the same words as Excel's input message.</summary>
         public void SetTip(string header, ColumnTip tip)
@@ -163,7 +233,8 @@ namespace mbi.platform.window
             DataGridViewColumn after = _schema.FindColumn(derived.After) == null ? null : ColumnOf(derived.After);
             if (after == null) throw new ArgumentException("The table has no column '" + derived.After + "'.", nameof(derived));
 
-            DataGridViewTextBoxColumn column = DataColumn(derived.Header);
+            DataGridViewTextBoxColumn column = TextColumn(derived.Header);
+            column.HeaderCell = new TableColumnHeaderCell { Value = derived.Header };
             column.ReadOnly = true;
             column.ToolTipText = derived.Tip?.Text ?? string.Empty;
             Columns.Insert(after.Index + 1 + _derived.Values.Count(d => TableHeaders.Comparer.Equals(d.After, derived.After)), column);
@@ -181,20 +252,40 @@ namespace mbi.platform.window
             Invalidate();
         }
 
+        /// <summary>
+        /// Stops or allows every change: <paramref name="reason"/> says why the table cannot be changed now, such as a
+        /// workbook that cannot keep a write (D-S4), and is every turned-off ×'s tooltip; <c>null</c> allows changes again.
+        /// </summary>
+        public void SetReadOnly(string reason)
+        {
+            EndEditing();
+            _readOnlyReason = reason;
+            ReadOnly = reason != null;
+            if (reason == null)
+            {
+                foreach (DataGridViewColumn column in Columns) column.ReadOnly = _derived.ContainsKey(column.Name);
+            }
+            Invalidate();
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Reading
+
         /// <summary>Covers the grid with the skeleton while the table is read; the column headers stay.</summary>
         public void BeginLoading()
         {
             EndEditing();
             ClearRows();
             _loading = true;
-            AllowUserToAddRows = false;
             ScrollBars = ScrollBars.None;
             Invalidate();
         }
 
         /// <summary>
-        /// Shows a read of the table: its rows in the read's order, and each problem the read found on its row, its cell
-        /// or its column's header. The table's own problems are kept in <see cref="TableProblems"/>.
+        /// Shows a read of the table: its rows in the read's order, then the rows added in the window that Excel does not
+        /// hold yet, and each problem the read found on its row, its cell or its column's header. The table's own problems
+        /// are kept in <see cref="TableProblems"/>. A read while the user types keeps the editor open, with the typed text,
+        /// on the same row found by its key, and keeps the current cell and the scroll position (design 3.6.6, #147 item 13).
         /// </summary>
         public void Bind(TableSnapshot snapshot)
         {
@@ -202,186 +293,283 @@ namespace mbi.platform.window
             if (!string.Equals(snapshot.TableId, _schema.TableId, StringComparison.Ordinal))
                 throw new ArgumentException("The read is of '" + snapshot.TableId + "', not '" + _schema.TableId + "'.", nameof(snapshot));
 
-            EndEditing();
-            ClearRows();
-            _loading = false;
-            ScrollBars = ScrollBars.Both;
-            AllowUserToAddRows = _schema.KeyHeaders.Count > 0;
-
-            foreach (RowSnapshot read in snapshot.Rows)
+            Kept kept = Keep();
+            _rebinding = true;
+            try
             {
-                var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
-                foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = read[spec.Header];
-                AddRow(new TableEditorRow(read.Key, read.SheetRow, values));
-            }
+                EndEditing();
+                List<TableEditorRow> added = _rows.Where(r => r.IsNew).ToList();
+                var addedPending = added.ToDictionary(r => r, r => PendingHeaders(r));
+                ClearRows();
+                _loading = false;
+                ScrollBars = ScrollBars.Both;
 
-            foreach (TableProblem problem in snapshot.Problems)
+                foreach (RowSnapshot read in snapshot.Rows)
+                {
+                    var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+                    foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = read[spec.Header];
+                    AddRow(new TableEditorRow(read.Key, read.SheetRow, values), -1);
+                }
+                foreach (TableEditorRow row in added)
+                {
+                    AddRow(row, -1);
+                    foreach (string header in addedPending[row]) _pending.Add(CellOf(row, header));
+                }
+
+                foreach (TableProblem problem in snapshot.Problems)
+                {
+                    FindingKind kind = problem.Kind == TableProblemKind.MissingOptionalHeader ? FindingKind.Warning : FindingKind.Error;
+                    if (problem.Key != null)
+                    {
+                        TableEditorRow row = _rows.FirstOrDefault(r => r.SheetRow == problem.SheetRow);
+                        if (row != null) SetFindingCore(row, problem.Header, kind, problem.Message, announce: false);
+                    }
+                    else if (problem.Header != null && ColumnOf(problem.Header) != null)
+                    {
+                        DataGridViewColumnHeaderCell header = ColumnOf(problem.Header).HeaderCell;
+                        if (string.IsNullOrEmpty(header.ErrorText)) header.ErrorText = Prefixed(kind, problem.Message);
+                    }
+                    else
+                    {
+                        _tableProblems.Add(problem);
+                    }
+                }
+
+                Recompute();
+                FitColumns();
+                Restore(kept);
+            }
+            finally
             {
-                if (problem.Key != null)
-                {
-                    TableEditorRow row = _rows.FirstOrDefault(r => r.SheetRow == problem.SheetRow);
-                    if (row != null) SetFinding(row, problem.Header, problem.Message);
-                }
-                else if (problem.Header != null && ColumnOf(problem.Header) != null)
-                {
-                    DataGridViewColumnHeaderCell header = ColumnOf(problem.Header).HeaderCell;
-                    if (string.IsNullOrEmpty(header.ErrorText)) header.ErrorText = problem.Message;
-                }
-                else
-                {
-                    _tableProblems.Add(problem);
-                }
+                _rebinding = false;
             }
-
-            Recompute();
-            FitColumns();
         }
 
+        // ---------------------------------------------------------------------------------------------------------------
+        // Rows the window adds, and the answers Excel gives
+
         /// <summary>
-        /// Adds a row the window made, such as one pasted below the last row, after the rows shown. It is the window's
-        /// until Excel holds it: the caller marks it with <see cref="SetRowPending"/> once it sends it.
+        /// Adds a row the window made, for the page's own button ("Add pile", #147 stage 3), at <paramref name="position"/>
+        /// in the grid or after the last row; the current cell moves to its first cell. It is the window's until Excel holds
+        /// it: the caller marks it with <see cref="SetRowPending"/> once it sends it.
         /// </summary>
-        public TableEditorRow AddNewRow(IReadOnlyDictionary<string, CellValue> values)
+        public TableEditorRow InsertRow(IReadOnlyDictionary<string, CellValue> values, int position = -1)
         {
             if (values == null) throw new ArgumentNullException(nameof(values));
             if (_loading) throw new InvalidOperationException("The table is still being read.");
-            var held = new Dictionary<string, CellValue>(TableHeaders.Comparer);
-            foreach (KeyValuePair<string, CellValue> value in values)
-            {
-                ColumnSpec spec = _schema.FindColumn(value.Key) ?? throw new ArgumentException("The table has no column '" + value.Key + "'.", nameof(values));
-                held[spec.Header] = value.Value;
-            }
-            var row = new TableEditorRow(string.Empty, 0, held);
-            AddRow(row);
+            if (_readOnlyReason != null) throw new InvalidOperationException("The table cannot be changed now.");
+            if (position < -1 || position > _rows.Count) throw new ArgumentOutOfRangeException(nameof(position));
+            EndEditing();
+            TableEditorRow row = NewRow(values);
+            AddRow(row, position);
             Recompute();
+            DataGridViewRow gridRow = _gridRowOf[row];
+            DataGridViewColumn first = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            if (first != null) CurrentCell = gridRow.Cells[first.Index];
             return row;
         }
 
-        /// <summary>The row the read gave this key, or <c>null</c>.</summary>
+        /// <summary>The row the table holds under this key, or <c>null</c>.</summary>
         public TableEditorRow FindRow(string key)
         {
             if (key == null) throw new ArgumentNullException(nameof(key));
             return _rows.FirstOrDefault(r => !r.IsNew && TableReading.KeyComparer.Equals(r.Key, key));
         }
 
-        /// <summary>Marks a cell as waiting for Excel, or clears the mark.</summary>
-        public void SetPending(TableEditorRow row, string header, bool pending)
+        /// <summary>Marks a cell as waiting for Excel, or clears the mark. The first wait is announced.</summary>
+        public bool SetPending(TableEditorRow row, string header, bool pending)
         {
-            DataGridViewCell cell = CellOf(row, header);
+            DataGridViewCell cell = ShownCell(row, header);
+            if (cell == null) return false;
+            bool waitedBefore = Waiting;
             if (pending) _pending.Add(cell);
             else _pending.Remove(cell);
             InvalidateCell(cell);
+            if (pending && !waitedBefore) Announce(_words.Waiting);
+            return true;
         }
 
-        /// <summary>Marks what a row waits for Excel to do.</summary>
-        public void SetRowPending(TableEditorRow row, RowPending pending)
+        /// <summary>Marks what a row waits for Excel to do. The first wait is announced.</summary>
+        public bool SetRowPending(TableEditorRow row, RowPending pending)
         {
             DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            bool waitedBefore = Waiting;
             row.Pending = pending;
             InvalidateRow(gridRow.Index);
+            if (pending != RowPending.None && !waitedBefore) Announce(_words.Waiting);
+            return true;
+        }
+
+        /// <summary>A waiting cell was written: its mark ends (#555's PendingEnded, for one cell).</summary>
+        public bool EndPending(TableEditorRow row, string header) => SetPending(row, header, false);
+
+        /// <summary>
+        /// A waiting row was done: an added row is now the table's, on <paramref name="sheetRow"/>, under the key its values
+        /// make; a deleted row leaves the grid (#555's PendingEnded, for one row).
+        /// </summary>
+        public bool EndRowPending(TableEditorRow row, int sheetRow)
+        {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            if (row.Pending == RowPending.Deleted)
+            {
+                RemoveRow(row);
+                Recompute();
+                return true;
+            }
+            if (row.Pending == RowPending.Added)
+            {
+                if (sheetRow < 1) throw new ArgumentOutOfRangeException(nameof(sheetRow), "A row the table holds has a sheet row.");
+                row.SheetRow = sheetRow;
+                row.Key = TableReading.KeyOf(_schema, row.Values);
+            }
+            row.Pending = RowPending.None;
+            InvalidateRow(gridRow.Index);
+            return true;
+        }
+
+        /// <summary>
+        /// A row whose key a batch changed, such as a zone renumbered after one was inserted above it (#555's Rekeyed): its
+        /// key cells take <paramref name="values"/>, and it is known by the new key and sheet row from now on.
+        /// </summary>
+        public bool Rekey(TableEditorRow row, IReadOnlyDictionary<string, CellValue> values, int sheetRow)
+        {
+            if (values == null) throw new ArgumentNullException(nameof(values));
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                ColumnSpec spec = _schema.FindColumn(value.Key) ?? throw new ArgumentException("The table has no column '" + value.Key + "'.", nameof(values));
+                row.Set(spec.Header, value.Value);
+                gridRow.Cells[spec.Header].Value = value.Value;
+            }
+            row.Key = TableReading.KeyOf(_schema, row.Values);
+            row.SheetRow = sheetRow;
+            Recompute();
+            InvalidateRow(gridRow.Index);
+            return true;
         }
 
         /// <summary>
         /// Shows a finding on a cell, or on its row when <paramref name="header"/> is <c>null</c>, on Windows' error glyph
-        /// with the message as its text: errors and warnings alike (#147). A cell or row keeps its first finding.
+        /// with its words, "Error:" or "Warning:" first: errors and warnings alike (#147). A cell or row keeps its first
+        /// finding; the row's glyph mirrors its first cell's when the row has none of its own (#147 item 11).
         /// </summary>
-        public void SetFinding(TableEditorRow row, string header, string message)
-        {
-            if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A finding needs its message.", nameof(message));
-            if (header == null)
-            {
-                DataGridViewRow gridRow = GridRowOf(row);
-                if (string.IsNullOrEmpty(gridRow.ErrorText)) gridRow.ErrorText = message;
-                return;
-            }
-
-            DataGridViewCell cell = CellOf(row, header);
-            if (_findings.ContainsKey(cell)) return;
-            _findings.Add(cell, message);
-            cell.ErrorText = message;
-            RoomForGlyph(cell.OwningColumn);
-        }
+        public bool SetFinding(TableEditorRow row, string header, FindingKind kind, string message) => SetFindingCore(row, header, kind, message, announce: false);
 
         /// <summary>Clears every finding of the rows, the cells and the headers.</summary>
         public void ClearFindings()
         {
-            foreach (DataGridViewRow gridRow in Rows) gridRow.ErrorText = string.Empty;
-            foreach (DataGridViewCell cell in _findings.Keys) cell.ErrorText = string.Empty;
-            foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
+            var cells = _findings.Keys.ToList();
             _findings.Clear();
+            _rowFindings.Clear();
+            foreach (DataGridViewCell cell in cells) RefreshCell(cell);
+            foreach (DataGridViewRow gridRow in Rows) RefreshRowGlyph(gridRow);
+            foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
         }
 
         /// <summary>
         /// Shows a cell whose write Excel refused because the cell no longer held what the window saw: Excel's value is
-        /// shown again in it, and the message on the error glyph.
+        /// shown again in it, and the message on the error glyph, as an error. It is announced.
         /// </summary>
-        public void ShowConflict(TableEditorRow row, string header, CellValue excelValue, string message)
+        public bool ShowConflict(TableEditorRow row, string header, CellValue excelValue, string message)
         {
             if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A conflict needs its message.", nameof(message));
-            DataGridViewCell cell = CellOf(row, header);
+            DataGridViewCell cell = ShownCell(row, header);
+            if (cell == null) return false;
             row.Set(header, excelValue);
             cell.Value = excelValue;
             _pending.Remove(cell);
-            _findings[cell] = message;
-            cell.ErrorText = message;
+            _findings[cell] = new Finding(FindingKind.Error, Prefixed(FindingKind.Error, message));
+            RefreshCell(cell);
+            RefreshRowGlyph(cell.OwningRow);
             Recompute();
-            RoomForGlyph(cell.OwningColumn);
+            Announce(_findings[cell].Text);
+            return true;
+        }
+
+        /// <summary>A delete Excel refused: the row is no longer waiting, and carries the refusal as an error. It is announced.</summary>
+        public bool ShowRefusedDelete(TableEditorRow row, string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A refusal needs its message.", nameof(message));
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            row.Pending = RowPending.None;
+            _rowFindings[row] = new Finding(FindingKind.Error, Prefixed(FindingKind.Error, message));
+            RefreshRowGlyph(gridRow);
+            InvalidateRow(gridRow.Index);
+            Announce(_rowFindings[row].Text);
+            return true;
         }
 
         /// <summary>
-        /// Pastes a block of tab-separated lines at the current cell, as Excel's clipboard gives it. A block that reaches a
-        /// derived column or the delete column is refused whole, as is one with a value stage 1 refuses; otherwise every
-        /// value is applied and raises <see cref="CellEdited"/>. Returns whether it was applied.
+        /// A batch Excel took only in part (#555's PartlyWritten): the parts it wrote are already ended with
+        /// <see cref="EndPending"/> and <see cref="EndRowPending"/>, the part it refused shown with <see cref="ShowConflict"/>
+        /// or <see cref="ShowRefusedDelete"/>; this says so once, in words.
+        /// </summary>
+        public void ShowPartlyWritten() => Announce(Prefixed(FindingKind.Error, _words.PartlyWritten));
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Paste and typing
+
+        /// <summary>
+        /// Pastes a block of tab-separated lines at the current cell, as Excel's clipboard gives it, as one batch (stage 3
+        /// row 28). Lines past the last row become rows inserted at the end. A block that reaches a derived column or the
+        /// delete column, runs past the last column, or holds a value stage 1 refuses is refused whole: nothing is applied,
+        /// the first cell that refused it shows why and is announced, and <see cref="PasteRefused"/> names it. Otherwise
+        /// <see cref="EditsCommitted"/> is raised once. Returns whether it was applied.
         /// </summary>
         public bool PasteText(string text)
         {
             if (text == null) throw new ArgumentNullException(nameof(text));
-            if (CurrentCell == null || _loading) return false;
+            if (CurrentCell == null || _loading || _readOnlyReason != null) return false;
+            ClearRefusal();
 
             string[] lines = text.Replace("\r\n", "\n").Split('\n');
             int count = lines.Length > 1 && lines[lines.Length - 1].Length == 0 ? lines.Length - 1 : lines.Length;
             List<string[]> block = lines.Take(count).Select(l => l.Split('\t')).ToList();
             int width = block.Max(l => l.Length);
+            int startRow = CurrentCell.RowIndex;
 
             List<DataGridViewColumn> visible = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).OrderBy(c => c.DisplayIndex).ToList();
-            int first = visible.IndexOf(Columns[CurrentCell.ColumnIndex]);
-            List<DataGridViewColumn> targets = visible.Skip(first).Take(width).ToList();
-            var rows = new List<DataGridViewRow>();
-            for (int i = CurrentCell.RowIndex; i < Rows.Count && rows.Count < block.Count; i++)
-            {
-                if (!Rows[i].IsNewRow) rows.Add(Rows[i]);
-            }
+            List<DataGridViewColumn> targets = visible.Skip(visible.IndexOf(Columns[CurrentCell.ColumnIndex])).Take(width).ToList();
 
-            List<DataGridViewColumn> closed = targets.Where(c => c.Name == DeleteColumnName || _derived.ContainsKey(c.Name)).ToList();
-            if (targets.Count < width || rows.Count < block.Count || closed.Count > 0)
+            DataGridViewColumn closed = targets.FirstOrDefault(c => !IsTyped(c));
+            if (closed != null)
             {
-                foreach (DataGridViewColumn column in closed.Where(c => _derived.ContainsKey(c.Name)))
-                {
-                    string words = _derived[column.Name].Tip?.Text;
-                    if (words == null) continue;
-                    foreach (DataGridViewRow gridRow in rows) gridRow.Cells[column.Index].ErrorText = words;
-                    RoomForGlyph(column);
-                }
-                PasteRefused?.Invoke(this, new PasteRefusedEventArgs(closed.Select(c => c.Name).ToList().AsReadOnly()));
-                return false;
+                DerivedColumn derived;
+                string words = _derived.TryGetValue(closed.Name, out derived) && derived.Refusal != null ? derived.Refusal : TableEditorWords.Pending;
+                return RefusePaste(Rows[startRow].Cells[closed.Index], closed.Name, TableRowAt(startRow), 1, words);
+            }
+            if (targets.Count < width)
+            {
+                DataGridViewColumn last = targets[targets.Count - 1];
+                return RefusePaste(Rows[startRow].Cells[last.Index], last.Name, TableRowAt(startRow), 1, _words.PastePastLastColumn);
             }
 
             var edits = new List<CellEditedEventArgs>();
+            var insertedValues = new List<Dictionary<string, CellValue>>();
             for (int r = 0; r < block.Count; r++)
             {
-                var row = (TableEditorRow)rows[r].Tag;
+                int gridIndex = startRow + r;
+                TableEditorRow row = gridIndex < Rows.Count ? TableRowAt(gridIndex) : null;
+                Dictionary<string, CellValue> inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
                 for (int c = 0; c < block[r].Length; c++)
                 {
-                    string header = _schema.FindColumn(targets[c].Name).Header;
-                    CellValue value = Typed(block[r][c]);
-                    TableProblem refused = TableReading.CheckCell(_schema, header, value, row.Key, row.SheetRow);
+                    ColumnSpec spec = _schema.FindColumn(targets[c].Name);
+                    CellValue value = Typed(block[r][c], spec);
+                    // An inserted row is checked only on the values it is given; its key is judged with the whole batch (#555).
+                    TableProblem refused = row == null && value.IsBlank ? null : TableReading.CheckCell(_schema, spec.Header, value, row?.Key ?? string.Empty, row?.SheetRow ?? 0);
                     if (refused != null)
                     {
-                        rows[r].Cells[targets[c].Index].ErrorText = refused.Message;
-                        return false;
+                        DataGridViewCell at = row == null ? null : Rows[gridIndex].Cells[targets[c].Index];
+                        return RefusePaste(at, spec.Header, row, r + 1, refused.Message);
                     }
-                    edits.Add(new CellEditedEventArgs(row, header, row[header], value));
+                    if (row != null) edits.Add(new CellEditedEventArgs(row, spec.Header, row[spec.Header], value));
+                    else inserted[spec.Header] = value;
                 }
+                if (inserted != null) insertedValues.Add(inserted);
             }
 
             foreach (CellEditedEventArgs edit in edits)
@@ -389,15 +577,26 @@ namespace mbi.platform.window
                 edit.Row.Set(edit.Header, edit.After);
                 CellOf(edit.Row, edit.Header).Value = edit.After;
             }
+            var insertedRows = new List<TableEditorRow>();
+            foreach (Dictionary<string, CellValue> values in insertedValues)
+            {
+                TableEditorRow row = NewRow(values);
+                AddRow(row, -1);
+                insertedRows.Add(row);
+            }
             Recompute();
-            foreach (CellEditedEventArgs edit in edits) CellEdited?.Invoke(this, edit);
+            EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(edits.AsReadOnly(), insertedRows.AsReadOnly()));
             return true;
         }
 
-        /// <summary>The value a typed text stands for, as Excel's General takes it: a number, TRUE or FALSE, or the text.</summary>
-        public CellValue Typed(string text)
+        /// <summary>
+        /// The value a typed text stands for. In a text column it stays text, as typed (#147 item 28: a mark such as "12"
+        /// keeps its kind); elsewhere as Excel's General takes it: a number, TRUE or FALSE, or the text.
+        /// </summary>
+        public CellValue Typed(string text, ColumnSpec spec = null)
         {
             if (text == null || text.Trim().Length == 0) return CellValue.Empty;
+            if (spec != null && spec.Type == ColumnType.Text) return CellValue.FromText(text);
             double number;
             if (double.TryParse(text.Trim(), NumberStyles.Float | NumberStyles.AllowThousands, _numbers, out number)
                 && !double.IsNaN(number) && !double.IsInfinity(number))
@@ -421,20 +620,75 @@ namespace mbi.platform.window
             }
         }
 
+        // ---------------------------------------------------------------------------------------------------------------
+        // What the cells say in words
+
+        /// <summary>
+        /// A cell's accessible description: everything the grid shows of it only by colour, italics or a glyph — its finding
+        /// or refusal, that it waits for Excel, that its row was added or deleted and waits, that its value is inherited or
+        /// derived (#147 items 4 and 24).
+        /// </summary>
+        internal string DescribeCell(DataGridViewCell cell)
+        {
+            if (cell == null || cell.RowIndex < 0 || cell.ColumnIndex < 0) return null;
+            var parts = new List<string>();
+            if (!string.IsNullOrEmpty(cell.ErrorText)) parts.Add(cell.ErrorText);
+            if (_pending.Contains(cell)) parts.Add(_words.Waiting);
+            TableEditorRow row = TableRowAt(cell.RowIndex);
+            if (row != null && row.Pending == RowPending.Added) parts.Add(_words.AddedRow);
+            if (row != null && row.Pending == RowPending.Deleted) parts.Add(_words.DeletedRow);
+            string italic = ItalicDescription(cell);
+            if (italic != null) parts.Add(italic);
+            return parts.Count == 0 ? null : string.Join(" ", parts);
+        }
+
+        /// <summary>The delete button's accessible name: "Delete row" and the row's key (#147 item 3).</summary>
+        internal string DeleteName(int rowIndex)
+        {
+            TableEditorRow row = TableRowAt(rowIndex);
+            string key = row == null || !Keyed ? string.Empty : TableReading.DisplayKey(TableReading.KeyOf(_schema, row.Values));
+            return key.Length == 0 ? _words.DeleteRow : _words.DeleteRow + " " + key;
+        }
+
+        /// <summary>Why a row's delete is off, or <c>null</c> when the row can be deleted.</summary>
+        internal string DeleteOffReason(int rowIndex)
+        {
+            if (_readOnlyReason != null) return _readOnlyReason;
+            if (!Keyed) return _words.OneRowRule;
+            TableEditorRow row = TableRowAt(rowIndex);
+            if (row == null) return string.Empty;
+            if (row.Pending == RowPending.Deleted) return _words.AlreadyDeleting;
+            return null;
+        }
+
+        /// <summary>Runs the editor's formatting for a cell Windows does not format through <see cref="OnCellFormatting"/>.</summary>
+        internal DataGridViewCellFormattingEventArgs FormatCell(int columnIndex, int rowIndex, object value, DataGridViewCellStyle style)
+        {
+            var e = new DataGridViewCellFormattingEventArgs(columnIndex, rowIndex, value, typeof(string), style);
+            OnCellFormatting(e);
+            if (!e.FormattingApplied) e.Value = value is CellValue ? Shown((CellValue)value, FormatOf(Columns[columnIndex].Name)) : value?.ToString();
+            return e;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Windows' events
+
         /// <inheritdoc />
         protected override void OnCellFormatting(DataGridViewCellFormattingEventArgs e)
         {
             base.OnCellFormatting(e);
-            if (e.RowIndex < 0 || e.ColumnIndex < 0 || Rows[e.RowIndex].IsNewRow) return;
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.RowIndex >= Rows.Count) return;
             DataGridViewColumn column = Columns[e.ColumnIndex];
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
             if (row == null) return;
 
-            if (row.Pending == RowPending.Added) e.CellStyle.BackColor = _colours.AddedRowBack;
-            else if (row.Pending == RowPending.Deleted) e.CellStyle.BackColor = _colours.DeletedRowBack;
+            RowRole role = RoleOf(row);
+            if (role != null)
+            {
+                e.CellStyle.BackColor = role.Back;
+                e.CellStyle.ForeColor = role.Fore;
+            }
             if (column.Name == DeleteColumnName) return;
-            bool marked = RowMark == RowMark.TintAndText && row.Pending != RowPending.None;
-            if (marked) e.CellStyle.ForeColor = row.Pending == RowPending.Added ? _colours.AddedRowFore : _colours.DeletedRowFore;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
             string format = FormatOf(column.Name);
@@ -456,7 +710,7 @@ namespace mbi.platform.window
             e.CellStyle.Alignment = value.Kind == CellKind.Number ? DataGridViewContentAlignment.MiddleRight
                                   : value.Kind == CellKind.Boolean || value.Kind == CellKind.Error ? DataGridViewContentAlignment.MiddleCenter
                                   : DataGridViewContentAlignment.MiddleLeft;
-            bool struck = marked && row.Pending == RowPending.Deleted;
+            bool struck = row.Pending == RowPending.Deleted;
             if (italic || struck) e.CellStyle.Font = italic && struck ? ItalicStruck() : italic ? Italic() : Struck();
 
             if (_pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]))
@@ -471,7 +725,7 @@ namespace mbi.platform.window
         {
             base.OnCellParsing(e);
             if (e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name == DeleteColumnName) return;
-            e.Value = Typed(e.Value as string);
+            e.Value = Typed(e.Value as string, _schema.FindColumn(Columns[e.ColumnIndex].Name));
             e.ParsingApplied = true;
         }
 
@@ -480,6 +734,7 @@ namespace mbi.platform.window
         {
             base.OnCellBeginEdit(e);
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            if (_refusal != null && _refusal != cell) ClearRefusal();
             _editBefore = cell.Value is CellValue ? (CellValue)cell.Value : CellValue.Empty;
         }
 
@@ -489,62 +744,63 @@ namespace mbi.platform.window
             base.OnEditingControlShowing(e);
             // A blank cell with a fallback shows its italic value; the editor opens empty, so typing replaces it and a
             // press of Enter keeps the blank.
-            if (_editBefore.IsBlank) e.Control.Text = string.Empty;
+            if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
+            if (e.Control is ComboBox && _colours.Dark && e.Control.IsHandleCreated) SetWindowTheme(e.Control.Handle, "DarkMode_CFD", null);
         }
 
-        /// <summary>Stage 1: a value the platform's rules refuse keeps the editor open, with the message on the glyph.</summary>
+        /// <summary>
+        /// Stage 1: a value the platform's rules refuse keeps the editor open, with the message on the glyph and announced;
+        /// Escape takes the value and the glyph back (#147 item 1). Focus leaving the grid is never held (#147 item 19): the
+        /// cell then takes its value back and keeps the glyph that says why.
+        /// </summary>
         protected override void OnCellValidating(DataGridViewCellValidatingEventArgs e)
         {
             base.OnCellValidating(e);
-            if (!IsCurrentCellInEditMode || e.RowIndex < 0 || Rows[e.RowIndex].IsNewRow) return;
+            if (_rebinding || !IsCurrentCellInEditMode || e.RowIndex < 0) return;
             ColumnSpec spec = _schema.FindColumn(Columns[e.ColumnIndex].Name);
-            if (spec == null) return;
+            TableEditorRow row = TableRowAt(e.RowIndex);
+            if (spec == null || row == null) return;
 
-            var row = (TableEditorRow)Rows[e.RowIndex].Tag;
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
-            TableProblem refused = TableReading.CheckCell(_schema, spec.Header, Typed(e.FormattedValue as string), row.Key, row.SheetRow);
-            DataGridViewRow gridRow = Rows[e.RowIndex];
-            if (refused != null)
+            TableProblem refused = TableReading.CheckCell(_schema, spec.Header, Typed(e.FormattedValue as string, spec), row.Key, row.SheetRow);
+            if (refused == null)
             {
-                // Windows' editor covers the cell's own glyph while it is open, so the row's glyph carries the message too.
-                if (_rowTextBeforeRefusal == null) _rowTextBeforeRefusal = gridRow.ErrorText ?? string.Empty;
-                cell.ErrorText = refused.Message;
-                gridRow.ErrorText = refused.Message;
-                RoomForGlyph(cell.OwningColumn);
-                e.Cancel = true;
+                if (_refusal == cell) ClearRefusal();
                 return;
             }
 
-            string finding;
-            cell.ErrorText = _findings.TryGetValue(cell, out finding) ? finding : string.Empty;
-            if (_rowTextBeforeRefusal != null)
-            {
-                gridRow.ErrorText = _rowTextBeforeRefusal;
-                _rowTextBeforeRefusal = null;
-            }
+            bool announced = _refusal == cell && _refusalText == Prefixed(FindingKind.Error, refused.Message);
+            ShowRefusal(cell, refused.Message);
+            if (!announced) Announce(_refusalText);
+            if (!_leaving) e.Cancel = true;
         }
 
         /// <inheritdoc />
         protected override void OnCellEndEdit(DataGridViewCellEventArgs e)
         {
             base.OnCellEndEdit(e);
-            if (e.RowIndex < 0 || Rows[e.RowIndex].IsNewRow) return;
+            if (_rebinding || e.RowIndex < 0) return;
             ColumnSpec spec = _schema.FindColumn(Columns[e.ColumnIndex].Name);
-            var row = Rows[e.RowIndex].Tag as TableEditorRow;
+            TableEditorRow row = TableRowAt(e.RowIndex);
             if (spec == null || row == null) return;
 
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
             CellValue after = cell.Value is CellValue ? (CellValue)cell.Value : CellValue.Empty;
-            if (after == _editBefore) return;
+            if (after == _editBefore)
+            {
+                // Escape, or a value typed back: nothing leaves the cell, and a refusal it showed goes with it.
+                if (_refusal == cell && !_leaving) ClearRefusal();
+                return;
+            }
 
-            // EndEdit commits without validating, as when the window closes the editor itself: a value stage 1 refuses never
-            // leaves the cell, which takes its value back and shows why.
+            // EndEdit commits without validating, as when the window closes the editor itself or focus leaves: a value
+            // stage 1 refuses never leaves the cell, which takes its value back and shows why.
             TableProblem refused = TableReading.CheckCell(_schema, spec.Header, after, row.Key, row.SheetRow);
             if (refused != null)
             {
                 cell.Value = _editBefore;
-                cell.ErrorText = refused.Message;
+                ShowRefusal(cell, refused.Message);
                 return;
             }
             row.Set(spec.Header, after);
@@ -553,57 +809,83 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc />
-        protected override void OnUserAddedRow(DataGridViewRowEventArgs e)
+        protected override void OnLeave(EventArgs e)
         {
-            base.OnUserAddedRow(e);
-            // The row Windows turned from the new-row line into a row: it is the window's until Excel holds it.
-            DataGridViewRow added = Rows[e.Row.Index - 1];
-            var row = new TableEditorRow(string.Empty, 0, new Dictionary<string, CellValue>(TableHeaders.Comparer));
-            added.Tag = row;
-            _rows.Add(row);
+            _leaving = true;
+            base.OnLeave(e);
+        }
+
+        /// <inheritdoc />
+        protected override void OnValidated(EventArgs e)
+        {
+            base.OnValidated(e);
+            _leaving = false;
+        }
+
+        /// <inheritdoc />
+        protected override void OnEnter(EventArgs e)
+        {
+            _leaving = false;
+            base.OnEnter(e);
         }
 
         /// <inheritdoc />
         protected override void OnCellContentClick(DataGridViewCellEventArgs e)
         {
             base.OnCellContentClick(e);
-            if (e.RowIndex < 0 || Columns[e.ColumnIndex].Name != DeleteColumnName || Rows[e.RowIndex].IsNewRow) return;
-            var row = Rows[e.RowIndex].Tag as TableEditorRow;
-            if (row == null || !CanDelete) return;
-            DeleteRequested?.Invoke(this, new RowDeleteEventArgs(row));
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name != DeleteColumnName) return;
+            TableEditorRow row = TableRowAt(e.RowIndex);
+            if (row != null) RequestDelete(new[] { row });
         }
 
         /// <inheritdoc />
         protected override void OnCellToolTipTextNeeded(DataGridViewCellToolTipTextNeededEventArgs e)
         {
             base.OnCellToolTipTextNeeded(e);
-            if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && Columns[e.ColumnIndex].Name == DeleteColumnName && !CanDelete)
-                e.ToolTipText = _oneRowRule ?? string.Empty;
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (Columns[e.ColumnIndex].Name == DeleteColumnName)
+            {
+                // The × says what it does, or why it is off (#147 item 3).
+                e.ToolTipText = DeleteOffReason(e.RowIndex) ?? DeleteName(e.RowIndex);
+                return;
+            }
+            DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            if (_pending.Contains(cell)) e.ToolTipText = _words.Waiting;
+            else e.ToolTipText = ItalicDescription(cell) ?? e.ToolTipText;
         }
 
         /// <inheritdoc />
         protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
         {
             base.OnCellPainting(e);
-            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
-            DataGridViewRow gridRow = Rows[e.RowIndex];
+            if (e.RowIndex < 0)
+            {
+                // A theme that draws the headers itself separates them from the rows with an edge (#147 item 29).
+                if (_colours.HeaderEdge.HasValue)
+                {
+                    e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+                    using (var edge = new SolidBrush(_colours.HeaderEdge.Value))
+                        e.Graphics.FillRectangle(edge, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
+                    e.Handled = true;
+                }
+                return;
+            }
+            if (e.ColumnIndex < 0) return;
 
             if (Columns[e.ColumnIndex].Name == DeleteColumnName)
             {
-                if (DeleteLook == DeleteLook.Flat) PaintFlatDelete(e, gridRow);
-                else if (gridRow.IsNewRow || !CanDelete) PaintNativeDeleteOff(e, gridRow);
+                PaintDelete(e);
                 return;
             }
 
-            var row = gridRow.Tag as TableEditorRow;
-            if (RowMark == RowMark.TintAndText && row != null && row.Pending != RowPending.None && e.ColumnIndex == FirstDataColumn())
+            var row = Rows[e.RowIndex].Tag as TableEditorRow;
+            RowRole role = row == null ? null : RoleOf(row);
+            if (role?.Edge != null && e.ColumnIndex == FirstDataColumn())
             {
-                // Supabase's grid gives the row's first cell «a stronger left border» (grid.css@86c813ec:66-69, 87-90).
+                // Supabase's grid gives a marked row's first cell «a stronger left border» (grid.css@86c813ec:66-69, 87-90).
                 e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
-                using (var edge = new SolidBrush(row.Pending == RowPending.Added ? _colours.AddedRowEdge : _colours.DeletedRowEdge))
-                {
+                using (var edge = new SolidBrush(role.Edge.Value))
                     e.Graphics.FillRectangle(edge, e.CellBounds.X, e.CellBounds.Y, Scaled(RowEdgeWidth), e.CellBounds.Height - 1);
-                }
                 e.Handled = true;
             }
         }
@@ -615,7 +897,7 @@ namespace mbi.platform.window
         /// <param name="rowIndex">The row's index in the grid.</param>
         protected virtual PushButtonState DeleteState(int rowIndex)
         {
-            if (Rows[rowIndex].IsNewRow || !CanDelete) return PushButtonState.Disabled;
+            if (DeleteOffReason(rowIndex) != null) return PushButtonState.Disabled;
             if (rowIndex == _deletePressedRow) return PushButtonState.Pressed;
             return rowIndex == _deleteHoverRow ? PushButtonState.Hot : PushButtonState.Normal;
         }
@@ -647,6 +929,52 @@ namespace mbi.platform.window
         {
             base.OnCellMouseUp(e);
             TrackDelete(_deleteHoverRow, -1);
+            if (e.Button == MouseButtons.Right && e.RowIndex >= 0 && Keyed)
+            {
+                if (e.ColumnIndex < 0 && !Rows[e.RowIndex].Selected)
+                {
+                    ClearSelection();
+                    Rows[e.RowIndex].Selected = true;
+                }
+                Rectangle at = GetCellDisplayRectangle(e.ColumnIndex, e.RowIndex, false);
+                ShowRowMenu(e.RowIndex, new Point(at.X + e.X, at.Y + e.Y));
+            }
+        }
+
+        /// <summary>
+        /// The keys the grid defines beyond Windows' (#147 item 19): Delete over selected rows asks to delete them, and over
+        /// cells clears them as one batch; Ctrl+0 clears the current cell; the Apps key and Shift+F10 open the row menu.
+        /// </summary>
+        protected override bool ProcessDataGridViewKey(KeyEventArgs e)
+        {
+            if (IsCurrentCellInEditMode || _loading) return base.ProcessDataGridViewKey(e);
+            switch (e.KeyData)
+            {
+                case Keys.Delete:
+                    if (SelectedRows.Count > 0)
+                    {
+                        RequestDelete(SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index).Select(r => TableRowAt(r.Index)).Where(r => r != null).ToList());
+                    }
+                    else
+                    {
+                        ClearCells(SelectedCells.Cast<DataGridViewCell>().ToList());
+                    }
+                    return true;
+                case Keys.Control | Keys.D0:
+                case Keys.Control | Keys.NumPad0:
+                    if (CurrentCell != null) ClearCells(new[] { CurrentCell });
+                    return true;
+                case Keys.Apps:
+                case Keys.Shift | Keys.F10:
+                    if (CurrentCell != null && Keyed)
+                    {
+                        Rectangle at = GetCellDisplayRectangle(-1, CurrentCell.RowIndex, false);
+                        ShowRowMenu(CurrentCell.RowIndex, new Point(at.Right, at.Top + at.Height / 2));
+                    }
+                    return true;
+                default:
+                    return base.ProcessDataGridViewKey(e);
+            }
         }
 
         /// <inheritdoc />
@@ -680,7 +1008,7 @@ namespace mbi.platform.window
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            if (_colours.Dark) AskForDarkNativeParts();
+            AskForNativeParts();
             ApplySizes();
             FitColumns();
         }
@@ -693,6 +1021,7 @@ namespace mbi.platform.window
             _struck?.Dispose();
             _italicStruck?.Dispose();
             _italic = _struck = _italicStruck = null;
+            _menu.Font = Font;
             if (IsHandleCreated) FitColumns();
         }
 
@@ -704,11 +1033,289 @@ namespace mbi.platform.window
                 _italic?.Dispose();
                 _struck?.Dispose();
                 _italicStruck?.Dispose();
+                _menu.Dispose();
             }
             base.Dispose(disposing);
         }
 
-        private bool CanDelete => _schema.KeyHeaders.Count > 0;
+        // ---------------------------------------------------------------------------------------------------------------
+        // The inside
+
+        private bool Keyed => _schema.KeyHeaders.Count > 0;
+
+        private bool Waiting => _pending.Count > 0 || _rows.Any(r => r.Pending != RowPending.None);
+
+        /// <summary>A finding as the glyph shows it: its kind and its words, "Error:" or "Warning:" first.</summary>
+        private sealed class Finding
+        {
+            public Finding(FindingKind kind, string text)
+            {
+                Kind = kind;
+                Text = text;
+            }
+
+            public FindingKind Kind { get; }
+
+            public string Text { get; }
+        }
+
+        /// <summary>Where the user was when a read came, to be found again on the new rows.</summary>
+        private sealed class Kept
+        {
+            public TableEditorRow Row;
+            public string Key;
+            public string Column;
+            public string Text;
+            public int SelectionStart;
+            public int SelectionLength;
+            public int FirstRow = -1;
+            public int FirstColumn = -1;
+        }
+
+        private Kept Keep()
+        {
+            var kept = new Kept();
+            if (Rows.Count > 0)
+            {
+                kept.FirstRow = FirstDisplayedScrollingRowIndex;
+                kept.FirstColumn = FirstDisplayedScrollingColumnIndex;
+            }
+            if (CurrentCell == null) return kept;
+            kept.Row = TableRowAt(CurrentCell.RowIndex);
+            kept.Key = kept.Row?.Key;
+            kept.Column = Columns[CurrentCell.ColumnIndex].Name;
+            if (IsCurrentCellInEditMode && EditingControl != null)
+            {
+                kept.Text = EditingControl.Text;
+                var box = EditingControl as TextBox;
+                if (box != null)
+                {
+                    kept.SelectionStart = box.SelectionStart;
+                    kept.SelectionLength = box.SelectionLength;
+                }
+            }
+            return kept;
+        }
+
+        private void Restore(Kept kept)
+        {
+            if (kept.FirstRow >= 0 && kept.FirstRow < Rows.Count) FirstDisplayedScrollingRowIndex = kept.FirstRow;
+            if (kept.FirstColumn >= 0 && kept.FirstColumn < Columns.Count && Columns[kept.FirstColumn].Visible && !Columns[kept.FirstColumn].Frozen)
+                FirstDisplayedScrollingColumnIndex = kept.FirstColumn;
+            if (kept.Row == null || kept.Column == null) return;
+
+            TableEditorRow row = kept.Row.IsNew ? (_gridRowOf.ContainsKey(kept.Row) ? kept.Row : null)
+                               : (kept.Key.Length > 0 ? FindRow(kept.Key) : (_schema.KeyHeaders.Count == 0 ? _rows.FirstOrDefault() : null));
+            DataGridViewColumn column = Columns[kept.Column];
+            if (row == null || column == null) return;
+            CurrentCell = _gridRowOf[row].Cells[column.Index];
+            if (kept.Text == null) return;
+
+            BeginEdit(false);
+            if (EditingControl == null) return;
+            EditingControl.Text = kept.Text;
+            NotifyCurrentCellDirty(true);
+            var box = EditingControl as TextBox;
+            if (box != null) box.Select(kept.SelectionStart, kept.SelectionLength);
+        }
+
+        private List<string> PendingHeaders(TableEditorRow row)
+        {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return new List<string>();
+            return gridRow.Cells.Cast<DataGridViewCell>().Where(c => _pending.Contains(c)).Select(c => Columns[c.ColumnIndex].Name).ToList();
+        }
+
+        private bool SetFindingCore(TableEditorRow row, string header, FindingKind kind, string message, bool announce)
+        {
+            if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A finding needs its message.", nameof(message));
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            var finding = new Finding(kind, Prefixed(kind, message));
+            if (header == null)
+            {
+                if (!_rowFindings.ContainsKey(row)) _rowFindings[row] = finding;
+            }
+            else
+            {
+                DataGridViewCell cell = CellOf(row, header);
+                if (_findings.ContainsKey(cell)) return true;
+                _findings.Add(cell, finding);
+                RefreshCell(cell);
+            }
+            RefreshRowGlyph(gridRow);
+            InvalidateRow(gridRow.Index);
+            if (announce) Announce(finding.Text);
+            return true;
+        }
+
+        private string Prefixed(FindingKind kind, string message) =>
+            (kind == FindingKind.Error ? _words.ErrorPrefix : _words.WarningPrefix) + " " + message;
+
+        /// <summary>
+        /// Says <paramref name="text"/> to UI Automation as a notification, which Narrator reads without moving focus
+        /// (<see cref="AccessibleObject.RaiseAutomationNotification"/>, .NET Framework 4.8 on Windows 10 1709 and later).
+        /// </summary>
+        private void Announce(string text)
+        {
+            LastAnnouncement = text;
+            LastAnnouncementRaised = IsHandleCreated && AccessibilityObject.RaiseAutomationNotification(
+                AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, text);
+        }
+
+        private void ShowRefusal(DataGridViewCell cell, string message)
+        {
+            if (_refusal != null && _refusal != cell) ClearRefusal();
+            _refusal = cell;
+            _refusalText = Prefixed(FindingKind.Error, message);
+            RefreshCell(cell);
+            RefreshRowGlyph(cell.OwningRow);
+        }
+
+        private void ClearRefusal()
+        {
+            if (_refusal == null) return;
+            DataGridViewCell cell = _refusal;
+            _refusal = null;
+            _refusalText = null;
+            if (cell.DataGridView != this) return;
+            RefreshCell(cell);
+            RefreshRowGlyph(cell.OwningRow);
+        }
+
+        private bool RefusePaste(DataGridViewCell cell, string header, TableEditorRow row, int line, string message)
+        {
+            if (cell != null) ShowRefusal(cell, message);
+            Announce(Prefixed(FindingKind.Error, message));
+            PasteRefused?.Invoke(this, new PasteRefusedEventArgs(header, row, line, message));
+            return false;
+        }
+
+        /// <summary>A cell's glyph: its refusal, else its finding; a cell with one keeps room for the glyph (#147 item 12).</summary>
+        private void RefreshCell(DataGridViewCell cell)
+        {
+            Finding finding;
+            string text = cell == _refusal ? _refusalText : _findings.TryGetValue(cell, out finding) ? finding.Text : string.Empty;
+            cell.ErrorText = text;
+            bool glyph = text.Length > 0;
+            if (glyph || cell.HasStyle) cell.Style.Padding = glyph ? new Padding(0, 0, Scaled(GlyphRoom), 0) : Padding.Empty;
+            if (glyph) RoomForGlyph(cell);
+        }
+
+        /// <summary>
+        /// The row header's glyph: the row's refusal, its own finding, or its first cell's finding (#147 item 11); and the
+        /// row's kind for its colours.
+        /// </summary>
+        private void RefreshRowGlyph(DataGridViewRow gridRow)
+        {
+            var row = gridRow?.Tag as TableEditorRow;
+            if (row == null) return;
+            Finding own;
+            _rowFindings.TryGetValue(row, out own);
+            List<Finding> cells = gridRow.Cells.Cast<DataGridViewCell>().OrderBy(c => Columns[c.ColumnIndex].DisplayIndex)
+                                         .Select(c => { Finding f; return _findings.TryGetValue(c, out f) ? f : null; })
+                                         .Where(f => f != null).ToList();
+            bool refused = _refusal != null && _refusal.OwningRow == gridRow;
+            if (RowHeadersVisible) gridRow.ErrorText = refused ? _refusalText : own?.Text ?? cells.FirstOrDefault()?.Text ?? string.Empty;
+
+            IEnumerable<Finding> all = cells.Concat(own == null ? Enumerable.Empty<Finding>() : new[] { own });
+            _rowKind[row] = all.Any(f => f.Kind == FindingKind.Error) ? FindingKind.Error
+                          : all.Any(f => f.Kind == FindingKind.Warning) ? FindingKind.Warning : (FindingKind?)null;
+        }
+
+        /// <summary>A row's colours: waiting to be added or deleted first, then its gravest finding; <c>null</c> for none.</summary>
+        private RowRole RoleOf(TableEditorRow row)
+        {
+            if (row.Pending == RowPending.Added) return _colours.Added;
+            if (row.Pending == RowPending.Deleted) return _colours.Deleted;
+            FindingKind? kind;
+            if (!_rowKind.TryGetValue(row, out kind) || kind == null) return null;
+            return kind == FindingKind.Error ? _colours.Error : _colours.Warning;
+        }
+
+        private string ItalicDescription(DataGridViewCell cell)
+        {
+            DerivedColumn derived;
+            string name = Columns[cell.ColumnIndex].Name;
+            if (_derived.TryGetValue(name, out derived)) return derived.Description;
+            BlankFallback fallback;
+            TableEditorRow row = TableRowAt(cell.RowIndex);
+            if (row == null || !_fallbacks.TryGetValue(name, out fallback) || !row[name].IsBlank) return null;
+            return fallback.Value(row).IsBlank ? null : fallback.Description;
+        }
+
+        private bool IsTyped(DataGridViewColumn column) => column.Name != DeleteColumnName && !_derived.ContainsKey(column.Name);
+
+        private void RequestDelete(IReadOnlyList<TableEditorRow> rows)
+        {
+            var allowed = new List<TableEditorRow>();
+            string reason = null;
+            foreach (TableEditorRow row in rows)
+            {
+                DataGridViewRow gridRow = GridRowOf(row);
+                if (gridRow == null) continue;
+                string off = DeleteOffReason(gridRow.Index);
+                if (off == null) allowed.Add(row);
+                else if (reason == null) reason = off;
+            }
+            if (allowed.Count > 0) DeleteRequested?.Invoke(this, new RowDeleteEventArgs(allowed.AsReadOnly()));
+            else if (!string.IsNullOrEmpty(reason)) Announce(reason);
+        }
+
+        /// <summary>Delete over cells, or Ctrl+0: the typed cells among them become blank, as one batch checked by stage 1.</summary>
+        private void ClearCells(IReadOnlyList<DataGridViewCell> cells)
+        {
+            if (_readOnlyReason != null)
+            {
+                Announce(_readOnlyReason);
+                return;
+            }
+            ClearRefusal();
+            var edits = new List<CellEditedEventArgs>();
+            foreach (DataGridViewCell cell in cells.OrderBy(c => c.RowIndex).ThenBy(c => Columns[c.ColumnIndex].DisplayIndex))
+            {
+                if (!IsTyped(Columns[cell.ColumnIndex])) continue;
+                TableEditorRow row = TableRowAt(cell.RowIndex);
+                ColumnSpec spec = _schema.FindColumn(Columns[cell.ColumnIndex].Name);
+                if (row == null || spec == null || row[spec.Header].IsBlank) continue;
+                TableProblem refused = TableReading.CheckCell(_schema, spec.Header, CellValue.Empty, row.Key, row.SheetRow);
+                if (refused != null)
+                {
+                    ShowRefusal(cell, refused.Message);
+                    Announce(_refusalText);
+                    return;
+                }
+                edits.Add(new CellEditedEventArgs(row, spec.Header, row[spec.Header], CellValue.Empty));
+            }
+            if (edits.Count == 0) return;
+            foreach (CellEditedEventArgs edit in edits)
+            {
+                edit.Row.Set(edit.Header, CellValue.Empty);
+                CellOf(edit.Row, edit.Header).Value = CellValue.Empty;
+            }
+            Recompute();
+            if (edits.Count == 1) CellEdited?.Invoke(this, edits[0]);
+            else EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(edits.AsReadOnly(), new TableEditorRow[0]));
+        }
+
+        private void ShowRowMenu(int rowIndex, Point at)
+        {
+            _menuRow = TableRowAt(rowIndex);
+            if (_menuRow == null) return;
+            _menuDelete.Text = _words.DeleteRow;
+            _menuDelete.Enabled = DeleteOffReason(rowIndex) == null;
+            _menuDelete.ToolTipText = DeleteOffReason(rowIndex) ?? string.Empty;
+            _menuShow.Text = _words.ShowInSheet;
+            _menuShow.Enabled = !_menuRow.IsNew;
+            _menu.Show(this, at);
+        }
+
+        /// <summary>Opens the row menu on a row's header, as the Apps key does: for a picture of it open.</summary>
+        public void OpenRowMenu(int rowIndex)
+        {
+            Rectangle at = GetCellDisplayRectangle(-1, rowIndex, false);
+            ShowRowMenu(rowIndex, new Point(at.Right, at.Top + at.Height / 2));
+        }
 
         /// <summary>
         /// Logical pixels at the screen's scale. .NET Framework's <see cref="Control.DeviceDpi"/> reads 96 unless the
@@ -746,33 +1353,32 @@ namespace mbi.platform.window
             foreach (int rowIndex in changed.Where(r => r >= 0 && r < Rows.Count).Distinct()) InvalidateCell(delete.Index, rowIndex);
         }
 
-        /// <summary>Windows' button cell, drawn off: the new-row line has nothing to delete, and a table of one row keeps its row.</summary>
-        private void PaintNativeDeleteOff(DataGridViewCellPaintingEventArgs e, DataGridViewRow gridRow)
-        {
-            e.PaintBackground(e.ClipBounds, false);
-            if (!gridRow.IsNewRow)
-            {
-                Rectangle button = Rectangle.Inflate(e.CellBounds, -Scaled(2), -Scaled(2));
-                button.Height -= 1;
-                ButtonRenderer.DrawButton(e.Graphics, button, DeleteText, Font, false, PushButtonState.Disabled);
-            }
-            e.Handled = true;
-        }
-
-        /// <summary>A flat × on the row's background; under the pointer or pressed, a rounded block in the theme's colours.</summary>
-        private void PaintFlatDelete(DataGridViewCellPaintingEventArgs e, DataGridViewRow gridRow)
+        /// <summary>
+        /// The delete button in its state, with the focus cue when it is the current cell (#147 item 19). Native: Windows'
+        /// push button (<c>ButtonRenderer</c>), the cell less 1 px each side, so 29 × 25 at 100 % (#147 item 27). Flat: a
+        /// 26-px block, rounded-md, under the pointer or pressed.
+        /// </summary>
+        private void PaintDelete(DataGridViewCellPaintingEventArgs e)
         {
             e.PaintBackground(e.ClipBounds, false);
             e.Handled = true;
-            if (gridRow.IsNewRow) return;
-
             PushButtonState state = DeleteState(e.RowIndex);
-            Rectangle block = Rectangle.Inflate(e.CellBounds, -Scaled(4), -Scaled(4));
-            block.Height -= 1;
+            bool focused = ContainsFocus && CurrentCell != null && CurrentCell.RowIndex == e.RowIndex && CurrentCell.ColumnIndex == e.ColumnIndex;
+            Rectangle cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
+
+            if (DeleteLook == DeleteLook.Native)
+            {
+                Rectangle button = Rectangle.Inflate(cell, -Scaled(1), -Scaled(1));
+                ButtonRenderer.DrawButton(e.Graphics, button, DeleteText, Font, focused, state);
+                return;
+            }
+
+            int side = Math.Min(Scaled(FlatBlock), Math.Min(cell.Width, cell.Height));
+            var block = new Rectangle(cell.X + (cell.Width - side) / 2, cell.Y + (cell.Height - side) / 2, side, side);
             if (state == PushButtonState.Hot || state == PushButtonState.Pressed)
             {
                 using (var fill = new SolidBrush(state == PushButtonState.Pressed ? _colours.DeletePressed : _colours.DeleteHover))
-                using (GraphicsPath path = Rounded(block, Scaled(4)))
+                using (GraphicsPath path = Rounded(block, Scaled(RoundedMd)))
                 {
                     SmoothingMode before = e.Graphics.SmoothingMode;
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -781,20 +1387,23 @@ namespace mbi.platform.window
                 }
             }
             Color mark = state == PushButtonState.Disabled ? _colours.DeleteOff : _colours.DeleteFore;
-            TextRenderer.DrawText(e.Graphics, DeleteText, Font, e.CellBounds, mark,
+            TextRenderer.DrawText(e.Graphics, DeleteText, Font, block, mark,
                                   TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            if (focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(block, -Scaled(2), -Scaled(2)), mark, e.CellStyle.BackColor);
         }
 
         /// <summary>
-        /// Asks Windows for the dark look of its own parts of the grid: the grid's scrollbars, its corner and its editor
-        /// (<c>SetWindowTheme(hwnd, "DarkMode_Explorer", null)</c>, the theme Explorer's dark mode uses).
+        /// Asks Windows for the theme's look of its own parts of the grid: in dark, Explorer's dark theme for the grid's
+        /// scrollbars and corner (<c>SetWindowTheme(hwnd, "DarkMode_Explorer", null)</c>, the class name Explorer's dark mode
+        /// uses, which Windows does not document: N); in light, Windows' default again.
         /// </summary>
-        private void AskForDarkNativeParts()
+        private void AskForNativeParts()
         {
-            SetWindowTheme(Handle, "DarkMode_Explorer", null);
+            string theme = _colours.Dark ? "DarkMode_Explorer" : null;
+            SetWindowTheme(Handle, theme, null);
             foreach (Control child in Controls)
             {
-                if (child is ScrollBar) SetWindowTheme(child.Handle, "DarkMode_Explorer", null);
+                if (child is ScrollBar) SetWindowTheme(child.Handle, theme, null);
             }
         }
 
@@ -813,18 +1422,21 @@ namespace mbi.platform.window
 
             // Light themes leave the headers to Windows; a theme that colours them draws them flat in its colours.
             EnableHeadersVisualStyles = !_colours.HeaderBack.HasValue;
-            if (_colours.HeaderBack.HasValue)
+            foreach (DataGridViewCellStyle style in new[] { ColumnHeadersDefaultCellStyle, RowHeadersDefaultCellStyle })
             {
-                foreach (DataGridViewCellStyle style in new[] { ColumnHeadersDefaultCellStyle, RowHeadersDefaultCellStyle })
-                {
-                    style.BackColor = _colours.HeaderBack.Value;
-                    style.ForeColor = _colours.HeaderFore.Value;
-                    style.SelectionBackColor = _colours.HeaderBack.Value;
-                    style.SelectionForeColor = _colours.HeaderFore.Value;
-                }
-                ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
-                RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+                style.BackColor = _colours.HeaderBack ?? SystemColors.Control;
+                style.ForeColor = _colours.HeaderFore ?? SystemColors.WindowText;
+                style.SelectionBackColor = _colours.HeaderBack ?? SystemColors.Highlight;
+                style.SelectionForeColor = _colours.HeaderFore ?? SystemColors.HighlightText;
             }
+            ColumnHeadersBorderStyle = _colours.HeaderBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+            RowHeadersBorderStyle = _colours.HeaderBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+
+            _menu.Renderer = new TableMenuRenderer(_colours);
+            _menu.BackColor = _colours.MenuBack;
+            _menu.ForeColor = _colours.MenuFore;
+            _italic?.Dispose();
+            _italic = null;
         }
 
         private void ApplySizes()
@@ -834,12 +1446,36 @@ namespace mbi.platform.window
             RowHeadersWidth = Scaled(GlyphColumnWidth);
             DataGridViewColumn delete = Columns[DeleteColumnName];
             if (delete != null) delete.Width = Scaled(GlyphColumnWidth);
+            foreach (DataGridViewCell cell in _findings.Keys.ToList()) RefreshCell(cell);
         }
 
-        private DataGridViewTextBoxColumn DataColumn(string header)
+        /// <summary>A column of the table: a drop-down for a choice column (#147 item 10; map row 7), else a text column.</summary>
+        private DataGridViewColumn DataColumn(ColumnSpec spec)
+        {
+            if (spec.Type != ColumnType.Choice) return TextColumn(spec.Header);
+            var column = new DataGridViewComboBoxColumn
+            {
+                CellTemplate = new TableChoiceCell(),
+                Name = spec.Header,
+                HeaderText = spec.Header,
+                ValueType = typeof(object),
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                // Windows' combo box cell: its arrow on the current cell only, so the other cells read as text (WCT: "in
+                // display mode it looks like text"), and F4 or Alt+Down opens the list (DGV-K).
+                DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox,
+                DisplayStyleForCurrentCellOnly = true,
+                FlatStyle = FlatStyle.Standard,
+                MinimumWidth = 40,
+            };
+            column.Items.AddRange(spec.Choices.Cast<object>().ToArray());
+            return column;
+        }
+
+        private static DataGridViewTextBoxColumn TextColumn(string header)
         {
             return new DataGridViewTextBoxColumn
             {
+                CellTemplate = new TableTextCell(),
                 Name = header,
                 HeaderText = header,
                 ValueType = typeof(object),
@@ -848,10 +1484,11 @@ namespace mbi.platform.window
             };
         }
 
-        private DataGridViewButtonColumn DeleteColumn()
+        private static DataGridViewButtonColumn DeleteColumn()
         {
             return new DataGridViewButtonColumn
             {
+                CellTemplate = new TableDeleteCell(),
                 Name = DeleteColumnName,
                 HeaderText = string.Empty,
                 Text = DeleteText,
@@ -879,46 +1516,97 @@ namespace mbi.platform.window
             return _schema.FindColumn(columnName)?.NumberFormat;
         }
 
+        private TableEditorRow TableRowAt(int rowIndex) => rowIndex >= 0 && rowIndex < Rows.Count ? Rows[rowIndex].Tag as TableEditorRow : null;
+
+        /// <summary>The grid's row of an editor row, or <c>null</c> when the grid no longer shows it (#147 item 2b), in O(1).</summary>
         private DataGridViewRow GridRowOf(TableEditorRow row)
         {
             if (row == null) throw new ArgumentNullException(nameof(row));
-            foreach (DataGridViewRow gridRow in Rows)
-            {
-                if (ReferenceEquals(gridRow.Tag, row)) return gridRow;
-            }
-            throw new ArgumentException("The row is not one the editor shows.", nameof(row));
+            DataGridViewRow gridRow;
+            return _gridRowOf.TryGetValue(row, out gridRow) ? gridRow : null;
         }
 
-        private DataGridViewCell CellOf(TableEditorRow row, string header)
+        private DataGridViewCell ShownCell(TableEditorRow row, string header)
         {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return null;
             DataGridViewColumn column = ColumnOf(header) ?? throw new ArgumentException("The editor has no column '" + header + "'.", nameof(header));
-            return GridRowOf(row).Cells[column.Index];
+            return gridRow.Cells[column.Index];
         }
 
-        private void AddRow(TableEditorRow row)
+        private DataGridViewCell CellOf(TableEditorRow row, string header) =>
+            ShownCell(row, header) ?? throw new ArgumentException("The row is not one the editor shows.", nameof(row));
+
+        private TableEditorRow NewRow(IReadOnlyDictionary<string, CellValue> values)
         {
-            _rows.Add(row);
-            int index = Rows.Add();
+            var held = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                ColumnSpec spec = _schema.FindColumn(value.Key) ?? throw new ArgumentException("The table has no column '" + value.Key + "'.", nameof(values));
+                held[spec.Header] = value.Value;
+            }
+            return new TableEditorRow(string.Empty, 0, held);
+        }
+
+        private void AddRow(TableEditorRow row, int position)
+        {
+            int index = position < 0 || position >= Rows.Count ? Rows.Count : position;
+            Rows.Insert(index, 1);
+            _rows.Insert(index, row);
             DataGridViewRow gridRow = Rows[index];
             gridRow.Tag = row;
+            gridRow.Height = RowTemplate.Height;
+            _gridRowOf[row] = gridRow;
             foreach (ColumnSpec spec in _schema.Columns) gridRow.Cells[spec.Header].Value = row[spec.Header];
+        }
+
+        private void RemoveRow(TableEditorRow row)
+        {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return;
+            foreach (DataGridViewCell cell in gridRow.Cells)
+            {
+                _pending.Remove(cell);
+                _findings.Remove(cell);
+                if (_refusal == cell) ClearRefusal();
+            }
+            _rowFindings.Remove(row);
+            _rowKind.Remove(row);
+            _gridRowOf.Remove(row);
+            _rows.Remove(row);
+            Rows.Remove(gridRow);
         }
 
         private void ClearRows()
         {
+            _refusal = null;
+            _refusalText = null;
             Rows.Clear();
             _rows.Clear();
+            _gridRowOf.Clear();
+            _rowKind.Clear();
             _pending.Clear();
             _findings.Clear();
+            _rowFindings.Clear();
             _tableProblems.Clear();
-            _rowTextBeforeRefusal = null;
             foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
         }
 
         private void EndEditing()
         {
-            if (IsCurrentCellInEditMode) CancelEdit();
-            if (IsCurrentCellInEditMode) EndEdit();
+            if (!IsCurrentCellInEditMode) return;
+            bool was = _rebinding;
+            _rebinding = true;
+            try
+            {
+                CancelEdit();
+                EndEdit();
+            }
+            finally
+            {
+                _rebinding = was;
+            }
+            ClearRefusal();
         }
 
         /// <summary>Computes every derived column again from the rows as the window holds them.</summary>
@@ -931,41 +1619,42 @@ namespace mbi.platform.window
                 IReadOnlyList<CellValue> values = derived.Values(rows);
                 if (values == null || values.Count != rows.Count)
                     throw new InvalidOperationException("The derived column '" + derived.Header + "' gave no value for each row.");
-                for (int i = 0; i < rows.Count; i++) GridRowOf(rows[i]).Cells[derived.Header].Value = values[i];
+                int column = Columns[derived.Header].Index;
+                for (int i = 0; i < rows.Count; i++) _gridRowOf[rows[i]].Cells[column].Value = values[i];
             }
         }
 
-        /// <summary>
-        /// Widens a column so Windows' error glyph, drawn at a cell's trailing side, does not cover the end of its value.
-        /// </summary>
-        private void RoomForGlyph(DataGridViewColumn column)
+        /// <summary>Widens a cell's column when the cell with its glyph's room no longer fits: one cell measured (#147 item 26).</summary>
+        private void RoomForGlyph(DataGridViewCell cell)
         {
-            int wanted = column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true) + Scaled(GlyphRoom);
-            if (column.Width < wanted) column.Width = wanted;
+            if (!IsHandleCreated) return;
+            int wanted = cell.PreferredSize.Width;
+            if (cell.OwningColumn.Width < wanted) cell.OwningColumn.Width = wanted;
         }
 
-        /// <summary>Each column as wide as its header and its widest value; the delete column stays narrow.</summary>
+        /// <summary>Each column as wide as its header and its widest value, glyph room included; the delete column stays narrow.</summary>
         private void FitColumns()
         {
             foreach (DataGridViewColumn column in Columns)
             {
                 if (column.Name == DeleteColumnName) continue;
                 AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
-                if (Rows.Cast<DataGridViewRow>().Any(r => !string.IsNullOrEmpty(r.Cells[column.Index].ErrorText))) RoomForGlyph(column);
             }
         }
 
         /// <summary>
         /// The skeleton (W-S5, #181; for the grid, #147 issuecomment-7748702806): one block in each column of each row that
-        /// fits, under the headers, in Supabase's skeleton colour, rounded as its <c>rounded-md</c>.
+        /// fits, under the headers, in Supabase's skeleton colour (bg-muted), 16 px high (h-4, the skeleton's own example,
+        /// apps/design-system/registry/default/example/skeleton-demo.tsx@86c813ec:8), rounded-md (skeleton.tsx@86c813ec:4,
+        /// 6 px in Tailwind 4.2), 8 px in from the column's edge (p-2, Grid.tsx@86c813ec:288).
         /// </summary>
         private void PaintSkeleton(Graphics graphics)
         {
             int top = ColumnHeadersVisible ? ColumnHeadersHeight : 0;
             int height = RowTemplate.Height;
             int inset = Scaled(8);
-            int bar = Scaled(10);
-            int radius = Scaled(4);
+            int bar = Scaled(16);
+            int radius = Scaled(RoundedMd);
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (var fill = new SolidBrush(_colours.Skeleton))
