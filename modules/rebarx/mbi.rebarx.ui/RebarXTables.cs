@@ -15,9 +15,9 @@ namespace mbi.rebarx.ui
     /// - each table and its key, the zone tables keyed by Type and From (answer 4);
     /// - headers in words with no unit, the units in the sheet's description line (answer 2);
     /// - the six options as a list of words, a blank option cell taking the recommended choice (answer 3);
-    /// - creation writing the Preferences row alone, its laps blank (answer 1).
+    /// - creation writing the Settings row alone, its laps blank (answer 1).
     /// R1b moves them to the concept page's input levels (#310, "Amended 2026-12-15 by the concept page"): the project
-    /// table is Preferences (#310 issuecomment-7747825971) and holds the cover a type takes unless it gives its own; a
+    /// table is Settings (#310 issuecomment-7761283160) and holds the cover a type takes unless it gives its own; a
     /// type's Cover and Pile count may be left blank, the count then counted from Piles; and a zone's From and To are
     /// derived, so the zone tables hold its Length alone (#310 issuecomment-7747486697, -7747731959; the concept page,
     /// #508 issuecomment-7748971714). They are keyed by Type and No., the zone's typed number from the top of the cage,
@@ -101,7 +101,7 @@ namespace mbi.rebarx.ui
 
         static RebarXTables()
         {
-            Preferences = Add(PileTables.Preferences, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
+            Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
                                                       + " unless it gives its own.", new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
@@ -119,7 +119,7 @@ namespace mbi.rebarx.ui
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
-                                              + Header(PileTables.Cover) + " takes the one in Preferences; a blank " + Header(PileTables.PileCount)
+                                              + Header(PileTables.Cover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
                                               + " is counted from Piles.", new[]
             {
                 Mark(PileTables.Type),
@@ -149,11 +149,11 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Toe, required: false, format: Level),
             }, PileTables.Pile);
 
-            All = new ReadOnlyCollection<TableSchema>(new[] { Preferences, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
+            All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
         }
 
-        /// <summary>The project's values and options, one row with no key: <c>RebarX_Preferences</c>.</summary>
-        public static TableSchema Preferences { get; }
+        /// <summary>The project's values and options, one row with no key: <c>RebarX_Settings</c>.</summary>
+        public static TableSchema Settings { get; }
 
         /// <summary>The pile types, keyed by Type: <c>RebarX_PileTypes</c>.</summary>
         public static TableSchema PileTypes { get; }
@@ -191,20 +191,20 @@ namespace mbi.rebarx.ui
         public static string HeaderOf(string table, string column) => Spec(table, column).Header;
 
         /// <summary>
-        /// The Preferences row creation writes, by header: the stock length, the minimum clear spacing and the cover at
+        /// The Settings row creation writes, by header: the stock length, the minimum clear spacing and the cover at
         /// the core's defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by
         /// the project's code (the owner's answer 1 on the input tables' page). No other table gets a row.
         /// </summary>
-        public static IReadOnlyDictionary<string, CellValue> StartingPreferencesRow()
+        public static IReadOnlyDictionary<string, CellValue> StartingSettingsRow()
         {
-            Table preferences = ByName[PileTables.Preferences];
-            return new ReadOnlyDictionary<string, CellValue>(preferences.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
+            Table settings = ByName[PileTables.Settings];
+            return new ReadOnlyDictionary<string, CellValue>(settings.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
         }
 
         /// <summary>The core's number of the choice an option cell holds, or null when the cell holds none of its choices.</summary>
         internal static int? ChoiceNumber(string column, CellValue cell)
         {
-            Column option = Get(PileTables.Preferences).Find(column);
+            Column option = Get(PileTables.Settings).Find(column);
             string choice = option.Spec.FindChoice(cell);
             return choice == null ? (int?)null : option.Choices[choice];
         }

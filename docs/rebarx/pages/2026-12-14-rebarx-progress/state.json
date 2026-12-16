@@ -1,7 +1,7 @@
 {
-  "updated": "16 ديسمبر 2026، الساعة 03:20",
+  "updated": "16 ديسمبر 2026، الساعة 13:05",
   "finish": "كل ضغطة على زر RebarX في تبويب Module بجانب StationX تفتح RebarX في نافذة mbi فقط. ومن داخل النافذة: إنشاء الجداول الستة، أو التعرّف على ملف RebarX سابق، والإدخال في النافذة أو في Excel وكل منهما يظهر في الآخر، ثم «احسب» يرسم ويكتب ورقة BBS.",
-  "order": "الترتيب بعد تعديل 15 ديسمبر: R2 وتعديل الجداول R1b (اكتملا)، ثم R3، ثم R4 (النافذة بأزرارها والإدخال في الاتجاهين)، ثم R5 وبه أول ضغطة لك.",
+  "order": "الترتيب بعد تعديل 15 ديسمبر: R2 وتعديل الجداول R1b وR3 (اكتملت)، ثم R4 (النافذة بأزرارها والإدخال في الاتجاهين)، ثم R5 وبه أول ضغطة لك. ولوحة Drawing وExport DXF في المرحلة الثانية بقرارك.",
   "parts": [
     {
       "id": "R0",
@@ -15,9 +15,9 @@
       "id": "R1",
       "name": "جداول الإدخال الستة وملف القالب",
       "state": "done",
-      "note": "دُمج 14 ديسمبر؛ وتعديله R1b دُمج 15 ديسمبر: جدول Preferences، والغطاء من المشروع ويغيّره النوع، وعدد الخوازيق من صفوف Piles، وطول كل منطقة بدل From وTo",
-      "ref": "PR #512",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/512"
+      "note": "دُمج 14 ديسمبر؛ وتعديله R1b دُمج 15 ديسمبر: الغطاء من المشروع ويغيّره النوع، وعدد الخوازيق من صفوف Piles، وطول كل منطقة بدل From وTo؛ واسم جدول المشروع صار RebarX_Settings بقرارك، دُمج 16 ديسمبر",
+      "ref": "PR #570",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/570"
     },
     {
       "id": "R2",
@@ -30,16 +30,16 @@
     {
       "id": "R3",
       "name": "ورقة BBS في ملف Excel",
-      "state": "todo",
-      "note": "التالي: R2 اكتمل، وP3c اكتمل عند مسار المنصّة",
-      "ref": "PR #370",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/370"
+      "state": "done",
+      "note": "اكتمل 16 ديسمبر: 6 مهام من 6. الأخطاء حسب الخلية، وجدول BBS، وجدولا الكتلة، والملخص، والورقة بختمها، ثم T6 بإجابتيك: جدول كتلة بلا صفوف بلا صف إجمالي، وكل ملاحظة تُعدّ مرة واحدة بأعلى درجة",
+      "ref": "PR #603",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/603"
     },
     {
       "id": "R4",
       "name": "RebarX في نافذة mbi: صفحاته السبع وأزرار الإنشاء والتعرّف والحساب والإدخال في الاتجاهين",
       "state": "waiting",
-      "note": "ينتظر R3 ولوحة الرسم وH2 والنافذة وطبقة التحرير؛ ومرجعه الآن المفهوم v15",
+      "note": "ينتظر لوحة الرسم والنافذة الظاهرة وطبقة التحرير؛ وR3 وH2 اكتملا. ومرجعه الآن المفهوم v25، ولوحة Drawing وExport DXF ليستا فيه بل في المرحلة الثانية",
       "ref": "#306",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
     },
@@ -104,19 +104,24 @@
   ],
   "now": [
     {
-      "text": "R2 اكتمل: R2f2 دُمج، فصارت رسومات المشروع كله في الكود. كل نوع خوازيق يُرسم كاملًا (الواجهة ومقطع عند كل حرف)، أو يُذكر في قائمة ما لم يُرسم وسببه: خطأ، أو قفص لا يتسع له الرسم، كما اخترت. بنيته بنفسي، وأخذ جولتي مراجعة.",
-      "ref": "PR #537",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/537"
+      "text": "R3، ورقة RebarX BBS، اكتمل اليوم: الختم، ثم الملخص، ثم جدول BBS، ثم جدولا الكتلة. وT6 بنى إجابتيك: جدول كتلة بلا صفوف لا يظهر له صف إجمالي، وعدّاد الملخص يعدّ كل ملاحظة مرة واحدة بأعلى درجة (علامة خازوق مكتوبة في صفين = Errors 1). لا زر يكتبها بعد: يكتبها «احسب» في R4.",
+      "ref": "PR #603",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/603"
     },
     {
-      "text": "R1b دُمج: جداول الإدخال صارت على مستوياتك. Preferences بدل Settings، والغطاء يُكتب مرة للمشروع ويغيّره النوع إن أراد، وعدد خوازيق النوع يُعدّ من صفوفه في Piles، وكل منطقة تكتب طولها ورقمها (No.) فقط وتُحسب بدايتها ونهايتها. التحذير P-04 بقي بمعناه (خوازيق بلا إحداثيات)، والجديد P-06 حين يختلف العدد المكتوب عن الصفوف. أصلحتُ ما وجدته المراجعة بنفسي لأن GLM متوقف.",
-      "ref": "PR #512",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/512"
+      "text": "المفهوم صار v25: v24 طابقه على الكود بعد R3 (ورقة BBS، والتحذيرات P-05 وP-06، وأسماء أعمدة Excel)، وv25 جعل كل علامة مراجعة تفتح تبويبها. واخترتَ أن تكون لوحة Drawing وExport DXF في المرحلة الثانية، فحد R4 الأدنى لم يتغير.",
+      "ref": "#508",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/508#issuecomment-7766973941"
     },
     {
-      "text": "التالي R3، ورقة BBS في Excel: P3c اكتمل عند مسار المنصّة. ومرجع R4 صار المفهوم v15.",
-      "ref": "#310",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310#issuecomment-7751479767"
+      "text": "H2 اكتمل عند مسار المنصّة: محتوى الوحدة يصل إلى أجزاء النافذة، فرُفع هذا الانتظار عن R4.",
+      "ref": "PR #594",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/594"
+    },
+    {
+      "text": "وُجد في المراجعة: لا قاعدة في الكود لتحذير «اختلاف منسوب الطرف» في النوع الواحد، وR4 يحتاجها لزر التقسيم. ستُبنى مع R4 تحذيرًا جديدًا P-07.",
+      "ref": "#592",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/592"
     }
   ],
   "waits": [
@@ -161,22 +166,28 @@
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"
         },
         {
-          "state": "doing",
-          "text": "لوحة الرسم: SH-5a دُمج، ومن مهام SH-5b الأربع دُمجت ثلاث، والباقية (اختيار الشكل بالنقر) في طابور GLM، ثم اللوحة نفسها",
-          "ref": "#141",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/141"
+          "state": "done",
+          "text": "R3، ورقة BBS: اكتمل 16 ديسمبر، 6 مهام من 6",
+          "ref": "PR #603",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/603"
         },
         {
           "state": "todo",
-          "text": "H2، مكان محتوى الوحدة في المنصّة: بعد SP-S وSH-1a وSH-1b وH1، ولا جلسة تملك هذا المسار الآن",
-          "ref": "#303",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+          "text": "لوحة الرسم: SH-5a وSH-5b اكتملا (4 مهام من 4)، واللوحة نفسها لم تبدأ",
+          "ref": "#149",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/149"
         },
         {
-          "state": "doing",
-          "text": "نافذة mbi: أجزاء الجزء 6 تُبنى واحدًا بعد الآخر (6d في الطابور)، ثم النافذة الظاهرة",
-          "ref": "#402",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/402"
+          "state": "done",
+          "text": "H2، مكان محتوى الوحدة في المنصّة: اكتمل 16 ديسمبر",
+          "ref": "PR #594",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/594"
+        },
+        {
+          "state": "waiting",
+          "text": "نافذة mbi: الجزء 6 اكتمل 15 ديسمبر؛ والنافذة الظاهرة (W-S6) تنتظر Oxygen وآخر مهام H1",
+          "ref": "#306",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
         },
         {
           "state": "done",
@@ -185,10 +196,10 @@
           "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
         },
         {
-          "state": "todo",
-          "text": "طبقة التحرير للإدخال في الاتجاهين (SP-E2 وSH-2 وSH-3 وSH-4) يملكها مسار المنصّة، والجدول القابل للتحرير لجلسة النافذة",
-          "ref": "#328",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/328"
+          "state": "doing",
+          "text": "طبقة التحرير للإدخال في الاتجاهين: SH-2 دُمجت منه ثلاث مهام، والرابعة مبنية تنتظر المراجعة، ثم SH-3 وSH-4",
+          "ref": "PR #555",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/555"
         }
       ]
     },
@@ -204,9 +215,9 @@
         },
         {
           "state": "doing",
-          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): يُبنى الآن، وصار في طريق RebarX في طابور GLM",
+          "text": "b4، آخر أجزاء نظام الوحدات الأول (M1): لم يُدمج بعد، وعليه تنتظر الضغطة التي تفتح النافذة (H1 المهمة 8)",
           "ref": "#127",
-          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127#issuecomment-7705971071"
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
         },
         {
           "state": "todo",

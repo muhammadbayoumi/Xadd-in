@@ -456,6 +456,10 @@
     <Compile Include="PlatformBridge\ExcelResultSheetContent.cs" />
     <Compile Include="PlatformBridge\ExcelResultWriter.cs" />
     <Compile Include="PlatformBridge\NativeDpiApi.cs" />
+    <Compile Include="PlatformBridge\ShellSettingsFile.cs" />
+    <Compile Include="PlatformBridge\ExcelAnchorSource.cs" />
+    <Compile Include="PlatformBridge\NativeShellWindowApi.cs" />
+    <Compile Include="PlatformBridge\ShellHostServices.cs" />
     <Compile Include="UI\Modules\ModuleSession.cs" />
     <Compile Include="Core\UI\ModuleButtonView.cs" />
     <Compile Include="Core\UI\ModuleFailureCopy.cs" />
@@ -558,6 +562,10 @@
   <ItemGroup>
     <ProjectReference Include="..\platform\mbi.platform\mbi.platform.csproj">
       <Name>mbi.platform</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.window.core\mbi.window.core.csproj">
+      <Name>mbi.window.core</Name>
       <Private>True</Private>
     </ProjectReference>
     <ProjectReference Include="..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj">

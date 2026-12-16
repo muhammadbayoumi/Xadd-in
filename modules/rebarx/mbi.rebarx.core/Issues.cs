@@ -149,6 +149,13 @@ namespace mbi.rebarx.core
         public const string UnknownType = "V-04";
 
         /// <summary>
+        /// V-05, Error: a pile type's mark is longer than <see cref="PileMarks.MaxLength"/>, so its bar marks would not fit
+        /// in a cell; the row is left out, and a zone or pile naming it raises no V-04 (data: length, max). The owner's
+        /// answer, 2026-12-16 (#562).
+        /// </summary>
+        public const string TypeMarkTooLong = "V-05";
+
+        /// <summary>
         /// Z-01, Error: a bar type's zones leave part of the cage uncovered, overlap, or run past the cage bottom (data:
         /// problem = uncovered, overlap or beyond; from; to). One of the two checks the v0.1 draft lists (#231,
         /// issuecomment-7507302329).

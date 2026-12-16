@@ -145,6 +145,15 @@ namespace mbiXaddin.Core.Modules
         public const string PlatformAssembly = "mbi.platform";
 
         /// <summary>
+        /// The window core, the data the module window draws (#306, part 6). The platform references it (H2, #588), so it
+        /// ships and loads with the platform, and the start-up audit allows it with the platform.
+        /// </summary>
+        public const string WindowCoreAssembly = "mbi.window.core";
+
+        /// <summary>The platform's assemblies, the platform's first: every one ships with the add-in (G12).</summary>
+        public static readonly IReadOnlyList<string> PlatformAssemblies = Array.AsReadOnly(new[] { PlatformAssembly, WindowCoreAssembly });
+
+        /// <summary>
         /// The Module tab's name in the ribbon designer (design 2.5.1). The tab holds every module's group, and the
         /// module system alone shows or hides it, so the first-run setup leaves it as it is (2.5.5).
         /// </summary>

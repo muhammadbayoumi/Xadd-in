@@ -478,7 +478,7 @@ namespace Core.Tests
         private static Row[] ExpectedRows()
             => ModuleCatalog.All
                 .Select(m => new Row { Name = m.Id, Assemblies = m.Assemblies.ToArray(), Budget = m.SizeBudgetBytes })
-                .Concat(new[] { new Row { Name = ModuleCatalog.PlatformAssembly, Assemblies = new[] { ModuleCatalog.PlatformAssembly }, Budget = PlatformBudget } })
+                .Concat(new[] { new Row { Name = ModuleCatalog.PlatformAssembly, Assemblies = ModuleCatalog.PlatformAssemblies.ToArray(), Budget = PlatformBudget } })
                 .ToArray();
 
         private static long TotalOf(Row row, List<Entry> entries) => row.Assemblies.Sum(a => entries.Single(e => e.Name == a).Size);

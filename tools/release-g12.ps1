@@ -26,7 +26,8 @@ $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
 $budgets = @(
     @{ Row = 'stationx'; Assemblies = @('mbi.stationx.ui', 'mbi.stationx.core'); Bytes = 1500000 }
-    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform'); Bytes = 750000 }
+    # The platform's row holds the window core too: mbi.platform references it, so it ships with the platform (H2, #588).
+    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core'); Bytes = 750000 }
 )
 # D-M9: the package grows at most 15 % over the 1.0.1.78 release zip, which MS 2.5 records as 6,006,604
 # bytes. M1 part (b2) reads that growth as the package's budget, so the warning comes at 12 %: 80 % of the

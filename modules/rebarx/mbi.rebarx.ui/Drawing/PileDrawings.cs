@@ -149,13 +149,8 @@ namespace mbi.rebarx.ui.drawing
                     sections.Add(new PileSectionDrawing(cut, SectionScene.Draw(type, cut, version)));
                 types.Add(new PileTypeDrawing(type.Mark, ElevationScene.Draw(type, version), sections));
             }
-            // One pass over the issues: each repeated mark once, whichever of its roles' outputs the issue blocks.
-            foreach (Issue issue in schedule.Issues)
-            {
-                if (issue.RuleId != PileRules.TypeMarkRepeated) continue;
-                foreach (string mark in issue.Blocks.Select(block => block.Subject).Distinct(StringComparer.Ordinal))
-                    leftOut.Add(new PileLeftOut(mark, PileLeftOutReason.Error, null));
-            }
+            foreach (string mark in RepeatedMarks.Of(schedule))
+                leftOut.Add(new PileLeftOut(mark, PileLeftOutReason.Error, null));
             return new PileDrawings(types, leftOut);
         }
     }

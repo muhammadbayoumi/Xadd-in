@@ -19,12 +19,12 @@ namespace mbi.rebarx.core
         public const double MaxCageLength = 200000;
 
         /// <summary>
-        /// The project's values, Preferences, the page's name the owner chose (#310 issuecomment-7747825971): stock length,
+        /// The project's values, Settings, the page's name the owner chose (#310 issuecomment-7761283160): stock length,
         /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three
         /// options for where the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the
         /// rings are spread and the spiral's end turns (one row).
         /// </summary>
-        public const string Preferences = "Preferences";
+        public const string Settings = "Settings";
 
         /// <summary>One row per pile type.</summary>
         public const string Types = "PileTypes";
@@ -140,6 +140,13 @@ namespace mbi.rebarx.core
 
         /// <summary>A mark as the core matches it: trimmed; "" for null.</summary>
         public static string Normalize(string mark) => mark == null ? string.Empty : mark.Trim();
+
+        /// <summary>
+        /// The longest pile type mark the core takes, trimmed: a bar mark is the type's mark, a hyphen and a number, and it
+        /// must fit in one Excel cell of 32,767 characters, so the mark leaves room for a hyphen and up to seven digits.
+        /// V-05 refuses a longer one.
+        /// </summary>
+        public const int MaxLength = 32767 - 8;
     }
 
     /// <summary>
@@ -225,7 +232,7 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// The project's values for the piles calculation, the Preferences page (#231: the least information, grown later).
+    /// The project's values for the piles calculation, the Settings page (#231: the least information, grown later).
     /// A value set here is written once for the project, and a pile type writes only what differs (#310
     /// issuecomment-7747486697).
     /// </summary>

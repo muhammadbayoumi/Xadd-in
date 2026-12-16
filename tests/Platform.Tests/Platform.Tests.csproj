@@ -23,15 +23,19 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="NativeDpiApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="NativeShellWindowApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ShellSettingsFile.cs" Link="ShellSettingsFile.cs" />
   </ItemGroup>
 
   <ItemGroup>
