@@ -605,7 +605,7 @@ namespace mbi.rebarx.core
             for (int i = 0; i < bars.Count; i++)
             {
                 Pending p = bars[i];
-                string mark = string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", type.Mark, i + 1);
+                string mark = PileMarks.BarMark(type.Mark, i + 1);
                 schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, p.Bar, p.Length, p.PerPile, type.Piles,
                                              p.A, p.B, p.C, p.From, p.To));
             }

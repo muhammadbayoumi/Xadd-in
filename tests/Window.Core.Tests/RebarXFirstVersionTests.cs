@@ -74,14 +74,13 @@ namespace Window.Core.Tests
         private sealed class Window
         {
             public readonly ButtonPart A2 = new ButtonPart("A2", id => null);
-            public readonly ButtonPart G1 = new ButtonPart("G1", id => null);
             public readonly ButtonPart D2 = new ButtonPart("D2", id => null);
             public readonly ActivityList D5 = new ActivityList();
             public readonly PageOpener Opener;
 
             public Window()
             {
-                Opener = new PageOpener(A2, G1, D2);
+                Opener = new PageOpener(A2, D2);
             }
 
             public ButtonSlot MainPlace
@@ -132,16 +131,18 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void G1_holds_the_other_actions_and_not_Recognize()
+        public void More_holds_the_other_actions_and_not_Recognize()
         {
             var rebarx = new RebarX();
             var window = new Window();
 
             window.Opener.Open(rebarx.Content, "rebarx.schedule");
 
-            // Recognize stays in the empty state and does not move to G1 (#306 -7747888077, #413 item 37).
-            Assert.Equal(new[] { "rebarx.check", "rebarx.export" }, Window.Own(window.G1));
-            Assert.DoesNotContain(rebarx.Recognize.Id, Window.Own(window.G1));
+            // A page's other actions are in ⋯ More (A2.5), not G1 (#526). Recognize stays in the empty state (#306
+            // -7747888077, #413 item 37); «Recognize again» joins More with the rest of 6e3 at R4 (#508).
+            string[] more = window.Opener.MoreActions.Select(action => action.Id).ToArray();
+            Assert.Equal(new[] { "rebarx.check", "rebarx.export" }, more);
+            Assert.DoesNotContain(rebarx.Recognize.Id, more);
         }
 
         [Fact]
