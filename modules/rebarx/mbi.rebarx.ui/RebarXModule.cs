@@ -21,6 +21,9 @@ namespace mbi.rebarx.ui
         private static readonly ModuleIdentity Own = new ModuleIdentity(ModuleId, "RebarX", typeof(RebarXModule).Assembly.GetName().Version,
                                                                          ModuleContract.Major, ModuleContract.Minor, new[] { EntryCapability });
 
+        /// <summary>The module's version, the add-in's, as its identity gives it; the stamp of its results writes it.</summary>
+        internal static Version Version => Own.Version;
+
         /// <summary>Does no work, as the host requires of an entry type (design 2.2.2).</summary>
         public RebarXModule()
         {
