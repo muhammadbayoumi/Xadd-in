@@ -96,6 +96,11 @@ namespace mbi.rebarx.ui.results
         /// is stopped when its <see cref="PileTypeSchedule.Blocked"/> is not empty. Its rule ids are those of the Errors that
         /// block an output of its mark, or of every type (no subject). An Error that blocks nothing leaves its type written.
         /// </summary>
+        /// <remarks>
+        /// A BBS of a schedule alone has no input, so its <see cref="HasError"/> reads the core's Errors only and the summary
+        /// refuses it. The sheet builds its BBS from the input (<see cref="Of(PileInput)"/>); this one serves the tests of the
+        /// split, which build their schedules in code.
+        /// </remarks>
         public static BbsSchedule Of(PileSchedule schedule)
         {
             if (schedule == null) throw new ArgumentNullException(nameof(schedule));

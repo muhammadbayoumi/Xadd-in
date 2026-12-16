@@ -62,13 +62,15 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// A data value as the user typed it: the core writes numbers in G17, so -2.1 reads
-        /// -2.1000000000000001; it is written again round-trip, and a blank (NaN) as "empty". Text stays as it is.
+        /// A data value as the user typed it: the core writes numbers in G17, so -2.1 reads -2.1000000000000001; such a value
+        /// is written again round-trip, and a blank (NaN) as "empty". Any other text stays as it is, so a mark that only looks
+        /// like a number, such as "01" or "1E3", is never rewritten: it is rewritten only when it is exactly the G17 of its number.
         /// </summary>
         private static string Value(string value)
         {
             double number;
-            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return value;
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+                || number.ToString("G17", CultureInfo.InvariantCulture) != value) return value;
             return double.IsNaN(number) ? "empty" : number.ToString("R", CultureInfo.InvariantCulture);
         }
 

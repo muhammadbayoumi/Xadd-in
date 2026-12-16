@@ -206,6 +206,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_mark_that_looks_like_a_number_is_written_as_typed()
+        {
+            // Two piles share the mark 01, which parses as the number 1.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("01", "P1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row("01", "P1", 1003.6, 2000, -2.5, -20.5));
+
+            Assert.Contains(Lines(piles), l => l.EndsWith("P-01 Warning (pile 01, count 2) and 1 more cell", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void A_bbs_of_a_schedule_alone_is_refused_and_a_null_too()
         {
             BbsSchedule alone = BbsSchedule.Of(PileSchedule.Build(PileInput.Read(Example.Workbook()).Project));
