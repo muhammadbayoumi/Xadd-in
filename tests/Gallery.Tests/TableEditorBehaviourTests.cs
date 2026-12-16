@@ -499,13 +499,15 @@ namespace Gallery.Tests
 
         /// <summary>
         /// #147 round 8, the sixth review: a choice column takes no column room, so when the current choice cell's glyph
-        /// goes, Windows' drop-down arrow stands at the cell's trailing edge again, as far from it as before the glyph, the
-        /// open editor fills the cell, and the column is as wide as it was. Drawn with visual styles, as the gallery and
-        /// Excel draw, and without, as the reviewer's probe drew (ws7/r7rev/Probe.cs: the arrow stood at 148 of 170 with an
-        /// empty strip after it); Windows' classic combo box lays its arrow out inside the cell's padding.
+        /// goes, Windows' drop-down arrow stands at the cell's trailing edge again, as far from it as before the glyph, and
+        /// the open editor fills the cell. Drawn with visual styles, as the gallery and Excel draw, and without, as the
+        /// reviewer's probe drew (ws7/r7rev/Probe.cs: the arrow stood at 148 of 170 with an empty strip after it); Windows'
+        /// classic combo box lays its arrow out inside the cell's padding. Round 9 (the eighth review, ws7/r8rev/Probe9.cs:
+        /// the column went from 170 back to 150 at the clear, and the next column moved): the column keeps the width the
+        /// glyph took, as round 7 ruled, so the next column stays where it is; the width comes back at the next read.
         /// </summary>
         [Fact]
-        public void A_choice_cells_arrow_editor_and_width_come_back_when_its_glyph_clears()
+        public void A_choice_cells_arrow_and_editor_come_back_and_its_width_stays_until_the_next_read_when_its_glyph_clears()
         {
             System.Windows.Forms.VisualStyles.VisualStyleState styles = Application.VisualStyleState;
             // Every way it can be wrong, in every drawing, is told at once: the arrow, the width and the editor together.
@@ -517,8 +519,8 @@ namespace Gallery.Tests
                     {
                         Application.VisualStyleState = visualStyles ? styles : System.Windows.Forms.VisualStyles.VisualStyleState.NoneEnabled;
                         string how = (visualStyles ? "Visual styles, " : "Classic, ") + (contrast ? "contrast theme: " : "light: ");
-                        With(RebarXTables.Preferences, RebarXSamples.PreferencesRows().Select(r => r.ToArray()).ToList(),
-                             editor => ChoiceCellComesBack(editor, how, wrong), contrastTheme: contrast);
+                        List<CellValue[]> rows = RebarXSamples.PreferencesRows().Select(r => r.ToArray()).ToList();
+                        With(RebarXTables.Preferences, rows, editor => ChoiceCellComesBack(editor, rows, how, wrong), contrastTheme: contrast);
                     }
             }
             finally
@@ -528,10 +530,12 @@ namespace Gallery.Tests
             Assert.True(wrong.Count == 0, string.Join("\n", wrong));
         }
 
-        private static void ChoiceCellComesBack(TestEditor editor, string how, List<string> found)
+        private static void ChoiceCellComesBack(TestEditor editor, List<CellValue[]> rows, string how, List<string> found)
         {
             DataGridViewCell cell = editor.Rows[0].Cells["Ring distribution"];
             DataGridViewColumn column = cell.OwningColumn;
+            DataGridViewColumn next = editor.Columns.GetNextColumn(column, DataGridViewElementStates.Visible, DataGridViewElementStates.None);
+            Assert.NotNull(next);
             editor.FirstDisplayedScrollingColumnIndex = cell.ColumnIndex;
             editor.CurrentCell = cell;
             Application.DoEvents();
@@ -541,6 +545,7 @@ namespace Gallery.Tests
             Assert.True(editor.SetFinding(editor.EditorRows[0], "Ring distribution", FindingKind.Error, "a choice the rules refuse."));
             Application.DoEvents();
             Assert.True(column.Width > width, how + "the column stayed " + width + " px with the glyph.");
+            int wide = column.Width, nextX = editor.GetColumnDisplayRectangle(next.Index, false).X;
 
             editor.ClearFindings();
             Application.DoEvents();
@@ -548,7 +553,9 @@ namespace Gallery.Tests
             var wrong = new List<string>();
             int ink = LastInk(editor, cell);
             if (column.Width - ink != gap) wrong.Add("the arrow's ink ends at " + ink + " of " + column.Width + ", " + (column.Width - ink) + " px from the edge, before the glyph " + gap);
-            if (column.Width != width) wrong.Add("the column is " + column.Width + " px, before the glyph " + width);
+            if (column.Width != wide) wrong.Add("the column is " + column.Width + " px after the clear, with the glyph " + wide);
+            int nextAfter = editor.GetColumnDisplayRectangle(next.Index, false).X;
+            if (nextAfter != nextX) wrong.Add("the next column, " + next.Name + ", moved from x " + nextX + " to " + nextAfter);
             if (cell.InheritedStyle.Padding.Right != 0) wrong.Add("the cell keeps " + cell.InheritedStyle.Padding.Right + " px of trailing padding");
 
             editor.Focus();
@@ -562,6 +569,10 @@ namespace Gallery.Tests
             if (open.Right < panel.Width - 1) wrong.Add("the editor " + open.Bounds + " leaves its panel " + panel + " part empty");
             editor.CancelEdit();
             editor.EndEdit();
+
+            editor.Bind(RebarXSamples.Read(RebarXTables.Preferences, rows));
+            Application.DoEvents();
+            if (column.Width != width) wrong.Add("the column is " + column.Width + " px after the next read, before the glyph " + width);
             if (wrong.Count > 0) found.Add(how + string.Join("; ", wrong) + ".");
         }
 

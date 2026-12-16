@@ -144,17 +144,14 @@ namespace mbi.gallery
                     Cell(h, 0, "Ring distribution", "Current choice cell: text, glyph, then Windows' arrow, apart; tooltip over the glyph 'Error: [words pending #296]'"),
                 });
 
-                yield return Make("Preferences, a choice cell's glyph cleared, current", theme, () =>
-                {
-                    TableEditor editor = Editor(RebarXTables.Preferences, theme);
-                    editor.SetFinding(editor.EditorRows[0], "Ring distribution", FindingKind.Error, TableEditorWords.Pending);
-                    editor.ClearFindings();
-                    return editor;
-                },
+                yield return Make("Preferences, a choice cell's glyph cleared, current", theme, () => Editor(RebarXTables.Preferences, theme),
                     h =>
                     {
                         // #147 round 8: a choice column takes no column room, so once the glyph goes the arrow stands at
-                        // the cell's end again and the column is as wide as before the glyph.
+                        // the cell's end again. Round 9: the finding is set and cleared on the shown grid, the real path,
+                        // and the column keeps the width the glyph took, so the next column does not move.
+                        h.Editor.SetFinding(h.Editor.EditorRows[0], "Ring distribution", FindingKind.Error, TableEditorWords.Pending);
+                        h.Editor.ClearFindings();
                         h.Editor.Focus();
                         h.Editor.FirstDisplayedScrollingColumnIndex = h.Editor.Columns["Ring distribution"].Index;
                         h.Editor.CurrentCell = h.Editor.Rows[0].Cells["Ring distribution"];
@@ -162,7 +159,7 @@ namespace mbi.gallery
                     }, h => h.Editor.ContainsFocus, h => new[]
                 {
                     Whole(h),
-                    Cell(h, 0, "Ring distribution", "Current choice cell after its glyph cleared: Windows' arrow at the cell's end, the column back to its width"),
+                    Cell(h, 0, "Ring distribution", "Current choice cell after its glyph cleared: Windows' arrow at the cell's end; the column keeps the width the glyph took until the next read"),
                 });
 
                 yield return Make("Piles, empty table", theme, () => Editor(RebarXTables.Piles, theme, rows: new CellValue[0][]), null, null, h => new[]
