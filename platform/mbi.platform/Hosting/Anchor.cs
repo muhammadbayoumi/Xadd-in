@@ -75,7 +75,9 @@ namespace mbi.platform.hosting
     {
         /// <summary>
         /// The window that owns the shell for <paramref name="workbook"/>, or why there is none. A null
-        /// <paramref name="workbook"/> (no workbook open at the press) is refused with <see cref="AnchorRefusal.NoWorkbook"/>.
+        /// <paramref name="workbook"/>, or one whose key the host no longer holds, is refused with
+        /// <see cref="AnchorRefusal.ProtectedView"/> when a Protected View window is in front (its workbook is outside
+        /// <c>Workbooks</c>, so the press has no reference for it), otherwise with <see cref="AnchorRefusal.NoWorkbook"/>.
         /// UI thread only.
         /// </summary>
         AnchorResult Resolve(WorkbookRef workbook);
