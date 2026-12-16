@@ -498,6 +498,89 @@ namespace Gallery.Tests
         }
 
         /// <summary>
+        /// #147 round 8, the sixth review: a choice column takes no column room, so when the current choice cell's glyph
+        /// goes, Windows' drop-down arrow stands at the cell's trailing edge again, as far from it as before the glyph, the
+        /// open editor fills the cell, and the column is as wide as it was. Drawn with visual styles, as the gallery and
+        /// Excel draw, and without, as the reviewer's probe drew (ws7/r7rev/Probe.cs: the arrow stood at 148 of 170 with an
+        /// empty strip after it); Windows' classic combo box lays its arrow out inside the cell's padding.
+        /// </summary>
+        [Fact]
+        public void A_choice_cells_arrow_editor_and_width_come_back_when_its_glyph_clears()
+        {
+            System.Windows.Forms.VisualStyles.VisualStyleState styles = Application.VisualStyleState;
+            // Every way it can be wrong, in every drawing, is told at once: the arrow, the width and the editor together.
+            var wrong = new List<string>();
+            try
+            {
+                foreach (bool visualStyles in new[] { true, false })
+                    foreach (bool contrast in new[] { false, true })
+                    {
+                        Application.VisualStyleState = visualStyles ? styles : System.Windows.Forms.VisualStyles.VisualStyleState.NoneEnabled;
+                        string how = (visualStyles ? "Visual styles, " : "Classic, ") + (contrast ? "contrast theme: " : "light: ");
+                        With(RebarXTables.Preferences, RebarXSamples.PreferencesRows().Select(r => r.ToArray()).ToList(),
+                             editor => ChoiceCellComesBack(editor, how, wrong), contrastTheme: contrast);
+                    }
+            }
+            finally
+            {
+                Application.VisualStyleState = styles;
+            }
+            Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        }
+
+        private static void ChoiceCellComesBack(TestEditor editor, string how, List<string> found)
+        {
+            DataGridViewCell cell = editor.Rows[0].Cells["Ring distribution"];
+            DataGridViewColumn column = cell.OwningColumn;
+            editor.FirstDisplayedScrollingColumnIndex = cell.ColumnIndex;
+            editor.CurrentCell = cell;
+            Application.DoEvents();
+            int width = column.Width, gap = width - LastInk(editor, cell);
+            Assert.True(gap < SystemInformation.HorizontalScrollBarThumbWidth, how + "no arrow at the cell's end before the glyph: ink ends " + gap + " px from its edge.");
+
+            Assert.True(editor.SetFinding(editor.EditorRows[0], "Ring distribution", FindingKind.Error, "a choice the rules refuse."));
+            Application.DoEvents();
+            Assert.True(column.Width > width, how + "the column stayed " + width + " px with the glyph.");
+
+            editor.ClearFindings();
+            Application.DoEvents();
+            Assert.Empty(cell.ErrorText);
+            var wrong = new List<string>();
+            int ink = LastInk(editor, cell);
+            if (column.Width - ink != gap) wrong.Add("the arrow's ink ends at " + ink + " of " + column.Width + ", " + (column.Width - ink) + " px from the edge, before the glyph " + gap);
+            if (column.Width != width) wrong.Add("the column is " + column.Width + " px, before the glyph " + width);
+            if (cell.InheritedStyle.Padding.Right != 0) wrong.Add("the cell keeps " + cell.InheritedStyle.Padding.Right + " px of trailing padding");
+
+            editor.Focus();
+            Assert.True(editor.BeginEdit(true));
+            Application.DoEvents();
+            Rectangle bounds = editor.GetCellDisplayRectangle(cell.ColumnIndex, 0, false);
+            Control open = editor.EditingControl;
+            Assert.NotNull(open);
+            Rectangle panel = open.Parent.Bounds;
+            if (panel.X > bounds.X || panel.Right < bounds.Right - 1) wrong.Add("the editor stands in " + panel + ", the cell is " + bounds);
+            if (open.Right < panel.Width - 1) wrong.Add("the editor " + open.Bounds + " leaves its panel " + panel + " part empty");
+            editor.CancelEdit();
+            editor.EndEdit();
+            if (wrong.Count > 0) found.Add(how + string.Join("; ", wrong) + ".");
+        }
+
+        /// <summary>The last pixel far from a cell's fill, relative to the cell, 3 px of its edges left out (ws7/r7rev/Probe.cs).</summary>
+        private static int LastInk(DataGridView editor, DataGridViewCell cell)
+        {
+            Rectangle b = editor.GetCellDisplayRectangle(cell.ColumnIndex, cell.RowIndex, false);
+            using (Bitmap bitmap = Render(editor))
+            {
+                Color back = bitmap.GetPixel(b.X + 1, b.Bottom - 3);
+                int ink = -1;
+                for (int x = b.X; x < b.Right - 1; x++)
+                    for (int y = b.Y + 3; y < b.Bottom - 3; y++)
+                        if (Distance(bitmap.GetPixel(x, y), back) > 150) ink = Math.Max(ink, x - b.X);
+                return ink;
+            }
+        }
+
+        /// <summary>
         /// #147 S8, fourth review: while a cell of a column shows a glyph, every value of the column ends at the same x, the
         /// glyph's cell's too, so the decimals line up; the room stays when the column has no glyph left, until the column
         /// is laid out again (#147 round 7).

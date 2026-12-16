@@ -80,6 +80,8 @@ namespace mbi.platform.window
         private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
         private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
         private readonly HashSet<DataGridViewCell> _pending = new HashSet<DataGridViewCell>();
+        // A choice column a glyph or a frame widened: its width before, and the width it was given (#147 round 8).
+        private readonly Dictionary<DataGridViewColumn, KeyValuePair<int, int>> _choiceWidths = new Dictionary<DataGridViewColumn, KeyValuePair<int, int>>();
         private readonly Dictionary<DataGridViewCell, Finding> _findings = new Dictionary<DataGridViewCell, Finding>();
         private readonly Dictionary<TableEditorRow, Finding> _rowFindings = new Dictionary<TableEditorRow, Finding>();
 
@@ -1043,7 +1045,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Paints a cell, its error glyph in the room its column's padding keeps at the trailing side (#147 item 12, S2,
-        /// S8). Windows draws the glyph at the trailing end of the padded content, over the text's last digit; so the text
+        /// S8), a choice cell's in the room its own padding keeps (#147 round 8). Windows draws the glyph at the trailing end of the padded content, over the text's last digit; so the text
         /// is drawn inside the padding, and the glyph again with <see cref="GlyphPadding"/>, in the room the padding kept.
         /// The current choice cell shows Windows' drop-down arrow at that end: it is drawn in one pass with
         /// <see cref="GlyphPadding"/>, so Windows lays out its text, its glyph and its arrow side by side (#147 S7).
@@ -1537,7 +1539,8 @@ namespace mbi.platform.window
         /// A cell's padding: its column keeps room for the glyph at the trailing side once any of its cells has one (#147
         /// item 12, S8, round 7), and, under a contrast theme, a waiting cell keeps room each side for its inset frame (#147
         /// S4), its column the frame's trailing width as well, so the framed value ends with the rest; the column widens
-        /// when the cell no longer fits.
+        /// when the cell no longer fits. A choice cell keeps its glyph's room itself (#147 round 8): see
+        /// <see cref="IsChoice"/>.
         /// </summary>
         private void Pad(DataGridViewCell cell)
         {
@@ -1550,9 +1553,42 @@ namespace mbi.platform.window
         {
             bool glyph = !string.IsNullOrEmpty(cell.ErrorText);
             int frame = FrameOf(cell);
-            if (frame > 0) cell.Style.Padding = new Padding(frame, 0, Math.Max(frame, ColumnRoom(cell.OwningColumn)), 0);
+            if (IsChoice(cell.OwningColumn))
+            {
+                if (glyph || frame > 0) cell.Style.Padding = new Padding(frame, 0, frame + (glyph ? Scaled(GlyphRoom) : 0), 0);
+                else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
+            }
+            else if (frame > 0) cell.Style.Padding = new Padding(frame, 0, Math.Max(frame, ColumnRoom(cell.OwningColumn)), 0);
             else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
             if (glyph || frame > 0) RoomForGlyph(cell);
+        }
+
+        /// <summary>
+        /// Whether a column holds choices (#147 round 8). A choice column never takes the column room: S8's room lines up
+        /// right-aligned values, and a choice is left-aligned; and on the current choice cell Windows lays its drop-down
+        /// arrow and its editing control out inside the padding, so a room kept after the last glyph went stood the arrow
+        /// 20 px in from the cell's edge. Its cells keep their glyph's room each, as before S8, and the column gives back
+        /// the width a glyph or a frame took once none is left (<see cref="ChoiceWidthBack"/>).
+        /// </summary>
+        private static bool IsChoice(DataGridViewColumn column) => column?.CellTemplate is TableChoiceCell;
+
+        /// <summary>
+        /// Gives a choice column back the width its glyphs and frames took, once none of its cells has one, unless the
+        /// column was resized since (#147 round 8). True when the width changed.
+        /// </summary>
+        private bool ChoiceWidthBack(DataGridViewColumn column)
+        {
+            KeyValuePair<int, int> widths;
+            if (!_choiceWidths.TryGetValue(column, out widths)) return false;
+            for (int i = 0; i < Rows.Count; i++)
+            {
+                DataGridViewCell cell = Rows[i].Cells[column.Index];
+                if (!string.IsNullOrEmpty(cell.ErrorText) || FrameOf(cell) > 0) return false;
+            }
+            _choiceWidths.Remove(column);
+            if (column.Width != widths.Value) return false;
+            column.Width = widths.Key;
+            return true;
         }
 
         /// <summary>The room each side a waiting cell keeps for its inset frame under a contrast theme (#147 S4), else none.</summary>
@@ -1570,11 +1606,13 @@ namespace mbi.platform.window
         /// where the rest of its column ends; the column widens to its widest cell with the room. The room is kept when the
         /// last glyph or frame goes, so no value moves and the column keeps its width (#147 round 7); only where the column
         /// is laid out again, <see cref="FitColumns"/> and <see cref="ClearRows"/>, is it taken back. The column's framed
-        /// cells take the new room. True when the room changed.
+        /// cells take the new room. A choice column takes no room: it gives back the width its glyphs took instead
+        /// (<see cref="IsChoice"/>, #147 round 8). True when the room changed.
         /// </summary>
         private bool RoomForColumn(DataGridViewColumn column, bool takeBack)
         {
             if (column == null || column.Name == DeleteColumnName) return false;
+            if (IsChoice(column)) return ChoiceWidthBack(column);
             bool glyph = false;
             int frame = 0;
             for (int i = 0; i < Rows.Count; i++)
@@ -2114,6 +2152,7 @@ namespace mbi.platform.window
             _findings.Clear();
             _rowFindings.Clear();
             _tableProblems.Clear();
+            _choiceWidths.Clear();
             foreach (DataGridViewColumn column in Columns)
             {
                 column.HeaderCell.ErrorText = string.Empty;
@@ -2155,13 +2194,21 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Widens a cell's column when the cell with its glyph's room, or its contrast-theme frame's, no longer fits: one
-        /// cell measured (#147 item 26).
+        /// cell measured (#147 item 26). A choice column remembers the width it had, to give it back (#147 round 8).
         /// </summary>
         private void RoomForGlyph(DataGridViewCell cell)
         {
             if (!IsHandleCreated) return;
             int wanted = cell.PreferredSize.Width;
-            if (cell.OwningColumn.Width < wanted) cell.OwningColumn.Width = wanted;
+            DataGridViewColumn column = cell.OwningColumn;
+            if (column.Width >= wanted) return;
+            if (IsChoice(column))
+            {
+                KeyValuePair<int, int> widths;
+                int before = _choiceWidths.TryGetValue(column, out widths) ? widths.Key : column.Width;
+                _choiceWidths[column] = new KeyValuePair<int, int>(before, wanted);
+            }
+            column.Width = wanted;
         }
 
         /// <summary>
@@ -2171,6 +2218,7 @@ namespace mbi.platform.window
         /// </summary>
         private void FitColumns()
         {
+            _choiceWidths.Clear();
             foreach (DataGridViewColumn column in Columns)
             {
                 if (column.Name == DeleteColumnName) continue;

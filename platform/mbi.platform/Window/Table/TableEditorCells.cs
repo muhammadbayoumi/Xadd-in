@@ -110,7 +110,7 @@ namespace mbi.platform.window
     internal sealed class TableChoiceCell : DataGridViewComboBoxCell
     {
         /// <summary>
-        /// Where the editor draws the glyph, so its tooltip shows there (#147 S6): in the room its column keeps, or, on the
+        /// Where the editor draws the glyph, so its tooltip shows there (#147 S6): in the room the cell keeps (#147 round 8), or, on the
         /// current cell, left of Windows' drop-down arrow, where Windows lays it out (#147 S7).
         /// </summary>
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)

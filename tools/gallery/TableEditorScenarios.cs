@@ -144,6 +144,27 @@ namespace mbi.gallery
                     Cell(h, 0, "Ring distribution", "Current choice cell: text, glyph, then Windows' arrow, apart; tooltip over the glyph 'Error: [words pending #296]'"),
                 });
 
+                yield return Make("Preferences, a choice cell's glyph cleared, current", theme, () =>
+                {
+                    TableEditor editor = Editor(RebarXTables.Preferences, theme);
+                    editor.SetFinding(editor.EditorRows[0], "Ring distribution", FindingKind.Error, TableEditorWords.Pending);
+                    editor.ClearFindings();
+                    return editor;
+                },
+                    h =>
+                    {
+                        // #147 round 8: a choice column takes no column room, so once the glyph goes the arrow stands at
+                        // the cell's end again and the column is as wide as before the glyph.
+                        h.Editor.Focus();
+                        h.Editor.FirstDisplayedScrollingColumnIndex = h.Editor.Columns["Ring distribution"].Index;
+                        h.Editor.CurrentCell = h.Editor.Rows[0].Cells["Ring distribution"];
+                        h.ShowFocusCues();
+                    }, h => h.Editor.ContainsFocus, h => new[]
+                {
+                    Whole(h),
+                    Cell(h, 0, "Ring distribution", "Current choice cell after its glyph cleared: Windows' arrow at the cell's end, the column back to its width"),
+                });
+
                 yield return Make("Piles, empty table", theme, () => Editor(RebarXTables.Piles, theme, rows: new CellValue[0][]), null, null, h => new[]
                 {
                     Whole(h),
@@ -277,6 +298,23 @@ namespace mbi.gallery
                     Whole(h),
                     Cell(h, 1, "Easting", "Excel's 512344.000 shown again, its glyph clear of the last digit; announced"),
                     RowHeaderOf(h, 1, "Row header mirrors the conflict; error tint (A)"),
+                });
+
+                yield return Make("Piles, a conflict cleared by the user's edit", theme, () => Editor(RebarXTables.Piles, theme), h =>
+                {
+                    // #147 round 7: the user types over Excel's value, the conflict's glyph goes, and the column keeps its
+                    // room and its width, so every Easting value stays where it was.
+                    Conflict(h);
+                    Edit(h, 1, "Easting");
+                    h.Editor.EditingControl.Text = "512344.5";
+                    h.Editor.EndEdit();
+                    h.Editor.CurrentCell = h.Editor.Rows[0].Cells["Pile"];
+                    h.Editor.ClearSelection();
+                }, null, h => new[]
+                {
+                    Whole(h),
+                    Cell(h, 1, "Easting", "The user's 512344.500, no glyph; the column keeps the glyph's room, so its values still end at one x"),
+                    Cell(h, 0, "Easting", "A-01's value ends where it ended with the conflict shown"),
                 });
 
                 yield return Make("Piles, waiting for Excel", theme, () => Editor(RebarXTables.Piles, theme), Waiting, null, h => new[]
