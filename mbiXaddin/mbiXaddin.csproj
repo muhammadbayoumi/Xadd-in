@@ -346,6 +346,7 @@
     <Compile Include="Core\Assets\AssetHistory.cs" />
     <Compile Include="Infrastructure\Assets\AssetService.cs" />
     <Compile Include="UI\Commands\AssetCommand.cs" />
+    <Compile Include="UI\Commands\ModuleCommand.cs" />
     <Compile Include="Core\Notifications\Notifications.cs" />
     <Compile Include="Infrastructure\Notifications\NotificationCenter.cs" />
     <Compile Include="UI\Notifications\NotificationUi.cs" />

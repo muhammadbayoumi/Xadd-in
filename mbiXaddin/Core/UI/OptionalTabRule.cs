@@ -1,7 +1,7 @@
 // OptionalTabRule.cs: which steps the ribbon takes when an optional tab is shown or hidden (design 2.5.2, MS 4.2;
 // guard G5). PURE, so it is file-linked into UI.Tests. The rule "leave a tab before hiding it" was written twice in
 // the ribbon, in the region tab policy and in the Repository toggle, and the Module toggle would be the third copy.
-// The ribbon keeps the COM writes; this file decides them.
+// The ribbon keeps the COM writes; this file decides them. ModuleTabRule decides the Module toggle and tab (2.5.3).
 
 namespace mbiXaddin.Core.UI
 {
@@ -38,5 +38,37 @@ namespace mbiXaddin.Core.UI
                 leaveFirst: !show && isVisible,
                 newVisible: show,
                 activateAfter: show && activateOnShow);
+    }
+
+    /// <summary>What the ribbon does with the Module toggle and tab after the module groups are drawn.</summary>
+    public readonly struct ModuleTabSteps
+    {
+        public ModuleTabSteps(bool toggleVisible, bool collapse)
+        {
+            ToggleVisible = toggleVisible;
+            Collapse = collapse;
+        }
+
+        /// <summary>Whether the Module toggle shows: only while a module group shows (default D-M2).</summary>
+        public bool ToggleVisible { get; }
+
+        /// <summary>Release the toggle and hide the tab, since no module group is left to show in it.</summary>
+        public bool Collapse { get; }
+    }
+
+    /// <summary>
+    /// The Module toggle follows the module groups (design 2.5.3). Office displays no tab without a visible group, so with
+    /// none the toggle hides, and a tab shown or a toggle pressed is collapsed (<c>CollapseModuleTabIfEmpty</c>).
+    /// </summary>
+    public static class ModuleTabRule
+    {
+        /// <summary>The steps for the toggle and the tab.</summary>
+        /// <param name="anyGroupVisible">Whether at least one module group shows.</param>
+        /// <param name="toggleChecked">Whether the Module toggle is pressed.</param>
+        /// <param name="tabVisible">Whether the Module tab is shown.</param>
+        public static ModuleTabSteps Decide(bool anyGroupVisible, bool toggleChecked, bool tabVisible)
+            => new ModuleTabSteps(
+                toggleVisible: anyGroupVisible,
+                collapse: !anyGroupVisible && (toggleChecked || tabVisible));
     }
 }
