@@ -18,6 +18,7 @@ namespace mbiXaddin.PlatformBridge
 
         private const int SW_HIDE = 0;
         private const int SW_SHOWMAXIMIZED = 3;
+        private const int SW_RESTORE = 9;
         private const int WPF_RESTORETOMAXIMIZED = 0x0002;
         private const uint SWP_NOZORDER = 0x0004;
         private const uint SWP_NOACTIVATE = 0x0010;
@@ -110,6 +111,9 @@ namespace mbiXaddin.PlatformBridge
 
         /// <inheritdoc/>
         public IntPtr Foreground() => GetForegroundWindow();
+
+        /// <inheritdoc/>
+        public void Restore(IntPtr hwnd) => ShowWindow(hwnd, SW_RESTORE);
 
         /// <inheritdoc/>
         public void Activate(IntPtr hwnd) => SetForegroundWindow(hwnd);
@@ -228,5 +232,9 @@ namespace mbiXaddin.PlatformBridge
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ShowWindow(IntPtr hwnd, int command);
     }
 }
