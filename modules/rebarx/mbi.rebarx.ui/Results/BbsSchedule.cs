@@ -35,12 +35,16 @@ namespace mbi.rebarx.ui.results
         /// <summary>The Excel table's name.</summary>
         public const string TableName = "RebarX_BBS";
 
-        private BbsSchedule(IList<PileTypeSchedule> written, IList<BbsLeftOut> leftOut, ResultTable table)
+        private BbsSchedule(PileSchedule schedule, IList<PileTypeSchedule> written, IList<BbsLeftOut> leftOut, ResultTable table)
         {
+            Schedule = schedule;
             Written = new ReadOnlyCollection<PileTypeSchedule>(written);
             LeftOut = new ReadOnlyCollection<BbsLeftOut>(leftOut);
             Table = table;
         }
+
+        /// <summary>The schedule this BBS was written from, so a table built from the BBS reads the same schedule.</summary>
+        public PileSchedule Schedule { get; }
 
         /// <summary>The types written, in the schedule's order.</summary>
         public IReadOnlyList<PileTypeSchedule> Written { get; }
@@ -101,7 +105,7 @@ namespace mbi.rebarx.ui.results
                 foreach (ScheduleBar bar in type.Bars)
                     rows.Add(Row(type, bar));
             }
-            return new BbsSchedule(written, leftOut, new ResultTable(TableName, Columns, rows));
+            return new BbsSchedule(schedule, written, leftOut, new ResultTable(TableName, Columns, rows));
         }
 
         /// <summary>

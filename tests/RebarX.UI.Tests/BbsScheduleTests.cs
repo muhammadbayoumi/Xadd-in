@@ -45,6 +45,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1", "P2" }, bbs.Written.Select(t => t.Mark));
             Assert.Empty(bbs.LeftOut);
             Assert.Equal("RebarX_BBS", bbs.Table.Name);
+            Assert.Same(schedule, bbs.Schedule);
             Assert.Equal(bars.Select(x => x.Type + " " + x.Bar.Mark), bbs.Table.Rows.Select(r => r[0].Text + " " + r[1].Text));
             for (int i = 0; i < bars.Count; i++)
             {
