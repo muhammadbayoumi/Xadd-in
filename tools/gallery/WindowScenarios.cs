@@ -39,6 +39,8 @@ namespace mbi.gallery
                     yield return Make(theme, pack, size, "a main action", State.MainAction);
                     yield return Make(theme, pack, size, "close under the pointer", State.CloseHover);
                     yield return Make(theme, pack, size, "inactive", State.Inactive);
+                    yield return Make(theme, pack, size, "keyboard focus", State.Focus);
+                    yield return Make(theme, pack, size, "no further actions", State.NoMore);
                 }
                 yield return Make(theme, pack, Typical, "activity panel open", State.Activity);
                 yield return Make(theme, pack, Typical, "sidebar collapsed", State.SidebarOff);
@@ -58,6 +60,8 @@ namespace mbi.gallery
             Activity,
             SidebarOff,
             Maximised,
+            Focus,
+            NoMore,
         }
 
         private static Scenario Make(string theme, Pack pack, Size size, string name, State state)
@@ -97,6 +101,7 @@ namespace mbi.gallery
                     if (state == State.Written) rebarx.Calculate.Text = "RebarX BBS written …";
                     view.Show(rebarx.Content, new Bodies(rebarx.Content), new ShellViewInfo("RebarX", null, "Book1"));
                     if (state == State.Waiting) view.ShowLine(new LineMessage(LineState.WaitingForHost));
+                    if (state == State.NoMore) view.OpenPage("rebarx.inputs");
 
                     Size size = client.IsEmpty ? Screen.PrimaryScreen.WorkingArea.Size - new Size(80, 80) : Scale(client, window.Dpi);
                     Size frame = window.Size - window.ClientSize;
@@ -172,6 +177,13 @@ namespace mbi.gallery
                 case State.SidebarOff:
                     yield return ItemMarker(a1, "a1.sidebar-toggle");
                     yield return new Marker("C1, the page", Find(form, "C1"));
+                    break;
+                case State.Focus:
+                    yield return ItemMarker(a1, "a1.sidebar-toggle");
+                    break;
+                case State.NoMore:
+                    yield return ItemMarker(a2, "a2.title");
+                    yield return new Marker("A2: no ⋯ More on a page with no further actions", a2);
                     break;
                 case State.Maximised:
                     yield return new Marker("A, the top row, maximised", Find(form, "A"));
@@ -333,9 +345,21 @@ namespace mbi.gallery
                     case State.Maximised:
                         _window.WindowState = FormWindowState.Maximized;
                         break;
+                    case State.Focus:
+                        // As a keyboard user reaches A1: focus cues shown (WM_CHANGEUISTATE, UIS_CLEAR, UISF_HIDEFOCUS),
+                        // the strip focused, its first active button selected.
+                        var a1 = (ToolStrip)_window.Controls.Find("A1", true)[0];
+                        SendMessage(_window.Handle, 0x0127, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+                        a1.Focus();
+                        a1.Items["a1.sidebar-toggle"].Select();
+                        a1.Invalidate();
+                        break;
                 }
                 _stepped = true;
             }
+
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
             private void Press(string strip, string id) =>
                 ((ToolStrip)_window.Controls.Find(strip, true)[0]).Items[id].PerformClick();

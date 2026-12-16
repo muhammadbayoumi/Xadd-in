@@ -20,12 +20,19 @@ namespace mbi.platform.window
                 case NavigationButtons.BackId: return "Back";
                 case NavigationButtons.ForwardId: return "Forward";
                 case "a2.share": return "Share";
-                case "a2.activity-toggle": return "Activity";
+                case "a2.activity-toggle": return on ? "Hide activity" : "Show activity";
                 case "a2.more": return "More actions";
                 case "e1.retry": return "Retry";
+                case "e2.action": return "Run";
                 default: return id;
             }
         }
+
+        /// <summary>
+        /// The window's words for a button whose use is not decided yet, where the core leaves the reason to the window
+        /// (ButtonSlot.ReasonText). Supabase's copywriting: say what is true, plainly.
+        /// </summary>
+        public const string NotDecided = "Not available yet";
 
         /// <summary>
         /// E1's words for the line's state, then the product's few words after a middle dot. The states' words are the

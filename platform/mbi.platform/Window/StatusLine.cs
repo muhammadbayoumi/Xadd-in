@@ -36,7 +36,7 @@ namespace mbi.platform.window
             _theme = theme;
             _host = host;
             Name = "E";
-            AccessibleName = "Status line";
+            AccessibleName = "Status";
             SizingGrip = false;
             GripStyle = ToolStripGripStyle.Hidden;
             AutoSize = false;
@@ -45,7 +45,9 @@ namespace mbi.platform.window
             TabStop = true;
             Renderer = new WindowRenderer(theme);
 
-            _line = new ToolStripStatusLabel { Name = "e1", TextAlign = ContentAlignment.MiddleLeft };
+            // E1 is a polite live region: a screen reader says its new state without moving the focus.
+            _line = new ToolStripStatusLabel { Name = "e1", TextAlign = ContentAlignment.MiddleLeft,
+                LiveSetting = System.Windows.Forms.Automation.AutomationLiveSetting.Polite };
             _retrySlot = e1["e1.retry"];
             _retry = new ToolStripButton { Name = "e1.retry", DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
                 ImageScaling = ToolStripItemImageScaling.None, AutoToolTip = false };
@@ -132,47 +134,75 @@ namespace mbi.platform.window
             _retry.Visible = _message.CanRetry;
             _retry.Text = WindowWords.Of("e1.retry");
             _retry.Enabled = _retrySlot.State == ButtonState.Active;
-            _retry.ToolTipText = _retry.Enabled ? null : _retrySlot.ReasonText;
+            _retry.ToolTipText = _retry.Enabled ? null : _retrySlot.ReasonText ?? WindowWords.NotDecided;
             Bitmap icon = LucideIcons.Draw("rotate-cw", _retry.Enabled ? _theme.Foreground : _theme.InactiveForeground, dpi);
             _owned.Add(icon);
             _retry.Image = icon;
             _retry.Margin = new Padding(0, margin, 0, margin);
 
-            foreach (ToolStripItem old in _items)
+            // E2's items are kept across a redraw while the same items stay, so keyboard focus on one survives a change
+            // of its words; only a change of which items there are makes them again.
+            bool same = _items.Count == _status.Count;
+            for (int i = 0; same && i < _items.Count; i++)
+                same = _items[i].Name == _status[i].Id && (_items[i] is ToolStripButton) == Pressable(_status[i]);
+            if (!same)
             {
-                Items.Remove(old);
-                old.Dispose();
-            }
-            _items.Clear();
-            foreach (StatusItem status in _status)
-            {
-                ToolStripItem item;
-                bool pressable = status.Opens || status.Place != null;
-                if (pressable)
+                foreach (ToolStripItem old in _items)
                 {
-                    var button = new ToolStripButton(status.Text) { DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false };
-                    StatusItem pressed = status;
-                    button.Click += (s, e) => Press(pressed);
-                    if (status.Place != null)
+                    Items.Remove(old);
+                    old.Dispose();
+                }
+                _items.Clear();
+                foreach (StatusItem status in _status)
+                {
+                    ToolStripItem made;
+                    if (Pressable(status))
                     {
-                        button.Enabled = status.Place.State == ButtonState.Active;
-                        button.ToolTipText = button.Enabled ? null : status.Place.ReasonText;
+                        var button = new ToolStripButton { DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false };
+                        StatusItem pressed = status;
+                        button.Click += (s, e) => Press(pressed);
+                        made = button;
                     }
-                    item = button;
+                    else
+                    {
+                        made = new ToolStripStatusLabel { LiveSetting = System.Windows.Forms.Automation.AutomationLiveSetting.Polite };
+                    }
+                    made.Name = status.Id;
+                    _items.Add(made);
+                    Items.Add(made);
                 }
-                else
-                {
-                    item = new ToolStripStatusLabel(status.Text);
-                }
-                item.Name = status.Id;
+            }
+            for (int i = 0; i < _status.Count; i++)
+            {
+                StatusItem status = _status[i];
+                ToolStripItem item = _items[i];
+                bool changed = same && item.Text != status.Text;
+                item.Text = status.Text;
                 item.AccessibleName = status.Text;
+                // An item that runs an action keeps its verb for assistive technology whatever its words say (#526).
+                item.AccessibleDescription = status.Place != null ? status.Place.Label ?? WindowWords.Of("e2.action") : null;
                 item.Margin = new Padding(Scale(4), margin, 0, margin);
-                if (status.Tone != StatusTone.Neutral) item.Tag = new ToneTag(_theme.ToneColour(status.Tone));
-                _items.Add(item);
-                Items.Add(item);
+                item.Tag = status.Tone != StatusTone.Neutral ? new ToneTag(_theme.ToneColour(status.Tone)) : null;
+                if (status.Place != null)
+                {
+                    item.Enabled = status.Place.State == ButtonState.Active;
+                    item.ToolTipText = item.Enabled ? null : status.Place.ReasonText ?? WindowWords.NotDecided;
+                }
+                // A button has no live setting: its new words are announced as a notification (UI Automation).
+                if (changed && item is ToolStripButton) Announce(item);
             }
             Invalidate();
             foreach (IDisposable old in previous) old.Dispose();
+        }
+
+        private static bool Pressable(StatusItem item) => item.Opens || item.Place != null;
+
+        private void Announce(ToolStripItem item)
+        {
+            if (!IsHandleCreated) return;
+            item.AccessibilityObject.RaiseAutomationNotification(
+                System.Windows.Forms.Automation.AutomationNotificationKind.Other,
+                System.Windows.Forms.Automation.AutomationNotificationProcessing.MostRecent, item.Text);
         }
 
         /// <summary>Raised when an item that opens a tab or a page is pressed; the window opens it.</summary>

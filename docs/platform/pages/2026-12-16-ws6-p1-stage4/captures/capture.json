@@ -1,7 +1,7 @@
 {
   "tool": "mbi.gallery",
   "version": "1.0.1.86",
-  "capturedAtUtc": "2026-12-16T16:25:39Z",
+  "capturedAtUtc": "2026-12-16T16:34:44Z",
   "windows": "26300.10253 (26H2)",
   "process": {
     "bits": 64,
@@ -295,6 +295,42 @@
       "markers": 2
     },
     {
+      "id": "mbi window / keyboard focus, 600x400, light",
+      "surface": "mbi window",
+      "state": "keyboard focus, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-keyboard-focus-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 1
+    },
+    {
+      "id": "mbi window / no further actions, 600x400, light",
+      "surface": "mbi window",
+      "state": "no further actions, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-no-further-actions-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
+    },
+    {
       "id": "mbi window / normal, 1040x640, light",
       "surface": "mbi window",
       "state": "normal, 1040x640, light",
@@ -408,6 +444,42 @@
       "state": "inactive, 1040x640, light",
       "size": "1040x640",
       "file": "mbi-window-inactive-1040x640-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / keyboard focus, 1040x640, light",
+      "surface": "mbi window",
+      "state": "keyboard focus, 1040x640, light",
+      "size": "1040x640",
+      "file": "mbi-window-keyboard-focus-1040x640-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 1
+    },
+    {
+      "id": "mbi window / no further actions, 1040x640, light",
+      "surface": "mbi window",
+      "state": "no further actions, 1040x640, light",
+      "size": "1040x640",
+      "file": "mbi-window-no-further-actions-1040x640-light.png",
       "result": "captured",
       "settled": true,
       "windowDpiAwareness": "PerMonitorV2",
@@ -601,6 +673,42 @@
       "markers": 2
     },
     {
+      "id": "mbi window / keyboard focus, 600x400, dark",
+      "surface": "mbi window",
+      "state": "keyboard focus, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-keyboard-focus-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 1
+    },
+    {
+      "id": "mbi window / no further actions, 600x400, dark",
+      "surface": "mbi window",
+      "state": "no further actions, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-no-further-actions-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
+    },
+    {
       "id": "mbi window / normal, 1040x640, dark",
       "surface": "mbi window",
       "state": "normal, 1040x640, dark",
@@ -714,6 +822,42 @@
       "state": "inactive, 1040x640, dark",
       "size": "1040x640",
       "file": "mbi-window-inactive-1040x640-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / keyboard focus, 1040x640, dark",
+      "surface": "mbi window",
+      "state": "keyboard focus, 1040x640, dark",
+      "size": "1040x640",
+      "file": "mbi-window-keyboard-focus-1040x640-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 1
+    },
+    {
+      "id": "mbi window / no further actions, 1040x640, dark",
+      "surface": "mbi window",
+      "state": "no further actions, 1040x640, dark",
+      "size": "1040x640",
+      "file": "mbi-window-no-further-actions-1040x640-dark.png",
       "result": "captured",
       "settled": true,
       "windowDpiAwareness": "PerMonitorV2",

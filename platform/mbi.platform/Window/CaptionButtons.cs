@@ -43,7 +43,7 @@ namespace mbi.platform.window
             SetStyle(ControlStyles.Selectable, false);
             TabStop = false;
             AccessibleRole = AccessibleRole.TitleBar;
-            AccessibleName = "Window";
+            AccessibleName = "Window controls";
             ApplyDpi(96);
         }
 

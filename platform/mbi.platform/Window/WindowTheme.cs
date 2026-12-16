@@ -16,7 +16,7 @@ namespace mbi.platform.window
         private WindowTheme(string name, bool isDark, bool isContrast, Color background, Color foreground,
             Color mutedForeground, Color inactiveForeground, Color border, Color edge, Color hover, Color pressed,
             Color popover, Color popoverHover, Color closeHover, Color closeHoverForeground, Color warning,
-            Color destructive, Color info, Color focus)
+            Color destructive, Color info, Color focus, Color toggleEdge)
         {
             Name = name;
             IsDark = isDark;
@@ -37,6 +37,7 @@ namespace mbi.platform.window
             Destructive = destructive;
             Info = info;
             Focus = focus;
+            ToggleEdge = toggleEdge;
         }
 
         /// <summary>Makes the window's colours from one of Oxygen's packs.</summary>
@@ -67,7 +68,8 @@ namespace mbi.platform.window
                 t.Warning,
                 t.Destructive,
                 t.Info,
-                Over(bg, t.Ring));
+                Over(bg, t.Ring),
+                t.BorderControlHover);
         }
 
         /// <summary>
@@ -92,7 +94,8 @@ namespace mbi.platform.window
                 SystemColors.WindowText,
                 SystemColors.WindowText,
                 SystemColors.WindowText,
-                SystemColors.WindowText);
+                SystemColors.WindowText,
+                SystemColors.Highlight);
         }
 
         /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
@@ -149,10 +152,13 @@ namespace mbi.platform.window
         /// <summary><c>info</c>: a status item's sign in the info tone.</summary>
         public Color Info { get; }
 
-        /// <summary><c>ring</c> over the background: the keyboard focus ring of a drawn button.</summary>
+        /// <summary><c>ring</c> over the background: the keyboard focus ring round a button.</summary>
         public Color Focus { get; }
 
-        /// <summary>The colour an item's sign takes for its tone; the words stay muted (WCAG 1.4.1: never colour alone).</summary>
+        /// <summary><c>border-control-hover</c>: the edge of a toggle that is on, such as Activity while D5 is open.</summary>
+        public Color ToggleEdge { get; }
+
+        /// <summary>The colour an item's words take for its tone; the words themselves say what the tone means (WCAG 1.4.1).</summary>
         internal Color ToneColour(mbi.window.core.StatusTone tone)
         {
             switch (tone)

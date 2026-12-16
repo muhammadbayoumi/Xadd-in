@@ -30,6 +30,35 @@ namespace mbi.platform.window
             }
         }
 
+        protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            base.OnRenderButtonBackground(e);
+            var button = e.Item as ToolStripButton;
+            // A toggle that is on keeps a 1-pixel edge in border-control-hover (3:1 and more), since its fill alone is
+            // under 1.5:1 against the row (WCAG 2.2, 1.4.11).
+            if (button != null && button.Checked)
+            {
+                using (var pen = new Pen(_theme.ToggleEdge))
+                    e.Graphics.DrawRectangle(pen, 0, 0, e.Item.Width - 1, e.Item.Height - 1);
+            }
+            DrawFocus(e);
+        }
+
+        protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            base.OnRenderDropDownButtonBackground(e);
+            DrawFocus(e);
+        }
+
+        // Keyboard focus: a 2-pixel ring in the pack's ring role round the selected item while its strip has the focus
+        // (WCAG 2.2, 2.4.7 and 1.4.11). Under the pointer alone, the hover fill shows without the ring.
+        private void DrawFocus(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected || e.ToolStrip == null || !e.ToolStrip.Focused) return;
+            using (var pen = new Pen(_theme.Focus, 2f))
+                e.Graphics.DrawRectangle(pen, 1, 1, e.Item.Width - 2, e.Item.Height - 2);
+        }
+
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
             var tone = e.Item.Tag as ToneTag;

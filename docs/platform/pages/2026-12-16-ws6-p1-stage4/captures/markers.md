@@ -130,6 +130,19 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 1 | a2.title «Bar schedule» | ToolStrip |
 | 2 | A3 while the window is not active | CaptionButtons |
 
+## mbi window / keyboard focus, 600x400, light (mbi-window-keyboard-focus-600x400-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+
+## mbi window / no further actions, 600x400, light (mbi-window-no-further-actions-600x400-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a2.title «Inputs» | ToolStrip |
+| 2 | A2: no ⋯ More on a page with no further actions | ToolStrip |
+
 ## mbi window / normal, 1040x640, light (mbi-window-normal-1040x640-light.png)
 
 | Marker | Element | Type |
@@ -201,6 +214,19 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a2.title «Bar schedule» | ToolStrip |
 | 2 | A3 while the window is not active | CaptionButtons |
+
+## mbi window / keyboard focus, 1040x640, light (mbi-window-keyboard-focus-1040x640-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+
+## mbi window / no further actions, 1040x640, light (mbi-window-no-further-actions-1040x640-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a2.title «Inputs» | ToolStrip |
+| 2 | A2: no ⋯ More on a page with no further actions | ToolStrip |
 
 ## mbi window / activity panel open, 1040x640, light (mbi-window-activity-panel-open-1040x640-light.png)
 
@@ -293,6 +319,19 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 1 | a2.title «Bar schedule» | ToolStrip |
 | 2 | A3 while the window is not active | CaptionButtons |
 
+## mbi window / keyboard focus, 600x400, dark (mbi-window-keyboard-focus-600x400-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+
+## mbi window / no further actions, 600x400, dark (mbi-window-no-further-actions-600x400-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a2.title «Inputs» | ToolStrip |
+| 2 | A2: no ⋯ More on a page with no further actions | ToolStrip |
+
 ## mbi window / normal, 1040x640, dark (mbi-window-normal-1040x640-dark.png)
 
 | Marker | Element | Type |
@@ -364,6 +403,19 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a2.title «Bar schedule» | ToolStrip |
 | 2 | A3 while the window is not active | CaptionButtons |
+
+## mbi window / keyboard focus, 1040x640, dark (mbi-window-keyboard-focus-1040x640-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+
+## mbi window / no further actions, 1040x640, dark (mbi-window-no-further-actions-1040x640-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a2.title «Inputs» | ToolStrip |
+| 2 | A2: no ⋯ More on a page with no further actions | ToolStrip |
 
 ## mbi window / activity panel open, 1040x640, dark (mbi-window-activity-panel-open-1040x640-dark.png)
 

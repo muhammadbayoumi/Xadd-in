@@ -34,6 +34,7 @@ namespace mbi.platform.window
         private bool _sidebarOn = true;
         private bool _activityOn;
         private bool _windowActive = true;
+        private bool _togglesShown;
         private Font _font;
         private Font _semibold;
         private int _fontDpi;
@@ -46,7 +47,7 @@ namespace mbi.platform.window
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
             AccessibleRole = AccessibleRole.ToolBar;
-            AccessibleName = "Top row";
+            AccessibleName = "Title bar";
 
             _a1 = Strip("A1");
             foreach (string id in new[] { "a1.menu", "a1.sidebar-toggle", NavigationButtons.BackId, NavigationButtons.ForwardId })
@@ -79,8 +80,11 @@ namespace mbi.platform.window
             _a2.Items.Add(_mainHost);
 
             _caption = new CaptionButtons(theme, api) { Name = "a3" };
-            Controls.Add(_a2);
+            // A1, then A2: Tab reaches the top row's buttons in reading order.
+            _a1.TabIndex = 0;
+            _a2.TabIndex = 1;
             Controls.Add(_a1);
+            Controls.Add(_a2);
             Controls.Add(_caption);
         }
 
@@ -106,6 +110,9 @@ namespace mbi.platform.window
         /// <summary>Shows the two toggles' states: the sidebar's words and the Activity toggle's pressed fill.</summary>
         public void SetToggles(bool sidebarOn, bool activityOn)
         {
+            // Called on every layout: redraw only when a toggle changed, not on each frame of a resize.
+            if (_sidebarOn == sidebarOn && _activityOn == activityOn && _togglesShown) return;
+            _togglesShown = true;
             _sidebarOn = sidebarOn;
             _activityOn = activityOn;
             Refresh(_dpi);
@@ -117,6 +124,7 @@ namespace mbi.platform.window
             _windowActive = active;
             _caption.WindowActive = active;
             _title.ForeColor = active ? _theme.Foreground : _theme.InactiveForeground;
+            Refresh(_dpi);
         }
 
         public void ApplyTheme(WindowTheme theme)
@@ -215,7 +223,7 @@ namespace mbi.platform.window
                 LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow,
                 Renderer = new WindowRenderer(_theme),
                 TabStop = true,
-                AccessibleName = name,
+                AccessibleName = name == "A1" ? "Navigation" : "Page",
                 ShowItemToolTips = true,
             };
             strip.ItemClicked += OnItemClicked;
@@ -250,7 +258,7 @@ namespace mbi.platform.window
             foreach (ButtonSlot place in _morePlaces)
             {
                 var item = new ToolStripMenuItem(place.Label) { Name = place.Id, Enabled = place.State == ButtonState.Active,
-                    ToolTipText = place.State == ButtonState.Active ? null : place.ReasonText };
+                    ToolTipText = place.State == ButtonState.Active ? null : place.ReasonText ?? WindowWords.NotDecided };
                 ButtonSlot pressed = place;
                 item.Click += (s, e) => pressed.Press();
                 _more.DropDownItems.Add(item);
@@ -287,30 +295,32 @@ namespace mbi.platform.window
                 ToolStripItem item = pair.Key;
                 ButtonSlot slot = pair.Value;
                 bool active = slot.State == ButtonState.Active;
-                item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
+                if (item == _more && _morePlaces.Count == 0) active = false;
+                item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut
+                    && (item != _more || _morePlaces.Count > 0);
                 item.Enabled = active;
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(2), margin);
                 string words = WindowWords.Of(slot.Id, slot.Id == "a1.sidebar-toggle" ? _sidebarOn : _activityOn);
                 var toggle = item as ToolStripButton;
                 if (toggle != null && slot.Id == "a2.activity-toggle") toggle.Checked = _activityOn;
-                item.ToolTipText = active ? words : words + ": " + slot.ReasonText;
+                string reason = slot.ReasonText ?? WindowWords.NotDecided;
+                item.ToolTipText = active ? words : words + ": " + reason;
                 item.AccessibleName = words;
-                item.AccessibleDescription = active ? null : slot.ReasonText;
+                item.AccessibleDescription = active ? null : reason;
                 if (LucideIcons.Has(slot.Glyph))
                 {
-                    Bitmap image = LucideIcons.Draw(slot.Glyph, active ? _theme.Foreground : _theme.InactiveForeground, dpi);
+                    Bitmap image = LucideIcons.Draw(slot.Glyph, active && _windowActive ? _theme.Foreground : _theme.InactiveForeground, dpi);
                     _images.Add(image);
                     item.Image = image;
                 }
             }
 
-            // A2.1: the page's title in the heading face, its chevron after it (G1's menu is part 5).
+            // A2.1: the page's title in the heading face.
             _title.Font = semibold;
             _title.ForeColor = _windowActive ? _theme.Foreground : _theme.InactiveForeground;
-            Bitmap chevron = LucideIcons.Draw("chevron-down", _theme.MutedForeground, dpi);
-            _images.Add(chevron);
-            _title.Image = chevron;
+            // The chevron that opens G1 comes with G1, in part 5: no control is drawn before its capability.
+            _title.Image = null;
             _title.Margin = new Padding(Scale(4), 0, 0, 0);
 
             // A2.2: the page's main action, or left out where the page has none (#526).

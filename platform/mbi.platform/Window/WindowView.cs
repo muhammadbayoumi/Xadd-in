@@ -120,6 +120,14 @@ namespace mbi.platform.window
             Name(info);
         }
 
+        /// <summary>Opens another page of the content the window shows, as the sidebar will (part 2).</summary>
+        /// <exception cref="InvalidOperationException">Nothing is shown yet.</exception>
+        public void OpenPage(string pageId)
+        {
+            if (_opener.Content == null) throw new InvalidOperationException("The window shows no content yet.");
+            Open(_opener.Content, pageId);
+        }
+
         /// <summary>Shows E1: the line's state and words, with Retry beside a line that waits for the host.</summary>
         public void ShowLine(LineMessage message) => _root.Status.ShowLine(message);
 
@@ -315,9 +323,21 @@ namespace mbi.platform.window
 
         private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
 
+        // The parts' names as assistive technology reads them.
+        private static string PartName(string code)
+        {
+            switch (code)
+            {
+                case "B": return "Sidebar";
+                case "C": return "Page";
+                case "D": return "Side pane";
+                default: return "Activity";
+            }
+        }
+
         private Panel Part(string name, AccessibleRole role)
         {
-            return new Panel { Name = name, AccessibleName = name, AccessibleRole = role };
+            return new Panel { Name = name, AccessibleName = PartName(name), AccessibleRole = role };
         }
 
         private void Edge(Graphics g, Control part, bool right)

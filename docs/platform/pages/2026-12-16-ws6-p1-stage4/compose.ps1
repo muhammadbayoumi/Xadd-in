@@ -9,6 +9,8 @@ $states = @(
   @{ n='a-main-action'; sizes=@('600x400','1040x640') },
   @{ n='close-under-the-pointer'; sizes=@('600x400','1040x640') },
   @{ n='inactive'; sizes=@('600x400','1040x640') },
+  @{ n='keyboard-focus'; sizes=@('600x400','1040x640') },
+  @{ n='no-further-actions'; sizes=@('600x400','1040x640') },
   @{ n='activity-panel-open'; sizes=@('1040x640') },
   @{ n='sidebar-collapsed'; sizes=@('1040x640') },
   @{ n='maximised'; sizes=@('screen') }
