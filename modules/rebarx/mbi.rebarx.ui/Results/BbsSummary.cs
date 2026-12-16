@@ -74,6 +74,8 @@ namespace mbi.rebarx.ui.results
 
         private static string Where(InputCell cell)
         {
+            // The project's group holds an issue that cites no table; every rule of the core cites one today, so no input
+            // reaches this line until a rule does.
             if (cell == null) return "Project";
             if (cell.SheetRow == 0) return cell.Header == null ? cell.ExcelName : cell.ExcelName + ", " + cell.Header;
             string row = cell.ExcelName + " row " + cell.SheetRow.ToString(CultureInfo.InvariantCulture);

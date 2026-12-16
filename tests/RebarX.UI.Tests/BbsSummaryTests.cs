@@ -67,10 +67,13 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles);
 
-            IReadOnlyList<string> lines = Lines(types, piles);
-
-            Assert.Equal("Errors 0 \u00B7 Warnings 0 \u00B7 Info 1", lines[0]);
-            Assert.Equal("Every pile type is complete.", lines[1]);
+            Assert.Equal(new[]
+            {
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Every pile type is complete.",
+                "RebarX_PileTypes row 5, Pile count: P-03 Info (type P1)",
+                "The shape code of rings is pending.",
+            }, Lines(types, piles));
         }
 
         [Fact]
@@ -144,7 +147,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void An_error_of_the_project_names_its_settings_row_and_leaves_no_ring_line()
+        public void An_error_in_settings_names_its_row_and_leaves_no_ring_line()
         {
             // A stock length of 0 is refused (V-01), and its Error stops every type.
             TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
@@ -171,6 +174,35 @@ namespace RebarX.UI.Tests
 
             Assert.Contains(lines, l => l.Contains("cutOff -2.1, toe -10.1,"));
             Assert.Contains(lines, l => l.Contains("(field StockLength, value empty, min 1000, max 30000)"));
+        }
+
+        [Fact]
+        public void A_repeated_key_of_several_columns_is_listed_under_its_whole_row()
+        {
+            // Two longitudinal zones of P1 are both zone 1: the key is P1 and 1, so the finding is on the whole row.
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 1, 8000, 10, 25));
+
+            Assert.Equal(new[]
+            {
+                "Errors 2 \u00B7 Warnings 0 \u00B7 Info 0",
+                "RebarX_LongitudinalZones row 5: The key 'P1 / 1' is also on row 6",
+                "RebarX_LongitudinalZones row 6: The key 'P1 / 1' is also on row 5",
+                "The shape code of rings is pending.",
+            }, Lines(zones));
+        }
+
+        [Fact]
+        public void A_finding_on_a_whole_table_names_the_table_alone()
+        {
+            // The Settings table holds two rows, and must hold one.
+            TableSnapshot settings = Example.Settings(Example.SettingsRow(), Example.SettingsRow());
+
+            Assert.Equal(new[]
+            {
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
+                "RebarX_Settings: The table holds 2 rows; it must hold exactly one",
+                "The shape code of rings is pending.",
+            }, Lines(settings));
         }
 
         [Fact]
