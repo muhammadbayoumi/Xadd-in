@@ -2218,6 +2218,21 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Piles_of_two_lengths_are_warned_beside_a_refused_cage()
+        {
+            // P-07 reads the levels alone, never the cage (owner ruling R4): A1 is 12 m long, A2 13 m.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 250000, 2);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -15.5);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(PileTables.CageLength, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Expect.Single(schedule, PileRules.PileLengthsDiffer);
+            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.PileLengthsDiffer);
+        }
+
+        [Fact]
         public void Piles_of_one_type_at_two_lengths_are_warned_once_from_the_shortest()
         {
             // The owner's example on #592: B-01 is 13.5 m long, A-03 and C-01 12.5 m each, though C-01 sits 1 m lower.
