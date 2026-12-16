@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
@@ -27,32 +28,34 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_complete_type_is_written_whole_in_mark_order()
+        public void Each_complete_type_is_written_whole_type_by_type_in_mark_order()
         {
-            // P1: two longitudinal zones of one size, a spiral and rings, so every role has a bar; two piles.
+            // P1 and P2: one zone of each kind, so every role has a bar; two piles of each.
             PileSchedule schedule = Schedule(2,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1200, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 20, 2500) });
             Assert.Empty(schedule.Issues);
-            IReadOnlyList<ScheduleBar> bars = schedule.Types.Single().Bars;
+            // The rows expected, type by type: each bar's twelve cells, as the core gives them.
+            List<(string Type, ScheduleBar Bar)> bars = schedule.Types.SelectMany(t => t.Bars.Select(b => (t.Mark, b))).ToList();
 
             BbsSchedule bbs = BbsSchedule.Of(schedule);
 
-            Assert.Equal(new[] { "P1" }, bbs.Written.Select(t => t.Mark));
+            Assert.Equal(new[] { "P1", "P2" }, bbs.Written.Select(t => t.Mark));
             Assert.Empty(bbs.LeftOut);
             Assert.Equal("RebarX_BBS", bbs.Table.Name);
-            Assert.Equal(bars.Select(b => b.Mark), bbs.Table.Rows.Select(r => r[1].Text));
+            Assert.Equal(bars.Select(x => x.Type + " " + x.Bar.Mark), bbs.Table.Rows.Select(r => r[0].Text + " " + r[1].Text));
             for (int i = 0; i < bars.Count; i++)
             {
-                ScheduleBar bar = bars[i];
-                IReadOnlyList<CellValue> row = bbs.Table.Rows[i];
-                Assert.Equal("P1", row[0].Text);
-                Assert.Equal("T" + bar.Bar, row[2].Text);
-                Assert.Equal(new double[] { 2, bar.PerPile, bar.Total, bar.Length, bar.KgTotal },
-                             new[] { row[3], row[4], row[5], row[6], row[11] }.Select(c => c.Number));
-                Assert.Equal(2 * bar.PerPile, bar.Total);
+                ScheduleBar bar = bars[i].Bar;
+                Assert.Equal(new[]
+                {
+                    CellValue.FromText(bars[i].Type), CellValue.FromText(bar.Mark), CellValue.FromText(BbsSchedule.Size(bar.Bar)),
+                    CellValue.FromNumber(2), CellValue.FromNumber(bar.PerPile), CellValue.FromNumber(bar.Total),
+                    CellValue.FromNumber(bar.Length), bar.ShapeCode == null ? CellValue.Empty : CellValue.FromText(bar.ShapeCode),
+                    Cell(bar.A), Cell(bar.B), Cell(bar.C), CellValue.FromNumber(bar.KgTotal),
+                }, bbs.Table.Rows[i]);
             }
         }
 
@@ -185,10 +188,38 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P3" }, bbs.Written.Select(t => t.Mark));
         }
 
+        /// <summary>The size is written the same in every culture: under one that writes a decimal comma, still "T12.5".</summary>
         [Fact]
-        public void A_bar_size_is_T_and_its_diameter()
+        public void A_bar_size_is_T_and_its_diameter_in_any_culture()
         {
-            Assert.Equal(new[] { "T16", "T12.5" }, new[] { BbsSchedule.Size(16), BbsSchedule.Size(12.5) });
+            CultureInfo before = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                Assert.Equal(new[] { "T16", "T12.5" }, new[] { BbsSchedule.Size(16), BbsSchedule.Size(12.5) });
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = before;
+            }
+        }
+
+        [Fact]
+        public void A_type_stopped_by_two_rules_lists_them_in_the_order_of_the_core_issues()
+        {
+            // P1's ring zone has no size (V-01), and its spiral zone stops at 6000 of a 12000 cage (Z-01). P2 is whole.
+            PileSchedule schedule = Schedule(1,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 6000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
+            string[] order = schedule.Issues.Where(i => i.Blocks.Count > 0).Select(i => i.RuleId).Distinct().ToArray();
+            Assert.Equal(2, order.Length);
+
+            BbsLeftOut left = Assert.Single(BbsSchedule.Of(schedule).LeftOut);
+
+            Assert.Equal("P1", left.Mark);
+            Assert.Equal(order, left.RuleIds);
         }
 
         [Fact]
@@ -196,6 +227,8 @@ namespace RebarX.UI.Tests
         {
             Assert.Throws<ArgumentNullException>(() => BbsSchedule.Of(null));
         }
+
+        private static CellValue Cell(double? value) => value.HasValue ? CellValue.FromNumber(value.Value) : CellValue.Empty;
 
         /// <summary>
         /// A schedule of the types and zones given, with <paramref name="piles"/> piles of each type, under preferences the
