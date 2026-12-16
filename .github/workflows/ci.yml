@@ -15,6 +15,11 @@ name: CI
 #   The module projects under platform/ and modules/ are not built on their own either: each is built through
 #   the test projects that reference it. Modules.Tests references each of them, so their net48 outputs are built
 #   here and checked by its guards (G7, the dependency table; RK16, C# 7.3).
+#
+# THE OXYGEN JOBS:
+#   oxygen-offline and oxygen-online check the files oxygen.json pins (the design system's generated colours
+#   under platform/mbi.platform/DesignSystem/Generated/ and its bootstrap, tools/oxygen/oxygen_pin.py).
+#   The test job compiles those colours through mbi.platform like any other source.
 
 on:
   push:
@@ -196,6 +201,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # It reads public Oxygen only; no token stays in .git/config.
+          persist-credentials: false
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
