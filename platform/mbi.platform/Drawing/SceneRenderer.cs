@@ -1,0 +1,457 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Globalization;
+using System.Linq;
+
+namespace mbi.platform.drawing
+{
+    /// <summary>
+    /// Paints a scene through a view with GDI+ (#149, C1; design-shell.md 8.4). Each layer is culled, arcs are flattened,
+    /// and lines and areas are clipped in the scene, in double, to the view grown by <see cref="Margin"/>; only then are
+    /// they turned into device pixels. So no coordinate near 2.7 million metres, and no zoom, reaches GDI+'s single
+    /// precision. Labels are drawn with <see cref="Graphics.DrawString(string, Font, Brush, RectangleF, StringFormat)"/>,
+    /// because they turn with the drawing: a recorded exception to design reference decision D9's one TextRenderer path
+    /// (design-shell.md 8.4). GDI+ objects stay on the thread that uses the renderer, which is the UI thread (design
+    /// 3.11). Dispose it with its canvas.
+    /// </summary>
+    public sealed class SceneRenderer : IDisposable
+    {
+        /// <summary>
+        /// How far past the device's edges, in device pixels, a shape still counts and a line is cut: wider than half of
+        /// any stroke the scenes draw, so a cut end never shows. This session's own value.
+        /// </summary>
+        public const double Margin = 64;
+
+        /// <summary>The typeface drawing labels are set in: Segoe UI, design reference decision D9.</summary>
+        public const string LabelTypeface = "Segoe UI";
+
+        /// <summary>
+        /// The largest em, in device pixels, a label is drawn at; a label zoomed past it is left out, since GDI+ cannot
+        /// make a font that large and no one reads a letter wider than the screen. This session's own value.
+        /// </summary>
+        public const double LargestEm = 2048;
+
+        /// <summary>The smallest em, in device pixels, a label is drawn at; one zoomed out past it is left out. This session's own value.</summary>
+        public const double SmallestEm = 1;
+
+        private const double Tolerance = 0.25;                 // device pixels a chord may stray from its arc
+        private const int FillAlpha = 89;                      // 35 %, as the test pictures fill (SvgPicture)
+        private static readonly float[] Dash = { 6, 4 };       // device pixels, as the test pictures dash
+        private static readonly float[] DashDot = { 8, 3, 2, 3 };
+
+        private readonly DrawingPalette palette;
+        private readonly Dictionary<int, Font> fonts = new Dictionary<int, Font>();
+        private readonly Bitmap measureSurface;
+        private readonly Graphics measureGraphics;
+        private bool disposed;
+
+        /// <summary>Makes a renderer that paints in <paramref name="palette"/>'s colours.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="palette"/> is null.</exception>
+        public SceneRenderer(DrawingPalette palette)
+        {
+            this.palette = palette ?? throw new ArgumentNullException(nameof(palette));
+            measureSurface = new Bitmap(1, 1);
+            measureGraphics = Graphics.FromImage(measureSurface);
+            Prepare(measureGraphics);
+        }
+
+        /// <summary>The colours the renderer paints in.</summary>
+        public DrawingPalette Palette => palette;
+
+        /// <summary>Paints the background, then every layer of <paramref name="scene"/> in order, as <paramref name="view"/> shows it.</summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ObjectDisposedException">The renderer is disposed.</exception>
+        public void Draw(Graphics graphics, Scene scene, ViewTransform view)
+        {
+            if (graphics == null) throw new ArgumentNullException(nameof(graphics));
+            if (scene == null) throw new ArgumentNullException(nameof(scene));
+            if (view == null) throw new ArgumentNullException(nameof(view));
+            Alive();
+
+            Prepare(graphics);
+            graphics.Clear(palette.Background);
+            using (var pens = new PenCache())
+            {
+                Bounds window = view.VisibleWorld(Margin);
+                foreach (Layer layer in scene.Layers)
+                {
+                    foreach (Primitive primitive in Culling.Visible(layer, view, Margin))
+                    {
+                        Shape(graphics, view, window, primitive, pens, null, 0);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Paints <paramref name="shapes"/> again over what is drawn, in <paramref name="colour"/>, their strokes
+        /// <paramref name="widenDip"/> device-independent pixels wider: the selection and the hover (design-shell.md 8.4).
+        /// </summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="widenDip"/> is negative or not finite.</exception>
+        /// <exception cref="ObjectDisposedException">The renderer is disposed.</exception>
+        public void Highlight(Graphics graphics, ViewTransform view, IEnumerable<Primitive> shapes, Color colour, double widenDip)
+        {
+            if (graphics == null) throw new ArgumentNullException(nameof(graphics));
+            if (view == null) throw new ArgumentNullException(nameof(view));
+            if (shapes == null) throw new ArgumentNullException(nameof(shapes));
+            if (widenDip < 0 || double.IsNaN(widenDip) || double.IsInfinity(widenDip))
+                throw new ArgumentOutOfRangeException(nameof(widenDip), widenDip, "A highlight widens a stroke by zero or more.");
+            Alive();
+
+            Prepare(graphics);
+            double widen = view.DeviceLength(widenDip, SizeUnit.Device);
+            Bounds window = view.VisibleWorld(Margin);
+            using (var pens = new PenCache())
+            {
+                foreach (Primitive primitive in shapes)
+                {
+                    if (primitive == null) continue;
+                    Bounds grown = Culling.Grown(primitive, view).Inflate(widen / view.Scale, widen / view.ScaleUp);
+                    if (grown.Intersects(window))
+                    {
+                        Shape(graphics, view, window, primitive, pens, colour, widen);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The size, in device pixels, of a label's text at <paramref name="emPixels"/> pixels to the em, as this renderer
+        /// draws it: the hit test's <see cref="TextMeasure"/> (design-shell.md 8.4).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="label"/> is null.</exception>
+        /// <exception cref="ObjectDisposedException">The renderer is disposed.</exception>
+        public SizeF Measure(Label label, double emPixels)
+        {
+            if (label == null) throw new ArgumentNullException(nameof(label));
+            Alive();
+            if (!(emPixels >= SmallestEm) || emPixels > LargestEm) return SizeF.Empty;
+            using (StringFormat format = Format(label.Alignment))
+            {
+                return measureGraphics.MeasureString(label.Text, FontOf(emPixels), PointF.Empty, format);
+            }
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            foreach (Font font in fonts.Values) font.Dispose();
+            fonts.Clear();
+            measureGraphics.Dispose();
+            measureSurface.Dispose();
+        }
+
+        private void Alive()
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(SceneRenderer));
+        }
+
+        private static void Prepare(Graphics graphics)
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.PixelOffsetMode = PixelOffsetMode.Half;
+            graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        }
+
+        // Draws one shape; with an override colour, as a highlight widened by `widen` device pixels.
+        private void Shape(Graphics g, ViewTransform view, Bounds window, Primitive primitive, PenCache pens, Color? over, double widen)
+        {
+            switch (primitive)
+            {
+                case Polyline line:
+                    foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line.Points, line.Closed, window))
+                    {
+                        Piece(g, view, piece, line.Stroke, pens, over, widen);
+                    }
+
+                    return;
+                case Polygon area:
+                    Area(g, view, window, area, pens, over, widen);
+                    return;
+                case Arc arc:
+                    IReadOnlyList<Point2> chords = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, view, window, Tolerance);
+                    foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(chords, false, window))
+                    {
+                        Piece(g, view, piece, arc.Stroke, pens, over, widen);
+                    }
+
+                    return;
+                case Marker marker when marker.Unit == SizeUnit.World:
+                    WorldMarker(g, view, window, marker, pens, over, widen);
+                    return;
+                case Marker marker:
+                    DeviceMarker(g, view, marker, pens, over, widen);
+                    return;
+                case Label label:
+                    Text(g, view, label, over ?? palette.Of(label.Role));
+                    return;
+                case Symbol symbol:
+                    SymbolAt(g, view, symbol, pens, over ?? palette.Ink);
+                    return;
+                default:
+                    throw new InvalidOperationException("The renderer has no drawing for " + primitive.GetType().Name + ".");
+            }
+        }
+
+        private void Piece(Graphics g, ViewTransform view, IReadOnlyList<Point2> piece, StrokeStyle stroke, PenCache pens, Color? over, double widen)
+        {
+            if (piece.Count < 2) return;
+            bool closed = piece.Count > 2 && piece[0] == piece[piece.Count - 1];
+            PointF[] points = Device(view, closed ? piece.Take(piece.Count - 1).ToList() : piece);
+            Pen pen = pens.Get(over ?? palette.Of(stroke.Role), view.DeviceLength(stroke.Width, stroke.Unit) + widen, stroke.Kind);
+            if (closed)
+                g.DrawPolygon(pen, points);
+            else
+                g.DrawLines(pen, points);
+        }
+
+        private void Area(Graphics g, ViewTransform view, Bounds window, Polygon area, PenCache pens, Color? over, double widen)
+        {
+            List<IReadOnlyList<Point2>> loops = new[] { area.Outer }.Concat(area.Holes)
+                .Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();
+            if (loops.Count == 0) return;
+
+            using (var path = new GraphicsPath(FillMode.Alternate))   // the even-odd rule, as the scene defines holes
+            {
+                foreach (IReadOnlyList<Point2> loop in loops)
+                {
+                    path.AddPolygon(Device(view, loop));
+                }
+
+                if (over.HasValue)
+                {
+                    // A highlight draws the area's edge only, so the drawing under a selected area still shows.
+                    double width = area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 0;
+                    g.DrawPath(pens.Get(over.Value, width + widen, LineKind.Solid), path);
+                    return;
+                }
+
+                if (area.FillRole != null)
+                {
+                    using (var brush = new SolidBrush(Color.FromArgb(FillAlpha, palette.Of(area.FillRole))))
+                    {
+                        g.FillPath(brush, path);
+                    }
+                }
+
+                if (area.Stroke.HasValue)
+                {
+                    StrokeStyle stroke = area.Stroke.Value;
+                    g.DrawPath(pens.Get(palette.Of(stroke.Role), view.DeviceLength(stroke.Width, stroke.Unit), stroke.Kind), path);
+                }
+            }
+        }
+
+        private void DeviceMarker(Graphics g, ViewTransform view, Marker marker, PenCache pens, Color? over, double widen)
+        {
+            PointF at = view.ToDevice(marker.Point);
+            float r = (float)(marker.Radius(view) + widen / 2);
+            Color colour = over ?? palette.Of(marker.Role);
+            float pen = (float)(2 * Marker.HalfPen(view) + widen);
+            switch (marker.Kind)
+            {
+                case MarkerKind.Dot:
+                    using (var brush = new SolidBrush(colour))
+                    {
+                        g.FillEllipse(brush, at.X - r, at.Y - r, 2 * r, 2 * r);
+                    }
+
+                    return;
+                case MarkerKind.Ring:
+                    g.DrawEllipse(pens.Get(colour, pen, LineKind.Solid), at.X - r, at.Y - r, 2 * r, 2 * r);
+                    return;
+                case MarkerKind.Cross:
+                    Pen cross = pens.Get(colour, pen, LineKind.Solid);
+                    g.DrawLine(cross, at.X - r, at.Y, at.X + r, at.Y);
+                    g.DrawLine(cross, at.X, at.Y - r, at.X, at.Y + r);
+                    return;
+                default:
+                    throw new InvalidOperationException("The renderer has no drawing for the marker " + marker.Kind + ".");
+            }
+        }
+
+        // A marker sized in metres keeps its shape under the exaggeration and may be far larger than the device: its circle
+        // is flattened and its lines clipped in the scene, as any other shape's (#141 part 2, decision 2).
+        private void WorldMarker(Graphics g, ViewTransform view, Bounds window, Marker marker, PenCache pens, Color? over, double widen)
+        {
+            double r = marker.Size / 2, ve = view.VerticalExaggeration;
+            var outline = new StrokeStyle(marker.Role, LineKind.Solid, Marker.OutlineWidth, SizeUnit.Device);
+            if (marker.Kind == MarkerKind.Cross)
+            {
+                foreach (Point2[] line in new[]
+                {
+                    new[] { new Point2(marker.Point.X - r, marker.Point.Y), new Point2(marker.Point.X + r, marker.Point.Y) },
+                    new[] { new Point2(marker.Point.X, marker.Point.Y - r / ve), new Point2(marker.Point.X, marker.Point.Y + r / ve) },
+                })
+                {
+                    foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line, false, window))
+                    {
+                        Piece(g, view, piece, outline, pens, over, widen);
+                    }
+                }
+
+                return;
+            }
+
+            IReadOnlyList<Point2> circle = Flattening.Round(marker.Point, r, view, window, Tolerance);
+            if (marker.Kind == MarkerKind.Ring || over.HasValue)
+            {
+                foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(circle, false, window))
+                {
+                    Piece(g, view, piece, outline, pens, over, widen);
+                }
+
+                return;
+            }
+
+            IReadOnlyList<Point2> disc = Clipping.Loop(circle.Take(circle.Count - 1).ToList(), window);
+            if (disc.Count < 3) return;
+            using (var brush = new SolidBrush(palette.Of(marker.Role)))
+            {
+                g.FillPolygon(brush, Device(view, disc));
+            }
+        }
+
+        private void Text(Graphics g, ViewTransform view, Label label, Color colour)
+        {
+            double em = view.DeviceLength(label.Size, label.Unit);
+            if (!(em >= SmallestEm) || em > LargestEm) return;
+
+            SizeF box = Measure(label, em);
+            string column = label.Alignment.ToString();
+            float dx = column.EndsWith("Left", StringComparison.Ordinal) ? 0
+                : column.EndsWith("Right", StringComparison.Ordinal) ? -box.Width : -box.Width / 2;
+            float dy = column.StartsWith("Top", StringComparison.Ordinal) ? 0
+                : column.StartsWith("Bottom", StringComparison.Ordinal) ? -box.Height : -box.Height / 2;
+
+            PointF anchor = view.ToDevice(label.Anchor);
+            GraphicsState state = g.Save();
+            try
+            {
+                g.TranslateTransform(anchor.X, anchor.Y);
+                g.RotateTransform((float)(view.ToDeviceAngle(label.Angle) * 180 / Math.PI));
+                using (var brush = new SolidBrush(colour))
+                using (StringFormat format = Format(label.Alignment))
+                {
+                    // Drawn from a point, its lines aligned within the box's width: into a layout rectangle under a turned
+                    // transform, GDI+ drew nothing (net48 on Windows 11; A_turned_label_is_drawn_along_its_direction).
+                    float x = format.Alignment == StringAlignment.Near ? dx : format.Alignment == StringAlignment.Far ? dx + box.Width : dx + box.Width / 2;
+                    g.DrawString(label.Text, FontOf(em), brush, new PointF(x, dy), format);
+                }
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
+        // A north arrow or a scale bar, drawn within its size of the anchor on each axis, as the test pictures draw it.
+        private void SymbolAt(Graphics g, ViewTransform view, Symbol symbol, PenCache pens, Color colour)
+        {
+            PointF at = view.ToDevice(symbol.Anchor);
+            float s = (float)view.DeviceLength(symbol.Size, SizeUnit.Device), x = at.X, y = at.Y;
+            using (var brush = new SolidBrush(colour))
+            using (var format = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far })
+            {
+                if (symbol.Kind == SymbolKind.NorthArrow)
+                {
+                    g.FillPolygon(brush, new[]
+                    {
+                        new PointF(x, y - s / 2), new PointF(x + s / 4, y + s / 2), new PointF(x, y + s / 4), new PointF(x - s / 4, y + s / 2),
+                    });
+                    if (s * 0.4 >= SmallestEm)
+                        g.DrawString("N", FontOf(s * 0.4), brush, new PointF(x, y - 0.5f * s), format);
+                    return;
+                }
+
+                if (symbol.Kind != SymbolKind.ScaleBar)
+                    throw new InvalidOperationException("The renderer has no drawing for the symbol " + symbol.Kind + ".");
+
+                float pen = Math.Min(1.5f, s / 16), tick = s / 6;
+                Pen line = pens.Get(colour, pen, LineKind.Solid);
+                g.DrawLine(line, x + pen / 2, y, x + s - pen / 2, y);
+                g.DrawLine(line, x + pen / 2, y - tick, x + pen / 2, y + tick);
+                g.DrawLine(line, x + s - pen / 2, y - tick, x + s - pen / 2, y + tick);
+                double metres = Math.Round(view.DeviceToWorldLength(s), 3, MidpointRounding.AwayFromZero);
+                if (s / 3 >= SmallestEm)
+                    g.DrawString(metres.ToString("0.###", CultureInfo.InvariantCulture) + " m", FontOf(s / 3), brush, new PointF(x + s / 2, y - s / 6), format);
+            }
+        }
+
+        private static StringFormat Format(LabelAlignment alignment)
+        {
+            string column = alignment.ToString();
+            var format = new StringFormat(StringFormat.GenericTypographic);
+            format.FormatFlags |= StringFormatFlags.NoClip | StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces;
+            format.Alignment = column.EndsWith("Left", StringComparison.Ordinal) ? StringAlignment.Near
+                : column.EndsWith("Right", StringComparison.Ordinal) ? StringAlignment.Far : StringAlignment.Center;
+            return format;
+        }
+
+        // One font per em, in tenths of a pixel, kept while the renderer lives; a zoom sweep makes at most a few hundred.
+        private Font FontOf(double emPixels)
+        {
+            int key = (int)Math.Round(emPixels * 10);
+            if (!fonts.TryGetValue(key, out Font font))
+            {
+                if (fonts.Count >= 256)
+                {
+                    foreach (Font old in fonts.Values) old.Dispose();
+                    fonts.Clear();
+                }
+
+                font = new Font(LabelTypeface, key / 10f, FontStyle.Regular, GraphicsUnit.Pixel);
+                fonts.Add(key, font);
+            }
+
+            return font;
+        }
+
+        private static PointF[] Device(ViewTransform view, IReadOnlyList<Point2> points)
+        {
+            var device = new PointF[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                device[i] = view.ToDevice(points[i]);
+            }
+
+            return device;
+        }
+
+        // Pens for one paint, by colour, width and kind; disposed when the paint ends.
+        private sealed class PenCache : IDisposable
+        {
+            private readonly Dictionary<(int, int, LineKind), Pen> pens = new Dictionary<(int, int, LineKind), Pen>();
+
+            public Pen Get(Color colour, double width, LineKind kind)
+            {
+                float w = (float)Math.Max(width, 0.01);
+                var key = (colour.ToArgb(), (int)Math.Round(w * 100), kind);
+                if (pens.TryGetValue(key, out Pen pen)) return pen;
+
+                pen = new Pen(colour, w) { LineJoin = LineJoin.Round, StartCap = LineCap.Flat, EndCap = LineCap.Flat };
+                if (kind != LineKind.Solid)
+                {
+                    // GDI+ counts a dash in pen widths; the dashes are in device pixels, so divide by the width (at least 1).
+                    float unit = Math.Max(w, 1f);
+                    pen.DashPattern = (kind == LineKind.Dashed ? Dash : DashDot).Select(d => d / unit).ToArray();
+                }
+
+                pens.Add(key, pen);
+                return pen;
+            }
+
+            public void Dispose()
+            {
+                foreach (Pen pen in pens.Values) pen.Dispose();
+                pens.Clear();
+            }
+        }
+    }
+}
