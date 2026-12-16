@@ -53,13 +53,39 @@ namespace mbi.gallery
             };
         }
 
-        /// <summary>The page's widths and a height in logical pixels, taken at the display's scale, as the window will be.</summary>
-        public static IReadOnlyList<ScenarioSize> Sizes(int height = PageHeight)
+        /// <summary>The widths the delete column's place is drawn at for the owner (#147 N7): the page's floor and 600.</summary>
+        public static readonly int[] DeletePlaceWidths = { 320, 600 };
+
+        /// <summary>
+        /// The page's widths (all of <see cref="PageWidths"/>, or the ones named) and a height in logical pixels, taken at
+        /// the display's scale, as the window will be.
+        /// </summary>
+        public static IReadOnlyList<ScenarioSize> Sizes(int height = PageHeight, IReadOnlyCollection<int> widths = null)
         {
             int dpi = Native.SystemDpi() > 0 ? Native.SystemDpi() : 96;
             Func<int, int> scale = px => (int)Math.Round(px * dpi / 96.0);
-            return PageWidths().Select(w => new ScenarioSize(w.Value.ToString(), new Size(scale(w.Value), scale(height)))).ToArray();
+            return PageWidths().Select(w => w.Value).Distinct().Where(w => widths == null || widths.Contains(w))
+                               .Select(w => new ScenarioSize(w.ToString(), new Size(scale(w), scale(height)))).ToArray();
         }
+
+        /// <summary>The Arabic-marked pile's Easting, 512347.40 (B-03's place on the concept page's grid), in Arabic-Indic digits and the Arabic decimal separator.</summary>
+        public const string ArabicEasting = "\u0665\u0661\u0662\u0663\u0664\u0667\u066B\u0664\u0660";
+
+        /// <summary>
+        /// The concept page's piles and one more at B-03's place, marked «خ-١» (Arabic letter khah, a hyphen, Arabic-Indic
+        /// one): a mark as an Arabic project writes it, made for this state; no record holds an Arabic mark yet.
+        /// </summary>
+        private static IReadOnlyList<CellValue[]> PilesWithArabicMark()
+        {
+            List<CellValue[]> rows = RebarXSamples.PilesRows().Select(r => r.ToArray()).ToList();
+            CellValue[] row = B03().Values.ToArray();
+            row[0] = CellValue.FromText(ArabicMark);
+            rows.Add(row);
+            return rows;
+        }
+
+        /// <summary>«خ-١».</summary>
+        public const string ArabicMark = "\u062E-\u0661";
 
         public static IEnumerable<Scenario> All()
         {
@@ -343,6 +369,116 @@ namespace mbi.gallery
                     Cell(h, 2, "Toe", "A-03's toe as Excel holds it now: -15.00"),
                 });
 
+                yield return Make("Piles, a re-read while edits wait", theme, () => Editor(RebarXTables.Piles, theme), h =>
+                {
+                    // Waiting: A-02's Easting sent as 512343.85, B-02's delete sent, B-03 added and sent. A paste of the
+                    // concept page's spelling into A-01's Northing was refused, and its glyph stays (#147 O5). Then Excel
+                    // changes A-03's toe by hand and the window reads again before any answer: Excel has written B-03's
+                    // insert, not yet the Easting or the delete (#147 N1).
+                    Waiting(h);
+                    TableEditor editor = h.Editor;
+                    editor.CurrentCell = editor.Rows[0].Cells["Northing"];
+                    editor.PasteText("2731 118.45");
+                    List<CellValue[]> rows = RebarXSamples.PilesRows().Select(r => r.ToArray()).ToList();
+                    rows[2][5] = CellValue.FromNumber(-15.00);
+                    rows.Add(B03().Values.ToArray());
+                    editor.Bind(RebarXSamples.Read(RebarXTables.Piles, rows));
+                    editor.ClearSelection();
+                }, null, h => new[]
+                {
+                    Whole(h),
+                    Cell(h, 0, "Northing", "A-01's refused paste: its glyph kept across the read (O5)"),
+                    Cell(h, 1, "Easting", "A-02's Easting still waiting: the sent 512343.850 kept, not Excel's 512343.800"),
+                    Cell(h, 2, "Toe", "A-03's toe as Excel holds it now: -15.00"),
+                    Cell(h, 4, "Pile", "B-02 still waiting to be deleted: struck, read-only"),
+                    Cell(h, 5, "Pile", "B-03 once: the read holds it, so it is the table's, no longer waiting"),
+                });
+
+                yield return Make("Piles, a waiting cell selected", theme, () => Editor(RebarXTables.Piles, theme), h =>
+                {
+                    Waiting(h);
+                    TableEditor editor = h.Editor;
+                    editor.Focus();
+                    editor.CurrentCell = editor.Rows[1].Cells["Easting"];
+                    editor.Rows[1].Cells["Northing"].Selected = true;
+                    editor.Rows[0].Cells["Easting"].Selected = true;
+                    h.ShowFocusCues();
+                }, h => h.Editor.ContainsFocus, h => new[]
+                {
+                    Whole(h),
+                    Cell(h, 1, "Easting", "Current and waiting: its fill and text kept, the selection a 2-px frame (N3)"),
+                    Cell(h, 1, "Northing", "Selected: Windows' Highlight (Clay has no selection role: T)"),
+                });
+
+                yield return Make("Piles, an Arabic pile mark", theme, () => Editor(RebarXTables.Piles, theme, rows: PilesWithArabicMark()),
+                    h =>
+                    {
+                        // Pile is a free-text key, so a project can mark piles in Arabic (#566: the grid stays left to right,
+                        // the text laid out by Unicode bidi). Its Easting typed in Arabic-Indic digits is text to Excel.
+                        Edit(h, 5, "Easting");
+                        h.Editor.EditingControl.Text = ArabicEasting;
+                        h.Editor.NotifyCurrentCellDirty(true);
+                        try
+                        {
+                            h.Editor.CurrentCell = h.Editor.Rows[5].Cells["Northing"];
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // WinForms says so when a cell's validation keeps the current cell.
+                        }
+                    },
+                    h => h.Editor.IsCurrentCellInEditMode && h.Editor.CurrentCell.ErrorText.Length > 0, h => new[]
+                {
+                    Whole(h),
+                    Cell(h, 5, "Pile", "Pile mark in Arabic, frozen with its column"),
+                    Cell(h, 5, "Easting", "Refused: 'Error: 'Easting' needs a number, not the text '" + ArabicEasting + "'.'"),
+                });
+
+                yield return Make("Piles, delete x after the key (a)", theme, () => Editor(RebarXTables.Piles, theme, deletePlace: DeletePlace.AfterKey),
+                    h => h.Editor.FirstDisplayedScrollingColumnIndex = h.Editor.Columns["Toe"].Index, null, h => new[]
+                {
+                    Whole(h),
+                    Cell(h, 0, "Pile", "Pile frozen"),
+                    Delete(h, 0, "× frozen after Pile: in view at every width and scroll"),
+                    Cell(h, 0, "Toe", "Scrolled to the last column"),
+                }, Sizes(widths: DeletePlaceWidths));
+
+                yield return Make("Piles, delete x trailing with the row menu (b)", theme, () => Editor(RebarXTables.Piles, theme),
+                    h =>
+                    {
+                        h.Editor.Focus();
+                        h.Editor.ClearSelection();
+                        h.Editor.CurrentCell = h.Editor.Rows[1].Cells["Pile"];
+                        h.Editor.Rows[1].Selected = true;
+                        h.Editor.OpenRowMenu(1);
+                    }, h => h.Editor.RowMenu.Visible, h => new[]
+                {
+                    Whole(h),
+                    Area(h, "Row menu (right-click, Apps, Shift+F10): Delete row", e => e.RectangleToClient(e.RowMenu.Bounds)),
+                }, Sizes(widths: DeletePlaceWidths));
+
+                if (theme == EditorTheme.Light)
+                {
+                    yield return Make("Piles, contrast theme (simulated)", theme,
+                        () => Editor(RebarXTables.Piles, theme, rows: PilesWithBlankType(), contrastTheme: true), h =>
+                        {
+                            TableEditor editor = h.Editor;
+                            editor.SetFinding(editor.FindRow("A-03"), null, FindingKind.Warning, TableEditorWords.Pending);
+                            Waiting(h);
+                            editor.Focus();
+                            editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                            h.ShowFocusCues();
+                        }, h => h.Editor.ContainsFocus, h => new[]
+                    {
+                        Whole(h),
+                        Cell(h, 0, "Easting", "Selected: Windows' Highlight"),
+                        Cell(h, 1, "Easting", "Waiting: a 1-px frame in WindowText, no fill"),
+                        RowHeaderOf(h, 2, "Warning: the glyph only, no tint"),
+                        Cell(h, 4, "Pile", "Deleted, waiting: struck, no tint"),
+                        Cell(h, 5, "Pile", "Added, waiting: a 2-px edge in WindowText"),
+                    });
+                }
+
                 yield return Make("Piles, read-only workbook", theme, () =>
                 {
                     TableEditor editor = Editor(RebarXTables.Piles, theme);
@@ -427,10 +563,28 @@ namespace mbi.gallery
                     Cell(h, 0, "Pile count", "Blank Pile count: rows in Piles, in italics"),
                 });
 
-                // The owner chooses how rows are marked (#147 items 5-8): the same four rows in each of three mappings.
+                // The owner chooses how rows are marked (#147 items 5-8): the same four rows in each of three mappings, and
+                // the same with three of them selected (#147 N3).
                 foreach (RowRoles roles in new[] { RowRoles.A, RowRoles.B, RowRoles.C })
                 {
                     RowRoles kept = roles;
+                    yield return Make("Piles, row roles (" + roles + "), role rows selected", theme,
+                        () => Editor(RebarXTables.Piles, theme, rows: PilesWithBlankType(), colours: theme.ColoursFor(kept)), h =>
+                        {
+                            RowRolesStep(h);
+                            TableEditor editor = h.Editor;
+                            editor.Focus();
+                            editor.CurrentCell = editor.Rows[5].Cells["Pile"];
+                            for (int i = 3; i <= 5; i++) editor.Rows[i].Selected = true;
+                            h.ShowFocusCues();
+                        }, h => h.Editor.ContainsFocus, h => new[]
+                    {
+                        Whole(h),
+                        RowHeaderOf(h, 2, "A-03: a warning, not selected"),
+                        RowHeaderOf(h, 3, "B-01: an error, selected"),
+                        RowHeaderOf(h, 4, "B-02: deleted, waiting, selected"),
+                        Cell(h, 5, "Pile", "B-03: added, waiting, selected and current: the edge keeps a gutter in the row's colour"),
+                    });
                     yield return Make("Piles, row roles (" + roles + ")", theme,
                         () => Editor(RebarXTables.Piles, theme, rows: PilesWithBlankType(), colours: theme.ColoursFor(kept)), RowRolesStep, null, h => new[]
                     {
@@ -461,10 +615,12 @@ namespace mbi.gallery
         /// <summary>An editor on one of RebarX's tables, its descriptions and derived values set, bound to a read of its rows.</summary>
         private static TableEditor Editor(TableSchema schema, EditorTheme theme, IReadOnlyList<CellValue[]> rows = null,
                                           DeleteLook deleteLook = DeleteLook.Native, IReadOnlyDictionary<int, PushButtonState> shown = null,
-                                          TableSnapshot read = null, TableEditorColours colours = null)
+                                          TableSnapshot read = null, TableEditorColours colours = null,
+                                          DeletePlace deletePlace = DeletePlace.Trailing, bool contrastTheme = false)
         {
             TableEditorColours used = colours ?? theme.Colours;
-            TableEditor editor = shown == null ? new TableEditor(schema, used) : new ShownStatesEditor(schema, used, shown);
+            TableEditor editor = contrastTheme ? new ContrastThemeEditor(schema, used)
+                               : shown == null ? new TableEditor(schema, used) : new ShownStatesEditor(schema, used, shown);
             editor.NumberFormat = RebarXSamples.ExcelNumbers;
             editor.DeleteLook = deleteLook;
             foreach (KeyValuePair<string, string> tip in RebarXSamples.TipsOf(schema)) editor.SetTip(tip.Key, new ColumnTip(tip.Key, tip.Value));
@@ -472,6 +628,7 @@ namespace mbi.gallery
                 RebarXSamples.AddFromTo(editor);
             if (schema == RebarXTables.PileTypes) RebarXSamples.AddTypeFallbacks(editor, RebarXSamples.PilesRows());
 
+            editor.DeletePlace = deletePlace;
             editor.Bind(read ?? RebarXSamples.Read(schema, rows ?? RebarXSamples.RowsOf(schema)));
             return editor;
         }
@@ -578,6 +735,20 @@ namespace mbi.gallery
 
         private static Marker RowHeaderOf(TableEditorHost host, int row, string element) =>
             Area(host, element, e => e.GetCellDisplayRectangle(-1, row, false));
+
+        /// <summary>
+        /// An editor on its contrast-theme path (#147 N4) without Windows in a contrast theme: the gallery does not change
+        /// Windows' settings, so the picture shows the path in this machine's <see cref="SystemColors"/>, which are not a
+        /// contrast theme's.
+        /// </summary>
+        public sealed class ContrastThemeEditor : TableEditor
+        {
+            public ContrastThemeEditor(TableSchema schema, TableEditorColours colours) : base(schema, colours)
+            {
+            }
+
+            protected override bool HighContrast => true;
+        }
 
         /// <summary>
         /// An editor that shows the delete button of some rows under the pointer or pressed, for a still picture: a scripted

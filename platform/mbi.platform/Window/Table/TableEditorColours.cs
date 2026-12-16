@@ -152,6 +152,23 @@ namespace mbi.platform.window
             return Color.FromArgb(255, mix(colour.R, under.R), mix(colour.G, under.G), mix(colour.B, under.B));
         }
 
+        /// <summary>WCAG 2.2's contrast ratio of two opaque colours, (L1 + 0.05) / (L2 + 0.05), from 1 to 21.</summary>
+        public static double ContrastRatio(Color a, Color b)
+        {
+            double la = Luminance(a), lb = Luminance(b);
+            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        }
+
+        private static double Luminance(Color c)
+        {
+            Func<int, double> channel = v =>
+            {
+                double s = v / 255.0;
+                return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * channel(c.R) + 0.7152 * channel(c.G) + 0.0722 * channel(c.B);
+        }
+
         private static Color Opaque(Color colour, string name)
         {
             if (colour.A != 255) throw new ArgumentException("A table editor's colour is opaque; lay a translucent token over its background first.", name);

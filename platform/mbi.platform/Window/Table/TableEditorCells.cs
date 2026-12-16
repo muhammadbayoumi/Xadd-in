@@ -20,6 +20,9 @@ namespace mbi.platform.window
             {
             }
 
+            /// <summary>The column's header and the row's key, "Easting, A-02" (#147 N11).</summary>
+            public override string Name => (Owner?.DataGridView as TableEditor)?.CellName(Owner.ColumnIndex, Owner.RowIndex) ?? base.Name;
+
             public override string Description => (Owner?.DataGridView as TableEditor)?.DescribeCell(Owner) ?? base.Description;
 
             public override string Help => (Owner?.DataGridView as TableEditor)?.DescribeCell(Owner) ?? base.Help;
@@ -33,7 +36,25 @@ namespace mbi.platform.window
         }
     }
 
-    /// <summary>A row's header, whose accessible description is its glyph's words (#147 items 4 and 11).</summary>
+    /// <summary>
+    /// A row of the <see cref="TableEditor"/>: Windows' row, named to a screen reader by its key, where Windows' says "Row"
+    /// and a zero-based index (#147 N11).
+    /// </summary>
+    internal sealed class TableGridRow : DataGridViewRow
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewRowAccessibleObject
+        {
+            public Accessible(DataGridViewRow owner) : base(owner)
+            {
+            }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.RowName(Owner.Index) ?? base.Name;
+        }
+    }
+
+    /// <summary>A row's header, named by the row's key (#147 N11); its accessible description is its glyph's words (#147 items 4 and 11).</summary>
     internal sealed class TableRowHeaderCell : DataGridViewRowHeaderCell
     {
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
@@ -44,13 +65,18 @@ namespace mbi.platform.window
             {
             }
 
+            public override string Name => (Owner?.DataGridView as TableEditor)?.RowName(Owner.RowIndex) ?? base.Name;
+
             public override string Description => string.IsNullOrEmpty(Owner?.OwningRow?.ErrorText) ? base.Description : Owner.OwningRow.ErrorText;
 
             public override string Help => string.IsNullOrEmpty(Owner?.OwningRow?.ErrorText) ? base.Help : Owner.OwningRow.ErrorText;
         }
     }
 
-    /// <summary>A column's header, whose accessible description is its glyph's words, such as a column the sheet lacks.</summary>
+    /// <summary>
+    /// A column's header, whose accessible description is its glyph's words, such as a column the sheet lacks; the delete
+    /// column's, which shows no words, is named "Delete" (#147 N13).
+    /// </summary>
     internal sealed class TableColumnHeaderCell : DataGridViewColumnHeaderCell
     {
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
@@ -60,6 +86,8 @@ namespace mbi.platform.window
             public Accessible(DataGridViewColumnHeaderCell owner) : base(owner)
             {
             }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.ColumnHeaderName(Owner.ColumnIndex) ?? base.Name;
 
             public override string Description => string.IsNullOrEmpty(Owner?.ErrorText) ? base.Description : Owner.ErrorText;
 
@@ -92,6 +120,8 @@ namespace mbi.platform.window
             public Accessible(DataGridViewCell owner) : base(owner)
             {
             }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.CellName(Owner.ColumnIndex, Owner.RowIndex) ?? base.Name;
 
             public override string Description => (Owner?.DataGridView as TableEditor)?.DescribeCell(Owner) ?? base.Description;
 

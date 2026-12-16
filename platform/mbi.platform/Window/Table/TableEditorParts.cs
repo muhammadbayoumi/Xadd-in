@@ -82,6 +82,25 @@ namespace mbi.platform.window
 
         /// <summary>A batch that Excel took only in part (#555's PartlyWritten).</summary>
         public string PartlyWritten { get; set; } = Pending;
+
+        /// <summary>Why a row waiting to be deleted takes no edit, paste or clear (#147 N10).</summary>
+        public string DeletingRowLocked { get; set; } = Pending;
+
+        /// <summary>The delete column's header, to a screen reader: the header shows no words (#147 N13).</summary>
+        public string DeleteColumn { get; set; } = "Delete";
+
+        /// <summary>A row's name to a screen reader while its key is blank, such as a row just added (#147 N11).</summary>
+        public string UnnamedRow { get; set; } = Pending;
+    }
+
+    /// <summary>Where the delete column stands (W-S7 N7; the owner chooses).</summary>
+    public enum DeletePlace
+    {
+        /// <summary>After the last column, scrolled with the rows: out of view at a narrow page until the grid is scrolled.</summary>
+        Trailing,
+
+        /// <summary>Right after the key columns, frozen with them, so it stays in view at every width.</summary>
+        AfterKey,
     }
 
     /// <summary>

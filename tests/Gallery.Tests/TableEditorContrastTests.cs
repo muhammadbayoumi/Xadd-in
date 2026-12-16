@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Drawing;
 using mbi.gallery;
 using mbi.platform.window;
@@ -72,6 +73,37 @@ namespace Gallery.Tests
                 Report(name, "header edge (input on secondary) against the header, graphic 3", c.HeaderEdge.Value, c.HeaderBack.Value);
                 Report(name, "header edge (input on secondary) against the rows, graphic 3", c.HeaderEdge.Value, c.Background);
             }
+        }
+
+        /// <summary>
+        /// Under selection (#147 N3): Clay has no selection role, so selection is Windows' highlight. Each row's edge keeps a
+        /// gutter in its row's colour, so it is still seen against that colour at 3:1 or better; its ratio against the
+        /// highlight is reported. A selected waiting cell keeps its fill, framed in the highlight or, where the highlight is
+        /// under 3:1 on the fill, in the highlight's text colour.
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(ThemesAndRoles))]
+        public void Each_row_cue_holds_under_selection(string name, RowRoles roles)
+        {
+            TableEditorColours c = Find(name).ColoursFor(roles);
+            Color highlight = SystemColors.Highlight, highlightText = SystemColors.HighlightText;
+            // Windows' own pair, kept native (T); reported to three places, since it sits at the line.
+            double text = Report(name, "selected text (HighlightText on Highlight), Windows' own, text 4.5", highlightText, highlight);
+            _output.WriteLine($"{name}: selected text, exactly: {text:0.000}:1");
+            foreach (KeyValuePair<string, RowRole> row in new Dictionary<string, RowRole>
+                     { ["added"] = c.Added, ["deleted"] = c.Deleted, ["error"] = c.Error, ["warning"] = c.Warning })
+            {
+                if (!row.Value.Edge.HasValue) continue;
+                double edge = Report(name, $"({roles}) {row.Key} edge, selected, on its gutter (the row's colour), 3", row.Value.Edge.Value, row.Value.Back);
+                Assert.True(edge >= Contrast.MinimumForGraphics, $"{name} ({roles}) {row.Key}: edge on its gutter {edge:0.00}:1.");
+                Report(name, $"({roles}) {row.Key} edge against Highlight, without a gutter (round 3), no longer drawn", row.Value.Edge.Value, highlight);
+                Report(name, $"({roles}) {row.Key} gutter against Highlight, no rule", row.Value.Back, highlight);
+            }
+
+            Color frame = Contrast.Ratio(highlight, c.PendingCellBack) >= Contrast.MinimumForGraphics ? highlight : highlightText;
+            double framed = Report(name, "selected waiting cell: its frame on its fill, 3", frame, c.PendingCellBack);
+            Assert.True(framed >= Contrast.MinimumForGraphics, $"{name}: a selected waiting cell's frame is {framed:0.00}:1.");
+            Report(name, "selected waiting cell: Highlight on its fill", highlight, c.PendingCellBack);
         }
 
         private void Check(string theme, RowRoles roles, string row, RowRole role, Color background)

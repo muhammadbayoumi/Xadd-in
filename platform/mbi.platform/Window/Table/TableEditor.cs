@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.Automation;
 using System.Windows.Forms.VisualStyles;
+using Microsoft.Win32;
 using mbi.platform.editing;
 
 namespace mbi.platform.window
@@ -92,6 +93,7 @@ namespace mbi.platform.window
         private DataGridViewCell _refusal;
         private string _refusalText;
         private TableEditorRow _menuRow;
+        private DeletePlace _deletePlace = DeletePlace.Trailing;
 
         /// <summary>Creates an editor for one table, with no rows, in the window's colours.</summary>
         public TableEditor(TableSchema schema, TableEditorColours colours)
@@ -118,7 +120,7 @@ namespace mbi.platform.window
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             ShowCellToolTips = true;
 
-            RowTemplate.HeaderCell = new TableRowHeaderCell();
+            RowTemplate = new TableGridRow { HeaderCell = new TableRowHeaderCell() };
             foreach (ColumnSpec spec in schema.Columns) Columns.Add(DataColumn(spec));
             Columns.Add(DeleteColumn());
             foreach (DataGridViewColumn column in Columns) column.HeaderCell = new TableColumnHeaderCell { Value = column.HeaderText };
@@ -149,6 +151,20 @@ namespace mbi.platform.window
 
         /// <summary>How the delete button is drawn.</summary>
         public DeleteLook DeleteLook { get; set; } = DeleteLook.Native;
+
+        /// <summary>
+        /// Where the delete column stands (#147 N7, the owner's choice): after the last column, or frozen right after the key
+        /// columns, so it stays in view at every width. A table without keys keeps it last.
+        /// </summary>
+        public DeletePlace DeletePlace
+        {
+            get => _deletePlace;
+            set
+            {
+                _deletePlace = value;
+                PlaceDelete();
+            }
+        }
 
         /// <summary>The row menu, for a picture of it open.</summary>
         public ContextMenuStrip RowMenu => _menu;
@@ -239,6 +255,7 @@ namespace mbi.platform.window
             column.ToolTipText = derived.Tip?.Text ?? string.Empty;
             Columns.Insert(after.Index + 1 + _derived.Values.Count(d => TableHeaders.Comparer.Equals(d.After, derived.After)), column);
             _derived.Add(derived.Header, derived);
+            PlaceDelete();
             Recompute();
         }
 
@@ -286,6 +303,9 @@ namespace mbi.platform.window
         /// hold yet, and each problem the read found on its row, its cell or its column's header. The table's own problems
         /// are kept in <see cref="TableProblems"/>. A read while the user types keeps the editor open, with the typed text,
         /// on the same row found by its key, and keeps the current cell and the scroll position (design 3.6.6, #147 item 13).
+        /// A read while edits wait keeps them (#147 N1, O5): each row the read finds again, by key, then by sheet row, keeps
+        /// its waiting cells with the values the window sent, its wait to be deleted, and a refusal's glyph; a row added in
+        /// the window that the read now holds under its key is shown once, as the table's.
         /// </summary>
         public void Bind(TableSnapshot snapshot)
         {
@@ -294,27 +314,45 @@ namespace mbi.platform.window
                 throw new ArgumentException("The read is of '" + snapshot.TableId + "', not '" + _schema.TableId + "'.", nameof(snapshot));
 
             Kept kept = Keep();
+            Waits waits = KeepWaits();
             _rebinding = true;
             try
             {
                 EndEditing();
-                List<TableEditorRow> added = _rows.Where(r => r.IsNew).ToList();
-                var addedPending = added.ToDictionary(r => r, r => PendingHeaders(r));
+                List<TableEditorRow> before = _rows.ToList();
                 ClearRows();
                 _loading = false;
                 ScrollBars = ScrollBars.Both;
 
-                foreach (RowSnapshot read in snapshot.Rows)
+                foreach (KeyValuePair<RowSnapshot, TableEditorRow> pair in MatchRead(snapshot, before))
                 {
+                    RowSnapshot read = pair.Key;
+                    TableEditorRow row = pair.Value;
                     var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
                     foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = read[spec.Header];
-                    AddRow(new TableEditorRow(read.Key, read.SheetRow, values), -1);
-                }
-                foreach (TableEditorRow row in added)
-                {
+                    if (row == null)
+                    {
+                        row = new TableEditorRow(read.Key, read.SheetRow, values);
+                    }
+                    else
+                    {
+                        // The same row, found again (#147 N1): the read's values, but a cell still waiting for Excel keeps
+                        // the value the window sent, and a row the read now holds is no longer waiting to be added.
+                        List<string> waiting;
+                        waits.Cells.TryGetValue(row, out waiting);
+                        foreach (KeyValuePair<string, CellValue> value in values)
+                        {
+                            if (waiting == null || !waiting.Contains(value.Key, TableHeaders.Comparer)) row.Set(value.Key, value.Value);
+                        }
+                        row.Key = read.Key;
+                        row.SheetRow = read.SheetRow;
+                        if (row.Pending == RowPending.Added) row.Pending = RowPending.None;
+                    }
                     AddRow(row, -1);
-                    foreach (string header in addedPending[row]) _pending.Add(CellOf(row, header));
                 }
+                // Rows added in the window that the read does not hold yet stay at the end, waiting.
+                foreach (TableEditorRow row in before.Where(r => r.IsNew && !_gridRowOf.ContainsKey(r))) AddRow(row, -1);
+                RestoreWaits(waits);
 
                 foreach (TableProblem problem in snapshot.Problems)
                 {
@@ -395,7 +433,9 @@ namespace mbi.platform.window
             DataGridViewRow gridRow = GridRowOf(row);
             if (gridRow == null) return false;
             bool waitedBefore = Waiting;
+            if (pending == RowPending.Deleted && IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
             row.Pending = pending;
+            LockIfDeleting(gridRow);
             InvalidateRow(gridRow.Index);
             if (pending != RowPending.None && !waitedBefore) Announce(_words.Waiting);
             return true;
@@ -425,6 +465,7 @@ namespace mbi.platform.window
                 row.Key = TableReading.KeyOf(_schema, row.Values);
             }
             row.Pending = RowPending.None;
+            LockIfDeleting(gridRow);
             InvalidateRow(gridRow.Index);
             return true;
         }
@@ -496,6 +537,7 @@ namespace mbi.platform.window
             DataGridViewRow gridRow = GridRowOf(row);
             if (gridRow == null) return false;
             row.Pending = RowPending.None;
+            LockIfDeleting(gridRow);
             _rowFindings[row] = new Finding(FindingKind.Error, Prefixed(FindingKind.Error, message));
             RefreshRowGlyph(gridRow);
             InvalidateRow(gridRow.Index);
@@ -532,7 +574,8 @@ namespace mbi.platform.window
             int width = block.Max(l => l.Length);
             int startRow = CurrentCell.RowIndex;
 
-            List<DataGridViewColumn> visible = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).OrderBy(c => c.DisplayIndex).ToList();
+            // The delete column is no place to paste, wherever it stands (#147 N7): a block runs over the table's columns.
+            List<DataGridViewColumn> visible = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && c.Name != DeleteColumnName).OrderBy(c => c.DisplayIndex).ToList();
             List<DataGridViewColumn> targets = visible.Skip(visible.IndexOf(Columns[CurrentCell.ColumnIndex])).Take(width).ToList();
 
             DataGridViewColumn closed = targets.FirstOrDefault(c => !IsTyped(c));
@@ -554,6 +597,8 @@ namespace mbi.platform.window
             {
                 int gridIndex = startRow + r;
                 TableEditorRow row = gridIndex < Rows.Count ? TableRowAt(gridIndex) : null;
+                if (row != null && row.Pending == RowPending.Deleted)
+                    return RefusePaste(Rows[gridIndex].Cells[targets[0].Index], targets[0].Name, row, r + 1, _words.DeletingRowLocked);
                 Dictionary<string, CellValue> inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
                 for (int c = 0; c < block[r].Length; c++)
                 {
@@ -636,7 +681,11 @@ namespace mbi.platform.window
             if (_pending.Contains(cell)) parts.Add(_words.Waiting);
             TableEditorRow row = TableRowAt(cell.RowIndex);
             if (row != null && row.Pending == RowPending.Added) parts.Add(_words.AddedRow);
-            if (row != null && row.Pending == RowPending.Deleted) parts.Add(_words.DeletedRow);
+            if (row != null && row.Pending == RowPending.Deleted)
+            {
+                parts.Add(_words.DeletedRow);
+                parts.Add(_words.DeletingRowLocked);
+            }
             string italic = ItalicDescription(cell);
             if (italic != null) parts.Add(italic);
             return parts.Count == 0 ? null : string.Join(" ", parts);
@@ -649,6 +698,32 @@ namespace mbi.platform.window
             string key = row == null || !Keyed ? string.Empty : TableReading.DisplayKey(TableReading.KeyOf(_schema, row.Values));
             return key.Length == 0 ? _words.DeleteRow : _words.DeleteRow + " " + key;
         }
+
+        /// <summary>
+        /// A row's name to a screen reader: its key as Excel shows it, for the row and its header (#147 N11), where Windows
+        /// says "Row" and a zero-based index; <c>null</c> for a table without keys, whose one row needs no name.
+        /// </summary>
+        internal string RowName(int rowIndex)
+        {
+            if (!Keyed) return null;
+            TableEditorRow row = TableRowAt(rowIndex);
+            if (row == null) return null;
+            string key = TableReading.DisplayKey(TableReading.KeyOf(_schema, row.Values));
+            return key.Length == 0 ? _words.UnnamedRow : key;
+        }
+
+        /// <summary>A cell's name to a screen reader: its column's header and its row's key, "Easting, A-02" (#147 N11).</summary>
+        internal string CellName(int columnIndex, int rowIndex)
+        {
+            if (columnIndex < 0 || columnIndex >= Columns.Count || rowIndex < 0) return null;
+            string row = RowName(rowIndex);
+            string header = Columns[columnIndex].HeaderText;
+            return row == null ? header : header + ", " + row;
+        }
+
+        /// <summary>A column header's name to a screen reader where its words do not say it: the delete column's (#147 N13).</summary>
+        internal string ColumnHeaderName(int columnIndex) =>
+            columnIndex >= 0 && columnIndex < Columns.Count && Columns[columnIndex].Name == DeleteColumnName ? _words.DeleteColumn : null;
 
         /// <summary>Why a row's delete is off, or <c>null</c> when the row can be deleted.</summary>
         internal string DeleteOffReason(int rowIndex)
@@ -682,7 +757,8 @@ namespace mbi.platform.window
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
             if (row == null) return;
 
-            RowRole role = RoleOf(row);
+            bool system = HighContrast;
+            RowRole role = system ? null : RoleOf(row);
             if (role != null)
             {
                 e.CellStyle.BackColor = role.Back;
@@ -713,10 +789,11 @@ namespace mbi.platform.window
             bool struck = row.Pending == RowPending.Deleted;
             if (italic || struck) e.CellStyle.Font = italic && struck ? ItalicStruck() : italic ? Italic() : Struck();
 
-            if (_pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]))
+            if (!system && _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]))
             {
-                e.CellStyle.BackColor = _colours.PendingCellBack;
-                e.CellStyle.ForeColor = _colours.PendingCellFore;
+                // Selected, a waiting cell keeps its fill and text, and the selection is its frame (#147 N3, OnCellPainting).
+                e.CellStyle.BackColor = e.CellStyle.SelectionBackColor = _colours.PendingCellBack;
+                e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = _colours.PendingCellFore;
             }
         }
 
@@ -746,6 +823,16 @@ namespace mbi.platform.window
             // press of Enter keeps the blank.
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
+            // The editor lines its text up as the cell shows the value: a number column's to the right (#147 O3). Windows
+            // reuses one editor for every cell, so each cell sets it.
+            var box = e.Control as TextBox;
+            if (box != null && CurrentCell != null)
+            {
+                ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
+                bool number = _editBefore.Kind == CellKind.Number
+                              || (_editBefore.IsBlank && spec != null && (spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer));
+                box.TextAlign = number ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            }
             if (e.Control is ComboBox && _colours.Dark && e.Control.IsHandleCreated) SetWindowTheme(e.Control.Handle, "DarkMode_CFD", null);
         }
 
@@ -850,7 +937,9 @@ namespace mbi.platform.window
                 return;
             }
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            TableEditorRow row = TableRowAt(e.RowIndex);
             if (_pending.Contains(cell)) e.ToolTipText = _words.Waiting;
+            else if (row != null && row.Pending == RowPending.Deleted) e.ToolTipText = _words.DeletingRowLocked;
             else e.ToolTipText = ItalicDescription(cell) ?? e.ToolTipText;
         }
 
@@ -861,11 +950,11 @@ namespace mbi.platform.window
             if (e.RowIndex < 0)
             {
                 // A theme that draws the headers itself separates them from the rows with an edge (#147 item 29).
-                if (_colours.HeaderEdge.HasValue)
+                if (_colours.HeaderEdge.HasValue && !HighContrast)
                 {
                     e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
-                    using (var edge = new SolidBrush(_colours.HeaderEdge.Value))
-                        e.Graphics.FillRectangle(edge, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
+                    using (var line = new SolidBrush(_colours.HeaderEdge.Value))
+                        e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
                     e.Handled = true;
                 }
                 return;
@@ -879,16 +968,45 @@ namespace mbi.platform.window
             }
 
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
-            RowRole role = row == null ? null : RoleOf(row);
-            if (role?.Edge != null && e.ColumnIndex == FirstDataColumn())
+            if (row == null) return;
+            bool system = HighContrast;
+            bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
+            Color? edge = system ? (row.Pending == RowPending.Added ? SystemColors.WindowText : (Color?)null) : RoleOf(row)?.Edge;
+            Color rowBack = system ? SystemColors.Window : RoleOf(row)?.Back ?? _colours.Background;
+            bool waiting = _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
+            bool leading = e.ColumnIndex == FirstDataColumn();
+            if (!(edge.HasValue && leading) && !(waiting && (selected || system))) return;
+
+            e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            e.Handled = true;
+            Rectangle cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
+            if (waiting && (selected || system))
+            {
+                // A selected waiting cell keeps its fill, and the selection is a 2-px frame in Windows' highlight, or in
+                // its text colour where the highlight is under 3:1 on the fill (#147 N3). Under a contrast theme the
+                // waiting cell has no fill, and its mark is a 1-px frame in WindowText.
+                Color frame = system ? (selected ? SystemColors.HighlightText : SystemColors.WindowText) : SelectionFrame();
+                int width = system && !selected ? 1 : Scaled(2);
+                using (var pen = new Pen(frame, width) { Alignment = PenAlignment.Inset })
+                    e.Graphics.DrawRectangle(pen, cell.X, cell.Y, cell.Width - 1, cell.Height - 1);
+            }
+            if (edge.HasValue && leading)
             {
                 // Supabase's grid gives a marked row's first cell «a stronger left border» (grid.css@86c813ec:66-69, 87-90).
-                e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
-                using (var edge = new SolidBrush(role.Edge.Value))
-                    e.Graphics.FillRectangle(edge, e.CellBounds.X, e.CellBounds.Y, Scaled(RowEdgeWidth), e.CellBounds.Height - 1);
-                e.Handled = true;
+                // Selected, the edge keeps a gutter in the row's own colour beside it, so it is seen against the colour it
+                // was measured on, never against Windows' highlight (#147 N3).
+                int w = Scaled(RowEdgeWidth);
+                if (selected)
+                {
+                    using (var gutter = new SolidBrush(rowBack)) e.Graphics.FillRectangle(gutter, cell.X, cell.Y, w * 2, cell.Height);
+                }
+                using (var brush = new SolidBrush(edge.Value)) e.Graphics.FillRectangle(brush, cell.X, cell.Y, w, cell.Height);
             }
         }
+
+        /// <summary>The frame a selected waiting cell takes: Windows' highlight, or its text colour where the highlight is under 3:1 on the fill.</summary>
+        internal Color SelectionFrame() =>
+            TableEditorColours.ContrastRatio(SystemColors.Highlight, _colours.PendingCellBack) >= 3.0 ? SystemColors.Highlight : SystemColors.HighlightText;
 
         /// <summary>
         /// The delete button's state on a row: pressed, under the pointer, turned off or normal. The editor tracks the pointer
@@ -1008,6 +1126,8 @@ namespace mbi.platform.window
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
             AskForNativeParts();
             ApplySizes();
             FitColumns();
@@ -1026,10 +1146,18 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc />
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            base.OnHandleDestroyed(e);
+        }
+
+        /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
                 _italic?.Dispose();
                 _struck?.Dispose();
                 _italicStruck?.Dispose();
@@ -1064,6 +1192,7 @@ namespace mbi.platform.window
         {
             public TableEditorRow Row;
             public string Key;
+            public int SheetRow;
             public string Column;
             public string Text;
             public int SelectionStart;
@@ -1083,6 +1212,7 @@ namespace mbi.platform.window
             if (CurrentCell == null) return kept;
             kept.Row = TableRowAt(CurrentCell.RowIndex);
             kept.Key = kept.Row?.Key;
+            kept.SheetRow = kept.Row?.SheetRow ?? 0;
             kept.Column = Columns[CurrentCell.ColumnIndex].Name;
             if (IsCurrentCellInEditMode && EditingControl != null)
             {
@@ -1097,6 +1227,10 @@ namespace mbi.platform.window
             return kept;
         }
 
+        /// <summary>
+        /// The row the user was on, after a read: the same row when the read found it again (<see cref="MatchRead"/>),
+        /// else the row under its key, else, for a row with a blank key, the row on its sheet row (#147 N8).
+        /// </summary>
         private void Restore(Kept kept)
         {
             if (kept.FirstRow >= 0 && kept.FirstRow < Rows.Count) FirstDisplayedScrollingRowIndex = kept.FirstRow;
@@ -1104,8 +1238,10 @@ namespace mbi.platform.window
                 FirstDisplayedScrollingColumnIndex = kept.FirstColumn;
             if (kept.Row == null || kept.Column == null) return;
 
-            TableEditorRow row = kept.Row.IsNew ? (_gridRowOf.ContainsKey(kept.Row) ? kept.Row : null)
-                               : (kept.Key.Length > 0 ? FindRow(kept.Key) : (_schema.KeyHeaders.Count == 0 ? _rows.FirstOrDefault() : null));
+            TableEditorRow row = _gridRowOf.ContainsKey(kept.Row) ? kept.Row
+                               : kept.Row.IsNew ? null
+                               : kept.Key.Length > 0 ? FindRow(kept.Key)
+                               : _rows.FirstOrDefault(r => !r.IsNew && r.SheetRow == kept.SheetRow);
             DataGridViewColumn column = Columns[kept.Column];
             if (row == null || column == null) return;
             CurrentCell = _gridRowOf[row].Cells[column.Index];
@@ -1119,11 +1255,100 @@ namespace mbi.platform.window
             if (box != null) box.Select(kept.SelectionStart, kept.SelectionLength);
         }
 
-        private List<string> PendingHeaders(TableEditorRow row)
+        /// <summary>What waits in the grid when a read comes, by row and header, to be shown again on the new rows (#147 N1, O5).</summary>
+        private sealed class Waits
         {
-            DataGridViewRow gridRow = GridRowOf(row);
-            if (gridRow == null) return new List<string>();
-            return gridRow.Cells.Cast<DataGridViewCell>().Where(c => _pending.Contains(c)).Select(c => Columns[c.ColumnIndex].Name).ToList();
+            public readonly Dictionary<TableEditorRow, List<string>> Cells = new Dictionary<TableEditorRow, List<string>>();
+            public TableEditorRow RefusalRow;
+            public string RefusalHeader;
+            public string RefusalText;
+        }
+
+        private Waits KeepWaits()
+        {
+            var waits = new Waits();
+            foreach (DataGridViewCell cell in _pending)
+            {
+                var row = cell.OwningRow?.Tag as TableEditorRow;
+                if (row == null) continue;
+                List<string> headers;
+                if (!waits.Cells.TryGetValue(row, out headers)) waits.Cells[row] = headers = new List<string>();
+                headers.Add(Columns[cell.ColumnIndex].Name);
+            }
+            if (_refusal != null && _refusal.OwningRow?.Tag is TableEditorRow)
+            {
+                waits.RefusalRow = (TableEditorRow)_refusal.OwningRow.Tag;
+                waits.RefusalHeader = Columns[_refusal.ColumnIndex].Name;
+                waits.RefusalText = _refusalText;
+            }
+            return waits;
+        }
+
+        /// <summary>The waiting cells and the refusal glyph, on the rows the read found again; a row it did not find loses them.</summary>
+        private void RestoreWaits(Waits waits)
+        {
+            foreach (KeyValuePair<TableEditorRow, List<string>> row in waits.Cells)
+            {
+                if (!_gridRowOf.ContainsKey(row.Key)) continue;
+                foreach (string header in row.Value) _pending.Add(CellOf(row.Key, header));
+            }
+            if (waits.RefusalRow != null && _gridRowOf.ContainsKey(waits.RefusalRow))
+            {
+                DataGridViewCell cell = CellOf(waits.RefusalRow, waits.RefusalHeader);
+                _refusal = cell;
+                _refusalText = waits.RefusalText;
+                RefreshCell(cell);
+                RefreshRowGlyph(cell.OwningRow);
+            }
+        }
+
+        /// <summary>
+        /// Pairs each row of a read with the row the grid showed it as, or with <c>null</c> for a row the grid did not show
+        /// (#147 N1): first by key; then a row the read holds under a key the window added it with, which is no longer
+        /// waiting to be added, so it is never shown twice; then, for a row neither found, the row on the same sheet row,
+        /// such as one whose key is blank or was changed in the sheet. The same <see cref="TableEditorRow"/> goes on, so
+        /// what it waits for and an answer from Excel for it still find it.
+        /// </summary>
+        private List<KeyValuePair<RowSnapshot, TableEditorRow>> MatchRead(TableSnapshot snapshot, List<TableEditorRow> before)
+        {
+            var claimed = new HashSet<TableEditorRow>();
+            var match = new TableEditorRow[snapshot.Rows.Count];
+
+            var byKey = new Dictionary<string, TableEditorRow>(TableReading.KeyComparer);
+            foreach (TableEditorRow row in before.Where(r => !r.IsNew && r.Key.Length > 0))
+            {
+                if (!byKey.ContainsKey(row.Key)) byKey.Add(row.Key, row);
+            }
+            var addedByKey = new Dictionary<string, TableEditorRow>(TableReading.KeyComparer);
+            foreach (TableEditorRow row in before.Where(r => r.IsNew))
+            {
+                string key = TableReading.KeyOf(_schema, row.Values);
+                if (key.Length > 0 && !addedByKey.ContainsKey(key)) addedByKey.Add(key, row);
+            }
+
+            for (int i = 0; i < match.Length; i++)
+            {
+                string key = snapshot.Rows[i].Key ?? string.Empty;
+                TableEditorRow row;
+                if (key.Length > 0 && byKey.TryGetValue(key, out row) && claimed.Add(row)) match[i] = row;
+            }
+            for (int i = 0; i < match.Length; i++)
+            {
+                string key = snapshot.Rows[i].Key ?? string.Empty;
+                TableEditorRow row;
+                if (match[i] == null && key.Length > 0 && addedByKey.TryGetValue(key, out row) && claimed.Add(row)) match[i] = row;
+            }
+            var bySheetRow = new Dictionary<int, TableEditorRow>();
+            foreach (TableEditorRow row in before.Where(r => !r.IsNew && !claimed.Contains(r)))
+            {
+                if (!bySheetRow.ContainsKey(row.SheetRow)) bySheetRow.Add(row.SheetRow, row);
+            }
+            for (int i = 0; i < match.Length; i++)
+            {
+                TableEditorRow row;
+                if (match[i] == null && bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out row) && claimed.Add(row)) match[i] = row;
+            }
+            return snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])).ToList();
         }
 
         private bool SetFindingCore(TableEditorRow row, string header, FindingKind kind, string message, bool announce)
@@ -1278,6 +1503,12 @@ namespace mbi.platform.window
                 TableEditorRow row = TableRowAt(cell.RowIndex);
                 ColumnSpec spec = _schema.FindColumn(Columns[cell.ColumnIndex].Name);
                 if (row == null || spec == null || row[spec.Header].IsBlank) continue;
+                if (row.Pending == RowPending.Deleted)
+                {
+                    // A row waiting to be deleted is not changed: the whole clear is refused, and says why (#147 N10).
+                    Announce(_words.DeletingRowLocked);
+                    return;
+                }
                 TableProblem refused = TableReading.CheckCell(_schema, spec.Header, CellValue.Empty, row.Key, row.SheetRow);
                 if (refused != null)
                 {
@@ -1366,7 +1597,7 @@ namespace mbi.platform.window
             bool focused = ContainsFocus && CurrentCell != null && CurrentCell.RowIndex == e.RowIndex && CurrentCell.ColumnIndex == e.ColumnIndex;
             Rectangle cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
 
-            if (DeleteLook == DeleteLook.Native)
+            if (DeleteLook == DeleteLook.Native || HighContrast)
             {
                 Rectangle button = Rectangle.Inflate(cell, -Scaled(1), -Scaled(1));
                 ButtonRenderer.DrawButton(e.Graphics, button, DeleteText, Font, focused, state);
@@ -1399,7 +1630,7 @@ namespace mbi.platform.window
         /// </summary>
         private void AskForNativeParts()
         {
-            string theme = _colours.Dark ? "DarkMode_Explorer" : null;
+            string theme = _colours.Dark && !HighContrast ? "DarkMode_Explorer" : null;
             SetWindowTheme(Handle, theme, null);
             foreach (Control child in Controls)
             {
@@ -1410,33 +1641,67 @@ namespace mbi.platform.window
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
 
+        /// <summary>
+        /// The colours: the theme's, or, under a Windows contrast theme, Windows' own (#147 N4). Selection is Windows'
+        /// highlight in every theme, set here so it is not left to chance: Clay defines no role for a selection (Oxygen's
+        /// tokens at d242716c hold none), and D16 keeps selection and focus native (class T, #147 N3).
+        /// </summary>
         private void ApplyColours()
         {
-            BackgroundColor = _colours.Background;
-            GridColor = _colours.GridLine;
-            DefaultCellStyle.BackColor = _colours.Background;
-            DefaultCellStyle.ForeColor = _colours.Foreground;
+            bool system = HighContrast;
+            Color back = system ? SystemColors.Window : _colours.Background;
+            BackgroundColor = back;
+            GridColor = system ? SystemColors.WindowText : _colours.GridLine;
+            DefaultCellStyle.BackColor = back;
+            DefaultCellStyle.ForeColor = system ? SystemColors.WindowText : _colours.Foreground;
+            DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
+            DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
             DefaultCellStyle.WrapMode = DataGridViewTriState.False;
             ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
-            RowsDefaultCellStyle.BackColor = _colours.Background;
+            RowsDefaultCellStyle.BackColor = back;
 
-            // Light themes leave the headers to Windows; a theme that colours them draws them flat in its colours.
-            EnableHeadersVisualStyles = !_colours.HeaderBack.HasValue;
+            // Light themes leave the headers to Windows; a theme that colours them draws them flat in its colours; a
+            // contrast theme draws them flat in Windows' own. A selected row's header keeps its colours, so its glyph keeps
+            // the contrast it was measured at (#147 N3).
+            Color? headerBack = system ? SystemColors.Control : _colours.HeaderBack;
+            Color? headerFore = system ? SystemColors.ControlText : _colours.HeaderFore;
+            EnableHeadersVisualStyles = !headerBack.HasValue;
             foreach (DataGridViewCellStyle style in new[] { ColumnHeadersDefaultCellStyle, RowHeadersDefaultCellStyle })
             {
-                style.BackColor = _colours.HeaderBack ?? SystemColors.Control;
-                style.ForeColor = _colours.HeaderFore ?? SystemColors.WindowText;
-                style.SelectionBackColor = _colours.HeaderBack ?? SystemColors.Highlight;
-                style.SelectionForeColor = _colours.HeaderFore ?? SystemColors.HighlightText;
+                style.BackColor = headerBack ?? SystemColors.Control;
+                style.ForeColor = headerFore ?? SystemColors.WindowText;
+                style.SelectionBackColor = headerBack ?? SystemColors.Control;
+                style.SelectionForeColor = headerFore ?? SystemColors.WindowText;
             }
-            ColumnHeadersBorderStyle = _colours.HeaderBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
-            RowHeadersBorderStyle = _colours.HeaderBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+            ColumnHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+            RowHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
 
-            _menu.Renderer = new TableMenuRenderer(_colours);
-            _menu.BackColor = _colours.MenuBack;
-            _menu.ForeColor = _colours.MenuFore;
+            _menu.Renderer = system ? (ToolStripRenderer)new ToolStripSystemRenderer() : new TableMenuRenderer(_colours);
+            _menu.BackColor = system ? SystemColors.Menu : _colours.MenuBack;
+            _menu.ForeColor = system ? SystemColors.MenuText : _colours.MenuFore;
             _italic?.Dispose();
             _italic = null;
+        }
+
+        /// <summary>
+        /// Whether Windows shows a contrast theme (#147 N4). The editor then takes <see cref="SystemColors"/> only: no tint,
+        /// no role colour, no waiting fill, no flat ×, no dark native parts. What those carry stays in shapes drawn in
+        /// Windows' colours: the strike-through, the italics, the error glyph, a 2-px edge on a row waiting to be added and a
+        /// 1-px frame on a waiting cell, in WindowText. A gallery may show the path without a contrast theme.
+        /// </summary>
+        protected virtual bool HighContrast => SystemInformation.HighContrast;
+
+        /// <summary>A contrast theme turned on or off, or Windows' colours changed, while the grid is open.</summary>
+        private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != UserPreferenceCategory.Accessibility && e.Category != UserPreferenceCategory.Color) return;
+            if (!IsHandleCreated || IsDisposed) return;
+            BeginInvoke((Action)(() =>
+            {
+                ApplyColours();
+                AskForNativeParts();
+                Invalidate();
+            }));
         }
 
         private void ApplySizes()
@@ -1557,6 +1822,7 @@ namespace mbi.platform.window
             gridRow.Tag = row;
             gridRow.Height = RowTemplate.Height;
             _gridRowOf[row] = gridRow;
+            LockIfDeleting(gridRow);
             foreach (ColumnSpec spec in _schema.Columns) gridRow.Cells[spec.Header].Value = row[spec.Header];
         }
 
@@ -1575,6 +1841,32 @@ namespace mbi.platform.window
             _gridRowOf.Remove(row);
             _rows.Remove(row);
             Rows.Remove(gridRow);
+        }
+
+        /// <summary>A row waiting to be deleted takes no edit, paste or clear (#147 N10); its words say why.</summary>
+        private static void LockIfDeleting(DataGridViewRow gridRow)
+        {
+            var row = gridRow.Tag as TableEditorRow;
+            gridRow.ReadOnly = row != null && row.Pending == RowPending.Deleted;
+        }
+
+        /// <summary>Puts the delete column where <see cref="DeletePlace"/> says, the key columns frozen in either place.</summary>
+        private void PlaceDelete()
+        {
+            DataGridViewColumn delete = Columns[DeleteColumnName];
+            DataGridViewColumn lastKey = _schema.KeyHeaders.Select(h => Columns[_schema.FindColumn(h).Header])
+                                                .OrderBy(c => c.DisplayIndex).LastOrDefault();
+            delete.Frozen = false;
+            if (_deletePlace == DeletePlace.AfterKey && lastKey != null)
+            {
+                delete.DisplayIndex = lastKey.DisplayIndex + 1;
+                delete.Frozen = true;
+            }
+            else
+            {
+                delete.DisplayIndex = Columns.Count - 1;
+            }
+            if (lastKey != null) lastKey.Frozen = true;
         }
 
         private void ClearRows()
@@ -1657,7 +1949,7 @@ namespace mbi.platform.window
             int radius = Scaled(RoundedMd);
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var fill = new SolidBrush(_colours.Skeleton))
+            using (var fill = new SolidBrush(HighContrast ? SystemColors.GrayText : _colours.Skeleton))
             {
                 for (int y = top; y + height <= ClientSize.Height; y += height)
                 {
