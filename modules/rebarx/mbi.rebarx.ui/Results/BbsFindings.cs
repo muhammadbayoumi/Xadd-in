@@ -72,7 +72,8 @@ namespace mbi.rebarx.ui.results
         /// - a core issue on a required column the table lacks is under the platform's one finding of the missing column,
         ///   whatever row it cites: the core finds the column blank on every row (#334). A missing optional column folds
         ///   nothing, since the core's issue on it is that row's own, such as a type with no piles to count.
-        /// A table the core cites that RebarX does not hold is the core's mistake, and throws, as <see cref="PileInput.Find"/> does.
+        /// A table the core cites that RebarX does not hold is the core's mistake: <see cref="PileInput.Find"/>'s
+        /// <see cref="KeyNotFoundException"/> passes through.
         /// The groups follow the tables' order (<see cref="RebarXTables.All"/>), then the sheet row, then the column, a whole
         /// row before its cells and a column the schema does not hold after them. The project's group is last.
         /// </summary>

@@ -61,6 +61,17 @@ namespace mbi.rebarx.ui.results
             return double.IsNaN(number) ? "empty" : number.ToString("R", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// A data value that holds one of the line's separators, a comma, a semicolon, a parenthesis or a quote, is written
+        /// in quotes, each quote in it doubled, so "pile A,1" never reads as two values (#587 item 2). Any other stays as it is.
+        /// </summary>
+        private static string Quoted(string value)
+        {
+            return value.IndexOfAny(Separators) < 0 ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        private static readonly char[] Separators = { ',', ';', '(', ')', '"' };
+
         private static string Where(InputCell cell)
         {
             // The project's group holds an issue that cites no table; every rule of the core cites one today, so no input
@@ -74,7 +85,7 @@ namespace mbi.rebarx.ui.results
         private static string Item(Issue issue)
         {
             string item = issue.RuleId + " " + issue.Severity;
-            if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Value(d.Value))) + ")";
+            if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Quoted(Value(d.Value)))) + ")";
             int others = issue.Cells.Count - 1;
             if (others > 0) item += " and " + others.ToString(CultureInfo.InvariantCulture) + (others == 1 ? " more cell" : " more cells");
             return item;
