@@ -1534,51 +1534,65 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// A cell's padding: its column keeps room for the glyph at the trailing side while any of its cells has one (#147
-        /// item 12, S8), and, under a contrast theme, a waiting cell keeps room each side for its inset frame (#147 S4); the
-        /// column widens when the cell no longer fits.
+        /// A cell's padding: its column keeps room for the glyph at the trailing side once any of its cells has one (#147
+        /// item 12, S8, round 7), and, under a contrast theme, a waiting cell keeps room each side for its inset frame (#147
+        /// S4), its column the frame's trailing width as well, so the framed value ends with the rest; the column widens
+        /// when the cell no longer fits.
         /// </summary>
         private void Pad(DataGridViewCell cell)
         {
             if (cell.DataGridView != this) return;
-            if (RoomForColumn(cell.OwningColumn))
-            {
-                foreach (DataGridViewCell framed in _pending.Where(c => c != cell && c.DataGridView == this && c.OwningColumn == cell.OwningColumn).ToList())
-                    PadCell(framed);
-            }
+            RoomForColumn(cell.OwningColumn, takeBack: false);
             PadCell(cell);
         }
 
         private void PadCell(DataGridViewCell cell)
         {
             bool glyph = !string.IsNullOrEmpty(cell.ErrorText);
-            int frame = HighContrast && _pending.Contains(cell) ? Scaled(ContrastFrameGap + ContrastFrameWidth + 1) : 0;
-            if (frame > 0) cell.Style.Padding = new Padding(frame, 0, frame + ColumnRoom(cell.OwningColumn), 0);
+            int frame = FrameOf(cell);
+            if (frame > 0) cell.Style.Padding = new Padding(frame, 0, Math.Max(frame, ColumnRoom(cell.OwningColumn)), 0);
             else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
             if (glyph || frame > 0) RoomForGlyph(cell);
         }
 
-        /// <summary>The trailing room a column keeps for its cells' glyphs (#147 S8): <see cref="GlyphRoom"/> while one has a glyph, else none.</summary>
+        /// <summary>The room each side a waiting cell keeps for its inset frame under a contrast theme (#147 S4), else none.</summary>
+        private int FrameOf(DataGridViewCell cell) => HighContrast && _pending.Contains(cell) ? Scaled(ContrastFrameGap + ContrastFrameWidth + 1) : 0;
+
+        /// <summary>
+        /// The trailing room a column keeps (#147 S8): <see cref="GlyphRoom"/> once one of its cells had a glyph, and the
+        /// contrast theme's frame once one was framed.
+        /// </summary>
         private static int ColumnRoom(DataGridViewColumn column) => column.HasDefaultCellStyle ? column.DefaultCellStyle.Padding.Right : 0;
 
         /// <summary>
-        /// Gives a column the glyph's room while any of its cells shows a glyph, and takes it back when none does (#147 S8),
-        /// so a number with a glyph ends where the rest of its column ends; the column widens to its widest cell with the
-        /// room. True when the room changed.
+        /// Gives a column the glyph's room while any of its cells shows a glyph (#147 S8), and, under a contrast theme, the
+        /// frame's trailing width while one of its cells is framed (#147 round 7), so a value with a glyph or a frame ends
+        /// where the rest of its column ends; the column widens to its widest cell with the room. The room is kept when the
+        /// last glyph or frame goes, so no value moves and the column keeps its width (#147 round 7); only where the column
+        /// is laid out again, <see cref="FitColumns"/> and <see cref="ClearRows"/>, is it taken back. The column's framed
+        /// cells take the new room. True when the room changed.
         /// </summary>
-        private bool RoomForColumn(DataGridViewColumn column)
+        private bool RoomForColumn(DataGridViewColumn column, bool takeBack)
         {
             if (column == null || column.Name == DeleteColumnName) return false;
             bool glyph = false;
-            for (int i = 0; i < Rows.Count && !glyph; i++) glyph = !string.IsNullOrEmpty(Rows[i].Cells[column.Index].ErrorText);
-            int room = glyph ? Scaled(GlyphRoom) : 0;
-            if (ColumnRoom(column) == room) return false;
-            column.DefaultCellStyle.Padding = glyph ? new Padding(0, 0, room, 0) : Padding.Empty;
-            if (glyph && IsHandleCreated)
+            int frame = 0;
+            for (int i = 0; i < Rows.Count; i++)
+            {
+                DataGridViewCell cell = Rows[i].Cells[column.Index];
+                glyph |= !string.IsNullOrEmpty(cell.ErrorText);
+                frame = Math.Max(frame, FrameOf(cell));
+            }
+            int room = (glyph ? Scaled(GlyphRoom) : 0) + frame;
+            int kept = ColumnRoom(column);
+            if (kept == room || (kept > room && !takeBack)) return false;
+            column.DefaultCellStyle.Padding = room > 0 ? new Padding(0, 0, room, 0) : Padding.Empty;
+            if (room > kept && IsHandleCreated)
             {
                 int wanted = column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true);
                 if (column.Width < wanted) column.Width = wanted;
             }
+            foreach (DataGridViewCell framed in _pending.Where(c => c.DataGridView == this && c.OwningColumn == column).ToList()) PadCell(framed);
             return true;
         }
 
@@ -2057,7 +2071,7 @@ namespace mbi.platform.window
             _gridRowOf.Remove(row);
             _rows.Remove(row);
             Rows.Remove(gridRow);
-            foreach (DataGridViewColumn column in Columns) RoomForColumn(column);
+            foreach (DataGridViewColumn column in Columns) RoomForColumn(column, takeBack: false);
         }
 
         /// <summary>A row waiting to be deleted takes no edit, paste or clear (#147 N10); its words say why.</summary>
@@ -2103,7 +2117,7 @@ namespace mbi.platform.window
             foreach (DataGridViewColumn column in Columns)
             {
                 column.HeaderCell.ErrorText = string.Empty;
-                RoomForColumn(column);
+                RoomForColumn(column, takeBack: true);
             }
         }
 
@@ -2151,14 +2165,16 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Each column as wide as its header and its widest value; the delete column stays narrow. Then each cell with a
-        /// glyph gets its room again (#147 S2): Windows' own sizing does not count the glyph's padding.
+        /// Each column as wide as its header and its widest value; the delete column stays narrow. A column's room is laid
+        /// out again first: what its glyphs and frames need now, a room kept for one gone is taken back (#147 round 7). Then
+        /// each cell with a glyph gets its room again (#147 S2): Windows' own sizing does not count the glyph's padding.
         /// </summary>
         private void FitColumns()
         {
             foreach (DataGridViewColumn column in Columns)
             {
                 if (column.Name == DeleteColumnName) continue;
+                RoomForColumn(column, takeBack: true);
                 AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
             }
             foreach (DataGridViewCell cell in GlyphCells()) RoomForGlyph(cell);

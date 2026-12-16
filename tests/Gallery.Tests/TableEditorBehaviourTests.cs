@@ -499,7 +499,8 @@ namespace Gallery.Tests
 
         /// <summary>
         /// #147 S8, fourth review: while a cell of a column shows a glyph, every value of the column ends at the same x, the
-        /// glyph's cell's too, so the decimals line up; the room goes when the column has no glyph left.
+        /// glyph's cell's too, so the decimals line up; the room stays when the column has no glyph left, until the column
+        /// is laid out again (#147 round 7).
         /// </summary>
         [Fact]
         public void A_glyphed_columns_right_aligned_values_share_one_right_edge()
@@ -535,8 +536,115 @@ namespace Gallery.Tests
                 Assert.True(ends.Distinct().Count() == 1, "Easting's values end at " + string.Join(", ", ends) + ".");
 
                 editor.ClearFindings();
+                foreach (DataGridViewRow row in editor.Rows) Assert.Equal(room, row.Cells[column].InheritedStyle.Padding.Right);
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, Piles()));
                 foreach (DataGridViewRow row in editor.Rows) Assert.Equal(0, row.Cells[column].InheritedStyle.Padding.Right);
             });
+        }
+
+        /// <summary>
+        /// #147 round 7, the fifth review: when the user's edit takes a column's last glyph away, the column keeps its room
+        /// and its width, so no value of it moves and no column to its right shifts; the next read lays it out again.
+        /// </summary>
+        [Fact]
+        public void A_column_keeps_its_room_and_width_when_the_users_edit_clears_its_last_glyph()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                Assert.True(editor.ShowConflict(editor.FindRow("A-02"), "Easting", CellValue.FromNumber(512344.00), "no longer holds the value the window saw."));
+                DataGridViewColumn easting = editor.Columns["Easting"];
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                editor.ClearSelection();
+                Application.DoEvents();
+                int width = easting.Width, room = editor.Rows[0].Cells[easting.Index].InheritedStyle.Padding.Right;
+                int northing = editor.GetColumnDisplayRectangle(editor.Columns["Northing"].Index, false).X;
+                Assert.True(room > 0, "Easting keeps no room for its glyph.");
+                List<int> before = ValueEnds(editor, easting.Index, 2);
+
+                // The user types a value over Excel's: the conflict's glyph goes.
+                editor.Focus();
+                editor.CurrentCell = editor.Rows[1].Cells[easting.Index];
+                Assert.True(editor.BeginEdit(true));
+                editor.EditingControl.Text = "512344.5";
+                Assert.True(editor.EndEdit());
+                Assert.Empty(editor.Rows[1].Cells[easting.Index].ErrorText);
+                Assert.Equal(CellValue.FromNumber(512344.5), editor.FindRow("A-02")["Easting"]);
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                editor.ClearSelection();
+                Application.DoEvents();
+
+                List<int> after = ValueEnds(editor, easting.Index, 2);
+                for (int r = 0; r < editor.Rows.Count; r++)
+                    if (r != 1) Assert.True(before[r] == after[r], "Row " + r + "'s Easting ended at " + before[r] + " and now at " + after[r] + ".");
+                Assert.Equal(width, easting.Width);
+                Assert.Equal(northing, editor.GetColumnDisplayRectangle(editor.Columns["Northing"].Index, false).X);
+                foreach (DataGridViewRow row in editor.Rows) Assert.Equal(room, row.Cells[easting.Index].InheritedStyle.Padding.Right);
+
+                // The next read lays the column out again: the room is taken back and the column narrows.
+                editor.Bind(RebarXSamples.Read(RebarXTables.Piles, Piles()));
+                foreach (DataGridViewRow row in editor.Rows) Assert.Equal(0, row.Cells[easting.Index].InheritedStyle.Padding.Right);
+                Assert.True(easting.Width < width, "Easting stayed " + easting.Width + " px after the read.");
+            });
+        }
+
+        /// <summary>
+        /// #147 round 7: under a contrast theme, a column holding a framed waiting cell keeps the frame's trailing width
+        /// on every cell as well as the glyph's room, so the framed value ends where the rest of its column ends.
+        /// </summary>
+        [Fact]
+        public void Under_a_contrast_theme_a_framed_cells_value_ends_with_the_rest_of_its_column()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                int column = editor.Columns["Easting"].Index;
+                editor.CurrentCell = editor.Rows[1].Cells[column];
+                Assert.True(editor.PasteText("512343.85"));
+                Assert.True(editor.SetPending(editor.FindRow("A-02"), "Easting", true));
+                foreach (bool glyph in new[] { false, true })
+                {
+                    if (glyph) Assert.True(editor.ShowConflict(editor.FindRow("A-01"), "Easting", CellValue.FromNumber(512340.00), "no longer holds the value the window saw."));
+                    editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                    editor.ClearSelection();
+                    Application.DoEvents();
+                    int room = editor.Rows[0].Cells[column].InheritedStyle.Padding.Right;
+                    Assert.True(room > 0, "Easting keeps no room for the frame.");
+                    foreach (DataGridViewRow row in editor.Rows) Assert.Equal(room, row.Cells[column].InheritedStyle.Padding.Right);
+                    List<int> ends = ValueEnds(editor, column, 8);
+                    Assert.True(ends.All(e => e > 0), "A value is not drawn: " + string.Join(", ", ends) + ".");
+                    Assert.True(ends.Distinct().Count() == 1, (glyph ? "With a glyph" : "Framed alone") + ", Easting's values end at " + string.Join(", ", ends) + ".");
+                    Assert.True(editor.Columns[column].Width >= editor.Rows[1].Cells[column].PreferredSize.Width);
+                }
+            }, contrastTheme: true);
+        }
+
+        /// <summary>
+        /// Where each value of a column ends, relative to its cell: the last pixel far from the cell's fill, the glyph and
+        /// the cell's edges, <paramref name="inset"/> px of them, left out (the reviewer's probe, ws7/r6rev/Probe.cs).
+        /// </summary>
+        private static List<int> ValueEnds(DataGridView editor, int column, int inset)
+        {
+            var ends = new List<int>();
+            using (Bitmap bitmap = Render(editor))
+            {
+                for (int r = 0; r < editor.Rows.Count; r++)
+                {
+                    DataGridViewCell cell = editor.Rows[r].Cells[column];
+                    Rectangle bounds = editor.GetCellDisplayRectangle(column, r, false);
+                    Rectangle icon = cell.ErrorText.Length > 0 ? Rectangle.Inflate(cell.ErrorIconBounds, 1, 1) : Rectangle.Empty;
+                    Color back = bitmap.GetPixel(bounds.X + 1, bounds.Bottom - 3);
+                    int end = -1;
+                    for (int x = bounds.X + inset; x < bounds.Right - inset; x++)
+                        for (int y = bounds.Y + inset; y < bounds.Bottom - inset; y++)
+                        {
+                            if (icon.Contains(x - bounds.X, y - bounds.Y)) continue;
+                            Color c = bitmap.GetPixel(x, y);
+                            if (c.R > 200 && c.G < 60 && c.B < 60) continue;
+                            if (Distance(c, back) > 150) end = Math.Max(end, x - bounds.X);
+                        }
+                    ends.Add(end);
+                }
+            }
+            return ends;
         }
 
         private static Bitmap Render(Control control)
