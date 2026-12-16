@@ -79,8 +79,8 @@ namespace mbi.rebarx.ui
             if (read == null) throw new ArgumentNullException(nameof(read));
             IReadOnlyDictionary<string, TableSnapshot> tables = read.Tables;
 
-            RowSnapshot preferences = RowsOf(tables, PileTables.Settings).FirstOrDefault();
-            Func<string, CellValue> setting = column => preferences == null ? CellValue.Empty : Cell(preferences, PileTables.Settings, column);
+            RowSnapshot settingsRow = RowsOf(tables, PileTables.Settings).FirstOrDefault();
+            Func<string, CellValue> setting = column => settingsRow == null ? CellValue.Empty : Cell(settingsRow, PileTables.Settings, column);
 
             var before = new Dictionary<string, int[]>(StringComparer.Ordinal);
             var project = new PileProject(

@@ -89,7 +89,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_platform_problem_counts_as_an_error_and_is_listed_by_its_message()
+        public void A_mark_typed_twice_counts_as_one_error_and_is_listed_by_its_message()
         {
             // Two piles share the mark A1: the platform finds the key on each row, and the core cites both rows in one P-01.
             // Only two piles name P1, which types 24 (P-06).
@@ -99,7 +99,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 2 \u00B7 Warnings 2 \u00B7 Info 0",
+                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 0",
                 "RebarX_PileTypes row 5, Pile count: P-06 Warning (type P1, count 24, piles 2)",
                 "RebarX_Piles row 5, Pile: The key 'A1' is also on row 6; P-01 Warning (pile A1, count 2) and 1 more cell",
                 "RebarX_Piles row 6, Pile: The key 'A1' is also on row 5",
@@ -108,14 +108,15 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Text_in_an_optional_number_column_counts_as_an_error()
+        public void Text_in_an_optional_number_column_counts_as_one_error_with_the_cores_on_it()
         {
-            // P1's Cover is text: the platform's WrongType is an Error, and the core refuses the blank it reads (V-01).
+            // P1's Cover is text: the platform's WrongType is an Error, and the core refuses the blank it reads (V-01) on the
+            // same cell, so the two are one finding (#587).
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, "wide", 18000, 24));
 
             IReadOnlyList<string> lines = Lines(types);
 
-            Assert.Equal("Errors 2 \u00B7 Warnings 0 \u00B7 Info 0", lines[0]);
+            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 0", lines[0]);
         }
 
         [Fact]
@@ -184,7 +185,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 2 \u00B7 Warnings 0 \u00B7 Info 0",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
                 "RebarX_LongitudinalZones row 5: The key 'P1 / 1' is also on row 6",
                 "RebarX_LongitudinalZones row 6: The key 'P1 / 1' is also on row 5",
                 "The shape code of rings is pending.",

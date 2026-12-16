@@ -33,6 +33,29 @@ namespace mbi.rebarx.ui.results
     }
 
     /// <summary>
+    /// How many findings a press has at each severity, each finding counted once at its highest severity (#587
+    /// issuecomment-7767009542, the owner's answer).
+    /// </summary>
+    public sealed class FindingCounts
+    {
+        internal FindingCounts(int errors, int warnings, int info)
+        {
+            Errors = errors;
+            Warnings = warnings;
+            Info = info;
+        }
+
+        /// <summary>The findings whose highest severity is an Error.</summary>
+        public int Errors { get; }
+
+        /// <summary>The findings whose highest severity is a Warning.</summary>
+        public int Warnings { get; }
+
+        /// <summary>The findings that hold Info alone.</summary>
+        public int Info { get; }
+    }
+
+    /// <summary>
     /// Groups a press's findings by cell, for the summary of the BBS sheet and the window (plan #310, part R3; #334). Both
     /// voices stay, since the core's finding is the one that blocks and the platform's names the cell in its own words;
     /// how they read together is the messages plan's (#296).
@@ -72,28 +95,12 @@ namespace mbi.rebarx.ui.results
                 return found;
             };
 
-            // Each column a table lacks, by table id and header: the place of the platform's finding.
-            var missing = new Dictionary<Place, Place>();
-            foreach (TableSnapshot table in input.Tables.Values)
-            {
-                foreach (TableProblem problem in table.Problems)
-                {
-                    var place = new Place(table.TableId, table.ExcelName, problem.SheetRow, problem.Key, HeaderOf(table.TableId, problem));
-                    at(place).Problems.Add(problem);
-                    if (problem.Kind == TableProblemKind.MissingHeader && problem.Header != null)
-                        missing[Place.Column(table.TableId, problem.Header)] = place;
-                }
-            }
-
+            var places = new Places(input);
+            foreach (KeyValuePair<Place, TableProblem> found in places.Problems) at(found.Key).Problems.Add(found.Value);
             foreach (Issue issue in issues)
             {
                 InputCell cell = issue.Cells.Select(input.Find).FirstOrDefault(c => c != null);
-                Place place = cell == null ? Place.Project
-                                           : new Place(cell.TableId, cell.ExcelName, cell.SheetRow, cell.Key, cell.Header);
-                Place lacking;
-                if (cell != null && cell.Header != null && missing.TryGetValue(Place.Column(cell.TableId, cell.Header), out lacking))
-                    place = lacking;
-                at(place).Issues.Add(issue);
+                at(cell == null ? Place.Project : places.Of(cell)).Issues.Add(issue);
             }
 
             return order.OrderBy(p => p.TableId == null ? 1 : 0)
@@ -106,6 +113,45 @@ namespace mbi.rebarx.ui.results
                                                       groups[p].Problems, groups[p].Issues))
                         .ToList();
         }
+
+        /// <summary>
+        /// The press's findings counted as the owner chose (#587 issuecomment-7767009542): each cell's findings once, at their
+        /// highest severity, a platform finding at its own (<see cref="PileInput.IsWarning"/>). A cell is a group of
+        /// <see cref="Group"/>, so the count follows the summary's lines, with one join: the rows of one key typed more than
+        /// once in a table, which the platform finds on each row, are one finding, as a pile mark typed on two rows is
+        /// (keys compare as the platform compares them, <see cref="TableReading.KeyComparer"/>). It costs one <see cref="Group"/>, which sorts the cells, and one pass over them.
+        /// </summary>
+        public static FindingCounts Count(PileInput input, IEnumerable<Issue> issues)
+        {
+            IReadOnlyList<CellFindings> groups = Group(input, issues);
+
+            // The highest rank of each finding: a group, or every group of one repeated key in one table. Each group of a
+            // repeated key holds the platform's Error, so that finding is an Error, counted at its first group.
+            var ranks = new List<int>();
+            var ofKey = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (CellFindings group in groups)
+            {
+                int rank = group.Problems.Select(p => PileInput.IsWarning(p) ? WarningRank : ErrorRank)
+                                .Concat(group.Issues.Select(i => Rank(i.Severity)))
+                                .Max();
+                TableProblem repeated = group.Problems.FirstOrDefault(p => p.Kind == TableProblemKind.DuplicateKey && p.Key != null);
+                if (repeated == null)
+                {
+                    ranks.Add(rank);
+                    continue;
+                }
+                HashSet<string> keys;
+                if (!ofKey.TryGetValue(group.Cell.TableId, out keys))
+                    ofKey.Add(group.Cell.TableId, keys = new HashSet<string>(TableReading.KeyComparer));
+                if (keys.Add(repeated.Key)) ranks.Add(rank);
+            }
+            return new FindingCounts(ranks.Count(r => r == ErrorRank), ranks.Count(r => r == WarningRank), ranks.Count(r => r == InfoRank));
+        }
+
+        private const int ErrorRank = 2, WarningRank = 1, InfoRank = 0;
+
+        private static int Rank(IssueSeverity severity) =>
+            severity == IssueSeverity.Error ? ErrorRank : severity == IssueSeverity.Warning ? WarningRank : InfoRank;
 
         /// <summary>
         /// The column a platform finding is on. The platform finds a repeated key on the whole row, and the core cites the
@@ -140,6 +186,41 @@ namespace mbi.rebarx.ui.results
                 if (string.Equals(schema.Columns[i].Header, header, StringComparison.OrdinalIgnoreCase)) return i;
             }
             return int.MaxValue;
+        }
+
+        /// <summary>
+        /// Where a read's findings are: each platform finding's place, and the place of a core issue's cell, which on a required
+        /// column the table lacks is the platform's one finding of the missing column, whatever row it cites (#334).
+        /// </summary>
+        private sealed class Places
+        {
+            // Each column a table lacks, by table id and header: the place of the platform's finding.
+            private readonly Dictionary<Place, Place> missing = new Dictionary<Place, Place>();
+
+            internal Places(PileInput input)
+            {
+                foreach (TableSnapshot table in input.Tables.Values)
+                {
+                    foreach (TableProblem problem in table.Problems)
+                    {
+                        var place = new Place(table.TableId, table.ExcelName, problem.SheetRow, problem.Key, HeaderOf(table.TableId, problem));
+                        Problems.Add(new KeyValuePair<Place, TableProblem>(place, problem));
+                        if (problem.Kind == TableProblemKind.MissingHeader && problem.Header != null)
+                            missing[Place.Column(table.TableId, problem.Header)] = place;
+                    }
+                }
+            }
+
+            /// <summary>Each platform finding with its place, in the order the tables and their reads gave them.</summary>
+            internal List<KeyValuePair<Place, TableProblem>> Problems { get; } = new List<KeyValuePair<Place, TableProblem>>();
+
+            /// <summary>The place of a cell a core issue cites.</summary>
+            internal Place Of(InputCell cell)
+            {
+                Place lacking;
+                if (cell.Header != null && missing.TryGetValue(Place.Column(cell.TableId, cell.Header), out lacking)) return lacking;
+                return new Place(cell.TableId, cell.ExcelName, cell.SheetRow, cell.Key, cell.Header);
+            }
         }
 
         private sealed class Builder

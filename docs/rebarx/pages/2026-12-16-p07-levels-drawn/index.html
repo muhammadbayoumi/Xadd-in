@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-07: ماذا يقارن تحذير اختلاف المناسيب؟</title>
+<style>
+/* The look of docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-drawn/template.html (palette, light and dark,
+   cards), one self-contained file with no remote font. The layout check's styles are mbi-ask's builder/page.html. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--warn:light-dark(#b42318,#ff9b8f);--conc:light-dark(#e3e8ee,#1d3a5c);--g1:light-dark(#1f4fd1,#86a8ff);--g2:light-dark(#b4440e,#ffa070);--g3:light-dark(#0e7c86,#5fd0d8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,4vw,42px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.25;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(20px,2.5vw,26px);line-height:1.3;margin:0 0 12px;font-weight:700;text-wrap:balance}
+p{margin:0 0 12px;max-width:84ch}
+.lead{font-size:17px}.spec{color:var(--mut);font-size:15px}
+.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:12px;margin-top:10px}
+.opt>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.opt>div.recd{border:2px solid var(--acc)}
+.opt h4{margin:0 0 6px;font-size:16px}
+.opt p{font-size:15px;margin:0 0 8px}
+.opt p.mut{color:var(--mut);margin-bottom:2px}
+.opt p.src{font-size:13px}
+.warnbox{direction:ltr;text-align:left;border-left:3px solid var(--warn);padding:4px 8px;background:var(--bg);font-size:14px;overflow-wrap:anywhere}
+.fig{direction:ltr;margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px;overflow-x:auto}
+.fig svg{display:block;width:100%;height:auto}
+.fig.main svg{max-width:760px;min-width:520px;margin-inline:auto}
+.fig.small svg{max-width:300px;margin-inline:auto}
+svg{direction:ltr}
+svg *{vector-effect:non-scaling-stroke}
+svg text{font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;fill:var(--ink);font-size:12px}
+svg .conc{fill:var(--conc);stroke:var(--mut);stroke-width:1}
+svg .cage{fill:var(--acc);fill-opacity:.22;stroke:var(--acc);stroke-width:1.4}
+svg .left{fill:var(--warn);fill-opacity:.25;stroke:none}
+svg .tick{stroke:var(--mut)}
+svg .faint{stroke:var(--line)}
+svg .dim{stroke:var(--ink);fill:none}
+svg .dimt{fill:var(--ink);font-weight:600}
+svg .mut{fill:var(--mut)}
+svg .acct{fill:var(--acc)}
+svg .warnt{fill:var(--warn)}
+svg .g1{fill:var(--g1);fill-opacity:.55;stroke:var(--g1)}svg .g2{fill:var(--g2);fill-opacity:.55;stroke:var(--g2)}svg .g3{fill:var(--g3);fill-opacity:.55;stroke:var(--g3)}
+svg .g1t{fill:var(--g1)}svg .g2t{fill:var(--g2)}svg .g3t{fill:var(--g3)}
+.g1t{color:var(--g1)}.g2t{color:var(--g2)}.g3t{color:var(--g3)}
+table.t{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}
+.t th,.t td{border:1px solid var(--line);padding:4px 8px;text-align:start;vertical-align:top}
+.t th{background:var(--panel)}
+.tablewrap{overflow-x:auto}
+.n{display:inline-block;min-width:1.7em;height:1.7em;line-height:1.7em;text-align:center;border:1.5px solid var(--acc);border-radius:50%;color:var(--acc);font-weight:700;font-size:14px;margin-inline-end:8px}
+.tag{display:inline-block;padding:0 8px;border-radius:10px;font-size:13px;font-weight:700;margin-inline-start:6px}
+.tag.go{border:1.5px solid var(--ok);color:var(--ok)}
+span[data-key]{direction:ltr;unicode-bidi:isolate}
+code{direction:ltr;unicode-bidi:isolate;font-size:14px;overflow-wrap:anywhere}
+cite{font-style:normal;color:var(--mut);overflow-wrap:anywhere}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin:10px 0 0}
+.legend i{display:inline-block;width:18px;height:12px;vertical-align:middle;margin-inline-end:6px;border:1px solid var(--mut)}
+.note{border-inline-start:3px solid var(--acc);padding-inline-start:10px}
+svg text.overlap{fill:var(--warn);stroke:var(--warn);stroke-width:.2px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--warn);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header class="band top"><div class="wrap">
+<h1><span data-name="">P-07</span>: ماذا يقارن تحذير اختلاف المناسيب؟</h1>
+<p class="lead">كلمات المالك: «اختلاف المناسيب داخل النوع: تنبيه، والمستخدم يقسّم أو يقبل تقسيمًا مقترحًا» <cite>(#310 issuecomment-7747486697، الجواب 4)</cite>. سيضيف الكود تحذير <span data-name="">P-07</span> الذي يقترح تقسيم النوع (<span data-name="">P2a</span> · <span data-name="">P2b</span>)؛ والسؤال: أيّ كمية يقارن؟</p>
+</div></header>
+<main>
+
+<section class="band"><div class="wrap">
+<h2>الخوازيق الثلاثة بمقياس مناسيب واحد</h2>
+<p>المثال: نوع واحد <span data-name="">P2</span>، D <span data-key="D">900</span> مم، وقفص واحد <span data-key="cage">12000</span> مم، و<span data-key="n.piles">3</span> خوازيق. كل قفص معلّق من منسوب القطع (Cut-off) إلى أسفل، فيظهر ما يبقى تحته حتى الطرف (Toe). الرسم بمقياس رأسي واحد بالمتر، والعرض غير مقيس.</p>
+<div class="fig main"><svg viewBox="0 0 670 486" role="img" aria-label="The three piles of P2 to one level scale"><path d="M58 52V468" class="tick" stroke-width="1"/><text x="58" y="30" text-anchor="middle" class="mut">level (m)</text><path d="M51 52h7" class="tick" stroke-width="1"/><text x="48" y="56" text-anchor="end" class="mut"><tspan data-key="tick.0">0</tspan></text><path d="M54 78h4" class="tick" stroke-width="1"/><path d="M51 104h7" class="tick" stroke-width="1"/><text x="48" y="108" text-anchor="end" class="mut"><tspan data-key="tick.-2">−2</tspan></text><path d="M54 130h4" class="tick" stroke-width="1"/><path d="M51 156h7" class="tick" stroke-width="1"/><text x="48" y="160" text-anchor="end" class="mut"><tspan data-key="tick.-4">−4</tspan></text><path d="M54 182h4" class="tick" stroke-width="1"/><path d="M51 208h7" class="tick" stroke-width="1"/><text x="48" y="212" text-anchor="end" class="mut"><tspan data-key="tick.-6">−6</tspan></text><path d="M54 234h4" class="tick" stroke-width="1"/><path d="M51 260h7" class="tick" stroke-width="1"/><text x="48" y="264" text-anchor="end" class="mut"><tspan data-key="tick.-8">−8</tspan></text><path d="M54 286h4" class="tick" stroke-width="1"/><path d="M51 312h7" class="tick" stroke-width="1"/><text x="48" y="316" text-anchor="end" class="mut"><tspan data-key="tick.-10">−10</tspan></text><path d="M54 338h4" class="tick" stroke-width="1"/><path d="M51 364h7" class="tick" stroke-width="1"/><text x="48" y="368" text-anchor="end" class="mut"><tspan data-key="tick.-12">−12</tspan></text><path d="M54 390h4" class="tick" stroke-width="1"/><path d="M51 416h7" class="tick" stroke-width="1"/><text x="48" y="420" text-anchor="end" class="mut"><tspan data-key="tick.-14">−14</tspan></text><path d="M54 442h4" class="tick" stroke-width="1"/><path d="M51 468h7" class="tick" stroke-width="1"/><text x="48" y="472" text-anchor="end" class="mut"><tspan data-key="tick.-16">−16</tspan></text><path d="M58 52H658" class="faint" stroke-dasharray="4 4" stroke-width="1"/><text x="170" y="30" text-anchor="middle" font-weight="700"><tspan data-name="">A-03</tspan></text><rect x="155" y="104" width="30" height="325" class="conc"/><rect x="155" y="416" width="30" height="13" class="left"/><rect x="160" y="104" width="20" height="312" class="cage"/><path d="M143 104V429M139 104h8M139 429h8" class="dim" stroke-width="1"/><text x="138" y="270.5" text-anchor="end" class="dimt"><tspan data-key="len.A-03">12500</tspan></text><text x="191" y="108">CO <tspan data-key="co.A-03">−2.00</tspan></text><text x="191" y="264" class="acct">cage <tspan data-key="cage">12000</tspan></text><text x="191" y="426.5" class="warnt">+<tspan data-key="left.A-03">500</tspan> below cage</text><text x="170" y="445" text-anchor="middle">Toe <tspan data-key="toe.A-03">−14.50</tspan></text><text x="350" y="30" text-anchor="middle" font-weight="700"><tspan data-name="">B-01</tspan></text><rect x="335" y="104" width="30" height="351" class="conc"/><rect x="335" y="416" width="30" height="39" class="left"/><rect x="340" y="104" width="20" height="312" class="cage"/><path d="M323 104V455M319 104h8M319 455h8" class="dim" stroke-width="1"/><text x="318" y="283.5" text-anchor="end" class="dimt"><tspan data-key="len.B-01">13500</tspan></text><text x="371" y="108">CO <tspan data-key="co.B-01">−2.00</tspan></text><text x="371" y="264" class="acct">cage <tspan data-key="cage">12000</tspan></text><text x="371" y="439.5" class="warnt">+<tspan data-key="left.B-01">1500</tspan> below cage</text><text x="350" y="471" text-anchor="middle">Toe <tspan data-key="toe.B-01">−15.50</tspan></text><text x="530" y="30" text-anchor="middle" font-weight="700"><tspan data-name="">C-01</tspan></text><rect x="515" y="130" width="30" height="325" class="conc"/><rect x="515" y="442" width="30" height="13" class="left"/><rect x="520" y="130" width="20" height="312" class="cage"/><path d="M503 130V455M499 130h8M499 455h8" class="dim" stroke-width="1"/><text x="498" y="296.5" text-anchor="end" class="dimt"><tspan data-key="len.C-01">12500</tspan></text><text x="551" y="134">CO <tspan data-key="co.C-01">−3.00</tspan></text><text x="551" y="290" class="acct">cage <tspan data-key="cage">12000</tspan></text><text x="551" y="452.5" class="warnt">+<tspan data-key="left.C-01">500</tspan> below cage</text><text x="530" y="471" text-anchor="middle">Toe <tspan data-key="toe.C-01">−15.50</tspan></text></svg></div>
+<div class="legend"><span><i style="background:var(--conc)"></i>الخازوق من Cut-off إلى Toe</span><span><i style="background:var(--acc);opacity:.5"></i>القفص من Cut-off إلى أسفل</span><span><i style="background:var(--warn);opacity:.4"></i>ما تحت القفص</span><span>الأرقام على اليسار: الطول بالمليمتر</span></div>
+<div class="tablewrap"><table class="t"><thead><tr><th>الخازوق</th><th>Cut-off (م)</th><th>Toe (م)</th><th>الطول = Cut-off − Toe (مم)</th><th>تحت القفص (مم)</th></tr></thead><tbody><tr><td><span data-name="">A-03</span></td><td><span data-key="co.A-03">−2.00</span></td><td><span data-key="toe.A-03">−14.50</span></td><td><span data-key="len.A-03">12500</span></td><td><span data-key="left.A-03">500</span></td></tr><tr><td><span data-name="">B-01</span></td><td><span data-key="co.B-01">−2.00</span></td><td><span data-key="toe.B-01">−15.50</span></td><td><span data-key="len.B-01">13500</span></td><td><span data-key="left.B-01">1500</span></td></tr><tr><td><span data-name="">C-01</span></td><td><span data-key="co.C-01">−3.00</span></td><td><span data-key="toe.C-01">−15.50</span></td><td><span data-key="len.C-01">12500</span></td><td><span data-key="left.C-01">500</span></td></tr></tbody></table></div>
+<p class="spec" style="margin-top:10px">النموذج (<code>tools/rebarx/pile_model.py</code>، <code>schedule()</code>) على هذه الحالة في الذاكرة، بتسليح <span data-name="">P2</span> من صفحة لوحة الرسم: لا خطأ (Error) ولا <span data-name="">P-05</span>، لأن القفص <span data-key="cage">12000</span> ≤ <span data-key="len.A-03">12500</span> و<span data-key="len.B-01">13500</span> مم.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ثلاث قراءات، الموصى بها أولًا</h2>
+<div class="opt"><div class="recd"><h4><span class="n"><span data-key="opt.1">1</span></span>طول كل خازوق (Cut-off − Toe) <span class="tag go">موصى به</span></h4><div class="fig small"><svg viewBox="0 0 300 226.5" role="img" aria-label="Option 1: the proposed split"><text x="60" y="18" text-anchor="middle"><tspan data-name="">A-03</tspan></text><rect x="48" y="52" width="24" height="137.5" class="g1"/><text x="60" y="205.5" text-anchor="middle" font-weight="700" class="g1t"><tspan data-name="">P2a</tspan></text><text x="150" y="18" text-anchor="middle"><tspan data-name="">B-01</tspan></text><rect x="138" y="52" width="24" height="148.5" class="g2"/><text x="150" y="216.5" text-anchor="middle" font-weight="700" class="g2t"><tspan data-name="">P2b</tspan></text><text x="240" y="18" text-anchor="middle"><tspan data-name="">C-01</tspan></text><rect x="228" y="63" width="24" height="137.5" class="g1"/><text x="240" y="216.5" text-anchor="middle" font-weight="700" class="g1t"><tspan data-name="">P2a</tspan></text></svg></div><p class="mut"><b>التحذير كما يكتبه الكود:</b></p><p class="warnbox" dir="ltr">Warning <span data-name="">P-07</span> · <span data-name="">P2</span>: <span data-key="o1.groups">2</span> lengths — <span data-key="o1.P2a.len">12500</span> mm: <span data-name="">A-03</span>, <span data-name="">C-01</span>; <span data-key="o1.P2b.len">13500</span> mm: <span data-name="">B-01</span>. Split the type, or accept <span data-name="">P2a</span> · <span data-name="">P2b</span>.</p><p><b>التقسيم المقترح:</b> <b class="g1t"><span data-name="">P2a</span></b>: <span data-name="">A-03</span>, <span data-name="">C-01</span> · <b class="g2t"><span data-name="">P2b</span></b>: <span data-name="">B-01</span></p><p>يصح: يجمع <span data-name="">A-03</span> و<span data-name="">C-01</span> لأن طولهما واحد (<span data-key="len.A-03">12500</span> مم) وإن اختلف منسوباهما، ويفصل <span data-name="">B-01</span> (<span data-key="len.B-01">13500</span> مم)؛ فكل نوع فرعي طوله واحد، والقفص الواحد للنوع يُقاس على هذا الطول. وهي الكمية نفسها التي يقارنها <span data-name="">P-05</span> بقفص النوع. يبقى: <span data-name="">P2a</span> فيه زوجا مناسيب مختلفان، فعلامتا المنسوب في الواجهة (التفصيل <span data-key="detail.levels">2</span> في دراسة اللوحة) لا تصدقان على خوازيقه كلها.</p><p class="src"><cite>المصدر: modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs:393-394 (الطول = (cutOff − toe)·1000 ثم المقارنة بالقفص)؛ tools/rebarx/pile_model.py:352؛ نص concept v25: «so their cut lengths differ» (docs/rebarx/pages/2026-12-16-piles-module-concept-v25/v25.html:631)؛ قراءة جلسة كود RebarX؛ كلمات المالك «اختلاف المناسيب داخل النوع» (#310 issuecomment-7747486697، الجواب 4)؛ التفصيل: docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-drawn/build.py:633</cite></p></div><div class=""><h4><span class="n"><span data-key="opt.2">2</span></span>منسوب الطرف (Toe) وحده </h4><div class="fig small"><svg viewBox="0 0 300 226.5" role="img" aria-label="Option 2: the proposed split"><text x="60" y="18" text-anchor="middle"><tspan data-name="">A-03</tspan></text><rect x="48" y="52" width="24" height="137.5" class="g1"/><text x="60" y="205.5" text-anchor="middle" font-weight="700" class="g1t"><tspan data-name="">P2a</tspan></text><text x="150" y="18" text-anchor="middle"><tspan data-name="">B-01</tspan></text><rect x="138" y="52" width="24" height="148.5" class="g2"/><text x="150" y="216.5" text-anchor="middle" font-weight="700" class="g2t"><tspan data-name="">P2b</tspan></text><text x="240" y="18" text-anchor="middle"><tspan data-name="">C-01</tspan></text><rect x="228" y="63" width="24" height="137.5" class="g2"/><text x="240" y="216.5" text-anchor="middle" font-weight="700" class="g2t"><tspan data-name="">P2b</tspan></text></svg></div><p class="mut"><b>التحذير كما يكتبه الكود:</b></p><p class="warnbox" dir="ltr">Warning <span data-name="">P-07</span> · <span data-name="">P2</span>: <span data-key="o2.groups">2</span> toe levels — <span data-key="o2.P2a.toe">−14.50</span>: <span data-name="">A-03</span>; <span data-key="o2.P2b.toe">−15.50</span>: <span data-name="">B-01</span>, <span data-name="">C-01</span>. Split the type, or accept <span data-name="">P2a</span> · <span data-name="">P2b</span>.</p><p><b>التقسيم المقترح:</b> <b class="g1t"><span data-name="">P2a</span></b>: <span data-name="">A-03</span> · <b class="g2t"><span data-name="">P2b</span></b>: <span data-name="">B-01</span>, <span data-name="">C-01</span></p><p>يخطئ: يفصل <span data-name="">A-03</span> عن <span data-name="">C-01</span> وطولهما واحد (<span data-key="len.A-03">12500</span> مم)، ويجمع <span data-name="">B-01</span> و<span data-name="">C-01</span> في <span data-name="">P2b</span> وفرق طوليهما <span data-key="o2.P2b.spread">1000</span> مم؛ فالسبب الذي يكتبه التحذير نفسه، اختلاف أطوال القطع، يبقى داخل النوع الفرعي. يصح: يطابق ما يعرضه concept <span data-name="">v25</span> الآن.</p><p class="src"><cite>المصدر: docs/rebarx/pages/2026-12-16-piles-module-concept-v25/v25.html:631 (يجمع الخوازيق بالعمود r[5]، أي Toe، ويكتب «so their cut lengths differ»)</cite></p></div><div class=""><h4><span class="n"><span data-key="opt.3">3</span></span>أيّ المنسوبين اختلف (Cut-off أو Toe) </h4><div class="fig small"><svg viewBox="0 0 300 226.5" role="img" aria-label="Option 3: the proposed split"><text x="60" y="18" text-anchor="middle"><tspan data-name="">A-03</tspan></text><rect x="48" y="52" width="24" height="137.5" class="g1"/><text x="60" y="205.5" text-anchor="middle" font-weight="700" class="g1t"><tspan data-name="">P2a</tspan></text><text x="150" y="18" text-anchor="middle"><tspan data-name="">B-01</tspan></text><rect x="138" y="52" width="24" height="148.5" class="g2"/><text x="150" y="216.5" text-anchor="middle" font-weight="700" class="g2t"><tspan data-name="">P2b</tspan></text><text x="240" y="18" text-anchor="middle"><tspan data-name="">C-01</tspan></text><rect x="228" y="63" width="24" height="137.5" class="g3"/><text x="240" y="216.5" text-anchor="middle" font-weight="700" class="g3t"><tspan data-name="">P2c</tspan></text></svg></div><p class="mut"><b>التحذير كما يكتبه الكود:</b></p><p class="warnbox" dir="ltr">Warning <span data-name="">P-07</span> · <span data-name="">P2</span>: <span data-key="o3.groups">3</span> level pairs (cut-off / toe) — <span data-key="o3.P2a.co">−2.00</span> / <span data-key="o3.P2a.toe">−14.50</span>: <span data-name="">A-03</span>; <span data-key="o3.P2b.co">−2.00</span> / <span data-key="o3.P2b.toe">−15.50</span>: <span data-name="">B-01</span>; <span data-key="o3.P2c.co">−3.00</span> / <span data-key="o3.P2c.toe">−15.50</span>: <span data-name="">C-01</span>. Split the type, or accept <span data-name="">P2a</span> · <span data-name="">P2b</span> · <span data-name="">P2c</span>.</p><p><b>التقسيم المقترح:</b> <b class="g1t"><span data-name="">P2a</span></b>: <span data-name="">A-03</span> · <b class="g2t"><span data-name="">P2b</span></b>: <span data-name="">B-01</span> · <b class="g3t"><span data-name="">P2c</span></b>: <span data-name="">C-01</span></p><p>يصح: لكل نوع فرعي زوج مناسيب واحد، فعلامتا المنسوب في الواجهة تصدقان على كل خوازيقه. يخطئ: يُنشئ <span data-key="o3.groups">3</span> أنواع فرعية والأطوال المختلفة <span data-key="n.lengths">2</span> فقط، فيفصل <span data-name="">A-03</span> عن <span data-name="">C-01</span> وقفصاهما يُقاسان على الطول نفسه.</p><p class="src"><cite>المصدر: قراءة ثالثة اقترحتها هذه الصفحة، ليست في الكود ولا في concept v25؛ التفصيل: docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-drawn/build.py:633</cite></p></div></div>
+<p class="note" style="margin-top:14px">وماذا يغيّر التقسيم في جدول الأسياخ؟ التقسيم يُنشئ أنواعًا فرعية؛ كل منها يبقى بقفص النوع (<span data-key="cage">12000</span> مم) حتى يغيّره المستخدم. <cite>لا قاعدة في الكود بعد: <span data-name="">P-07</span> غير موجود في PileScheduleBuilder.cs ولا pile_model.py.</cite></p>
+</div></section>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+
+</script>
+</body>
+</html>

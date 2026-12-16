@@ -23,8 +23,8 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// The summary of a BBS built from an input (<see cref="BbsSchedule.Of(PileInput)"/>): the issues are its schedule's,
-        /// and the findings its input's, so the two always belong together. The counts cover both, a platform finding at its
-        /// severity (<see cref="PileInput.IsWarning"/>); the complete line follows while no Error stands
+        /// and the findings its input's, so the two always belong together. The counts cover both, each finding once at its
+        /// highest severity (<see cref="BbsFindings.Count"/>, #587); the complete line follows while no Error stands
         /// (<see cref="BbsSchedule.HasError"/>), as the mass tables' totals read. A BBS of a schedule alone is refused.
         /// </summary>
         public static IReadOnlyList<string> Lines(BbsSchedule bbs)
@@ -34,23 +34,10 @@ namespace mbi.rebarx.ui.results
             PileInput input = bbs.Input;
             IReadOnlyList<Issue> issues = bbs.Schedule.Issues;
 
-            // One pass over the issues, then one over the platform's findings.
-            int errors = 0, warnings = 0, info = 0;
-            foreach (Issue issue in issues)
-            {
-                if (issue.Severity == IssueSeverity.Error) errors++;
-                else if (issue.Severity == IssueSeverity.Warning) warnings++;
-                else info++;
-            }
-            foreach (TableProblem problem in input.Tables.Values.SelectMany(t => t.Problems))
-            {
-                if (PileInput.IsWarning(problem)) warnings++;
-                else errors++;
-            }
-
+            FindingCounts counts = BbsFindings.Count(input, issues);
             var lines = new List<string>
             {
-                string.Format(CultureInfo.InvariantCulture, "Errors {0} · Warnings {1} · Info {2}", errors, warnings, info),
+                string.Format(CultureInfo.InvariantCulture, "Errors {0} · Warnings {1} · Info {2}", counts.Errors, counts.Warnings, counts.Info),
             };
             if (!bbs.HasError) lines.Add(Complete);
             foreach (BbsLeftOut left in bbs.LeftOut)

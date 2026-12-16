@@ -183,7 +183,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void No_type_written_leaves_two_total_rows_of_zero()
+        public void No_type_written_leaves_no_total_by_size_and_a_total_of_zero_by_type()
         {
             // A stock length of 0 is refused (V-01), and its Error blocks every role of every type.
             var project = new PileProject(new PilePreferences(0, 40, 60, 40, 100),
@@ -198,8 +198,21 @@ namespace RebarX.UI.Tests
 
             Assert.Empty(masses.BySize.Rows);
             Assert.Equal(new[] { "P1 V-01" }, masses.ByType.Rows.Select(r => r[0].Text + " " + r[4].Text));
-            Assert.Equal(new[] { "Total written 0", "Total written 0" },
-                         new[] { masses.BySize.TotalRow, masses.ByType.TotalRow }.Select(r => r[0].Text + " " + r[r.Count == 2 ? 1 : 3].Number));
+            Assert.Null(masses.BySize.TotalRow);
+            Assert.Equal("Total written 0", masses.ByType.TotalRow[0].Text + " " + masses.ByType.TotalRow[3].Number);
+        }
+
+        [Fact]
+        public void A_project_of_no_type_leaves_both_tables_without_a_total_row()
+        {
+            // No row in any table: the schedule holds no type, so neither table has a row.
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100), new PileTypeRow[0], new LongitudinalZoneRow[0],
+                                          new SpiralZoneRow[0], new RingZoneRow[0], new PileRow[0]);
+
+            BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(PileSchedule.Build(project)));
+
+            Assert.Equal(new object[] { 0, null, 0, null },
+                         new object[] { masses.BySize.Rows.Count, masses.BySize.TotalRow, masses.ByType.Rows.Count, masses.ByType.TotalRow });
         }
 
         [Fact]
