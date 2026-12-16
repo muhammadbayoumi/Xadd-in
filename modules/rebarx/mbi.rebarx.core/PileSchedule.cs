@@ -63,8 +63,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The mark of the pile type in <see cref="PileSchedule.Types"/> the pile names, as the types table writes it; null
-        /// when its type does not exist (V-04) or shares its mark with another type (V-03). Its own mark plays no part
-        /// (P-01, P-02). Each pile of a scheduled type is one of its <see cref="PileTypeSchedule.Piles"/>.
+        /// when its type does not exist (V-04), shares its mark with another type (V-03), or has a mark too long (V-05). Its
+        /// own mark plays no part (P-01, P-02). Each pile of a scheduled type is one of its <see cref="PileTypeSchedule.Piles"/>.
         /// </summary>
         public string TypeMark { get; }
     }
