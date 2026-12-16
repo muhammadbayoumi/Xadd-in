@@ -61,12 +61,23 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
-    /// The host's anchor source (design 3.2.1). The owner is the workbook's window, read once at the press from
-    /// <c>ActiveWindow.Hwnd</c>; never <c>Application.Hwnd</c>, which moves with the active workbook (SP-S spike, #303).
+    /// The host's anchor source (design 3.2.1). The owner is a window of <c>workbook</c> itself: Excel's
+    /// <c>ActiveWindow.Hwnd</c> when the active window shows that workbook, otherwise the workbook's first window; never
+    /// <c>Application.Hwnd</c>, which moves with the active workbook (SP-S spike, #303 issuecomment-7751789702). It is
+    /// read once, when the window is created, and kept: a later move of Excel's focus never re-owns the window.
+    /// <para>
+    /// The shell's owner comes from here alone. <c>EntryContext.OwnerWindow</c> stays the owner of what a windowless
+    /// entry shows (its dialogs), and the shell never reads it, because a module may call <c>OpenOrActivate</c> after an
+    /// await, when the press's window may show another workbook.
+    /// </para>
     /// </summary>
     public interface IAnchorSource
     {
-        /// <summary>The window that owns the shell for <paramref name="workbook"/>, or why there is none.</summary>
+        /// <summary>
+        /// The window that owns the shell for <paramref name="workbook"/>, or why there is none. A null
+        /// <paramref name="workbook"/> (no workbook open at the press) is refused with <see cref="AnchorRefusal.NoWorkbook"/>.
+        /// UI thread only.
+        /// </summary>
         AnchorResult Resolve(WorkbookRef workbook);
     }
 }

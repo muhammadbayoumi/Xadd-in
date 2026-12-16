@@ -7,7 +7,8 @@ namespace mbi.platform.hosting
 {
     /// <summary>
     /// The open shell windows, one per module and workbook (design 3.2.1: a window is keyed by module id and workbook).
-    /// Used on the UI thread only, so it takes no lock.
+    /// The workbook is matched by <see cref="WorkbookRef.Key"/> alone, so a second press finds the window only while the
+    /// host keeps that key stable for the workbook (its doc says how). Used on the UI thread only, so it takes no lock.
     /// </summary>
     /// <typeparam name="TWindow">The window type the host keeps.</typeparam>
     public sealed class ShellSessionRegistry<TWindow> where TWindow : class

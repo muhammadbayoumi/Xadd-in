@@ -1,4 +1,5 @@
 using System;
+using mbi.platform.editing;
 using mbi.platform.modules;
 
 namespace mbi.platform.hosting
@@ -65,8 +66,11 @@ namespace mbi.platform.hosting
     /// </summary>
     public interface IShellContext
     {
-        /// <summary>The workbook the window belongs to.</summary>
-        WorkbookRef Workbook { get; }
+        /// <summary>
+        /// The workbook the window belongs to, as design 3.5.2 gives it (:1216): its display name only, never the session
+        /// or a COM object (CR-M1).
+        /// </summary>
+        IWorkbookInfo Workbook { get; }
 
         /// <summary>The window's dispatcher.</summary>
         IShellDispatcher Dispatcher { get; }
