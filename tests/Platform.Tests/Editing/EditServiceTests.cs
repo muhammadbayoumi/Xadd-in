@@ -519,11 +519,9 @@ namespace Platform.Tests.Editing
             Rig rig = new Rig(Row(1, "a", 10), Keyless("b", 20), Keyless("c", 20));
             rig.Store.FailNext(WriteOutcome.Busy);
             rig.Service.Submit(new EditBatch("delete b").DeleteRow("items", rig.At(5)));
-            rig.Service.Submit(new EditBatch("b").Set("items", rig.At(5), "Length", N(25)));
+            EditTicket ticket = rig.Service.Submit(new EditBatch("b").Set("items", rig.At(5), "Length", N(25)));
 
-            rig.Service.RetryPending();
-
-            Assert.Equal(EditRefusal.Conflict, rig.Ended.Single(t => t.Batch.Description == "b").Refusal);
+            Assert.Equal(EditRefusal.Conflict, ticket.Refusal);
             Assert.Equal(N(20), Stored(rig, "c", "Length"));
         }
 

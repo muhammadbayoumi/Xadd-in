@@ -7,7 +7,10 @@ namespace mbi.platform.editing
     /// <summary>Where a submitted batch stands (design 3.6.4).</summary>
     public enum EditStatus
     {
-        /// <summary>Written to the tables; <see cref="EditService.Current"/> shows it.</summary>
+        /// <summary>
+        /// Written to the tables; <see cref="EditService.Current"/> shows it, or, when Excel would not let the window read the
+        /// table back at once, shows it from the next read.
+        /// </summary>
         Written,
 
         /// <summary>Not written yet: Excel refused for now, or an older edit waits before it. No timer tries again.</summary>

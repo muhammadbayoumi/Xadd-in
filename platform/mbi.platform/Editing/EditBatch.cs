@@ -79,6 +79,9 @@ namespace mbi.platform.editing
         private readonly List<RowInsert> _inserts = new List<RowInsert>();
         private readonly List<RowDelete> _deletes = new List<RowDelete>();
 
+        // Where each cell already set sits in _sets, so a paste of many cells stays linear (#555 gate).
+        private readonly Dictionary<string, int> _setAt = new Dictionary<string, int>(StringComparer.Ordinal);
+
         /// <summary>Creates an empty batch; the description names the gesture for undo and the log.</summary>
         public EditBatch(string description)
         {
@@ -110,10 +113,16 @@ namespace mbi.platform.editing
                 throw new InvalidOperationException("The batch already deletes this row, so it cannot set a cell on it.");
 
             var set = new CellSet(tableId, row, header, value);
-            int same = _sets.FindIndex(s => s.TableId == tableId && SameRow(s.Row, row) &&
-                                            TableHeaders.Comparer.Equals(TableHeaders.Normalize(s.Header), TableHeaders.Normalize(header)));
-            if (same >= 0) _sets[same] = set;
-            else _sets.Add(set);
+            // The key and the header compare as TableReading.KeyComparer and TableHeaders.Comparer do: ignoring case.
+            string cell = tableId + "\u0000" + row.SheetRow + "\u0000" + row.Key.ToUpperInvariant() + "\u0000" +
+                          TableHeaders.Normalize(header).ToUpperInvariant();
+            int same;
+            if (_setAt.TryGetValue(cell, out same)) _sets[same] = set;
+            else
+            {
+                _setAt.Add(cell, _sets.Count);
+                _sets.Add(set);
+            }
             return this;
         }
 

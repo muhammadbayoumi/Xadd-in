@@ -297,6 +297,20 @@ namespace mbi.platform.editing
 
         private static void AddRepeatedKeys(IReadOnlyList<RowSnapshot> rows, IReadOnlyList<List<TableProblem>> rowProblems)
         {
+            TableProblem[] repeated = RepeatedKeys(rows.Select(row => (row.Key, row.SheetRow)).ToList());
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (repeated[i] != null) rowProblems[i].Insert(0, repeated[i]);
+            }
+        }
+
+        /// <summary>
+        /// The repeated-key problem of each row, <c>null</c> where its key is blank or held once (design 3.6.5): the read's
+        /// rule, and the edit's on the rows as a batch would leave them, where a new row's sheet row is 0.
+        /// </summary>
+        internal static TableProblem[] RepeatedKeys(IReadOnlyList<(string Key, int SheetRow)> rows)
+        {
+            var problems = new TableProblem[rows.Count];
             var rowsByKey = new Dictionary<string, List<int>>(KeyComparer);
             for (int i = 0; i < rows.Count; i++)
             {
@@ -315,15 +329,23 @@ namespace mbi.platform.editing
                 foreach (int i in same)
                 {
                     List<int> others = same.Where(j => j != i).Select(j => rows[j].SheetRow).ToList();
-                    string named = string.Join(", ", others.Take(RowsNamed).Select(row => row.ToString(CultureInfo.InvariantCulture)));
-                    if (others.Count > RowsNamed)
-                        named += " and " + (others.Count - RowsNamed).ToString(CultureInfo.InvariantCulture) + " more";
-                    string message = "The key '" + Quote(DisplayKey(rows[i].Key)) + "' is also on " + (others.Count == 1 ? "row " : "rows ")
-                                     + named + ".";
-                    rowProblems[i].Insert(0, new TableProblem(TableProblemKind.DuplicateKey, TableRuleIds.DuplicateKey, message, null,
-                                                              rows[i].Key, rows[i].SheetRow));
+                    List<int> onSheet = others.Where(row => row > 0).ToList();
+                    int fresh = others.Count - onSheet.Count;
+                    var places = new List<string>();
+                    if (onSheet.Count > 0)
+                    {
+                        string named = string.Join(", ", onSheet.Take(RowsNamed).Select(row => row.ToString(CultureInfo.InvariantCulture)));
+                        if (onSheet.Count > RowsNamed)
+                            named += " and " + (onSheet.Count - RowsNamed).ToString(CultureInfo.InvariantCulture) + " more";
+                        places.Add((onSheet.Count == 1 ? "row " : "rows ") + named);
+                    }
+                    if (fresh > 0) places.Add(fresh == 1 ? "a new row" : fresh.ToString(CultureInfo.InvariantCulture) + " new rows");
+                    string message = "The key '" + Quote(DisplayKey(rows[i].Key)) + "' is also on " + string.Join(" and ", places) + ".";
+                    problems[i] = new TableProblem(TableProblemKind.DuplicateKey, TableRuleIds.DuplicateKey, message, null,
+                                                   rows[i].Key, rows[i].SheetRow);
                 }
             }
+            return problems;
         }
 
         private static TableProblem Unsupported(object element, string header, string key, int sheetRow)
