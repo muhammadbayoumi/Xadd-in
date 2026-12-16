@@ -101,6 +101,22 @@ namespace Platform.Tests.Hosting
             registry.Add("stationx", Book1, new Window());
             registry.Add("rebarx", Book1, b);
             Assert.Equal(new[] { a, b }, registry.ForModule("rebarx"));
+            Assert.Empty(registry.ForModule("RebarX"));   // ordinal: CloseAll never reaches another module's windows
+        }
+
+        [Fact]
+        public void Removing_one_of_several_windows_keeps_the_others()
+        {
+            var registry = new ShellSessionRegistry<Window>();
+            var a = new Window();
+            var b = new Window();
+            registry.Add("rebarx", Book1, a);
+            registry.Add("rebarx", Book2, b);
+            Assert.True(registry.Remove("rebarx", Book2, b));
+            Assert.Equal(1, registry.Count);
+            Assert.True(registry.TryGet("rebarx", Book1, out var kept));
+            Assert.Same(a, kept);
+            Assert.False(registry.TryGet("rebarx", Book2, out _));
         }
 
         [Fact]
