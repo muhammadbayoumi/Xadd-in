@@ -253,6 +253,16 @@ namespace RebarX.UI.Tests
                          new[] { rings, piles, types }.Select(t => BbsSchedule.Of(PileInput.Read(Example.Workbook(t))).HasError));
         }
 
+        /// <summary>Every kind the platform finds is an Error, except a missing optional column. Linear in the kinds.</summary>
+        [Fact]
+        public void Only_a_missing_optional_column_is_a_warning_of_the_platform()
+        {
+            IEnumerable<TableProblemKind> kinds = Enum.GetValues(typeof(TableProblemKind)).Cast<TableProblemKind>();
+
+            Assert.Equal(new[] { TableProblemKind.MissingOptionalHeader },
+                         kinds.Where(k => PileInput.IsWarning(new TableProblem(k, "rule", "message"))));
+        }
+
         [Fact]
         public void A_null_input_is_refused()
         {

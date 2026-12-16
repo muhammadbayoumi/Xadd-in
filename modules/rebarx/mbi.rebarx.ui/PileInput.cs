@@ -60,7 +60,7 @@ namespace mbi.rebarx.ui
         /// Whether a platform finding is a Warning: only a missing optional column is, as the platform says of it
         /// (<see cref="TableProblemKind.MissingOptionalHeader"/>); every other finding is an Error. The one place RebarX decides it.
         /// </summary>
-        internal static bool IsWarning(TableProblem problem) => problem.Kind == TableProblemKind.MissingOptionalHeader;
+        public static bool IsWarning(TableProblem problem) => problem.Kind == TableProblemKind.MissingOptionalHeader;
 
         /// <summary>Whether any of the platform's findings in the tables read is an Error (<see cref="IsWarning"/>).</summary>
         internal bool HasError => _tables.Values.SelectMany(t => t.Problems).Any(p => !IsWarning(p));
