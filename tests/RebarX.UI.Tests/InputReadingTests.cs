@@ -437,10 +437,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void An_inherited_cover_that_is_blank_is_refused_on_its_cell_in_preferences()
         {
-            object[] preferences = Example.SettingsRow();
-            preferences[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Cover)] = null;
+            object[] settings = Example.SettingsRow();
+            settings[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Cover)] = null;
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, 24));
-            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(preferences), types));
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(settings), types));
 
             Issue issue = PileSchedule.Build(input.Project).Issues.Single();
             Assert.Equal(PileRules.ValueImpossible, issue.RuleId);
