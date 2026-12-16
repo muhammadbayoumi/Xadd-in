@@ -1,30 +1,83 @@
-def over(u,o):
-    a=((o>>24)&255)/255; r=lambda s:(o>>s)&255; ur=lambda s:(u>>s)&255
-    return tuple(round(ur(s)+(r(s)-ur(s))*a) for s in (16,8,0))
-def rgb(c): return ((c>>16)&255,(c>>8)&255,c&255)
-def L(c):
+"""Contrast of every colour pair the mbi window draws, read from the pinned Oxygen tokens.
+
+Reads platform/mbi.platform/DesignSystem/Generated/OxygenTokens.g.cs (Oxygen v0.1.0, pinned by #626) and the
+Clay light and dark packs in it, so no colour is typed here. Composites as WindowTheme.From does: a translucent
+role over the background (or over the popover for the menu). Run from the repository root:
+
+    python -I docs/platform/pages/2026-12-16-ws6-p1-stage4/contrast.py
+"""
+import re
+import sys
+from pathlib import Path
+
+TOKENS = Path("platform/mbi.platform/DesignSystem/Generated/OxygenTokens.g.cs")
+PACKS = {"light": "ClayLight", "dark": "ClayDark"}
+
+
+def pack(source, name):
+    start = source.index("public static readonly Pack " + name + " ")
+    end = source.index("));", start)
+    body = source[start:end]
+    return {k: int(v, 16) for k, v in re.findall(r"(\w+):\s*0x([0-9A-Fa-f]{8})", body)}
+
+
+def over(under, top):
+    a = ((top >> 24) & 255) / 255
+    return tuple(round(((under >> s) & 255) + (((top >> s) & 255) - ((under >> s) & 255)) * a) for s in (16, 8, 0))
+
+
+def packed(c):
+    return 0xFF000000 | (c[0] << 16) | (c[1] << 8) | c[2]
+
+
+def lum(c):
     def f(v):
-        v/=255; return v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4
-    r,g,b=c; return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)
-def cr(a,b):
-    la,lb=sorted([L(a),L(b)],reverse=True); return (la+0.05)/(lb+0.05)
-packs={
- 'light':dict(bg=0xFFFAF9F5,fg=0xFF141413,muted=0xFF3D3D3A,ter=0xFF73726C,warn=0xFF5A4815,dest=0xFF7F2C28,destfg=0xFFFFFFFF,accent=0x0D1F1E1D,tertiary=0x141F1E1D,border=0x261F1E1D,pop=0xFFFFFFFF),
- 'dark':dict(bg=0xFF262624,fg=0xFFFAF9F5,muted=0xFFC2C0B6,ter=0xFF9C9A92,warn=0xFFD1A041,dest=0xFFEE8884,destfg=0xFF141413,accent=0x0FFAF9F5,tertiary=0x1CFAF9F5,border=0x26DEDCD1,pop=0xFF30302E),
-}
-for n,p in packs.items():
-    bg=rgb(p['bg']); hov=over(p['bg'],p['accent']); prs=over(p['bg'],p['tertiary']); pop=rgb(p['pop']); pophov=over(p['pop'],p['accent'])
-    rows=[('foreground on background (title, icons, words)',rgb(p['fg']),bg,4.5),
-     ('foreground on hover (accent over bg)',rgb(p['fg']),hov,4.5),
-     ('foreground on pressed / Activity on (tertiary over bg)',rgb(p['fg']),prs,4.5),
-     ('foreground-muted on background (E1, E2 words)',rgb(p['muted']),bg,4.5),
-     ('warning on background (3 issues)',rgb(p['warn']),bg,4.5),
-     ('tertiary-foreground on background (inactive button, inactive title)',rgb(p['ter']),bg,4.5),
-     ('foreground on popover (More menu item)',rgb(p['fg']),pop,4.5),
-     ('foreground on popover hover',rgb(p['fg']),pophov,4.5),
-     ('destructive-foreground on destructive (Close under the pointer)',rgb(p['destfg']),rgb(p['dest']),3.0),
-     ('border over bg vs bg (line under A, over E; edge)',over(p['bg'],p['border']),bg,None),
-    ]
-    print('##',n, 'bg #%02X%02X%02X'%bg, 'edge #%02X%02X%02X'%over(p['bg'],p['border']))
-    for name,a,b,need in rows:
-        r=cr(a,b); print(f"| {name} | #{a[0]:02X}{a[1]:02X}{a[2]:02X} on #{b[0]:02X}{b[1]:02X}{b[2]:02X} | {r:.2f}:1 | {'' if need is None else ('pass' if r>=need else 'FAIL')} (needs {need}) |")
+        v /= 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+
+
+def ratio(a, b):
+    hi, lo = sorted([lum(a), lum(b)], reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def hexed(c):
+    return "#%02X%02X%02X" % c
+
+
+def main():
+    source = TOKENS.read_text(encoding="utf-8")
+    failed = False
+    for label, name in PACKS.items():
+        p = pack(source, name)
+        bg = over(0xFF000000, p["background"])
+        pop = over(p["background"], p["popover"])
+        rows = [
+            ("foreground on background (title, icons, words)", over(0xFF000000, p["foreground"]), bg, 4.5),
+            ("foreground on hover (accent over background)", over(0xFF000000, p["foreground"]), over(p["background"], p["accent"]), 4.5),
+            ("foreground on pressed or on (tertiary over background)", over(0xFF000000, p["foreground"]), over(p["background"], p["tertiary"]), 4.5),
+            ("muted-foreground on background (E1, E2)", over(0xFF000000, p["mutedForeground"]), bg, 4.5),
+            ("warning on background (3 issues)", over(0xFF000000, p["warning"]), bg, 4.5),
+            ("tertiary-foreground on background (inactive)", over(0xFF000000, p["tertiaryForeground"]), bg, 4.5),
+            ("foreground on popover (More's items)", over(0xFF000000, p["foreground"]), pop, 4.5),
+            ("foreground on popover hover", over(0xFF000000, p["foreground"]), over(packed(pop), p["accent"]), 4.5),
+            ("destructive-foreground on destructive (Close under the pointer)", over(0xFF000000, p["destructiveForeground"]), over(p["background"], p["destructive"]), 4.5),
+            ("ring over background vs background (focus ring)", over(p["background"], p["ring"]), bg, 3.0),
+            ("border-control-hover vs pressed (a toggle that is on)", over(p["background"], p["borderControlHover"]), over(p["background"], p["tertiary"]), 3.0),
+            ("border over background vs background (lines, the edge)", over(p["background"], p["border"]), bg, None),
+        ]
+        print("## %s: background %s, edge %s" % (label, hexed(bg), hexed(over(p["background"], p["border"]))))
+        print("| Pair | Colours | Ratio | Needs |")
+        print("|---|---|---|---|")
+        for what, a, b, need in rows:
+            r = ratio(a, b)
+            verdict = "" if need is None else ("pass" if r >= need else "FAIL")
+            failed |= verdict == "FAIL"
+            print("| %s | %s on %s | %.2f:1 | %s %s |" % (what, hexed(a), hexed(b), r, need or "decorative", verdict))
+        print()
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

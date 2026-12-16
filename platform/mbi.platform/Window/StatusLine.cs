@@ -17,6 +17,10 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class StatusLine : StatusStrip
     {
+        private const int EdgePad = 8;
+        private const int ItemHeight = 26;
+        private const int ItemGap = 8;
+
         private readonly ToolStripStatusLabel _line;
         private readonly ToolStripButton _retry;
         private readonly ToolStripStatusLabel _spring;
@@ -123,13 +127,16 @@ namespace mbi.platform.window
             }
             Font = _font;
             Height = Scale(WindowSizes.StatusLineHeight);
-            Padding = new Padding(Scale(12), Scale(1), Scale(12), 0);
-            int itemHeight = Scale(28);
+            // Supabase's grid footer: h-10 with px-2 (apps/studio/components/ui/GridFooter.tsx@86c813ec:9); its items are the
+            // tiny Button, h-[26px] (packages/ui/src/lib/constants.ts@86c813ec:61), gap-x-2 apart
+            // (apps/studio/components/grid/components/footer/Footer.tsx@86c813ec:33).
+            Padding = new Padding(Scale(EdgePad), Scale(1), Scale(EdgePad), 0);
+            int itemHeight = Scale(ItemHeight);
             int margin = Math.Max(0, (Height - Scale(1) - itemHeight) / 2);
 
             _line.Text = WindowWords.Line(_message, _host);
             _line.AccessibleName = _line.Text;
-            _line.Margin = new Padding(0, margin, Scale(4), margin);
+            _line.Margin = new Padding(0, margin, Scale(ItemGap), margin);
 
             _retry.Visible = _message.CanRetry;
             _retry.Text = WindowWords.Of("e1.retry");
@@ -181,7 +188,7 @@ namespace mbi.platform.window
                 item.AccessibleName = status.Text;
                 // An item that runs an action keeps its verb for assistive technology whatever its words say (#526).
                 item.AccessibleDescription = status.Place != null ? status.Place.Label ?? WindowWords.Of("e2.action") : null;
-                item.Margin = new Padding(Scale(4), margin, 0, margin);
+                item.Margin = new Padding(Scale(ItemGap), margin, 0, margin);
                 item.Tag = status.Tone != StatusTone.Neutral ? new ToneTag(_theme.ToneColour(status.Tone)) : null;
                 if (status.Place != null)
                 {

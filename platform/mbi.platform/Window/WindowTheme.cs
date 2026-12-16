@@ -40,6 +40,14 @@ namespace mbi.platform.window
             ToggleEdge = toggleEdge;
         }
 
+        /// <summary>
+        /// Mock-up only (#306 stage 5, should 13): the same colours with another fill for pressed and on, to draw the
+        /// owner's choice side by side.
+        /// </summary>
+        internal WindowTheme WithPressed(Color pressed) => new WindowTheme(Name, IsDark, IsContrast, Background, Foreground,
+            MutedForeground, InactiveForeground, Border, Edge, Hover, pressed, Popover, PopoverHover, CloseHover,
+            CloseHoverForeground, Warning, Destructive, Info, Focus, ToggleEdge);
+
         /// <summary>Makes the window's colours from one of Oxygen's packs.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
         public static WindowTheme From(Pack pack)

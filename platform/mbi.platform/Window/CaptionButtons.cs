@@ -7,7 +7,8 @@ namespace mbi.platform.window
     /// <summary>
     /// A3: minimise, maximise or restore, and close, drawn at the top row's end because the window draws its title bar
     /// (Oxygen rule <c>app-window-draws-its-title-bar</c>, decision 0028). Each is 46 logical pixels wide, as Claude's
-    /// (#234), and as tall as the top row, with Windows' own glyphs from Segoe Fluent Icons (Windows 11) or Segoe MDL2
+    /// (oxygen#5 -7483940503) and as Windows' own caption buttons, with 10-pixel glyphs: both measured on Windows' own caption
+    /// in Settings, Windows 11 26300 at 150 %, 2026-12-16 (69 px apart, glyphs 15 px; #306). They are as tall as the top row, with Windows' own glyphs from Segoe Fluent Icons (Windows 11) or Segoe MDL2
     /// Assets (Windows 10): E921, E922, E923 and E8BB (titlebar-design). Rest, under the pointer, pressed and inactive
     /// follow titlebar-design: a full-height backplate under the pointer, Close's in the theme's destructive role.
     /// <para>

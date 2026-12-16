@@ -77,7 +77,31 @@ namespace mbi.platform.window
             // The window draws each icon in the colour of its state itself (LucideIcons), so the grey copy WinForms
             // makes for a disabled item is never drawn.
             Image image = e.Item.Image;
-            if (image != null) e.Graphics.DrawImage(image, e.ImageRectangle);
+            if (image == null) return;
+            var button = e.Item as ToolStripButton;
+            bool onHighlight = e.Item.Enabled && (e.Item.Selected || e.Item.Pressed || (button != null && button.Checked));
+            if (_theme.IsContrast && onHighlight)
+            {
+                // In a contrast theme hover, press and on fill with Highlight, so the icon takes HighlightText, as the
+                // words do: Windows' own pair, never the pack's (WCAG 2.2, 1.4.11).
+                Color c = SystemColors.HighlightText;
+                var matrix = new System.Drawing.Imaging.ColorMatrix(new[]
+                {
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 1, 0 },
+                    new float[] { c.R / 255f, c.G / 255f, c.B / 255f, 0, 1 },
+                });
+                using (var attributes = new System.Drawing.Imaging.ImageAttributes())
+                {
+                    attributes.SetColorMatrix(matrix);
+                    Rectangle r = e.ImageRectangle;
+                    e.Graphics.DrawImage(image, r, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
+                }
+                return;
+            }
+            e.Graphics.DrawImage(image, e.ImageRectangle);
         }
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)

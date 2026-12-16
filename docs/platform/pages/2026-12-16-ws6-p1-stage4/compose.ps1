@@ -13,7 +13,22 @@ $states = @(
   @{ n='no-further-actions'; sizes=@('600x400','1040x640') },
   @{ n='activity-panel-open'; sizes=@('1040x640') },
   @{ n='sidebar-collapsed'; sizes=@('1040x640') },
-  @{ n='maximised'; sizes=@('screen') }
+  @{ n='maximised'; sizes=@('screen') },
+  @{ n='loading'; sizes=@('600x400','1040x640') },
+  @{ n='running'; sizes=@('600x400','1040x640') },
+  @{ n='more-item-not-available'; sizes=@('600x400','1040x640') },
+  @{ n='more-closed-by-Escape'; sizes=@('600x400','1040x640') },
+  @{ n='0-issues'; sizes=@('600x400','1040x640') },
+  @{ n='1-issue'; sizes=@('600x400','1040x640') },
+  @{ n='theme-changed-while-open'; sizes=@('600x400','1040x640') },
+  @{ n='sidebar-over-the-page'; sizes=@('600x400') },
+  @{ n='q13-option-1-on-in-accent'; sizes=@('1040x640') },
+  @{ n='q13-option-2-on-in-tertiary'; sizes=@('1040x640') },
+  @{ n='q15-option-1-themed-from-the-pack'; sizes=@('600x400','1040x640'); themes=@('dark') },
+  @{ n='q15-option-2-Windows-dark-button'; sizes=@('600x400','1040x640'); themes=@('dark') },
+  @{ n='q15-option-3-native-light'; sizes=@('600x400','1040x640'); themes=@('dark') },
+  @{ n='q8-option-1-RebarX-BBS-written'; sizes=@('600x400','1040x640') },
+  @{ n='q8-option-2-BBS-written'; sizes=@('600x400','1040x640') }
 )
 $scale = 0.5
 $font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
@@ -21,7 +36,8 @@ $i = 0
 foreach ($s in $states) {
   $i++
   $cells = @()
-  foreach ($theme in 'light','dark') {
+  $themes = if ($s.themes) { $s.themes } else { @('light','dark') }
+  foreach ($theme in $themes) {
     $row = @()
     foreach ($size in $s.sizes) {
       $f = Join-Path $In ("mbi-window-{0}-{1}-{2}.png" -f $s.n, $size, $theme)
@@ -29,17 +45,17 @@ foreach ($s in $states) {
     }
     $cells += ,$row
   }
-  $colW = @(); for ($c=0; $c -lt $s.sizes.Count; $c++) { $colW += [int]([math]::Max($cells[0][$c].img.Width, $cells[1][$c].img.Width) * $scale) }
+  $colW = @(); for ($c=0; $c -lt $s.sizes.Count; $c++) { $colW += [int](($cells | ForEach-Object { $_[$c].img.Width } | Measure-Object -Maximum).Maximum * $scale) }
   $rowH = @(); foreach ($r in $cells) { $rowH += [int](($r | ForEach-Object { $_.img.Height } | Measure-Object -Maximum).Maximum * $scale) + 24 }
   $W = ($colW | Measure-Object -Sum).Sum + 16 * ($s.sizes.Count + 1)
-  $H = ($rowH | Measure-Object -Sum).Sum + 16 * 3 + 30
+  $H = ($rowH | Measure-Object -Sum).Sum + 16 * ($cells.Count + 1) + 30
   $W=[int]$W; $H=[int]$H; Write-Host "$($s.n) $W x $H"; $bmp = New-Object System.Drawing.Bitmap -ArgumentList $W, $H
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.InterpolationMode = 'HighQualityBicubic'
   $g.Clear([System.Drawing.Color]::White)
   $g.DrawString(("{0:00} · {1}" -f $i, $s.n), $font, [System.Drawing.Brushes]::Black, 16, 8)
   $y = 38
-  for ($r=0; $r -lt 2; $r++) {
+  for ($r=0; $r -lt $cells.Count; $r++) {
     $x = 16
     for ($c=0; $c -lt $s.sizes.Count; $c++) {
       $cell = $cells[$r][$c]

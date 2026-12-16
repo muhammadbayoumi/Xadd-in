@@ -17,7 +17,20 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TopRow : Control
     {
+        // Claude's top-bar icon buttons, measured: 28 square, spaced 32 apart (oxygen#5 -7483940503, Claude 18.35363.2,
+        // 150 %, 2026-12-07), as the owner's order says the window's structure follows Claude's (oxygen#5 -7483463136).
         private const int ItemSize = 28;
+        private const int ItemGap = 4;
+        // Supabase's header: pl-4 at its start, pr-3 at its end, ml-3 before the title
+        // (apps/studio/components/layouts/Navigation/LayoutHeader/LayoutHeader.tsx@86c813ec:118,210).
+        private const int StartPad = 16;
+        private const int EndPad = 12;
+        private const int TitleGap = 12;
+        // The main action is Supabase's tiny Button: px-2.5 each side, h-[26px] (packages/ui/src/lib/constants.ts@86c813ec:54,61),
+        // with gap-x-2 to what follows it (LayoutHeader.tsx@86c813ec:227).
+        private const int MainPad = 10;
+        private const int MainHeight = 26;
+        private const int MainGap = 8;
 
         private readonly ToolStrip _a1;
         private readonly ToolStrip _a2;
@@ -272,9 +285,8 @@ namespace mbi.platform.window
             var previous = new List<IDisposable>(_images);
             _images.Clear();
             int size = Scale(ItemSize);
-            int pad = Scale(8);
-            _a1.Padding = new Padding(Scale(8), 0, 0, 0);
-            _a2.Padding = new Padding(pad, 0, Scale(4), 0);
+            _a1.Padding = new Padding(Scale(StartPad), 0, 0, 0);
+            _a2.Padding = new Padding(Scale(TitleGap), 0, Scale(EndPad), 0);
             // The fonts are made once for each DPI and kept until it changes: a control may still measure with them.
             if (_font == null || _fontDpi != dpi)
             {
@@ -300,7 +312,7 @@ namespace mbi.platform.window
                     && (item != _more || _morePlaces.Count > 0);
                 item.Enabled = active;
                 item.Size = new Size(size, size);
-                item.Margin = new Padding(0, margin, Scale(2), margin);
+                item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
                 string words = WindowWords.Of(slot.Id, slot.Id == "a1.sidebar-toggle" ? _sidebarOn : _activityOn);
                 var toggle = item as ToolStripButton;
                 if (toggle != null && slot.Id == "a2.activity-toggle") toggle.Checked = _activityOn;
@@ -321,7 +333,7 @@ namespace mbi.platform.window
             _title.ForeColor = _windowActive ? _theme.Foreground : _theme.InactiveForeground;
             // The chevron that opens G1 comes with G1, in part 5: no control is drawn before its capability.
             _title.Image = null;
-            _title.Margin = new Padding(Scale(4), 0, 0, 0);
+            _title.Margin = new Padding(0, 0, 0, 0);
 
             // A2.2: the page's main action, or left out where the page has none (#526).
             bool hasMain = _mainSlot != null && _mainSlot.State != ButtonState.LeftOut && _mainSlot.State != ButtonState.Hidden;
@@ -331,9 +343,11 @@ namespace mbi.platform.window
                 _main.Font = font;
                 _main.Text = _mainSlot.Label;
                 _main.Enabled = _mainSlot.State == ButtonState.Active;
-                int width = TextRenderer.MeasureText(_main.Text, font).Width + Scale(24);
-                _mainHost.Size = new Size(width, size);
-                _mainHost.Margin = new Padding(0, margin, Scale(6), margin);
+                int width = TextRenderer.MeasureText(_main.Text, font).Width + 2 * Scale(MainPad);
+                int mainHeight = Scale(MainHeight);
+                int mainMargin = Math.Max(0, (Height - Scale(1) - mainHeight) / 2);
+                _mainHost.Size = new Size(width, mainHeight);
+                _mainHost.Margin = new Padding(0, mainMargin, Scale(MainGap), mainMargin);
             }
             PerformLayout();
             Invalidate(true);
