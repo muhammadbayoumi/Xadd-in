@@ -435,6 +435,151 @@ namespace Gallery.Tests
             }, contrastTheme: true);
         }
 
+        /// <summary>
+        /// #147 S6, fourth review: Windows shows a glyph's tooltip over <see cref="DataGridViewCell.ErrorIconBounds"/>. The
+        /// bounds lie in the room the column keeps, the red disc is drawn inside them, and the reviewer's probe holds:
+        /// the pointer over the glyph shows the message, over the digits it does not.
+        /// </summary>
+        [Fact]
+        public void A_glyphs_tooltip_shows_over_the_drawn_glyph_and_not_over_the_value()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                Assert.True(editor.ShowConflict(editor.FindRow("A-02"), "Easting", CellValue.FromNumber(512344.00), "no longer holds the value the window saw."));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                editor.ClearSelection();
+                Application.DoEvents();
+                DataGridViewCell cell = editor.Rows[1].Cells["Easting"];
+                Rectangle bounds = editor.GetCellDisplayRectangle(cell.ColumnIndex, 1, false);
+                int room = cell.InheritedStyle.Padding.Right;
+                Assert.True(room > 0, "Easting keeps no room for its glyph.");
+                var glyphRoom = Rectangle.FromLTRB(bounds.Width - 1 - room, 0, bounds.Width, bounds.Height);
+                Rectangle icon = cell.ErrorIconBounds;
+                Assert.True(glyphRoom.Contains(icon), "The glyph's bounds " + icon + " lie outside its room " + glyphRoom + ".");
+
+                Rectangle red = RedIn(editor, bounds);
+                Assert.False(red.IsEmpty, "No glyph is drawn.");
+                Assert.True(icon.Contains(red), "The glyph is drawn at " + red + ", its bounds are " + icon + ".");
+
+                Assert.Equal(cell.ErrorText, editor.TooltipAt(cell, icon.X + icon.Width / 2, icon.Y + icon.Height / 2));
+                Assert.NotEqual(cell.ErrorText, editor.TooltipAt(cell, glyphRoom.Left - 10, icon.Y + icon.Height / 2));
+            });
+        }
+
+        /// <summary>
+        /// #147 S7, fourth review: the current choice cell shows Windows' drop-down arrow at its trailing end; its glyph
+        /// stands clear of the arrow, its tooltip over it. The arrow is Windows' own, HorizontalScrollBarThumbWidth wide at
+        /// the content's end (DataGridViewComboBoxCell), and the render shows its chevron there, with no red in it.
+        /// </summary>
+        [Fact]
+        public void A_current_choice_cells_glyph_stands_clear_of_its_drop_down_arrow()
+        {
+            With(RebarXTables.Preferences, RebarXSamples.PreferencesRows().Select(r => r.ToArray()).ToList(), editor =>
+            {
+                DataGridViewCell cell = editor.Rows[0].Cells["Ring distribution"];
+                Assert.True(editor.SetFinding(editor.EditorRows[0], "Ring distribution", FindingKind.Error, "a choice the rules refuse."));
+                editor.FirstDisplayedScrollingColumnIndex = cell.ColumnIndex;
+                editor.CurrentCell = cell;
+                Application.DoEvents();
+
+                Rectangle bounds = editor.GetCellDisplayRectangle(cell.ColumnIndex, 0, false);
+                int arrowWidth = SystemInformation.HorizontalScrollBarThumbWidth;
+                var arrow = Rectangle.FromLTRB(bounds.Width - 1 - arrowWidth - 2, 0, bounds.Width, bounds.Height);
+                Rectangle icon = cell.ErrorIconBounds;
+                Assert.False(icon.IsEmpty);
+                Assert.False(icon.IntersectsWith(arrow), "The glyph " + icon + " overlaps the arrow's area " + arrow + ".");
+
+                Rectangle red = RedIn(editor, bounds);
+                Assert.True(icon.Contains(red), "The glyph is drawn at " + red + ", its bounds are " + icon + ".");
+                Assert.False(red.IntersectsWith(arrow), "Red is drawn in the arrow's area " + arrow + ": " + red + ".");
+                Assert.True(DarkIn(editor, bounds, arrow), "No arrow is drawn in " + arrow + ".");
+                Assert.Equal(cell.ErrorText, editor.TooltipAt(cell, icon.X + icon.Width / 2, icon.Y + icon.Height / 2));
+            });
+        }
+
+        /// <summary>
+        /// #147 S8, fourth review: while a cell of a column shows a glyph, every value of the column ends at the same x, the
+        /// glyph's cell's too, so the decimals line up; the room goes when the column has no glyph left.
+        /// </summary>
+        [Fact]
+        public void A_glyphed_columns_right_aligned_values_share_one_right_edge()
+        {
+            With(RebarXTables.Piles, Piles(), editor =>
+            {
+                Assert.True(editor.SetFinding(editor.FindRow("A-02"), "Easting", FindingKind.Error, "a value the rules refuse."));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                editor.ClearSelection();
+                Application.DoEvents();
+                int column = editor.Columns["Easting"].Index;
+                int room = editor.Rows[1].Cells[column].InheritedStyle.Padding.Right;
+                Assert.True(room > 0, "Easting keeps no room for its glyph.");
+
+                var ends = new List<int>();
+                using (var bitmap = Render(editor))
+                {
+                    for (int r = 0; r < editor.Rows.Count; r++)
+                    {
+                        DataGridViewCell cell = editor.Rows[r].Cells[column];
+                        Assert.Equal(room, cell.InheritedStyle.Padding.Right);
+                        Rectangle bounds = editor.GetCellDisplayRectangle(column, r, false);
+                        Rectangle icon = cell.ErrorText.Length > 0 ? cell.ErrorIconBounds : Rectangle.Empty;
+                        Color back = bitmap.GetPixel(bounds.X + 2, bounds.Y + 2);
+                        int end = -1;
+                        for (int x = bounds.X; x < bounds.Right - 2; x++)
+                            for (int y = bounds.Y + 1; y < bounds.Bottom - 2; y++)
+                                if (!icon.Contains(x - bounds.X, y - bounds.Y) && Distance(bitmap.GetPixel(x, y), back) > 150) end = Math.Max(end, x - bounds.X);
+                        ends.Add(end);
+                    }
+                }
+                Assert.True(ends.All(e => e > 0), "A value is not drawn: " + string.Join(", ", ends) + ".");
+                Assert.True(ends.Distinct().Count() == 1, "Easting's values end at " + string.Join(", ", ends) + ".");
+
+                editor.ClearFindings();
+                foreach (DataGridViewRow row in editor.Rows) Assert.Equal(0, row.Cells[column].InheritedStyle.Padding.Right);
+            });
+        }
+
+        private static Bitmap Render(Control control)
+        {
+            var bitmap = new Bitmap(control.Width, control.Height);
+            control.DrawToBitmap(bitmap, new Rectangle(Point.Empty, control.Size));
+            return bitmap;
+        }
+
+        private static int Distance(Color a, Color b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+
+        /// <summary>The glyph's red disc in a cell, relative to the cell: pure red, as the raw pictures sample it.</summary>
+        private static Rectangle RedIn(Control editor, Rectangle cell)
+        {
+            using (Bitmap bitmap = Render(editor))
+            {
+                int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+                for (int x = cell.X; x < cell.Right; x++)
+                    for (int y = cell.Y; y < cell.Bottom; y++)
+                    {
+                        Color c = bitmap.GetPixel(x, y);
+                        if (c.R < 200 || c.G > 60 || c.B > 60) continue;
+                        left = Math.Min(left, x); top = Math.Min(top, y); right = Math.Max(right, x); bottom = Math.Max(bottom, y);
+                    }
+                return right < 0 ? Rectangle.Empty : Rectangle.FromLTRB(left - cell.X, top - cell.Y, right - cell.X + 1, bottom - cell.Y + 1);
+            }
+        }
+
+        /// <summary>Whether an area of a cell, relative to the cell, holds a grey or darker pixel, as Windows' arrow, a grey chevron on the combo box's white, is.</summary>
+        private static bool DarkIn(Control editor, Rectangle cell, Rectangle area)
+        {
+            using (Bitmap bitmap = Render(editor))
+            {
+                for (int x = cell.X + area.X; x < Math.Min(cell.Right, cell.X + area.Right); x++)
+                    for (int y = cell.Y + area.Y; y < Math.Min(cell.Bottom, cell.Y + area.Bottom); y++)
+                    {
+                        Color c = bitmap.GetPixel(x, y);
+                        if (c.R + c.G + c.B < 500) return true;
+                    }
+                return false;
+            }
+        }
+
         /// <summary>The editor, with a key press and the contrast-theme path within a test's reach.</summary>
         public sealed class TestEditor : TableEditor
         {
@@ -449,6 +594,20 @@ namespace Gallery.Tests
             protected override bool HighContrast => _contrastTheme;
 
             public void Press(Keys keys) => ProcessDataGridViewKey(new KeyEventArgs(keys));
+
+            /// <summary>
+            /// The tooltip DataGridView shows with the pointer at a point of a cell, relative to the cell: the reviewer's
+            /// probe (ws7/r5rev/probe2.ps1), its leave, enter and move, then Windows' own caption.
+            /// </summary>
+            public string TooltipAt(DataGridViewCell cell, int x, int y)
+            {
+                var at = new DataGridViewCellEventArgs(cell.ColumnIndex, cell.RowIndex);
+                OnCellMouseLeave(at);
+                OnCellMouseEnter(at);
+                OnCellMouseMove(new DataGridViewCellMouseEventArgs(cell.ColumnIndex, cell.RowIndex, x, y, new MouseEventArgs(MouseButtons.None, 0, x, y, 0)));
+                return typeof(DataGridView).GetField("toolTipCaption", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                                           ?.GetValue(this) as string;
+            }
         }
     }
 }

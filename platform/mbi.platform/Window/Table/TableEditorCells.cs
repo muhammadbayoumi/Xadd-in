@@ -12,6 +12,13 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableTextCell : DataGridViewTextBoxCell
     {
+        /// <summary>Where the editor draws the glyph, in the room its column keeps, so its tooltip shows there (#147 S6).</summary>
+        protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
+        {
+            var editor = DataGridView as TableEditor;
+            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(this, cellStyle), rowIndex);
+        }
+
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
 
         private sealed class Accessible : DataGridViewTextBoxCellAccessibleObject
@@ -102,6 +109,24 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceCell : DataGridViewComboBoxCell
     {
+        /// <summary>
+        /// Where the editor draws the glyph, so its tooltip shows there (#147 S6): in the room its column keeps, or, on the
+        /// current cell, left of Windows' drop-down arrow, where Windows lays it out (#147 S7).
+        /// </summary>
+        protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
+        {
+            var editor = DataGridView as TableEditor;
+            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(this, cellStyle), rowIndex);
+        }
+
+        /// <summary>Whether the cell shows Windows' drop-down arrow on the given row: always, or on the current cell only.</summary>
+        internal bool ShowsDropDown(int rowIndex)
+        {
+            if (DisplayStyle == DataGridViewComboBoxDisplayStyle.Nothing) return false;
+            if (!DisplayStyleForCurrentCellOnly) return true;
+            return DataGridView != null && DataGridView.CurrentCellAddress == new Point(ColumnIndex, rowIndex);
+        }
+
         protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                     TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
                                                     DataGridViewDataErrorContexts context)

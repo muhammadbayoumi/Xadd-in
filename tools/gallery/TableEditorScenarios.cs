@@ -124,6 +124,26 @@ namespace mbi.gallery
                     Cell(h, 0, "Ring distribution", "Windows' combo box cell, its list open: the column's three choices"),
                 });
 
+                yield return Make("Preferences, a choice cell with a glyph, current", theme, () =>
+                {
+                    TableEditor editor = Editor(RebarXTables.Preferences, theme);
+                    editor.SetFinding(editor.EditorRows[0], "Ring distribution", FindingKind.Error, TableEditorWords.Pending);
+                    return editor;
+                },
+                    h =>
+                    {
+                        // #147 S7: the current choice cell shows Windows' drop-down arrow at its end; Windows lays out its
+                        // text, its glyph and its arrow side by side, so the glyph stands clear of the arrow.
+                        h.Editor.Focus();
+                        h.Editor.FirstDisplayedScrollingColumnIndex = h.Editor.Columns["Ring distribution"].Index;
+                        h.Editor.CurrentCell = h.Editor.Rows[0].Cells["Ring distribution"];
+                        h.ShowFocusCues();
+                    }, h => h.Editor.ContainsFocus, h => new[]
+                {
+                    Whole(h),
+                    Cell(h, 0, "Ring distribution", "Current choice cell: text, glyph, then Windows' arrow, apart; tooltip over the glyph 'Error: [words pending #296]'"),
+                });
+
                 yield return Make("Piles, empty table", theme, () => Editor(RebarXTables.Piles, theme, rows: new CellValue[0][]), null, null, h => new[]
                 {
                     Whole(h),

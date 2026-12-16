@@ -52,7 +52,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The room Windows' error glyph takes at a cell's trailing side, in logical pixels: its 12-px icon and the margins
-        /// DataGridView leaves around it. A cell with a finding keeps this much padding, so the glyph covers no digit.
+        /// DataGridView leaves around it. While a cell of a column shows a glyph, the whole column keeps this much padding,
+        /// so the glyph covers no digit and every value of the column ends at the same x (#147 S2, S8).
         /// </summary>
         private const int GlyphRoom = 20;
 
@@ -1041,9 +1042,11 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Paints a cell, its error glyph in the room its padding keeps at the trailing side (#147 item 12, S2). Windows
-        /// draws the glyph at the trailing end of the padded content, over the text's last digit; so the text is drawn
-        /// inside the padding, and the glyph again without the trailing padding, in the room the padding kept.
+        /// Paints a cell, its error glyph in the room its column's padding keeps at the trailing side (#147 item 12, S2,
+        /// S8). Windows draws the glyph at the trailing end of the padded content, over the text's last digit; so the text
+        /// is drawn inside the padding, and the glyph again with <see cref="GlyphPadding"/>, in the room the padding kept.
+        /// The current choice cell shows Windows' drop-down arrow at that end: it is drawn in one pass with
+        /// <see cref="GlyphPadding"/>, so Windows lays out its text, its glyph and its arrow side by side (#147 S7).
         /// </summary>
         private void PaintParts(DataGridViewCellPaintingEventArgs e)
         {
@@ -1052,18 +1055,41 @@ namespace mbi.platform.window
                 e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
                 return;
             }
-            e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ErrorIcon);
+            DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            bool arrow = cell is TableChoiceCell choice && choice.ShowsDropDown(e.RowIndex);
+            if (!arrow) e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ErrorIcon);
             Padding padding = e.CellStyle.Padding;
-            int frame = HighContrast && _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]) ? Scaled(ContrastFrameGap + ContrastFrameWidth + 1) : 0;
-            e.CellStyle.Padding = new Padding(padding.Left, padding.Top, frame, padding.Bottom);
+            e.CellStyle.Padding = GlyphPadding(cell, padding);
             try
             {
-                e.Paint(e.ClipBounds, DataGridViewPaintParts.ErrorIcon);
+                e.Paint(e.ClipBounds, arrow ? DataGridViewPaintParts.All : DataGridViewPaintParts.ErrorIcon);
             }
             finally
             {
                 e.CellStyle.Padding = padding;
             }
+        }
+
+        /// <summary>
+        /// The padding Windows lays a cell's error glyph out with: the cell's own, its trailing side only the contrast
+        /// theme's frame, so the glyph stands in the room the column keeps (#147 S2, S8).
+        /// </summary>
+        private Padding GlyphPadding(DataGridViewCell cell, Padding padding)
+        {
+            int frame = HighContrast && _pending.Contains(cell) ? Scaled(ContrastFrameGap + ContrastFrameWidth + 1) : 0;
+            return new Padding(padding.Left, padding.Top, frame, padding.Bottom);
+        }
+
+        /// <summary>
+        /// The style a cell's error glyph is laid out with, for its hit test (#147 S6): Windows shows the glyph's tooltip
+        /// over <see cref="DataGridViewCell.ErrorIconBounds"/>, which it measures from this style, so the tooltip stands
+        /// where <see cref="PaintParts"/> draws the glyph.
+        /// </summary>
+        internal DataGridViewCellStyle GlyphStyle(DataGridViewCell cell, DataGridViewCellStyle style)
+        {
+            var glyph = new DataGridViewCellStyle(style);
+            glyph.Padding = GlyphPadding(cell, style.Padding);
+            return glyph;
         }
 
         /// <summary>The frame a selected waiting cell takes: Windows' highlight, or its text colour where the highlight is under 3:1 on the fill.</summary>
@@ -1508,15 +1534,52 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// A cell's padding: room for the glyph at its trailing side when it has one (#147 item 12), and, under a contrast
-        /// theme, room each side for a waiting cell's inset frame (#147 S4); its column widens when the cell no longer fits.
+        /// A cell's padding: its column keeps room for the glyph at the trailing side while any of its cells has one (#147
+        /// item 12, S8), and, under a contrast theme, a waiting cell keeps room each side for its inset frame (#147 S4); the
+        /// column widens when the cell no longer fits.
         /// </summary>
         private void Pad(DataGridViewCell cell)
         {
+            if (cell.DataGridView != this) return;
+            if (RoomForColumn(cell.OwningColumn))
+            {
+                foreach (DataGridViewCell framed in _pending.Where(c => c != cell && c.DataGridView == this && c.OwningColumn == cell.OwningColumn).ToList())
+                    PadCell(framed);
+            }
+            PadCell(cell);
+        }
+
+        private void PadCell(DataGridViewCell cell)
+        {
             bool glyph = !string.IsNullOrEmpty(cell.ErrorText);
             int frame = HighContrast && _pending.Contains(cell) ? Scaled(ContrastFrameGap + ContrastFrameWidth + 1) : 0;
-            if (glyph || frame > 0 || cell.HasStyle) cell.Style.Padding = new Padding(frame, 0, frame + (glyph ? Scaled(GlyphRoom) : 0), 0);
+            if (frame > 0) cell.Style.Padding = new Padding(frame, 0, frame + ColumnRoom(cell.OwningColumn), 0);
+            else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
             if (glyph || frame > 0) RoomForGlyph(cell);
+        }
+
+        /// <summary>The trailing room a column keeps for its cells' glyphs (#147 S8): <see cref="GlyphRoom"/> while one has a glyph, else none.</summary>
+        private static int ColumnRoom(DataGridViewColumn column) => column.HasDefaultCellStyle ? column.DefaultCellStyle.Padding.Right : 0;
+
+        /// <summary>
+        /// Gives a column the glyph's room while any of its cells shows a glyph, and takes it back when none does (#147 S8),
+        /// so a number with a glyph ends where the rest of its column ends; the column widens to its widest cell with the
+        /// room. True when the room changed.
+        /// </summary>
+        private bool RoomForColumn(DataGridViewColumn column)
+        {
+            if (column == null || column.Name == DeleteColumnName) return false;
+            bool glyph = false;
+            for (int i = 0; i < Rows.Count && !glyph; i++) glyph = !string.IsNullOrEmpty(Rows[i].Cells[column.Index].ErrorText);
+            int room = glyph ? Scaled(GlyphRoom) : 0;
+            if (ColumnRoom(column) == room) return false;
+            column.DefaultCellStyle.Padding = glyph ? new Padding(0, 0, room, 0) : Padding.Empty;
+            if (glyph && IsHandleCreated)
+            {
+                int wanted = column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true);
+                if (column.Width < wanted) column.Width = wanted;
+            }
+            return true;
         }
 
         /// <summary>
@@ -1994,6 +2057,7 @@ namespace mbi.platform.window
             _gridRowOf.Remove(row);
             _rows.Remove(row);
             Rows.Remove(gridRow);
+            foreach (DataGridViewColumn column in Columns) RoomForColumn(column);
         }
 
         /// <summary>A row waiting to be deleted takes no edit, paste or clear (#147 N10); its words say why.</summary>
@@ -2036,7 +2100,11 @@ namespace mbi.platform.window
             _findings.Clear();
             _rowFindings.Clear();
             _tableProblems.Clear();
-            foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
+            foreach (DataGridViewColumn column in Columns)
+            {
+                column.HeaderCell.ErrorText = string.Empty;
+                RoomForColumn(column);
+            }
         }
 
         private void EndEditing()
