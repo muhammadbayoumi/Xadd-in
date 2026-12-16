@@ -78,6 +78,27 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// The types lack the optional Pile count column, so each type counts its piles, and P2 has none. The platform's
+        /// finding of the missing column folds nothing: the core's V-01 on P2's count is that type's own finding, not a
+        /// column blank on every row, so it keeps P2's cell.
+        /// </summary>
+        [Fact]
+        public void A_core_issue_on_a_missing_optional_column_keeps_its_own_cell()
+        {
+            object[] headers = RebarXTables.PileTypes.Columns.Select(c => (object)c.Header).Where(h => (string)h != "Pile count").ToArray();
+            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers,
+                Sheet.Row("P1", 1200, 75, 18000),
+                Sheet.Row("P2", 1200, 75, 18000));
+            PileInput input = PileInput.Read(Example.Workbook(types));
+
+            IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
+
+            Assert.Equal(new[] { "PileTypes 0 '' Pile count: table.missing-optional-header | ", "PileTypes 6 'P2' Type:  | Z-02 Z-02",
+                                 "PileTypes 6 'P2' Pile count:  | V-01" },
+                         groups.Where(g => g.Cell.TableId == PileTables.Types).Select(Describe));
+        }
+
+        /// <summary>
         /// A zone's key is its Type and its No. together: a key of two columns names no one cell, so the platform's repeated
         /// key stays on the whole row, and that row's group comes before its cells' groups, such as a Count that is text.
         /// </summary>
