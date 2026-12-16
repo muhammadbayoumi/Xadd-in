@@ -119,7 +119,7 @@ namespace mbi.rebarx.ui.results
         /// highest severity, a platform finding at its own (<see cref="PileInput.IsWarning"/>). A cell is a group of
         /// <see cref="Group"/>, so the count follows the summary's lines, with one join: the rows of one key typed more than
         /// once in a table, which the platform finds on each row, are one finding, as a pile mark typed on two rows is
-        /// (keys compare as the platform compares them, <see cref="TableReading.KeyComparer"/>). Linear in the findings.
+        /// (keys compare as the platform compares them, <see cref="TableReading.KeyComparer"/>). It costs one <see cref="Group"/>, which sorts the cells, and one pass over them.
         /// </summary>
         public static FindingCounts Count(PileInput input, IEnumerable<Issue> issues)
         {
