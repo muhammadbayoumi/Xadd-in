@@ -22,7 +22,7 @@ namespace RebarX.Core.Tests
         {
             var pinned = new Dictionary<string, string>
             {
-                { "Preferences", "Preferences" },
+                { "Settings", "Settings" },
                 { "Types", "PileTypes" },
                 { "Longitudinal", "LongitudinalZones" },
                 { "Spiral", "SpiralZones" },

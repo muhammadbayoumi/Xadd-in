@@ -17,7 +17,7 @@ namespace mbi.rebarx.ui
     /// - a mark as Excel shows it, a number in it as the platform writes its key, and an error as "";
     /// - an option left blank as its choice numbered 0, the recommended one (#278 item 11), and an option that holds none
     ///   of its choices as a number outside them, which V-01 refuses, so a mistyped option never becomes the default.
-    /// - a type's cover or pile count left blank as null: the core then takes the cover in Preferences, and counts the
+    /// - a type's cover or pile count left blank as null: the core then takes the cover in Settings, and counts the
     ///   type's rows in Piles (R1b, #310 issuecomment-7747486697);
     /// - a zone's From and To, which no table holds, from the lengths of its type's zones in the order of their No.: each
     ///   zone starts where the one before it ended, the first at the top of the cage, and ends its Length lower; a Length
@@ -58,7 +58,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Maps a read of the six tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
-        /// an empty table. The Preferences table is read from its first row; without one, its numbers are blank and its
+        /// an empty table. The Settings table is read from its first row; without one, its numbers are blank and its
         /// options take their recommended choices. The platform's own findings say what is wrong with either.
         /// </summary>
         public static PileInput Read(WorkbookSnapshot read)
@@ -66,8 +66,8 @@ namespace mbi.rebarx.ui
             if (read == null) throw new ArgumentNullException(nameof(read));
             IReadOnlyDictionary<string, TableSnapshot> tables = read.Tables;
 
-            RowSnapshot preferences = RowsOf(tables, PileTables.Preferences).FirstOrDefault();
-            Func<string, CellValue> setting = column => preferences == null ? CellValue.Empty : Cell(preferences, PileTables.Preferences, column);
+            RowSnapshot preferences = RowsOf(tables, PileTables.Settings).FirstOrDefault();
+            Func<string, CellValue> setting = column => preferences == null ? CellValue.Empty : Cell(preferences, PileTables.Settings, column);
 
             var before = new Dictionary<string, int[]>(StringComparer.Ordinal);
             var project = new PileProject(
@@ -101,7 +101,7 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// The cell an issue cites (<see cref="Issue.Cells"/>), or <c>null</c> for <see cref="SourceRef.None"/>. A table
         /// and a column are the core's names; one the tables do not hold is the core's mistake, and throws
-        /// <see cref="KeyNotFoundException"/>. A row the read does not hold, such as the Preferences row of a table without
+        /// <see cref="KeyNotFoundException"/>. A row the read does not hold, such as the Settings row of a table without
         /// one, names its table and, when the issue names one, its column, with <see cref="InputCell.SheetRow"/> 0 and no key.
         /// A zone's From and To, which no table holds, are the Length they came from: a To its own zone's, and a From the
         /// Length of the zone before it, or, for a zone that starts at the top of the cage, its own row.
@@ -248,7 +248,7 @@ namespace mbi.rebarx.ui
     /// <summary>
     /// Where a cell sits in the workbook: its table, its row and its column. A cell the core cites is one column of one
     /// row, a whole row (no header), a whole table (sheet row 0, no header), or one column of a whole table (sheet row 0
-    /// with a header), as for the Preferences row of a table without one. A cell the platform reports may also sit on the
+    /// with a header), as for the Settings row of a table without one. A cell the platform reports may also sit on the
     /// header row, with no key, as a repeated header does (<see cref="TableProblem"/>).
     /// </summary>
     public sealed class InputCell
@@ -276,7 +276,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The row's key, as the platform built it (<see cref="RowSnapshot.Key"/>): "" for a row whose key cell is blank or
-        /// holds an error, and for the Preferences row; <c>null</c> when the cell is in no body row: <see cref="SheetRow"/>
+        /// holds an error, and for the Settings row; <c>null</c> when the cell is in no body row: <see cref="SheetRow"/>
         /// 0, or the header row. A row is found again by its key and its sheet row together, since a key can be blank or
         /// shared.
         /// </summary>

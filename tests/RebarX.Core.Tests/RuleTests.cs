@@ -49,7 +49,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Assert.Equal(IssueSeverity.Error, issue.Severity);
-            Expect.Cell(issue.Cells.Single(), PileTables.Preferences, 0, PileTables.StockLength);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.StockLength);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, null), (OutputKind.SpiralBars, null), (OutputKind.RingBars, null));
             Assert.Equal("NaN", issue.Data["value"]);
             Assert.Equal(PileTables.StockLength, issue.Data["field"]);
@@ -75,7 +75,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
-            Expect.Cell(issue.Cells.Single(), PileTables.Preferences, 0, column);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, column);
             Assert.Equal(250.0, Number(issue, "value"));
             Expect.Blocks(issue, (Kind(role), null));
             Expect.Only(schedule, PileRules.ValueImpossible);
@@ -817,7 +817,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
-            Expect.Cell(issue.Cells.Single(), PileTables.Preferences, 0, column);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, column);
             Assert.Equal("1", issue.Data["max"]);
             Assert.Equal("true", issue.Data["whole"]);
             var keys = new List<(OutputKind, string)>();
@@ -853,7 +853,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
-            Expect.Cell(issue.Cells.Single(), PileTables.Preferences, 0, column);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, column);
             Assert.Equal(last, issue.Data["max"]);
             Assert.Equal("true", issue.Data["whole"]);
             Expect.Blocks(issue, (Kind(role), "P1"));
@@ -1211,7 +1211,7 @@ namespace RebarX.Core.Tests
             Assert.Equal("longitudinal", issue.Data["role"]);
             Assert.Equal(6400.0, Number(issue, "lap"));
             Assert.Equal(12000.0, Number(issue, "stock"));
-            Expect.Cell(issue.Cells[0], PileTables.Preferences, 0, PileTables.LapLongitudinal);
+            Expect.Cell(issue.Cells[0], PileTables.Settings, 0, PileTables.LapLongitudinal);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
             Expect.Only(schedule, PileRules.LapTooLong);
         }
@@ -1240,7 +1240,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.LapTooLong);
             Assert.Equal("spiral", issue.Data["role"]);
-            Expect.Cell(issue.Cells[0], PileTables.Preferences, 0, PileTables.LapSpiral);
+            Expect.Cell(issue.Cells[0], PileTables.Settings, 0, PileTables.LapSpiral);
             Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
             Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring));
         }
@@ -1296,7 +1296,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(280.0, Number(issue, "lap"));
             Assert.Equal(300.0, Number(issue, "minimum"));
             Assert.Equal(2, issue.Cells.Count);
-            Expect.Cell(issue.Cells[0], PileTables.Preferences, 0, PileTables.LapLongitudinal);
+            Expect.Cell(issue.Cells[0], PileTables.Settings, 0, PileTables.LapLongitudinal);
             Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 0, PileTables.Bar);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
             Expect.Only(schedule, PileRules.LapTooShort);
@@ -1328,7 +1328,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.LapTooShort);
             Assert.Equal("spiral", issue.Data["role"]);
             Assert.Equal(290.0, Number(issue, "lap"));
-            Expect.Cell(issue.Cells[0], PileTables.Preferences, 0, PileTables.LapSpiral);
+            Expect.Cell(issue.Cells[0], PileTables.Settings, 0, PileTables.LapSpiral);
             Expect.Cell(issue.Cells[1], PileTables.Spiral, 0, PileTables.Bar);
             Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
             Expect.Only(schedule, PileRules.LapTooShort);
@@ -1752,7 +1752,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue option = Expect.Single(schedule, PileRules.ValueImpossible);
-            Expect.Cell(option.Cells.Single(), PileTables.Preferences, 0, PileTables.LapClearSpacing);
+            Expect.Cell(option.Cells.Single(), PileTables.Settings, 0, PileTables.LapClearSpacing);
             Assert.Equal("1", option.Data["max"]);
             Assert.Empty(option.Blocks);
             Assert.False(Expect.Single(schedule, PileRules.ClearSpacing).Data.ContainsKey("lap"));     // the zone's, 132 mm
@@ -2068,7 +2068,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
-            Expect.Cell(issue.Cells.Single(), PileTables.Preferences, 0, PileTables.Cover);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Cover);
             Assert.False(issue.Data.ContainsKey("type"));
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
                           (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"), (OutputKind.RingBars, "P2"));
@@ -2097,7 +2097,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.NoRoom);
             Assert.Equal(2, issue.Cells.Count);
             Expect.Cell(issue.Cells[0], PileTables.Types, 0, PileTables.Diameter);
-            Expect.Cell(issue.Cells[1], PileTables.Preferences, 0, PileTables.Cover);
+            Expect.Cell(issue.Cells[1], PileTables.Settings, 0, PileTables.Cover);
         }
 
         [Theory]
