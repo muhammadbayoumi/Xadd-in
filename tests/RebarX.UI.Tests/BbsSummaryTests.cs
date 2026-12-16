@@ -88,6 +88,23 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain("The shape code of rings is pending.", lines);
         }
 
+        [Theory]
+        [InlineData("A,1", "\"A,1\"")]
+        [InlineData("A;1", "\"A;1\"")]
+        [InlineData("A(1", "\"A(1\"")]
+        [InlineData("A)1", "\"A)1\"")]
+        [InlineData("A\"1", "\"A\"\"1\"")]
+        [InlineData("A 1", "A 1")]
+        public void A_value_holding_a_separator_is_quoted(string mark, string written)
+        {
+            // Two piles share the mark: the core's P-01 names it.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row(mark, "P1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row(mark, "P1", 1003.6, 2000, -2.5, -20.5));
+
+            Assert.Contains(Lines(piles), l => l.Contains("P-01 Warning (pile " + written + ", count 2)"));
+        }
+
         [Fact]
         public void A_mark_typed_twice_counts_as_one_error_and_is_listed_by_its_message()
         {
