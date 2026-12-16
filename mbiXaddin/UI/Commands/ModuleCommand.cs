@@ -166,7 +166,7 @@ namespace mbiXaddin.UI.Commands
             {
                 // The runtime contains the module's own failures (ring 1); this is the host's, so it says so once.
                 _log?.LogError($"Module '{_module.Id}' press failed.", ex, SourceName);
-                DialogHelper.ShowError("An unexpected error occurred while opening " + _module.DisplayName + ".", _module.DisplayName);
+                DialogHelper.Say(CommandDialogCopy.Failed("open " + _module.DisplayName));
             }
         }
 
