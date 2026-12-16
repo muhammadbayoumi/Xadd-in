@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using Xunit;
 
@@ -224,9 +225,55 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_bbs_of_an_input_builds_its_schedule_and_keeps_the_input()
+        {
+            PileInput input = PileInput.Read(Example.Workbook());
+
+            BbsSchedule bbs = BbsSchedule.Of(input);
+
+            Assert.Same(input, bbs.Input);
+            Assert.Equal(Show.Schedule(PileSchedule.Build(input.Project)), Show.Schedule(bbs.Schedule));
+            Assert.False(bbs.HasError);
+            Assert.Null(BbsSchedule.Of(bbs.Schedule).Input);
+        }
+
+        [Fact]
+        public void An_Error_of_the_core_or_of_the_platform_stands_and_a_warning_does_not()
+        {
+            // A ring size of 0 (V-01, the core's); a pile mark typed twice (the platform's repeated key); no Pile count column
+            // (the platform's missing optional column, a Warning).
+            TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, new object[] { "Type", "Diameter", "Cover", "Cage length" },
+                                                  Sheet.Row("P1", 1200, 75, 18000));
+
+            Assert.Equal(new[] { true, true, false },
+                         new[] { rings, piles, types }.Select(t => BbsSchedule.Of(PileInput.Read(Example.Workbook(t))).HasError));
+        }
+
+        /// <summary>Every kind the platform finds is an Error, except a missing optional column. Linear in the kinds.</summary>
+        [Fact]
+        public void Only_a_missing_optional_column_is_a_warning_of_the_platform()
+        {
+            IEnumerable<TableProblemKind> kinds = Enum.GetValues(typeof(TableProblemKind)).Cast<TableProblemKind>();
+
+            Assert.Equal(new[] { TableProblemKind.MissingOptionalHeader },
+                         kinds.Where(k => PileInput.IsWarning(new TableProblem(k, "rule", "message"))));
+        }
+
+        [Fact]
+        public void A_null_input_is_refused()
+        {
+            Assert.Equal("problem", Assert.Throws<ArgumentNullException>(() => PileInput.IsWarning(null)).ParamName);
+            Assert.Equal("input", Assert.Throws<ArgumentNullException>(() => BbsSchedule.Of((PileInput)null)).ParamName);
+        }
+
+        [Fact]
         public void A_null_schedule_is_refused()
         {
-            Assert.Throws<ArgumentNullException>(() => BbsSchedule.Of(null));
+            Assert.Throws<ArgumentNullException>(() => BbsSchedule.Of((PileSchedule)null));
         }
 
         private static CellValue Cell(double? value) => value.HasValue ? CellValue.FromNumber(value.Value) : CellValue.Empty;

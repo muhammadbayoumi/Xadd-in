@@ -57,6 +57,19 @@ namespace mbi.rebarx.ui
         internal IReadOnlyDictionary<string, TableSnapshot> Tables => _tables;
 
         /// <summary>
+        /// Whether a platform finding is a Warning: only a missing optional column is, as the platform says of it
+        /// (<see cref="TableProblemKind.MissingOptionalHeader"/>); every other finding is an Error. The one place RebarX decides it.
+        /// </summary>
+        public static bool IsWarning(TableProblem problem)
+        {
+            if (problem == null) throw new ArgumentNullException(nameof(problem));
+            return problem.Kind == TableProblemKind.MissingOptionalHeader;
+        }
+
+        /// <summary>Whether any of the platform's findings in the tables read is an Error (<see cref="IsWarning"/>).</summary>
+        internal bool HasError => _tables.Values.SelectMany(t => t.Problems).Any(p => !IsWarning(p));
+
+        /// <summary>
         /// Maps a read of the six tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
         /// an empty table. The Settings table is read from its first row; without one, its numbers are blank and its
         /// options take their recommended choices. The platform's own findings say what is wrong with either.

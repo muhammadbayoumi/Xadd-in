@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using Xunit;
 
@@ -162,6 +163,22 @@ namespace RebarX.UI.Tests
             BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
 
             Assert.Equal("P1", masses.ByType.Rows.Single()[0].Text);
+            Assert.Equal(new[] { "Total written", "Total written" }, new[] { masses.BySize.TotalRow[0].Text, masses.ByType.TotalRow[0].Text });
+        }
+
+        [Fact]
+        public void A_platform_error_makes_the_totals_read_total_written()
+        {
+            // Two piles share the mark A1: the platform's repeated key is an Error, though the core's P-01 is a Warning and
+            // every type is written.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Example.Workbook(piles)));
+            Assert.True(bbs.Schedule.IsComplete);
+
+            BbsMasses masses = BbsMasses.Of(bbs);
+
             Assert.Equal(new[] { "Total written", "Total written" }, new[] { masses.BySize.TotalRow[0].Text, masses.ByType.TotalRow[0].Text });
         }
 
