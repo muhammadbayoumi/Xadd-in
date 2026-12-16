@@ -197,8 +197,8 @@ namespace mbi.rebarx.ui
         /// </summary>
         public static IReadOnlyDictionary<string, CellValue> StartingSettingsRow()
         {
-            Table preferences = ByName[PileTables.Settings];
-            return new ReadOnlyDictionary<string, CellValue>(preferences.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
+            Table settings = ByName[PileTables.Settings];
+            return new ReadOnlyDictionary<string, CellValue>(settings.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
         }
 
         /// <summary>The core's number of the choice an option cell holds, or null when the cell holds none of its choices.</summary>
