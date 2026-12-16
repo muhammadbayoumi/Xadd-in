@@ -31,9 +31,61 @@ namespace Platform.Tests.Editing
 
         private static CellValue[] Row(double no, string name, double length) => new[] { N(no), T(name), N(length) };
 
+        /// <summary>The in-memory store, with refused reads and a throwing call on request (gate #555, R1).</summary>
+        private sealed class Script : ITableStore
+        {
+            private readonly InMemoryTableStore _inner;
+
+            public Script(InMemoryTableStore inner)
+            {
+                _inner = inner;
+            }
+
+            /// <summary>The next reads are refused with this outcome, as many as <see cref="ReadsRefused"/>.</summary>
+            public WriteOutcome ReadOutcome = WriteOutcome.Busy;
+            public int ReadsRefused;
+
+            /// <summary>After the next write that is written, the reads are refused this many times.</summary>
+            public int ReadsRefusedAfterWrite;
+
+            /// <summary>The next write, insert or delete throws.</summary>
+            public bool ThrowNext;
+
+            public ReadResult Read(TableSchema schema)
+            {
+                if (ReadsRefused == 0) return _inner.Read(schema);
+                ReadsRefused--;
+                return ReadResult.Fail(ReadOutcome, "Read refused as asked.");
+            }
+
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => After(() => _inner.Write(schema, writes));
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
+                After(() => _inner.InsertRows(schema, position, rows));
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => After(() => _inner.DeleteRows(schema, rows));
+
+            private WriteResult After(Func<WriteResult> call)
+            {
+                if (ThrowNext)
+                {
+                    ThrowNext = false;
+                    throw new InvalidOperationException("The store failed as asked.");
+                }
+                WriteResult result = call();
+                if (result.Outcome == WriteOutcome.Written && ReadsRefusedAfterWrite > 0)
+                {
+                    ReadsRefused = ReadsRefusedAfterWrite;
+                    ReadsRefusedAfterWrite = 0;
+                }
+                return result;
+            }
+        }
+
         private sealed class Rig
         {
             public readonly InMemoryTableStore Store = new InMemoryTableStore(TextHasher.Instance);
+            public readonly Script Script;
             public readonly EditService Service;
             public readonly List<ModelChange> Changes = new List<ModelChange>();
             public readonly List<EditTicket> Ended = new List<EditTicket>();
@@ -42,7 +94,8 @@ namespace Platform.Tests.Editing
             {
                 Store.Add("items", "Demo_Items", HeaderRow, Headers, rows);
                 Store.Add("parts", "Demo_Parts", 1, new[] { "Part" }, new[] { new[] { T("P1") } });
-                Service = new EditService(new[] { Items(), Parts() }, Store, TextHasher.Instance);
+                Script = new Script(Store);
+                Service = new EditService(new[] { Items(), Parts() }, Script, TextHasher.Instance);
                 Service.Reload();
                 Service.ModelChanged += (s, e) => Changes.Add(e);
                 Service.PendingEnded += (s, e) => Ended.Add(e);
@@ -416,6 +469,334 @@ namespace Platform.Tests.Editing
             Assert.Equal(N(2), Assert.Single(batch.Sets).Value);
             Assert.Throws<InvalidOperationException>(() => batch.DeleteRow("items", row));
             Assert.Throws<InvalidOperationException>(() => new EditBatch("y").DeleteRow("items", row).Set("items", row, "Length", N(1)));
+        }
+
+        // Gate #555: a waiting batch follows the rows an earlier batch deleted or inserted (R2 must fix M1, should fix S1).
+
+        private static CellValue[] Keyless(string name, double length) => new[] { CellValue.Empty, T(name), N(length) };
+
+        private static CellValue Stored(Rig rig, string name, string header) =>
+            rig.Store.Read(Items()).Snapshot.Rows.Single(r => r["Name"] == T(name))[header];
+
+        private static IReadOnlyDictionary<string, CellValue> Values(double no, string name) =>
+            new Dictionary<string, CellValue> { { "No", N(no) }, { "Name", T(name) } };
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_waiting_set_follows_its_row_after_an_earlier_delete_above_it(bool repeatedKey)
+        {
+            Rig rig = repeatedKey ? new Rig(Row(1, "a", 10), Row(2, "b", 20), Row(2, "c", 20))
+                                  : new Rig(Row(1, "a", 10), Keyless("b", 20), Keyless("c", 20));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("delete a").DeleteRow("items", rig.At(4)));
+            rig.Service.Submit(new EditBatch("b").Set("items", rig.At(5), "Length", N(25)));
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(N(25), Stored(rig, "b", "Length"));
+            Assert.Equal(N(20), Stored(rig, "c", "Length"));
+            Assert.All(rig.Ended, t => Assert.Equal(EditStatus.Written, t.Status));
+        }
+
+        [Fact]
+        public void A_waiting_set_follows_its_row_after_an_earlier_insert_above_it()
+        {
+            Rig rig = new Rig(Row(1, "a", 10), Keyless("b", 20), Keyless("c", 20));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("new").InsertRow("items", 0, Values(9, "z")));
+            rig.Service.Submit(new EditBatch("b").Set("items", rig.At(5), "Length", N(25)));
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(N(25), Stored(rig, "b", "Length"));
+            Assert.Equal(N(20), Stored(rig, "c", "Length"));
+        }
+
+        [Fact]
+        public void A_waiting_set_on_a_row_an_earlier_batch_deleted_is_a_conflict()
+        {
+            Rig rig = new Rig(Row(1, "a", 10), Keyless("b", 20), Keyless("c", 20));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("delete b").DeleteRow("items", rig.At(5)));
+            rig.Service.Submit(new EditBatch("b").Set("items", rig.At(5), "Length", N(25)));
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(EditRefusal.Conflict, rig.Ended.Single(t => t.Batch.Description == "b").Refusal);
+            Assert.Equal(N(20), Stored(rig, "c", "Length"));
+        }
+
+        [Fact]
+        public void A_waiting_insert_follows_an_earlier_delete_and_insert()
+        {
+            Rig rig = Three();
+            rig.Store.FailNext(WriteOutcome.Busy, 2);
+            rig.Service.Submit(new EditBatch("delete a").DeleteRow("items", rig.At(4)));
+            rig.Service.Submit(new EditBatch("before c").InsertRow("items", 2, Values(7, "y")));
+
+            // Planned on 1, 2, 3 while the delete waits: an append at 3, which the delete would leave past the end.
+            EditTicket append = rig.Service.Submit(new EditBatch("append").InsertRow("items", 3, Values(9, "z")));
+
+            Assert.Equal(EditStatus.Written, append.Status);
+            Assert.All(rig.Ended, t => Assert.Equal(EditStatus.Written, t.Status));
+            Assert.Equal(new[] { "2", "7", "3", "9" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_waiting_append_after_an_earlier_append_goes_below_it()
+        {
+            Rig rig = Three();
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("first").InsertRow("items", 3, Values(8, "y")));
+            rig.Service.Submit(new EditBatch("second").InsertRow("items", 3, Values(9, "z")));
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(new[] { "1", "2", "3", "8", "9" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_sort_keeps_an_inserts_slot_as_the_batch_saw_it()
+        {
+            Rig rig = Three();
+            RowRef one = rig.At(4);
+            rig.Store.MoveRow("items", 4, 6);
+
+            // The batch saw 1, 2, 3, deleted 1 and put 7 in slot 2: the second of what it left, wherever a sort put 1.
+            EditTicket ticket = rig.Service.Submit(new EditBatch("x").DeleteRow("items", one).InsertRow("items", 2, Values(7, "y")));
+
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            Assert.Equal(new[] { "2", "7", "3" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        // Gate #555, R1.
+
+        [Fact]
+        public void A_written_key_whose_read_back_is_refused_is_published_as_the_windows_change_once_read()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("renumber").Set("items", rig.At(5), "No", N(9)));
+
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            Assert.Empty(rig.Changes);
+            rig.Service.RetryPending();
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Equal(ChangeOrigin.Window, change.Origin);
+            Assert.Equal(("2", "9", 5), change.Rekeyed.Select(k => (k.OldKey, k.NewKey, k.SheetRow)).Single());
+            Assert.Equal("9", rig.At(5).Key);
+        }
+
+        [Fact]
+        public void A_waiting_batch_waits_while_an_earlier_write_cannot_be_read_back()
+        {
+            Rig rig = new Rig(Row(1, "a", 10), Keyless("b", 20), Keyless("c", 20));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("delete a").DeleteRow("items", rig.At(4)));
+            rig.Script.ReadsRefusedAfterWrite = 2;
+
+            // The delete is written, its read back is refused, and so is the read before the set.
+            EditTicket ticket = rig.Service.Submit(new EditBatch("b").Set("items", rig.At(5), "Length", N(25)));
+
+            Assert.Equal(WaitReason.Busy, ticket.WaitingFor);
+            Assert.Equal(0, rig.Service.RetryPending());
+            Assert.Equal(N(25), Stored(rig, "b", "Length"));
+            Assert.Equal(N(20), Stored(rig, "c", "Length"));
+        }
+
+        [Fact]
+        public void A_sorted_row_whose_read_again_is_busy_waits()
+        {
+            Rig rig = Three();
+            rig.Store.FailNext(WriteOutcome.Moved);
+            rig.Script.ReadsRefused = 1;
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("x").Set("items", rig.At(4), "Length", N(11)));
+
+            Assert.Equal(EditStatus.Waiting, ticket.Status);
+            Assert.Equal(WaitReason.Busy, ticket.WaitingFor);
+            Assert.True(rig.Service.Current.Tables.ContainsKey("items"));
+            Assert.Equal(0, rig.Service.RetryPending());
+            Assert.Equal(N(11), rig.Cell(4, "Length"));
+        }
+
+        [Fact]
+        public void A_batch_whose_store_threw_is_dropped_and_never_written_later()
+        {
+            Rig rig = Three();
+            rig.Script.ThrowNext = true;
+
+            Assert.Throws<InvalidOperationException>(() =>
+                rig.Service.Submit(new EditBatch("thrown").Set("items", rig.At(4), "Length", N(11))));
+            Assert.Empty(rig.Service.Pending);
+            rig.Service.Submit(new EditBatch("other").Set("items", rig.At(6), "Length", N(33)));
+
+            Assert.Equal(N(10), rig.Cell(4, "Length"));
+            Assert.Equal(N(33), rig.Cell(6, "Length"));
+        }
+
+        [Fact]
+        public void An_edits_duplicate_key_reads_as_the_read_paths_finding()
+        {
+            Rig rig = Three();
+
+            EditTicket set = rig.Service.Submit(new EditBatch("dup").Set("items", rig.At(5), "No", N(1)));
+            EditTicket insert = rig.Service.Submit(new EditBatch("dup").InsertRow("items", 0, Values(3, "z")));
+            rig.Store.SetCell("items", 5, "No", N(1));
+            TableProblem read = rig.Store.Read(Items()).Snapshot.Problems.Single(p => p.Kind == TableProblemKind.DuplicateKey && p.SheetRow == 5);
+
+            Assert.Equal(read.Message, Assert.Single(set.Problems).Message);
+            Assert.Equal("The key '3' is also on row 6.", Assert.Single(insert.Problems).Message);
+        }
+
+        // Gate #555, R2 S2: a paste of many cells stays linear.
+
+        [Fact]
+        public void A_paste_of_twenty_thousand_cells_is_built_and_submitted_quickly()
+        {
+            string[] headers = Enumerable.Range(0, 21).Select(i => i == 0 ? "No" : "C" + i).ToArray();
+            var schema = new TableSchema("big", "Demo_Big", new[] { "No" },
+                headers.Select(h => new ColumnSpec(h, ColumnType.Number, required: false)).ToArray(), new TableSheetLayout("Big"));
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add("big", "Demo_Big", 1, headers, Enumerable.Range(1, 1000).Select(r => headers.Select((h, c) => N(c == 0 ? r : c)).ToArray()).ToArray());
+            var service = new EditService(new[] { schema }, store, TextHasher.Instance);
+            service.Reload();
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var batch = new EditBatch("paste");
+            foreach (RowSnapshot row in service.Current.Tables["big"].Rows)
+            {
+                for (int c = 1; c < headers.Length; c++) batch.Set("big", new RowRef(row.Key, row.SheetRow), headers[c], N(-c));
+            }
+            EditTicket ticket = service.Submit(batch);
+            watch.Stop();
+
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            Assert.Equal(20000, batch.Sets.Count);
+            Assert.True(watch.ElapsedMilliseconds < 3000, "20,000 cells took " + watch.ElapsedMilliseconds + " ms.");
+        }
+
+        // Gate #555, R3: assertions the mutants showed missing.
+
+        [Fact]
+        public void A_read_only_workbook_answers_read_only_before_the_value_rules_and_for_an_empty_batch()
+        {
+            Rig rig = Three();
+            rig.Service.ReadOnly = true;
+
+            Assert.Equal(EditRefusal.ReadOnly, rig.Service.Submit(new EditBatch("x").Set("items", rig.At(4), "Length", T("long"))).Refusal);
+            Assert.Equal(EditRefusal.ReadOnly, rig.Service.Submit(new EditBatch("empty")).Refusal);
+        }
+
+        [Fact]
+        public void An_inserted_rows_blank_values_pass_and_new_rows_without_a_key_are_no_duplicates()
+        {
+            Rig rig = Three();
+            var blanks = new Dictionary<string, CellValue> { { "No", CellValue.Empty }, { "Name", CellValue.Empty } };
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("two new").InsertRow("items", 3, blanks).InsertRow("items", 3, blanks));
+            EditTicket third = rig.Service.Submit(new EditBatch("third").InsertRow("items", 0, blanks));
+
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            Assert.Equal(EditStatus.Written, third.Status);
+            Assert.Equal(6, rig.Table.BodyRowCount);
+        }
+
+        [Fact]
+        public void A_duplicate_key_is_refused_at_once_while_another_batch_waits()
+        {
+            Rig rig = Three();
+            rig.Store.FailNext(WriteOutcome.Busy, 5);
+            rig.Service.Submit(new EditBatch("1").Set("items", rig.At(6), "Length", N(31)));
+            int calls = rig.Store.Calls;
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("dup").Set("items", rig.At(4), "No", N(2)));
+
+            Assert.Equal(EditRefusal.DuplicateKey, ticket.Refusal);
+            Assert.Equal(calls, rig.Store.Calls);
+            Assert.Single(rig.Service.Pending);
+        }
+
+        [Fact]
+        public void A_row_moved_twice_is_tried_once_more_only()
+        {
+            Rig rig = Three();
+            rig.Store.FailNext(WriteOutcome.Moved, 2);
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("x").Set("items", rig.At(4), "Length", N(11)));
+
+            Assert.Equal(EditRefusal.Conflict, ticket.Refusal);
+            Assert.Equal(2, rig.Store.Calls);
+            Assert.Equal(N(10), rig.Cell(4, "Length"));
+        }
+
+        [Fact]
+        public void A_batch_refused_after_its_deletes_were_written_says_so()
+        {
+            Rig rig = Three();
+            rig.Store.Remove("parts");
+
+            // The deletes in items run before the insert into parts.
+            EditTicket ticket = rig.Service.Submit(new EditBatch("x").DeleteRow("items", rig.At(4))
+                .InsertRow("parts", 0, new Dictionary<string, CellValue> { { "Part", T("P2") } }));
+
+            Assert.Equal(EditRefusal.Missing, ticket.Refusal);
+            Assert.True(ticket.PartlyWritten);
+            Assert.Equal(2, rig.Store.Read(Items()).Snapshot.Rows.Count);
+        }
+
+        [Fact]
+        public void A_handler_sees_the_new_tables()
+        {
+            Rig rig = Three();
+            long before = rig.Service.Current.Version;
+            long seenVersion = 0;
+            CellValue seen = CellValue.Empty;
+            rig.Service.ModelChanged += (s, e) =>
+            {
+                seenVersion = rig.Service.Current.Version;
+                seen = rig.Table.Rows.Single(r => r.SheetRow == 4)["Length"];
+            };
+
+            rig.Service.Submit(new EditBatch("x").Set("items", rig.At(4), "Length", N(11)));
+
+            Assert.True(seenVersion > before);
+            Assert.Equal(N(11), seen);
+        }
+
+        [Fact]
+        public void A_key_changed_by_hand_is_named_by_the_next_read()
+        {
+            Rig rig = Three();
+            rig.Store.SetCell("items", 5, "No", N(9));
+
+            rig.Service.Reload();
+
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Equal(ChangeOrigin.Reload, change.Origin);
+            Assert.Equal(("2", "9", 5), change.Rekeyed.Select(k => (k.OldKey, k.NewKey, k.SheetRow)).Single());
+        }
+
+        [Fact]
+        public void A_moved_row_without_a_unique_key_is_a_conflict_never_another_rows_write()
+        {
+            Rig keyless = new Rig(Row(1, "a", 10), Keyless("b", 20), Keyless("c", 30));
+            RowRef b = keyless.At(5);
+            keyless.Store.MoveRow("items", 5, 6);
+            Rig repeated = new Rig(Row(1, "a", 10), Row(2, "b", 20), Row(2, "c", 20));
+            RowRef b2 = repeated.At(5);
+            repeated.Store.MoveRow("items", 5, 4);
+
+            EditTicket one = keyless.Service.Submit(new EditBatch("x").Set("items", b, "Length", N(25)));
+            EditTicket two = repeated.Service.Submit(new EditBatch("x").Set("items", b2, "Length", N(25)));
+
+            Assert.Equal(EditRefusal.Conflict, one.Refusal);
+            Assert.Equal(EditRefusal.Conflict, two.Refusal);
+            Assert.Equal(N(30), Stored(keyless, "c", "Length"));
+            Assert.Equal(N(10), Stored(repeated, "a", "Length"));
+            Assert.Equal(N(20), Stored(repeated, "c", "Length"));
         }
     }
 }
