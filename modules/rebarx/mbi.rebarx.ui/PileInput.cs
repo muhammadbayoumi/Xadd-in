@@ -53,6 +53,9 @@ namespace mbi.rebarx.ui
         /// <summary>The six tables as the core takes them.</summary>
         public PileProject Project { get; }
 
+        /// <summary>The tables the read held, by table id, with the platform's own findings on each.</summary>
+        internal IReadOnlyDictionary<string, TableSnapshot> Tables => _tables;
+
         /// <summary>
         /// Maps a read of the six tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
         /// an empty table. The Preferences table is read from its first row; without one, its numbers are blank and its
