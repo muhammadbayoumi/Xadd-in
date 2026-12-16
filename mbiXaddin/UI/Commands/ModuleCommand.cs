@@ -137,8 +137,7 @@ namespace mbiXaddin.UI.Commands
             AddinSnapshot snap = _state?.Snapshot;
             if (snap == null) return;
 
-            bool blocked = _blocked || snap.IsBlockedByRequiredUpdate;
-            ModuleRibbonView view = Decide(snap, blocked);
+            ModuleRibbonView view = Decide(snap, ModuleButtonView.PressBlocked(_blocked, snap.IsBlockedByRequiredUpdate));
             ModuleClickAction action = ModuleButtonView.ClickActionFor(view.State);
 
             if (action == ModuleClickAction.ShowLocked)
@@ -174,7 +173,7 @@ namespace mbiXaddin.UI.Commands
         /// The handle of the window the user pressed from: the active window, read at the press, since Excel's
         /// application handle moves with the active workbook (SP-S, #131). Excel's own window when none is active.
         /// </summary>
-        private static IntPtr OwnerWindow()
+        private IntPtr OwnerWindow()
         {
             Excel.Application app = Globals.ThisAddIn.Application;
             Excel.Window window = null;
@@ -183,8 +182,10 @@ namespace mbiXaddin.UI.Commands
                 window = app.ActiveWindow;
                 return new IntPtr(window != null ? window.Hwnd : app.Hwnd);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // The module then opens with no owner window; the trace says why (DialogHelper.GetExcelOwner does the same).
+                _log?.LogDebug($"Module '{_module.Id}' press: no owner window ({ex.GetType().Name}: {ex.Message}).", SourceName);
                 return IntPtr.Zero;
             }
             finally
@@ -198,7 +199,7 @@ namespace mbiXaddin.UI.Commands
             if (_disposed) return;
             _disposed = true;
             try { _button.Click -= OnClick; }
-            catch (Exception ex) { Debug.WriteLine("ModuleCommand dispose: " + ex.Message); }
+            catch (Exception ex) { _log?.LogWarning($"Module '{_module.Id}' command dispose: {ex.Message}", SourceName); }
         }
     }
 }

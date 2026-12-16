@@ -115,5 +115,16 @@ namespace UI.Tests
 
             Assert.Throws<ArgumentOutOfRangeException>(() => ModuleButtonView.ClickActionFor((ModuleButtonState)99));
         }
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(false, true, true)]
+        [InlineData(true, true, true)]
+        public void A_press_is_blocked_by_the_latch_or_by_the_raw_flag(bool latchBlocked, bool updateRequired, bool expected)
+        {
+            // Design 2.4.3: a press can come before the latch has seen the notification, so it reads both.
+            Assert.Equal(expected, ModuleButtonView.PressBlocked(latchBlocked, updateRequired));
+        }
     }
 }

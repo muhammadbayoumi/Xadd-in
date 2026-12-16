@@ -207,13 +207,119 @@ namespace Sync.Tests
                 "boollockRibbon=_requiredUpdateLock.Observe(blocked,snap.UpdateState);}"));
         }
 
-        [Fact]
-        public void The_toggle_follows_the_groups_after_they_are_drawn()
+        private static void AssertToggleFollowsTheGroups(string ribbon)
         {
-            string body = SourceTextGuard.Body(Ribbon(), "privatevoidRenderModules(AddinSnapshotsnap,boolblocked)");
-            int draw = body.IndexOf(".Render(snap,", StringComparison.Ordinal);
+            string body = SourceTextGuard.Body(ribbon, "privatevoidRenderModules(AddinSnapshotsnap,boolblocked)");
+            // The latch's answer itself, never a constant: the draw must see the block the latch holds.
+            int draw = body.IndexOf("command.Render(snap,blocked);", StringComparison.Ordinal);
             int policy = body.IndexOf("ApplyModuleTabPolicy();", StringComparison.Ordinal);
-            Assert.True(draw >= 0 && policy > draw, "ApplyModuleTabPolicy must run after every module command has drawn.");
+            Assert.True(draw >= 0 && policy > draw, "ApplyModuleTabPolicy must run after every module command has drawn with the latch's answer.");
+        }
+
+        [Fact]
+        public void The_toggle_follows_the_groups_after_they_are_drawn() => AssertToggleFollowsTheGroups(Ribbon());
+
+        [Fact]
+        public void Self_test_catches_a_draw_that_drops_the_latch()
+        {
+            Assert.ThrowsAny<XunitException>(() => AssertToggleFollowsTheGroups(
+                "privatevoidRenderModules(AddinSnapshotsnap,boolblocked){foreach(ModuleCommandcommandin_moduleCommands)command.Render(snap,false);ApplyModuleTabPolicy();}"));
+        }
+
+        // ── D-M2 and design 2.5.3: the ribbon applies ModuleTabRule's verdict as it stands ─────────────────────────
+
+        private static void AssertTabPolicyApplied(string ribbon)
+        {
+            string policy = SourceTextGuard.Body(ribbon, "privatevoidApplyModuleTabPolicy()");
+            Assert.Contains("boolanyGroupVisible=_moduleCommands.Any(c=>c.GroupVisible);", policy, StringComparison.Ordinal);
+            Assert.Contains("varsteps=ModuleTabRule.Decide(anyGroupVisible,this.tglShowTabModule.Checked,this.tabModule.Visible);", policy, StringComparison.Ordinal);
+            Assert.Contains("if(steps.Collapse)CollapseModuleTabIfEmpty();", policy, StringComparison.Ordinal);
+            Assert.Contains("this.tglShowTabModule.Visible=steps.ToggleVisible;", policy, StringComparison.Ordinal);
+
+            string collapse = SourceTextGuard.Body(ribbon, "privatevoidCollapseModuleTabIfEmpty()");
+            Assert.Contains("this.tglShowTabModule.Checked=false;", collapse, StringComparison.Ordinal);
+            Assert.Contains("SetTabShown(this.tabModule,false,activateOnShow:false);", collapse, StringComparison.Ordinal);
+        }
+
+        private const string PlantedPolicy =
+            "privatevoidApplyModuleTabPolicy(){try{boolanyGroupVisible=_moduleCommands.Any(c=>c.GroupVisible);" +
+            "varsteps=ModuleTabRule.Decide(anyGroupVisible,this.tglShowTabModule.Checked,this.tabModule.Visible);" +
+            "if(steps.Collapse)CollapseModuleTabIfEmpty();" +
+            "if(this.tglShowTabModule.Visible!=steps.ToggleVisible)this.tglShowTabModule.Visible=steps.ToggleVisible;}catch(Exceptionex){}}";
+
+        private const string PlantedCollapse =
+            "privatevoidCollapseModuleTabIfEmpty(){if(this.tglShowTabModule.Checked)this.tglShowTabModule.Checked=false;" +
+            "SetTabShown(this.tabModule,false,activateOnShow:false);}";
+
+        [Fact]
+        public void The_ribbon_applies_the_Module_tab_rule() => AssertTabPolicyApplied(Ribbon());
+
+        [Fact]
+        public void Self_test_the_planted_policy_passes() => AssertTabPolicyApplied(PlantedPolicy + PlantedCollapse);
+
+        [Theory]
+        [InlineData("if(steps.Collapse)CollapseModuleTabIfEmpty();", "")]
+        [InlineData("this.tglShowTabModule.Visible=steps.ToggleVisible;", "this.tglShowTabModule.Visible=!steps.ToggleVisible;")]
+        [InlineData("this.tglShowTabModule.Checked=false;", "this.tglShowTabModule.Checked=true;")]
+        [InlineData("SetTabShown(this.tabModule,false,activateOnShow:false);", "")]
+        public void Self_test_catches_a_policy_that_ignores_the_rule(string find, string replace)
+        {
+            string planted = (PlantedPolicy + PlantedCollapse).Replace(find, replace);
+            Assert.ThrowsAny<XunitException>(() => AssertTabPolicyApplied(planted));
+        }
+
+        // ── ModuleCommand: the decisions left in a file no test compiles ────────────────────────────────────────
+
+        private static string Command()
+            => SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "UI", "Commands", "ModuleCommand.cs"));
+
+        private const string CtorSignature =
+            "publicModuleCommand(ModuleDescriptormodule,RibbonGroupgroup,RibbonButtonbutton,IAddinStatestate,IIconServiceicons,ILoggerServicelogger,ITelemetryServicetelemetry=null)";
+
+        private static void AssertCommandWiring(string command)
+        {
+            string ctor = SourceTextGuard.Body(command, CtorSignature);
+            // A Dark module shows only in a Developer build (design 2.5.6); a constant here shows it to every user.
+            Assert.Contains("_developerBuild=LogMode.Current==RuntimeMode.Developer;", ctor, StringComparison.Ordinal);
+            Assert.Contains("_button.Click+=OnClick;", ctor, StringComparison.Ordinal);
+
+            string render = SourceTextGuard.Body(command, "publicvoidRender(AddinSnapshotsnap,boolblocked)");
+            Assert.Contains("ModuleRibbonViewview=Decide(snap,blocked);", render, StringComparison.Ordinal);
+            Assert.Contains("_group.Visible=view.GroupVisible;", render, StringComparison.Ordinal);
+
+            string press = SourceTextGuard.Body(command, "publicasyncTaskExecuteAsync()");
+            Assert.Contains("ModuleRibbonViewview=Decide(snap,ModuleButtonView.PressBlocked(_blocked,snap.IsBlockedByRequiredUpdate));", press, StringComparison.Ordinal);
+            Assert.Contains("ModuleClickActionaction=ModuleButtonView.ClickActionFor(view.State);", press, StringComparison.Ordinal);
+            int refuse = press.IndexOf("if(action!=ModuleClickAction.Open)", StringComparison.Ordinal);
+            int returns = refuse < 0 ? -1 : press.IndexOf("return;", refuse, StringComparison.Ordinal);
+            int open = press.IndexOf("ModuleSession.OpenAsync(", StringComparison.Ordinal);
+            Assert.True(refuse >= 0 && returns > refuse && open > returns,
+                "A press must return before ModuleSession.OpenAsync unless ClickActionFor says Open.");
+        }
+
+        private const string PlantedCommand =
+            CtorSignature + "{_developerBuild=LogMode.Current==RuntimeMode.Developer;_button.Click+=OnClick;}" +
+            "publicvoidRender(AddinSnapshotsnap,boolblocked){ModuleRibbonViewview=Decide(snap,blocked);" +
+            "if(_group.Visible!=view.GroupVisible)_group.Visible=view.GroupVisible;}" +
+            "publicasyncTaskExecuteAsync(){ModuleRibbonViewview=Decide(snap,ModuleButtonView.PressBlocked(_blocked,snap.IsBlockedByRequiredUpdate));" +
+            "ModuleClickActionaction=ModuleButtonView.ClickActionFor(view.State);" +
+            "if(action!=ModuleClickAction.Open){return;}awaitModuleSession.OpenAsync(_module.Id,_entry.CommandId,OwnerWindow());}";
+
+        [Fact]
+        public void The_module_command_keeps_its_decisions() => AssertCommandWiring(Command());
+
+        [Fact]
+        public void Self_test_the_planted_command_passes() => AssertCommandWiring(PlantedCommand);
+
+        [Theory]
+        [InlineData("_developerBuild=LogMode.Current==RuntimeMode.Developer;", "_developerBuild=true;")]
+        [InlineData("_button.Click+=OnClick;", "")]
+        [InlineData("_group.Visible=view.GroupVisible;", "")]
+        [InlineData("PressBlocked(_blocked,snap.IsBlockedByRequiredUpdate)", "PressBlocked(_blocked,false)")]
+        [InlineData("if(action!=ModuleClickAction.Open)", "if(action==ModuleClickAction.ShowLocked)")]
+        public void Self_test_catches_a_command_that_drops_a_decision(string find, string replace)
+        {
+            Assert.ThrowsAny<XunitException>(() => AssertCommandWiring(PlantedCommand.Replace(find, replace)));
         }
     }
 }

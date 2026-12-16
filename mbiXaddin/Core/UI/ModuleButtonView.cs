@@ -170,6 +170,12 @@ namespace mbiXaddin.Core.UI
         }
 
         /// <summary>
+        /// Whether a press is blocked by a required update (design 2.4.3): the latch's answer from the last draw, or the
+        /// raw flag, since a click can come before the latch has seen the notification that raised it.
+        /// </summary>
+        public static bool PressBlocked(bool latchBlocked, bool updateRequired) => latchBlocked || updateRequired;
+
+        /// <summary>
         /// What a press does in each state (design 2.4.3): a click can race a state change, so the command decides again
         /// at the press. Only Ready and a pending retry open the module; Locked says the plan does not include it; every
         /// other state draws a disabled button, so the press is a race and does nothing.
