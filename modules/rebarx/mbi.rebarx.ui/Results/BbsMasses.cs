@@ -62,8 +62,8 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// Builds both tables from the BBS and the schedule it was written from (<see cref="BbsSchedule.Schedule"/>), so the
         /// two can never disagree. A total row reads "Total written" while any Error stands (<see cref="BbsSchedule.HasError"/>),
-        /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise; its mass is the sum of the column, 0 when
-        /// no type is written. A table with no rows has none: the by-size table when no bar is written, the by-type table
+        /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise; its mass is the sum of the column, the by-type
+        /// total 0 when no type is written. A table with no rows has none: the by-size table when no bar is written, the by-type table
         /// when the schedule holds no type.
         /// </summary>
         public static BbsMasses Of(BbsSchedule bbs)

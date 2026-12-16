@@ -137,8 +137,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_mark_typed_twice_counts_once_at_its_highest_severity()
         {
-            // The platform finds the key A1 on rows 5 and 6 (two Errors); the core's P-01 Warning cites both rows, so the three
-            // are one finding, an Error. Only two piles name P1, which types 24: P-06, a Warning on the types' row.
+            // The platform finds the key A1 on rows 5 and 6 (two Errors), one key typed twice; the core's P-01 Warning is on
+            // row 5's cell: the three are one finding, an Error. Only two piles name P1, which types 24: P-06, a Warning on the types' row.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
                 Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
                 Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
@@ -157,6 +157,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void One_key_repeated_in_two_tables_counts_once_in_each()
+        {
+            // Zone 1 of P1 is typed twice in the longitudinal zones and twice in the ring zones: the key 'P1 / 1' repeated
+            // in two tables is two findings.
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 1, 8000, 10, 25));
+            TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 10000, 16, 2000), Sheet.Row("P1", 1, 8000, 16, 2000));
+
+            Assert.Equal("E2 W0 I0", Counts(longitudinal, rings));
+        }
+
+        [Fact]
         public void Keys_the_platform_takes_as_one_count_once_however_spelled()
         {
             // Rows 5 and 6 are zone 1 of P1 and of p1: one key to the platform, which finds it repeated on each row.
@@ -168,14 +179,28 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Core_issues_that_share_a_cell_join_their_other_cells_into_one_finding()
+        public void Core_issues_that_cite_one_shared_cell_stay_two_findings()
         {
-            // The longitudinal zone and the ring zone both reach 20000, beyond P1's 18000 mm cage: each issue cites its
-            // zone's To and the cage length, so the shared cage length joins the two zones into one finding.
+            // The longitudinal zone and the ring zone both reach 20000, beyond P1's 18000 mm cage: each issue is listed under
+            // its own zone's To, and also cites the cage length. Two zones to fix are two findings, as the summary lists them.
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 20000, 20, 25));
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 20000, 16, 2000));
 
-            Assert.Equal("E1 W0 I0", Counts(longitudinal, rings));
+            Assert.Equal("E2 W0 I0", Counts(longitudinal, rings));
+        }
+
+        [Fact]
+        public void Short_piles_of_one_type_count_each()
+        {
+            // Three piles of P1 are 7.5 m long, shorter than its 18000 mm cage: a P-05 Warning on each, all citing the cage
+            // length; three piles to fix. P1 types 3 piles, so no P-06.
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 3));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -10),
+                Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -10),
+                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -10));
+
+            Assert.Equal("E0 W3 I0", Counts(types, piles));
         }
 
         [Fact]

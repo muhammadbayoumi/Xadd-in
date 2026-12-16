@@ -115,83 +115,37 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// The press's findings counted as the owner chose (#587 issuecomment-7767009542): each counted once, at its highest
-        /// severity, a platform finding at its own (<see cref="PileInput.IsWarning"/>). A finding is the findings on one cell
-        /// (<see cref="Group"/>), joined with the findings on every other cell that one core issue cites, and with the
-        /// platform's other findings of the same key repeated in the same table: a pile mark typed on two rows is one
-        /// finding, though the platform finds its key on each row and the core cites both. An issue that
-        /// names no table is a finding of its own. Linear in the findings and the cells they cite.
+        /// The press's findings counted as the owner chose (#587 issuecomment-7767009542): each cell's findings once, at their
+        /// highest severity, a platform finding at its own (<see cref="PileInput.IsWarning"/>). A cell is a group of
+        /// <see cref="Group"/>, so the count follows the summary's lines, with one join: the rows of one key typed more than
+        /// once in a table, which the platform finds on each row, are one finding, as a pile mark typed on two rows is
+        /// (keys compare as the platform compares them, <see cref="TableReading.KeyComparer"/>). Linear in the findings.
         /// </summary>
         public static FindingCounts Count(PileInput input, IEnumerable<Issue> issues)
         {
-            if (input == null) throw new ArgumentNullException(nameof(input));
-            if (issues == null) throw new ArgumentNullException(nameof(issues));
+            IReadOnlyList<CellFindings> groups = Group(input, issues);
 
-            // Each place with a finding, joined by the issues that cite it, and the highest severity found on it.
-            var places = new Places(input);
-            var parent = new Dictionary<Place, Place>();
-            var worst = new Dictionary<Place, int>();
-            Func<Place, Place> root = null;
-            root = p =>
+            // The highest rank of each finding: a group, or every group of one repeated key in one table. Each group of a
+            // repeated key holds the platform's Error, so that finding is an Error, counted at its first group.
+            var ranks = new List<int>();
+            var ofKey = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (CellFindings group in groups)
             {
-                Place up;
-                if (!parent.TryGetValue(p, out up)) parent.Add(p, up = p);
-                return up.Equals(p) ? p : parent[p] = root(up);
-            };
-            Action<Place, IssueSeverity> mark = (p, severity) =>
-            {
-                int held;
-                worst[p] = worst.TryGetValue(p, out held) ? Math.Max(held, Rank(severity)) : Rank(severity);
-                root(p);
-            };
-
-            Action<Place, Place> join = (x, y) =>
-            {
-                Place a = root(x), b = root(y);
-                if (!a.Equals(b)) parent[b] = a;
-            };
-
-            // A key typed on several rows is one finding, though the platform finds it on each row: keys compare as the
-            // platform compares them (TableReading.KeyComparer), within each table.
-            var firstOfKey = new Dictionary<string, Dictionary<string, Place>>(StringComparer.Ordinal);
-            foreach (KeyValuePair<Place, TableProblem> found in places.Problems)
-            {
-                mark(found.Key, PileInput.IsWarning(found.Value) ? IssueSeverity.Warning : IssueSeverity.Error);
-                if (found.Value.Kind != TableProblemKind.DuplicateKey || found.Value.Key == null) continue;
-                Dictionary<string, Place> ofTable;
-                if (!firstOfKey.TryGetValue(found.Key.TableId, out ofTable))
-                    firstOfKey.Add(found.Key.TableId, ofTable = new Dictionary<string, Place>(TableReading.KeyComparer));
-                Place first;
-                if (ofTable.TryGetValue(found.Value.Key, out first)) join(first, found.Key);
-                else ofTable.Add(found.Value.Key, found.Key);
-            }
-
-            int projectErrors = 0, projectWarnings = 0, projectInfo = 0;
-            foreach (Issue issue in issues)
-            {
-                List<Place> cited = issue.Cells.Select(input.Find).Where(c => c != null).Select(places.Of).ToList();
-                if (cited.Count == 0)
+                int rank = group.Problems.Select(p => PileInput.IsWarning(p) ? WarningRank : ErrorRank)
+                                .Concat(group.Issues.Select(i => Rank(i.Severity)))
+                                .Max();
+                TableProblem repeated = group.Problems.FirstOrDefault(p => p.Kind == TableProblemKind.DuplicateKey && p.Key != null);
+                if (repeated == null)
                 {
-                    if (issue.Severity == IssueSeverity.Error) projectErrors++;
-                    else if (issue.Severity == IssueSeverity.Warning) projectWarnings++;
-                    else projectInfo++;
+                    ranks.Add(rank);
                     continue;
                 }
-                mark(cited[0], issue.Severity);
-                foreach (Place other in cited.Skip(1)) join(cited[0], other);
+                HashSet<string> keys;
+                if (!ofKey.TryGetValue(group.Cell.TableId, out keys))
+                    ofKey.Add(group.Cell.TableId, keys = new HashSet<string>(TableReading.KeyComparer));
+                if (keys.Add(repeated.Key)) ranks.Add(rank);
             }
-
-            // The highest severity of each finding, gathered at its root.
-            var byRoot = new Dictionary<Place, int>();
-            foreach (KeyValuePair<Place, int> held in worst)
-            {
-                Place r = root(held.Key);
-                int seen;
-                byRoot[r] = byRoot.TryGetValue(r, out seen) ? Math.Max(seen, held.Value) : held.Value;
-            }
-            return new FindingCounts(projectErrors + byRoot.Values.Count(r => r == ErrorRank),
-                                     projectWarnings + byRoot.Values.Count(r => r == WarningRank),
-                                     projectInfo + byRoot.Values.Count(r => r == InfoRank));
+            return new FindingCounts(ranks.Count(r => r == ErrorRank), ranks.Count(r => r == WarningRank), ranks.Count(r => r == InfoRank));
         }
 
         private const int ErrorRank = 2, WarningRank = 1, InfoRank = 0;
