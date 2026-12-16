@@ -15,9 +15,13 @@ namespace Sync.Tests
     /// </summary>
     public class PlatformBridgeFolderRuleGuardTests
     {
+        // A delegate's name follows its return type, so it is the word before "(" (or before its type parameters).
         private static readonly Regex TypeDeclRx = new Regex(
-            @"\b(?:class|struct|interface|enum|delegate)\s+([A-Za-z_][A-Za-z0-9_]*)\b",
+            @"\b(?:class|struct|interface|enum)\s+([A-Za-z_][A-Za-z0-9_]*)\b" +
+            @"|\bdelegate\s+[^;({]*?\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\(",
             RegexOptions.Compiled);
+
+        private static string DeclaredName(Match m) => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
 
         private static readonly Regex MbiTypeRx = new Regex(
             @"\bmbi\.[A-Za-z_][A-Za-z0-9_]*\b",
@@ -40,7 +44,7 @@ namespace Sync.Tests
                 string scrubbed = SourceTextGuard.Scrub(File.ReadAllText(file));
                 foreach (Match m in TypeDeclRx.Matches(scrubbed))
                 {
-                    types.Add(m.Groups[1].Value);
+                    types.Add(DeclaredName(m));
                 }
             }
 
@@ -99,7 +103,7 @@ namespace Sync.Tests
 
                 foreach (Match m in TypeDeclRx.Matches(SourceTextGuard.Scrub(File.ReadAllText(file))))
                 {
-                    types.Add(m.Groups[1].Value);
+                    types.Add(DeclaredName(m));
                 }
             }
 
@@ -268,6 +272,25 @@ namespace Sync.Tests
             Assert.Equal(2, violations.Count);
             Assert.Contains(violations, v => v.Contains("RuntimeOf("));
             Assert.Contains(violations, v => v.Contains("Watch("));
+        }
+
+        [Theory]
+        [InlineData("private delegate bool MonitorEnumProc(IntPtr monitor);", "MonitorEnumProc")]
+        [InlineData("public delegate Task<int> Load<T>(T key);", "Load")]
+        [InlineData("internal sealed class ModuleBridge { }", "ModuleBridge")]
+        public void A_declaration_gives_its_own_name_not_a_delegate_return_type(string source, string name)
+        {
+            Match m = TypeDeclRx.Match(source);
+            Assert.True(m.Success);
+            Assert.Equal(name, DeclaredName(m));
+        }
+
+        [Theory]
+        [InlineData("Run(delegate { return Find(x); });")]
+        [InlineData("Run(delegate (int x) { return x; });")]
+        public void An_anonymous_method_declares_no_type(string source)
+        {
+            Assert.False(TypeDeclRx.IsMatch(source));
         }
     }
 }
