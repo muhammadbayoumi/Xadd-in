@@ -1,0 +1,134 @@
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// The top row's and the status line's renderer: Windows' own <see cref="ToolStripProfessionalRenderer"/>, given the
+    /// theme's colours through its colour table (profile section 3: native controls, customised, never rebuilt). It
+    /// draws flat fills with no gradient, no grip and no border, and the words in the theme's foreground, or
+    /// tertiary-foreground for an inactive button. Its corners are square: WinForms rounds no corner it does not
+    /// own-draw (profile section 3, what the platform imposes).
+    /// </summary>
+    internal sealed class WindowRenderer : ToolStripProfessionalRenderer
+    {
+        private readonly WindowTheme _theme;
+
+        public WindowRenderer(WindowTheme theme) : base(new WindowColorTable(theme))
+        {
+            _theme = theme;
+            RoundedEdges = false;
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            // A drop-down keeps its 1-pixel border, in the theme's border; the bars draw none of their own.
+            if (e.ToolStrip is ToolStripDropDown)
+            {
+                using (var pen = new Pen(_theme.Border))
+                    e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            }
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            var tone = e.Item.Tag as ToneTag;
+            if (!e.Item.Enabled) e.TextColor = _theme.InactiveForeground;
+            else if (_theme.IsContrast && (e.Item.Selected || e.Item.Pressed)) e.TextColor = SystemColors.HighlightText;
+            else if (tone != null) e.TextColor = tone.Colour;
+            else if (e.ToolStrip is StatusStrip) e.TextColor = _theme.MutedForeground;
+            // The page's title keeps the colour the row gives it: tertiary-foreground while the window is not active.
+            else if (e.Item is ToolStripLabel) e.TextColor = e.Item.ForeColor;
+            else e.TextColor = _theme.Foreground;
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+        {
+            // The window draws each icon in the colour of its state itself (LucideIcons), so the grey copy WinForms
+            // makes for a disabled item is never drawn.
+            Image image = e.Item.Image;
+            if (image != null) e.Graphics.DrawImage(image, e.ImageRectangle);
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = e.Item != null && !e.Item.Enabled ? _theme.InactiveForeground : _theme.Foreground;
+            base.OnRenderArrow(e);
+        }
+    }
+
+    /// <summary>The colour a status item's words take for its tone, kept on the item.</summary>
+    internal sealed class ToneTag
+    {
+        public ToneTag(Color colour)
+        {
+            Colour = colour;
+        }
+
+        public Color Colour { get; }
+    }
+
+    /// <summary>The colour table: every fill the professional renderer asks for, from the theme's roles.</summary>
+    internal sealed class WindowColorTable : ProfessionalColorTable
+    {
+        private readonly WindowTheme _t;
+
+        public WindowColorTable(WindowTheme theme)
+        {
+            _t = theme;
+            UseSystemColors = false;
+        }
+
+        public override Color ToolStripGradientBegin => _t.Background;
+        public override Color ToolStripGradientMiddle => _t.Background;
+        public override Color ToolStripGradientEnd => _t.Background;
+        public override Color ToolStripBorder => _t.Background;
+        public override Color StatusStripGradientBegin => _t.Background;
+        public override Color StatusStripGradientEnd => _t.Background;
+
+        public override Color ButtonSelectedHighlight => _t.Hover;
+        public override Color ButtonSelectedGradientBegin => _t.Hover;
+        public override Color ButtonSelectedGradientMiddle => _t.Hover;
+        public override Color ButtonSelectedGradientEnd => _t.Hover;
+        public override Color ButtonSelectedBorder => _t.Hover;
+        public override Color ButtonSelectedHighlightBorder => _t.Hover;
+
+        public override Color ButtonPressedHighlight => _t.Pressed;
+        public override Color ButtonPressedGradientBegin => _t.Pressed;
+        public override Color ButtonPressedGradientMiddle => _t.Pressed;
+        public override Color ButtonPressedGradientEnd => _t.Pressed;
+        public override Color ButtonPressedBorder => _t.Pressed;
+        public override Color ButtonPressedHighlightBorder => _t.Pressed;
+
+        public override Color ButtonCheckedHighlight => _t.Pressed;
+        public override Color ButtonCheckedGradientBegin => _t.Pressed;
+        public override Color ButtonCheckedGradientMiddle => _t.Pressed;
+        public override Color ButtonCheckedGradientEnd => _t.Pressed;
+        public override Color ButtonCheckedHighlightBorder => _t.Pressed;
+        public override Color CheckBackground => _t.Pressed;
+        public override Color CheckSelectedBackground => _t.Pressed;
+        public override Color CheckPressedBackground => _t.Pressed;
+
+        public override Color MenuItemSelected => _t.PopoverHover;
+        public override Color MenuItemSelectedGradientBegin => _t.PopoverHover;
+        public override Color MenuItemSelectedGradientEnd => _t.PopoverHover;
+        public override Color MenuItemBorder => _t.PopoverHover;
+        public override Color MenuItemPressedGradientBegin => _t.Pressed;
+        public override Color MenuItemPressedGradientMiddle => _t.Pressed;
+        public override Color MenuItemPressedGradientEnd => _t.Pressed;
+        public override Color MenuBorder => _t.Border;
+        public override Color ToolStripDropDownBackground => _t.Popover;
+        public override Color ImageMarginGradientBegin => _t.Popover;
+        public override Color ImageMarginGradientMiddle => _t.Popover;
+        public override Color ImageMarginGradientEnd => _t.Popover;
+
+        public override Color SeparatorDark => _t.Border;
+        public override Color SeparatorLight => _t.Border;
+        public override Color GripDark => _t.Background;
+        public override Color GripLight => _t.Background;
+        public override Color OverflowButtonGradientBegin => _t.Background;
+        public override Color OverflowButtonGradientMiddle => _t.Background;
+        public override Color OverflowButtonGradientEnd => _t.Background;
+    }
+}

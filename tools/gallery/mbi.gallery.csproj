@@ -41,6 +41,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      W-S6 part 1's mock-up (#306): the mbi window's root, A, E and drawn frame live in mbi.platform/Window, and the
+      gallery puts them in the shipped ShellWindow. Its tokens are Oxygen v0.1.0's, pinned in mbi.platform (#626).
+      The host's Windows calls are linked below, as Platform.Tests links them.
+    -->
+    <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.window.core\mbi.window.core.csproj" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Shipped\NativeShellWindowApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Shipped\NativeDpiApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeWindowFrameApi.cs" Link="Shipped\NativeWindowFrameApi.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Gallery.Tests" />
   </ItemGroup>
 

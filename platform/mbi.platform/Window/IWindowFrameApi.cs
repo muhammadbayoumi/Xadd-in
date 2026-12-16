@@ -1,0 +1,37 @@
+using System;
+using System.Drawing;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// The Windows calls the drawn frame makes, behind a seam: platform code runs no native code (guard G13, design 2.9),
+    /// so the host implements it (<c>mbiXaddin/PlatformBridge/NativeWindowFrameApi.cs</c>), as it does
+    /// <see cref="hosting.IShellWindowApi"/>.
+    /// </summary>
+    public interface IWindowFrameApi
+    {
+        /// <summary>Windows' own handling of a message (<c>DefWindowProc</c>).</summary>
+        IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        /// <summary>
+        /// The height of the resize frame Windows gives a sizable window at its DPI (<c>SM_CYSIZEFRAME</c> and
+        /// <c>SM_CXPADDEDBORDER</c>): the top resize band, and what a maximised window has off the monitor.
+        /// </summary>
+        int ResizeFrameHeight(IntPtr hwnd);
+
+        /// <summary>The width of the same frame at the window's sides (<c>SM_CXSIZEFRAME</c> and <c>SM_CXPADDEDBORDER</c>).</summary>
+        int ResizeFrameWidth(IntPtr hwnd);
+
+        /// <summary>Makes Windows ask <c>WM_NCCALCSIZE</c> again (<c>SetWindowPos</c> with <c>SWP_FRAMECHANGED</c>).</summary>
+        void FrameChanged(IntPtr hwnd);
+
+        /// <summary>
+        /// Sets the edge Windows 11 draws round the window (<c>DWMWA_BORDER_COLOR</c>); false, and nothing set, before
+        /// Windows 11 (build 22000).
+        /// </summary>
+        bool SetEdgeColour(IntPtr hwnd, Color colour);
+
+        /// <summary>Sends the window one of Windows' own commands (<c>WM_SYSCOMMAND</c>), as its caption buttons do.</summary>
+        void SystemCommand(IntPtr hwnd, int command);
+    }
+}

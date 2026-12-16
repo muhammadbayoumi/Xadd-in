@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+using mbi.window.core;
+using ButtonState = mbi.window.core.ButtonState;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// A, the top row: A1 over the sidebar (menu, sidebar toggle, back, forward), A2 over the page (the page's title, then
+    /// at its end the main action, ⋯ More, Share and the Activity toggle) and A3 at the window's end. A1 and A2 are native
+    /// <see cref="ToolStrip"/>s coloured through <see cref="WindowRenderer"/> (profile section 3; #181's map, rows A1-A2),
+    /// and the main action is a native <see cref="Button"/> with <see cref="FlatStyle.System"/> (#181's map, A2's main
+    /// action). The row is <see cref="WindowSizes.TopRowHeight"/> high, its 1-pixel line under it in the theme's border.
+    /// No product or workbook name is drawn here: they stay in the Form's text (owner, #306 -7769626550, Q2).
+    /// </summary>
+    internal sealed class TopRow : Control
+    {
+        private const int ItemSize = 28;
+
+        private readonly ToolStrip _a1;
+        private readonly ToolStrip _a2;
+        private readonly CaptionButtons _caption;
+        private readonly ToolStripLabel _title;
+        private readonly ToolStripDropDownButton _more;
+        private readonly ToolStripControlHost _mainHost;
+        private readonly Button _main;
+        private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
+        private readonly List<IDisposable> _images = new List<IDisposable>();
+        private WindowTheme _theme;
+        private int _dpi = 96;
+        private int _a1Width;
+        private bool _sidebarOn = true;
+        private bool _activityOn;
+        private bool _windowActive = true;
+        private ButtonSlot _mainSlot;
+        private IReadOnlyList<ButtonSlot> _morePlaces = new ButtonSlot[0];
+
+        public TopRow(WindowTheme theme, ButtonPart a1, ButtonPart a2, IWindowFrameApi api)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
+                | ControlStyles.ResizeRedraw, true);
+            AccessibleRole = AccessibleRole.ToolBar;
+            AccessibleName = "Top row";
+
+            _a1 = Strip("A1");
+            foreach (string id in new[] { "a1.menu", "a1.sidebar-toggle", NavigationButtons.BackId, NavigationButtons.ForwardId })
+                _a1.Items.Add(IconButton(a1[id]));
+
+            _a2 = Strip("A2");
+            _title = new ToolStripLabel { Name = "a2.title", TextImageRelation = TextImageRelation.TextBeforeImage,
+                ImageScaling = ToolStripItemImageScaling.None, AutoToolTip = false };
+            _a2.Items.Add(_title);
+
+            // Right-aligned items are laid out from the end: the Activity toggle last, then Share, ⋯ More, the main action.
+            ToolStripButton activity = IconButton(a2["a2.activity-toggle"]);
+            activity.Alignment = ToolStripItemAlignment.Right;
+            _a2.Items.Add(activity);
+            ToolStripButton share = IconButton(a2["a2.share"]);
+            share.Alignment = ToolStripItemAlignment.Right;
+            _a2.Items.Add(share);
+
+            _more = new ToolStripDropDownButton { Name = "a2.more", ShowDropDownArrow = false, Alignment = ToolStripItemAlignment.Right,
+                DisplayStyle = ToolStripItemDisplayStyle.Image, AutoSize = false, ImageScaling = ToolStripItemImageScaling.None,
+                ToolTipText = WindowWords.Of("a2.more"), AccessibleName = WindowWords.Of("a2.more") };
+            _more.DropDown.Renderer = _a2.Renderer;
+            _more.DropDownOpening += (s, e) => FillMore();
+            _a2.Items.Add(_more);
+            _slots[_more] = a2["a2.more"];
+
+            _main = new Button { Name = "a2.main", FlatStyle = FlatStyle.System, UseVisualStyleBackColor = true, AutoSize = false };
+            _main.Click += (s, e) => _mainSlot?.Press();
+            _mainHost = new ToolStripControlHost(_main) { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Name = "a2.main" };
+            _a2.Items.Add(_mainHost);
+
+            _caption = new CaptionButtons(theme, api) { Name = "a3" };
+            Controls.Add(_a2);
+            Controls.Add(_a1);
+            Controls.Add(_caption);
+        }
+
+        public CaptionButtons Caption => _caption;
+
+        public ToolStrip A1 => _a1;
+
+        public ToolStrip A2 => _a2;
+
+        public ToolStripDropDownButton More => _more;
+
+        public ToolStripLabel Title => _title;
+
+        public Button Main => _main;
+
+        /// <summary>Lays A1 out over the sidebar: <paramref name="sidebarPixels"/> wide while it is beside the page, else as narrow as its buttons.</summary>
+        public void SetA1Width(int sidebarPixels)
+        {
+            _a1Width = sidebarPixels;
+            PerformLayout();
+        }
+
+        /// <summary>Shows the two toggles' states: the sidebar's words and the Activity toggle's pressed fill.</summary>
+        public void SetToggles(bool sidebarOn, bool activityOn)
+        {
+            _sidebarOn = sidebarOn;
+            _activityOn = activityOn;
+            Refresh(_dpi);
+        }
+
+        /// <summary>Whether the window is active: while it is not, the title and A3's glyphs take tertiary-foreground.</summary>
+        public void SetWindowActive(bool active)
+        {
+            _windowActive = active;
+            _caption.WindowActive = active;
+            _title.ForeColor = active ? _theme.Foreground : _theme.InactiveForeground;
+        }
+
+        public void ApplyTheme(WindowTheme theme)
+        {
+            _theme = theme;
+            var renderer = new WindowRenderer(theme);
+            _a1.Renderer = renderer;
+            _a2.Renderer = renderer;
+            _more.DropDown.Renderer = renderer;
+            _caption.ApplyTheme(theme);
+            BackColor = theme.Background;
+            _a1.BackColor = _a2.BackColor = theme.Background;
+            Refresh(_dpi);
+        }
+
+        public void ApplyDpi(int dpi)
+        {
+            _dpi = dpi;
+            _caption.ApplyDpi(dpi);
+            Refresh(dpi);
+        }
+
+        /// <summary>Shows the open page: its title, its main action in A2.2, and ⋯ More while it has other actions.</summary>
+        public void ShowPage(WindowPage page, ButtonSlot main, IReadOnlyList<ButtonSlot> morePlaces)
+        {
+            _title.Text = page == null ? "" : page.Title;
+            _title.AccessibleName = _title.Text;
+            _mainSlot = main;
+            _morePlaces = morePlaces ?? new ButtonSlot[0];
+            Refresh(_dpi);
+        }
+
+        /// <summary>
+        /// What lies at a point on the screen, for the drawn frame's hit test: the maximise button, a button, or A's
+        /// empty space, which drags the window.
+        /// </summary>
+        public int ZoneAt(Point screen)
+        {
+            if (!IsHandleCreated) return DrawnFrame.HTCLIENT;
+            Point p = PointToClient(screen);
+            if (!ClientRectangle.Contains(p)) return DrawnFrame.HTCLIENT;
+            if (_caption.Bounds.Contains(p))
+            {
+                Point c = new Point(p.X - _caption.Left, p.Y - _caption.Top);
+                return _caption.MaximizeBounds.Contains(c) ? DrawnFrame.HTMAXBUTTON : DrawnFrame.HTCLIENT;
+            }
+            foreach (ToolStrip strip in new[] { _a1, _a2 })
+            {
+                if (!strip.Bounds.Contains(p)) continue;
+                ToolStripItem item = strip.GetItemAt(new Point(p.X - strip.Left, p.Y - strip.Top));
+                // The title only names the page (G1, its menu, is part 5), so it drags as the caption's words do.
+                if (item != null && item.Visible && item != _title) return DrawnFrame.HTCLIENT;
+            }
+            return DrawnFrame.HTCAPTION;
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            int h = Height - Scale(1);
+            int captionWidth = _caption.PixelWidth;
+            _caption.SetBounds(Width - captionWidth, 0, captionWidth, h);
+            int a1Width = Math.Max(_a1Width, _a1.PreferredSize.Width);
+            _a1.SetBounds(0, 0, Math.Min(a1Width, Math.Max(0, Width - captionWidth)), h);
+            _a2.SetBounds(_a1.Right, 0, Math.Max(0, Width - captionWidth - _a1.Right), h);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(_theme.Background);
+            using (var pen = new Pen(_theme.Border))
+                e.Graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) DisposeImages();
+            base.Dispose(disposing);
+        }
+
+        private int Scale(int logical) => Math.Max(1, (int)Math.Round(logical * _dpi / 96.0));
+
+        private ToolStrip Strip(string name)
+        {
+            var strip = new ToolStrip
+            {
+                Name = name,
+                Dock = DockStyle.None,
+                GripStyle = ToolStripGripStyle.Hidden,
+                CanOverflow = false,
+                AutoSize = false,
+                LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow,
+                Renderer = new WindowRenderer(_theme),
+                TabStop = true,
+                AccessibleName = name,
+                ShowItemToolTips = true,
+            };
+            strip.ItemClicked += OnItemClicked;
+            return strip;
+        }
+
+        private ToolStripButton IconButton(ButtonSlot slot)
+        {
+            var button = new ToolStripButton
+            {
+                Name = slot.Id,
+                DisplayStyle = ToolStripItemDisplayStyle.Image,
+                AutoSize = false,
+                ImageScaling = ToolStripItemImageScaling.None,
+                AutoToolTip = false,
+            };
+            _slots[button] = slot;
+            return button;
+        }
+
+        private void OnItemClicked(object sender, ToolStripItemClickedEventArgs e)
+        {
+            ButtonSlot slot;
+            // ⋯ More opens its menu itself; every other button does what its place holds.
+            if (e.ClickedItem == _more || !_slots.TryGetValue(e.ClickedItem, out slot)) return;
+            slot.Press();
+        }
+
+        private void FillMore()
+        {
+            _more.DropDownItems.Clear();
+            foreach (ButtonSlot place in _morePlaces)
+            {
+                var item = new ToolStripMenuItem(place.Label) { Name = place.Id, Enabled = place.State == ButtonState.Active,
+                    ToolTipText = place.State == ButtonState.Active ? null : place.ReasonText };
+                ButtonSlot pressed = place;
+                item.Click += (s, e) => pressed.Press();
+                _more.DropDownItems.Add(item);
+            }
+        }
+
+        /// <summary>Puts each item's state, words, icon and size at the DPI; the icons are drawn again in their state's colour.</summary>
+        private void Refresh(int dpi)
+        {
+            // What the row drew with until now is disposed only once the new fonts and icons are in place.
+            var previous = new List<IDisposable>(_images);
+            _images.Clear();
+            int size = Scale(ItemSize);
+            int pad = Scale(8);
+            _a1.Padding = new Padding(Scale(8), 0, 0, 0);
+            _a2.Padding = new Padding(pad, 0, Scale(4), 0);
+            var font = new Font("Segoe UI", 12f * dpi / 96f, GraphicsUnit.Pixel);
+            var semibold = new Font("Segoe UI Semibold", 12f * dpi / 96f, GraphicsUnit.Pixel);
+            _images.Add(font);
+            _images.Add(semibold);
+            _a1.Font = font;
+            _a2.Font = font;
+            _more.DropDown.Font = font;
+            int margin = Math.Max(0, (Height - Scale(1) - size) / 2);
+            foreach (KeyValuePair<ToolStripItem, ButtonSlot> pair in _slots)
+            {
+                ToolStripItem item = pair.Key;
+                ButtonSlot slot = pair.Value;
+                bool active = slot.State == ButtonState.Active;
+                item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
+                item.Enabled = active;
+                item.Size = new Size(size, size);
+                item.Margin = new Padding(0, margin, Scale(2), margin);
+                string words = WindowWords.Of(slot.Id, slot.Id == "a1.sidebar-toggle" ? _sidebarOn : _activityOn);
+                var toggle = item as ToolStripButton;
+                if (toggle != null && slot.Id == "a2.activity-toggle") toggle.Checked = _activityOn;
+                item.ToolTipText = active ? words : words + ": " + slot.ReasonText;
+                item.AccessibleName = words;
+                item.AccessibleDescription = active ? null : slot.ReasonText;
+                if (LucideIcons.Has(slot.Glyph))
+                {
+                    Bitmap image = LucideIcons.Draw(slot.Glyph, active ? _theme.Foreground : _theme.InactiveForeground, dpi);
+                    _images.Add(image);
+                    item.Image = image;
+                }
+            }
+
+            // A2.1: the page's title in the heading face, its chevron after it (G1's menu is part 5).
+            _title.Font = semibold;
+            _title.ForeColor = _windowActive ? _theme.Foreground : _theme.InactiveForeground;
+            Bitmap chevron = LucideIcons.Draw("chevron-down", _theme.MutedForeground, dpi);
+            _images.Add(chevron);
+            _title.Image = chevron;
+            _title.Margin = new Padding(Scale(4), 0, 0, 0);
+
+            // A2.2: the page's main action, or left out where the page has none (#526).
+            bool hasMain = _mainSlot != null && _mainSlot.State != ButtonState.LeftOut && _mainSlot.State != ButtonState.Hidden;
+            _mainHost.Visible = hasMain;
+            if (hasMain)
+            {
+                _main.Font = font;
+                _main.Text = _mainSlot.Label;
+                _main.Enabled = _mainSlot.State == ButtonState.Active;
+                int width = TextRenderer.MeasureText(_main.Text, font).Width + Scale(24);
+                _mainHost.Size = new Size(width, size);
+                _mainHost.Margin = new Padding(0, margin, Scale(6), margin);
+            }
+            PerformLayout();
+            Invalidate(true);
+            foreach (IDisposable old in previous) old.Dispose();
+        }
+
+        private void DisposeImages()
+        {
+            foreach (IDisposable image in _images) image.Dispose();
+            _images.Clear();
+        }
+    }
+}

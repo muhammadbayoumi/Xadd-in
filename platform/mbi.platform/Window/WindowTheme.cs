@@ -1,0 +1,177 @@
+using System;
+using System.Drawing;
+using Oxygen.Tokens;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// The colours the window's frame, top row (A) and status line (E) are drawn in: one Oxygen pack's roles
+    /// (oxygen.json, v0.1.0, #626), each translucent role laid over what is under it, because GDI+ fills opaque. The
+    /// window's pack is Clay (Oxygen rule <c>app-window-follows-claude</c>, decision 0029). A Windows contrast theme
+    /// takes Windows' own colours instead (<see cref="Contrast"/>), as the profile keeps contrast themes native (section 3).
+    /// Which role each part takes is listed on W-S6 part 1's reference sheet (#306).
+    /// </summary>
+    public sealed class WindowTheme
+    {
+        private WindowTheme(string name, bool isDark, bool isContrast, Color background, Color foreground,
+            Color mutedForeground, Color inactiveForeground, Color border, Color edge, Color hover, Color pressed,
+            Color popover, Color popoverHover, Color closeHover, Color closeHoverForeground, Color warning,
+            Color destructive, Color info, Color focus)
+        {
+            Name = name;
+            IsDark = isDark;
+            IsContrast = isContrast;
+            Background = background;
+            Foreground = foreground;
+            MutedForeground = mutedForeground;
+            InactiveForeground = inactiveForeground;
+            Border = border;
+            Edge = edge;
+            Hover = hover;
+            Pressed = pressed;
+            Popover = popover;
+            PopoverHover = popoverHover;
+            CloseHover = closeHover;
+            CloseHoverForeground = closeHoverForeground;
+            Warning = warning;
+            Destructive = destructive;
+            Info = info;
+            Focus = focus;
+        }
+
+        /// <summary>Makes the window's colours from one of Oxygen's packs.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
+        public static WindowTheme From(Pack pack)
+        {
+            if (pack == null) throw new ArgumentNullException(nameof(pack));
+            var t = new WinFormsColors(pack.Colors);
+            Color bg = t.Background;
+            Color popover = Over(bg, t.Popover);
+            return new WindowTheme(
+                pack.Id,
+                pack.Appearance == "dark",
+                false,
+                bg,
+                t.Foreground,
+                t.MutedForeground,
+                t.TertiaryForeground,
+                Over(bg, t.Border),
+                // The window's edge (DWMWA_BORDER_COLOR): the pack's border over its background (owner, #306 -7769626550).
+                Over(bg, t.Border),
+                Over(bg, t.Accent),
+                Over(bg, t.Tertiary),
+                popover,
+                Over(popover, t.Accent),
+                t.Destructive,
+                t.DestructiveForeground,
+                t.Warning,
+                t.Destructive,
+                t.Info,
+                Over(bg, t.Ring));
+        }
+
+        /// <summary>
+        /// Windows' own colours, for a contrast theme: the window draws nothing of the pack's while one is on.
+        /// </summary>
+        public static WindowTheme Contrast()
+        {
+            return new WindowTheme(
+                "contrast", false, true,
+                SystemColors.Window,
+                SystemColors.WindowText,
+                SystemColors.WindowText,
+                SystemColors.GrayText,
+                SystemColors.WindowText,
+                SystemColors.WindowFrame,
+                SystemColors.Highlight,
+                SystemColors.Highlight,
+                SystemColors.Menu,
+                SystemColors.Highlight,
+                SystemColors.Highlight,
+                SystemColors.HighlightText,
+                SystemColors.WindowText,
+                SystemColors.WindowText,
+                SystemColors.WindowText,
+                SystemColors.WindowText);
+        }
+
+        /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
+        public string Name { get; }
+
+        /// <summary>Whether the pack is a dark one.</summary>
+        public bool IsDark { get; }
+
+        /// <summary>Whether these are Windows' contrast colours: hover and press then also swap the text to HighlightText.</summary>
+        public bool IsContrast { get; }
+
+        /// <summary><c>background</c>: the top row's and the status line's fill.</summary>
+        public Color Background { get; }
+
+        /// <summary><c>foreground</c>: the page title, the icons and a button's words.</summary>
+        public Color Foreground { get; }
+
+        /// <summary><c>foreground-muted</c>: the status line's words.</summary>
+        public Color MutedForeground { get; }
+
+        /// <summary><c>foreground-lighter</c> (tertiary-foreground): an inactive button, and the words while the window is not active.</summary>
+        public Color InactiveForeground { get; }
+
+        /// <summary><c>border</c> over the background: the line under the top row and over the status line.</summary>
+        public Color Border { get; }
+
+        /// <summary>The window's 1-pixel edge that Windows 11 draws (<c>DWMWA_BORDER_COLOR</c>).</summary>
+        public Color Edge { get; }
+
+        /// <summary><c>accent</c> over the background: a button under the pointer.</summary>
+        public Color Hover { get; }
+
+        /// <summary><c>tertiary</c> over the background: a button while it is pressed, or a toggle that is on.</summary>
+        public Color Pressed { get; }
+
+        /// <summary><c>popover</c>: the ⋯ More menu's fill.</summary>
+        public Color Popover { get; }
+
+        /// <summary><c>accent</c> over the popover: the menu item under the pointer.</summary>
+        public Color PopoverHover { get; }
+
+        /// <summary><c>destructive</c>: Close's fill under the pointer (titlebar-design: Close turns red).</summary>
+        public Color CloseHover { get; }
+
+        /// <summary><c>destructive-foreground</c>: Close's glyph under the pointer.</summary>
+        public Color CloseHoverForeground { get; }
+
+        /// <summary><c>warning</c>: a status item's sign in the warning tone.</summary>
+        public Color Warning { get; }
+
+        /// <summary><c>destructive</c>: a status item's sign in the error tone.</summary>
+        public Color Destructive { get; }
+
+        /// <summary><c>info</c>: a status item's sign in the info tone.</summary>
+        public Color Info { get; }
+
+        /// <summary><c>ring</c> over the background: the keyboard focus ring of a drawn button.</summary>
+        public Color Focus { get; }
+
+        /// <summary>The colour an item's sign takes for its tone; the words stay muted (WCAG 1.4.1: never colour alone).</summary>
+        internal Color ToneColour(mbi.window.core.StatusTone tone)
+        {
+            switch (tone)
+            {
+                case mbi.window.core.StatusTone.Warning: return Warning;
+                case mbi.window.core.StatusTone.Error: return Destructive;
+                case mbi.window.core.StatusTone.Info: return Info;
+                default: return MutedForeground;
+            }
+        }
+
+        /// <summary>Lays a colour that may be translucent over an opaque one, as the screen would show it.</summary>
+        public static Color Over(Color under, Color over)
+        {
+            double a = over.A / 255.0;
+            return Color.FromArgb(
+                (int)Math.Round(under.R + (over.R - under.R) * a),
+                (int)Math.Round(under.G + (over.G - under.G) * a),
+                (int)Math.Round(under.B + (over.B - under.B) * a));
+        }
+    }
+}
