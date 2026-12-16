@@ -1,3 +1,4 @@
+using mbi.platform.drawing;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -31,6 +32,21 @@ namespace mbi.rebarx.ui.drawing
         internal static bool Drawable(PileTypeSchedule type)
         {
             return type.Blocked.Count == 0 && type.SpiralInsideDiameter.HasValue;
+        }
+
+        /// <summary>
+        /// Why the elevation refuses a pile type, or <c>null</c> when it draws it: an Error first (<see cref="Drawable"/>),
+        /// then a cage too short for the elevation's proportion (<see cref="Scene.TakesExaggeration"/>). It is the one list
+        /// of refusals <see cref="ElevationScene.Draw"/> throws on and <see cref="PileDrawings.Draw"/> leaves a type out by
+        /// (#540 item 1), so a refusal added to it is known to both.
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <returns>The reason it is not drawn, or <c>null</c>.</returns>
+        internal static PileLeftOutReason? Refusal(PileTypeSchedule type)
+        {
+            if (!Drawable(type)) return PileLeftOutReason.Error;
+            if (!Scene.TakesExaggeration(ElevationScene.Exaggeration(type.Row))) return PileLeftOutReason.Proportion;
+            return null;
         }
     }
 }

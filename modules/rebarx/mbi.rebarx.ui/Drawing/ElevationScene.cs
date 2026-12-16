@@ -79,19 +79,19 @@ namespace mbi.rebarx.ui.drawing
         public static Scene Draw(PileTypeSchedule type, string version)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            if (!PileScenes.Drawable(type))
+            PileLeftOutReason? refusal = PileScenes.Refusal(type);
+            if (refusal == PileLeftOutReason.Error)
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
-            double exaggeration = Exaggeration(type.Row);
-            if (!Scene.TakesExaggeration(exaggeration))
+            if (refusal == PileLeftOutReason.Proportion)
                 throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(type));
+            double exaggeration = Exaggeration(type.Row);
 
             double inside = type.SpiralInsideDiameter.Value;      // mm
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double across = type.Row.Diameter / PageWidth;       // mm: one of the R2 drawing page's pixels, across
             // Read once for the type: the spiral's stretches, which its turns and its texts are both drawn from, and the cuts.
             IReadOnlyList<ScheduleBar> stretches = SpiralStretches(type);
-            IReadOnlyList<SectionCut> cuts = PileSections.Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones,
-                                                               type.RingZones);
+            IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type);
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
             List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration);

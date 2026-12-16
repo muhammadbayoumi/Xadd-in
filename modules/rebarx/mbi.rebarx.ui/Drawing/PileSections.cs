@@ -40,6 +40,14 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     public static class PileSections
     {
+        /// <summary>A pile type's cuts, from its cage's length and its three kinds of zone rows.</summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <returns>The cuts, in order down the cage; empty when no level is kept.</returns>
+        internal static IReadOnlyList<SectionCut> CutsOf(PileTypeSchedule type)
+        {
+            return Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones);
+        }
+
         /// <summary>Cuts a pile type's cross-sections along its cage and letters them in order.</summary>
         /// <param name="cageLength">The cage's length, mm.</param>
         /// <param name="longitudinal">The pile type's longitudinal zone rows, in order.</param>
