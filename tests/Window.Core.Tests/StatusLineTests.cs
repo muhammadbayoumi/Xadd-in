@@ -314,5 +314,93 @@ namespace Window.Core.Tests
             Assert.Empty(Content().StatusItems);
             Assert.Empty(Content(new StatusItem[0]).StatusItems);
         }
+
+        // RebarX's Calculate, as the owner kept it in the status line (#526 issuecomment-7750097586): an item whose
+        // action writes the BBS sheet, and whose words follow the page's state.
+        [Fact]
+        public void An_item_with_an_action_runs_it_when_pressed_and_its_words_follow_the_state()
+        {
+            int written = 0;
+            var calculate = new ButtonAction(() => written++);
+            var item = new StatusItem("rebarx.calculate", "Calculate · inputs changed", action: calculate);
+
+            Assert.Same(calculate, item.Action);
+            Assert.False(item.Opens);
+            Assert.Equal("rebarx.calculate", item.Place.Id);
+            Assert.Null(item.Place.Glyph);
+            Assert.Equal(ButtonScope.Fixed, item.Place.Scope);
+            Assert.Equal(ButtonState.Active, item.Place.State);
+
+            Assert.True(item.Place.Press());
+            item.Text = "RebarX BBS written";
+
+            Assert.Equal(1, written);
+            Assert.Equal("RebarX BBS written", item.Text);
+            Assert.Same(item, Content(new[] { item }).Status("rebarx.calculate"));
+        }
+
+        [Fact]
+        public void An_item_with_no_action_has_no_place()
+        {
+            foreach (StatusItem item in Items())
+            {
+                Assert.Null(item.Action);
+                Assert.Null(item.Place);
+            }
+        }
+
+        [Fact]
+        public void An_item_s_action_keeps_a_button_s_rules()
+        {
+            bool inputsRead = false;
+            var calculate = new ButtonAction(() => { }, () => inputsRead, () => "Read the inputs first.",
+                confirmText: "Write the BBS sheet?");
+            var item = new StatusItem("rebarx.calculate", "Calculate", action: calculate);
+
+            Assert.Equal(ButtonState.Inactive, item.Place.State);
+            Assert.Equal("Read the inputs first.", item.Place.ReasonText);
+            Assert.False(item.Place.Press());
+
+            inputsRead = true;
+            Assert.Equal("Write the BBS sheet?", item.Place.ConfirmText);
+            Assert.Throws<InvalidOperationException>(() => item.Place.Press());
+            Assert.True(item.Place.PressConfirmed(calculate));
+        }
+
+        [Fact]
+        public void An_item_s_background_work_keeps_it_inactive_while_it_runs()
+        {
+            var done = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var item = new StatusItem("rebarx.calculate", "Calculate",
+                action: new ButtonAction((token, progress) => done.Task));
+
+            Assert.True(item.Place.Press());
+
+            Assert.True(item.Place.Running.IsRunning);
+            Assert.Equal(ButtonState.Inactive, item.Place.State);
+            done.SetResult(true);
+            Assert.Equal(ButtonState.Active, item.Place.State);
+        }
+
+        [Fact]
+        public void An_item_s_place_cannot_be_changed_by_a_product()
+        {
+            var item = new StatusItem("rebarx.calculate", "Calculate", action: new ButtonAction(() => { }));
+
+            Assert.Throws<InvalidOperationException>(() => item.Place.Put("rebarx.other", null, (ButtonAction)null));
+            Assert.Throws<InvalidOperationException>(() => item.Place.Hide());
+            Assert.Throws<InvalidOperationException>(() => item.Place.LeaveOut());
+        }
+
+        [Theory]
+        [InlineData("rebarx.issues", null)]
+        [InlineData(null, "rebarx.piles.inputs")]
+        public void An_item_that_opens_a_tab_or_a_page_takes_no_action(string tab, string page)
+        {
+            var error = Assert.Throws<ArgumentException>(() => new StatusItem(
+                "rebarx.calculate", "Calculate", opensTab: tab, opensPage: page, action: new ButtonAction(() => { })));
+
+            Assert.Equal("action", error.ParamName);
+        }
     }
 }

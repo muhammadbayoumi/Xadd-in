@@ -7,9 +7,10 @@ namespace mbi.window.core
     /// The window's own buttons as data: the list the owner accepted on 2026-12-12 (#267, issuecomment-7645586986), with
     /// the row the owner added the same day for a product's own in the account menu (issuecomment-7651630187) and the
     /// owner's answer of 2026-12-14 that each of the 32 buttons the nine multi-button rows name has a place of its own
-    /// (issuecomment-7689255565). It stands as the table does: 80 rows, 38 fixed and 42 per product, 45 whose use is
-    /// decided and 35 that wait, naming 77 places, 33 fixed and 44 per product. The core holds this one copy of it, so a
-    /// change to it is the owner's, and the tests hold it to the table.
+    /// (issuecomment-7689255565), and the row A2.5, ⋯ More, the owner added on 2026-12-16 for a page's further actions
+    /// (#526, issuecomment-7750097586). It stands as the table does: 81 rows, 38 fixed and 43 per product, 46 whose use
+    /// is decided and 35 that wait, naming 78 places, 33 fixed and 45 per product. The core holds this one copy of it, so
+    /// a change to it is the owner's, and the tests hold it to the table.
     /// <para>
     /// The table's columns are here row by row: the row, its scope and its state, and the buttons it names. What else a
     /// row may be, <see cref="ButtonRow"/> says. Each button holds the study's glyph (muhammadbayoumi/oxygen#7,
@@ -32,6 +33,8 @@ namespace mbi.window.core
             PerProduct("A2.2", decided: true, Button("a2.main")),
             PerProduct("A2.3", decided: false, Button("a2.share", "upload")),
             Fixed("A2.4", decided: true, Button("a2.activity-toggle", "list")),
+            // ⋯ More: the open page's further actions, Recognize again for RebarX; not in G1 (#526).
+            PerProduct("A2.5", decided: true, Button("a2.more", "ellipsis")),
             // Minimize, maximize or restore, close: three buttons, and Windows' own.
             Fixed("A3.1", decided: true),
             PerProduct("B1a.1", decided: false, Button("b1a.new", "plus")),
@@ -60,6 +63,7 @@ namespace mbi.window.core
             PerProduct("E1.1", decided: true, Button("e1.retry", "rotate-cw")),
             // Look, theme, direction: text for now, as the study says.
             Fixed("E2.1", decided: true),
+            // E2's place for a product's own items: the open page fills it from PageOpener.StatusItems, never AddOwn (#413 item 36).
             Own("E2.2"),
             Fixed("F1.1", decided: true, Button("f1.close", "x")),
             Fixed("F2.1", decided: true, Button("f2.search", "search")),

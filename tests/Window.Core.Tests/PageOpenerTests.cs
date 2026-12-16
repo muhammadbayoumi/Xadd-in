@@ -6,8 +6,9 @@ using Xunit;
 namespace Window.Core.Tests
 {
     /// <summary>
-    /// The open page fills A2's place with its main action, G1 with its other actions, and D2 with its tab's main button,
-    /// and E2 shows the product's items (#306, part 6, task 6e2, #495; #348 item 1).
+    /// The open page fills A2's place with its main action, ⋯ More's menu (A2.5) with its other actions, and D2 with its
+    /// tab's main button, and E2 shows the product's items (#306, part 6, task 6e2, #495; #348 item 1). A page's other
+    /// actions are not in G1 (the owner, 2026-12-16, #526 issuecomment-7750097586).
     /// </summary>
     public class PageOpenerTests
     {
@@ -35,12 +36,22 @@ namespace Window.Core.Tests
 
             public Window()
             {
-                Opener = new PageOpener(A2, G1, D2);
+                Opener = new PageOpener(A2, D2);
             }
 
             public ButtonSlot MainPlace
             {
                 get { return A2.PlaceOf(A2.Rows.Single(row => row.Code == "A2.2")); }
+            }
+
+            public ButtonSlot MorePlace
+            {
+                get { return A2.PlaceOf(A2.Rows.Single(row => row.Code == "A2.5")); }
+            }
+
+            public string[] More
+            {
+                get { return Opener.MoreActions.Select(action => action.Id).ToArray(); }
             }
         }
 
@@ -55,7 +66,8 @@ namespace Window.Core.Tests
             var schedule = new WindowPage("rebarx.schedule", "Bar schedule",
                 actions: new[] { Check, Write, Export }, opensWithTab: "rebarx.issues");
             var inputs = new WindowPage("rebarx.inputs", "Inputs", actions: new[] { Check });
-            var piles = new PageElement("rebarx.piles", "Piles", new[] { schedule, inputs });
+            var issuesPage = new WindowPage("rebarx.issues-page", "Issues", actions: new[] { Filter });
+            var piles = new PageElement("rebarx.piles", "Piles", new[] { schedule, inputs, issuesPage });
             var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles });
             var issues = new SideTab("rebarx.issues", "Issues", new[] { Refresh, Filter });
             var details = new SideTab("rebarx.details", "Details");
@@ -73,6 +85,8 @@ namespace Window.Core.Tests
             Assert.Null(window.Opener.Page);
             Assert.Null(window.Opener.Tab);
             Assert.Empty(window.Opener.StatusItems);
+            Assert.Empty(window.Opener.MoreActions);
+            Assert.Equal(ButtonState.Hidden, window.MorePlace.State);
         }
 
         [Fact]
@@ -92,15 +106,49 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Opening_a_page_puts_its_other_actions_in_G1_in_order()
+        public void Opening_a_page_puts_its_other_actions_in_More_in_order_and_none_in_G1()
         {
             var window = new Window();
+            string[] g1Before = window.G1.Places.Select(place => place.Id).ToArray();
 
             window.Opener.Open(Content(), "rebarx.schedule");
 
-            ButtonSlot[] own = window.G1.Places.Where(place => place.Label != null).ToArray();
-            Assert.Equal(new[] { "rebarx.check", "rebarx.export" }, own.Select(place => place.Id));
-            Assert.Equal(new[] { "Check the inputs", "Export the schedule" }, own.Select(place => place.Label));
+            Assert.Equal(new[] { "rebarx.check", "rebarx.export" }, window.More);
+            Assert.Equal(new[] { "Check the inputs", "Export the schedule" },
+                window.Opener.MoreActions.Select(action => action.Label));
+            Assert.Same(Check, window.Opener.MoreActions[0]);
+            Assert.Equal("a2.more", window.MorePlace.Id);
+            Assert.Equal("ellipsis", window.MorePlace.Glyph);
+            Assert.NotEqual(ButtonState.Hidden, window.MorePlace.State);
+            Assert.Equal(g1Before, window.G1.Places.Select(place => place.Id));
+        }
+
+        [Fact]
+        public void More_is_drawn_with_the_window_s_action_for_it()
+        {
+            int opened = 0;
+            var a2 = new ButtonPart("A2", id => id == "a2.more" ? new ButtonAction(() => opened++) : null);
+            var opener = new PageOpener(a2, new ButtonPart("D2", id => null));
+            ButtonSlot more = a2.PlaceOf(a2.Rows.Single(row => row.Code == "A2.5"));
+
+            opener.Open(Content(), "rebarx.schedule");
+
+            Assert.Equal(ButtonState.Active, more.State);
+            Assert.True(more.Press());
+            Assert.Equal(1, opened);
+        }
+
+        [Fact]
+        public void A_page_with_no_other_actions_hides_More()
+        {
+            var window = new Window();
+            WindowContent content = Content();
+            window.Opener.Open(content, "rebarx.schedule");
+
+            window.Opener.Open(content, "rebarx.issues-page");
+
+            Assert.Empty(window.Opener.MoreActions);
+            Assert.Equal(ButtonState.Hidden, window.MorePlace.State);
         }
 
         [Fact]
@@ -130,6 +178,27 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void E2_shows_exactly_the_open_page_s_status_items_and_none_while_no_page_is_open()
+        {
+            // E2.2 is the row for a product's own items, and PageOpener.StatusItems is its one source: AddOwn never fills
+            // it (#413 item 36).
+            var window = new Window();
+            var e2 = new ButtonPart("E2", id => null);
+            WindowContent content = Content();
+            Assert.True(e2.TakesOwn);
+            Assert.Contains(e2.Rows, row => row.Code == "E2.2" && row.Own);
+            Assert.Empty(window.Opener.StatusItems);
+
+            window.Opener.Open(content, "rebarx.schedule");
+            Assert.Equal(new[] { "rebarx.issue-count" }, window.Opener.StatusItems.Select(item => item.Id));
+            Assert.Same(content.StatusItems, window.Opener.StatusItems);
+
+            window.Opener.Close();
+            Assert.Empty(window.Opener.StatusItems);
+            Assert.Empty(e2.Places);
+        }
+
+        [Fact]
         public void Opening_another_page_replaces_the_places()
         {
             var window = new Window();
@@ -141,8 +210,8 @@ namespace Window.Core.Tests
 
             Assert.Same(before, window.MainPlace);
             Assert.Equal(ButtonState.LeftOut, window.MainPlace.State);
-            Assert.Equal(new[] { "rebarx.check" },
-                window.G1.Places.Where(place => place.Label != null).Select(place => place.Id));
+            Assert.Equal(new[] { "rebarx.check" }, window.More);
+            Assert.NotEqual(ButtonState.Hidden, window.MorePlace.State);
             Assert.Null(window.Opener.Tab);
             Assert.DoesNotContain(window.D2.Places, place => place.Label != null);
         }
@@ -252,8 +321,8 @@ namespace Window.Core.Tests
             Assert.Same(content.StatusItems, window.Opener.StatusItems);
             Assert.Equal("rebarx.write-schedule", window.MainPlace.Id);
             Assert.Equal(ButtonState.Active, window.MainPlace.State);
-            Assert.Equal(new[] { "rebarx.check", "rebarx.export" },
-                window.G1.Places.Where(place => place.Label != null).Select(place => place.Id));
+            Assert.Equal(new[] { "rebarx.check", "rebarx.export" }, window.More);
+            Assert.NotEqual(ButtonState.Hidden, window.MorePlace.State);
             Assert.Equal("rebarx.issues", window.Opener.Tab.Id);
             Assert.Equal(new[] { "rebarx.issues.filter" },
                 window.D2.Places.Where(place => place.Label != null).Select(place => place.Id));
@@ -265,9 +334,9 @@ namespace Window.Core.Tests
             var window = new Window();
             WindowContent content = Content();
             window.Opener.Open(content, "rebarx.schedule");
-            window.G1["g1.share"].Put("rebarx.clash", null, (ButtonAction)null);
+            window.A2["a2.share"].Put("rebarx.clash", null, (ButtonAction)null);
             var clash = new WindowPage("rebarx.clash-page", "Clash",
-                actions: new[] { Main("rebarx.other-main", "Other"), Other("rebarx.clash", "Clash") });
+                actions: new[] { Main("rebarx.clash", "Clash"), Other("rebarx.other", "Other") });
             var piles = new PageElement("rebarx.piles", "Piles", new[] { content.Page("rebarx.schedule"), clash });
             var clashing = new WindowContent(
                 new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) },
@@ -307,7 +376,8 @@ namespace Window.Core.Tests
             window.Opener.Close();
 
             Assert.Equal(ButtonState.LeftOut, window.MainPlace.State);
-            Assert.DoesNotContain(window.G1.Places, place => place.Label != null);
+            Assert.Equal(ButtonState.Hidden, window.MorePlace.State);
+            Assert.Empty(window.Opener.MoreActions);
             Assert.DoesNotContain(window.D2.Places, place => place.Label != null);
             Assert.Null(window.Opener.Content);
             Assert.Null(window.Opener.Page);
@@ -326,7 +396,8 @@ namespace Window.Core.Tests
             window.Opener.Open(content, "rebarx.schedule");
 
             Assert.Equal(ButtonState.Active, window.MainPlace.State);
-            Assert.Equal(2, window.G1.Places.Count(place => place.Label != null));
+            Assert.Equal(new[] { "rebarx.check", "rebarx.export" }, window.More);
+            Assert.NotEqual(ButtonState.Hidden, window.MorePlace.State);
         }
 
         [Fact]
@@ -350,12 +421,10 @@ namespace Window.Core.Tests
             var g1 = new ButtonPart("G1", id => null);
             var d2 = new ButtonPart("D2", id => null);
 
-            Assert.Equal("a2", Assert.Throws<ArgumentNullException>(() => new PageOpener(null, g1, d2)).ParamName);
-            Assert.Equal("g1", Assert.Throws<ArgumentNullException>(() => new PageOpener(a2, null, d2)).ParamName);
-            Assert.Equal("d2", Assert.Throws<ArgumentNullException>(() => new PageOpener(a2, g1, null)).ParamName);
-            Assert.Equal("a2", Assert.Throws<ArgumentException>(() => new PageOpener(g1, g1, d2)).ParamName);
-            Assert.Equal("g1", Assert.Throws<ArgumentException>(() => new PageOpener(a2, d2, d2)).ParamName);
-            Assert.Equal("d2", Assert.Throws<ArgumentException>(() => new PageOpener(a2, g1, g1)).ParamName);
+            Assert.Equal("a2", Assert.Throws<ArgumentNullException>(() => new PageOpener(null, d2)).ParamName);
+            Assert.Equal("d2", Assert.Throws<ArgumentNullException>(() => new PageOpener(a2, null)).ParamName);
+            Assert.Equal("a2", Assert.Throws<ArgumentException>(() => new PageOpener(g1, d2)).ParamName);
+            Assert.Equal("d2", Assert.Throws<ArgumentException>(() => new PageOpener(a2, g1)).ParamName);
         }
     }
 }
