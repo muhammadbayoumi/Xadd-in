@@ -654,7 +654,7 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
-        public void A_factory_with_no_glyph_shows_none_and_the_identity_names_the_product()
+        public void A_factory_with_no_glyph_shows_none_and_the_catalogue_names_the_product()
         {
             var host = HostWithViews();
             var factory = new Factory(_f, "rebarx") { Glyph = null };
