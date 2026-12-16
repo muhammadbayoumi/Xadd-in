@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.window.core;
 
 namespace mbi.platform.hosting
 {
@@ -25,6 +26,7 @@ namespace mbi.platform.hosting
         private readonly int _minLogicalWidth;
         private readonly int _minLogicalHeight;
         private readonly Func<IntPtr, ShellWindow> _createWindow;
+        private readonly Func<ShellWindow, IShellView> _createView;
         private readonly IModuleLog _log;
         private readonly ShellSessionRegistry<ShellWindow> _registry = new ShellSessionRegistry<ShellWindow>();
         private readonly Dictionary<ShellWindow, Session> _sessions = new Dictionary<ShellWindow, Session>();
@@ -34,13 +36,15 @@ namespace mbi.platform.hosting
         /// <summary>
         /// A shell host over the host's services and Windows calls. <paramref name="ui"/> posts a destroyed window's
         /// <c>Dispose</c>, since its handle is gone; the minimum is the window's, in logical pixels (the window's model gives
-        /// 600 x 400). <paramref name="createWindow"/> replaces the window's constructor in tests.
+        /// 600 x 400). <paramref name="createWindow"/> replaces the window's constructor in tests. <paramref name="createView"/>
+        /// makes the window's parts A to G over a module's content (W-S6, #306; H2, #589); without it the window opens empty.
         /// </summary>
         /// <exception cref="ArgumentNullException">A service is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A minimum is below 1.</exception>
         public ShellHost(
             IHostServices services, IShellWindowApi windows, IDpiApi dpi, IUiDispatcher ui,
-            int minLogicalWidth, int minLogicalHeight, Func<IntPtr, ShellWindow> createWindow = null)
+            int minLogicalWidth, int minLogicalHeight, Func<IntPtr, ShellWindow> createWindow = null,
+            Func<ShellWindow, IShellView> createView = null)
         {
             _services = services ?? throw new ArgumentNullException(nameof(services));
             _windows = windows ?? throw new ArgumentNullException(nameof(windows));
@@ -51,6 +55,7 @@ namespace mbi.platform.hosting
             _minLogicalWidth = minLogicalWidth;
             _minLogicalHeight = minLogicalHeight;
             _createWindow = createWindow ?? (owner => new ShellWindow(_windows, owner, _minLogicalWidth, _minLogicalHeight));
+            _createView = createView;
             _log = services.CreateLog(LogSource);
         }
 
@@ -58,11 +63,13 @@ namespace mbi.platform.hosting
         public int Count => _registry.Count;
 
         /// <inheritdoc/>
-        /// <exception cref="ArgumentException"><paramref name="moduleId"/> is null or empty.</exception>
-        public IShell ForModule(string moduleId)
+        /// <exception cref="ArgumentNullException"><paramref name="module"/> is null.</exception>
+        /// <exception cref="ArgumentException">The module's id is empty.</exception>
+        public IShell ForModule(ModuleIdentity module)
         {
-            if (string.IsNullOrEmpty(moduleId)) throw new ArgumentException("A module id is required.", nameof(moduleId));
-            return new ModuleShell(this, moduleId);
+            if (module == null) throw new ArgumentNullException(nameof(module));
+            if (string.IsNullOrEmpty(module.Id)) throw new ArgumentException("A module id is required.", nameof(module));
+            return new ModuleShell(this, module.Id, module.DisplayName);
         }
 
         /// <inheritdoc/>
@@ -110,7 +117,7 @@ namespace mbi.platform.hosting
             }
         }
 
-        private void OpenOrActivate(string moduleId, IShellContentFactory factory, WorkbookRef workbook)
+        private void OpenOrActivate(string moduleId, string productName, IShellContentFactory factory, WorkbookRef workbook)
         {
             if (_shutDown) throw new InvalidOperationException("The shell host is shut down.");
 
@@ -128,6 +135,8 @@ namespace mbi.platform.hosting
 
             ShellWindow window = null;
             IShellContent content = null;
+            IShellView view = null;
+            ShellContext context = null;
             try
             {
                 IModuleLog log = _services.CreateLog(moduleId);
@@ -137,9 +146,21 @@ namespace mbi.platform.hosting
                     // Everything below is created inside the block: a handle made after it would be System aware (#545).
                     window = _createWindow(anchor.Owner);
                     IntPtr handle = window.Handle;
-                    var context = new ShellContext(workbook, window, _services.DialogsFor(handle), log);
+                    context = new ShellContext(this, workbook, window, _services.DialogsFor(handle), log);
                     content = factory.Create(context);
                     if (content == null) throw new InvalidOperationException($"Module '{moduleId}' created no window content.");
+                    WindowContent drawn = content.Content;
+                    if (drawn == null) throw new InvalidOperationException($"Module '{moduleId}''s content gave the window nothing to draw.");
+
+                    // The window's parts over the content (H2, #589): made here, inside the block, like every control.
+                    if (_createView != null)
+                    {
+                        view = _createView(window);
+                        if (view == null) throw new InvalidOperationException("The view factory made no view.");
+                        window.Frame = view.Frame;
+                        window.SetContent(view.Root);
+                        view.Show(drawn, content, InfoOf(productName, factory.Glyph, workbook));
+                    }
 
                     layoutKey = LayoutKey();
                     var placement = PlacementRules.ForOpen(
@@ -151,7 +172,9 @@ namespace mbi.platform.hosting
 
                 // Held only once shown (#551 item 6).
                 _registry.Add(moduleId, workbook, window);
-                _sessions.Add(window, new Session(moduleId, workbook, window, content));
+                var session = new Session(moduleId, productName, factory.Glyph, workbook, window, content, view);
+                _sessions.Add(window, session);
+                context.Session = session;
                 window.MoveSizeEnded += OnMoveSizeEnded;
                 window.Destroyed += OnDestroyed;
             }
@@ -159,6 +182,7 @@ namespace mbi.platform.hosting
             {
                 if (window != null) _sessions.Remove(window);
                 if (window != null) _registry.Remove(moduleId, workbook, window);
+                TryDispose(view, "the view");
                 TryDispose(content, "the content");
                 TryDispose(window, "a window");
                 throw;
@@ -220,8 +244,22 @@ namespace mbi.platform.hosting
             session.Window.MoveSizeEnded -= OnMoveSizeEnded;
             session.Window.Destroyed -= OnDestroyed;
             _registry.Remove(session.ModuleId, session.Workbook, session.Window);
+            // The view owns the page and tab bodies the content made, so it goes first (H2, #589).
+            TryDispose(session.View, "the view");
             TryDispose(session.Content, "the content");
         }
+
+        private void Redraw(Session session)
+        {
+            // Only a window still held: before it is shown its session is not set, and once forgotten it is not held.
+            Session held;
+            if (session == null || session.View == null) return;
+            if (!_sessions.TryGetValue(session.Window, out held) || !ReferenceEquals(held, session)) return;
+            session.View.Redraw(InfoOf(session.ProductName, session.Glyph, session.Workbook));
+        }
+
+        private static ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook)
+            => new ShellViewInfo(productName, glyph, workbook.DisplayName);
 
         private string LayoutKey()
         {
@@ -270,32 +308,44 @@ namespace mbi.platform.hosting
 
         private sealed class Session
         {
-            public Session(string moduleId, WorkbookRef workbook, ShellWindow window, IShellContent content)
+            public Session(string moduleId, string productName, string glyph, WorkbookRef workbook, ShellWindow window,
+                           IShellContent content, IShellView view)
             {
                 ModuleId = moduleId;
+                ProductName = productName;
+                Glyph = glyph;
                 Workbook = workbook;
                 Window = window;
                 Content = content;
+                View = view;
             }
 
             public string ModuleId { get; }
+
+            public string ProductName { get; }
+
+            public string Glyph { get; }
 
             public WorkbookRef Workbook { get; }
 
             public ShellWindow Window { get; }
 
             public IShellContent Content { get; }
+
+            public IShellView View { get; }
         }
 
         private sealed class ModuleShell : IShell
         {
             private readonly ShellHost _host;
             private readonly string _moduleId;
+            private readonly string _productName;
 
-            public ModuleShell(ShellHost host, string moduleId)
+            public ModuleShell(ShellHost host, string moduleId, string productName)
             {
                 _host = host;
                 _moduleId = moduleId;
+                _productName = productName;
             }
 
             public void OpenOrActivate(IShellContentFactory factory, WorkbookRef workbook)
@@ -304,14 +354,17 @@ namespace mbi.platform.hosting
                 if (workbook == null) throw new ArgumentNullException(nameof(workbook));
                 if (!string.Equals(factory.ContentId, _moduleId, StringComparison.Ordinal))
                     throw new ArgumentException($"The content '{factory.ContentId}' is not module '{_moduleId}''s.", nameof(factory));
-                _host.OpenOrActivate(_moduleId, factory, workbook);
+                _host.OpenOrActivate(_moduleId, _productName, factory, workbook);
             }
         }
 
         private sealed class ShellContext : IShellContext
         {
-            public ShellContext(IWorkbookInfo workbook, IShellDispatcher dispatcher, IDialogs dialogs, IModuleLog log)
+            private readonly ShellHost _host;
+
+            public ShellContext(ShellHost host, IWorkbookInfo workbook, IShellDispatcher dispatcher, IDialogs dialogs, IModuleLog log)
             {
+                _host = host;
                 Workbook = workbook;
                 Dispatcher = dispatcher;
                 Dialogs = dialogs;
@@ -325,6 +378,11 @@ namespace mbi.platform.hosting
             public IDialogs Dialogs { get; }
 
             public IModuleLog Log { get; }
+
+            /// <summary>The window's session, set once the window is shown and held.</summary>
+            public Session Session { get; set; }
+
+            public void Redraw() => _host.Redraw(Session);
         }
     }
 }

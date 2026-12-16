@@ -1,6 +1,8 @@
 using System;
+using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.window.core;
 
 namespace mbi.platform.hosting
 {
@@ -28,8 +30,10 @@ namespace mbi.platform.hosting
     /// <summary>The host's side of the shell (design 3.5.1, :1177-1183). Host only: never given to a module.</summary>
     public interface IShellHost
     {
-        /// <summary>The facade a module is given as its shell.</summary>
-        IShell ForModule(string moduleId);
+        /// <summary>
+        /// The facade a module is given as its shell. The window shows the identity's display name (H2, #589).
+        /// </summary>
+        IShell ForModule(ModuleIdentity module);
 
         /// <summary>Closes every window of a module that is switched off: try waiting edits, ask, then dispose the content.</summary>
         void CloseAll(string moduleId, string reason);
@@ -47,16 +51,40 @@ namespace mbi.platform.hosting
         /// <summary>The module id the content belongs to.</summary>
         string ContentId { get; }
 
+        /// <summary>
+        /// The product's glyph, which the window shows beside its name, or null for none (H2, #589; the name comes from the
+        /// module's identity).
+        /// </summary>
+        string Glyph { get; }
+
         /// <summary>Creates the content, on the UI thread, inside the window's DPI context.</summary>
         IShellContent Create(IShellContext context);
     }
 
     /// <summary>
-    /// A module's content in a window, disposed when the window goes. H2 maps a module's content onto the window's parts
-    /// A to G and adds the members it needs then (#303).
+    /// A module's content in a window, disposed when the window goes, after the window's view (H2, #589). It hands the window
+    /// part 6's data as it is (#306: one model, no second set of descriptors) and makes the body of each page and side-pane
+    /// tab when the view first opens it. SH-2 to SH-4 add their members additively.
     /// </summary>
     public interface IShellContent : IDisposable
     {
+        /// <summary>
+        /// What the window's parts draw: the product's groups and pages, its side-pane tabs and its status items. Read
+        /// once when the window opens and again on each <see cref="IShellContext.Redraw"/>. Not null.
+        /// </summary>
+        WindowContent Content { get; }
+
+        /// <summary>
+        /// The body of the page with that id, made once, when the view first opens the page, on the UI thread, inside the
+        /// window's DPI context; or null where the page has none, and the view draws the page's empty or loading state.
+        /// The view owns the body and disposes it before the content.
+        /// </summary>
+        Control CreatePageBody(string pageId);
+
+        /// <summary>
+        /// The body of the side-pane tab with that id, made and owned as a page's body is; or null where the tab has none.
+        /// </summary>
+        Control CreateTabBody(string tabId);
     }
 
     /// <summary>
@@ -87,6 +115,12 @@ namespace mbi.platform.hosting
 
         /// <summary>The module's log.</summary>
         IModuleLog Log { get; }
+
+        /// <summary>
+        /// Asks the window to read the content and its names again and redraw (H2, #589): part 6 gives no change signal
+        /// (#438). UI thread. Does nothing before the window is shown, after it is gone, or where no view draws it.
+        /// </summary>
+        void Redraw();
     }
 
     /// <summary>

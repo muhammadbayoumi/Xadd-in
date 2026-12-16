@@ -6,6 +6,7 @@ using System.Windows.Forms;
 using mbi.platform;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.window.core;
 using Xunit;
 
 namespace Platform.Tests.Hosting
@@ -178,15 +179,24 @@ namespace Platform.Tests.Hosting
             public bool Confirm(string title, string message, string confirmLabel) => false;
         }
 
-        private sealed class Content : IShellContent
+        private sealed class TestContent : IShellContent
         {
             public Action OnDispose;
             public int Disposed;
             public bool Throws;
+            public List<string> Trail;
+            public WindowContent Drawn = new WindowContent(new PageGroup[0]);
+
+            public WindowContent Content => Drawn;
+
+            public Control CreatePageBody(string pageId) => null;
+
+            public Control CreateTabBody(string tabId) => null;
 
             public void Dispose()
             {
                 Disposed++;
+                Trail?.Add("content-dispose");
                 OnDispose?.Invoke();
                 if (Throws) throw new InvalidOperationException("content dispose failed");
             }
@@ -195,10 +205,12 @@ namespace Platform.Tests.Hosting
         private sealed class Factory : IShellContentFactory
         {
             private readonly Fakes _f;
-            public readonly List<Content> Created = new List<Content>();
+            public readonly List<TestContent> Created = new List<TestContent>();
             public IShellContext Context;
             public bool Throws;
             public bool ReturnsNull;
+            public bool DrawsNothing;
+            public Action<IShellContext> DuringCreate;
 
             public Factory(Fakes f, string id)
             {
@@ -208,24 +220,96 @@ namespace Platform.Tests.Hosting
 
             public string ContentId { get; }
 
+            public string Glyph { get; set; } = "\u25C6";
+
             public IShellContent Create(IShellContext context)
             {
                 _f.Trail.Add("content");
                 Context = context;
+                DuringCreate?.Invoke(context);
                 if (Throws) throw new FormatException("factory failed");
                 if (ReturnsNull) return null;
-                var c = new Content();
+                var c = new TestContent { Trail = _f.Trail };
+                if (DrawsNothing) c.Drawn = null;
                 Created.Add(c);
                 return c;
             }
         }
 
-        private Factory Open(string module = "stationx", WorkbookRef book = null)
+        private Factory Open(string module = "stationx", WorkbookRef book = null) => OpenOn(_host, module, book);
+
+        private Factory OpenOn(ShellHost host, string module = "stationx", WorkbookRef book = null)
         {
             var factory = new Factory(_f, module);
-            _host.ForModule(module).OpenOrActivate(factory, book ?? _book);
+            host.ForModule(Id(module)).OpenOrActivate(factory, book ?? _book);
             return factory;
         }
+
+        private static ModuleIdentity Id(string module)
+            => new ModuleIdentity(module, module == "rebarx" ? "RebarX" : "StationX", new Version(1, 0), 1, 0, new string[0]);
+
+        private sealed class View : IShellView
+        {
+            private readonly List<string> _trail;
+
+            public View(List<string> trail)
+            {
+                _trail = trail;
+            }
+
+            public readonly Control RootControl = new Panel();
+            public readonly IWindowFrame FrameHook = new NoFrame();
+            public bool ShowThrows;
+            public bool DisposeThrows;
+            public int Disposed;
+            public WindowContent ShownContent;
+            public IShellContent ShownBodies;
+            public ShellViewInfo ShownInfo;
+            public readonly List<ShellViewInfo> Redraws = new List<ShellViewInfo>();
+
+            public Control Root => RootControl;
+
+            public IWindowFrame Frame => FrameHook;
+
+            public void Show(WindowContent content, IShellContent bodies, ShellViewInfo info)
+            {
+                _trail.Add("view-show");
+                if (ShowThrows) throw new InvalidOperationException("view show failed");
+                ShownContent = content;
+                ShownBodies = bodies;
+                ShownInfo = info;
+            }
+
+            public void Redraw(ShellViewInfo info) => Redraws.Add(info);
+
+            public void Dispose()
+            {
+                Disposed++;
+                _trail.Add("view-dispose");
+                RootControl.Dispose();
+                if (DisposeThrows) throw new InvalidOperationException("view dispose failed");
+            }
+        }
+
+        private sealed class NoFrame : IWindowFrame
+        {
+            public bool TryNcCalcSize(ref Message m) => false;
+
+            public bool TryNcHitTest(ref Message m) => false;
+        }
+
+        private readonly List<View> _views = new List<View>();
+
+        private ShellHost HostWithViews(Action<View> configure = null, bool nullView = false)
+            => new ShellHost(_f, _f.Windows, _f, _f, 600, 400, owner => _f.NewWindow(owner), window =>
+            {
+                _f.Trail.Add("view");
+                if (nullView) return null;
+                var v = new View(_f.Trail);
+                configure?.Invoke(v);
+                _views.Add(v);
+                return v;
+            });
 
         [Fact]
         public void The_constructor_refuses_bad_arguments()
@@ -236,13 +320,14 @@ namespace Platform.Tests.Hosting
             Assert.Throws<ArgumentNullException>(() => new ShellHost(_f, _f.Windows, _f, null, 600, 400));
             Assert.Throws<ArgumentOutOfRangeException>(() => new ShellHost(_f, _f.Windows, _f, _f, 0, 400));
             Assert.Throws<ArgumentOutOfRangeException>(() => new ShellHost(_f, _f.Windows, _f, _f, 600, 0));
-            Assert.Throws<ArgumentException>(() => _host.ForModule(""));
+            Assert.Throws<ArgumentException>(() => _host.ForModule(Id("")));
+            Assert.Throws<ArgumentNullException>(() => _host.ForModule(null));
         }
 
         [Fact]
         public void The_facade_checks_its_arguments_and_the_content_id()
         {
-            var shell = _host.ForModule("stationx");
+            var shell = _host.ForModule(Id("stationx"));
             Assert.Throws<ArgumentNullException>(() => shell.OpenOrActivate(null, _book));
             Assert.Throws<ArgumentNullException>(() => shell.OpenOrActivate(new Factory(_f, "stationx"), null));
             Assert.Throws<ArgumentException>(() => shell.OpenOrActivate(new Factory(_f, "rebarx"), _book));
@@ -339,7 +424,7 @@ namespace Platform.Tests.Hosting
         {
             var factory = new Factory(_f, "stationx") { Throws = true };
 
-            Assert.Throws<FormatException>(() => _host.ForModule("stationx").OpenOrActivate(factory, _book));
+            Assert.Throws<FormatException>(() => _host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
 
             Assert.Equal("leave", _trail.Last());
             Assert.True(_f.Made.Single().IsDisposed);
@@ -351,7 +436,7 @@ namespace Platform.Tests.Hosting
         {
             var factory = new Factory(_f, "stationx") { ReturnsNull = true };
 
-            Assert.Throws<InvalidOperationException>(() => _host.ForModule("stationx").OpenOrActivate(factory, _book));
+            Assert.Throws<InvalidOperationException>(() => _host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
 
             Assert.True(_f.Made.Single().IsDisposed);
             Assert.Equal(0, _host.Count);
@@ -363,7 +448,7 @@ namespace Platform.Tests.Hosting
             _f.ShowThrows = true;
             var factory = new Factory(_f, "stationx");
 
-            Assert.Throws<InvalidOperationException>(() => _host.ForModule("stationx").OpenOrActivate(factory, _book));
+            Assert.Throws<InvalidOperationException>(() => _host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
 
             Assert.Equal(1, factory.Created.Single().Disposed);
             Assert.True(_f.Made.Single().IsDisposed);
@@ -523,6 +608,150 @@ namespace Platform.Tests.Hosting
             _host.Shutdown();
             Assert.Equal(1, _f.ReleaseAllCalls);
             Assert.Throws<InvalidOperationException>(() => Open());
+        }
+
+        [Fact]
+        public void With_a_view_the_content_reaches_the_parts_inside_the_block_before_the_window_is_shown()
+        {
+            var host = HostWithViews();
+
+            var factory = OpenOn(host);
+
+            Assert.Equal(new[] { "resolve", "enter", "create", "content", "view", "view-show", "show", "leave" }, _trail);
+            var view = Assert.Single(_views);
+            var w = _f.Made.Single();
+            Assert.Same(view.FrameHook, w.Frame);
+            Assert.Same(w, view.RootControl.Parent);
+            Assert.Equal(DockStyle.Fill, view.RootControl.Dock);
+            var content = factory.Created.Single();
+            Assert.Same(content.Drawn, view.ShownContent);
+            Assert.Same(content, view.ShownBodies);
+            Assert.Equal("StationX", view.ShownInfo.ProductName);
+            Assert.Equal("\u25C6", view.ShownInfo.Glyph);
+            Assert.Equal("Book1.xlsx", view.ShownInfo.WorkbookName);
+            Assert.Equal(1, host.Count);
+        }
+
+        [Fact]
+        public void A_factory_with_no_glyph_shows_none_and_the_identity_names_the_product()
+        {
+            var host = HostWithViews();
+            var factory = new Factory(_f, "rebarx") { Glyph = null };
+
+            host.ForModule(Id("rebarx")).OpenOrActivate(factory, _book);
+
+            Assert.Null(_views.Single().ShownInfo.Glyph);
+            Assert.Equal("RebarX", _views.Single().ShownInfo.ProductName);
+        }
+
+        [Fact]
+        public void Without_a_view_the_window_opens_empty_and_a_redraw_does_nothing()
+        {
+            var factory = Open();
+
+            Assert.Empty(_f.Made.Single().Controls);
+            Assert.Null(_f.Made.Single().Frame);
+            factory.Context.Redraw();
+            Assert.Equal(1, _host.Count);
+        }
+
+        [Fact]
+        public void A_content_with_nothing_to_draw_is_refused_and_nothing_is_left_open()
+        {
+            var host = HostWithViews();
+            var factory = new Factory(_f, "stationx") { DrawsNothing = true };
+
+            Assert.Throws<InvalidOperationException>(() => host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+
+            Assert.Empty(_views);
+            Assert.Equal(1, factory.Created.Single().Disposed);
+            Assert.True(_f.Made.Single().IsDisposed);
+            Assert.True(_trail.IndexOf("leave") < _trail.IndexOf("content-dispose"));
+            Assert.Equal(0, host.Count);
+        }
+
+        [Fact]
+        public void A_view_factory_that_makes_no_view_is_refused_and_nothing_is_left_open()
+        {
+            var host = HostWithViews(nullView: true);
+            var factory = new Factory(_f, "stationx");
+
+            Assert.Throws<InvalidOperationException>(() => host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+
+            Assert.Equal(1, factory.Created.Single().Disposed);
+            Assert.True(_f.Made.Single().IsDisposed);
+            Assert.Equal(0, host.Count);
+        }
+
+        [Fact]
+        public void A_view_that_fails_to_show_is_disposed_before_the_content_and_nothing_is_left_open()
+        {
+            var host = HostWithViews(v => v.ShowThrows = true);
+            var factory = new Factory(_f, "stationx");
+
+            Assert.Throws<InvalidOperationException>(() => host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+
+            Assert.Equal(1, _views.Single().Disposed);
+            Assert.Equal(1, factory.Created.Single().Disposed);
+            Assert.True(_trail.IndexOf("view-dispose") < _trail.IndexOf("content-dispose"));
+            Assert.DoesNotContain("show", _trail);
+            Assert.True(_f.Made.Single().IsDisposed);
+            Assert.Equal(0, host.Count);
+        }
+
+        [Fact]
+        public void A_destroyed_window_disposes_its_view_then_its_content_once()
+        {
+            var host = HostWithViews();
+            var factory = OpenOn(host);
+
+            _f.Made.Single().Kill();
+
+            Assert.Equal(1, _views.Single().Disposed);
+            Assert.Equal(1, factory.Created.Single().Disposed);
+            Assert.Equal(new[] { "view-dispose", "content-dispose" }, _trail.Skip(_trail.IndexOf("view-dispose")).Take(2));
+            Assert.Equal(0, host.Count);
+        }
+
+        [Fact]
+        public void A_view_that_throws_on_dispose_is_logged_and_the_content_is_still_disposed()
+        {
+            var host = HostWithViews(v => v.DisposeThrows = true);
+            var factory = OpenOn(host);
+
+            host.Shutdown();
+
+            Assert.Equal(1, _views.Single().Disposed);
+            Assert.Equal(1, factory.Created.Single().Disposed);
+            Assert.True(_trail.IndexOf("view-dispose") < _trail.IndexOf("content-dispose"));
+            Assert.Contains(_f.Errors, e => e.Contains("the view"));
+            Assert.Equal("release-all", _trail.Last());
+        }
+
+        [Fact]
+        public void A_redraw_reaches_only_its_own_held_view_with_the_names_read_again()
+        {
+            var host = HostWithViews();
+            var early = new List<Exception>();
+            var a = new Factory(_f, "stationx") { DuringCreate = c => { try { c.Redraw(); } catch (Exception ex) { early.Add(ex); } } };
+            host.ForModule(Id("stationx")).OpenOrActivate(a, _book);
+            var b = OpenOn(host, "rebarx");
+
+            Assert.Empty(early);
+            Assert.Empty(_views[0].Redraws);
+
+            a.Context.Redraw();
+
+            var info = Assert.Single(_views[0].Redraws);
+            Assert.Equal("StationX", info.ProductName);
+            Assert.Equal("Book1.xlsx", info.WorkbookName);
+            Assert.Empty(_views[1].Redraws);
+
+            _f.Made[0].Kill();
+            a.Context.Redraw();
+            Assert.Single(_views[0].Redraws);
+            b.Context.Redraw();
+            Assert.Single(_views[1].Redraws);
         }
     }
 }
