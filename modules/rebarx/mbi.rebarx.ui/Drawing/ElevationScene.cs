@@ -9,8 +9,9 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
-    /// Draws a pile type's elevation as a platform scene, from the core's computation alone (plan #310, part R2e): the
-    /// concrete, the longitudinal bars, the laps and the rings, each where the core stands it.
+    /// Draws a pile type's elevation as a platform scene, from the core's computation alone (plan #310, parts R2e and
+    /// R2f1): the concrete, the longitudinal bars, the laps, the rings and the spiral, each where the core stands it, with
+    /// the section cuts and the texts.
     /// </summary>
     public static class ElevationScene
     {
@@ -53,7 +54,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// Draws a pile type's elevation, from the core's computation only (plan #310, part R2e). The scene is in metres, x
+        /// Draws a pile type's elevation, from the core's computation only (plan #310, parts R2e and R2f1). The scene is in metres, x
         /// to the right from the pile's axis and y up, with the top of the cage at the origin, so a depth is drawn negative.
         /// The concrete is a box, the pile's width by the cage's length, drawn under the exaggeration of
         /// <see cref="Exaggeration"/>. The spiral is wound at its true pitch, each of its stretches on the circle of the
@@ -213,9 +214,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The type's spiral stretches: its spiral bars in mark order, each stretch once. The core gives a spiral zone two
-        /// bars, the full stock bars and the last one, with the zone's start, end, bar and pitch, so a bar that starts and
-        /// ends where one kept before it does is skipped, and a stretch is drawn with its first mark. That is the mark the
-        /// section draws a cut's spiral with (<see cref="SectionScene"/>).
+        /// bars, the full stock bars and the last one, side by side, with the zone's start, end, bar and pitch, so a bar
+        /// that starts and ends where the last one kept does is skipped, and a stretch is drawn with its first mark. That is
+        /// the mark the section draws a cut's spiral with (<see cref="SectionScene"/>). It costs one pass over the bars.
         /// </summary>
         /// <param name="type">The pile type's bars, as the core computed them.</param>
         private static List<ScheduleBar> SpiralStretches(PileTypeSchedule type)
@@ -223,8 +224,9 @@ namespace mbi.rebarx.ui.drawing
             var stretches = new List<ScheduleBar>();
             foreach (ScheduleBar bar in type.Bars)
             {
-                if (bar.Role == BarRole.Spiral && !stretches.Any(kept => kept.From == bar.From && kept.To == bar.To))
-                    stretches.Add(bar);
+                if (bar.Role != BarRole.Spiral) continue;
+                ScheduleBar last = stretches.Count == 0 ? null : stretches[stretches.Count - 1];
+                if (last == null || last.From != bar.From || last.To != bar.To) stretches.Add(bar);
             }
 
             return stretches;
