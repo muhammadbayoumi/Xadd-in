@@ -48,6 +48,9 @@ namespace mbi.platform.hosting
         /// <summary>Whether the handle still names a window.</summary>
         bool IsWindow(IntPtr hwnd);
 
+        /// <summary>The foreground window (<c>GetForegroundWindow</c>), or zero.</summary>
+        IntPtr Foreground();
+
         /// <summary>Brings the window to the foreground and activates it.</summary>
         void Activate(IntPtr hwnd);
     }

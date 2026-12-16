@@ -46,6 +46,10 @@ namespace Platform.Tests.Hosting
 
         public bool IsWindow(IntPtr hwnd) => OwnerAlive;
 
+        public IntPtr ForegroundWindow;
+
+        public IntPtr Foreground() => ForegroundWindow;
+
         public void Activate(IntPtr hwnd) => Activated.Add(hwnd);
     }
 }

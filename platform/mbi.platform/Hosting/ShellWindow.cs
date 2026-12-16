@@ -32,6 +32,7 @@ namespace mbi.platform.hosting
     /// </summary>
     public class ShellWindow : Form, IShellDispatcher
     {
+        private const int WM_GETMINMAXINFO = 0x0024;
         private const int WM_NCCALCSIZE = 0x0083;
         private const int WM_NCHITTEST = 0x0084;
         private const int WM_EXITSIZEMOVE = 0x0232;
@@ -42,8 +43,11 @@ namespace mbi.platform.hosting
         private readonly int _minLogicalHeight;
         private readonly int _threadId;
         private Control _content;
+        private Size _minimumPixels;
+        private int _lastDpi = DpiScale.Default;
         private bool _shown;
         private bool _destroyed;
+        private bool _wasForeground;
 
         /// <summary>A window owned by <paramref name="owner"/>, at least the given logical size at its DPI.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="api"/> is null.</exception>
@@ -82,8 +86,18 @@ namespace mbi.platform.hosting
         /// <summary>The workbook window that owns this one, read once when it was created and never re-read.</summary>
         public IntPtr OwnerHandle { get; }
 
-        /// <summary>The window's DPI from Windows (<c>GetDpiForWindow</c>), never <c>DeviceDpi</c> (SP-S2).</summary>
-        public int Dpi => _api.DpiOf(Handle);
+        /// <summary>
+        /// The window's DPI from Windows (<c>GetDpiForWindow</c>), never <c>DeviceDpi</c> (SP-S2). Before the handle exists
+        /// or after it is destroyed, the last DPI it had (96 at first): reading it never creates a handle.
+        /// </summary>
+        public int Dpi => IsHandleCreated && !_destroyed ? _api.DpiOf(Handle) : _lastDpi;
+
+        /// <summary>
+        /// The smallest size the user can drag the window to, in device pixels: the logical minimum at <see cref="Dpi"/>.
+        /// It is answered in <c>WM_GETMINMAXINFO</c>, not through <c>MinimumSize</c>, whose setter moves (and can
+        /// activate) a visible window.
+        /// </summary>
+        public Size MinimumPixels => _minimumPixels;
 
         /// <summary>
         /// The drawn frame, asked first for <c>WM_NCCALCSIZE</c> and <c>WM_NCHITTEST</c>; null leaves Windows' caption.
@@ -122,7 +136,7 @@ namespace mbi.platform.hosting
         /// <exception cref="InvalidOperationException">The window was already shown.</exception>
         public void ApplyPlacement(OpenPlacement placement)
         {
-            if (_shown) throw new InvalidOperationException("A placement is applied before the window is shown.");
+            if (_shown || Visible) throw new InvalidOperationException("A placement is applied before the window is shown.");
             _api.SetPlacement(Handle, placement.Normal);
             WindowState = placement.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
         }
@@ -147,7 +161,7 @@ namespace mbi.platform.hosting
         /// <exception cref="InvalidOperationException">The window was already shown.</exception>
         public void ShowOwned()
         {
-            if (_shown) throw new InvalidOperationException("A shell window is shown once.");
+            if (_shown || Visible) throw new InvalidOperationException("A shell window is shown once.");
             _shown = true;
             ShowCore(new OwnerWindow(OwnerHandle));
         }
@@ -160,12 +174,34 @@ namespace mbi.platform.hosting
         public void Post(Action action)
         {
             if (action == null) throw new ArgumentNullException(nameof(action));
-            if (_destroyed) return;
-            BeginInvoke(action);
+            if (_destroyed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke(action);
+            }
+            catch (InvalidOperationException)
+            {
+                // The handle went between the check and the post (a re-creation seen from another thread): dropped.
+            }
         }
 
         /// <summary>Shows the form with its owner. Tests replace it, since a test never shows a window.</summary>
         protected virtual void ShowCore(IWin32Window owner) => Show(owner);
+
+        /// <summary>
+        /// Every handle is born owned by <see cref="OwnerHandle"/>: <c>Show(owner)</c> sets the owner on the current handle
+        /// only, so a re-creation (<c>RightToLeftLayout</c>, <c>FormBorderStyle</c>, <c>ShowInTaskbar</c>) would otherwise
+        /// leave it owned by WinForms' hidden window, outside its workbook's z-order and close.
+        /// </summary>
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.Parent = OwnerHandle;
+                return cp;
+            }
+        }
 
         /// <inheritdoc/>
         protected override void OnHandleCreated(EventArgs e)
@@ -175,11 +211,19 @@ namespace mbi.platform.hosting
         }
 
         /// <inheritdoc/>
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+            _wasForeground = !e.Cancel && IsHandleCreated && _api.Foreground() == Handle;
+        }
+
+        /// <inheritdoc/>
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             base.OnFormClosed(e);
-            // Without this Excel activates another workbook, not the owner (SP-S3).
-            if (_api.IsWindow(OwnerHandle)) _api.Activate(OwnerHandle);
+            // Without this Excel activates another workbook, not the owner (SP-S3). Only when the user was in this window:
+            // a close made in code while the user works elsewhere never moves them.
+            if (_wasForeground && _api.IsWindow(OwnerHandle)) _api.Activate(OwnerHandle);
         }
 
         /// <inheritdoc/>
@@ -202,6 +246,12 @@ namespace mbi.platform.hosting
                 case WM_NCHITTEST:
                     if (Frame != null && Frame.TryNcHitTest(ref m)) return;
                     break;
+                case WM_GETMINMAXINFO:
+                    base.WndProc(ref m);
+                    // MINMAXINFO.ptMinTrackSize is at byte 24 (after ptReserved, ptMaxSize and ptMaxPosition).
+                    Marshal.WriteInt32(m.LParam, 24, _minimumPixels.Width);
+                    Marshal.WriteInt32(m.LParam, 28, _minimumPixels.Height);
+                    return;
                 case WM_DPICHANGED:
                     OnDpiChangedMessage(ref m);
                     return;
@@ -223,6 +273,7 @@ namespace mbi.platform.hosting
             SuspendLayout();
             try
             {
+                // The minimum first, as a field: SetWindowPos asks WM_GETMINMAXINFO, so the new DPI's minimum applies.
                 ApplyMinimum(dpi);
                 _api.SetBounds(Handle, Rectangle.FromLTRB(suggested.Left, suggested.Top, suggested.Right, suggested.Bottom));
             }
@@ -238,7 +289,8 @@ namespace mbi.platform.hosting
         private void ApplyMinimum(int dpi)
         {
             if (dpi <= 0) dpi = DpiScale.Default;
-            MinimumSize = new Size(DpiScale.ToPixels(_minLogicalWidth, dpi), DpiScale.ToPixels(_minLogicalHeight, dpi));
+            _lastDpi = dpi;
+            _minimumPixels = new Size(DpiScale.ToPixels(_minLogicalWidth, dpi), DpiScale.ToPixels(_minLogicalHeight, dpi));
         }
 
         [StructLayout(LayoutKind.Sequential)]

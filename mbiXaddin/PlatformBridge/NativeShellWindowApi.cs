@@ -18,6 +18,7 @@ namespace mbiXaddin.PlatformBridge
 
         private const int SW_HIDE = 0;
         private const int SW_SHOWMAXIMIZED = 3;
+        private const int WPF_RESTORETOMAXIMIZED = 0x0002;
         private const uint SWP_NOZORDER = 0x0004;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint MONITOR_DEFAULTTONEAREST = 2;
@@ -54,7 +55,8 @@ namespace mbiXaddin.PlatformBridge
             }
 
             normal = wp.rcNormalPosition.ToRectangle();
-            maximized = wp.showCmd == SW_SHOWMAXIMIZED;
+            // A maximised window that is minimised keeps WPF_RESTORETOMAXIMIZED: it is remembered as maximised.
+            maximized = wp.showCmd == SW_SHOWMAXIMIZED || (wp.flags & WPF_RESTORETOMAXIMIZED) != 0;
             return true;
         }
 
@@ -105,6 +107,9 @@ namespace mbiXaddin.PlatformBridge
 
         /// <inheritdoc/>
         public bool IsWindow(IntPtr hwnd) => hwnd != IntPtr.Zero && IsWindowNative(hwnd);
+
+        /// <inheritdoc/>
+        public IntPtr Foreground() => GetForegroundWindow();
 
         /// <inheritdoc/>
         public void Activate(IntPtr hwnd) => SetForegroundWindow(hwnd);
@@ -220,5 +225,8 @@ namespace mbiXaddin.PlatformBridge
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
     }
 }
