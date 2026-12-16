@@ -1,0 +1,20 @@
+Clay, a design system in Oxygen
+
+Clay's colours are read from two sources and filled from a third (sources/register.json):
+
+1. The theme Claude passes to the apps it embeds, light and dark:
+   https://claude.com/docs/connectors/building/mcp-apps/design-guidelines
+   section "Style variables", read on 2026-12-13. The page shows no date and states no licence;
+   the site's Commercial and Consumer Terms apply. The owner chose it knowing that
+   (muhammadbayoumi/oxygen#5 issuecomment-7483463136).
+
+2. The Orange and the Dark of Anthropic's brand skill:
+   anthropics/skills@c82f95bc9d46711013adb11f692bcd915f559ce0:skills/brand-guidelines/SKILL.md:21,28
+   Licensed under the Apache License, Version 2.0 (skills/brand-guidelines/LICENSE.txt at that commit).
+   Section 6 of that licence (LICENSE.txt:139-140) grants no permission to use trademarks.
+
+3. The roles neither source has, from the mbi-window mock-up the owner approved:
+   muhammadbayoumi/oxygen@8ea6705672b4f8692db2feda47ba2b8c6fdbe0a0:drafts/mbi-window/mock-up/index.html:33
+
+"Claude" and "Anthropic" are trademarks of Anthropic. Clay is not made, endorsed or reviewed by
+Anthropic, and no product shows either name or a logo as part of Clay.

@@ -165,3 +165,44 @@ jobs:
           name: test-results
           path: testresults/*.trx
           if-no-files-found: warn
+
+  # Oxygen, the design system the window draws with (oxygen.json at the root pins it). Its bootstrap,
+  # tools/oxygen/oxygen_pin.py, is standard-library Python and the only thing these jobs run.
+  # Both run on Linux: they read files and git, nothing here needs Windows or .NET.
+  oxygen-offline:
+    name: Oxygen files match their headers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Every file oxygen.json lists is present, names the pin, hashes to its header and carries its
+      # NOTICEs. No network. A hand edit to a generated file fails here; the fix is `sync`, not an edit.
+      - name: check --offline
+        run: python -I tools/oxygen/oxygen_pin.py check --offline
+
+  # Its own job because it needs the network: a GitHub outage fails this job, never the tests.
+  # Oxygen is public (oxygen decision 0030), so it reads no secret.
+  oxygen-online:
+    name: Oxygen files match the released pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Checks Oxygen out at the pinned commit, confirms the tag is a release pointing at it, and
+      # compares every file with what Oxygen at that commit writes.
+      - name: check --online
+        run: python -I tools/oxygen/oxygen_pin.py check --online

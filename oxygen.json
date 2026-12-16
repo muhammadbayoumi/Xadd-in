@@ -1,0 +1,54 @@
+{
+  "oxygen": {
+    "tag": "v0.1.0",
+    "commit": "d6a085c72bb3aa409489bd059b4fb41769bbd358"
+  },
+  "platform": "winforms-net48",
+  "outputs": [
+    {
+      "from": "csharp/OxygenTokens.g.cs",
+      "to": "platform/mbi.platform/DesignSystem/Generated/OxygenTokens.g.cs"
+    },
+    {
+      "from": "csharp/OxygenTokens.WinForms.g.cs",
+      "to": "platform/mbi.platform/DesignSystem/Generated/OxygenTokens.WinForms.g.cs"
+    },
+    {
+      "from": "notices/clay-NOTICE.txt",
+      "to": "platform/mbi.platform/DesignSystem/Generated/clay-NOTICE.txt"
+    },
+    {
+      "from": "notices/supabase-NOTICE.txt",
+      "to": "platform/mbi.platform/DesignSystem/Generated/supabase-NOTICE.txt"
+    },
+    {
+      "from": "tools/oxygen_pin.py",
+      "to": "tools/oxygen/oxygen_pin.py"
+    }
+  ],
+  "offers": {
+    "clay": {
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "palettes": []
+    },
+    "supabase": {
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "palettes": []
+    }
+  },
+  "default": {
+    "system": "clay",
+    "theme": "follow",
+    "palette": null
+  },
+  "follow": "office",
+  "switchable": [
+    "color"
+  ]
+}
