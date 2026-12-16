@@ -81,5 +81,30 @@ namespace mbi.platform.hosting
         /// UI thread only.
         /// </summary>
         AnchorResult Resolve(WorkbookRef workbook);
+
+        /// <summary>
+        /// Lets go of every workbook the host holds. The last step of <see cref="IShellHost.Shutdown"/> (the one
+        /// held-workbook table, #557). Never throws.
+        /// </summary>
+        void ReleaseAll();
+    }
+
+    /// <summary>
+    /// A press the anchor source refused (design 3.2.2 step 2): no workbook, Protected View, or a shared workbook. The
+    /// caller shows the reason and the way out.
+    /// </summary>
+    public sealed class AnchorRefusedException : InvalidOperationException
+    {
+        /// <summary>A refusal for <paramref name="refusal"/>.</summary>
+        /// <exception cref="ArgumentException"><paramref name="refusal"/> is <see cref="AnchorRefusal.None"/>.</exception>
+        public AnchorRefusedException(AnchorRefusal refusal)
+            : base("The shell cannot open for this workbook: " + refusal + ".")
+        {
+            if (refusal == AnchorRefusal.None) throw new ArgumentException("A refusal names its reason.", nameof(refusal));
+            Refusal = refusal;
+        }
+
+        /// <summary>Why the press was refused.</summary>
+        public AnchorRefusal Refusal { get; }
     }
 }

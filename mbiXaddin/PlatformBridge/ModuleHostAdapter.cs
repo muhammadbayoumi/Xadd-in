@@ -103,7 +103,7 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        private sealed class ModuleLogAdapter : IModuleLog
+        internal sealed class ModuleLogAdapter : IModuleLog
         {
             private readonly ILoggerService _logger;
             private readonly string _source;
@@ -119,7 +119,7 @@ namespace mbiXaddin.PlatformBridge
             public void Error(string message, Exception exception) => _logger?.LogError(message, exception, _source);
         }
 
-        private sealed class ModuleDialogsAdapter : IDialogs
+        internal sealed class ModuleDialogsAdapter : IDialogs
         {
             public void Inform(string title, string message) => DialogHelper.ShowInfo(message, title);
             public void Warn(string title, string message) => DialogHelper.ShowWarning(message, title);
@@ -128,7 +128,7 @@ namespace mbiXaddin.PlatformBridge
                 => DialogHelper.ShowConfirm(message, title) == DialogResult.Yes;
         }
 
-        private sealed class UiDispatcherAdapter : IUiDispatcher
+        internal sealed class UiDispatcherAdapter : IUiDispatcher
         {
             private readonly SynchronizationContext _uiContext;
             private readonly int _uiThreadId;

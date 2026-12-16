@@ -32,6 +32,9 @@ namespace mbiXaddin.Core
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Vendor, Storage);
 
         public static readonly string DatabaseDir = Path.Combine(RoamingRoot, "Data");
+
+        /// <summary>Each module's local files: <c>LocalRoot\Modules\&lt;id&gt;\window.json</c> (design 3.10).</summary>
+        public static readonly string ModulesDir = Path.Combine(LocalRoot, "Modules");
         public static readonly string CacheDir = Path.Combine(LocalRoot, "Cache");
         public static readonly string LogsDir = Path.Combine(LocalRoot, "Logs");
         public static readonly string IconsDir = Path.Combine(LocalRoot, "Icons");

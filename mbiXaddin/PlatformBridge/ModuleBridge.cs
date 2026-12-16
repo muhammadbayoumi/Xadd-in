@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
@@ -31,6 +32,13 @@ namespace mbiXaddin.PlatformBridge
         private static IModuleLoader _loader;
         // What TryGetService answers, by type: empty in M1 (#303; #354 issuecomment-7699413750).
         private static IReadOnlyDictionary<Type, Func<object>> _services;
+        // The one shell host (design 3.5.1), made on first use (rule L5); shut down first at Excel's exit (3.2.6).
+        private static ShellHost _shell;
+
+        // The window's minimum in logical pixels: mbi.window.core's WindowSizes.MinimumWidth and MinimumHeight, which
+        // the add-in does not reference.
+        private const int ShellMinimumWidth = 600;
+        private const int ShellMinimumHeight = 400;
 
         private static T Resolve<T>() where T : class
             => AddinServices.IsInitialized ? AddinServices.Get<T>() : null;
@@ -71,12 +79,44 @@ namespace mbiXaddin.PlatformBridge
             return await entry.Runtime.RunEntryAsync(context).ConfigureAwait(true);
         }
 
+        /// <summary>
+        /// The shell host, made on the first call on the UI thread. H1 task 8's press calls it; nothing does before.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static ShellHost Shell()
+        {
+            if (_shell != null) return _shell;
+            ILoggerService logger = Resolve<ILoggerService>();
+            var services = new ShellHostServices(logger, () => Globals.ThisAddIn.Application);
+            SynchronizationContext uiContext = Bootstrapper.UiContext;
+            var ui = new ModuleHostAdapter.UiDispatcherAdapter(
+                uiContext, Thread.CurrentThread.ManagedThreadId, logger, ShellHost.LogSource);
+            _shell = new ShellHost(
+                services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight);
+            return _shell;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void ShutdownAll(string reasonCode)
         {
-            if (_entries == null || _entries.Count == 0) return;
-
             ILoggerService logger = Resolve<ILoggerService>();
+
+            // First: the shell closes its windows itself, since the add-in shuts down before Excel destroys them (SP-S).
+            if (_shell != null)
+            {
+                try
+                {
+                    _shell.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogError("The shell's shutdown failed.", ex, SourceName);
+                }
+
+                _shell = null;
+            }
+
+            if (_entries == null || _entries.Count == 0) return;
 
             foreach (KeyValuePair<string, ModuleEntry> pair in _entries)
             {
