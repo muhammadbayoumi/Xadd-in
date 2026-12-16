@@ -9,7 +9,8 @@ namespace mbi.rebarx.ui.results
     /// <summary>
     /// The two mass tables of the BBS sheet (plan #310, part R3, task 3): the mass by bar size, which sums the bars written,
     /// and the mass by pile type, which keeps a row for each type left out, with empty masses and its rule ids. Both total
-    /// rows read "Total written" while an Error stands (#310 issuecomment-7651189388, answer 1).
+    /// rows read "Total written" while an Error stands (#310 issuecomment-7651189388, answer 1), and a table with no rows has
+    /// no total row, as the page draws it (#581 issuecomment-7767008832).
     /// </summary>
     public sealed class BbsMasses
     {
@@ -61,8 +62,9 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// Builds both tables from the BBS and the schedule it was written from (<see cref="BbsSchedule.Schedule"/>), so the
         /// two can never disagree. A total row reads "Total written" while any Error stands (<see cref="BbsSchedule.HasError"/>),
-        /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise; its mass is the sum of the column, 0 when
-        /// no type is written.
+        /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise; its mass is the sum of the column, the by-type
+        /// total 0 when no type is written. A table with no rows has none: the by-size table when no bar is written, the by-type table
+        /// when the schedule holds no type.
         /// </summary>
         public static BbsMasses Of(BbsSchedule bbs)
         {
@@ -113,8 +115,9 @@ namespace mbi.rebarx.ui.results
             }
             var typeTotal = new[] { CellValue.FromText(total), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(written), CellValue.Empty };
 
-            return new BbsMasses(new ResultTable(BySizeName, BySizeColumns, sizeRows, sizeTotal),
-                                 new ResultTable(ByTypeName, ByTypeColumns, typeRows, typeTotal));
+            // A table with no rows has no total row, as the page draws it (#581, the owner's answer).
+            return new BbsMasses(new ResultTable(BySizeName, BySizeColumns, sizeRows, sizeRows.Count > 0 ? sizeTotal : null),
+                                 new ResultTable(ByTypeName, ByTypeColumns, typeRows, typeRows.Count > 0 ? typeTotal : null));
         }
 
         private static IReadOnlyList<CellValue> LeftOutRow(BbsLeftOut left, CellValue piles)
