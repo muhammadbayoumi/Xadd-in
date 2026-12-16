@@ -1,0 +1,422 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using mbi.platform.hosting;
+using mbiXaddin.PlatformBridge;
+using Xunit;
+
+namespace Platform.Tests.Hosting
+{
+    public class ShellWindowTests
+    {
+        private const int WM_GETMINMAXINFO = 0x0024;
+        private const int WM_NCCALCSIZE = 0x0083;
+        private const int WM_NCHITTEST = 0x0084;
+        private const int WM_EXITSIZEMOVE = 0x0232;
+        private const int WM_DPICHANGED = 0x02E0;
+        private static readonly IntPtr OwnerHwnd = new IntPtr(0x1234);
+
+        private sealed class TestWindow : ShellWindow
+        {
+            public IWin32Window ShownWith;
+
+            public TestWindow(IShellWindowApi api, IntPtr owner) : base(api, owner, 600, 400)
+            {
+            }
+
+            public IntPtr BornParent => CreateParams.Parent;
+
+            public void Recreate() => RecreateHandle();
+
+            public void RaiseClosing() => OnFormClosing(new FormClosingEventArgs(CloseReason.UserClosing, false));
+
+            public void Send(ref Message m) => WndProc(ref m);
+
+            public void RaiseClosed() => OnFormClosed(new FormClosedEventArgs(CloseReason.UserClosing));
+
+            public void Kill() => DestroyHandle();
+
+            protected override void ShowCore(IWin32Window owner) => ShownWith = owner;
+        }
+
+        private sealed class Frame : IWindowFrame
+        {
+            public bool Answer;
+            public int CalcAsked;
+            public int HitAsked;
+
+            public bool TryNcCalcSize(ref Message m)
+            {
+                CalcAsked++;
+                if (Answer) m.Result = new IntPtr(7);
+                return Answer;
+            }
+
+            public bool TryNcHitTest(ref Message m)
+            {
+                HitAsked++;
+                if (Answer) m.Result = new IntPtr(2);
+                return Answer;
+            }
+        }
+
+        // A real hidden owner: every handle is created owned by it (CreateParams.Parent), so a made-up handle would fail.
+        private static TestWindow Create(FakeShellWindowApi api, bool withHandle = true)
+        {
+            var owner = new Form { ShowInTaskbar = false };
+            var w = new TestWindow(api, owner.Handle);
+            w.Disposed += (s, e) => owner.Dispose();
+            if (withHandle) Assert.NotEqual(IntPtr.Zero, w.Handle);
+            return w;
+        }
+
+        private static IntPtr Rect(int left, int top, int right, int bottom)
+        {
+            IntPtr rect = Marshal.AllocHGlobal(16);
+            Marshal.WriteInt32(rect, 0, left);
+            Marshal.WriteInt32(rect, 4, top);
+            Marshal.WriteInt32(rect, 8, right);
+            Marshal.WriteInt32(rect, 12, bottom);
+            return rect;
+        }
+
+        [Fact]
+        public void The_constructor_refuses_bad_arguments()
+        {
+            var api = new FakeShellWindowApi();
+            Assert.Throws<ArgumentNullException>(() => new ShellWindow(null, OwnerHwnd, 600, 400));
+            Assert.Throws<ArgumentException>(() => new ShellWindow(api, IntPtr.Zero, 600, 400));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ShellWindow(api, OwnerHwnd, 0, 400));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ShellWindow(api, OwnerHwnd, 600, 0));
+        }
+
+        [Fact]
+        public void It_has_a_sizable_frame_with_both_boxes_and_no_taskbar_button()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                Assert.Equal(FormBorderStyle.Sizable, w.FormBorderStyle);
+                Assert.True(w.MinimizeBox);
+                Assert.True(w.MaximizeBox);
+                Assert.False(w.ShowInTaskbar);
+                Assert.Equal(AutoScaleMode.None, w.AutoScaleMode);
+                Assert.Equal(FormStartPosition.Manual, w.StartPosition);
+                Assert.NotEqual(IntPtr.Zero, w.OwnerHandle);
+                Assert.Equal(w.OwnerHandle, w.BornParent);
+            }
+        }
+
+        [Theory]
+        [InlineData(96, 600, 400)]
+        [InlineData(144, 900, 600)]
+        public void The_minimum_size_is_scaled_to_the_window_dpi(int dpi, int width, int height)
+        {
+            using (var w = Create(new FakeShellWindowApi { Dpi = dpi }))
+            {
+                Assert.Equal(new Size(width, height), w.MinimumPixels);
+                Assert.Equal(dpi, w.Dpi);
+                Assert.Equal(Size.Empty, w.MinimumSize);
+                IntPtr info = Marshal.AllocHGlobal(40);
+                try
+                {
+                    for (int i = 0; i < 40; i += 4) Marshal.WriteInt32(info, i, 0);
+                    var m = Message.Create(w.Handle, WM_GETMINMAXINFO, IntPtr.Zero, info);
+                    w.Send(ref m);
+                    Assert.Equal(width, Marshal.ReadInt32(info, 24));
+                    Assert.Equal(height, Marshal.ReadInt32(info, 28));
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(info);
+                }
+            }
+        }
+
+        [Fact]
+        public void SetContent_docks_and_replaces_without_disposing_the_old_root()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            using (var first = new Panel())
+            using (var second = new Panel())
+            {
+                w.SetContent(first);
+                Assert.Equal(DockStyle.Fill, first.Dock);
+                Assert.Same(w, first.Parent);
+
+                w.SetContent(second);
+                Assert.Null(first.Parent);
+                Assert.False(first.IsDisposed);
+                Assert.Same(w, second.Parent);
+                Assert.Single(w.Controls.OfType<Control>());
+
+                w.SetContent(second);
+                Assert.Single(w.Controls.OfType<Control>());
+                Assert.Throws<ArgumentNullException>(() => w.SetContent(null));
+            }
+        }
+
+        [Fact]
+        public void A_frame_that_answers_handles_both_messages()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                var frame = new Frame { Answer = true };
+                w.Frame = frame;
+                var calc = Message.Create(w.Handle, WM_NCCALCSIZE, IntPtr.Zero, IntPtr.Zero);
+                var hit = Message.Create(w.Handle, WM_NCHITTEST, IntPtr.Zero, IntPtr.Zero);
+
+                w.Send(ref calc);
+                w.Send(ref hit);
+
+                Assert.Equal(new IntPtr(7), calc.Result);
+                Assert.Equal(new IntPtr(2), hit.Result);
+                Assert.Equal(1, frame.CalcAsked);
+                Assert.Equal(1, frame.HitAsked);
+            }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_frame_that_declines_or_no_frame_leaves_both_messages_to_windows(bool withFrame)
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                var frame = new Frame { Answer = false };
+                if (withFrame) w.Frame = frame;
+                // A point far outside the window: Windows answers HTNOWHERE (0).
+                var hit = Message.Create(w.Handle, WM_NCHITTEST, IntPtr.Zero, new IntPtr(unchecked((short)-30000) & 0xFFFF));
+                hit.Result = new IntPtr(99);
+                IntPtr rect = Rect(0, 0, 400, 300);
+                try
+                {
+                    var calc = Message.Create(w.Handle, WM_NCCALCSIZE, IntPtr.Zero, rect);
+                    calc.Result = new IntPtr(99);
+
+                    w.Send(ref hit);
+                    w.Send(ref calc);
+
+                    Assert.Equal(IntPtr.Zero, hit.Result);
+                    Assert.Equal(IntPtr.Zero, calc.Result);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(rect);
+                }
+
+                Assert.Equal(withFrame ? 1 : 0, frame.HitAsked);
+                Assert.Equal(withFrame ? 1 : 0, frame.CalcAsked);
+            }
+        }
+
+        [Fact]
+        public void WM_DPICHANGED_moves_to_the_suggested_rectangle_and_rescales_the_minimum()
+        {
+            var api = new FakeShellWindowApi();
+            using (var w = Create(api))
+            {
+                int raised = 0;
+                w.WindowDpiChanged += (s, dpi) => raised = dpi;
+                IntPtr rect = Rect(100, 50, 1300, 950);
+                try
+                {
+                    var m = Message.Create(w.Handle, WM_DPICHANGED, new IntPtr((96 << 16) | 144), rect); // Windows sends equal words; the low word is the one read.
+                    m.Result = new IntPtr(99);
+
+                    w.Send(ref m);
+
+                    Assert.Equal(IntPtr.Zero, m.Result);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(rect);
+                }
+
+                Assert.Equal(new[] { Rectangle.FromLTRB(100, 50, 1300, 950) }, api.Bounds);
+                Assert.Equal(new Size(900, 600), w.MinimumPixels);
+                Assert.Equal(144, raised);
+            }
+        }
+
+        [Fact]
+        public void WM_EXITSIZEMOVE_raises_MoveSizeEnded()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                int raised = 0;
+                w.MoveSizeEnded += (s, e) => raised++;
+                var m = Message.Create(w.Handle, WM_EXITSIZEMOVE, IntPtr.Zero, IntPtr.Zero);
+
+                w.Send(ref m);
+
+                Assert.Equal(1, raised);
+            }
+        }
+
+        [Theory]
+        [InlineData(false, FormWindowState.Normal)]
+        [InlineData(true, FormWindowState.Maximized)]
+        public void ApplyPlacement_sets_the_bounds_then_the_state(bool maximized, FormWindowState state)
+        {
+            var api = new FakeShellWindowApi();
+            using (var w = Create(api))
+            {
+                var normal = new Rectangle(40, 30, 1000, 700);
+
+                w.ApplyPlacement(new OpenPlacement(normal, maximized, true));
+
+                Assert.Equal(new[] { normal }, api.Placed);
+                Assert.Equal(state, w.WindowState);
+            }
+        }
+
+        [Fact]
+        public void A_window_is_shown_once_with_its_owner_and_placed_only_before()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                w.ShowOwned();
+
+                Assert.Equal(w.OwnerHandle, w.ShownWith.Handle);
+                Assert.Throws<InvalidOperationException>(() => w.ShowOwned());
+                Assert.Throws<InvalidOperationException>(() => w.ApplyPlacement(new OpenPlacement(new Rectangle(0, 0, 9, 9), false, false)));
+            }
+        }
+
+        [Fact]
+        public void CapturePlacement_builds_the_record_at_the_window_dpi()
+        {
+            var api = new FakeShellWindowApi { Dpi = 144, PlacementMaximized = true };
+            using (var w = Create(api))
+            {
+                var record = w.CapturePlacement("layout");
+
+                Assert.Equal("layout", record.LayoutKey);
+                Assert.Equal(api.PlacementNormal, record.Normal);
+                Assert.True(record.Maximized);
+                Assert.Equal(144, record.Dpi);
+
+                api.PlacementOk = false;
+                Assert.Null(w.CapturePlacement("layout"));
+            }
+        }
+
+        [Fact]
+        public void Destroyed_fires_once_and_later_posts_are_dropped()
+        {
+            var api = new FakeShellWindowApi();
+            var w = Create(api);
+            int raised = 0;
+            w.Destroyed += (s, e) => raised++;
+
+            w.Kill();
+            Assert.NotEqual(IntPtr.Zero, w.Handle); // a later touch makes a new handle, not a re-creation
+            w.Kill();
+            w.Dispose();
+
+            Assert.Equal(1, raised);
+            Assert.Null(w.CapturePlacement("layout"));
+            Assert.Equal(96, w.Dpi);
+            w.Post(() => { });
+            Assert.Throws<ArgumentNullException>(() => w.Post(null));
+        }
+
+        [Fact]
+        public void IsUiThread_is_true_on_the_creating_thread_only()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                Assert.True(w.IsUiThread);
+                bool other = true;
+                var t = new System.Threading.Thread(() => other = w.IsUiThread);
+                t.Start();
+                t.Join();
+                Assert.False(other);
+            }
+        }
+
+        [Theory]
+        [InlineData(true, true, 1)]
+        [InlineData(true, false, 0)]
+        [InlineData(false, true, 0)]
+        public void Closing_activates_a_live_owner_only_when_the_user_was_in_the_window(bool alive, bool foreground, int activations)
+        {
+            var api = new FakeShellWindowApi { OwnerAlive = alive };
+            using (var w = Create(api))
+            {
+                if (foreground) api.ForegroundWindow = w.Handle;
+                w.RaiseClosing();
+                w.RaiseClosed();
+
+                Assert.Equal(activations, api.Activated.Count);
+                if (activations == 1) Assert.Equal(w.OwnerHandle, api.Activated[0]);
+            }
+        }
+
+        [Fact]
+        public void A_recreated_handle_is_born_owned_and_raises_no_Destroyed()
+        {
+            var api = new FakeShellWindowApi();
+            using (var w = Create(api))
+            {
+                int raised = 0;
+                w.Destroyed += (s, e) => raised++;
+                IntPtr before = w.Handle;
+                api.Dpi = 144;
+
+                w.Recreate();
+
+                Assert.NotEqual(before, w.Handle);
+                Assert.Equal(0, raised);
+                Assert.Equal(w.OwnerHandle, w.BornParent);
+                Assert.Equal(new Size(900, 600), w.MinimumPixels);
+            }
+        }
+
+        [Fact]
+        public void Post_runs_on_a_live_window_and_is_dropped_before_the_handle()
+        {
+            using (var early = Create(new FakeShellWindowApi(), withHandle: false))
+            {
+                early.Post(() => { });
+                Assert.False(early.IsHandleCreated);
+                Assert.Equal(96, early.Dpi);
+                Assert.False(early.IsHandleCreated);
+            }
+
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                bool ran = false;
+                w.Post(() => ran = true);
+                Application.DoEvents();
+                Assert.True(ran);
+            }
+        }
+
+        [Fact]
+        public void The_native_api_answers_for_a_real_hidden_window()
+        {
+            var api = NativeShellWindowApi.Instance;
+            using (var form = new Form { ShowInTaskbar = false })
+            {
+                IntPtr h = form.Handle;
+                Assert.True(api.IsWindow(h));
+                Assert.False(api.IsWindow(IntPtr.Zero));
+                Assert.True(api.DpiOf(h) >= 96);
+                Assert.NotEmpty(api.Monitors());
+                Assert.Contains(api.Monitors(), m => m.IsPrimary);
+
+                var target = new Rectangle(30, 40, 500, 300);
+                Assert.True(api.SetPlacement(h, target));
+                Assert.False(form.Visible);
+                Rectangle normal;
+                bool maximized;
+                Assert.True(api.TryGetPlacement(h, out normal, out maximized));
+                Assert.Equal(target, normal);
+                Assert.False(maximized);
+            }
+        }
+    }
+}

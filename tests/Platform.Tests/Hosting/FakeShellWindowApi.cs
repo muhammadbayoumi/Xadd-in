@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using mbi.platform.hosting;
+
+namespace Platform.Tests.Hosting
+{
+    /// <summary>A recording <see cref="IShellWindowApi"/> for the shell window and host tests.</summary>
+    internal sealed class FakeShellWindowApi : IShellWindowApi
+    {
+        public int Dpi = 96;
+        public bool PlacementOk = true;
+        public Rectangle PlacementNormal = new Rectangle(10, 20, 800, 600);
+        public bool PlacementMaximized;
+        public readonly List<Rectangle> Placed = new List<Rectangle>();
+        public readonly List<Rectangle> Bounds = new List<Rectangle>();
+        public readonly List<IntPtr> Activated = new List<IntPtr>();
+        public bool OwnerAlive = true;
+        public List<MonitorInfo> MonitorList = new List<MonitorInfo>
+        {
+            new MonitorInfo(new Rectangle(0, 0, 1920, 1080), new Rectangle(0, 0, 1920, 1040), 96, true),
+        };
+
+        public int DpiOf(IntPtr hwnd) => Dpi;
+
+        public bool TryGetPlacement(IntPtr hwnd, out Rectangle normal, out bool maximized)
+        {
+            normal = PlacementOk ? PlacementNormal : Rectangle.Empty;
+            maximized = PlacementOk && PlacementMaximized;
+            return PlacementOk;
+        }
+
+        public bool SetPlacement(IntPtr hwnd, Rectangle normal)
+        {
+            Placed.Add(normal);
+            return true;
+        }
+
+        public void SetBounds(IntPtr hwnd, Rectangle bounds) => Bounds.Add(bounds);
+
+        public IReadOnlyList<MonitorInfo> Monitors() => MonitorList;
+
+        public MonitorInfo MonitorOf(IntPtr hwnd) => MonitorList[0];
+
+        public Point PrimaryWorkAreaOrigin() => MonitorList[0].WorkArea.Location;
+
+        public bool IsWindow(IntPtr hwnd) => OwnerAlive;
+
+        public IntPtr ForegroundWindow;
+
+        public IntPtr Foreground() => ForegroundWindow;
+
+        public void Activate(IntPtr hwnd) => Activated.Add(hwnd);
+    }
+}
