@@ -458,6 +458,7 @@
     <Compile Include="PlatformBridge\NativeDpiApi.cs" />
     <Compile Include="PlatformBridge\ShellSettingsFile.cs" />
     <Compile Include="PlatformBridge\ExcelAnchorSource.cs" />
+    <Compile Include="PlatformBridge\NativeShellWindowApi.cs" />
     <Compile Include="UI\Modules\ModuleSession.cs" />
     <Compile Include="Core\UI\ModuleButtonView.cs" />
     <Compile Include="Core\UI\ModuleFailureCopy.cs" />

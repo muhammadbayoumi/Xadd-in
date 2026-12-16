@@ -28,11 +28,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="NativeDpiApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="NativeShellWindowApi.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ShellSettingsFile.cs" Link="ShellSettingsFile.cs" />
   </ItemGroup>
 
