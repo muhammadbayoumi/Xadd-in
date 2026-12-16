@@ -241,21 +241,27 @@ namespace Platform.Tests.Hosting
         private Factory OpenOn(ShellHost host, string module = "stationx", WorkbookRef book = null)
         {
             var factory = new Factory(_f, module);
-            host.ForModule(Id(module)).OpenOrActivate(factory, book ?? _book);
+            host.ForModule(module, ProductOf(module)).OpenOrActivate(factory, book ?? _book);
             return factory;
         }
 
-        private static ModuleIdentity Id(string module)
-            => new ModuleIdentity(module, module == "rebarx" ? "RebarX" : "StationX", new Version(1, 0), 1, 0, new string[0]);
+        // The host's catalogue name of each test module.
+        private static string ProductOf(string module) => module == "rebarx" ? "RebarX" : "StationX";
 
         private sealed class View : IShellView
         {
             private readonly List<string> _trail;
 
-            public View(List<string> trail)
+            public View(List<string> trail, ShellWindow window)
             {
                 _trail = trail;
+                Window = window;
             }
+
+            public readonly ShellWindow Window;
+            public IWindowFrame FrameAtShow;
+            public Control RootParentAtShow;
+            public bool ShownAtShow;
 
             public readonly Control RootControl = new Panel();
             public readonly IWindowFrame FrameHook = new NoFrame();
@@ -274,13 +280,20 @@ namespace Platform.Tests.Hosting
             public void Show(WindowContent content, IShellContent bodies, ShellViewInfo info)
             {
                 _trail.Add("view-show");
+                FrameAtShow = Window.Frame;
+                RootParentAtShow = RootControl.Parent;
+                ShownAtShow = ((TestWindow)Window).Shown;
                 if (ShowThrows) throw new InvalidOperationException("view show failed");
                 ShownContent = content;
                 ShownBodies = bodies;
                 ShownInfo = info;
             }
 
-            public void Redraw(ShellViewInfo info) => Redraws.Add(info);
+            public void Redraw(ShellViewInfo info)
+            {
+                _trail.Add("view-redraw");
+                Redraws.Add(info);
+            }
 
             public void Dispose()
             {
@@ -305,7 +318,7 @@ namespace Platform.Tests.Hosting
             {
                 _f.Trail.Add("view");
                 if (nullView) return null;
-                var v = new View(_f.Trail);
+                var v = new View(_f.Trail, window);
                 configure?.Invoke(v);
                 _views.Add(v);
                 return v;
@@ -320,14 +333,17 @@ namespace Platform.Tests.Hosting
             Assert.Throws<ArgumentNullException>(() => new ShellHost(_f, _f.Windows, _f, null, 600, 400));
             Assert.Throws<ArgumentOutOfRangeException>(() => new ShellHost(_f, _f.Windows, _f, _f, 0, 400));
             Assert.Throws<ArgumentOutOfRangeException>(() => new ShellHost(_f, _f.Windows, _f, _f, 600, 0));
-            Assert.Throws<ArgumentException>(() => _host.ForModule(Id("")));
-            Assert.Throws<ArgumentNullException>(() => _host.ForModule(null));
+            Assert.Throws<ArgumentException>(() => _host.ForModule("", "StationX"));
+            Assert.Throws<ArgumentException>(() => _host.ForModule(null, "StationX"));
+            Assert.Throws<ArgumentException>(() => _host.ForModule("stationx", null));
+            Assert.Throws<ArgumentException>(() => _host.ForModule("stationx", ""));
+            Assert.Throws<ArgumentException>(() => _host.ForModule("stationx", " "));
         }
 
         [Fact]
         public void The_facade_checks_its_arguments_and_the_content_id()
         {
-            var shell = _host.ForModule(Id("stationx"));
+            var shell = _host.ForModule("stationx", ProductOf("stationx"));
             Assert.Throws<ArgumentNullException>(() => shell.OpenOrActivate(null, _book));
             Assert.Throws<ArgumentNullException>(() => shell.OpenOrActivate(new Factory(_f, "stationx"), null));
             Assert.Throws<ArgumentException>(() => shell.OpenOrActivate(new Factory(_f, "rebarx"), _book));
@@ -424,7 +440,7 @@ namespace Platform.Tests.Hosting
         {
             var factory = new Factory(_f, "stationx") { Throws = true };
 
-            Assert.Throws<FormatException>(() => _host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+            Assert.Throws<FormatException>(() => _host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(factory, _book));
 
             Assert.Equal("leave", _trail.Last());
             Assert.True(_f.Made.Single().IsDisposed);
@@ -436,7 +452,7 @@ namespace Platform.Tests.Hosting
         {
             var factory = new Factory(_f, "stationx") { ReturnsNull = true };
 
-            Assert.Throws<InvalidOperationException>(() => _host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+            Assert.Throws<InvalidOperationException>(() => _host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(factory, _book));
 
             Assert.True(_f.Made.Single().IsDisposed);
             Assert.Equal(0, _host.Count);
@@ -448,7 +464,7 @@ namespace Platform.Tests.Hosting
             _f.ShowThrows = true;
             var factory = new Factory(_f, "stationx");
 
-            Assert.Throws<InvalidOperationException>(() => _host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+            Assert.Throws<InvalidOperationException>(() => _host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(factory, _book));
 
             Assert.Equal(1, factory.Created.Single().Disposed);
             Assert.True(_f.Made.Single().IsDisposed);
@@ -620,6 +636,11 @@ namespace Platform.Tests.Hosting
             Assert.Equal(new[] { "resolve", "enter", "create", "content", "view", "view-show", "show", "leave" }, _trail);
             var view = Assert.Single(_views);
             var w = _f.Made.Single();
+            Assert.Same(w, view.Window);
+            // The frame and the root are on the window before the view shows the content, and both before the window shows.
+            Assert.Same(view.FrameHook, view.FrameAtShow);
+            Assert.Same(w, view.RootParentAtShow);
+            Assert.False(view.ShownAtShow);
             Assert.Same(view.FrameHook, w.Frame);
             Assert.Same(w, view.RootControl.Parent);
             Assert.Equal(DockStyle.Fill, view.RootControl.Dock);
@@ -638,7 +659,7 @@ namespace Platform.Tests.Hosting
             var host = HostWithViews();
             var factory = new Factory(_f, "rebarx") { Glyph = null };
 
-            host.ForModule(Id("rebarx")).OpenOrActivate(factory, _book);
+            host.ForModule("rebarx", ProductOf("rebarx")).OpenOrActivate(factory, _book);
 
             Assert.Null(_views.Single().ShownInfo.Glyph);
             Assert.Equal("RebarX", _views.Single().ShownInfo.ProductName);
@@ -661,7 +682,7 @@ namespace Platform.Tests.Hosting
             var host = HostWithViews();
             var factory = new Factory(_f, "stationx") { DrawsNothing = true };
 
-            Assert.Throws<InvalidOperationException>(() => host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+            Assert.Throws<InvalidOperationException>(() => host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(factory, _book));
 
             Assert.Empty(_views);
             Assert.Equal(1, factory.Created.Single().Disposed);
@@ -671,12 +692,50 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void Without_a_view_a_content_with_nothing_to_draw_is_still_refused()
+        {
+            var factory = new Factory(_f, "stationx") { DrawsNothing = true };
+
+            Assert.Throws<InvalidOperationException>(() => _host.ForModule("stationx", "StationX").OpenOrActivate(factory, _book));
+
+            Assert.Equal(1, factory.Created.Single().Disposed);
+            Assert.True(_f.Made.Single().IsDisposed);
+            Assert.DoesNotContain("show", _trail);
+            Assert.Equal(0, _host.Count);
+        }
+
+        [Theory]
+        [InlineData(null, "g", "Book1.xlsx")]
+        [InlineData("", "g", "Book1.xlsx")]
+        [InlineData(" ", "g", "Book1.xlsx")]
+        [InlineData("StationX", "", "Book1.xlsx")]
+        [InlineData("StationX", " ", "Book1.xlsx")]
+        [InlineData("StationX", "g", null)]
+        [InlineData("StationX", "g", "")]
+        [InlineData("StationX", "g", " ")]
+        public void The_window_s_names_refuse_an_empty_name_or_glyph(string product, string glyph, string workbook)
+        {
+            Assert.Throws<ArgumentException>(() => new ShellViewInfo(product, glyph, workbook));
+        }
+
+        [Fact]
+        public void The_window_s_names_keep_what_they_are_given_and_a_glyph_may_be_null()
+        {
+            var info = new ShellViewInfo("StationX", null, "Book1.xlsx");
+
+            Assert.Equal("StationX", info.ProductName);
+            Assert.Null(info.Glyph);
+            Assert.Equal("Book1.xlsx", info.WorkbookName);
+            Assert.Equal("g", new ShellViewInfo("StationX", "g", "Book1.xlsx").Glyph);
+        }
+
+        [Fact]
         public void A_view_factory_that_makes_no_view_is_refused_and_nothing_is_left_open()
         {
             var host = HostWithViews(nullView: true);
             var factory = new Factory(_f, "stationx");
 
-            Assert.Throws<InvalidOperationException>(() => host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+            Assert.Throws<InvalidOperationException>(() => host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(factory, _book));
 
             Assert.Equal(1, factory.Created.Single().Disposed);
             Assert.True(_f.Made.Single().IsDisposed);
@@ -689,7 +748,7 @@ namespace Platform.Tests.Hosting
             var host = HostWithViews(v => v.ShowThrows = true);
             var factory = new Factory(_f, "stationx");
 
-            Assert.Throws<InvalidOperationException>(() => host.ForModule(Id("stationx")).OpenOrActivate(factory, _book));
+            Assert.Throws<InvalidOperationException>(() => host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(factory, _book));
 
             Assert.Equal(1, _views.Single().Disposed);
             Assert.Equal(1, factory.Created.Single().Disposed);
@@ -729,12 +788,12 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
-        public void A_redraw_reaches_only_its_own_held_view_with_the_names_read_again()
+        public void A_redraw_reaches_only_its_own_held_view_inside_the_dpi_block_with_the_open_time_names()
         {
             var host = HostWithViews();
             var early = new List<Exception>();
             var a = new Factory(_f, "stationx") { DuringCreate = c => { try { c.Redraw(); } catch (Exception ex) { early.Add(ex); } } };
-            host.ForModule(Id("stationx")).OpenOrActivate(a, _book);
+            host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(a, _book);
             var b = OpenOn(host, "rebarx");
 
             Assert.Empty(early);
@@ -742,6 +801,7 @@ namespace Platform.Tests.Hosting
 
             a.Context.Redraw();
 
+            Assert.Equal(new[] { "enter", "view-redraw", "leave" }, _trail.Skip(_trail.Count - 3));
             var info = Assert.Single(_views[0].Redraws);
             Assert.Equal("StationX", info.ProductName);
             Assert.Equal("\u25C6", info.Glyph);

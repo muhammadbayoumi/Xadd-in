@@ -26,7 +26,10 @@ namespace mbi.platform.hosting
         /// </summary>
         void Show(WindowContent content, IShellContent bodies, ShellViewInfo info);
 
-        /// <summary>Reads the content and <paramref name="info"/> again and redraws (the core gives no change signal).</summary>
+        /// <summary>
+        /// Reads the content again and redraws with <paramref name="info"/> (the core gives no change signal), inside the
+        /// window's DPI context. The workbook's name in it is still the one from the open (#595).
+        /// </summary>
         void Redraw(ShellViewInfo info);
     }
 
@@ -54,13 +57,13 @@ namespace mbi.platform.hosting
             WorkbookName = workbookName;
         }
 
-        /// <summary>The product's display name, from its module identity.</summary>
+        /// <summary>The product's display name, from the host's catalogue.</summary>
         public string ProductName { get; }
 
         /// <summary>The product's glyph, from its content factory, or null for none.</summary>
         public string Glyph { get; }
 
-        /// <summary>The workbook's display name.</summary>
+        /// <summary>The workbook's display name, as it was when the window opened (#595).</summary>
         public string WorkbookName { get; }
     }
 }

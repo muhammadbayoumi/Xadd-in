@@ -31,9 +31,11 @@ namespace mbi.platform.hosting
     public interface IShellHost
     {
         /// <summary>
-        /// The facade a module is given as its shell. The window shows the identity's display name (H2, #589).
+        /// The facade a module is given as its shell. <paramref name="productName"/> is the name the window shows for it: the
+        /// host's catalogue name, the one its failure dialog already shows (#594 gate), so one source names a module.
         /// </summary>
-        IShell ForModule(ModuleIdentity module);
+        /// <exception cref="ArgumentException"><paramref name="moduleId"/> or <paramref name="productName"/> is null or empty.</exception>
+        IShell ForModule(string moduleId, string productName);
 
         /// <summary>Closes every window of a module that is switched off: try waiting edits, ask, then dispose the content.</summary>
         void CloseAll(string moduleId, string reason);
@@ -53,7 +55,7 @@ namespace mbi.platform.hosting
 
         /// <summary>
         /// The product's glyph, which the window shows beside its name, or null for none (H2, #589; the name comes from the
-        /// module's identity).
+        /// host's catalogue through <see cref="IShellHost.ForModule"/>).
         /// </summary>
         string Glyph { get; }
 
@@ -117,8 +119,10 @@ namespace mbi.platform.hosting
         IModuleLog Log { get; }
 
         /// <summary>
-        /// Asks the window to read the content and its names again and redraw (H2, #589): part 6 gives no change signal
-        /// (#438). UI thread. Does nothing before the window is shown, after it is gone, or where no view draws it.
+        /// Asks the window to read the content again and redraw (H2, #589): part 6 gives no change signal (#438). The
+        /// workbook's name is still the one from the open; a rename reaching the window is #595. UI thread; the host runs the
+        /// view's redraw inside the window's DPI context. Does nothing before the window is shown, after it is gone, or where
+        /// no view draws it.
         /// </summary>
         void Redraw();
     }

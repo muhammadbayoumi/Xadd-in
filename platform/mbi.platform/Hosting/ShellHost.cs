@@ -63,13 +63,11 @@ namespace mbi.platform.hosting
         public int Count => _registry.Count;
 
         /// <inheritdoc/>
-        /// <exception cref="ArgumentNullException"><paramref name="module"/> is null.</exception>
-        /// <exception cref="ArgumentException">The module's id is empty.</exception>
-        public IShell ForModule(ModuleIdentity module)
+        public IShell ForModule(string moduleId, string productName)
         {
-            if (module == null) throw new ArgumentNullException(nameof(module));
-            if (string.IsNullOrEmpty(module.Id)) throw new ArgumentException("A module id is required.", nameof(module));
-            return new ModuleShell(this, module.Id, module.DisplayName);
+            if (string.IsNullOrEmpty(moduleId)) throw new ArgumentException("A module id is required.", nameof(moduleId));
+            if (string.IsNullOrWhiteSpace(productName)) throw new ArgumentException("A product name is required.", nameof(productName));
+            return new ModuleShell(this, moduleId, productName);
         }
 
         /// <inheritdoc/>
@@ -255,7 +253,11 @@ namespace mbi.platform.hosting
             Session held;
             if (session == null || session.View == null) return;
             if (!_sessions.TryGetValue(session.Window, out held) || !ReferenceEquals(held, session)) return;
-            session.View.Redraw(InfoOf(session.ProductName, session.Glyph, session.Workbook));
+            // Inside the window's DPI context, like the open: a handle the view makes here would otherwise take Excel's (#545).
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpi))
+            {
+                session.View.Redraw(InfoOf(session.ProductName, session.Glyph, session.Workbook));
+            }
         }
 
         private static ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook)
