@@ -38,7 +38,7 @@ namespace RebarX.UI.Tests
             double kg16 = bars.Where(b => b.Bar == 16).Sum(b => b.KgTotal), kg20 = bars.Where(b => b.Bar == 20).Sum(b => b.KgTotal);
             Assert.Equal(2, bars.Where(b => b.Bar == 16).Select(b => b.Type).Distinct().Count());
 
-            ResultTable table = BbsMasses.Of(schedule, BbsSchedule.Of(schedule)).BySize;
+            ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
             Assert.Equal("RebarX_MassBySize", table.Name);
             Assert.Equal(new[] { "T16", "T20" }, table.Rows.Select(r => r[0].Text));
@@ -58,7 +58,7 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500) });
             PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1");
 
-            ResultTable table = BbsMasses.Of(schedule, BbsSchedule.Of(schedule)).BySize;
+            ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
             Assert.Equal(new[] { "T16" }, table.Rows.Select(r => r[0].Text));
             Assert.Equal(p1.KgTotal, table.Rows.Single()[1].Number, 6);
@@ -83,7 +83,7 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500) });
             PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1");
 
-            ResultTable table = BbsMasses.Of(schedule, BbsSchedule.Of(schedule)).ByType;
+            ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
 
             Assert.Equal("RebarX_MassByType", table.Name);
             Assert.Equal(new[]
@@ -109,7 +109,7 @@ namespace RebarX.UI.Tests
             Assert.Empty(schedule.Issues);
             double kg16 = schedule.Types.SelectMany(t => t.Bars).Where(b => b.Bar > 15).Sum(b => b.KgTotal);
 
-            ResultTable table = BbsMasses.Of(schedule, BbsSchedule.Of(schedule)).BySize;
+            ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
             Assert.Equal(new[] { "T10", "T16" }, table.Rows.Select(r => r[0].Text));
             Assert.Equal(kg16, table.Rows[1][1].Number, 6);
@@ -126,28 +126,10 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
             Assert.Equal(0, schedule.Types.Single().Piles);
 
-            IReadOnlyList<CellValue> row = BbsMasses.Of(schedule, BbsSchedule.Of(schedule)).ByType.Rows.Single();
+            IReadOnlyList<CellValue> row = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType.Rows.Single();
 
             Assert.Equal("P1", row[0].Text);
             Assert.Equal(CellKind.Empty, row[1].Kind);
-        }
-
-        [Fact]
-        public void A_bbs_written_from_another_schedule_is_refused()
-        {
-            // Two schedules built from the same input are two schedules: a BBS of one does not belong to the other.
-            PileSchedule first = Schedule(1,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            PileSchedule second = Schedule(1,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-
-            Assert.Equal("bbs", Assert.Throws<ArgumentException>(() => BbsMasses.Of(second, BbsSchedule.Of(first))).ParamName);
         }
 
         [Fact]
@@ -161,7 +143,7 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
             Assert.Equal(IssueSeverity.Warning, schedule.Issues.Single().Severity);
 
-            BbsMasses masses = BbsMasses.Of(schedule, BbsSchedule.Of(schedule));
+            BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
 
             Assert.Equal(new[] { "Total", "Total" }, new[] { masses.BySize.TotalRow[0].Text, masses.ByType.TotalRow[0].Text });
         }
@@ -177,7 +159,7 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
             Assert.Empty(schedule.Issues.Single(i => i.Severity == IssueSeverity.Error).Blocks);
 
-            BbsMasses masses = BbsMasses.Of(schedule, BbsSchedule.Of(schedule));
+            BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
 
             Assert.Equal("P1", masses.ByType.Rows.Single()[0].Text);
             Assert.Equal(new[] { "Total written", "Total written" }, new[] { masses.BySize.TotalRow[0].Text, masses.ByType.TotalRow[0].Text });
@@ -195,7 +177,7 @@ namespace RebarX.UI.Tests
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -14.5) });
             PileSchedule schedule = PileSchedule.Build(project);
 
-            BbsMasses masses = BbsMasses.Of(schedule, BbsSchedule.Of(schedule));
+            BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
 
             Assert.Empty(masses.BySize.Rows);
             Assert.Equal(new[] { "P1 V-01" }, masses.ByType.Rows.Select(r => r[0].Text + " " + r[4].Text));
@@ -204,16 +186,9 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_null_argument_is_refused()
+        public void A_null_bbs_is_refused()
         {
-            PileSchedule schedule = Schedule(1,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-
-            Assert.Equal("schedule", Assert.Throws<ArgumentNullException>(() => BbsMasses.Of(null, BbsSchedule.Of(schedule))).ParamName);
-            Assert.Equal("bbs", Assert.Throws<ArgumentNullException>(() => BbsMasses.Of(schedule, null)).ParamName);
+            Assert.Equal("bbs", Assert.Throws<ArgumentNullException>(() => BbsMasses.Of(null)).ParamName);
         }
 
         /// <summary>

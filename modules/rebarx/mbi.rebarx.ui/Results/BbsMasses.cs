@@ -59,19 +59,15 @@ namespace mbi.rebarx.ui.results
         });
 
         /// <summary>
-        /// Builds both tables from the schedule and the BBS written from it. A total row reads "Total" when the schedule is
-        /// complete (<see cref="PileSchedule.IsComplete"/>), and "Total written" while any Error stands, even one that blocks
-        /// nothing; its mass is the sum of the column, 0 when no type is written. A <paramref name="bbs"/> that writes a type
-        /// not of <paramref name="schedule"/> is refused.
+        /// Builds both tables from the BBS and the schedule it was written from (<see cref="BbsSchedule.Schedule"/>), so the
+        /// two can never disagree. A total row reads "Total" when the schedule is complete (<see cref="PileSchedule.IsComplete"/>),
+        /// and "Total written" while any Error stands, even one that blocks nothing; its mass is the sum of the column, 0 when
+        /// no type is written.
         /// </summary>
-        public static BbsMasses Of(PileSchedule schedule, BbsSchedule bbs)
+        public static BbsMasses Of(BbsSchedule bbs)
         {
-            if (schedule == null) throw new ArgumentNullException(nameof(schedule));
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
-            // Linear in the types: the types written must be the schedule's own, or the two tables would disagree.
-            var types = new HashSet<PileTypeSchedule>(schedule.Types);
-            if (!bbs.Written.All(types.Contains))
-                throw new ArgumentException("The BBS was not written from this schedule.", nameof(bbs));
+            PileSchedule schedule = bbs.Schedule;
 
             string total = schedule.IsComplete ? "Total" : "Total written";
 
