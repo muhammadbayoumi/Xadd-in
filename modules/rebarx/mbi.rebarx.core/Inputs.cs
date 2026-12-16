@@ -140,6 +140,13 @@ namespace mbi.rebarx.core
 
         /// <summary>A mark as the core matches it: trimmed; "" for null.</summary>
         public static string Normalize(string mark) => mark == null ? string.Empty : mark.Trim();
+
+        /// <summary>
+        /// The longest pile type mark the core takes, trimmed: a bar mark is the type's mark, a hyphen and a number, and it
+        /// must fit in one Excel cell of 32,767 characters, so the mark leaves room for a hyphen and up to seven digits.
+        /// V-02 refuses a longer one.
+        /// </summary>
+        public const int MaxLength = 32767 - 8;
     }
 
     /// <summary>

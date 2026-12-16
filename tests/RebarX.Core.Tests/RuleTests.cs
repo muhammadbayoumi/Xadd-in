@@ -331,6 +331,34 @@ namespace RebarX.Core.Tests
             Assert.All(schedule.Piles, p => Assert.Null(p.TypeMark));
         }
 
+        /// <summary>
+        /// A mark one character past the longest the core takes is left out as a blank one is, so no bar mark outgrows its
+        /// cell; the longest is taken, and its bar marks fit in a cell of 32,767 characters.
+        /// </summary>
+        [Fact]
+        public void A_type_mark_too_long_for_its_bar_marks_is_left_out()
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, new string('P', 32767 - 7), 1000, 75, 12000, 2);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.TypeWithoutMark);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.Type);
+            Assert.Empty(schedule.Types);
+
+            string mark = new string('P', 32767 - 8);
+            var longest = new Input();
+            longest.Types[0] = new PileTypeRow(0, mark, 1000, 75, 12000, 2);
+            longest.Longitudinal[0] = new LongitudinalZoneRow(0, mark, 0, 12000, 16, 20);
+            longest.Spiral[0] = new SpiralZoneRow(0, mark, 0, 12000, 10, 150);
+            longest.Rings[0] = new RingZoneRow(0, mark, 0, 12000, 16, 2500);
+            longest.Piles.Clear();
+            PileSchedule taken = longest.Build();
+            Assert.Empty(taken.Issues);
+            Assert.All(taken.Types.Single().Bars, b => Assert.True(b.Mark.Length <= 32767));
+        }
+
         [Fact]
         public void Two_types_with_one_mark_stop_that_mark_and_nothing_else_is_raised()
         {

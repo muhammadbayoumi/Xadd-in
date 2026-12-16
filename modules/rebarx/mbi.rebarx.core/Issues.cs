@@ -136,7 +136,9 @@ namespace mbi.rebarx.core
         /// <summary>V-01, Error: a number is missing, not finite, or outside its range (data: field, value, must).</summary>
         public const string ValueImpossible = "V-01";
 
-        /// <summary>V-02, Error: a pile type has no mark; the row is left out.</summary>
+        /// <summary>
+        /// V-02, Error: a pile type has no mark, or one longer than <see cref="PileMarks.MaxLength"/>; the row is left out.
+        /// </summary>
         public const string TypeWithoutMark = "V-02";
 
         /// <summary>V-03, Error: two or more pile types share a mark; that mark is not scheduled.</summary>

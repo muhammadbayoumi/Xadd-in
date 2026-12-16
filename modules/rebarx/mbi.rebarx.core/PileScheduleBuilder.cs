@@ -134,7 +134,7 @@ namespace mbi.rebarx.core
             foreach (PileTypeRow row in _project.Types)
             {
                 string mark = Trim(row.Mark);
-                if (mark.Length == 0)
+                if (mark.Length == 0 || mark.Length > PileMarks.MaxLength)
                 {
                     Add(PileRules.TypeWithoutMark, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
                         null, null);

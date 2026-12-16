@@ -56,7 +56,8 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// The columns, in the owner's order: Member, Bar mark, Type and size, No. of members, No. in each, Total no., Length,
-        /// Shape code, A, B, C and Mass. Lengths and dimensions are in mm, and the mass in kg.
+        /// Shape code, A, B, C and Mass. Lengths and dimensions are in mm, except C, which for shape 77 is the number of
+        /// turns; the mass is in kg.
         /// </summary>
         public static IReadOnlyList<ResultColumn> Columns { get; } = Array.AsReadOnly(new[]
         {
@@ -91,15 +92,8 @@ namespace mbi.rebarx.ui.results
                 else written.Add(type);
             }
 
-            var repeated = new HashSet<string>(PileMarks.Comparer);
-            foreach (Issue issue in schedule.Issues.Where(i => i.RuleId == PileRules.TypeMarkRepeated))
-            {
-                foreach (OutputKey key in issue.Blocks)
-                {
-                    if (key.Subject != null && repeated.Add(key.Subject))
-                        leftOut.Add(new BbsLeftOut(key.Subject, RuleIds(schedule.Issues, key.Subject)));
-                }
-            }
+            foreach (string mark in RepeatedMarks.Of(schedule))
+                leftOut.Add(new BbsLeftOut(mark, RuleIds(schedule.Issues, mark)));
 
             var rows = new List<IReadOnlyList<CellValue>>();
             foreach (PileTypeSchedule type in written)
@@ -112,7 +106,8 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// A bar size as the sheet writes it: "T" and the diameter in mm, as the BBS page the owner answered drew it. The
-        /// steel's letter waits for the design study (#310 issuecomment-7651189388, answer 4).
+        /// steel's letter is checked against the owner's copy of BS 8666:2005 when it is read (#310 issuecomment-7651189388,
+        /// answer 3).
         /// </summary>
         public static string Size(double bar) => "T" + bar.ToString(CultureInfo.InvariantCulture);
 
