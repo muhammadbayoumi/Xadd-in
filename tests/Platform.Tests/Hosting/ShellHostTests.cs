@@ -744,6 +744,7 @@ namespace Platform.Tests.Hosting
 
             var info = Assert.Single(_views[0].Redraws);
             Assert.Equal("StationX", info.ProductName);
+            Assert.Equal("\u25C6", info.Glyph);
             Assert.Equal("Book1.xlsx", info.WorkbookName);
             Assert.Empty(_views[1].Redraws);
 
