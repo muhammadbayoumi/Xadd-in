@@ -597,8 +597,7 @@ namespace mbiXaddin.Infrastructure.Services
                                     : "the row is kept";
                                 foreach (var e in errors.Where(x => !x.IsValid && x.Severity != ValidationSeverity.Info))
                                     _log.LogWarning(
-                                        $"{tab}: '{key}' {e.FieldName} → {e.Message}; read back from the cache, {fate}" +
-                                        (string.IsNullOrEmpty(e.ErrorCode) ? "" : $" ({e.ErrorCode})"),
+                                        ValidationReportLogger.FormatFinding(tab, key, e, "read back from the cache, " + fate),
                                         SourceName);
 
                                 if (hasCritical)

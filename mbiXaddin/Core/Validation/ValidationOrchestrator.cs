@@ -866,6 +866,20 @@ namespace mbiXaddin.Core.Validation
             // Clean pass — BEGIN/END already logged at INFO level by the orchestrator methods.
         }
 
+        /// <summary>
+        /// The one shape of a finding's log line: the tab, the key, the field, the message, then the code
+        /// at the end ([GUIDE] Log.md §2.6). <paramref name="outcome"/>, when given, goes before the code.
+        /// Shared by the fetch (here) and the cache read-back (MetadataOrchestrator.ReadEntities), #700.
+        /// </summary>
+        public static string FormatFinding(string sourceTable, string key, ValidationResult result, string outcome = null) =>
+            string.Format("{0}'{1}' {2} → {3}{4}{5}",
+                TabPrefix(sourceTable),
+                key,
+                result.FieldName,
+                result.Message,
+                string.IsNullOrWhiteSpace(outcome) ? string.Empty : "; " + outcome.Trim(),
+                string.IsNullOrEmpty(result.ErrorCode) ? string.Empty : " (" + result.ErrorCode + ")");
+
         private static string TabPrefix(string sourceTable) =>
             string.IsNullOrWhiteSpace(sourceTable) ? string.Empty : sourceTable + ": ";
 
@@ -877,14 +891,8 @@ namespace mbiXaddin.Core.Validation
         {
             if (result.IsValid) return;
 
-            // One line per finding: the tab, the key, the field, the message, and the code at the end
-            // ([GUIDE] Log.md §2.6). The level is the finding's own (#706 answer A).
-            string msg = string.Format("{0}'{1}' {2} → {3}{4}",
-                TabPrefix(sourceTable),
-                opName,
-                result.FieldName,
-                result.Message,
-                string.IsNullOrEmpty(result.ErrorCode) ? string.Empty : " (" + result.ErrorCode + ")");
+            // The level is the finding's own (#706 answer A).
+            string msg = FormatFinding(sourceTable, opName, result);
 
             switch (result.Severity)
             {

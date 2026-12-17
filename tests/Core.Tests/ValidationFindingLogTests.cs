@@ -107,6 +107,20 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void The_cache_read_back_line_has_the_same_shape_with_its_outcome_before_the_code()
+        {
+            var finding = ValidationResult.Fail("DISPLAY_NAME", "Entity 'T_DIESEL' is missing a DISPLAY_NAME.", "ERR_FORMAT");
+
+            string line = ValidationReportLogger.FormatFinding("SYS_DEFINITIONS", "T_DIESEL", finding,
+                "read back from the cache, the row is kept");
+
+            Assert.Equal(
+                "SYS_DEFINITIONS: 'T_DIESEL' DISPLAY_NAME → Entity 'T_DIESEL' is missing a DISPLAY_NAME.; " +
+                "read back from the cache, the row is kept (ERR_FORMAT)",
+                line);
+        }
+
+        [Fact]
         public void A_view_config_that_does_not_read_is_one_Warn_finding()
         {
             var view = new ExportViewEntity
