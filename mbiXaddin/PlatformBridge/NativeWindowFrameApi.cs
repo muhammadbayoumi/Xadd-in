@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using mbi.platform.hosting;
 using mbi.platform.window;
 
 namespace mbiXaddin.PlatformBridge
@@ -19,6 +20,7 @@ namespace mbiXaddin.PlatformBridge
         private const int SM_CXSIZEFRAME = 32;
         private const int SM_CYSIZEFRAME = 33;
         private const int SM_CXPADDEDBORDER = 92;
+        private const int SM_CXSIZE = 30;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int TME_LEAVE = 0x0002;
         private const int TME_NONCLIENT = 0x0010;
@@ -42,6 +44,12 @@ namespace mbiXaddin.PlatformBridge
 
         /// <inheritdoc/>
         public int ResizeFrameWidth(IntPtr hwnd) => Metric(SM_CXSIZEFRAME, hwnd) + Metric(SM_CXPADDEDBORDER, hwnd);
+
+        /// <inheritdoc/>
+        public int ResizeCornerWidth(IntPtr hwnd) => ResizeFrameWidth(hwnd) + Metric(SM_CXSIZE, hwnd);
+
+        /// <inheritdoc/>
+        public bool IsMaximized(IntPtr hwnd) => IsZoomed(hwnd);
 
         /// <inheritdoc/>
         public void FrameChanged(IntPtr hwnd) => SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FRAME);
@@ -71,8 +79,17 @@ namespace mbiXaddin.PlatformBridge
 
         private static int Metric(int index, IntPtr hwnd)
         {
-            uint dpi = GetDpiForWindow(hwnd);
-            return GetSystemMetricsForDpi(index, dpi == 0 ? 96u : dpi);
+            // Both calls came with Windows 10 1607; before it, the metric at the system DPI, as NativeShellWindowApi.DpiOf
+            // falls back.
+            try
+            {
+                uint dpi = GetDpiForWindow(hwnd);
+                return GetSystemMetricsForDpi(index, dpi == 0 ? (uint)DpiScale.Default : dpi);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return GetSystemMetrics(index);
+            }
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -107,6 +124,13 @@ namespace mbiXaddin.PlatformBridge
 
         [DllImport("user32.dll")]
         private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int index);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsZoomed(IntPtr hwnd);
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);

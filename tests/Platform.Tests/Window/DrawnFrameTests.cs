@@ -27,19 +27,36 @@ namespace Platform.Tests.Window
         private const int HTMAXBUTTON = 9;
         private const int HTTOP = 12;
         private const int HTTOPLEFT = 13;
+        private const int HTTOPRIGHT = 14;
+        private const int HTRIGHT = 11;
+        private const int HTMINBUTTON = 8;
 
         internal sealed class FakeApi : IWindowFrameApi
         {
             public IntPtr Own = (IntPtr)DrawnFrame.HTCLIENT;
             public int Frame = 8;
+            public int Corner = 20;
+            public bool Maximized;
             public int TrackAsked;
             public readonly List<int> Commands = new List<int>();
             public readonly List<Color> Edges = new List<Color>();
             public int FrameChangedAsked;
 
-            public IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam) => Own;
+            public IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam)
+            {
+                if (msg != WM_NCCALCSIZE) return Own;
+                // What Windows does to the proposed rectangle of a sizable captioned window: the frame comes off each
+                // side and the bottom, and the frame and a 23-px caption off the top.
+                Marshal.WriteInt32(lParam, 0, Marshal.ReadInt32(lParam, 0) + Frame);
+                Marshal.WriteInt32(lParam, 4, Marshal.ReadInt32(lParam, 4) + Frame + 23);
+                Marshal.WriteInt32(lParam, 8, Marshal.ReadInt32(lParam, 8) - Frame);
+                Marshal.WriteInt32(lParam, 12, Marshal.ReadInt32(lParam, 12) - Frame);
+                return IntPtr.Zero;
+            }
             public int ResizeFrameHeight(IntPtr hwnd) => Frame;
             public int ResizeFrameWidth(IntPtr hwnd) => Frame;
+            public int ResizeCornerWidth(IntPtr hwnd) => Corner;
+            public bool IsMaximized(IntPtr hwnd) => Maximized;
             public void FrameChanged(IntPtr hwnd) => FrameChangedAsked++;
             public bool SetEdgeColour(IntPtr hwnd, Color colour)
             {
@@ -196,6 +213,116 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_leave_is_asked_once_while_the_pointer_stays_on_maximise()
+        {
+            var (frame, api, _, form) = Make();
+            using (form)
+            {
+                Message m = Msg(WM_NCMOUSEMOVE, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                m = Msg(WM_NCMOUSEMOVE, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(1, api.TrackAsked);
+            }
+        }
+
+        [Theory]
+        [InlineData(WM_NCMOUSEMOVE)]
+        [InlineData(WM_NCMOUSELEAVE)]
+        public void Moving_off_maximise_leaves_another_button_s_hover_alone(int msg)
+        {
+            var (frame, _, caption, form) = Make();
+            using (form)
+            {
+                caption.Hover = CaptionPart.Minimize;
+                Message m = Msg(msg, HTMINBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(CaptionPart.Minimize, caption.Hover);
+            }
+        }
+
+        [Fact]
+        public void A_press_with_no_move_before_it_draws_the_hover_too()
+        {
+            // Touch and pen press without a move first.
+            var (frame, _, caption, form) = Make();
+            using (form)
+            {
+                Message m = Msg(WM_NCLBUTTONDOWN, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(CaptionPart.Maximize, caption.Hover);
+            }
+        }
+
+        [Fact]
+        public void A_press_dragged_off_maximise_and_back_presses_it_on_release()
+        {
+            // As Windows' own caption buttons, and our minimise and close, do (#688, requirements should 1).
+            var (frame, _, caption, form) = Make();
+            using (form)
+            {
+                Message m = Msg(WM_NCLBUTTONDOWN, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+
+                m = Msg(WM_NCMOUSEMOVE, HTCAPTION);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(CaptionPart.None, caption.Pressed);
+                Assert.Equal(CaptionPart.None, caption.Hover);
+
+                m = Msg(WM_NCMOUSEMOVE, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(CaptionPart.Maximize, caption.Pressed);
+
+                m = Msg(WM_NCLBUTTONUP, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(new[] { CaptionPart.Maximize }, caption.Presses);
+                Assert.Equal(CaptionPart.None, caption.Pressed);
+            }
+        }
+
+        [Fact]
+        public void A_release_off_maximise_ends_the_press()
+        {
+            var (frame, _, caption, form) = Make();
+            using (form)
+            {
+                Message m = Msg(WM_NCLBUTTONDOWN, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                m = Msg(WM_NCLBUTTONUP, HTCAPTION);
+                Assert.False(frame.TryNonClientMessage(ref m));
+                Assert.Equal(CaptionPart.None, caption.Pressed);
+
+                // Back on maximise with the button up: a hover, not a press.
+                m = Msg(WM_NCMOUSEMOVE, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(CaptionPart.None, caption.Pressed);
+                m = Msg(WM_NCLBUTTONUP, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Empty(caption.Presses);
+            }
+        }
+
+        [Fact]
+        public void Losing_activation_mid_press_cancels_it()
+        {
+            // #688, code quality should 2: Alt+Tab or a dialog while maximise is held.
+            var (frame, _, caption, form) = Make();
+            using (form)
+            {
+                Message m = Msg(WM_NCLBUTTONDOWN, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                m = Msg(WM_NCACTIVATE, 0);
+                frame.TryNonClientMessage(ref m);
+                Assert.Equal(CaptionPart.None, caption.Pressed);
+                Assert.Equal(CaptionPart.None, caption.Hover);
+
+                m = Msg(WM_NCLBUTTONUP, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                Assert.Empty(caption.Presses);
+            }
+        }
+
+        [Fact]
         public void The_hit_test_gives_maximise_where_the_top_row_lays_it()
         {
             var (_, api, _, form) = Make();
@@ -208,19 +335,51 @@ namespace Platform.Tests.Window
             }
         }
 
-        [Fact]
-        public void The_hit_test_gives_a_top_resize_band_and_its_corners()
+        [Theory]
+        [InlineData(300, 100, HTTOP)]
+        [InlineData(300, 107, HTTOP)]          // the band's last row: Top + Frame - 1
+        [InlineData(300, 108, HTCAPTION)]      // the first row below it is the top row's
+        [InlineData(100, 103, HTTOPLEFT)]
+        [InlineData(119, 103, HTTOPLEFT)]      // the corner's last column: Left + Corner - 1
+        [InlineData(120, 103, HTTOP)]
+        [InlineData(679, 103, HTTOP)]
+        [InlineData(680, 103, HTTOPRIGHT)]     // Right - Corner
+        [InlineData(699, 103, HTTOPRIGHT)]
+        public void The_hit_test_gives_a_top_resize_band_and_its_corners(int x, int y, int expected)
         {
             var (frame, _, _, form) = Make();
             using (form)
             {
-                Message m = Msg(WM_NCHITTEST, 0, At(300, 103));
+                Message m = Msg(WM_NCHITTEST, 0, At(x, y));
+                Assert.True(frame.TryNcHitTest(ref m));
+                Assert.Equal((IntPtr)expected, m.Result);
+            }
+        }
+
+        [Fact]
+        public void Maximised_the_top_row_has_no_resize_band_whatever_the_form_s_state_says()
+        {
+            // Windows' own answer, not WindowState: WinForms updates that only after WM_WINDOWPOSCHANGED (#688).
+            var (frame, api, _, form) = Make();
+            using (form)
+            {
+                api.Maximized = true;
+                Message m = Msg(WM_NCHITTEST, 0, At(300, 100));
+                Assert.True(frame.TryNcHitTest(ref m));
+                Assert.Equal((IntPtr)HTCAPTION, m.Result);
+            }
+        }
+
+        [Fact]
+        public void Restored_the_band_answers_even_while_the_form_still_says_maximised()
+        {
+            var (frame, _, _, form) = Make();
+            using (form)
+            {
+                form.WindowState = FormWindowState.Maximized;
+                Message m = Msg(WM_NCHITTEST, 0, At(300, 100));
                 Assert.True(frame.TryNcHitTest(ref m));
                 Assert.Equal((IntPtr)HTTOP, m.Result);
-
-                m = Msg(WM_NCHITTEST, 0, At(105, 103));
-                frame.TryNcHitTest(ref m);
-                Assert.Equal((IntPtr)HTTOPLEFT, m.Result);
             }
         }
 
@@ -234,9 +393,33 @@ namespace Platform.Tests.Window
                 Message m = Msg(WM_NCHITTEST, 0, At(300, 200));
                 Assert.False(client.TryNcHitTest(ref m));
 
-                api.Own = (IntPtr)11; // HTRIGHT: a side border stays Windows'.
+                // A side border stays Windows', even where the top row would answer the caption.
+                var caption = new DrawnFrame(form, api, new FakeCaption(), p => HTCAPTION);
+                api.Own = (IntPtr)HTRIGHT;
                 m = Msg(WM_NCHITTEST, 0, At(699, 200));
-                Assert.False(client.TryNcHitTest(ref m));
+                Assert.False(caption.TryNcHitTest(ref m));
+                Assert.Equal(IntPtr.Zero, m.Result);
+            }
+        }
+
+        private static (int left, int top, int right, int bottom) CalcSize(DrawnFrame frame, int wParam = 1)
+        {
+            IntPtr p = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(int)) * 4 * 3 + IntPtr.Size);
+            try
+            {
+                Marshal.WriteInt32(p, 0, 100);
+                Marshal.WriteInt32(p, 4, 100);
+                Marshal.WriteInt32(p, 8, 700);
+                Marshal.WriteInt32(p, 12, 500);
+                Message m = Message.Create(IntPtr.Zero, WM_NCCALCSIZE, (IntPtr)wParam, p);
+                bool handled = frame.TryNcCalcSize(ref m);
+                Assert.Equal(wParam != 0, handled);
+                if (handled) Assert.Equal(IntPtr.Zero, m.Result);
+                return (Marshal.ReadInt32(p, 0), Marshal.ReadInt32(p, 4), Marshal.ReadInt32(p, 8), Marshal.ReadInt32(p, 12));
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(p);
             }
         }
 
@@ -246,23 +429,41 @@ namespace Platform.Tests.Window
             var (frame, _, _, form) = Make();
             using (form)
             {
-                // Windows' answer (the fake leaves it as it was) keeps the sides; the top goes back to the proposed top.
-                IntPtr p = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(int)) * 4 * 3 + IntPtr.Size);
-                try
-                {
-                    Marshal.WriteInt32(p, 0, 100);
-                    Marshal.WriteInt32(p, 4, 100);
-                    Marshal.WriteInt32(p, 8, 700);
-                    Marshal.WriteInt32(p, 12, 500);
-                    Message m = Message.Create(IntPtr.Zero, WM_NCCALCSIZE, (IntPtr)1, p);
-                    Assert.True(frame.TryNcCalcSize(ref m));
-                    Assert.Equal(100, Marshal.ReadInt32(p, 4));
-                    Assert.Equal(IntPtr.Zero, m.Result);
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(p);
-                }
+                // Windows takes the frame off the sides and bottom (kept) and the frame and caption off the top (undone).
+                Assert.Equal((108, 100, 692, 492), CalcSize(frame));
+            }
+        }
+
+        [Fact]
+        public void Maximised_the_client_starts_below_the_frame_Windows_puts_off_the_monitor()
+        {
+            var (frame, api, _, form) = Make();
+            using (form)
+            {
+                api.Maximized = true;
+                Assert.Equal((108, 108, 692, 492), CalcSize(frame));
+            }
+        }
+
+        [Fact]
+        public void Restored_the_client_takes_the_whole_top_even_while_the_form_still_says_maximised()
+        {
+            // At WM_NCCALCSIZE WinForms' WindowState is the state the window is leaving (#688, must 1).
+            var (frame, _, _, form) = Make();
+            using (form)
+            {
+                form.WindowState = FormWindowState.Maximized;
+                Assert.Equal((108, 100, 692, 492), CalcSize(frame));
+            }
+        }
+
+        [Fact]
+        public void A_bare_rectangle_is_left_to_Windows()
+        {
+            var (frame, _, _, form) = Make();
+            using (form)
+            {
+                Assert.Equal((100, 100, 700, 500), CalcSize(frame, wParam: 0));
             }
         }
     }

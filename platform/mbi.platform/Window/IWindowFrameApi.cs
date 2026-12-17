@@ -22,6 +22,21 @@ namespace mbi.platform.window
         /// <summary>The width of the same frame at the window's sides (<c>SM_CXSIZEFRAME</c> and <c>SM_CXPADDEDBORDER</c>).</summary>
         int ResizeFrameWidth(IntPtr hwnd);
 
+        /// <summary>
+        /// How far along the top resize band each top corner reaches from the window's edge: the side frame
+        /// (<see cref="ResizeFrameWidth"/>) and a caption button's width (<c>SM_CXSIZE</c>). Microsoft documents no corner
+        /// size; this is how Wine's <c>DefWindowProc</c> answers <c>WM_NCHITTEST</c> on a top border
+        /// (<c>dlls/win32u/defwnd.c</c>, the "top sizing border" check, at e93c13b), with the rectangle already inset by
+        /// the frame.
+        /// </summary>
+        int ResizeCornerWidth(IntPtr hwnd);
+
+        /// <summary>
+        /// Whether Windows has the window maximised now (<c>IsZoomed</c>). Not <see cref="System.Windows.Forms.Form.WindowState"/>:
+        /// WinForms updates that only at <c>WM_WINDOWPOSCHANGED</c>, after <c>WM_NCCALCSIZE</c> has been answered.
+        /// </summary>
+        bool IsMaximized(IntPtr hwnd);
+
         /// <summary>Makes Windows ask <c>WM_NCCALCSIZE</c> again (<c>SetWindowPos</c> with <c>SWP_FRAMECHANGED</c>).</summary>
         void FrameChanged(IntPtr hwnd);
 
