@@ -94,6 +94,34 @@ namespace mbi.platform.drawing
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="widenDip"/> is negative or not finite.</exception>
         /// <exception cref="ObjectDisposedException">The renderer is disposed.</exception>
         public void Highlight(Graphics graphics, ViewTransform view, IEnumerable<Primitive> shapes, Color colour, double widenDip)
+            => Overpaint(graphics, view, shapes, colour, widenDip, null, 0);
+
+        /// <summary>
+        /// Paints <paramref name="shapes"/> again over what is drawn as a selection with a halo (#623 Q1, Fluent's two-tone
+        /// focus visual): first every shape in <paramref name="halo"/>, its stroke <paramref name="widenDip"/> +
+        /// 2 × <paramref name="haloDip"/> device-independent pixels wider than its own, then every shape in
+        /// <paramref name="colour"/>, <paramref name="widenDip"/> wider; so <paramref name="haloDip"/> of the halo shows on
+        /// each side of the selection, whatever the hue of the drawing under it. The halo's width follows each shape's own
+        /// stroke: a 1.6 DIP bar widened by 2 with a halo of 2 is 3.6 DIP of selection over 7.6 DIP of halo. Every halo is
+        /// drawn before any selection, so one selected shape's halo never cuts another's. Labels and symbols get no halo:
+        /// they have no stroke to widen, and text knocked out in the paper's colour only blurs it; they are drawn in
+        /// <paramref name="colour"/> as <see cref="Highlight(Graphics, ViewTransform, IEnumerable{Primitive}, Color, double)"/>
+        /// draws them. A filled dot gets a ring of halo round it; an area its edge only, as without a halo. The halo is
+        /// meant to be the palette's <see cref="DrawingPalette.Background"/>.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="widenDip"/> or <paramref name="haloDip"/> is negative or not finite.
+        /// </exception>
+        /// <exception cref="ObjectDisposedException">The renderer is disposed.</exception>
+        public void Highlight(Graphics graphics, ViewTransform view, IEnumerable<Primitive> shapes, Color colour, double widenDip, Color halo, double haloDip)
+        {
+            if (haloDip < 0 || double.IsNaN(haloDip) || double.IsInfinity(haloDip))
+                throw new ArgumentOutOfRangeException(nameof(haloDip), haloDip, "A halo shows zero or more on each side of a stroke.");
+            Overpaint(graphics, view, shapes, colour, widenDip, halo, haloDip);
+        }
+
+        private void Overpaint(Graphics graphics, ViewTransform view, IEnumerable<Primitive> shapes, Color colour, double widenDip, Color? halo, double haloDip)
         {
             if (graphics == null) throw new ArgumentNullException(nameof(graphics));
             if (view == null) throw new ArgumentNullException(nameof(view));
@@ -104,17 +132,25 @@ namespace mbi.platform.drawing
 
             Prepare(graphics);
             double widen = view.DeviceLength(widenDip, SizeUnit.Device);
+            double haloWiden = widen + 2 * view.DeviceLength(haloDip, SizeUnit.Device);
             Bounds window = view.VisibleWorld(Margin);
+            List<Primitive> visible = shapes
+                .Where(primitive => primitive != null
+                    && Culling.Grown(primitive, view).Inflate(haloWiden / view.Scale, haloWiden / view.ScaleUp).Intersects(window))
+                .ToList();
             using (var pens = new PenCache())
             {
-                foreach (Primitive primitive in shapes)
+                if (halo.HasValue)
                 {
-                    if (primitive == null) continue;
-                    Bounds grown = Culling.Grown(primitive, view).Inflate(widen / view.Scale, widen / view.ScaleUp);
-                    if (grown.Intersects(window))
+                    foreach (Primitive primitive in visible.Where(primitive => !(primitive is Label) && !(primitive is Symbol)))
                     {
-                        Shape(graphics, view, window, primitive, pens, colour, widen);
+                        Shape(graphics, view, window, primitive, pens, halo, haloWiden);
                     }
+                }
+
+                foreach (Primitive primitive in visible)
+                {
+                    Shape(graphics, view, window, primitive, pens, colour, widen);
                 }
             }
         }
