@@ -1,53 +1,557 @@
 {
-  "updated": "14 ديسمبر 2026، الساعة 20:00",
-  "phase": "المرحلة الأولى تنتهي حين يعمل RebarX في نافذة mbi (R4)، بقرار #328. ما بعدها هو المرحلة الثانية.",
+  "updated": "17 ديسمبر 2026، الساعة 11:00",
+  "phase": "المرحلة الأولى تنتهي حين يعمل RebarX في نافذة mbi ويفتحه زره (R5)، بقرار #328. ما بعدها هو المرحلة الثانية.",
+  "estimate": "تقدير نهاية المرحلة الأولى: بين 5 و14 يناير 2027، قبل فحوصك في Excel (#328، تعليق 7748970243). المسار الحرج: الإدخال في الاتجاهين في مسار الصدفة حتى SH-3، ثم جدول النافذة W-S7، ثم ربط RebarX به، ثم R5.",
+  "weights": "الأشرطة تقيس العمل لا عدد الخطوات: لكل خطوة وزن بأيام العمل. أوزان المرحلة الأولى من تقديرات الجلسات (#328، تعليق 7748970243)، وأوزان الخطوات المنجزة والمرحلة الثانية تقدير المنسّق التقريبي. الخطوة الجارية تُحسب غير منجزة حتى تُدمج.",
   "tracks": [
     {
       "id": "rebarx",
       "name": "RebarX",
-      "goal": "رسومات تنفيذ تسليح الخوازيق: جداول إدخال، حسابات، رسم، وورقة BBS، بضغطة واحدة.",
-      "end": "آخر جزء: R4 في المرحلة الأولى، ثم بنود المرحلة الثانية.",
-      "plan": {"ref": "#310", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"},
+      "goal": "رسومات تنفيذ تسليح الخوازيق في نافذة mbi: الإدخال في النافذة أو في Excel، ثم «احسب» يرسم ويكتب ورقة BBS.",
+      "end": "آخر جزء: R5 في المرحلة الأولى (الزر يفتح النافذة)، ثم بنود المرحلة الثانية.",
+      "plan": {
+        "ref": "#310",
+        "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"
+      },
       "steps": [
-        {"id": "RX-core", "name": "نواة الحساب: جدول الأسياخ وفحوصه", "state": "done", "note": "4 أجزاء، دُمجت 9 ديسمبر", "ref": "PR #282", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/282"},
-        {"id": "R0", "name": "ثلاثة إصلاحات في الحسابات", "state": "done", "note": "دُمج 10 ديسمبر", "ref": "PR #313", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/313"},
-        {"id": "R1", "name": "جداول الإدخال الستة والقالب", "state": "done", "note": "دُمج 14 ديسمبر", "ref": "PR #335", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/335"},
-        {"id": "R2a", "name": "خطوط الأسياخ الطولية ووصلاتها", "state": "done", "note": "GLM، دُمج", "ref": "PR #352", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/352"},
-        {"id": "R2c", "name": "أماكن المقاطع وحروفها", "state": "done", "note": "GLM، دُمج", "ref": "PR #356", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/356"},
-        {"id": "R2b", "name": "الكانات الدائرية ومناطقها", "state": "done", "note": "GLM، دُمج", "ref": "PR #373", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/373"},
-        {"id": "R2d", "name": "رسم المقطع العرضي", "state": "done", "note": "GLM، دُمج 14 ديسمبر", "ref": "PR #415", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/415"},
-        {"id": "R2e", "name": "رسم الواجهة (الرسم الطولي)", "state": "doing", "note": "مهمة GLM تُكتب الآن", "ref": "#310", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"},
-        {"id": "R2f", "name": "الحلزون وخطوط القطع والنصوص ورسومات المشروع", "state": "next", "note": "بعد R2e"},
-        {"id": "R3", "name": "ورقة BBS في ملف Excel", "state": "later", "note": "تُكتب في Excel بعد P3c"},
-        {"id": "R5", "name": "زر RebarX، ومعه تبدأ مراجعتك", "state": "later", "note": "بعد b4 ودفتر الضغطة", "ref": "#127", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"},
-        {"id": "R4", "name": "RebarX في نافذة mbi: الرسم وقائمة الأسياخ والمشاكل", "state": "later", "note": "نهاية المرحلة الأولى", "ref": "#306", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"},
-        {"id": "RX-P2", "name": "المرحلة الثانية: التصاميم الكاملة، BS 8666، الرسائل، تصدير DXF، ACI وECP، النشر", "state": "phase2", "note": "آخر جزء", "ref": "#328", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/328"}
+        {
+          "id": "RX-core",
+          "d": 3,
+          "name": "نواة الحساب: جدول الأسياخ وفحوصه",
+          "state": "done",
+          "note": "4 أجزاء، دُمجت 9 ديسمبر",
+          "ref": "PR #282",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/282"
+        },
+        {
+          "id": "R0",
+          "d": 0.5,
+          "name": "ثلاثة إصلاحات في الحسابات",
+          "state": "done",
+          "note": "دُمج 10 ديسمبر",
+          "ref": "PR #313",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/313"
+        },
+        {
+          "id": "R1",
+          "d": 2,
+          "name": "جداول الإدخال الستة والقالب",
+          "state": "done",
+          "note": "دُمج 14 ديسمبر",
+          "ref": "PR #335",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/335"
+        },
+        {
+          "id": "R1b",
+          "d": 1,
+          "name": "تعديل الجداول: Preferences، والغطاء، وعدد الخوازيق، وFrom التلقائية، ونسخ المناطق",
+          "state": "done",
+          "note": "Claude، دُمج 15 ديسمبر بعد جولة إصلاح واحدة",
+          "ref": "PR #512",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/512"
+        },
+        {
+          "id": "R1c",
+          "d": 0.25,
+          "name": "إعادة تسمية الجدول RebarX_Preferences إلى RebarX_Settings",
+          "state": "done",
+          "note": "Claude، دُمج 16 ديسمبر بقرارك «Rename to RebarX_Settings»",
+          "ref": "PR #570",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/570"
+        },
+        {
+          "id": "R2a",
+          "d": 1,
+          "name": "خطوط الأسياخ الطولية ووصلاتها",
+          "state": "done",
+          "note": "GLM، دُمج",
+          "ref": "PR #352",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/352"
+        },
+        {
+          "id": "R2c",
+          "d": 0.5,
+          "name": "أماكن المقاطع وحروفها",
+          "state": "done",
+          "note": "GLM، دُمج",
+          "ref": "PR #356",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/356"
+        },
+        {
+          "id": "R2b",
+          "d": 1,
+          "name": "الكانات الدائرية ومناطقها",
+          "state": "done",
+          "note": "GLM، دُمج",
+          "ref": "PR #373",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/373"
+        },
+        {
+          "id": "R2d",
+          "d": 1,
+          "name": "رسم المقطع العرضي",
+          "state": "done",
+          "note": "GLM، دُمج 14 ديسمبر",
+          "ref": "PR #415",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/415"
+        },
+        {
+          "id": "R2e",
+          "d": 1.5,
+          "name": "رسم الواجهة (الرسم الطولي)",
+          "state": "done",
+          "note": "GLM، دُمج 15 ديسمبر",
+          "ref": "PR #460",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/460"
+        },
+        {
+          "id": "R2f1",
+          "d": 1,
+          "name": "الحلزون وخطوط القطع والنصوص في الواجهة",
+          "state": "done",
+          "note": "دُمج 16 ديسمبر",
+          "ref": "PR #476",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/476"
+        },
+        {
+          "id": "R2f",
+          "d": 1.5,
+          "name": "R2f2: رسومات المشروع كله، وقائمة ما لم يُرسم وسببه",
+          "state": "done",
+          "note": "Claude، دُمج 16 ديسمبر، وبه اكتمل R2",
+          "ref": "PR #537",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/537"
+        },
+        {
+          "id": "R3",
+          "d": 2,
+          "name": "ورقة BBS في ملف Excel",
+          "state": "done",
+          "note": "Claude، اكتمل 16 ديسمبر في 6 مهام (آخرها PR #603 بإجابتيك على #581 و#587). يكتبها «احسب» في R4",
+          "ref": "PR #603",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/603"
+        },
+        {
+          "id": "RX-610",
+          "d": 3,
+          "name": "مفهوم ورقة الرسم: الواجهة والقطاعات وجدول الأسياخ وأشكالها",
+          "state": "doing",
+          "note": "مرجع R4. الخطوات 2 إلى 4 دُمجت، والتالي أشكال الأسياخ",
+          "ref": "#610",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/610",
+          "tasks": [
+            {
+              "name": "الخطوة 2: الواجهة كاملة",
+              "state": "done",
+              "ref": "PR #651",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/651"
+            },
+            {
+              "name": "الخطوة 3: القطاعات",
+              "state": "done",
+              "ref": "PR #639",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/639"
+            },
+            {
+              "name": "المفهوم v26",
+              "state": "done",
+              "ref": "PR #650",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/650"
+            },
+            {
+              "name": "الخطوة 4: جدول الأسياخ، 12 عمودًا والمجموع 41039.5",
+              "state": "done",
+              "note": "اخترت الموصى به في كل سؤال",
+              "ref": "PR #661",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/661"
+            },
+            {
+              "name": "الخطوة 5: أشكال الأسياخ",
+              "state": "next",
+              "note": "ملف التسليم جاهز، والجلسة تنتظر كلمتك",
+              "ref": "#610",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/610"
+            },
+            {
+              "name": "ملاحظة: الكتلة 3 تترك نحو 300 مم فارغة",
+              "state": "later",
+              "ref": "#660",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/660"
+            }
+          ]
+        },
+        {
+          "id": "R4a",
+          "d": 2,
+          "name": "R4a: الخدمة التي تكتب بها الوحدة ورقة نتائجها",
+          "state": "doing",
+          "note": "أول أجزاء R4. المالك الثالث لـ #638 يعمل عليها الآن",
+          "ref": "#638",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/638",
+          "tasks": [
+            {
+              "name": "PR A: خدمة IResultSheets في المنصة",
+              "state": "doing",
+              "note": "المراجعة جارية، ثم يُدمج",
+              "ref": "PR #642",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/642"
+            },
+            {
+              "name": "نص رسالة الكتابة المقطوعة",
+              "state": "done",
+              "note": "اخترت الخيار 1 المعدّل في 17 ديسمبر",
+              "ref": "#638",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/638"
+            },
+            {
+              "name": "PR B: ربط الخدمة بـ Excel عبر ExcelResultWriter",
+              "state": "next",
+              "ref": "#638",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/638"
+            },
+            {
+              "name": "مجموع الأوزان = مجموع الصفوف المطبوعة",
+              "state": "next",
+              "note": "بعد PR B",
+              "ref": "#659",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/659"
+            }
+          ]
+        },
+        {
+          "id": "R4",
+          "d": 6,
+          "name": "RebarX في نافذة mbi: صفحاته السبع، وأزرار الإنشاء والتعرّف والحساب، والإدخال في الاتجاهين",
+          "state": "later",
+          "note": "ينتظر النافذة المرئية (W-S6) والجدول (W-S7) ولوحة الرسم. مرجعه مفهوم ورقة الرسم. لوحة Drawing وExport DXF في المرحلة الثانية بقرارك (#508)",
+          "ref": "#310",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310",
+          "tasks": [
+            {
+              "name": "الخدمة التي تكتب ورقة النتائج (R4a)",
+              "state": "doing",
+              "ref": "#638",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/638"
+            },
+            {
+              "name": "صفحات RebarX السبع داخل النافذة",
+              "state": "later"
+            },
+            {
+              "name": "أزرار الإنشاء والتعرّف والحساب",
+              "state": "later"
+            },
+            {
+              "name": "الإدخال في الاتجاهين على جدول النافذة",
+              "state": "later",
+              "note": "بعد W-S7"
+            },
+            {
+              "name": "الرسم في لوحة الرسم",
+              "state": "later",
+              "note": "بعد C149"
+            },
+            {
+              "name": "التحذير P-07 لاختلاف منسوب الطرف",
+              "state": "later",
+              "ref": "#592",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/592"
+            }
+          ]
+        },
+        {
+          "id": "R5",
+          "d": 1,
+          "name": "زر RebarX في تبويب Module يفتح النافذة، ومعه أول ضغطة لك ونهاية المرحلة الأولى",
+          "state": "later",
+          "note": "بعد b4 وR4",
+          "ref": "#127",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127",
+          "tasks": [
+            {
+              "name": "زر RebarX في تبويب Module يفتح النافذة",
+              "state": "later"
+            },
+            {
+              "name": "أول ضغطة لك في Excel، ونهاية المرحلة الأولى",
+              "state": "later"
+            }
+          ]
+        },
+        {
+          "id": "RX-P2",
+          "d": 35,
+          "p": 2,
+          "name": "المرحلة الثانية: التصاميم الكاملة، BS 8666، الرسائل، تصدير DXF، ACI وECP، النشر",
+          "state": "phase2",
+          "note": "آخر جزء. وزنه تقدير تقريبي",
+          "ref": "#328",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/328"
+        }
       ]
     },
     {
-      "id": "stationx",
-      "name": "StationX",
-      "goal": "حسابات المحطات والمسارات في Excel، كوحدة تُحمَّل داخل الإضافة.",
-      "end": "آخر جزء: SX-9، جاهزية الإصدار.",
-      "plan": {"ref": "#123", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/123"},
+      "id": "shell",
+      "name": "مسار الصدفة",
+      "goal": "الطبقة التي تربط كل وحدة بـ Excel وبنافذة mbi: كتابة الجداول وقراءتها، وورقة النتائج، والنافذة داخل Excel، والإدخال في الاتجاهين. هو المسار الحرج للمرحلة الأولى.",
+      "end": "آخر جزء في المرحلة الأولى: H2 وSH-4.",
+      "plan": {
+        "ref": "#303",
+        "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+      },
       "steps": [
-        {"id": "SX-1", "name": "نواة الهندسة", "state": "done", "note": "دُمجت 5 ديسمبر", "ref": "#124", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/124"},
-        {"id": "SX-U", "name": "قواعد التحديث والتحقق من التوقيع", "state": "done", "note": "دُمجا 8 ديسمبر", "ref": "PR #247", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/247"},
-        {"id": "SX-G1", "name": "المعرض G-1", "state": "done", "note": "دُمج 9 ديسمبر", "ref": "PR #191", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/191"},
-        {"id": "M1-b1", "name": "هيكل الوحدات وأجزاؤه a وb1", "state": "done", "note": "دُمجت 8 و9 ديسمبر", "ref": "PR #290", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/290"},
-        {"id": "M1-b2", "name": "الإضافة تشحن مكتبات الوحدات", "state": "done", "note": "دُمج، الإصدار 1.0.1.80", "ref": "PR #308", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/308"},
-        {"id": "SX-180", "name": "دراسة تبويب الوحدة", "state": "done", "note": "اعتُمدت ودُمجت 13 ديسمبر", "ref": "PR #329", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/329"},
-        {"id": "M1-b3", "name": "الجسر بين الإضافة والوحدة", "state": "done", "note": "GLM، دُمج 14 ديسمبر", "ref": "PR #354", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/354"},
-        {"id": "b4-pure", "name": "أجزاء b4 الخالصة: تلميحات الزر وعبارته وتصغير التبويب", "state": "done", "note": "GLM، ثلاث مهام دُمجت", "ref": "PR #394", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/394"},
-        {"id": "SX-GEN", "name": "مولّد المتجهات، الأجزاء 1 إلى 3", "state": "done", "note": "دُمج 14 ديسمبر", "ref": "PR #204", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/204"},
-        {"id": "SX-REL", "name": "الإصدار 1.0.1.85 ومعه b3", "state": "doing", "note": "ينتظر فحصك في Excel", "ref": "PR #416", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/416"},
-        {"id": "SX-GEN4", "name": "مولّد المتجهات، الجزء 4: العيّنتان", "state": "doing", "note": "إصلاحات GLM من #426 إلى #429", "ref": "PR #205", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/205"},
-        {"id": "b4", "name": "b4: تبويب الوحدة وزرها في الإضافة", "state": "next", "note": "بعد فحصك للإصدار", "ref": "#127", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"},
-        {"id": "SX-367", "name": "نافذة التأكيد في الإضافة", "state": "later", "note": "بعد b4", "ref": "#367", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/367"},
-        {"id": "SX-207", "name": "أدوات التحكم في السرعة", "state": "later", "note": "PR مفتوح منذ 6 ديسمبر، لم يُراجَع", "ref": "PR #207", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/207"},
-        {"id": "SX-3", "name": "نموذج المشروع", "state": "later", "ref": "#126", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/126"},
-        {"id": "SX-REST", "name": "17 بندًا: SX-2، SX-W، SP-E2، SP-S، M2، M3، SH-2 إلى SH-4، SX-5، ST، SH-7 إلى SH-10، SX-6 (نافذة StationX)، SX-7 (الرسومات)", "state": "phase2", "note": "تنتظر أسئلتك D-S2 إلى D-S5 ودراسات الواجهات", "ref": "#123", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/123"},
-        {"id": "SX-9", "name": "جاهزية الإصدار", "state": "phase2", "note": "آخر جزء؛ التقدير 115 إلى 170 يوم عمل", "ref": "#228", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/228"}
+        {
+          "id": "P1",
+          "d": 2,
+          "name": "قواعد الجداول وأسمائها",
+          "state": "done",
+          "note": "دُمج",
+          "ref": "PR #314",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/314"
+        },
+        {
+          "id": "P2b",
+          "d": 3,
+          "name": "نصف Excel من P2: كتابة الجداول وقراءتها",
+          "state": "done",
+          "note": "أربعة PRs دُمجت 15 ديسمبر",
+          "ref": "PR #501",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/501"
+        },
+        {
+          "id": "P3a",
+          "d": 1.5,
+          "name": "ورقة النتائج: الأساس",
+          "state": "done",
+          "note": "دُمج 14 ديسمبر",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+        },
+        {
+          "id": "P3b",
+          "d": 2,
+          "name": "ورقة النتائج: الجداول المنقولة تُرفض",
+          "state": "done",
+          "note": "دُمج 14 ديسمبر مع #441",
+          "ref": "PR #441",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/441"
+        },
+        {
+          "id": "P3c",
+          "d": 3,
+          "name": "كاتب ورقة النتائج، خمس مهام",
+          "state": "done",
+          "note": "Claude، اكتمل 15 ديسمبر",
+          "ref": "PR #532",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/532"
+        },
+        {
+          "id": "SP-E2",
+          "d": 1,
+          "name": "تجربة الكتابة في Excel الظاهر",
+          "state": "done",
+          "note": "16 ديسمبر: وضع التحرير يرفض بالرمز 0x800A03EC، والانشغال بالرمز 0x800AC472، والفرز والفلتر بلا حدث",
+          "ref": "#130",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/130"
+        },
+        {
+          "id": "SP-S",
+          "d": 1,
+          "name": "تجربة النافذة داخل Excel",
+          "state": "done",
+          "note": "15 ديسمبر، بقرارك «تجربة قصيرة أولًا»",
+          "ref": "#131",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/131"
+        },
+        {
+          "id": "SH-2a",
+          "d": 2,
+          "name": "SH-2، المهام 1 إلى 3: مخزن الجداول وعقوده",
+          "state": "done",
+          "note": "Claude، دُمجت 15 و16 ديسمبر",
+          "ref": "PR #527",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/527"
+        },
+        {
+          "id": "H1a",
+          "d": 2.5,
+          "name": "H1، المهام 1 إلى 4: الشاشات والدقة وعقود الاستضافة وحفظ مكان النافذة",
+          "state": "done",
+          "note": "Claude، دُمجت 15 و16 ديسمبر، غير مربوطة",
+          "ref": "PR #554",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/554"
+        },
+        {
+          "id": "SH-2b",
+          "d": 2.5,
+          "name": "SH-2، المهام 4 إلى 6: إرسال التعديلات ورفض Excel",
+          "state": "doing",
+          "note": "t4a دُمج (PR #640). t4b (#555) عليه 4 إصلاحات من المراجعة الثانية، ولا جلسة تعمل عليه منذ 16 ديسمبر. هو أول المسار الحرج",
+          "ref": "PR #555",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/555",
+          "tasks": [
+            {
+              "name": "رموز رفض Excel",
+              "state": "done",
+              "ref": "PR #614",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/614"
+            },
+            {
+              "name": "t4a: الأنواع (EditBatch وEditTicket)",
+              "state": "done",
+              "ref": "PR #640",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/640"
+            },
+            {
+              "name": "t4b: EditService وإرسال التعديلات، 4 إصلاحات",
+              "state": "next",
+              "note": "متوقف: يحتاج جلسة",
+              "ref": "PR #555",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/555"
+            },
+            {
+              "name": "t5",
+              "state": "later",
+              "ref": "#303",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+            },
+            {
+              "name": "t6",
+              "state": "later",
+              "ref": "#303",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+            }
+          ]
+        },
+        {
+          "id": "H1b",
+          "d": 3,
+          "name": "H1، المهام 5 إلى 8: مصدر المرساة، والنافذة، والمضيف، والضغطة",
+          "state": "doing",
+          "note": "المهام 5 إلى 7 دُمجت 16 ديسمبر. المهمة 8 (#643): ضغطة StationX تفتح نافذتها، بقرارك «افتح نافذتها». روجعت، وعليها إصلاحان قبل الدمج",
+          "ref": "PR #643",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/643",
+          "tasks": [
+            {
+              "name": "المهمة 5: مصدر المرساة",
+              "state": "done",
+              "ref": "PR #564",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/564"
+            },
+            {
+              "name": "المهمة 6: النافذة",
+              "state": "done",
+              "ref": "PR #578",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/578"
+            },
+            {
+              "name": "المهمة 7: المضيف وإغلاقه مع Excel",
+              "state": "done",
+              "ref": "PR #582",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/582"
+            },
+            {
+              "name": "المهمة 8: الضغطة تفتح النافذة",
+              "state": "doing",
+              "note": "روجعت؛ إصلاحان ينتظران جلسة جديدة",
+              "ref": "PR #643",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/643"
+            }
+          ]
+        },
+        {
+          "id": "SH-3",
+          "d": 2,
+          "name": "SH-3: طبقة التحرير التي يبني عليها جدول النافذة",
+          "state": "next",
+          "note": "بعد SH-2. يفتح W-S7",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303",
+          "tasks": [
+            {
+              "name": "طبقة التحرير",
+              "state": "later",
+              "note": "بعد t4b وt5 وt6",
+              "ref": "#138",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/138"
+            }
+          ]
+        },
+        {
+          "id": "SH-4",
+          "d": 1.5,
+          "name": "SH-4: نصف Excel من التحديد في الاتجاهين",
+          "state": "later",
+          "note": "Excel ← النافذة دائمًا، والعكس بزر (#306)",
+          "ref": "#303",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303",
+          "tasks": [
+            {
+              "name": "Excel ← النافذة دائمًا",
+              "state": "later"
+            },
+            {
+              "name": "النافذة ← Excel بزر",
+              "state": "later"
+            }
+          ]
+        },
+        {
+          "id": "H2",
+          "d": 2,
+          "name": "H2: محتوى الوحدة على أجزاء النافذة A إلى G",
+          "state": "done",
+          "note": "Claude، اكتمل 16 ديسمبر في مهمتين (PR #593 و#594): الوحدة تسلّم محتواها، والنافذة المرئية (W-S6) تعرضه عبر واجهة متفق عليها. غير مربوط بعد، فلا يظهر شيء في Excel. اسم المصنّف بعد «حفظ باسم» مسجّل في #595",
+          "ref": "PR #594",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/594"
+        },
+        {
+          "id": "C149",
+          "d": 3,
+          "name": "لوحة الرسم في النافذة (مسار الرسم)",
+          "state": "doing",
+          "note": "اخترت الأربعة الموصى بها وحُفظت صفحتها (PR #617). الرسّام مبني غير مدموج. لا جلسة تعمل عليه منذ 16 ديسمبر. يحتاجه R4",
+          "ref": "PR #617",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/617",
+          "tasks": [
+            {
+              "name": "أسئلة اللوحة الأربعة",
+              "state": "done",
+              "ref": "PR #617",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/617"
+            },
+            {
+              "name": "الرسّام C1",
+              "state": "doing",
+              "note": "مبني، غير مدموج",
+              "ref": "#149",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/149"
+            },
+            {
+              "name": "خيارات #623 لك",
+              "state": "next",
+              "note": "متوقف: يحتاج جلسة",
+              "ref": "#623",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/623"
+            },
+            {
+              "name": "المرحلة 5، ثم الدمج",
+              "state": "later",
+              "ref": "#149",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/149"
+            }
+          ]
+        },
+        {
+          "id": "SH-P2",
+          "d": 15,
+          "p": 2,
+          "name": "المرحلة الثانية: خطة الرسائل والسجلات (#296) وبقية بنود الصدفة",
+          "state": "phase2",
+          "note": "#296 موقوفة بقرارك. وزنه تقدير تقريبي",
+          "ref": "#296",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/296"
+        }
       ]
     },
     {
@@ -55,44 +559,583 @@
       "name": "نافذة mbi",
       "goal": "نافذة جانبية في Excel على نمط Claude، تعرض فيها كل وحدة محتواها.",
       "end": "آخر جزء: النافذة المرئية في Excel، ثم نمطها في Oxygen.",
-      "plan": {"ref": "#306", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"},
+      "plan": {
+        "ref": "#306",
+        "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+      },
       "steps": [
-        {"id": "W1", "name": "الرجوع والتقدّم", "state": "done", "note": "دُمج 9 ديسمبر", "ref": "PR #242", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/242"},
-        {"id": "W2", "name": "قاعدة الأزرار", "state": "done", "note": "دُمج 9 ديسمبر", "ref": "PR #257", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/257"},
-        {"id": "W3", "name": "توزيع العرض", "state": "done", "note": "دُمج 9 ديسمبر", "ref": "PR #281", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/281"},
-        {"id": "W4", "name": "الألوان، نُقلت إلى Oxygen", "state": "done", "note": "Clay دُمج 14 ديسمبر", "ref": "oxygen #12", "url": "https://github.com/muhammadbayoumi/oxygen/pull/12"},
-        {"id": "W5a", "name": "نموذج الزر الواحد", "state": "done", "note": "دُمج 14 ديسمبر", "ref": "PR #330", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/330"},
-        {"id": "W5b", "name": "الأماكن التي تحمل الأزرار، 80 صفًّا", "state": "done", "note": "GLM، دُمج 14 ديسمبر", "ref": "PR #345", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/345"},
-        {"id": "W6a", "name": "الصفحة ومجموعة الصفحات", "state": "done", "note": "GLM، دُمج", "ref": "PR #410", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/410"},
-        {"id": "W6a2", "name": "تسمية إجراء الصفحة", "state": "done", "note": "GLM، دُمج 14 ديسمبر", "ref": "PR #420", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/420"},
-        {"id": "W6b", "name": "تبويبات الجانب وجذر المحتوى", "state": "doing", "note": "GLM بناه، ينتظر المراجعة", "ref": "PR #431", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/431"},
-        {"id": "W6c", "name": "العناصر والتنبيهات وحالات الفراغ والتحميل", "state": "next", "note": "بعد W6b"},
-        {"id": "W6d", "name": "العمليات في الخلفية", "state": "later"},
-        {"id": "W6e", "name": "ملء النافذة من الصفحة، وأول RebarX عبر النواة في اختبار", "state": "later", "note": "نهاية الجزء 6"},
-        {"id": "OX-01", "name": "Oxygen v0.1: صفّا النافذة، البوابة، الوسم، ثم التثبيت في الإضافة", "state": "next", "note": "ينتظر مفتاح OXYGEN_READ_TOKEN منك", "ref": "oxygen #9", "url": "https://github.com/muhammadbayoumi/oxygen/issues/9"},
-        {"id": "W-S5", "name": "دراسة النافذة المرئية في المعرض", "state": "later", "note": "قياسات معك"},
-        {"id": "W-S6", "name": "بناء النافذة المرئية في Excel، خمسة أجزاء", "state": "later", "note": "يحتاج H1 من مسار الصدفة، وينتهي بفحصك في Excel"},
-        {"id": "W-OX", "name": "نمط النافذة في Oxygen", "state": "later", "note": "آخر جزء"}
+        {
+          "id": "W1",
+          "d": 1,
+          "name": "الرجوع والتقدّم",
+          "state": "done",
+          "note": "دُمج 9 ديسمبر",
+          "ref": "PR #242",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/242"
+        },
+        {
+          "id": "W2",
+          "d": 1,
+          "name": "قاعدة الأزرار",
+          "state": "done",
+          "note": "دُمج 9 ديسمبر",
+          "ref": "PR #257",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/257"
+        },
+        {
+          "id": "W3",
+          "d": 1,
+          "name": "توزيع العرض",
+          "state": "done",
+          "note": "دُمج 9 ديسمبر",
+          "ref": "PR #281",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/281"
+        },
+        {
+          "id": "W4",
+          "d": 2,
+          "name": "الألوان، نُقلت إلى Oxygen",
+          "state": "done",
+          "note": "Clay دُمج 14 ديسمبر",
+          "ref": "oxygen #12",
+          "url": "https://github.com/muhammadbayoumi/oxygen/pull/12"
+        },
+        {
+          "id": "W5a",
+          "d": 1,
+          "name": "نموذج الزر الواحد",
+          "state": "done",
+          "note": "دُمج 14 ديسمبر",
+          "ref": "PR #330",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/330"
+        },
+        {
+          "id": "W5b",
+          "d": 2,
+          "name": "الأماكن التي تحمل الأزرار، 80 صفًّا",
+          "state": "done",
+          "note": "GLM، دُمج 14 ديسمبر",
+          "ref": "PR #345",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/345"
+        },
+        {
+          "id": "W6a",
+          "d": 1,
+          "name": "الصفحة ومجموعة الصفحات",
+          "state": "done",
+          "note": "GLM، دُمج",
+          "ref": "PR #410",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/410"
+        },
+        {
+          "id": "W6a2",
+          "d": 0.5,
+          "name": "تسمية إجراء الصفحة",
+          "state": "done",
+          "note": "GLM، دُمج 14 ديسمبر",
+          "ref": "PR #420",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/420"
+        },
+        {
+          "id": "W6b",
+          "d": 1,
+          "name": "تبويبات الجانب وجذر المحتوى",
+          "state": "done",
+          "note": "GLM، دُمج 14 ديسمبر",
+          "ref": "PR #431",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/431"
+        },
+        {
+          "id": "W6c",
+          "d": 1,
+          "name": "سطر الحالة: حالته وعناصر المنتج التي تفتح ما تعرضه",
+          "state": "done",
+          "note": "GLM، دُمج 14 ديسمبر",
+          "ref": "PR #445",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/445"
+        },
+        {
+          "id": "W6c2",
+          "d": 1,
+          "name": "تنبيهات الصفحة وحالتا الفراغ والتحميل",
+          "state": "done",
+          "note": "GLM، دُمج 15 ديسمبر",
+          "ref": "PR #458",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/458"
+        },
+        {
+          "id": "W6d",
+          "d": 1,
+          "name": "العمليات في الخلفية",
+          "state": "done",
+          "note": "GLM، دُمج 15 ديسمبر",
+          "ref": "PR #466",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/466"
+        },
+        {
+          "id": "W6e",
+          "d": 3,
+          "name": "ملء النافذة من الصفحة، وأول RebarX عبر النواة في اختبار",
+          "state": "done",
+          "note": "اكتمل 15 ديسمبر، وبه انتهى الجزء 6",
+          "ref": "PR #507",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/507"
+        },
+        {
+          "id": "W-S5",
+          "d": 2,
+          "name": "دراسة النافذة المرئية",
+          "state": "done",
+          "note": "اعتمدتها 15 ديسمبر",
+          "ref": "#181",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/181"
+        },
+        {
+          "id": "OX-01",
+          "d": 3,
+          "name": "Oxygen v0.1: أدوات الإنتاج، الوسم v0.1.0، ثم التثبيت في الإضافة",
+          "state": "done",
+          "note": "وُسم v0.1.0 (d6a085c) وثُبّت في الإضافة 16 ديسمبر. قبل الإصدار القادم تُشحن إشعارات Oxygen (#625)",
+          "ref": "PR #626",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/626",
+          "tasks": [
+            {
+              "name": "الوسم v0.1.0",
+              "state": "done"
+            },
+            {
+              "name": "التثبيت في الإضافة",
+              "state": "done",
+              "ref": "PR #626",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/626"
+            },
+            {
+              "name": "شحن إشعارات Oxygen مع الإصدار القادم",
+              "state": "next",
+              "ref": "#625",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/625"
+            }
+          ]
+        },
+        {
+          "id": "W-S6",
+          "d": 8,
+          "name": "بناء النافذة المرئية في Excel، خمسة أجزاء",
+          "state": "doing",
+          "note": "الجزء 1: النواة دُمجت (PR #624)، وصور المرحلة 4 تمت، واخترت الموصى به في Q8 وQ13 وQ15. المالك السادس يعمل على المرحلة 5 الآن",
+          "ref": "PR #624",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/624",
+          "tasks": [
+            {
+              "name": "الجزء 1: النواة، زر ⋯ More و«احسب» في شريط الحالة",
+              "state": "done",
+              "ref": "PR #624",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/624"
+            },
+            {
+              "name": "الجزء 1: صور المرحلة 4",
+              "state": "done",
+              "ref": "#306",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+            },
+            {
+              "name": "الجزء 1: المرحلة 5، جولة جديدة بإجاباتك",
+              "state": "doing",
+              "ref": "#306",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+            },
+            {
+              "name": "الجزء 1: المرحلة 6",
+              "state": "next",
+              "ref": "#306",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+            },
+            {
+              "name": "الجزء 1: PR الثغرات في Oxygen، ومعه البند A2.2",
+              "state": "next",
+              "ref": "#306",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+            },
+            {
+              "name": "الجزء 1: المرحلة 7، البناء",
+              "state": "later",
+              "note": "ينتظر #619",
+              "ref": "#619",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/619"
+            },
+            {
+              "name": "الجزء 2: B",
+              "state": "later"
+            },
+            {
+              "name": "الجزء 3: C",
+              "state": "later"
+            },
+            {
+              "name": "الجزء 4: D وD5",
+              "state": "later"
+            },
+            {
+              "name": "الجزء 5: F وG",
+              "state": "later"
+            }
+          ]
+        },
+        {
+          "id": "W-S7",
+          "d": 6.5,
+          "name": "الجدول القابل للتحرير (TableEditor) للإدخال في الاتجاهين",
+          "state": "later",
+          "note": "التصميم معتمد. البناء ينتظر SH-3 والمهمة 8 من H1 (#643) وصور 100 % و200 % (#172)",
+          "ref": "#306",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306#issuecomment-7747592214",
+          "tasks": [
+            {
+              "name": "التصميم واختياراتك الثلاثة",
+              "state": "done",
+              "ref": "#147",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/147"
+            },
+            {
+              "name": "صور 100 % و200 %",
+              "state": "next",
+              "ref": "#172",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/172"
+            },
+            {
+              "name": "البناء",
+              "state": "later",
+              "note": "بعد SH-3 و#643",
+              "ref": "#306",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+            }
+          ]
+        },
+        {
+          "id": "W-OX",
+          "d": 5,
+          "p": 2,
+          "name": "نمط النافذة في Oxygen",
+          "state": "later",
+          "note": "آخر جزء. وزنه تقدير تقريبي"
+        }
+      ]
+    },
+    {
+      "id": "stationx",
+      "name": "StationX",
+      "goal": "حسابات المحطات والمسارات في Excel، كوحدة تُحمَّل داخل الإضافة.",
+      "end": "آخر جزء: SX-9، جاهزية الإصدار. في المرحلة الأولى منه b4 فقط، لأن R5 يحتاجه.",
+      "plan": {
+        "ref": "#123",
+        "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/123"
+      },
+      "steps": [
+        {
+          "id": "SX-1",
+          "d": 5,
+          "name": "نواة الهندسة",
+          "state": "done",
+          "note": "دُمجت 5 ديسمبر",
+          "ref": "#124",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/124"
+        },
+        {
+          "id": "SX-U",
+          "d": 2,
+          "name": "قواعد التحديث والتحقق من التوقيع",
+          "state": "done",
+          "note": "دُمجا 8 ديسمبر",
+          "ref": "PR #247",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/247"
+        },
+        {
+          "id": "SX-G1",
+          "d": 2,
+          "name": "المعرض G-1",
+          "state": "done",
+          "note": "دُمج 9 ديسمبر",
+          "ref": "PR #191",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/191"
+        },
+        {
+          "id": "M1-b1",
+          "d": 3,
+          "name": "هيكل الوحدات وأجزاؤه a وb1",
+          "state": "done",
+          "note": "دُمجت 8 و9 ديسمبر",
+          "ref": "PR #290",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/290"
+        },
+        {
+          "id": "M1-b2",
+          "d": 1,
+          "name": "الإضافة تشحن مكتبات الوحدات",
+          "state": "done",
+          "note": "دُمج، الإصدار 1.0.1.80",
+          "ref": "PR #308",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/308"
+        },
+        {
+          "id": "SX-180",
+          "d": 2,
+          "name": "دراسة تبويب الوحدة",
+          "state": "done",
+          "note": "اعتُمدت ودُمجت 13 ديسمبر",
+          "ref": "PR #329",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/329"
+        },
+        {
+          "id": "M1-b3",
+          "d": 2,
+          "name": "الجسر بين الإضافة والوحدة",
+          "state": "done",
+          "note": "GLM، دُمج 14 ديسمبر",
+          "ref": "PR #354",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/354"
+        },
+        {
+          "id": "b4-pure",
+          "d": 1,
+          "name": "أجزاء b4 الخالصة: تلميحات الزر وعبارته وتصغير التبويب",
+          "state": "done",
+          "note": "GLM، ثلاث مهام دُمجت",
+          "ref": "PR #394",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/394"
+        },
+        {
+          "id": "SX-GEN",
+          "d": 3,
+          "name": "مولّد المتجهات، الأجزاء 1 إلى 3",
+          "state": "done",
+          "note": "دُمج 14 ديسمبر",
+          "ref": "PR #204",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/204"
+        },
+        {
+          "id": "SX-REL",
+          "d": 0.5,
+          "name": "الإصدار 1.0.1.85 ومعه b3",
+          "state": "done",
+          "note": "صدر 14 ديسمبر",
+          "ref": "PR #416",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/416"
+        },
+        {
+          "id": "SX-GEN4",
+          "d": 1.5,
+          "name": "مولّد المتجهات، الجزء 4: العيّنتان",
+          "state": "done",
+          "note": "دُمج 14 ديسمبر",
+          "ref": "PR #205",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/205"
+        },
+        {
+          "id": "b4",
+          "d": 3,
+          "name": "b4: تبويب الوحدة وزرها في الإضافة",
+          "state": "doing",
+          "note": "Claude يبنيه بقرارك «ابنِ b4 الآن». PR 1 دُمج 16 ديسمبر (PR #636): زر Module وتبويبه وزر StationX. PR 3 دُمج 17 ديسمبر (PR #655، cc51cb7): ملف إعداد SQLite يوقف خطأ بدء التشغيل الكاذب (#291). PR 2 (الأدلة) دُمج 17 ديسمبر (PR #658، bb01f8a)، وبه اكتمل كود b4. الباقي فحوصك في Excel (قائمتها على #127)، واختبار G6 بعد PR #643 (#657)",
+          "ref": "#127",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127#issuecomment-7796524150",
+          "tasks": [
+            {
+              "name": "PR 1: زر Module وتبويبه وزر StationX",
+              "state": "done",
+              "ref": "PR #636",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/636"
+            },
+            {
+              "name": "PR 3: ملف إعداد SQLite يوقف خطأ بدء التشغيل (#291)",
+              "state": "done",
+              "ref": "PR #655",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/655"
+            },
+            {
+              "name": "PR 2: الأدلة",
+              "state": "done",
+              "ref": "PR #658",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/658"
+            },
+            {
+              "name": "رسالة الوحدة المقفلة: نص التصميم",
+              "state": "done",
+              "ref": "PR #653",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/653"
+            },
+            {
+              "name": "فحوصك في Excel",
+              "state": "next",
+              "note": "قائمتها على #127",
+              "ref": "#127",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
+            },
+            {
+              "name": "اختبار G6 بعد #643",
+              "state": "later",
+              "ref": "#657",
+              "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/657"
+            }
+          ]
+        },
+        {
+          "id": "SX-367",
+          "d": 2,
+          "p": 2,
+          "name": "نافذة التأكيد في الإضافة",
+          "state": "later",
+          "note": "بعد b4",
+          "ref": "#367",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/367"
+        },
+        {
+          "id": "SX-207",
+          "d": 1,
+          "p": 2,
+          "name": "أدوات التحكم في السرعة",
+          "state": "later",
+          "note": "PR مفتوح منذ 6 ديسمبر، لم يُراجَع",
+          "ref": "PR #207",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/207"
+        },
+        {
+          "id": "SX-3",
+          "d": 5,
+          "p": 2,
+          "name": "نموذج المشروع",
+          "state": "later",
+          "ref": "#126",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/126"
+        },
+        {
+          "id": "SX-REST",
+          "d": 120,
+          "p": 2,
+          "name": "17 بندًا: SX-2، SX-W، M2، M3، SX-5، ST، SH-7 إلى SH-10، SX-6 (نافذة StationX)، SX-7 (الرسومات) وغيرها",
+          "state": "phase2",
+          "note": "تنتظر أسئلتك D-S2 إلى D-S5 ودراسات الواجهات. هذا هو معظم عمل StationX",
+          "ref": "#123",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/123"
+        },
+        {
+          "id": "SX-9",
+          "d": 15,
+          "p": 2,
+          "name": "جاهزية الإصدار",
+          "state": "phase2",
+          "note": "آخر جزء. تقدير StationX كله 115 إلى 170 يوم عمل (#228)",
+          "ref": "#228",
+          "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/228"
+        }
       ]
     }
   ],
   "links": [
-    {"step": "R4", "waits": ["R2f", "W6e", "W-S6"], "also": "لوحة الرسم #149 بعد SH-5b (T2 إلى T4)، وH2 من مسار الصدفة #303."},
-    {"step": "R5", "waits": ["b4"], "also": "دفتر الضغطة، وP2 وP2b وP3c وSH-1a وSH-1b من مسار الصدفة #303."},
-    {"step": "R3", "waits": [], "also": "P3c من مسار الصدفة؛ P3a وP3b دُمجا."},
-    {"step": "b4", "waits": ["SX-REL"], "also": "فحصك للإصدار في Excel."},
-    {"step": "W-S6", "waits": ["W6e", "OX-01", "W-S5"], "also": "H1 من مسار الصدفة."},
-    {"step": "W6e", "waits": ["W6d"], "also": "محوّل IShellContent من SH-1a يملأ أنواع الجزء 6."}
+    {
+      "step": "R4",
+      "waits": [
+        "R4a",
+        "RX-610",
+        "W-S6",
+        "W-S7",
+        "H2",
+        "SH-4",
+        "C149"
+      ],
+      "also": "بعد SH-3، يربط RebarX صفحات إدخاله بجدول النافذة."
+    },
+    {
+      "step": "R5",
+      "waits": [
+        "b4",
+        "R4",
+        "H1b"
+      ],
+      "also": "المهمة 8 من H1 توصل الضغطة إلى النافذة."
+    },
+    {
+      "step": "W-S6",
+      "waits": [
+        "OX-01",
+        "H1b"
+      ],
+      "also": "Oxygen v0.1.0 لألوانه، وH1 لعرضه في Excel."
+    },
+    {
+      "step": "W-S7",
+      "waits": [
+        "SH-3",
+        "OX-01",
+        "H1b"
+      ],
+      "also": "التصميم معتمد، والبناء ينتظر SH-3 والمهمة 8 (#643) و#172."
+    },
+    {
+      "step": "SH-3",
+      "waits": [
+        "SH-2b"
+      ],
+      "also": "نتائج SP-E2 داخلة في SH-2."
+    },
+    {
+      "step": "H2",
+      "waits": [
+        "H1b"
+      ],
+      "also": ""
+    },
+    {
+      "step": "b4",
+      "waits": [],
+      "also": "كود b4 اكتمل (PR #636 و#655 و#658). الباقي فحوصك في Excel."
+    }
   ],
   "now": [
-    {"track": "rebarx", "text": "R2e: مهمة GLM لرسم الواجهة تُكتب.", "ref": "#310", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"},
-    {"track": "window", "text": "W6b: PR من GLM ينتظر المراجعة.", "ref": "PR #431", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/431"},
-    {"track": "stationx", "text": "الإصدار 1.0.1.85 ينتظر فحصك في Excel.", "ref": "PR #416", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/416"},
-    {"track": "stationx", "text": "مولّد المتجهات، الجزء 4: GLM يصلح ملاحظات المراجعة.", "ref": "PR #205", "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/205"}
+    {
+      "track": "rebarx",
+      "text": "#638 (المالك الثالث): مراجعة PR A (#642) ثم دمجه، ثم PR B ثم #659. جدول الأسياخ دُمج (PR #661).",
+      "ref": "#638",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/638"
+    },
+    {
+      "track": "shell",
+      "text": "#643 (المهمة 8 من H1) روجعت، وإصلاحاها ينتظران جلسة. الإدخال في الاتجاهين (#555) ولوحة الرسم (#149) بلا جلسة منذ 16 ديسمبر.",
+      "ref": "#303",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
+    },
+    {
+      "track": "window",
+      "text": "W-S6 الجزء 1 (المالك السادس): المرحلة 5 بإجاباتك على Q8 وQ13 وQ15، ثم المرحلة 6 وPR الخاص بـ Oxygen.",
+      "ref": "#306",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+    },
+    {
+      "track": "stationx",
+      "text": "كود b4 اكتمل (PR #636 و#655 و#658). الباقي فحوصك في Excel على #127.",
+      "ref": "#127",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
+    }
   ],
   "questions": [
-    {"text": "StationX بعد M1: قرار #328 يوقفه حتى إشعارك، وكلامك على #228 يستأنف المولّد و#207 وSX-3. أيهما يسري؟", "ref": "#228", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/228"},
-    {"text": "أول ضغطة لك (R5) تحتاج من مسار الصدفة أكثر مما تذكره الخطة #310: P2 وP2b وP3c وSH-1a وSH-1b.", "ref": "#303", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"},
-    {"text": "قائمة التقدم في نص #328 متأخرة: b2 وb3 وR1 و#180 تمت ولم تُعلَّم.", "ref": "#328", "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/328"}
+    {
+      "text": "المسار الحرج متوقف عند #555 (4 إصلاحات). قل «افتح جلسة الإدخال السابعة».",
+      "ref": "PR #555",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/555"
+    },
+    {
+      "text": "إصلاحا #643 قبل دمجه. قل «افتح جلسة الصدفة الثانية عشرة».",
+      "ref": "PR #643",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/643"
+    },
+    {
+      "text": "لوحة الرسم بلا جلسة، وخيارات #623 تنتظرك. قل «افتح جلسة لوحة الرسم».",
+      "ref": "#149",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/149"
+    },
+    {
+      "text": "أشكال الأسياخ، الخطوة 5 من مفهوم ورقة الرسم. قل «افتح جلسة أشكال الحديد».",
+      "ref": "#610",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/610"
+    }
   ]
 }
