@@ -632,6 +632,13 @@ Before merging any code, verify:
 - [ ] New service registered in `AddinServices.Initialize` *(exception: module types (`mbi.*`), `ModuleSession`, and `PlatformBridge/` types are never registered — modules compose their own objects in `Initialize(IModuleHost)`, rule L2 / guard G1c)*
 - [ ] No circular dependencies (A → B → A) in DI
 
+### Modules and optional tabs (M1, design 2.5)
+- [ ] A module's group and button are written only by its `ModuleCommand`; `HasOwner` asks `ModuleCatalog.OwnsControl` (G4)
+- [ ] A tab's `Visible` is written only through `SetTabShown`, which asks `OptionalTabRule`; a toggle that shows a tab goes through `ApplyOptionalTabToggle` (G5)
+- [ ] The first-run reduction skips the tab `ShouldReduceTab` keeps, the Module tab (G15)
+- [ ] A module press decides again at the press: `ModuleButtonView.PressBlocked(latch, raw flag)`, then `ClickActionFor`; only Ready and a pending retry open the module
+- [ ] Nothing on the start-up path loads an `mbi.*` assembly before a press (G1a), and no type carries `[SQLiteFunction]` (#291)
+
 ### Documentation
 - [ ] Public API has XML doc comments
 - [ ] Magic strings in `SystemConstants`
