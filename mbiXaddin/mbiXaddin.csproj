@@ -461,6 +461,9 @@
     <Compile Include="PlatformBridge\ExcelResultSheetSteps.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetContent.cs" />
     <Compile Include="PlatformBridge\ExcelResultWriter.cs" />
+    <Compile Include="PlatformBridge\ExcelResultWriteResult.cs" />
+    <Compile Include="PlatformBridge\ResultSheetsMap.cs" />
+    <Compile Include="PlatformBridge\ExcelResultSheets.cs" />
     <Compile Include="PlatformBridge\NativeDpiApi.cs" />
     <Compile Include="PlatformBridge\ShellSettingsFile.cs" />
     <Compile Include="PlatformBridge\ExcelAnchorSource.cs" />

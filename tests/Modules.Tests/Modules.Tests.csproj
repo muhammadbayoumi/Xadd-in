@@ -39,6 +39,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="Host\ModuleStatus.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleFailureDialog.cs" Link="Host\ModuleFailureDialog.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ModuleRuntimeMap.cs" Link="Host\ModuleRuntimeMap.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelResultWriteResult.cs" Link="Host\ExcelResultWriteResult.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ResultSheetsMap.cs" Link="Host\ResultSheetsMap.cs" />
   </ItemGroup>
 
 </Project>
