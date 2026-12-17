@@ -49,7 +49,7 @@ cites them as "MS 4.2", "SH 7.6", "SX 4.3.8" and states every change it makes to
   every cited line from 582 on; in `mbiXaddin.csproj` add 1 from line 432 on. Whoever builds re-locates each line on
   the `main` they branch from.
 - **Supabase** is cited as `path@86c813ec:line` in the local sparse checkout
-  `C:/Users/Muham/.cache/scrapex/supabase-86c813ec03e3`.
+  `<cache>/supabase-86c813ec03e3`.
 - **Web sources** are cited by id and section; the ids W1-W19 and the shell's and StationX's own web ids are listed
   with their URLs in Sources.
 - **(unverified)** marks anything no source, test or measurement confirmed. **(estimate)** marks every effort figure:
@@ -3436,6 +3436,6 @@ SOFiSTiK's documentation, Autodesk's pages) are cited there by URL and section.
   `C:/Users/Muham/Desktop/mbi/out/design-reference-drafts/XADDIN-DESIGN-REFERENCE.md`;
   `C:/Users/Muham/Desktop/mbi/out/geometry-app-study/judge.md` and `GEOMETRY-APP-VISION.md`.
 - The skill: `C:/Users/Muham/.claude/skills/design-the-experience/SKILL.md`. Supabase at the pin:
-  `apps/design-system/content/docs/copywriting.mdx@86c813ec` in `C:/Users/Muham/.cache/scrapex/supabase-86c813ec03e3`.
+  `apps/design-system/content/docs/copywriting.mdx@86c813ec` in `<cache>/supabase-86c813ec03e3`.
 - The record, as read by the sources on 2026-12-03: `gh pr list` (#99, #98, #33, #79, #80, #64, #58, #52), `gh pr diff 99`,
   `gh repo view` (private), `gh issue list` (#56, #43, #38, #11).
