@@ -196,7 +196,7 @@ namespace mbiXaddin.UI.Commands
                 // Kept for every shape but Tiles, where it would render as one more tile and read as
                 // another document rather than a status line.
                 if (MenuLayoutParser.ShowsFooter(layout))
-                    AddFooter(menu, factory, tree.Sum(n => n.LeafCount));
+                    AddFooter(menu, factory, LibraryMenuFooter.Text(tree));
             }
             catch (Exception ex)
             {
@@ -463,11 +463,11 @@ namespace mbiXaddin.UI.Commands
             return n;
         }
 
-        private static void AddFooter(RibbonMenu menu, RibbonFactory factory, int count)
+        private static void AddFooter(RibbonMenu menu, RibbonFactory factory, string text)
         {
-            if (count <= 5) return;
+            if (string.IsNullOrEmpty(text)) return;
             menu.Items.Add(factory.CreateRibbonSeparator());
-            AddDisabled(menu, factory, $"{count} documents");
+            AddDisabled(menu, factory, text);
         }
     }
 }
