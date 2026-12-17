@@ -24,7 +24,7 @@ namespace mbi.platform.editing
         private readonly HashSet<string> _stale = new HashSet<string>(StringComparer.Ordinal);
 
         // Tables the window wrote that Excel would not let it read back yet, with the re-keys to name once it does.
-        private readonly Dictionary<string, List<KeyChange>> _unread = new Dictionary<string, List<KeyChange>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Unread> _unread = new Dictionary<string, Unread>(StringComparer.Ordinal);
         private readonly List<Work> _queue = new List<Work>();
         private Notes _notes = new Notes();
         private long _reads;
@@ -101,7 +101,7 @@ namespace mbi.platform.editing
                 _queue.Add(work);
                 try
                 {
-                    RetryQueue();
+                    RetryQueue(work);
                 }
                 catch
                 {
@@ -132,7 +132,7 @@ namespace mbi.platform.editing
                     return 0;
                 }
                 ReadStale();
-                RetryQueue();
+                RetryQueue(null);
                 return _queue.Count;
             }
             finally
@@ -220,9 +220,11 @@ namespace mbi.platform.editing
                     return EditTicket.Refused(batch, EditRefusal.Conflict, "The table '" + table.ExcelName + "' has no body position " +
                                                                            Number(insert.Position) + " now.");
                 }
-                // Positions count the rows before the batch; the batch's deletes run first, so the rows above them go.
+                // Positions count the rows before the batch; the batch's deletes run first, so the rows above them go. The count
+                // is taken here, where the batch saw its rows (a sort later keeps the slot), and the position stays in the
+                // table's own rows, so earlier batches' deletes and inserts move it as they move every row.
                 int above = work.Deletes.Count(d => d.TableId == insert.TableId && d.Row.SheetRow - table.HeaderRow - 1 < insert.Position);
-                work.Inserts.Add(new PlannedInsert(insert, insert.Position - above));
+                work.Inserts.Add(new PlannedInsert(insert, insert.Position, above));
             }
 
             foreach (string tableId in work.Tables)
@@ -282,8 +284,11 @@ namespace mbi.platform.editing
             _queue.RemoveAll(work => work.IsEmpty);
         }
 
-        /// <summary>Runs the waiting batches in order until one still waits; the ones after it wait behind it.</summary>
-        private void RetryQueue()
+        /// <summary>
+        /// Runs the waiting batches in order until one still waits; the ones after it wait behind it. A batch other than the
+        /// one being submitted ends with a ticket even when the store throws, since no caller holds it.
+        /// </summary>
+        private void RetryQueue(Work submitted)
         {
             while (_queue.Count > 0)
             {
@@ -297,6 +302,11 @@ namespace mbi.platform.editing
                     // A store that throws leaves the tables unknown: the batch is dropped and every table read before the next edit.
                     _queue.Remove(work);
                     _stale.UnionWith(_schemaOf.Keys);
+                    if (work != submitted)
+                    {
+                        _notes.Ended.Add(EditTicket.Refused(work.Batch, EditRefusal.Failed,
+                                                            "Excel failed while the window wrote this edit.", work.PartlyWritten));
+                    }
                     throw;
                 }
                 if (work.Last.Status == EditStatus.Waiting) break;
@@ -340,6 +350,7 @@ namespace mbi.platform.editing
 
             // The rows whose key the sets change, followed through the deletes and inserts so the change names where they end.
             var rekeyed = new List<(string OldKey, PlannedRow Row)>();
+            var written = new Unread();
             bool wrote = false;
             EditTicket end = null;
 
@@ -375,13 +386,15 @@ namespace mbi.platform.editing
                 {
                     work.Deletes.RemoveAll(d => d.TableId == tableId);
                     wrote = work.PartlyWritten = true;
+                    written.Removed.UnionWith(deletes.Select(d => d.Row.Key));
                     Deleted(work, tableId, table.HeaderRow, deletes.Select(d => d.Row.SheetRow).OrderBy(r => r).ToArray(), tracked);
                 }
             }
 
             // Lowest rows first, so a position above is not moved by an insert below it.
             foreach (IGrouping<int, PlannedInsert> group in work.Inserts.Where(i => i.Source.TableId == tableId)
-                                                                       .GroupBy(i => i.Position).OrderByDescending(g => g.Key).ToList())
+                                                                       .GroupBy(i => i.Position - i.OwnDeletesAbove)
+                                                                       .OrderByDescending(g => g.Key).ToList())
             {
                 if (end != null) break;
                 WriteResult result = _store.InsertRows(schema, group.Key, group.Select(i => i.Source.Values).ToList());
@@ -390,6 +403,7 @@ namespace mbi.platform.editing
                 {
                     work.Inserts.RemoveAll(group.Contains);
                     wrote = work.PartlyWritten = true;
+                    written.Added.UnionWith(group.Select(i => TableReading.KeyOf(schema, i.Source.Values)));
                     Inserted(work, tableId, table.HeaderRow, group.Key, group.Count(), tracked);
                 }
             }
@@ -399,7 +413,13 @@ namespace mbi.platform.editing
             {
                 List<KeyChange> changes = rekeyed.Select(r => new KeyChange(tableId, r.OldKey, r.Row.Row.Key, r.Row.Row.SheetRow)).ToList();
                 if (ReadAgain(schema, ChangeOrigin.Window).Found) _notes.Rekeyed.AddRange(changes);
-                else if (_stale.Contains(tableId)) _unread[tableId] = changes;
+                else if (_stale.Contains(tableId))
+                {
+                    written.Rekeyed.AddRange(changes);
+                    written.Removed.UnionWith(changes.Select(c => c.OldKey));
+                    written.Added.UnionWith(changes.Select(c => c.NewKey));
+                    _unread[tableId] = written;
+                }
             }
             else if (end != null && end.Status == EditStatus.Refused)
             {
@@ -466,7 +486,7 @@ namespace mbi.platform.editing
         /// <summary>
         /// The window deleted these sheet rows (sorted): the rows below move up, and the batches still waiting follow, so a
         /// row named by a blank or repeated key is never taken for the one that moved into its place (#555 gate). A batch's
-        /// own inserts counted its own deletes when it was planned.
+        /// own inserts keep their position in the table's rows and take off their own deletes when they run.
         /// </summary>
         private void Deleted(Work running, string tableId, int headerRow, int[] sheetRows, IEnumerable<PlannedRow> also)
         {
@@ -528,7 +548,8 @@ namespace mbi.platform.editing
         /// <summary>
         /// Reads one table again and notes the change. A read after the window's own write names no re-keys here (the batch
         /// names them); any other names those <see cref="TableDiff"/> finds. The first read of a table the window wrote and
-        /// could not read back is the window's change, with the re-keys that write kept.
+        /// could not read back is the window's change, with the re-keys that write kept and those the user made by hand
+        /// meanwhile: what <see cref="TableDiff"/> finds, less the keys the window itself took away or brought.
         /// </summary>
         private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin)
         {
@@ -536,21 +557,25 @@ namespace mbi.platform.editing
             ReadResult read = _store.Read(schema);
             TableSnapshot before;
             _tables.TryGetValue(tableId, out before);
-            List<KeyChange> kept;
+            Unread unread;
             if (read.Found)
             {
                 _stale.Remove(tableId);
                 _tables[tableId] = read.Snapshot;
-                if (_unread.TryGetValue(tableId, out kept))
+                bool windows = _unread.TryGetValue(tableId, out unread);
+                if (windows)
                 {
                     _unread.Remove(tableId);
                     origin = ChangeOrigin.Window;
-                    _notes.Rekeyed.AddRange(kept);
+                    _notes.Rekeyed.AddRange(unread.Rekeyed);
                 }
-                else if (origin != ChangeOrigin.Window && before != null)
+                if ((windows || origin != ChangeOrigin.Window) && before != null)
                 {
                     foreach (Rekey rekey in TableDiff.Compare(schema, before, read.Snapshot).Rekeyed)
+                    {
+                        if (windows && (unread.Removed.Contains(rekey.OldKey) || unread.Added.Contains(rekey.NewKey))) continue;
                         _notes.Rekeyed.Add(new KeyChange(tableId, rekey.OldKey, rekey.NewKey, rekey.SheetRow));
+                    }
                 }
                 _notes.Changed(origin, tableId);
                 return read;
@@ -626,6 +651,19 @@ namespace mbi.platform.editing
             }
         }
 
+        /// <summary>What the window wrote to a table it could not read back yet.</summary>
+        private sealed class Unread
+        {
+            /// <summary>The re-keys the window's sets made, named once the table is read.</summary>
+            public readonly List<KeyChange> Rekeyed = new List<KeyChange>();
+
+            /// <summary>Keys the window deleted or renumbered away; a re-key from one of them is the window's, not the user's.</summary>
+            public readonly HashSet<string> Removed = new HashSet<string>(TableReading.KeyComparer);
+
+            /// <summary>Keys the window inserted or renumbered to; a re-key to one of them is the window's, not the user's.</summary>
+            public readonly HashSet<string> Added = new HashSet<string>(TableReading.KeyComparer);
+        }
+
         /// <summary>A row a batch names: a row it deletes, or the row of a cell it sets.</summary>
         private class PlannedRow
         {
@@ -660,16 +698,20 @@ namespace mbi.platform.editing
 
         private sealed class PlannedInsert
         {
-            public PlannedInsert(RowInsert source, int position)
+            public PlannedInsert(RowInsert source, int position, int ownDeletesAbove)
             {
                 Source = source;
                 Position = position;
+                OwnDeletesAbove = ownDeletesAbove;
             }
 
             public RowInsert Source { get; }
 
-            /// <summary>The body position once the batch's deletes are made, moved by earlier batches' deletes and inserts.</summary>
+            /// <summary>The body position before the batch's own deletes, moved by earlier batches' deletes and inserts.</summary>
             public int Position { get; set; }
+
+            /// <summary>The batch's own deletes above the position, counted where the batch saw them; taken off when it runs.</summary>
+            public int OwnDeletesAbove { get; }
         }
 
         /// <summary>What is left of one batch to write.</summary>

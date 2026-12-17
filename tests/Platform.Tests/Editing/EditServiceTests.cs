@@ -906,12 +906,12 @@ namespace Platform.Tests.Editing
             Rig rig = Five();
             rig.Store.FailNext(WriteOutcome.Busy);
             rig.Service.Submit(new EditBatch("A").DeleteRow("items", rig.At(8)));
-            rig.Service.Submit(new EditBatch("B").DeleteRow("items", rig.At(4)).InsertRow("items", 5, Values(9, "z")));
 
-            rig.Service.RetryPending();
+            // B is planned on rows 1-5 while A waits; its submit writes A first, then B.
+            EditTicket b = rig.Service.Submit(new EditBatch("B").DeleteRow("items", rig.At(4)).InsertRow("items", 5, Values(9, "z")));
 
-            Assert.Equal(2, rig.Ended.Count);
-            Assert.All(rig.Ended, t => Assert.Equal(EditStatus.Written, t.Status));
+            Assert.Equal(EditStatus.Written, b.Status);
+            Assert.Equal(EditStatus.Written, Assert.Single(rig.Ended).Status);
             Assert.Equal(new[] { "2", "3", "4", "9" }, rig.Table.Rows.Select(r => r.Key));
         }
 
