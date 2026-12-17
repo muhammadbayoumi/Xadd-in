@@ -116,5 +116,5 @@ def test_page_uses_no_html_injection():
 def test_page_head():
     text = page()
     assert '<html lang="ar" dir="rtl">' in text
-    assert "<title>مسار RebarX وStationX ونافذة mbi</title>" in text
+    assert "<title>WBS: RebarX وStationX ونافذة mbi</title>" in text
     assert 'name="claude:search"' in text
