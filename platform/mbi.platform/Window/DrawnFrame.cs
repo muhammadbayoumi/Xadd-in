@@ -14,7 +14,8 @@ namespace mbi.platform.window
     /// <item><description><c>WM_NCCALCSIZE</c>: the client area is the window less its side and bottom resize borders,
     /// which Windows keeps; the caption is gone and the top row (A) takes its place. Maximised, the client starts below
     /// the frame Windows pushes off the monitor, so nothing is cut.</description></item>
-    /// <item><description><c>WM_NCHITTEST</c>: a top resize band as tall as Windows' own frame; <c>HTMAXBUTTON</c> over
+    /// <item><description><c>WM_NCHITTEST</c>: a top resize band as tall as Windows' own frame, with corners as wide as
+    /// <see cref="IWindowFrameApi.ResizeCornerWidth"/>, and none while Windows has the window maximised; <c>HTMAXBUTTON</c> over
     /// A3's maximise button, which gives Snap layouts (Microsoft, "Support snap layouts for desktop apps on Windows
     /// 11"); <c>HTCAPTION</c> over A's empty space, which gives dragging, double-click to maximise or restore, and the
     /// system menu on a right press and Alt+Space. Everything else is Windows' own answer.</description></item>
@@ -49,6 +50,7 @@ namespace mbi.platform.window
         private readonly IWindowFrameApi _api;
         private readonly ICaptionSurface _caption;
         private readonly Func<Point, int> _zoneAt;
+        private bool _held;
 
         /// <param name="window">The window the frame is drawn for.</param>
         /// <param name="api">Windows' calls.</param>
@@ -75,7 +77,8 @@ namespace mbi.platform.window
             var proposed = Marshal.PtrToStructure<Rect>(m.LParam);
             _api.DefWindowProc(m.HWnd, m.Msg, m.WParam, m.LParam);
             var client = Marshal.PtrToStructure<Rect>(m.LParam);
-            client.Top = _window.WindowState == FormWindowState.Maximized ? proposed.Top + _api.ResizeFrameHeight(m.HWnd) : proposed.Top;
+            // Windows' state, not WindowState: WinForms updates that after this message, so it is the state being left.
+            client.Top = _api.IsMaximized(m.HWnd) ? proposed.Top + _api.ResizeFrameHeight(m.HWnd) : proposed.Top;
             Marshal.StructureToPtr(client, m.LParam, false);
             m.Result = IntPtr.Zero;
             return true;
@@ -90,9 +93,9 @@ namespace mbi.platform.window
             long l = (long)m.LParam;
             var screen = new Point(unchecked((short)l), unchecked((short)(l >> 16)));
             Rectangle window = _window.Bounds;
-            if (_window.WindowState != FormWindowState.Maximized && screen.Y < window.Top + _api.ResizeFrameHeight(m.HWnd))
+            if (!_api.IsMaximized(m.HWnd) && screen.Y < window.Top + _api.ResizeFrameHeight(m.HWnd))
             {
-                int corner = _api.ResizeFrameWidth(m.HWnd) * 2;
+                int corner = _api.ResizeCornerWidth(m.HWnd);
                 int code = screen.X < window.Left + corner ? HTTOPLEFT : screen.X >= window.Right - corner ? HTTOPRIGHT : HTTOP;
                 m.Result = (IntPtr)code;
                 return true;
@@ -112,20 +115,26 @@ namespace mbi.platform.window
             {
                 case WM_NCACTIVATE:
                     _caption.WindowActive = m.WParam != IntPtr.Zero;
+                    // Losing activation mid-press (Alt+Tab, a dialog) cancels the press: its release may never come here.
+                    if (!_caption.WindowActive) Clear();
                     m.Result = (IntPtr)1;
                     return true;
                 case WM_NCMOUSEMOVE:
                     if (!onMaximize)
                     {
-                        Clear();
+                        // Off maximise while held, the press is drawn up but stays held: back on it, it is drawn pressed
+                        // again and the release presses it, as Windows' own caption buttons do.
+                        LeaveMaximize();
                         return false;
                     }
                     if (_caption.Hover != CaptionPart.Maximize) _api.TrackNonClientLeave(m.HWnd);
                     _caption.Hover = CaptionPart.Maximize;
+                    if (_held) _caption.Pressed = CaptionPart.Maximize;
                     m.Result = IntPtr.Zero;
                     return true;
                 case WM_NCMOUSELEAVE:
-                    // Leaving cancels a press, as the pointer leaving a held caption button does.
+                    // Out of the non-client area the release may never come here (no capture is taken), so leaving
+                    // cancels the press.
                     Clear();
                     return false;
                 case WM_NCLBUTTONDOWN:
@@ -133,15 +142,17 @@ namespace mbi.platform.window
                     if (!onMaximize) return false;
                     _caption.Hover = CaptionPart.Maximize;
                     _caption.Pressed = CaptionPart.Maximize;
+                    _held = true;
                     m.Result = IntPtr.Zero;
                     return true;
                 case WM_NCLBUTTONUP:
                     if (!onMaximize)
                     {
-                        _caption.Pressed = CaptionPart.None;
+                        Clear();
                         return false;
                     }
-                    bool held = _caption.Pressed == CaptionPart.Maximize;
+                    bool held = _held;
+                    _held = false;
                     _caption.Pressed = CaptionPart.None;
                     m.Result = IntPtr.Zero;
                     if (held) _caption.Press(CaptionPart.Maximize);
@@ -151,10 +162,18 @@ namespace mbi.platform.window
             }
         }
 
-        private void Clear()
+        /// <summary>Draws maximise neither hovered nor pressed; a press held on it stays held.</summary>
+        private void LeaveMaximize()
         {
             if (_caption.Hover == CaptionPart.Maximize) _caption.Hover = CaptionPart.None;
             _caption.Pressed = CaptionPart.None;
+        }
+
+        /// <summary>Draws maximise neither hovered nor pressed, and ends a press held on it.</summary>
+        private void Clear()
+        {
+            LeaveMaximize();
+            _held = false;
         }
 
         [StructLayout(LayoutKind.Sequential)]
