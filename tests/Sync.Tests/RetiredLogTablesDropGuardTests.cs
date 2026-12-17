@@ -23,28 +23,11 @@ namespace Sync.Tests
 
         private static string DenseScrubbed() => SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed(FileParts));
 
-        /// <summary>The balanced block that opens with <paramref name="opener"/> (which ends with '{').</summary>
-        private static string Block(string dense, string opener)
-        {
-            int at = dense.IndexOf(opener, StringComparison.Ordinal);
-            Assert.True(at >= 0, $"No block '{opener}' - re-anchor this guard.");
-            Assert.True(dense.IndexOf(opener, at + 1, StringComparison.Ordinal) < 0, $"'{opener}' is not unique.");
-
-            int depth = 0;
-            for (int i = at + opener.Length - 1; i < dense.Length; i++)
-            {
-                if (dense[i] == '{') depth++;
-                else if (dense[i] == '}' && --depth == 0) return dense.Substring(at, i - at + 1);
-            }
-
-            throw new InvalidOperationException("Unbalanced braces after " + opener);
-        }
-
         [Fact]
         public void UnchangedSchema_DropsTheRetiredTables()
         {
             string ensure = SourceTextGuard.Body(DenseScrubbed(), "privatevoidEnsureTier1Tables(");
-            string block = Block(ensure, "if(storedHash==currentHash){");
+            string block = SourceTextGuard.Body(ensure, "if(storedHash==currentHash)");
 
             Assert.Contains(DropCall, block);
         }
@@ -53,7 +36,7 @@ namespace Sync.Tests
         public void DeferredRebuild_DropsTheRetiredTables()
         {
             string ensure = SourceTextGuard.Body(DenseScrubbed(), "privatevoidEnsureTier1Tables(");
-            string block = Block(ensure, "elseif(!allowDestructiveRebuild){");
+            string block = SourceTextGuard.Body(ensure, "elseif(!allowDestructiveRebuild)");
 
             Assert.Contains(DropCall, block);
             Assert.True(block.IndexOf(DropCall, StringComparison.Ordinal) < block.IndexOf("return;", StringComparison.Ordinal),
