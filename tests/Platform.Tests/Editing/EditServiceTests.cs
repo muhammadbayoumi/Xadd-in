@@ -629,6 +629,7 @@ namespace Platform.Tests.Editing
             Assert.Throws<InvalidOperationException>(() =>
                 rig.Service.Submit(new EditBatch("thrown").Set("items", rig.At(4), "Length", N(11))));
             Assert.Empty(rig.Service.Pending);
+            Assert.Empty(rig.Ended);
             rig.Service.Submit(new EditBatch("other").Set("items", rig.At(6), "Length", N(33)));
 
             Assert.Equal(N(10), rig.Cell(4, "Length"));
@@ -831,6 +832,34 @@ namespace Platform.Tests.Editing
             ModelChange change = Assert.Single(rig.Changes);
             Assert.Empty(change.Rekeyed);
             Assert.Equal(new[] { "1", "9", "3" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_key_the_window_deleted_is_never_named_as_renumbered_once_read()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            rig.Service.Submit(new EditBatch("delete 2").DeleteRow("items", rig.At(5)));
+
+            // Row 3 moved up into row 5; the user renumbers it by hand before Excel lets the window read.
+            rig.Store.SetCell("items", 5, "No", N(7));
+            rig.Service.RetryPending();
+
+            Assert.DoesNotContain(Assert.Single(rig.Changes).Rekeyed, k => k.OldKey == "2");
+        }
+
+        [Fact]
+        public void A_key_the_window_inserted_is_never_named_as_renumbered_once_read()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            rig.Service.Submit(new EditBatch("insert 9").InsertRow("items", 1, Values(9, "z")));
+
+            // Row 2 moved down to row 6; the user renumbers it by hand before Excel lets the window read.
+            rig.Store.SetCell("items", 6, "No", N(8));
+            rig.Service.RetryPending();
+
+            Assert.DoesNotContain(Assert.Single(rig.Changes).Rekeyed, k => k.NewKey == "9");
         }
 
         [Fact]
