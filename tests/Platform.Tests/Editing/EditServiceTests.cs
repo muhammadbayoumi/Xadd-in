@@ -796,5 +796,148 @@ namespace Platform.Tests.Editing
             Assert.Equal(N(10), Stored(repeated, "a", "Length"));
             Assert.Equal(N(20), Stored(repeated, "c", "Length"));
         }
+
+        // Gate #555, re-review (R1 S1, R1 S2, R2 N1, R3).
+
+        [Fact]
+        public void A_key_changed_by_hand_while_the_windows_write_is_unread_is_still_named()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            EditTicket ticket = rig.Service.Submit(new EditBatch("renumber").Set("items", rig.At(5), "No", N(9)));
+            Assert.Equal(EditStatus.Written, ticket.Status);
+
+            // While Excel was busy, the user renumbers row 6 by hand.
+            rig.Store.SetCell("items", 6, "No", N(7));
+            rig.Service.RetryPending();
+
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Equal(ChangeOrigin.Window, change.Origin);
+            Assert.Equal(new[] { ("2", "9", 5), ("3", "7", 6) },
+                         change.Rekeyed.Select(k => (k.OldKey, k.NewKey, k.SheetRow)).OrderBy(k => k.Item3));
+        }
+
+        [Fact]
+        public void The_windows_own_delete_and_insert_at_one_row_are_no_rekey_once_read()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+
+            // Row 5 (key 2) goes and 9 comes in its place: the same sheet row holds a new key, but no one renumbered it.
+            EditTicket ticket = rig.Service.Submit(new EditBatch("swap").DeleteRow("items", rig.At(5)).InsertRow("items", 1, Values(9, "z")));
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            rig.Service.RetryPending();
+
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Empty(change.Rekeyed);
+            Assert.Equal(new[] { "1", "9", "3" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_waiting_batch_whose_store_throws_on_retry_ends_with_a_ticket()
+        {
+            Rig rig = Three();
+            rig.Store.FailNext(WriteOutcome.Busy);
+            EditTicket first = rig.Service.Submit(new EditBatch("waits").Set("items", rig.At(4), "Length", N(11)));
+            Assert.Equal(EditStatus.Waiting, first.Status);
+
+            rig.Script.ThrowNext = true;
+            Assert.Throws<InvalidOperationException>(() => rig.Service.RetryPending());
+
+            Assert.Empty(rig.Service.Pending);
+            EditTicket ended = Assert.Single(rig.Ended);
+            Assert.Same(first.Batch, ended.Batch);
+            Assert.Equal(EditRefusal.Failed, ended.Refusal);
+        }
+
+        [Fact]
+        public void A_waiting_batch_whose_store_throws_at_the_next_submit_ends_with_a_ticket_and_the_new_one_does_not()
+        {
+            Rig rig = Three();
+            rig.Store.FailNext(WriteOutcome.Busy);
+            EditTicket first = rig.Service.Submit(new EditBatch("waits").Set("items", rig.At(4), "Length", N(11)));
+
+            rig.Script.ThrowNext = true;
+            Assert.Throws<InvalidOperationException>(() =>
+                rig.Service.Submit(new EditBatch("next").Set("items", rig.At(6), "Length", N(33))));
+
+            Assert.Empty(rig.Service.Pending);
+            EditTicket ended = Assert.Single(rig.Ended);
+            Assert.Same(first.Batch, ended.Batch);
+            Assert.Equal(EditRefusal.Failed, ended.Refusal);
+            Assert.Equal(N(30), rig.Cell(6, "Length"));
+        }
+
+        private static Rig Five() => new Rig(Row(1, "a", 10), Row(2, "b", 20), Row(3, "c", 30), Row(4, "d", 40), Row(5, "e", 50));
+
+        // R2 N1: rows 1-5, Excel busy; batch A waits, then B deletes row 1 and inserts 9 between 4 and 5 (or appends).
+
+        [Fact]
+        public void A_waiting_insert_after_its_own_delete_follows_an_earlier_delete_below_that()
+        {
+            Rig rig = Five();
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("A").DeleteRow("items", rig.At(7)));
+            rig.Service.Submit(new EditBatch("B").DeleteRow("items", rig.At(4)).InsertRow("items", 4, Values(9, "z")));
+
+            rig.Service.RetryPending();
+
+            Assert.All(rig.Ended, t => Assert.Equal(EditStatus.Written, t.Status));
+            Assert.Equal(new[] { "2", "3", "9", "5" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_waiting_insert_after_its_own_delete_goes_below_an_earlier_insert_at_its_place()
+        {
+            Rig rig = Five();
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("A").InsertRow("items", 4, Values(8, "y")));
+            rig.Service.Submit(new EditBatch("B").DeleteRow("items", rig.At(4)).InsertRow("items", 4, Values(9, "z")));
+
+            rig.Service.RetryPending();
+
+            Assert.All(rig.Ended, t => Assert.Equal(EditStatus.Written, t.Status));
+            Assert.Equal(new[] { "2", "3", "4", "8", "9", "5" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_waiting_append_after_its_own_delete_follows_an_earlier_delete_of_the_last_row()
+        {
+            Rig rig = Five();
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("A").DeleteRow("items", rig.At(8)));
+            rig.Service.Submit(new EditBatch("B").DeleteRow("items", rig.At(4)).InsertRow("items", 5, Values(9, "z")));
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(2, rig.Ended.Count);
+            Assert.All(rig.Ended, t => Assert.Equal(EditStatus.Written, t.Status));
+            Assert.Equal(new[] { "2", "3", "4", "9" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_key_set_to_a_new_rows_key_names_the_new_row()
+        {
+            Rig rig = Three();
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("dup").Set("items", rig.At(5), "No", N(9)).InsertRow("items", 3, Values(9, "z")));
+
+            Assert.Equal(EditRefusal.DuplicateKey, ticket.Refusal);
+            Assert.Equal(new[] { "The key '9' is also on a new row.", "The key '9' is also on row 5." }, ticket.Problems.Select(p => p.Message));
+        }
+
+        [Fact]
+        public void Three_new_rows_with_one_key_name_the_other_two()
+        {
+            Rig rig = Three();
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("dup").InsertRow("items", 3, Values(9, "x"))
+                                                                       .InsertRow("items", 3, Values(9, "y"))
+                                                                       .InsertRow("items", 3, Values(9, "z")));
+
+            Assert.Equal(EditRefusal.DuplicateKey, ticket.Refusal);
+            Assert.Equal(3, ticket.Problems.Count);
+            Assert.All(ticket.Problems, p => Assert.Equal("The key '9' is also on 2 new rows.", p.Message));
+        }
     }
 }
