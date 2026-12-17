@@ -62,7 +62,8 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// Builds both tables from the BBS and the schedule it was written from (<see cref="BbsSchedule.Schedule"/>), so the
         /// two can never disagree. A total row reads "Total written" while any Error stands (<see cref="BbsSchedule.HasError"/>),
-        /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise; its mass is the sum of the column, the by-type
+        /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise. Every mass is as printed
+        /// (<see cref="BbsSchedule.Kg"/>): a row sums its bars' printed masses, and a total sums the rows as printed (#659), the by-type
         /// total 0 when no type is written. A table with no rows has none: the by-size table when no bar is written, the by-type table
         /// when the schedule holds no type.
         /// </summary>
@@ -81,12 +82,12 @@ namespace mbi.rebarx.ui.results
                 Size size;
                 if (!bySize.TryGetValue(text, out size)) bySize.Add(text, size = new Size(text, bar.Bar));
                 size.Diameter = Math.Min(size.Diameter, bar.Bar);
-                size.Kg += bar.KgTotal;
+                size.Kg += BbsSchedule.Kg(bar.KgTotal);
             }
             var sizeRows = bySize.Values.OrderBy(s => s.Diameter)
-                                 .Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Text), CellValue.FromNumber(s.Kg) })
+                                 .Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Text), CellValue.FromNumber(BbsSchedule.Kg(s.Kg)) })
                                  .ToList();
-            var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(bySize.Values.Sum(s => s.Kg)) };
+            var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(BbsSchedule.Kg(bySize.Values.Sum(s => s.Kg))) };
 
             // One row per type in the schedule's order, then the marks typed twice: linear in the types.
             var leftOut = bbs.LeftOut.ToDictionary(l => l.Mark, PileMarks.Comparer);
@@ -102,18 +103,20 @@ namespace mbi.rebarx.ui.results
                     leftOut.Remove(type.Mark);
                     continue;
                 }
+                // The type's mass sums its bars as printed, so its row adds up from the schedule's Mass column.
+                double kg = BbsSchedule.Kg(type.Bars.Sum(b => BbsSchedule.Kg(b.KgTotal)));
                 typeRows.Add(new[]
                 {
-                    CellValue.FromText(type.Mark), CellValue.FromNumber(type.Piles), CellValue.FromNumber(type.KgPerPile),
-                    CellValue.FromNumber(type.KgTotal), CellValue.Empty,
+                    CellValue.FromText(type.Mark), CellValue.FromNumber(type.Piles), CellValue.FromNumber(BbsSchedule.Kg(type.KgPerPile)),
+                    CellValue.FromNumber(kg), CellValue.Empty,
                 });
-                written += type.KgTotal;
+                written += kg;
             }
             foreach (BbsLeftOut left in bbs.LeftOut)
             {
                 if (leftOut.ContainsKey(left.Mark)) typeRows.Add(LeftOutRow(left, CellValue.Empty));
             }
-            var typeTotal = new[] { CellValue.FromText(total), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(written), CellValue.Empty };
+            var typeTotal = new[] { CellValue.FromText(total), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(BbsSchedule.Kg(written)), CellValue.Empty };
 
             // A table with no rows has no total row, as the page draws it (#581, the owner's answer).
             return new BbsMasses(new ResultTable(BySizeName, BySizeColumns, sizeRows, sizeRows.Count > 0 ? sizeTotal : null),

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
@@ -36,7 +37,7 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
             Assert.Empty(schedule.Issues);
             List<ScheduleBar> bars = schedule.Types.SelectMany(t => t.Bars).ToList();
-            double kg16 = bars.Where(b => b.Bar == 16).Sum(b => b.KgTotal), kg20 = bars.Where(b => b.Bar == 20).Sum(b => b.KgTotal);
+            double kg16 = Printed(bars.Where(b => b.Bar == 16)), kg20 = Printed(bars.Where(b => b.Bar == 20));
             Assert.Equal(2, bars.Where(b => b.Bar == 16).Select(b => b.Type).Distinct().Count());
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
@@ -45,7 +46,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "T16", "T20" }, table.Rows.Select(r => r[0].Text));
             Assert.Equal(new[] { kg16, kg20 }, table.Rows.Select(r => r[1].Number));
             Assert.Equal("Total", table.TotalRow[0].Text);
-            Assert.Equal(kg16 + kg20, table.TotalRow[1].Number, 6);
+            Assert.Equal(BbsSchedule.Kg(kg16 + kg20), table.TotalRow[1].Number);
         }
 
         [Fact]
@@ -62,9 +63,9 @@ namespace RebarX.UI.Tests
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
             Assert.Equal(new[] { "T16" }, table.Rows.Select(r => r[0].Text));
-            Assert.Equal(p1.KgTotal, table.Rows.Single()[1].Number, 6);
+            Assert.Equal(Printed(p1.Bars), table.Rows.Single()[1].Number);
             Assert.Equal("Total written", table.TotalRow[0].Text);
-            Assert.Equal(p1.KgTotal, table.TotalRow[1].Number, 6);
+            Assert.Equal(Printed(p1.Bars), table.TotalRow[1].Number);
         }
 
         [Fact]
@@ -89,12 +90,12 @@ namespace RebarX.UI.Tests
             Assert.Equal("RebarX_MassByType", table.Name);
             Assert.Equal(new[]
             {
-                new[] { CellValue.FromText("P1"), CellValue.FromNumber(2), CellValue.FromNumber(p1.KgPerPile), CellValue.FromNumber(p1.KgTotal), CellValue.Empty },
+                new[] { CellValue.FromText("P1"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(p1.KgPerPile)), CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
                 new[] { CellValue.FromText("P2"), CellValue.FromNumber(2), CellValue.Empty, CellValue.Empty, CellValue.FromText("V-01, Z-01") },
                 new[] { CellValue.FromText("P3"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("V-03") },
                 new[] { CellValue.FromText("P4"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("V-03") },
             }, table.Rows);
-            Assert.Equal(new[] { CellValue.FromText("Total written"), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(p1.KgTotal), CellValue.Empty },
+            Assert.Equal(new[] { CellValue.FromText("Total written"), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
                          table.TotalRow);
         }
 
@@ -108,12 +109,12 @@ namespace RebarX.UI.Tests
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 10, 2500), new RingZoneRow(1, "P2", 0, 12000, 10, 2500) });
             Assert.Empty(schedule.Issues);
-            double kg16 = schedule.Types.SelectMany(t => t.Bars).Where(b => b.Bar > 15).Sum(b => b.KgTotal);
+            double kg16 = Printed(schedule.Types.SelectMany(t => t.Bars).Where(b => b.Bar > 15));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
             Assert.Equal(new[] { "T10", "T16" }, table.Rows.Select(r => r[0].Text));
-            Assert.Equal(kg16, table.Rows[1][1].Number, 6);
+            Assert.Equal(kg16, table.Rows[1][1].Number);
         }
 
         [Fact]
@@ -225,6 +226,64 @@ namespace RebarX.UI.Tests
         /// A schedule of the types and zones given, with <paramref name="piles"/> piles of each type row, under preferences the
         /// core takes. Linear in the types and piles.
         /// </summary>
+        [Fact]
+        public void Every_total_is_the_sum_of_its_rows_as_printed()
+        {
+            // The model's example P1 (tools/rebarx/pile_model.py, example-p1, 24 piles). Summed unrounded, the sizes read 9844.7
+            // and 28703.7 and the total 41039.6, while the schedule's printed Mass column adds to 41039.5 (#659's table).
+            PileSchedule schedule = PileSchedule.Build(Example.InCode());
+            Assert.Equal(Example.ModelKgTotal, schedule.KgTotal, 6);
+            BbsSchedule bbs = BbsSchedule.Of(schedule);
+            BbsMasses masses = BbsMasses.Of(bbs);
+
+            decimal column = bbs.Table.Rows.Sum(r => (decimal)r[11].Number);
+            Assert.Equal(41039.5m, column);
+            Assert.Equal(new[] { "T12 9844.6", "T20 2491.3", "T25 28703.6" },
+                         masses.BySize.Rows.Select(r => r[0].Text + " " + ((decimal)r[1].Number).ToString(CultureInfo.InvariantCulture)));
+            Assert.Equal(41039.5, masses.BySize.TotalRow[1].Number);
+            Assert.Equal(41039.5, masses.ByType.Rows.Single()[3].Number);
+            Assert.Equal(41039.5, masses.ByType.TotalRow[3].Number);
+        }
+
+        [Fact]
+        public void No_row_or_total_keeps_a_sums_float_noise()
+        {
+            // Twelve types of differing bars, three piles each: the rows and totals each add many tenths, which in binary leave
+            // noise (0.1 + 0.2 is 0.30000000000000004); each is put back to the value printed, so a cell read whole matches it.
+            int[] sizes = { 16, 20, 25, 32 };
+            var marks = Enumerable.Range(1, 12).Select(i => "P" + i).ToArray();
+            PileSchedule schedule = Schedule(3,
+                marks.Select((m, i) => new PileTypeRow(i, m, 900 + 50 * i, 75, 12000, null)).ToArray(),
+                marks.Select((m, i) => new LongitudinalZoneRow(i, m, 0, 12000, 10 + i, sizes[i % 4])).ToArray(),
+                marks.Select((m, i) => new SpiralZoneRow(i, m, 0, 12000, 10 + 2 * (i % 2), 100 + 10 * i)).ToArray(),
+                marks.Select((m, i) => new RingZoneRow(i, m, 0, 12000, 16, 2000 + 100 * i)).ToArray());
+            Assert.Empty(schedule.Issues);
+
+            AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(schedule)));
+            AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(PileSchedule.Build(Example.InCode()))));
+        }
+
+        [Fact]
+        public void A_mass_prints_half_up_to_a_tenth_as_Excel_shows_it()
+        {
+            // 0.15 is stored as 0.1499999…; Excel shows 0.2, and so does the sheet. 0.05 and 2.25 are halves too.
+            // 2.2499999999999996 is a half within Excel's 15 significant digits: Excel shows 2.3, where rounding the double gives 2.2.
+            Assert.Equal(new[] { 0.2, 0.1, 2.3, 0.0, 1234.6, 2.3 },
+                         new[] { 0.15, 0.05, 2.25, 0.04999, 1234.56, 2.2499999999999996 }.Select(BbsSchedule.Kg));
+        }
+
+        /// <summary>Every mass in both tables, total rows included, is a value as printed, with no sum's float noise left in it.</summary>
+        private static void AssertAllPrinted(BbsMasses masses)
+        {
+            var cells = masses.BySize.Rows.Concat(new[] { masses.BySize.TotalRow }).Where(r => r != null).Select(r => r[1])
+                .Concat(masses.ByType.Rows.Concat(new[] { masses.ByType.TotalRow }).Where(r => r != null).SelectMany(r => new[] { r[2], r[3] }))
+                .Where(c => c.Kind == CellKind.Number).Select(c => c.Number).ToList();
+            Assert.NotEmpty(cells);
+            Assert.All(cells, kg => Assert.Equal(BbsSchedule.Kg(kg), kg));
+        }
+
+        private static double Printed(IEnumerable<ScheduleBar> bars) => BbsSchedule.Kg(bars.Sum(b => BbsSchedule.Kg(b.KgTotal)));
+
         private static PileSchedule Schedule(int piles, PileTypeRow[] types, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings)
         {
