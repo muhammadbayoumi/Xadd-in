@@ -11,8 +11,9 @@ namespace mbi.platform.window
     /// A, the top row: A1 over the sidebar (menu, sidebar toggle, back, forward), A2 over the page (the page's title, then
     /// at its end the main action, ⋯ More, Share and the Activity toggle) and A3 at the window's end. A1 and A2 are native
     /// <see cref="ToolStrip"/>s coloured through <see cref="WindowRenderer"/> (profile section 3; #181's map, rows A1-A2),
-    /// and the main action is a native <see cref="Button"/> with <see cref="FlatStyle.System"/> (#181's map, A2's main
-    /// action). The row is <see cref="WindowSizes.TopRowHeight"/> high, its 1-pixel line under it in the theme's border.
+    /// and the main action is a <see cref="Button"/> drawn from the pack as Supabase's primary Button, a mandate row in
+    /// Oxygen that leaves the profile's native rule D16 for this one control (owner, question 15, #306 -7796198447;
+    /// #646); in a contrast theme it stays native (<see cref="FlatStyle.System"/>). The row is <see cref="WindowSizes.TopRowHeight"/> high, its 1-pixel line under it in the theme's border.
     /// No product or workbook name is drawn here: they stay in the Form's text (owner, #306 -7769626550, Q2).
     /// </summary>
     internal sealed class TopRow : Control
@@ -87,7 +88,8 @@ namespace mbi.platform.window
             _a2.Items.Add(_more);
             _slots[_more] = a2["a2.more"];
 
-            _main = new Button { Name = "a2.main", FlatStyle = FlatStyle.System, UseVisualStyleBackColor = true, AutoSize = false };
+            _main = new Button { Name = "a2.main", AutoSize = false };
+            ThemeMain(theme);
             _main.Click += (s, e) => _mainSlot?.Press();
             _mainHost = new ToolStripControlHost(_main) { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Name = "a2.main" };
             _a2.Items.Add(_mainHost);
@@ -148,9 +150,29 @@ namespace mbi.platform.window
             _a2.Renderer = renderer;
             _more.DropDown.Renderer = renderer;
             _caption.ApplyTheme(theme);
+            ThemeMain(theme);
             BackColor = theme.Background;
             _a1.BackColor = _a2.BackColor = theme.Background;
             Refresh(_dpi);
+        }
+
+        /// <summary>A2.2's colours: the pack's primary Button, or Windows' own button in a contrast theme.</summary>
+        private void ThemeMain(WindowTheme theme)
+        {
+            if (theme.IsContrast)
+            {
+                _main.FlatStyle = FlatStyle.System;
+                _main.UseVisualStyleBackColor = true;
+                return;
+            }
+            _main.FlatStyle = FlatStyle.Flat;
+            _main.UseVisualStyleBackColor = false;
+            _main.BackColor = theme.MainFill;
+            _main.ForeColor = theme.MainForeground;
+            _main.FlatAppearance.BorderSize = 1;
+            _main.FlatAppearance.BorderColor = theme.MainBorder;
+            _main.FlatAppearance.MouseOverBackColor = theme.MainHover;
+            _main.FlatAppearance.MouseDownBackColor = theme.MainHover;
         }
 
         public void ApplyDpi(int dpi)

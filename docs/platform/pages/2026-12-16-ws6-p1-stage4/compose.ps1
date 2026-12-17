@@ -22,13 +22,9 @@ $states = @(
   @{ n='1-issue'; sizes=@('600x400','1040x640') },
   @{ n='theme-changed-while-open'; sizes=@('600x400','1040x640') },
   @{ n='sidebar-over-the-page'; sizes=@('600x400') },
-  @{ n='q13-option-1-on-in-accent'; sizes=@('1040x640') },
-  @{ n='q13-option-2-on-in-tertiary'; sizes=@('1040x640') },
-  @{ n='q15-option-1-themed-from-the-pack'; sizes=@('600x400','1040x640'); themes=@('dark') },
-  @{ n='q15-option-2-Windows-dark-button'; sizes=@('600x400','1040x640'); themes=@('dark') },
-  @{ n='q15-option-3-native-light'; sizes=@('600x400','1040x640'); themes=@('dark') },
-  @{ n='q8-option-1-RebarX-BBS-written'; sizes=@('600x400','1040x640') },
-  @{ n='q8-option-2-BBS-written'; sizes=@('600x400','1040x640') }
+  @{ n='toggle-on-another-under-the-pointer'; sizes=@('1040x640') },
+  @{ n='main-action-under-the-pointer'; sizes=@('1040x640') },
+  @{ n='q16-option-2-Supabase-brand-50-words-light'; sizes=@('1040x640'); themes=@('dark') }
 )
 $scale = 0.5
 $font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)

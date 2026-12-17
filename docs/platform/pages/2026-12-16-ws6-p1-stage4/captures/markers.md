@@ -97,19 +97,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.calculate «RebarX BBS written …» | StatusLine |
-
-## mbi window / q8 option 1 RebarX BBS written, 600x400, light (mbi-window-q8-option-1-RebarX-BBS-written-600x400-light.png)
-
-| Marker | Element | Type |
-|---|---|---|
 | 1 | rebarx.calculate «RebarX BBS written» | StatusLine |
-
-## mbi window / q8 option 2 BBS written, 600x400, light (mbi-window-q8-option-2-BBS-written-600x400-light.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | rebarx.calculate «BBS written» | StatusLine |
 
 ## mbi window / a main action, 600x400, light (mbi-window-a-main-action-600x400-light.png)
 
@@ -236,19 +224,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.calculate «RebarX BBS written …» | StatusLine |
-
-## mbi window / q8 option 1 RebarX BBS written, 1040x640, light (mbi-window-q8-option-1-RebarX-BBS-written-1040x640-light.png)
-
-| Marker | Element | Type |
-|---|---|---|
 | 1 | rebarx.calculate «RebarX BBS written» | StatusLine |
-
-## mbi window / q8 option 2 BBS written, 1040x640, light (mbi-window-q8-option-2-BBS-written-1040x640-light.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | rebarx.calculate «BBS written» | StatusLine |
 
 ## mbi window / a main action, 1040x640, light (mbi-window-a-main-action-1040x640-light.png)
 
@@ -345,19 +321,18 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 1 | a1.sidebar-toggle | ToolStrip |
 | 2 | B over the page, at 700 or less | Panel |
 
-## mbi window / q13 option 1 on in accent, 1040x640, light (mbi-window-q13-option-1-on-in-accent-1040x640-light.png)
+## mbi window / toggle on, another under the pointer, 1040x640, light (mbi-window-toggle-on-another-under-the-pointer-1040x640-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | a1.sidebar-toggle | ToolStrip |
 | 2 | a2.activity-toggle | ToolStrip |
 
-## mbi window / q13 option 2 on in tertiary, 1040x640, light (mbi-window-q13-option-2-on-in-tertiary-1040x640-light.png)
+## mbi window / main action under the pointer, 1040x640, light (mbi-window-main-action-under-the-pointer-1040x640-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | a1.sidebar-toggle | ToolStrip |
-| 2 | a2.activity-toggle | ToolStrip |
+| 1 | a2.main «Write schedule» | ToolStrip |
 
 ## mbi window / activity panel open, 1040x640, light (mbi-window-activity-panel-open-1040x640-light.png)
 
@@ -417,19 +392,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.calculate «RebarX BBS written …» | StatusLine |
-
-## mbi window / q8 option 1 RebarX BBS written, 600x400, dark (mbi-window-q8-option-1-RebarX-BBS-written-600x400-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
 | 1 | rebarx.calculate «RebarX BBS written» | StatusLine |
-
-## mbi window / q8 option 2 BBS written, 600x400, dark (mbi-window-q8-option-2-BBS-written-600x400-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | rebarx.calculate «BBS written» | StatusLine |
 
 ## mbi window / a main action, 600x400, dark (mbi-window-a-main-action-600x400-dark.png)
 
@@ -556,19 +519,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.calculate «RebarX BBS written …» | StatusLine |
-
-## mbi window / q8 option 1 RebarX BBS written, 1040x640, dark (mbi-window-q8-option-1-RebarX-BBS-written-1040x640-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
 | 1 | rebarx.calculate «RebarX BBS written» | StatusLine |
-
-## mbi window / q8 option 2 BBS written, 1040x640, dark (mbi-window-q8-option-2-BBS-written-1040x640-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | rebarx.calculate «BBS written» | StatusLine |
 
 ## mbi window / a main action, 1040x640, dark (mbi-window-a-main-action-1040x640-dark.png)
 
@@ -665,80 +616,24 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 1 | a1.sidebar-toggle | ToolStrip |
 | 2 | B over the page, at 700 or less | Panel |
 
-## mbi window / q13 option 1 on in accent, 1040x640, dark (mbi-window-q13-option-1-on-in-accent-1040x640-dark.png)
+## mbi window / toggle on, another under the pointer, 1040x640, dark (mbi-window-toggle-on-another-under-the-pointer-1040x640-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | a1.sidebar-toggle | ToolStrip |
 | 2 | a2.activity-toggle | ToolStrip |
 
-## mbi window / q13 option 2 on in tertiary, 1040x640, dark (mbi-window-q13-option-2-on-in-tertiary-1040x640-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a1.sidebar-toggle | ToolStrip |
-| 2 | a2.activity-toggle | ToolStrip |
-
-## mbi window / q15 option 1 themed from the pack, 600x400, dark (mbi-window-q15-option-1-themed-from-the-pack-600x400-dark.png)
+## mbi window / main action under the pointer, 1040x640, dark (mbi-window-main-action-under-the-pointer-1040x640-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | a2.main «Write schedule» | ToolStrip |
 
-## mbi window / q15 option 2 Windows dark button, 600x400, dark (mbi-window-q15-option-2-Windows-dark-button-600x400-dark.png)
+## mbi window / q16 option 2 Supabase brand 50, words light, 1040x640, dark (mbi-window-q16-option-2-Supabase-brand-50-words-light-1040x640-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | a2.main «Write schedule» | ToolStrip |
-
-## mbi window / q15 option 3 native light, 600x400, dark (mbi-window-q15-option-3-native-light-600x400-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a1.menu | ToolStrip |
-| 2 | a1.sidebar-toggle | ToolStrip |
-| 3 | a1.back | ToolStrip |
-| 4 | a1.forward | ToolStrip |
-| 5 | a2.title «Bar schedule» | ToolStrip |
-| 6 | a2.main «Write schedule» | ToolStrip |
-| 7 | a2.more | ToolStrip |
-| 8 | a2.share | ToolStrip |
-| 9 | a2.activity-toggle | ToolStrip |
-| 10 | A3 Minimize, Maximize, Close | CaptionButtons |
-| 11 | e1 «Ready» | StatusLine |
-| 12 | rebarx.issue-count «3 issues» | StatusLine |
-| 13 | C1, the page (part 3) | Panel |
-
-## mbi window / q15 option 1 themed from the pack, 1040x640, dark (mbi-window-q15-option-1-themed-from-the-pack-1040x640-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a2.main «Write schedule» | ToolStrip |
-
-## mbi window / q15 option 2 Windows dark button, 1040x640, dark (mbi-window-q15-option-2-Windows-dark-button-1040x640-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a2.main «Write schedule» | ToolStrip |
-
-## mbi window / q15 option 3 native light, 1040x640, dark (mbi-window-q15-option-3-native-light-1040x640-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a1.menu | ToolStrip |
-| 2 | a1.sidebar-toggle | ToolStrip |
-| 3 | a1.back | ToolStrip |
-| 4 | a1.forward | ToolStrip |
-| 5 | a2.title «Bar schedule» | ToolStrip |
-| 6 | a2.main «Write schedule» | ToolStrip |
-| 7 | a2.more | ToolStrip |
-| 8 | a2.share | ToolStrip |
-| 9 | a2.activity-toggle | ToolStrip |
-| 10 | A3 Minimize, Maximize, Close | CaptionButtons |
-| 11 | e1 «Ready» | StatusLine |
-| 12 | rebarx.issue-count «3 issues» | StatusLine |
-| 13 | B, the sidebar (part 2) | Panel |
-| 14 | C1, the page (part 3) | Panel |
 
 ## mbi window / activity panel open, 1040x640, dark (mbi-window-activity-panel-open-1040x640-dark.png)
 

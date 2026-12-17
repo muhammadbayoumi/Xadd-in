@@ -53,10 +53,15 @@ def main():
         p = pack(source, name)
         bg = over(0xFF000000, p["background"])
         pop = over(p["background"], p["popover"])
+        # A2.2, Supabase's primary Button (Button.tsx@86c813ec:30-37), as WindowTheme.From draws it (question 15).
+        dark = label == "dark"
+        main_name = "brand-500" if dark else "brand-400"
+        main_fill = over(0xFF000000, p["brand500"] if dark else p["brand400"])
+        main_hover_pct = 85 if dark else 80
+        main_hover = over(p["background"], (round(255 * main_hover_pct / 100) << 24) | (p["brandDefault"] & 0xFFFFFF))
         rows = [
             ("foreground on background (title, icons, words)", over(0xFF000000, p["foreground"]), bg, 4.5),
-            ("foreground on hover (accent over background)", over(0xFF000000, p["foreground"]), over(p["background"], p["accent"]), 4.5),
-            ("foreground on pressed or on (tertiary over background)", over(0xFF000000, p["foreground"]), over(p["background"], p["tertiary"]), 4.5),
+            ("foreground on hover, pressed or on (accent over background)", over(0xFF000000, p["foreground"]), over(p["background"], p["accent"]), 4.5),
             ("muted-foreground on background (E1, E2)", over(0xFF000000, p["mutedForeground"]), bg, 4.5),
             ("warning on background (3 issues)", over(0xFF000000, p["warning"]), bg, 4.5),
             ("tertiary-foreground on background (inactive)", over(0xFF000000, p["tertiaryForeground"]), bg, 4.5),
@@ -64,7 +69,13 @@ def main():
             ("foreground on popover hover", over(0xFF000000, p["foreground"]), over(packed(pop), p["accent"]), 4.5),
             ("destructive-foreground on destructive (Close under the pointer)", over(0xFF000000, p["destructiveForeground"]), over(p["background"], p["destructive"]), 4.5),
             ("ring over background vs background (focus ring)", over(p["background"], p["ring"]), bg, 3.0),
-            ("border-control-hover vs pressed (a toggle that is on)", over(p["background"], p["borderControlHover"]), over(p["background"], p["tertiary"]), 3.0),
+            ("border-control-hover vs on (a toggle that is on)", over(p["background"], p["borderControlHover"]), over(p["background"], p["accent"]), 3.0),
+            ("brand-fill-foreground on the main action's fill (%s)" % main_name, over(0xFF000000, p["brandFillForeground"]), main_fill, 4.5),
+            ("brand-fill-foreground on the main action under the pointer (brand/%d)" % main_hover_pct, over(0xFF000000, p["brandFillForeground"]), main_hover, 4.5),
+            ("brand-fill-foreground on brand/50, Supabase's dark hover (question 16, option 2 keeps it)", over(0xFF000000, p["brandFillForeground"]), over(p["background"], (128 << 24) | (p["brandDefault"] & 0xFFFFFF)), None),
+            ("foreground on brand/50 (question 16, option 2: the words turn light)", over(0xFF000000, p["foreground"]), over(p["background"], (128 << 24) | (p["brandDefault"] & 0xFFFFFF)), None),
+            ("foreground on the main action's fill (Supabase's text-foreground, not used)", over(0xFF000000, p["foreground"]), main_fill, None),
+            ("the main action's fill vs background", main_fill, bg, None),
             ("border over background vs background (lines, the edge)", over(p["background"], p["border"]), bg, None),
         ]
         print("## %s: background %s, edge %s" % (label, hexed(bg), hexed(over(p["background"], p["border"]))))

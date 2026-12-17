@@ -16,7 +16,7 @@ namespace mbi.platform.window
         private WindowTheme(string name, bool isDark, bool isContrast, Color background, Color foreground,
             Color mutedForeground, Color inactiveForeground, Color border, Color edge, Color hover, Color pressed,
             Color popover, Color popoverHover, Color closeHover, Color closeHoverForeground, Color warning,
-            Color destructive, Color info, Color focus, Color toggleEdge)
+            Color destructive, Color info, Color focus, Color toggleEdge, Color mainFill, Color mainForeground, Color mainBorder, Color mainHover)
         {
             Name = name;
             IsDark = isDark;
@@ -38,15 +38,11 @@ namespace mbi.platform.window
             Info = info;
             Focus = focus;
             ToggleEdge = toggleEdge;
+            MainFill = mainFill;
+            MainForeground = mainForeground;
+            MainBorder = mainBorder;
+            MainHover = mainHover;
         }
-
-        /// <summary>
-        /// Mock-up only (#306 stage 5, should 13): the same colours with another fill for pressed and on, to draw the
-        /// owner's choice side by side.
-        /// </summary>
-        internal WindowTheme WithPressed(Color pressed) => new WindowTheme(Name, IsDark, IsContrast, Background, Foreground,
-            MutedForeground, InactiveForeground, Border, Edge, Hover, pressed, Popover, PopoverHover, CloseHover,
-            CloseHoverForeground, Warning, Destructive, Info, Focus, ToggleEdge);
 
         /// <summary>Makes the window's colours from one of Oxygen's packs.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
@@ -56,9 +52,18 @@ namespace mbi.platform.window
             var t = new WinFormsColors(pack.Colors);
             Color bg = t.Background;
             Color popover = Over(bg, t.Popover);
+            bool dark = pack.Appearance == "dark";
+            // A2.2 is Supabase's primary Button (Button.tsx@86c813ec:30-37): bg-brand-400, dark:bg-brand-500,
+            // border-brand-500/75, dark:border-brand/30. Its words take brand-fill-foreground, not Supabase's
+            // text-foreground (2.96:1 on Clay's brand-500): the owner's answer to question 15 (#306 -7796198447).
+            Color mainFill = dark ? t.Brand500 : t.Brand400;
+            Color mainBorder = dark ? Over(mainFill, Color.FromArgb(77, t.BrandDefault)) : Over(mainFill, Color.FromArgb(191, t.Brand500));
+            // Under the pointer: hover:bg-brand/80 over the top row. Supabase's dark:hover:bg-brand/50 leaves the pack's
+            // words at 2.73:1 in Clay dark, so dark takes brand/85, the nearest step that passes (4.74:1); question 16 (#306).
+            Color mainHover = Over(bg, Color.FromArgb(dark ? 217 : 204, t.BrandDefault));
             return new WindowTheme(
                 pack.Id,
-                pack.Appearance == "dark",
+                dark,
                 false,
                 bg,
                 t.Foreground,
@@ -68,7 +73,9 @@ namespace mbi.platform.window
                 // The window's edge (DWMWA_BORDER_COLOR): the pack's border over its background (owner, #306 -7769626550).
                 Over(bg, t.Border),
                 Over(bg, t.Accent),
-                Over(bg, t.Tertiary),
+                // Pressed and on take accent too, as Supabase's toggle (toggle.tsx@86c813ec:10), the owner's answer to
+                // question 13 (#306 -7796198447); an on toggle keeps its 1-px edge.
+                Over(bg, t.Accent),
                 popover,
                 Over(popover, t.Accent),
                 t.Destructive,
@@ -77,7 +84,11 @@ namespace mbi.platform.window
                 t.Destructive,
                 t.Info,
                 Over(bg, t.Ring),
-                t.BorderControlHover);
+                t.BorderControlHover,
+                mainFill,
+                t.BrandFillForeground,
+                mainBorder,
+                mainHover);
         }
 
         /// <summary>
@@ -102,6 +113,10 @@ namespace mbi.platform.window
                 SystemColors.WindowText,
                 SystemColors.WindowText,
                 SystemColors.WindowText,
+                SystemColors.WindowText,
+                SystemColors.Highlight,
+                SystemColors.Control,
+                SystemColors.ControlText,
                 SystemColors.WindowText,
                 SystemColors.Highlight);
         }
@@ -136,7 +151,7 @@ namespace mbi.platform.window
         /// <summary><c>accent</c> over the background: a button under the pointer.</summary>
         public Color Hover { get; }
 
-        /// <summary><c>tertiary</c> over the background: a button while it is pressed, or a toggle that is on.</summary>
+        /// <summary><c>accent</c> over the background: a button while it is pressed, or a toggle that is on (question 13).</summary>
         public Color Pressed { get; }
 
         /// <summary><c>popover</c>: the ⋯ More menu's fill.</summary>
@@ -165,6 +180,18 @@ namespace mbi.platform.window
 
         /// <summary><c>border-control-hover</c>: the edge of a toggle that is on, such as Activity while D5 is open.</summary>
         public Color ToggleEdge { get; }
+
+        /// <summary><c>brand-500</c> (dark) or <c>brand-400</c> (light): A2.2's fill, Supabase's primary Button (question 15).</summary>
+        public Color MainFill { get; }
+
+        /// <summary><c>brand-fill-foreground</c>: A2.2's words on its brand fill.</summary>
+        public Color MainForeground { get; }
+
+        /// <summary><c>brand</c>/30 (dark) or <c>brand-500</c>/75 (light) over the fill: A2.2's 1-px edge.</summary>
+        public Color MainBorder { get; }
+
+        /// <summary><c>brand</c>/80 (light) or <c>brand</c>/85 (dark; question 16) over the background: A2.2 under the pointer or pressed.</summary>
+        public Color MainHover { get; }
 
         /// <summary>The colour an item's words take for its tone; the words themselves say what the tone means (WCAG 1.4.1).</summary>
         internal Color ToneColour(mbi.window.core.StatusTone tone)

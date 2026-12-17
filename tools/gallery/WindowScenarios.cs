@@ -36,8 +36,6 @@ namespace mbi.gallery
                     yield return Make(theme, pack, size, "more open", State.MoreOpen);
                     yield return Make(theme, pack, size, "waiting for Excel", State.Waiting);
                     yield return Make(theme, pack, size, "BBS written", State.Written);
-                    yield return Make(theme, pack, size, "q8 option 1 RebarX BBS written", State.WrittenSheet);
-                    yield return Make(theme, pack, size, "q8 option 2 BBS written", State.WrittenShort);
                     yield return Make(theme, pack, size, "a main action", State.MainAction);
                     yield return Make(theme, pack, size, "close under the pointer", State.CloseHover);
                     yield return Make(theme, pack, size, "inactive", State.Inactive);
@@ -52,17 +50,13 @@ namespace mbi.gallery
                     yield return Make(theme, pack, size, "theme changed while open", State.ThemeChanged);
                 }
                 yield return Make(theme, pack, Minimum, "sidebar over the page", State.SidebarOver);
-                // The owner's choices (stage 5, should 13 and 15), side by side.
-                yield return Make(theme, pack, Typical, "q13 option 1 on in accent", State.OnAccent);
-                yield return Make(theme, pack, Typical, "q13 option 2 on in tertiary", State.OnTertiary);
+                // A toggle on and another under the pointer: both in accent, the on one with its edge (question 13).
+                yield return Make(theme, pack, Typical, "toggle on, another under the pointer", State.OnAndHover);
+                yield return Make(theme, pack, Typical, "main action under the pointer", State.MainHover);
                 if (pack == PackRegistry.ClayDark)
                 {
-                    foreach (Size size in new[] { Minimum, Typical })
-                    {
-                        yield return Make(theme, pack, size, "q15 option 1 themed from the pack", State.MainThemed);
-                        yield return Make(theme, pack, size, "q15 option 2 Windows dark button", State.MainWindowsDark);
-                        yield return Make(theme, pack, size, "q15 option 3 native light", State.MainAction);
-                    }
+                    // Question 16, A2.2 under the pointer in dark: option 1 is the state above (brand/85, the pack's words).
+                    yield return Make(theme, pack, Typical, "q16 option 2 Supabase brand 50, words light", State.MainHoverSupabase);
                 }
                 yield return Make(theme, pack, Typical, "activity panel open", State.Activity);
                 yield return Make(theme, pack, Typical, "sidebar collapsed", State.SidebarOff);
@@ -92,12 +86,9 @@ namespace mbi.gallery
             Issues1,
             ThemeChanged,
             SidebarOver,
-            OnAccent,
-            OnTertiary,
-            WrittenSheet,
-            WrittenShort,
-            MainThemed,
-            MainWindowsDark,
+            OnAndHover,
+            MainHover,
+            MainHoverSupabase,
         }
 
         private static Scenario Make(string theme, Pack pack, Size size, string name, State state)
@@ -132,18 +123,15 @@ namespace mbi.gallery
                     // The window left open across a theme change opens in the other pack and takes this one once shown.
                     Pack first = state == State.ThemeChanged ? (pack == PackRegistry.ClayLight ? PackRegistry.ClayDark : PackRegistry.ClayLight) : pack;
                     WindowTheme look = WindowTheme.From(first);
-                    if (state == State.OnAccent) look = look.WithPressed(look.Hover);
                     view = new WindowView(window, look, NativeWindowFrameApi.Instance, "Excel",
                         new ButtonAction(() => { }));
                     window.Frame = view.Frame;
                     window.SetContent(view.Root);
-                    bool main = state == State.MainAction || state == State.MainThemed || state == State.MainWindowsDark;
+                    bool main = state == State.MainAction || state == State.MainHover || state == State.MainHoverSupabase;
                     RebarX rebarx = main ? RebarX.FirstVersion()
                         : RebarX.R4(state == State.MoreDisabled, state == State.Issues0 ? 0 : state == State.Issues1 ? 1 : 3);
-                    if (state == State.Written) rebarx.Calculate.Text = "RebarX BBS written …";
-                    // Question 8's options: the sheet's name as RebarX writes it (RebarXBbs.SheetName) and «written», or shorter.
-                    if (state == State.WrittenSheet) rebarx.Calculate.Text = "RebarX BBS written";
-                    if (state == State.WrittenShort) rebarx.Calculate.Text = "BBS written";
+                    // The sheet's name as RebarX writes it (RebarXBbs.SheetName) and «written» (owner, question 8, #306 -7796198447).
+                    if (state == State.Written) rebarx.Calculate.Text = "RebarX BBS written";
                     view.Show(rebarx.Content, new Bodies(rebarx.Content), new ShellViewInfo("RebarX", null, "Book1"));
                     if (state == State.Waiting) view.ShowLine(new LineMessage(LineState.WaitingForHost));
                     if (state == State.NoMore) view.OpenPage("rebarx.inputs");
@@ -179,13 +167,12 @@ namespace mbi.gallery
             var e = (StatusStrip)Find(form, "E");
             switch (state)
             {
-                case State.OnAccent:
-                case State.OnTertiary:
+                case State.OnAndHover:
                     yield return ItemMarker(a1, "a1.sidebar-toggle");
                     yield return ItemMarker(a2, "a2.activity-toggle");
                     break;
-                case State.MainThemed:
-                case State.MainWindowsDark:
+                case State.MainHover:
+                case State.MainHoverSupabase:
                     yield return ItemMarker(a2, "a2.main");
                     break;
                 case State.Normal:
@@ -241,8 +228,6 @@ namespace mbi.gallery
                     yield return ItemMarker(e, "e1.retry");
                     break;
                 case State.Written:
-                case State.WrittenSheet:
-                case State.WrittenShort:
                     yield return ItemMarker(e, "rebarx.calculate");
                     break;
                 case State.CloseHover:
@@ -430,32 +415,25 @@ namespace mbi.gallery
                     case State.ThemeChanged:
                         _view.ApplyTheme(WindowTheme.From(_pack));
                         break;
-                    case State.OnAccent:
-                    case State.OnTertiary:
+                    case State.OnAndHover:
                         // The Activity toggle on, and the pointer over the sidebar toggle (its hover fill).
                         Press("A2", "a2.activity-toggle");
                         ((ToolStrip)_window.Controls.Find("A1", true)[0]).Items["a1.sidebar-toggle"].Select();
                         break;
-                    case State.MainThemed:
+                    case State.MainHover:
+                    case State.MainHoverSupabase:
                     {
-                        // Supabase's primary Button (Button.tsx@86c813ec:30-37): dark:bg-brand-500, dark:border-brand/30,
-                        // from the pack. Its text-foreground is 2.96:1 on Clay's brand-500, so the words take the pack's
-                        // brand-fill-foreground, Oxygen's role for words on a brand fill (5.90:1).
+                        // A scripted capture moves no pointer: the button takes the fill Windows gives it under the pointer
+                        // (FlatAppearance.MouseOverBackColor), set as its back colour for the picture.
                         var b = (Button)_window.Controls.Find("a2.main", true)[0];
-                        var c = new WinFormsColors(_pack.Colors);
-                        b.FlatStyle = FlatStyle.Flat;
-                        b.UseVisualStyleBackColor = false;
-                        b.BackColor = c.Brand500;
-                        b.ForeColor = c.BrandFillForeground;
-                        b.FlatAppearance.BorderColor = Color.FromArgb(255, Blend(c.Brand500, c.BrandDefault, 0.3));
-                        break;
-                    }
-                    case State.MainWindowsDark:
-                    {
-                        // Windows' own dark button: the theme class Explorer uses (undocumented).
-                        var b = (Button)_window.Controls.Find("a2.main", true)[0];
-                        SetWindowTheme(b.Handle, "DarkMode_Explorer", null);
-                        b.Invalidate();
+                        b.BackColor = b.FlatAppearance.MouseOverBackColor;
+                        if (_state == State.MainHoverSupabase)
+                        {
+                            // Supabase's dark:hover:bg-brand/50 with its text-foreground.
+                            var c = new WinFormsColors(_pack.Colors);
+                            b.BackColor = WindowTheme.Over(c.Background, Color.FromArgb(128, c.BrandDefault));
+                            b.ForeColor = c.Foreground;
+                        }
                         break;
                     }
                     case State.SidebarOver:
@@ -496,15 +474,8 @@ namespace mbi.gallery
             [System.Runtime.InteropServices.DllImport("user32.dll")]
             private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
-            [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-            private static extern int SetWindowTheme(IntPtr window, string app, string list);
-
             [System.Runtime.InteropServices.DllImport("user32.dll")]
             private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
-
-            private static Color Blend(Color under, Color over, double a) => Color.FromArgb(
-                (int)Math.Round(under.R + (over.R - under.R) * a), (int)Math.Round(under.G + (over.G - under.G) * a),
-                (int)Math.Round(under.B + (over.B - under.B) * a));
 
             private void Press(string strip, string id) =>
                 ((ToolStrip)_window.Controls.Find(strip, true)[0]).Items[id].PerformClick();
