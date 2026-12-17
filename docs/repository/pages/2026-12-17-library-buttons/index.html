@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>زر لكل مكتبة ملفات</title>
+<meta name="claude:search" content="A page that explains three ways to give each file library its own button in an Excel ribbon tab. Each option is drawn as a ribbon mock-up with the sheet rows behind it, in Arabic, recommended option first.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16191c);--ink:light-dark(#111,#eee);--mut:light-dark(#555,#aaa);--rib:light-dark(#f3f3f3,#262a2e);--line:light-dark(#d0d0d0,#3a3f44);--acc:#e8251a;--btn:light-dark(#fff,#30353a);--ok:light-dark(#0b6b2e,#6fd18f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:auto;padding:24px 16px 60px}
+h1{font-size:36px;line-height:1.1;margin:0 0 8px}
+h2{font-size:24px;margin:40px 0 6px}
+p{max-width:70ch}
+.why{background:var(--rib);border-inline-start:4px solid var(--acc);padding:12px 16px;margin:16px 0}
+.rec{color:var(--acc);font-weight:700}
+.ribbon{background:var(--rib);border:1px solid var(--line);border-radius:6px;padding:8px;display:flex;flex-wrap:wrap;gap:8px;direction:ltr;font-family:"Segoe UI",sans-serif}
+.tab{width:100%;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line);padding-bottom:4px}
+.tab b{color:var(--ink);border-bottom:2px solid #217346;padding-bottom:3px}
+.grp{border-inline-end:1px solid var(--line);padding:4px 10px 0;display:flex;flex-direction:column;align-items:center}
+.btns{display:flex;gap:4px;flex-wrap:wrap}
+.big{width:76px;height:78px;background:var(--btn);border:1px solid var(--line);border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;text-align:center;line-height:1.2}
+.big i{display:block;width:30px;height:30px;border-radius:4px;margin-bottom:4px;background:#2b6cb0}
+.big.new{outline:2px solid var(--acc)}
+.big.ghost{border-style:dashed;color:var(--mut);background:transparent}
+.big.ghost i{background:transparent;border:1px dashed var(--mut)}
+.gl{font-size:12px;color:var(--mut);margin-top:4px}
+.drop{direction:ltr;background:var(--btn);border:1px solid var(--line);width:260px;font-size:13px;margin-top:6px;box-shadow:0 4px 12px #0003}
+.drop div{padding:6px 10px;border-bottom:1px solid var(--line)}
+.drop div::before{content:"📁 ";}
+table{border-collapse:collapse;font-size:14px;direction:ltr;margin:10px 0}
+td,th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+th{background:var(--rib)}
+tr.new td{background:light-dark(#fff1f0,#3a1f1d)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
+.facts div{background:var(--rib);padding:10px;border-radius:6px}
+.facts b{display:block;font-size:22px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body><main>
+<h1>زر لكل مكتبة ملفات — ثلاث طرق</h1>
+<p>السؤال: لما يكون عندك مكتبة ملفات جديدة (مجموعة ملفات)، كيف يظهر لها زر في تبويب Repository؟</p>
+<div class="why"><b>القيد الذي يفرض السؤال:</b> Excel يأخذ قائمة أزرار الريبون من الأداة <b>مرة واحدة عند التشغيل</b>، من الكود. لا تقدر الأداة أن تخترع زراً كبيراً جديداً وهي شغالة. لكنها تقدر أن <b>تُظهر أو تُخفي</b> زراً موجوداً، وأن <b>تغيّر اسمه وأيقونته</b>، ومحتوى القائمة التي تفتح منه يُبنى من الشيت في كل مرة.</div>
+
+<h2>1. خانات جاهزة تملؤها من الشيت <span class="rec">(موصى)</span></h2>
+<p>مرة واحدة فقط نضيف في الكود مجموعة اسمها «Libraries» فيها 12 زراً كبيراً <b>مخفياً</b>. كل زر = خانة فارغة. لما تكتب في الشيت صفاً يقول «الخانة 3 = مكتبة Bridges»، بعد زر Data يظهر الزر الثالث باسم Bridges وأيقونته، ويفتح ملفات Bridges.</p>
+<div class="scroll"><div class="ribbon">
+<div class="tab"><b>Repository</b> &nbsp; Home &nbsp; Insert</div>
+<div class="grp"><div class="btns"><div class="big"><i></i>Eurocodes</div><div class="big"><i></i>AASHTO</div></div><div class="gl">Codes Library</div></div>
+<div class="grp"><div class="btns"><div class="big"><i></i>Technical Office</div><div class="big"><i></i>Roads</div><div class="big new"><i></i>Bridges</div><div class="big ghost"><i></i>خانة 4<br>مخفية</div><div class="big ghost"><i></i>… حتى 12</div></div><div class="gl">Libraries</div></div>
+</div></div>
+<p>ما تكتبه أنت لإضافة مكتبة Bridges (الصف الأحمر هو كل الإضافة، بلا كود وبلا إصدار):</p>
+<div class="scroll"><table>
+<tr><th>CONTROL_KEY</th><th>ACTION_CLASS</th><th>ACTION_TAG</th><th>LABEL</th><th>ICON</th><th>IS_ACTIVE</th></tr>
+<tr><td>mnuLib01</td><td>Library</td><td>T_FILE_LIB|V_TECH_OFFICE</td><td>Technical Office</td><td>…</td><td>TRUE</td></tr>
+<tr><td>mnuLib02</td><td>Library</td><td>T_FILE_LIB|V_ROADS</td><td>Roads</td><td>…</td><td>TRUE</td></tr>
+<tr class="new"><td>mnuLib03</td><td>Library</td><td>T_FILE_LIB|V_BRIDGES</td><td>Bridges</td><td>bridge.png</td><td>TRUE</td></tr>
+</table></div>
+<p>والملفات نفسها في <b>جدول واحد</b> لكل المكتبات، فيه عمود LibraryKey يقول لكل ملف مكتبته (Roads / Bridges / …)، وكل مكتبة تعرض ملفاتها فقط.</p>
+<div class="facts"><div><b>1 PR</b>مرة واحدة (12 خانة + قراءة الاسم والأيقونة من الشيت)</div><div><b>0 كود</b>لكل مكتبة من 1 إلى 12</div><div><b>PR صغير</b>لو احتجت أكثر من 12 (نضيف خانات)</div></div>
+
+<h2>2. زر واحد «Libraries» فيه مجلد لكل مكتبة</h2>
+<p>زر كبير واحد. تضغطه فتنزل قائمة، كل مكتبة فيها مجلد. إضافة مكتبة = صف في الشيت، بلا أي كود ولا حد للعدد. لكنها ليست «زراً لكل مكتبة»: ضغطة زيادة في كل مرة.</p>
+<div class="scroll"><div class="ribbon">
+<div class="tab"><b>Repository</b> &nbsp; Home &nbsp; Insert</div>
+<div class="grp"><div class="btns"><div class="big"><i></i>Eurocodes</div><div class="big"><i></i>AASHTO</div></div><div class="gl">Codes Library</div></div>
+<div class="grp"><div class="btns"><div><div class="big"><i></i>Libraries ▾</div><div class="drop"><div>Technical Office</div><div>Roads</div><div>Bridges</div><div>… أي عدد</div></div></div></div><div class="gl">Libraries</div></div>
+</div></div>
+<div class="facts"><div><b>0 كود</b>لكل مكتبة، بلا حد</div><div><b>+1 ضغطة</b>للوصول لأي ملف</div></div>
+
+<h2>3. زر في الكود لكل مكتبة</h2>
+<p>الشكل في الريبون مثل الطريقة 1 تماماً، لكن كل مكتبة جديدة = تعديل كود + إصدار جديد للمستخدمين. لا تقدر تضيف مكتبة وحدك.</p>
+<div class="facts"><div><b>PR + إصدار</b>لكل مكتبة جديدة</div><div><b>بلا حد</b>للعدد</div></div>
+
+<h2>لماذا الأولى موصى بها</h2>
+<p>هي الوحيدة التي تعطي <b>زراً لكل مكتبة</b> كما طلبت، وتضيف المكتبة <b>من الشيت وحده</b> مثل باقي الأداة، ويُبنى الكود مرة واحدة بشكله الدائم (قاعدتك: لا بناء مرتين). المصدر: GUIDE Document Library §4 (القوائم المفلترة من جدول واحد) وقيد VSTO أعلاه؛ رقم 12 خانة هو اقتراح الجلسة ويمكن أن يكون أي رقم تختاره.</p>
+</main></body></html>

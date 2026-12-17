@@ -133,6 +133,9 @@ namespace mbiXaddin
                 // group could ever come back within the session.
                 this.grpConsole.Visible = LogMode.Current == RuntimeMode.Developer;
 
+                // AASHTO (#705) waits for its files in the config sheet; until then only the Developer build shows it.
+                this.mnuAashto.Visible = LogMode.Current == RuntimeMode.Developer;
+
                 // ── System readiness check ──
                 if (!AddinServices.IsInitialized)
                 {
