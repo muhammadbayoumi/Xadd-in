@@ -998,6 +998,20 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void A_hand_rekey_of_a_row_the_window_inserted_is_named_once_read()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            rig.Service.Submit(new EditBatch("insert 9").InsertRow("items", 1, Values(9, "z")));
+
+            // The user renumbers the new row before Excel lets the window read.
+            rig.Store.SetCell("items", 5, "No", N(7));
+            rig.Service.RetryPending();
+
+            Assert.Equal(new[] { "9>7@5" }, Keys(Assert.Single(rig.Changes)));
+        }
+
+        [Fact]
         public void The_windows_delete_among_repeated_keys_is_no_rekey_once_read()
         {
             var rig = new Rig(Row(1, "a", 10), Row(4, "d", 20), Row(5, "e", 30), Row(4, "f", 40), Row(5, "g", 50));

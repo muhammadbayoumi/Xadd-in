@@ -350,7 +350,8 @@ namespace mbi.platform.editing
 
             // The rows whose key the sets change, followed through the deletes and inserts so the change names where they end.
             var rekeyed = new List<(string OldKey, PlannedRow Row)>();
-            var written = new Unread();
+            // The table the window expects once its writes here are in, by key and sheet row (#555 re-review 2, R1 S1).
+            List<(string Key, int SheetRow)> expected = null;
             bool wrote = false;
             EditTicket end = null;
 
@@ -365,6 +366,7 @@ namespace mbi.platform.editing
                     work.Sets.RemoveAll(s => s.TableId == tableId);
                     wrote = work.PartlyWritten = true;
                     ILookup<int, PlannedSet> setsByRow = sets.ToLookup(s => s.Row.SheetRow);
+                    expected = Expected(expected, tableId);
                     foreach (RowSnapshot row in _tables[tableId].Rows.Where(r => setsByRow.Contains(r.SheetRow)))
                     {
                         string key = KeyAfter(schema, row, setsByRow[row.SheetRow]);
@@ -372,6 +374,8 @@ namespace mbi.platform.editing
                         var now = new PlannedRow(tableId, new RowRef(key, row.SheetRow));
                         rekeyed.Add((row.Key, now));
                         Remap(tableId, Ref(row), now.Row);
+                        int at = expected.FindIndex(e => e.SheetRow == row.SheetRow);
+                        if (at >= 0) expected[at] = (key, row.SheetRow);
                     }
                 }
             }
@@ -386,8 +390,11 @@ namespace mbi.platform.editing
                 {
                     work.Deletes.RemoveAll(d => d.TableId == tableId);
                     wrote = work.PartlyWritten = true;
-                    written.Removed.UnionWith(deletes.Select(d => d.Row.Key));
-                    Deleted(work, tableId, table.HeaderRow, deletes.Select(d => d.Row.SheetRow).OrderBy(r => r).ToArray(), tracked);
+                    int[] sheetRows = deletes.Select(d => d.Row.SheetRow).OrderBy(r => r).ToArray();
+                    expected = Expected(expected, tableId).Where(e => Array.BinarySearch(sheetRows, e.SheetRow) < 0)
+                                                          .Select(e => (e.Key, e.SheetRow - ~Array.BinarySearch(sheetRows, e.SheetRow)))
+                                                          .ToList();
+                    Deleted(work, tableId, table.HeaderRow, sheetRows, tracked);
                 }
             }
 
@@ -403,8 +410,11 @@ namespace mbi.platform.editing
                 {
                     work.Inserts.RemoveAll(group.Contains);
                     wrote = work.PartlyWritten = true;
-                    written.Added.UnionWith(group.Select(i => TableReading.KeyOf(schema, i.Source.Values)));
-                    Inserted(work, tableId, table.HeaderRow, group.Key, group.Count(), tracked);
+                    int first = table.HeaderRow + 1 + group.Key, count = group.Count();
+                    expected = Expected(expected, tableId).Select(e => (e.Key, e.SheetRow >= first ? e.SheetRow + count : e.SheetRow))
+                                                          .Concat(group.Select((i, n) => (TableReading.KeyOf(schema, i.Source.Values), first + n)))
+                                                          .OrderBy(e => e.Item2).ToList();
+                    Inserted(work, tableId, table.HeaderRow, group.Key, count, tracked);
                 }
             }
 
@@ -415,10 +425,7 @@ namespace mbi.platform.editing
                 if (ReadAgain(schema, ChangeOrigin.Window).Found) _notes.Rekeyed.AddRange(changes);
                 else if (_stale.Contains(tableId))
                 {
-                    written.Rekeyed.AddRange(changes);
-                    written.Removed.UnionWith(changes.Select(c => c.OldKey));
-                    written.Added.UnionWith(changes.Select(c => c.NewKey));
-                    _unread[tableId] = written;
+                    _unread[tableId] = new Unread(changes, expected);
                 }
             }
             else if (end != null && end.Status == EditStatus.Refused)
@@ -427,6 +434,10 @@ namespace mbi.platform.editing
             }
             return end;
         }
+
+        /// <summary>The table as the window last read it, by key and sheet row, unless the window already expects it changed.</summary>
+        private List<(string Key, int SheetRow)> Expected(List<(string Key, int SheetRow)> expected, string tableId) =>
+            expected ?? _tables[tableId].Rows.Select(r => (r.Key, r.SheetRow)).ToList();
 
         /// <summary>A row a sort moved: read the table again once, find each row by its key, and try once more (3.6.4 step 3).</summary>
         private WriteResult WithRetry(Work work, TableSchema schema, Func<WriteResult> call)
@@ -548,8 +559,9 @@ namespace mbi.platform.editing
         /// <summary>
         /// Reads one table again and notes the change. A read after the window's own write names no re-keys here (the batch
         /// names them); any other names those <see cref="TableDiff"/> finds. The first read of a table the window wrote and
-        /// could not read back is the window's change, with the re-keys that write kept and those the user made by hand
-        /// meanwhile: what <see cref="TableDiff"/> finds, less the keys the window itself took away or brought.
+        /// could not read back is the window's change, with the re-keys that write kept, then those the user made by hand
+        /// meanwhile: the read compared with the table the window expected after its write, so the rows the window moved are
+        /// matched where it put them, and a hand re-key of a key the window wrote follows the window's.
         /// </summary>
         private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin)
         {
@@ -569,14 +581,12 @@ namespace mbi.platform.editing
                     origin = ChangeOrigin.Window;
                     _notes.Rekeyed.AddRange(unread.Rekeyed);
                 }
-                if ((windows || origin != ChangeOrigin.Window) && before != null)
-                {
-                    foreach (Rekey rekey in TableDiff.Compare(schema, before, read.Snapshot).Rekeyed)
-                    {
-                        if (windows && (unread.Removed.Contains(rekey.OldKey) || unread.Added.Contains(rekey.NewKey))) continue;
-                        _notes.Rekeyed.Add(new KeyChange(tableId, rekey.OldKey, rekey.NewKey, rekey.SheetRow));
-                    }
-                }
+                IEnumerable<Rekey> byHand = windows
+                    ? TableDiff.Rekeys(unread.Expected, read.Snapshot.Rows.Select(r => (r.Key, r.SheetRow)).ToList())
+                    : origin != ChangeOrigin.Window && before != null
+                        ? TableDiff.Compare(schema, before, read.Snapshot).Rekeyed
+                        : Enumerable.Empty<Rekey>();
+                foreach (Rekey rekey in byHand) _notes.Rekeyed.Add(new KeyChange(tableId, rekey.OldKey, rekey.NewKey, rekey.SheetRow));
                 _notes.Changed(origin, tableId);
                 return read;
             }
@@ -654,14 +664,17 @@ namespace mbi.platform.editing
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread
         {
+            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected)
+            {
+                Rekeyed = rekeyed;
+                Expected = expected;
+            }
+
             /// <summary>The re-keys the window's sets made, named once the table is read.</summary>
-            public readonly List<KeyChange> Rekeyed = new List<KeyChange>();
+            public List<KeyChange> Rekeyed { get; }
 
-            /// <summary>Keys the window deleted or renumbered away; a re-key from one of them is the window's, not the user's.</summary>
-            public readonly HashSet<string> Removed = new HashSet<string>(TableReading.KeyComparer);
-
-            /// <summary>Keys the window inserted or renumbered to; a re-key to one of them is the window's, not the user's.</summary>
-            public readonly HashSet<string> Added = new HashSet<string>(TableReading.KeyComparer);
+            /// <summary>The rows the window expects the table to hold after its write, by key and sheet row.</summary>
+            public List<(string Key, int SheetRow)> Expected { get; }
         }
 
         /// <summary>A row a batch names: a row it deletes, or the row of a cell it sets.</summary>
