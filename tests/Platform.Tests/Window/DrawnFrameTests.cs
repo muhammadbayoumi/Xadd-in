@@ -135,6 +135,26 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_release_on_maximise_ends_the_press_so_the_next_move_draws_no_press()
+        {
+            // The release ends the hold: a move back on maximise draws the hover only (#688 round 2, mutant M27).
+            var (frame, _, caption, form) = Make();
+            using (form)
+            {
+                Message m = Msg(WM_NCLBUTTONDOWN, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+                m = Msg(WM_NCLBUTTONUP, HTMAXBUTTON);
+                frame.TryNonClientMessage(ref m);
+
+                m = Msg(WM_NCMOUSEMOVE, HTMAXBUTTON);
+                Assert.True(frame.TryNonClientMessage(ref m));
+                Assert.Equal(CaptionPart.None, caption.Pressed);
+                Assert.Equal(CaptionPart.Maximize, caption.Hover);
+                Assert.Equal(new[] { CaptionPart.Maximize }, caption.Presses);
+            }
+        }
+
+        [Fact]
         public void The_second_press_of_a_double_click_is_a_press_like_the_first()
         {
             var (frame, _, caption, form) = Make();
