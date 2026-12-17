@@ -40,7 +40,7 @@ document first. [§6](#6-adding-another-build-machine) below explains the reason
 | repo | visibility | what it is |
 |---|---|---|
 | `muhammadbayoumi/Xadd-in` | **private** | Source of truth. Code, icons, workflows. *(renamed from `mbiXaddin`)* |
-| `muhammadbayoumi/mbiX-hub` | **public** | The delivery endpoint. Four product folders: `Xsite`, `Xadd-in`, `ScrapeX`, `Console`. |
+| `muhammadbayoumi/mbiX-hub` | **public** | The delivery endpoint. Four product folders, among them `Xsite`, `Xadd-in` and `Console`. |
 
 ### Why two and not one
 
