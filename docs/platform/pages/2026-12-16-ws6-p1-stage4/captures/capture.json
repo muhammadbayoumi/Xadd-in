@@ -1,7 +1,7 @@
 {
   "tool": "mbi.gallery",
   "version": "1.0.1.86",
-  "capturedAtUtc": "2026-12-17T07:54:08Z",
+  "capturedAtUtc": "2026-12-17T10:30:11Z",
   "windows": "26300.10253 (26H2)",
   "process": {
     "bits": 64,
@@ -403,11 +403,11 @@
       "markers": 1
     },
     {
-      "id": "mbi window / 0 issues, 600x400, light",
+      "id": "mbi window / no issues, 600x400, light",
       "surface": "mbi window",
-      "state": "0 issues, 600x400, light",
+      "state": "no issues, 600x400, light",
       "size": "600x400",
-      "file": "mbi-window-0-issues-600x400-light.png",
+      "file": "mbi-window-no-issues-600x400-light.png",
       "result": "captured",
       "settled": true,
       "windowDpiAwareness": "PerMonitorV2",
@@ -455,6 +455,150 @@
         "height": 647
       },
       "markers": 1
+    },
+    {
+      "id": "mbi window / toggle on, another under the pointer, 600x400, light",
+      "surface": "mbi window",
+      "state": "toggle on, another under the pointer, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-toggle-on-another-under-the-pointer-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / main action under the pointer, 600x400, light",
+      "surface": "mbi window",
+      "state": "main action under the pointer, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-main-action-under-the-pointer-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action pressed, 600x400, light",
+      "surface": "mbi window",
+      "state": "main action pressed, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-main-action-pressed-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action not available, 600x400, light",
+      "surface": "mbi window",
+      "state": "main action not available, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-main-action-not-available-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action keyboard focus, 600x400, light",
+      "surface": "mbi window",
+      "state": "main action keyboard focus, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-main-action-keyboard-focus-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / calculate while it runs, 600x400, light",
+      "surface": "mbi window",
+      "state": "calculate while it runs, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-calculate-while-it-runs-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / activity panel open, 600x400, light",
+      "surface": "mbi window",
+      "state": "activity panel open, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-activity-panel-open-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / sidebar collapsed, 600x400, light",
+      "surface": "mbi window",
+      "state": "sidebar collapsed, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-sidebar-collapsed-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
     },
     {
       "id": "mbi window / normal, 1040x640, light",
@@ -691,11 +835,11 @@
       "markers": 1
     },
     {
-      "id": "mbi window / 0 issues, 1040x640, light",
+      "id": "mbi window / no issues, 1040x640, light",
       "surface": "mbi window",
-      "state": "0 issues, 1040x640, light",
+      "state": "no issues, 1040x640, light",
       "size": "1040x640",
-      "file": "mbi-window-0-issues-1040x640-light.png",
+      "file": "mbi-window-no-issues-1040x640-light.png",
       "result": "captured",
       "settled": true,
       "windowDpiAwareness": "PerMonitorV2",
@@ -745,24 +889,6 @@
       "markers": 1
     },
     {
-      "id": "mbi window / sidebar over the page, 600x400, light",
-      "surface": "mbi window",
-      "state": "sidebar over the page, 600x400, light",
-      "size": "600x400",
-      "file": "mbi-window-sidebar-over-the-page-600x400-light.png",
-      "result": "captured",
-      "settled": true,
-      "windowDpiAwareness": "PerMonitorV2",
-      "windowDpi": 144,
-      "bounds": {
-        "x": 508,
-        "y": 176,
-        "width": 904,
-        "height": 647
-      },
-      "markers": 2
-    },
-    {
       "id": "mbi window / toggle on, another under the pointer, 1040x640, light",
       "surface": "mbi window",
       "state": "toggle on, another under the pointer, 1040x640, light",
@@ -796,7 +922,79 @@
         "width": 1564,
         "height": 1007
       },
-      "markers": 1
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action pressed, 1040x640, light",
+      "surface": "mbi window",
+      "state": "main action pressed, 1040x640, light",
+      "size": "1040x640",
+      "file": "mbi-window-main-action-pressed-1040x640-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action not available, 1040x640, light",
+      "surface": "mbi window",
+      "state": "main action not available, 1040x640, light",
+      "size": "1040x640",
+      "file": "mbi-window-main-action-not-available-1040x640-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action keyboard focus, 1040x640, light",
+      "surface": "mbi window",
+      "state": "main action keyboard focus, 1040x640, light",
+      "size": "1040x640",
+      "file": "mbi-window-main-action-keyboard-focus-1040x640-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / calculate while it runs, 1040x640, light",
+      "surface": "mbi window",
+      "state": "calculate while it runs, 1040x640, light",
+      "size": "1040x640",
+      "file": "mbi-window-calculate-while-it-runs-1040x640-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
     },
     {
       "id": "mbi window / activity panel open, 1040x640, light",
@@ -831,6 +1029,24 @@
         "y": 40,
         "width": 1564,
         "height": 1007
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / sidebar over the page, 600x400, light",
+      "surface": "mbi window",
+      "state": "sidebar over the page, 600x400, light",
+      "size": "600x400",
+      "file": "mbi-window-sidebar-over-the-page-600x400-light.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
       },
       "markers": 2
     },
@@ -1087,11 +1303,11 @@
       "markers": 1
     },
     {
-      "id": "mbi window / 0 issues, 600x400, dark",
+      "id": "mbi window / no issues, 600x400, dark",
       "surface": "mbi window",
-      "state": "0 issues, 600x400, dark",
+      "state": "no issues, 600x400, dark",
       "size": "600x400",
-      "file": "mbi-window-0-issues-600x400-dark.png",
+      "file": "mbi-window-no-issues-600x400-dark.png",
       "result": "captured",
       "settled": true,
       "windowDpiAwareness": "PerMonitorV2",
@@ -1139,6 +1355,168 @@
         "height": 647
       },
       "markers": 1
+    },
+    {
+      "id": "mbi window / toggle on, another under the pointer, 600x400, dark",
+      "surface": "mbi window",
+      "state": "toggle on, another under the pointer, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-toggle-on-another-under-the-pointer-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / main action under the pointer, 600x400, dark",
+      "surface": "mbi window",
+      "state": "main action under the pointer, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-main-action-under-the-pointer-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action pressed, 600x400, dark",
+      "surface": "mbi window",
+      "state": "main action pressed, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-main-action-pressed-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / pressed option Fluent 80 in dark, 600x400, dark",
+      "surface": "mbi window",
+      "state": "pressed option Fluent 80 in dark, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-pressed-option-Fluent-80-in-dark-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action not available, 600x400, dark",
+      "surface": "mbi window",
+      "state": "main action not available, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-main-action-not-available-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action keyboard focus, 600x400, dark",
+      "surface": "mbi window",
+      "state": "main action keyboard focus, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-main-action-keyboard-focus-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / calculate while it runs, 600x400, dark",
+      "surface": "mbi window",
+      "state": "calculate while it runs, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-calculate-while-it-runs-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / activity panel open, 600x400, dark",
+      "surface": "mbi window",
+      "state": "activity panel open, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-activity-panel-open-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / sidebar collapsed, 600x400, dark",
+      "surface": "mbi window",
+      "state": "sidebar collapsed, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-sidebar-collapsed-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
+      },
+      "markers": 2
     },
     {
       "id": "mbi window / normal, 1040x640, dark",
@@ -1375,11 +1753,11 @@
       "markers": 1
     },
     {
-      "id": "mbi window / 0 issues, 1040x640, dark",
+      "id": "mbi window / no issues, 1040x640, dark",
       "surface": "mbi window",
-      "state": "0 issues, 1040x640, dark",
+      "state": "no issues, 1040x640, dark",
       "size": "1040x640",
-      "file": "mbi-window-0-issues-1040x640-dark.png",
+      "file": "mbi-window-no-issues-1040x640-dark.png",
       "result": "captured",
       "settled": true,
       "windowDpiAwareness": "PerMonitorV2",
@@ -1429,24 +1807,6 @@
       "markers": 1
     },
     {
-      "id": "mbi window / sidebar over the page, 600x400, dark",
-      "surface": "mbi window",
-      "state": "sidebar over the page, 600x400, dark",
-      "size": "600x400",
-      "file": "mbi-window-sidebar-over-the-page-600x400-dark.png",
-      "result": "captured",
-      "settled": true,
-      "windowDpiAwareness": "PerMonitorV2",
-      "windowDpi": 144,
-      "bounds": {
-        "x": 508,
-        "y": 176,
-        "width": 904,
-        "height": 647
-      },
-      "markers": 2
-    },
-    {
       "id": "mbi window / toggle on, another under the pointer, 1040x640, dark",
       "surface": "mbi window",
       "state": "toggle on, another under the pointer, 1040x640, dark",
@@ -1480,14 +1840,14 @@
         "width": 1564,
         "height": 1007
       },
-      "markers": 1
+      "markers": 0
     },
     {
-      "id": "mbi window / q16 option 2 Supabase brand 50, words light, 1040x640, dark",
+      "id": "mbi window / main action pressed, 1040x640, dark",
       "surface": "mbi window",
-      "state": "q16 option 2 Supabase brand 50, words light, 1040x640, dark",
+      "state": "main action pressed, 1040x640, dark",
       "size": "1040x640",
-      "file": "mbi-window-q16-option-2-Supabase-brand-50-words-light-1040x640-dark.png",
+      "file": "mbi-window-main-action-pressed-1040x640-dark.png",
       "result": "captured",
       "settled": true,
       "windowDpiAwareness": "PerMonitorV2",
@@ -1498,7 +1858,79 @@
         "width": 1564,
         "height": 1007
       },
-      "markers": 1
+      "markers": 0
+    },
+    {
+      "id": "mbi window / pressed option Fluent 80 in dark, 1040x640, dark",
+      "surface": "mbi window",
+      "state": "pressed option Fluent 80 in dark, 1040x640, dark",
+      "size": "1040x640",
+      "file": "mbi-window-pressed-option-Fluent-80-in-dark-1040x640-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action not available, 1040x640, dark",
+      "surface": "mbi window",
+      "state": "main action not available, 1040x640, dark",
+      "size": "1040x640",
+      "file": "mbi-window-main-action-not-available-1040x640-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / main action keyboard focus, 1040x640, dark",
+      "surface": "mbi window",
+      "state": "main action keyboard focus, 1040x640, dark",
+      "size": "1040x640",
+      "file": "mbi-window-main-action-keyboard-focus-1040x640-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
+    },
+    {
+      "id": "mbi window / calculate while it runs, 1040x640, dark",
+      "surface": "mbi window",
+      "state": "calculate while it runs, 1040x640, dark",
+      "size": "1040x640",
+      "file": "mbi-window-calculate-while-it-runs-1040x640-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 178,
+        "y": 40,
+        "width": 1564,
+        "height": 1007
+      },
+      "markers": 0
     },
     {
       "id": "mbi window / activity panel open, 1040x640, dark",
@@ -1533,6 +1965,24 @@
         "y": 40,
         "width": 1564,
         "height": 1007
+      },
+      "markers": 2
+    },
+    {
+      "id": "mbi window / sidebar over the page, 600x400, dark",
+      "surface": "mbi window",
+      "state": "sidebar over the page, 600x400, dark",
+      "size": "600x400",
+      "file": "mbi-window-sidebar-over-the-page-600x400-dark.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 508,
+        "y": 176,
+        "width": 904,
+        "height": 647
       },
       "markers": 2
     },

@@ -168,23 +168,64 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a2.more | ToolStrip |
 
-## mbi window / 0 issues, 600x400, light (mbi-window-0-issues-600x400-light.png)
+## mbi window / no issues, 600x400, light (mbi-window-no-issues-600x400-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «0 issues» | StatusLine |
+| 1 | rebarx.issue-count «No issues» | StatusLine |
 
 ## mbi window / 1 issue, 600x400, light (mbi-window-1-issue-600x400-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «1 issues» | StatusLine |
+| 1 | rebarx.issue-count «1 issue» | StatusLine |
 
 ## mbi window / theme changed while open, 600x400, light (mbi-window-theme-changed-while-open-600x400-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window after the theme changed while it was open | ShellWindow |
+
+## mbi window / toggle on, another under the pointer, 600x400, light (mbi-window-toggle-on-another-under-the-pointer-600x400-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+| 2 | a2.activity-toggle | ToolStrip |
+
+## mbi window / main action under the pointer, 600x400, light (mbi-window-main-action-under-the-pointer-600x400-light.png)
+
+captured
+
+## mbi window / main action pressed, 600x400, light (mbi-window-main-action-pressed-600x400-light.png)
+
+captured
+
+## mbi window / main action not available, 600x400, light (mbi-window-main-action-not-available-600x400-light.png)
+
+captured
+
+## mbi window / main action keyboard focus, 600x400, light (mbi-window-main-action-keyboard-focus-600x400-light.png)
+
+captured
+
+## mbi window / calculate while it runs, 600x400, light (mbi-window-calculate-while-it-runs-600x400-light.png)
+
+captured
+
+## mbi window / activity panel open, 600x400, light (mbi-window-activity-panel-open-600x400-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a2.activity-toggle | ToolStrip |
+| 2 | D5, the Activity panel (part 4) | Panel |
+
+## mbi window / sidebar collapsed, 600x400, light (mbi-window-sidebar-collapsed-600x400-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+| 2 | C1, the page | Panel |
 
 ## mbi window / normal, 1040x640, light (mbi-window-normal-1040x640-light.png)
 
@@ -296,30 +337,23 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a2.more | ToolStrip |
 
-## mbi window / 0 issues, 1040x640, light (mbi-window-0-issues-1040x640-light.png)
+## mbi window / no issues, 1040x640, light (mbi-window-no-issues-1040x640-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «0 issues» | StatusLine |
+| 1 | rebarx.issue-count «No issues» | StatusLine |
 
 ## mbi window / 1 issue, 1040x640, light (mbi-window-1-issue-1040x640-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «1 issues» | StatusLine |
+| 1 | rebarx.issue-count «1 issue» | StatusLine |
 
 ## mbi window / theme changed while open, 1040x640, light (mbi-window-theme-changed-while-open-1040x640-light.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window after the theme changed while it was open | ShellWindow |
-
-## mbi window / sidebar over the page, 600x400, light (mbi-window-sidebar-over-the-page-600x400-light.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a1.sidebar-toggle | ToolStrip |
-| 2 | B over the page, at 700 or less | Panel |
 
 ## mbi window / toggle on, another under the pointer, 1040x640, light (mbi-window-toggle-on-another-under-the-pointer-1040x640-light.png)
 
@@ -330,9 +364,23 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 
 ## mbi window / main action under the pointer, 1040x640, light (mbi-window-main-action-under-the-pointer-1040x640-light.png)
 
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a2.main «Write schedule» | ToolStrip |
+captured
+
+## mbi window / main action pressed, 1040x640, light (mbi-window-main-action-pressed-1040x640-light.png)
+
+captured
+
+## mbi window / main action not available, 1040x640, light (mbi-window-main-action-not-available-1040x640-light.png)
+
+captured
+
+## mbi window / main action keyboard focus, 1040x640, light (mbi-window-main-action-keyboard-focus-1040x640-light.png)
+
+captured
+
+## mbi window / calculate while it runs, 1040x640, light (mbi-window-calculate-while-it-runs-1040x640-light.png)
+
+captured
 
 ## mbi window / activity panel open, 1040x640, light (mbi-window-activity-panel-open-1040x640-light.png)
 
@@ -347,6 +395,13 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a1.sidebar-toggle | ToolStrip |
 | 2 | C1, the page | Panel |
+
+## mbi window / sidebar over the page, 600x400, light (mbi-window-sidebar-over-the-page-600x400-light.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+| 2 | B over the page, at 700 or less | Panel |
 
 ## mbi window / maximised, screen, light (mbi-window-maximised-screen-light.png)
 
@@ -463,23 +518,68 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a2.more | ToolStrip |
 
-## mbi window / 0 issues, 600x400, dark (mbi-window-0-issues-600x400-dark.png)
+## mbi window / no issues, 600x400, dark (mbi-window-no-issues-600x400-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «0 issues» | StatusLine |
+| 1 | rebarx.issue-count «No issues» | StatusLine |
 
 ## mbi window / 1 issue, 600x400, dark (mbi-window-1-issue-600x400-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «1 issues» | StatusLine |
+| 1 | rebarx.issue-count «1 issue» | StatusLine |
 
 ## mbi window / theme changed while open, 600x400, dark (mbi-window-theme-changed-while-open-600x400-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window after the theme changed while it was open | ShellWindow |
+
+## mbi window / toggle on, another under the pointer, 600x400, dark (mbi-window-toggle-on-another-under-the-pointer-600x400-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+| 2 | a2.activity-toggle | ToolStrip |
+
+## mbi window / main action under the pointer, 600x400, dark (mbi-window-main-action-under-the-pointer-600x400-dark.png)
+
+captured
+
+## mbi window / main action pressed, 600x400, dark (mbi-window-main-action-pressed-600x400-dark.png)
+
+captured
+
+## mbi window / pressed option Fluent 80 in dark, 600x400, dark (mbi-window-pressed-option-Fluent-80-in-dark-600x400-dark.png)
+
+captured
+
+## mbi window / main action not available, 600x400, dark (mbi-window-main-action-not-available-600x400-dark.png)
+
+captured
+
+## mbi window / main action keyboard focus, 600x400, dark (mbi-window-main-action-keyboard-focus-600x400-dark.png)
+
+captured
+
+## mbi window / calculate while it runs, 600x400, dark (mbi-window-calculate-while-it-runs-600x400-dark.png)
+
+captured
+
+## mbi window / activity panel open, 600x400, dark (mbi-window-activity-panel-open-600x400-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a2.activity-toggle | ToolStrip |
+| 2 | D5, the Activity panel (part 4) | Panel |
+
+## mbi window / sidebar collapsed, 600x400, dark (mbi-window-sidebar-collapsed-600x400-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+| 2 | C1, the page | Panel |
 
 ## mbi window / normal, 1040x640, dark (mbi-window-normal-1040x640-dark.png)
 
@@ -591,30 +691,23 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a2.more | ToolStrip |
 
-## mbi window / 0 issues, 1040x640, dark (mbi-window-0-issues-1040x640-dark.png)
+## mbi window / no issues, 1040x640, dark (mbi-window-no-issues-1040x640-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «0 issues» | StatusLine |
+| 1 | rebarx.issue-count «No issues» | StatusLine |
 
 ## mbi window / 1 issue, 1040x640, dark (mbi-window-1-issue-1040x640-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
-| 1 | rebarx.issue-count «1 issues» | StatusLine |
+| 1 | rebarx.issue-count «1 issue» | StatusLine |
 
 ## mbi window / theme changed while open, 1040x640, dark (mbi-window-theme-changed-while-open-1040x640-dark.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window after the theme changed while it was open | ShellWindow |
-
-## mbi window / sidebar over the page, 600x400, dark (mbi-window-sidebar-over-the-page-600x400-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a1.sidebar-toggle | ToolStrip |
-| 2 | B over the page, at 700 or less | Panel |
 
 ## mbi window / toggle on, another under the pointer, 1040x640, dark (mbi-window-toggle-on-another-under-the-pointer-1040x640-dark.png)
 
@@ -625,15 +718,27 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 
 ## mbi window / main action under the pointer, 1040x640, dark (mbi-window-main-action-under-the-pointer-1040x640-dark.png)
 
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a2.main «Write schedule» | ToolStrip |
+captured
 
-## mbi window / q16 option 2 Supabase brand 50, words light, 1040x640, dark (mbi-window-q16-option-2-Supabase-brand-50-words-light-1040x640-dark.png)
+## mbi window / main action pressed, 1040x640, dark (mbi-window-main-action-pressed-1040x640-dark.png)
 
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a2.main «Write schedule» | ToolStrip |
+captured
+
+## mbi window / pressed option Fluent 80 in dark, 1040x640, dark (mbi-window-pressed-option-Fluent-80-in-dark-1040x640-dark.png)
+
+captured
+
+## mbi window / main action not available, 1040x640, dark (mbi-window-main-action-not-available-1040x640-dark.png)
+
+captured
+
+## mbi window / main action keyboard focus, 1040x640, dark (mbi-window-main-action-keyboard-focus-1040x640-dark.png)
+
+captured
+
+## mbi window / calculate while it runs, 1040x640, dark (mbi-window-calculate-while-it-runs-1040x640-dark.png)
+
+captured
 
 ## mbi window / activity panel open, 1040x640, dark (mbi-window-activity-panel-open-1040x640-dark.png)
 
@@ -648,6 +753,13 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 |---|---|---|
 | 1 | a1.sidebar-toggle | ToolStrip |
 | 2 | C1, the page | Panel |
+
+## mbi window / sidebar over the page, 600x400, dark (mbi-window-sidebar-over-the-page-600x400-dark.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | a1.sidebar-toggle | ToolStrip |
+| 2 | B over the page, at 700 or less | Panel |
 
 ## mbi window / maximised, screen, dark (mbi-window-maximised-screen-dark.png)
 

@@ -60,7 +60,7 @@ namespace mbi.gallery
             {
                 uint pid;
                 GetWindowThreadProcessId(h, out pid);
-                if (pid == self && IsWindowVisible(h)) windows.Add(h);
+                if (pid == self && IsWindowVisible(h) && IsOurs(h)) windows.Add(h);
                 return true;
             }, IntPtr.Zero);
             windows.Reverse();
@@ -91,11 +91,25 @@ namespace mbi.gallery
             return bitmap;
         }
 
+        /// <summary>
+        /// Whether a window is one the gallery made: a WinForms window, or the shadow Windows draws under its menus.
+        /// The process also owns windows Windows makes for it, such as the input indicator's overlay
+        /// (UAC_InputIndicatorOverlayWnd), which PrintWindow draws as a black square (round 2, should 9).
+        /// </summary>
+        private static bool IsOurs(IntPtr window)
+        {
+            var name = new System.Text.StringBuilder(256);
+            GetClassName(window, name, name.Capacity);
+            string cls = name.ToString();
+            return cls.StartsWith("WindowsForms10.", StringComparison.Ordinal) || cls == "SysShadow";
+        }
+
         private delegate bool EnumWindowsProc(IntPtr window, IntPtr data);
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr data);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
         [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
 
         /// <summary>The frame Windows draws, without the invisible resize borders; the window rectangle if unknown.</summary>
