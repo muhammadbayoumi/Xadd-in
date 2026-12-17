@@ -37,4 +37,9 @@
     <ProjectReference Include="..\mbi.window.core\mbi.window.core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The drawn frame's parts are internal; their tests drive them directly (W-S6 part 1, #306). -->
+    <InternalsVisibleTo Include="Platform.Tests" />
+  </ItemGroup>
+
 </Project>
