@@ -545,7 +545,6 @@ namespace mbiXaddin
             this.mnuAashto.Label = "AASHTO";
             this.mnuAashto.Name = "mnuAashto";
             this.mnuAashto.ShowImage = true;
-            this.mnuAashto.Visible = false;
             this.mnuAashto.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // group11
