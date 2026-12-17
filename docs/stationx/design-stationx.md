@@ -2262,7 +2262,7 @@ INDOT, J-LandXML, buildingSMART, SOFiSTiK's documentation, Autodesk's pages) are
 ### 13.3 Local and repository records (read on 2026-12-03)
 
 - Supabase's copywriting guide at the pin: `apps/design-system/content/docs/copywriting.mdx@86c813ec` in
-  `C:/Users/Muham/.cache/scrapex/supabase-86c813ec03e3`.
+  `<cache>/supabase-86c813ec03e3`.
 - `gh pr list --repo muhammadbayoumi/Xadd-in --state open`; `gh pr view 99` (its title, files and body);
   `gh repo view muhammadbayoumi/Xadd-in --json visibility` (private).
 - `C:/Users/Muham/.claude/skills/design-the-experience/SKILL.md`.

@@ -12,7 +12,7 @@ Conventions:
 - Code: `path:line` relative to `C:/Users/Muham/Desktop/mbi/Xadd-in` at commit `b3a4b11`, every file read with
   `git show b3a4b11:<path>`. Local `main` has since moved to `a7c70a9` and `origin/main` to `9478696`; section 1.3
   lists the cited files that changed. The working tree's `mbiXaddin.csproj` change is ignored.
-- Supabase: `path@86c813ec:line`, relative to the sparse checkout `C:/Users/Muham/.cache/scrapex/supabase-86c813ec03e3`
+- Supabase: `path@86c813ec:line`, relative to the sparse checkout `<cache>/supabase-86c813ec03e3`
   (HEAD `86c813ec03e340ffbe4aeb97cd0c5bee7a0ead94`).
 - Study files beside this one: `facts-ui-build.md`, `facts-excel.md`, `facts-host.md`, `harness-study.md`, by section.
   The rulings: `STATIONX-DECISIONS.md` row n. The Oxygen blueprint: `OXYGEN-BLUEPRINT.md` section n. The design
