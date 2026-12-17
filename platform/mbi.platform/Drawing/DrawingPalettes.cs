@@ -33,25 +33,26 @@ namespace mbi.platform.drawing
         }
 
         /// <summary>
-        /// Dark: background #262624, ink #FAF9F5, selection brand500 #D97757; the eleven lightened roles of the owner's
-        /// answer. Concrete and ring "keep their colours": read as the test palette's #a8a398 and #0e7c86.
+        /// Dark: background #262624, ink #FAF9F5, selection brand500 #D97757; the roles at the owner's 3.10:1 margin
+        /// (#623 Q2, 2026-12-17): alignment/lap, bar.1/bar, bar.2, bar.3, bar.4, ring and spiral lightened, hue kept, to
+        /// the smallest value at 3.10:1 on #262624. Concrete keeps the test palette's #a8a398.
         /// </summary>
         public static DrawingPalette Dark()
         {
             return new DrawingPalette(Hex("#262624"), Hex("#FAF9F5"), Hex("#D97757"), new Dictionary<string, Color>
             {
-                ["drawing.alignment"] = Hex("#236BD7"),
+                ["drawing.alignment"] = Hex("#256EDC"),
                 ["drawing.annotation"] = Hex("#FAF9F5"),
-                ["drawing.bar"] = Hex("#BF481D"),
-                ["drawing.bar.1"] = Hex("#BF481D"),
-                ["drawing.bar.2"] = Hex("#207E4F"),
-                ["drawing.bar.3"] = Hex("#8659BD"),
-                ["drawing.bar.4"] = Hex("#996400"),
+                ["drawing.bar"] = Hex("#C34A1D"),
+                ["drawing.bar.1"] = Hex("#C34A1D"),
+                ["drawing.bar.2"] = Hex("#218151"),
+                ["drawing.bar.3"] = Hex("#885CBF"),
+                ["drawing.bar.4"] = Hex("#9C6600"),
                 ["drawing.concrete"] = Hex("#a8a398"),
-                ["drawing.lap"] = Hex("#236BD7"),
-                ["drawing.ring"] = Hex("#0e7c86"),
+                ["drawing.lap"] = Hex("#256EDC"),
+                ["drawing.ring"] = Hex("#0E7D87"),
                 ["drawing.section-cut"] = Hex("#FAF9F5"),
-                ["drawing.spiral"] = Hex("#D51A64"),
+                ["drawing.spiral"] = Hex("#D91B66"),
                 ["drawing.structure"] = Hex("#FAF9F5"),
             });
         }

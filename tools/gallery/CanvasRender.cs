@@ -212,7 +212,7 @@ namespace mbi.gallery
             };
             yield return new CanvasState
             {
-                Id = "07-selection", Title = "A selection: a click on a bar (selection colour, 2 DIP wider)", Scene = elevation,
+                Id = "07-selection", Title = "A selection: a click on a bar (selection colour, 2 DIP wider, over a 2 DIP halo in the background, #623)", Scene = elevation,
                 Act = (c, s) => c.Click(c.Device(CanvasScenes.OnABar(s))),
                 Markers = (c, s) => new[] { (7, c.DeviceBoundsOf(c.Selected).Location) },
             };

@@ -12,7 +12,7 @@ namespace mbi.platform.drawing
     /// MOCK (#149 stage 4, branch claude/canvas-149-stage4-mock, never merges): the canvas a module returns as a side-pane
     /// tab's body. Owner-drawn (#149 row 1), no chrome and no padding (W-S6, -7769712782). One back buffer keyed by the
     /// scene's version, the view, the palette, the DPI and the size; hover and selection are drawn over it with
-    /// <see cref="SceneRenderer.Highlight"/>. The wheel zooms ×1.2 about the pointer, a drag pans, the drawing opens fitted
+    /// <see cref="SceneRenderer"/>'s Highlight (the selection with its halo, #623 Q1). The wheel zooms ×1.2 about the pointer, a drag pans, the drawing opens fitted
     /// (Q1); Home fits, + and − zoom about the centre, Ctrl+arrows pan (Q3); the arrows move the selection, Enter asks for
     /// the row, Escape clears (row 10). A draw that throws paints the placeholder (row 12).
     /// </summary>
@@ -432,7 +432,7 @@ namespace mbi.platform.drawing
             }
 
             if (!selected.IsEmpty)
-                renderer.Highlight(g, view, entities.ShapesOf(selected), palette.Selection, 2);
+                renderer.Highlight(g, view, entities.ShapesOf(selected), palette.Selection, 2, palette.Background, 2);   // #623 Q1: a 2 DIP halo
         }
 
         private Color OwnColour(Primitive shape)
