@@ -40,6 +40,14 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     public static class PileSections
     {
+        /// <summary>A pile type's cuts, from its cage's length and its three kinds of zone rows.</summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <returns>The cuts, in order down the cage; empty when no level is kept.</returns>
+        internal static IReadOnlyList<SectionCut> CutsOf(PileTypeSchedule type)
+        {
+            return Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones);
+        }
+
         /// <summary>Cuts a pile type's cross-sections along its cage and letters them in order.</summary>
         /// <param name="cageLength">The cage's length, mm.</param>
         /// <param name="longitudinal">The pile type's longitudinal zone rows, in order.</param>
@@ -83,7 +91,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The levels between which a pile type's cross-sections are cut, the list <see cref="Cuts"/> reads: the top of the
-        /// cage, and where each zone ends short of its bottom; two ends within the core's tolerance
+        /// cage, and where each zone ends short of the cage's bottom; two ends within the core's tolerance
         /// (<see cref="BarCutting.Tolerance"/>) are one, and they come shallowest first. The elevation writes them as its
         /// levels too.
         /// </summary>
@@ -91,7 +99,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="longitudinal">The pile type's longitudinal zone rows, in order.</param>
         /// <param name="spiral">The pile type's spiral zone rows, in order.</param>
         /// <param name="rings">The pile type's ring zone rows, in order.</param>
-        /// <returns>The levels, mm down from the top of the cage, shallowest first; empty when no level is kept</returns>
+        /// <returns>The levels, mm down from the top of the cage, shallowest first; empty when no level is kept.</returns>
         /// <exception cref="ArgumentNullException">A list is null.</exception>
         /// <exception cref="ArgumentException">A list holds a null row.</exception>
         internal static IReadOnlyList<double> Levels(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,

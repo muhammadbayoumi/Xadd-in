@@ -1011,7 +1011,7 @@ namespace mbi.rebarx.core
                 double ds = zone.Bar;
                 double pitch = ((SpiralZoneRow)zone).Pitch;
                 double outside = inner + 2 * ds;
-                double perTurn = BarCutting.HelixTurn(inner + ds, pitch);
+                double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds));

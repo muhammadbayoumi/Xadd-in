@@ -2,6 +2,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Modules;              // ModuleCatalog (the module controls and their owners)
 using mbiXaddin.Core.Notifications;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Setup;
@@ -83,6 +84,10 @@ namespace mbiXaddin
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand;
         private IAssetCommand _assetCommand;
+
+        // One per catalogue module, in ribbon order (design 2.5.5). Host types only: a module command names no mbi.*
+        // type, so holding them here loads nothing of a module at start-up (rule L3).
+        private readonly List<ModuleCommand> _moduleCommands = new List<ModuleCommand>();
         private IDataCommand _dataCommand;
 
         // ─── State guards ───
@@ -239,6 +244,7 @@ namespace mbiXaddin
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
             _assetCommand = ActivatorUtilities.CreateInstance<AssetCommand>(AddinServices.Provider, this.btnSyncAssets);
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
+            CreateModuleCommands();
 
             // Force a ribbon icon re-apply after every MANUAL icon check (feature), even when the
             // check found nothing new and the policy would otherwise skip it.
@@ -306,6 +312,11 @@ namespace mbiXaddin
             try
             {
                 foreach (var tab in this.Tabs)
+                {
+                    // The Module tab is the module system's alone: its groups have one owner each (design 2.5.5, G15),
+                    // and restoring "every hidden group" would bring back a group its owner hid.
+                    if (!FirstRunSetupView.ShouldReduceTab(tab.Name)) continue;
+
                     foreach (var group in tab.Groups)
                     {
                         if (ReferenceEquals(group, this.grpFirstRunSetup)) continue;
@@ -313,6 +324,7 @@ namespace mbiXaddin
                         group.Visible = false;
                         _hiddenGroupsForSetup.Add(group);
                     }
+                }
 
                 _logger?.LogInfo(
                     $"First run: {_hiddenGroupsForSetup.Count} ribbon group(s) hidden — only 'Setup' shows until " +
@@ -715,7 +727,8 @@ namespace mbiXaddin
             || item == this.btnSyncAssets        // AssetCommand         (AssetButtonView)
             || item == this.mnuNotifications     // NotificationPresenter
             || item == this.btnDiesel            // RibbonControlService.RebindAllButtons
-            || item == this.btnLiquidBitumen;    //   ""  (re-asserted by RefreshDynamicRibbon)
+            || item == this.btnLiquidBitumen     //   ""  (re-asserted by RefreshDynamicRibbon)
+            || ModuleCatalog.OwnsControl(item.Name);   // ModuleCommand, by its descriptor (design 2.5.5, G4)
 
         private void ApplyStateToControls(AddinSnapshot snap)
         {
@@ -811,6 +824,9 @@ namespace mbiXaddin
                         $"{handed} left to their owners.", SourceName);
                     RefreshDynamicRibbon();
                 }
+
+                // After the latch has seen this notification, so a module button reads "blocked" from it (design 2.4.3).
+                RenderModules(snap, lockRibbon);
 
                 HandleIconStateTransition(snap);
 
@@ -1005,13 +1021,10 @@ namespace mbiXaddin
                 bool showEgypt = owned == this.tabEgypt;
                 bool showGcc = owned == this.tabGCC;
 
-                // Leave a tab that is about to be hidden BEFORE hiding it.
-                if ((this.tabEgypt.Visible && !showEgypt) || (this.tabGCC.Visible && !showGcc))
-                    ActivateTabSafely(this.tabRateX);
-
-                // Change-guarded: an unchanged region costs no COM writes and no ribbon invalidation.
-                if (this.tabEgypt.Visible != showEgypt) this.tabEgypt.Visible = showEgypt;
-                if (this.tabGCC.Visible != showGcc) this.tabGCC.Visible = showGcc;
+                // Through the one helper (design 2.5.2, G5): it leaves a tab before hiding it and writes only a
+                // change; a country tab is never activated, since appearing is the signal.
+                SetTabShown(this.tabEgypt, showEgypt, activateOnShow: false);
+                SetTabShown(this.tabGCC, showGcc, activateOnShow: false);
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -1179,6 +1192,8 @@ namespace mbiXaddin
                 _iconCommand?.Dispose();
                 _assetCommand?.Dispose();
                 _dataCommand?.Dispose();
+                foreach (ModuleCommand command in _moduleCommands) command.Dispose();
+                _moduleCommands.Clear();
             }
             catch (Exception ex)
             {
@@ -1273,23 +1288,108 @@ namespace mbiXaddin
         }
 
         private void tglShowTabRepository_Click(object sender, RibbonControlEventArgs e)
+            => ApplyOptionalTabToggle(this.tglShowTabRepository, this.tabRepository);
+
+        private void tglShowTabModule_Click(object sender, RibbonControlEventArgs e)
+            => ApplyOptionalTabToggle(this.tglShowTabModule, this.tabModule);
+
+        // ═══════════════════════════════════════════════════════════
+        // Optional tabs (design 2.5.2, guard G5)
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// The only code that writes an optional tab's Visible. The rule is OptionalTabRule's: leave a tab before hiding
+        /// it, since hiding the tab the user stands on leaves Excel on a dead tab; write only a change; and move the user
+        /// to a tab just shown only when asked (a toggle does, the region policy does not).
+        /// </summary>
+        private void SetTabShown(RibbonTab tab, bool show, bool activateOnShow)
         {
-            // 1. Get the button to determine its state (pressed or not)
-            Microsoft.Office.Tools.Ribbon.RibbonToggleButton btn = (Microsoft.Office.Tools.Ribbon.RibbonToggleButton)sender;
+            var steps = OptionalTabRule.Decide(show, tab.Visible, activateOnShow);
+            if (steps.LeaveFirst) ActivateTabSafely(this.tabRateX);
+            if (tab.Visible != steps.NewVisible) tab.Visible = steps.NewVisible;
+            if (steps.ActivateAfter) ActivateTabSafely(tab);
+        }
 
-            // 2. Leave the tab BEFORE hiding it — hiding the tab the user is standing on leaves Excel
-            //    on a dead tab. Same rule the country tabs follow in ApplyRegionTabPolicy.
-            if (!btn.Checked && this.tabRepository.Visible)
-                ActivateTabSafely(this.tabRateX);
+        /// <summary>A toggle shows or hides its tab and follows its own Checked. Guarded: a busy Excel defers it (rule E8).</summary>
+        private void ApplyOptionalTabToggle(RibbonToggleButton toggle, RibbonTab tab)
+        {
+            try
+            {
+                SetTabShown(tab, toggle.Checked, activateOnShow: true);
+            }
+            catch (COMException ex) when (InteropConstants.IsExcelBusy(ex))
+            {
+                _logger?.LogWarning($"'{tab.Name}' toggle deferred: Excel busy.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"'{tab.Name}' toggle failed: {ex.Message}", SourceName);
+            }
+        }
 
-            this.tabRepository.Visible = btn.Checked;
+        // ═══════════════════════════════════════════════════════════
+        // Modules (design 2.5.3 and 2.5.5; part (b4) of M1, #127)
+        // ═══════════════════════════════════════════════════════════
 
-            // 3. Move the user to the tab they just opened. Via the shared helper: it uses the tab's own
-            //    Name instead of a duplicated literal, null-guards RibbonUI, and reports a failure at
-            //    Warning — the old inline version logged at Debug, which is stripped from the shipped
-            //    file log, so a permanently failing activation left no evidence at all.
-            if (btn.Checked)
-                ActivateTabSafely(this.tabRepository);
+        /// <summary>
+        /// One ModuleCommand per catalogue module, given the group and button the catalogue names, found by name in the
+        /// Module tab: the ribbon itself never names a module's controls (G4), so a module is a descriptor and its
+        /// designer items. A name the designer lacks leaves that module without a button and says so.
+        /// </summary>
+        private void CreateModuleCommands()
+        {
+            foreach (ModuleDescriptor module in ModuleCatalog.All)
+            {
+                RibbonGroup group = this.tabModule.Groups.FirstOrDefault(g => g.Name == module.GroupControl);
+                string buttonName = module.Commands[0].ButtonControl;
+                RibbonButton button = group?.Items.OfType<RibbonButton>().FirstOrDefault(b => b.Name == buttonName);
+                if (button == null)
+                {
+                    _logger?.LogError(
+                        $"Module '{module.Id}' has no ribbon controls '{module.GroupControl}'/'{buttonName}' in the Module tab.",
+                        null, SourceName);
+                    continue;
+                }
+
+                _moduleCommands.Add(ActivatorUtilities.CreateInstance<ModuleCommand>(AddinServices.Provider, module, group, button));
+            }
+        }
+
+        /// <summary>Draws every module's group and button, then lets the Module toggle follow the groups.</summary>
+        private void RenderModules(AddinSnapshot snap, bool blocked)
+        {
+            foreach (ModuleCommand command in _moduleCommands) command.Render(snap, blocked);
+            ApplyModuleTabPolicy();
+        }
+
+        /// <summary>
+        /// The toggle shows only while a module group shows (default D-M2); with none left, a shown tab collapses
+        /// (CollapseModuleTabIfEmpty), since Office displays no tab without a visible group (design 2.5.3).
+        /// </summary>
+        private void ApplyModuleTabPolicy()
+        {
+            try
+            {
+                bool anyGroupVisible = _moduleCommands.Any(c => c.GroupVisible);
+                var steps = ModuleTabRule.Decide(anyGroupVisible, this.tglShowTabModule.Checked, this.tabModule.Visible);
+                if (steps.Collapse) CollapseModuleTabIfEmpty();
+                if (this.tglShowTabModule.Visible != steps.ToggleVisible) this.tglShowTabModule.Visible = steps.ToggleVisible;
+            }
+            catch (COMException ex) when (InteropConstants.IsExcelBusy(ex))
+            {
+                _logger?.LogDebug("Module tab policy deferred: Excel busy.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Module tab policy failed: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>The one place the toggle is released for the user: the last module group went while the tab showed.</summary>
+        private void CollapseModuleTabIfEmpty()
+        {
+            if (this.tglShowTabModule.Checked) this.tglShowTabModule.Checked = false;
+            SetTabShown(this.tabModule, false, activateOnShow: false);
         }
 
         private void btnLog_Click(object sender, RibbonControlEventArgs e)

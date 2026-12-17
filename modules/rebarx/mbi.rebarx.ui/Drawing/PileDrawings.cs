@@ -106,11 +106,13 @@ namespace mbi.rebarx.ui.drawing
         public IReadOnlyList<PileLeftOut> LeftOut { get; }
 
         /// <summary>
-        /// Draws every pile type of a schedule. A type that is not <see cref="PileScenes.Drawable"/> is left out for an
-        /// Error; one whose elevation's exaggeration no scene takes is left out for its proportion. Each type is asked
-        /// before it is drawn, and the version is checked first, so no scene is begun and none refuses. Each repeated mark
-        /// (V-03), which the core keeps no type under, is left out for an Error too, read from the subject its issue blocks
-        /// (<c>PileScheduleBuilder</c>, V-03), so no type is left out without a reason.
+        /// Draws every pile type of a schedule. A type an Error stopped, by a blocked bar type or an unknown section, is left
+        /// out for the Error; one whose elevation's exaggeration no scene takes is left out for its proportion. Each type is
+        /// asked before it is drawn, by the same rule the elevation refuses by, and the version is checked first, so no
+        /// scene is begun and none refuses. Each repeated mark (V-03), which the core keeps no type under, is left out for an
+        /// Error too, read from the subject its issue blocks (<c>PileScheduleBuilder</c>, V-03), so no type with a mark is
+        /// left out without a reason. A type row with no mark (V-02) is in neither list: it has no mark to list it under, and
+        /// its Error is in the schedule's issues.
         /// </summary>
         /// <param name="schedule">The project's schedule, as the core computed it.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
@@ -132,20 +134,15 @@ namespace mbi.rebarx.ui.drawing
             // One pass over the types; each drawn type costs its elevation and one section per cut.
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                if (!PileScenes.Drawable(type))
+                PileLeftOutReason? refusal = PileScenes.Refusal(type);
+                if (refusal != null)
                 {
-                    leftOut.Add(new PileLeftOut(type.Mark, PileLeftOutReason.Error, type.Row.CageLength));
-                    continue;
-                }
-                if (!Scene.TakesExaggeration(ElevationScene.Exaggeration(type.Row)))
-                {
-                    leftOut.Add(new PileLeftOut(type.Mark, PileLeftOutReason.Proportion, type.Row.CageLength));
+                    leftOut.Add(new PileLeftOut(type.Mark, refusal.Value, type.Row.CageLength));
                     continue;
                 }
 
                 var sections = new List<PileSectionDrawing>();
-                foreach (SectionCut cut in PileSections.Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones,
-                                                             type.RingZones))
+                foreach (SectionCut cut in PileSections.CutsOf(type))
                     sections.Add(new PileSectionDrawing(cut, SectionScene.Draw(type, cut, version)));
                 types.Add(new PileTypeDrawing(type.Mark, ElevationScene.Draw(type, version), sections));
             }
