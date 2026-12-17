@@ -194,7 +194,7 @@ namespace mbi.rebarx.core
         /// <summary>The bar diameter, mm.</summary>
         public double Bar { get; }
 
-        /// <summary>The cut length, mm, rounded up to a whole mm.</summary>
+        /// <summary>The cut length, mm, rounded up to the project's step (<see cref="PilePreferences.CutLengthStep"/>).</summary>
         public int Length { get; }
 
         /// <summary>How many of this bar one pile takes.</summary>
