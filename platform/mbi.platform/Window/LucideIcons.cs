@@ -33,6 +33,9 @@ namespace mbi.platform.window
             { "rotate-cw", new[] { "path M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "path M21 3v5h-5" } },
         };
 
+        // Supabase draws its top-bar icons at strokeWidth 1.5 in Lucide's 24-unit box (CollapseButton.tsx@86c813ec:37-48).
+        private const float StrokeWidth = 1.5f;
+
         /// <summary>Whether the window can draw an icon by this name.</summary>
         public static bool Has(string name) => name != null && Shapes.ContainsKey(name);
 
@@ -55,7 +58,7 @@ namespace mbi.platform.window
                 g.Clear(Color.Transparent);
                 float scale = px / 24f;
                 g.ScaleTransform(scale, scale);
-                using (var pen = new Pen(colour, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                using (var pen = new Pen(colour, StrokeWidth) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
                     foreach (string element in elements)
                     {

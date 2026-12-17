@@ -39,7 +39,7 @@ namespace mbi.platform.window
         private readonly ToolStripLabel _title;
         private readonly ToolStripDropDownButton _more;
         private readonly ToolStripControlHost _mainHost;
-        private readonly Button _main;
+        private readonly MainButton _main;
         private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
         private readonly List<IDisposable> _images = new List<IDisposable>();
         private WindowTheme _theme;
@@ -88,7 +88,7 @@ namespace mbi.platform.window
             _a2.Items.Add(_more);
             _slots[_more] = a2["a2.more"];
 
-            _main = new Button { Name = "a2.main", AutoSize = false };
+            _main = new MainButton { Name = "a2.main", AutoSize = false };
             ThemeMain(theme);
             _main.Click += (s, e) => _mainSlot?.Press();
             _mainHost = new ToolStripControlHost(_main) { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Name = "a2.main" };
@@ -159,6 +159,7 @@ namespace mbi.platform.window
         /// <summary>A2.2's colours: the pack's primary Button, or Windows' own button in a contrast theme.</summary>
         private void ThemeMain(WindowTheme theme)
         {
+            _main.Theme = theme;
             if (theme.IsContrast)
             {
                 _main.FlatStyle = FlatStyle.System;
@@ -172,7 +173,7 @@ namespace mbi.platform.window
             _main.FlatAppearance.BorderSize = 1;
             _main.FlatAppearance.BorderColor = theme.MainBorder;
             _main.FlatAppearance.MouseOverBackColor = theme.MainHover;
-            _main.FlatAppearance.MouseDownBackColor = theme.MainHover;
+            _main.FlatAppearance.MouseDownBackColor = theme.MainPressed;
         }
 
         public void ApplyDpi(int dpi)
@@ -344,7 +345,7 @@ namespace mbi.platform.window
                 item.AccessibleDescription = active ? null : reason;
                 if (LucideIcons.Has(slot.Glyph))
                 {
-                    Bitmap image = LucideIcons.Draw(slot.Glyph, active && _windowActive ? _theme.Foreground : _theme.InactiveForeground, dpi);
+                    Bitmap image = LucideIcons.Draw(slot.Glyph, active ? _theme.IconForeground : _theme.IconDisabled, dpi);
                     _images.Add(image);
                     item.Image = image;
                 }
@@ -382,4 +383,41 @@ namespace mbi.platform.window
             _images.Clear();
         }
     }
+    /// <summary>
+    /// A2.2's button. Windows draws it (FlatStyle.Flat from the pack, or FlatStyle.System in a contrast theme); the window
+    /// adds two things Windows would draw otherwise. Keyboard focus is the shared 2 DIP ring in `ring`, inset at offset 0,
+    /// in place of Windows' dotted cue (#149 -7800403240). Inactive, the whole button is drawn at half opacity over the
+    /// top row, as Supabase's Button is (disabled:opacity-50, Button.tsx@86c813ec:108), in place of Windows' grey words.
+    /// </summary>
+    internal sealed class MainButton : Button
+    {
+        public WindowTheme Theme { get; set; }
+
+        // The window draws the ring itself, so Windows' dotted cue never shows.
+        protected override bool ShowFocusCues => false;
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Theme == null || Theme.IsContrast) return;
+            var box = new Rectangle(0, 0, Width, Height);
+            if (!Enabled)
+            {
+                Color half(Color c) => WindowTheme.Over(Theme.Background, Color.FromArgb(128, c));
+                using (var fill = new SolidBrush(half(Theme.MainFill)))
+                    e.Graphics.FillRectangle(fill, box);
+                using (var edge = new Pen(half(Theme.MainBorder)))
+                    e.Graphics.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
+                TextRenderer.DrawText(e.Graphics, Text, Font, box, half(Theme.MainForeground),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            }
+            if (Focused && base.ShowFocusCues)
+            {
+                int w = Math.Max(1, (int)Math.Round(2 * DeviceDpi / 96.0));
+                using (var pen = new Pen(Theme.Focus, w) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                    e.Graphics.DrawRectangle(pen, box);
+            }
+        }
+    }
+
 }

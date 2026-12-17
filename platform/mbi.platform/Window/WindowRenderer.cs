@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -55,8 +56,10 @@ namespace mbi.platform.window
         private void DrawFocus(ToolStripItemRenderEventArgs e)
         {
             if (!e.Item.Selected || e.ToolStrip == null || !e.ToolStrip.Focused) return;
-            using (var pen = new Pen(_theme.Focus, 2f))
-                e.Graphics.DrawRectangle(pen, 1, 1, e.Item.Width - 2, e.Item.Height - 2);
+            // 2 DIP, inset inside the control's edge at offset 0: the rule shared with the canvas (#149 -7800403240).
+            int w = Math.Max(1, (int)Math.Round(2 * e.ToolStrip.DeviceDpi / 96.0));
+            using (var pen = new Pen(_theme.Focus, w) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                e.Graphics.DrawRectangle(pen, 0, 0, e.Item.Width, e.Item.Height);
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -79,12 +82,14 @@ namespace mbi.platform.window
             Image image = e.Item.Image;
             if (image == null) return;
             var button = e.Item as ToolStripButton;
-            bool onHighlight = e.Item.Enabled && (e.Item.Selected || e.Item.Pressed || (button != null && button.Checked));
-            if (_theme.IsContrast && onHighlight)
+            bool on = e.Item.Enabled && button != null && button.Checked;
+            bool onHighlight = e.Item.Enabled && (e.Item.Selected || e.Item.Pressed || on);
+            // In a contrast theme hover, press and on fill with Highlight, so the icon takes HighlightText, as the words
+            // do: Windows' own pair, never the pack's (WCAG 2.2, 1.4.11). Otherwise an icon that is on takes foreground,
+            // and one under the pointer or pressed muted-foreground (Supabase's toggle and CollapseButton, WindowTheme).
+            if (onHighlight && !(e.ToolStrip is StatusStrip))
             {
-                // In a contrast theme hover, press and on fill with Highlight, so the icon takes HighlightText, as the
-                // words do: Windows' own pair, never the pack's (WCAG 2.2, 1.4.11).
-                Color c = SystemColors.HighlightText;
+                Color c = _theme.IsContrast ? SystemColors.HighlightText : on ? _theme.Foreground : _theme.IconHover;
                 var matrix = new System.Drawing.Imaging.ColorMatrix(new[]
                 {
                     new float[] { 0, 0, 0, 0, 0 },

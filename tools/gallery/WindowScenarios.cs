@@ -45,21 +45,25 @@ namespace mbi.gallery
                     yield return Make(theme, pack, size, "running", State.Running);
                     yield return Make(theme, pack, size, "more item not available", State.MoreDisabled);
                     yield return Make(theme, pack, size, "more closed by Escape", State.MoreClosed);
-                    yield return Make(theme, pack, size, "0 issues", State.Issues0);
+                    yield return Make(theme, pack, size, "no issues", State.Issues0);
                     yield return Make(theme, pack, size, "1 issue", State.Issues1);
                     yield return Make(theme, pack, size, "theme changed while open", State.ThemeChanged);
+                    // A toggle on and another under the pointer: both in accent, the on one with its edge (question 13).
+                    yield return Make(theme, pack, size, "toggle on, another under the pointer", State.OnAndHover);
+                    yield return Make(theme, pack, size, "main action under the pointer", State.MainHover);
+                    yield return Make(theme, pack, size, "main action pressed", State.MainPressed);
+                    if (pack == PackRegistry.ClayDark)
+                    {
+                        // Stage 6: Fluent's own pressed fill in dark (0.8, words 4.40:1), beside the 0.9 the window keeps.
+                        yield return Make(theme, pack, size, "pressed option Fluent 80 in dark", State.MainPressedFluent);
+                    }
+                    yield return Make(theme, pack, size, "main action not available", State.MainDisabled);
+                    yield return Make(theme, pack, size, "main action keyboard focus", State.MainFocus);
+                    yield return Make(theme, pack, size, "calculate while it runs", State.CalculateRunning);
+                    yield return Make(theme, pack, size, "activity panel open", State.Activity);
+                    yield return Make(theme, pack, size, "sidebar collapsed", State.SidebarOff);
                 }
                 yield return Make(theme, pack, Minimum, "sidebar over the page", State.SidebarOver);
-                // A toggle on and another under the pointer: both in accent, the on one with its edge (question 13).
-                yield return Make(theme, pack, Typical, "toggle on, another under the pointer", State.OnAndHover);
-                yield return Make(theme, pack, Typical, "main action under the pointer", State.MainHover);
-                if (pack == PackRegistry.ClayDark)
-                {
-                    // Question 16, A2.2 under the pointer in dark: option 1 is the state above (brand/85, the pack's words).
-                    yield return Make(theme, pack, Typical, "q16 option 2 Supabase brand 50, words light", State.MainHoverSupabase);
-                }
-                yield return Make(theme, pack, Typical, "activity panel open", State.Activity);
-                yield return Make(theme, pack, Typical, "sidebar collapsed", State.SidebarOff);
                 yield return Make(theme, pack, Size.Empty, "maximised", State.Maximised);
             }
         }
@@ -88,7 +92,11 @@ namespace mbi.gallery
             SidebarOver,
             OnAndHover,
             MainHover,
-            MainHoverSupabase,
+            MainPressedFluent,
+            MainPressed,
+            MainDisabled,
+            MainFocus,
+            CalculateRunning,
         }
 
         private static Scenario Make(string theme, Pack pack, Size size, string name, State state)
@@ -127,16 +135,17 @@ namespace mbi.gallery
                         new ButtonAction(() => { }));
                     window.Frame = view.Frame;
                     window.SetContent(view.Root);
-                    bool main = state == State.MainAction || state == State.MainHover || state == State.MainHoverSupabase;
-                    RebarX rebarx = main ? RebarX.FirstVersion()
-                        : RebarX.R4(state == State.MoreDisabled, state == State.Issues0 ? 0 : state == State.Issues1 ? 1 : 3);
+                    bool main = state == State.MainAction || state == State.MainHover || state == State.MainPressedFluent || state == State.MainPressed
+                        || state == State.MainDisabled || state == State.MainFocus;
+                    RebarX rebarx = main ? RebarX.FirstVersion(state == State.MainDisabled)
+                        : RebarX.R4(state == State.MoreDisabled, state == State.CalculateRunning, state == State.Issues0 ? 0 : state == State.Issues1 ? 1 : 3);
                     // The sheet's name as RebarX writes it (RebarXBbs.SheetName) and «written» (owner, question 8, #306 -7796198447).
                     if (state == State.Written) rebarx.Calculate.Text = "RebarX BBS written";
                     view.Show(rebarx.Content, new Bodies(rebarx.Content), new ShellViewInfo("RebarX", null, "Book1"));
                     if (state == State.Waiting) view.ShowLine(new LineMessage(LineState.WaitingForHost));
                     if (state == State.NoMore) view.OpenPage("rebarx.inputs");
                     if (state == State.Loading) view.ShowLine(new LineMessage(LineState.Loading));
-                    if (state == State.Running) view.ShowLine(new LineMessage(LineState.Running));
+                    if (state == State.Running || state == State.CalculateRunning) view.ShowLine(new LineMessage(LineState.Running));
 
                     Size size = client.IsEmpty ? Screen.PrimaryScreen.WorkingArea.Size - new Size(80, 80) : Scale(client, window.Dpi);
                     Size frame = window.Size - window.ClientSize;
@@ -172,8 +181,9 @@ namespace mbi.gallery
                     yield return ItemMarker(a2, "a2.activity-toggle");
                     break;
                 case State.MainHover:
-                case State.MainHoverSupabase:
-                    yield return ItemMarker(a2, "a2.main");
+                case State.MainPressedFluent:
+                case State.MainPressed:
+                    // Question 16's pictures: no marker over the button whose fill they compare.
                     break;
                 case State.Normal:
                 case State.MainAction:
@@ -291,22 +301,26 @@ namespace mbi.gallery
             /// R4's shape, by the owner's #526 answers: no main action in A2.2; Recognize again in ⋯ More; Calculate in E2
             /// with its state text, beside the count of issues, which opens the Issues tab (6e3).
             /// </summary>
-            public static RebarX R4(bool recognizeOff = false, int issues = 3)
+            public static RebarX R4(bool recognizeOff = false, bool calculating = false, int issues = 3)
             {
                 // Not available: no reason is given, so the window's own fallback words show («Not available yet», #306 must 5).
                 var recognize = recognizeOff
                     ? new PageAction("rebarx.recognize", "Recognize again", null, new ButtonAction(() => { }, canRun: () => false))
                     : Other("rebarx.recognize", "Recognize again");
                 var schedule = new WindowPage("rebarx.schedule", "Bar schedule", actions: new[] { recognize }, opensWithTab: "rebarx.issues");
-                var calculate = new StatusItem("rebarx.calculate", "Calculate · inputs changed", action: new ButtonAction(() => { }));
+                // While Calculate's own work runs, its place cannot act (ButtonSlot: IsRunning gives CannotActNow), so a press
+                // does nothing; the run shows in the Activity panel with its Cancel (#262). The picture stands its CanRun in
+                // for the run, since a capture starts no work.
+                var calculate = new StatusItem("rebarx.calculate", "Calculate · inputs changed",
+                    action: new ButtonAction(() => { }, canRun: calculating ? (Func<bool>)(() => false) : null));
                 return Make(schedule, calculate, issues);
             }
 
             /// <summary>Main's 6e3 shape (#506): Write schedule in A2.2, Check the inputs and Export the schedule in ⋯ More.</summary>
-            public static RebarX FirstVersion()
+            public static RebarX FirstVersion(bool writeOff = false)
             {
                 var write = new PageAction("rebarx.write-schedule", "Write schedule", null,
-                    new ButtonAction(() => { }, emphasis: ButtonEmphasis.Primary));
+                    new ButtonAction(() => { }, canRun: writeOff ? (Func<bool>)(() => false) : null, emphasis: ButtonEmphasis.Primary));
                 var schedule = new WindowPage("rebarx.schedule", "Bar schedule",
                     actions: new[] { Other("rebarx.check", "Check the inputs"), write, Other("rebarx.export", "Export the schedule") },
                     opensWithTab: "rebarx.issues");
@@ -319,8 +333,11 @@ namespace mbi.gallery
                 var piles = new PageElement("rebarx.piles", "Piles", new[] { schedule, inputs });
                 var group = new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles });
                 var issues = new SideTab("rebarx.issues", "Issues", new[] { Other("rebarx.issues.refresh", "Check again") });
-                // The count's words are 6e3's test's, the record's only source (RebarXFirstVersionTests.Issues: count + " issues").
-                var count = new StatusItem("rebarx.issue-count", issueCount + " issues", StatusTone.Warning, opensTab: "rebarx.issues");
+                // The count's words as Supabase words its own count of issues (AdvisorSection.tsx@86c813ec:59-60): «No issues»
+                // at 0, in no tone since it warns of nothing; «1 issue»; «3 issues» in the warning tone (#647).
+                string words = issueCount == 0 ? "No issues" : issueCount == 1 ? "1 issue" : issueCount + " issues";
+                var count = new StatusItem("rebarx.issue-count", words, issueCount == 0 ? StatusTone.Neutral : StatusTone.Warning,
+                    opensTab: "rebarx.issues");
                 var items = calculate == null ? new[] { count } : new[] { count, calculate };
                 return new RebarX(new WindowContent(new[] { group }, new[] { issues }, items), calculate);
             }
@@ -421,18 +438,19 @@ namespace mbi.gallery
                         ((ToolStrip)_window.Controls.Find("A1", true)[0]).Items["a1.sidebar-toggle"].Select();
                         break;
                     case State.MainHover:
-                    case State.MainHoverSupabase:
+                    case State.MainPressedFluent:
+                    case State.MainPressed:
                     {
                         // A scripted capture moves no pointer: the button takes the fill Windows gives it under the pointer
                         // (FlatAppearance.MouseOverBackColor), set as its back colour for the picture.
                         var b = (Button)_window.Controls.Find("a2.main", true)[0];
                         b.BackColor = b.FlatAppearance.MouseOverBackColor;
-                        if (_state == State.MainHoverSupabase)
+                        if (_state == State.MainPressed) b.BackColor = b.FlatAppearance.MouseDownBackColor;
+                        if (_state == State.MainPressedFluent)
                         {
-                            // Supabase's dark:hover:bg-brand/50 with its text-foreground.
+                            // Fluent's AccentFillColorTertiary: the fill at Opacity 0.8 (Common_themeresources_any.xaml:130).
                             var c = new WinFormsColors(_pack.Colors);
-                            b.BackColor = WindowTheme.Over(c.Background, Color.FromArgb(128, c.BrandDefault));
-                            b.ForeColor = c.Foreground;
+                            b.BackColor = WindowTheme.Over(c.Background, Color.FromArgb(204, c.Brand500));
                         }
                         break;
                     }
@@ -458,6 +476,15 @@ namespace mbi.gallery
                     case State.Maximised:
                         _window.WindowState = FormWindowState.Maximized;
                         break;
+                    case State.MainFocus:
+                    {
+                        // As a keyboard user tabs to A2.2: focus cues shown (WM_CHANGEUISTATE), the button focused.
+                        SendMessage(_window.Handle, 0x0127, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+                        var b = (Button)_window.Controls.Find("a2.main", true)[0];
+                        b.Focus();
+                        b.Invalidate();
+                        break;
+                    }
                     case State.Focus:
                         // As a keyboard user reaches A1: focus cues shown (WM_CHANGEUISTATE, UIS_CLEAR, UISF_HIDEFOCUS),
                         // the strip focused, its first active button selected.

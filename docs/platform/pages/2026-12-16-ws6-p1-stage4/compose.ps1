@@ -11,20 +11,24 @@ $states = @(
   @{ n='inactive'; sizes=@('600x400','1040x640') },
   @{ n='keyboard-focus'; sizes=@('600x400','1040x640') },
   @{ n='no-further-actions'; sizes=@('600x400','1040x640') },
-  @{ n='activity-panel-open'; sizes=@('1040x640') },
-  @{ n='sidebar-collapsed'; sizes=@('1040x640') },
+  @{ n='activity-panel-open'; sizes=@('600x400','1040x640') },
+  @{ n='sidebar-collapsed'; sizes=@('600x400','1040x640') },
   @{ n='maximised'; sizes=@('screen') },
   @{ n='loading'; sizes=@('600x400','1040x640') },
   @{ n='running'; sizes=@('600x400','1040x640') },
   @{ n='more-item-not-available'; sizes=@('600x400','1040x640') },
   @{ n='more-closed-by-Escape'; sizes=@('600x400','1040x640') },
-  @{ n='0-issues'; sizes=@('600x400','1040x640') },
+  @{ n='no-issues'; sizes=@('600x400','1040x640') },
   @{ n='1-issue'; sizes=@('600x400','1040x640') },
   @{ n='theme-changed-while-open'; sizes=@('600x400','1040x640') },
   @{ n='sidebar-over-the-page'; sizes=@('600x400') },
-  @{ n='toggle-on-another-under-the-pointer'; sizes=@('1040x640') },
-  @{ n='main-action-under-the-pointer'; sizes=@('1040x640') },
-  @{ n='q16-option-2-Supabase-brand-50-words-light'; sizes=@('1040x640'); themes=@('dark') }
+  @{ n='toggle-on-another-under-the-pointer'; sizes=@('600x400','1040x640') },
+  @{ n='main-action-under-the-pointer'; sizes=@('600x400','1040x640') },
+  @{ n='main-action-pressed'; sizes=@('600x400','1040x640') },
+  @{ n='pressed-option-Fluent-80-in-dark'; sizes=@('600x400','1040x640'); themes=@('dark') },
+  @{ n='main-action-not-available'; sizes=@('600x400','1040x640') },
+  @{ n='main-action-keyboard-focus'; sizes=@('600x400','1040x640') },
+  @{ n='calculate-while-it-runs'; sizes=@('600x400','1040x640') }
 )
 $scale = 0.5
 $font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)

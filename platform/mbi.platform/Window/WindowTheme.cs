@@ -58,9 +58,11 @@ namespace mbi.platform.window
             // text-foreground (2.96:1 on Clay's brand-500): the owner's answer to question 15 (#306 -7796198447).
             Color mainFill = dark ? t.Brand500 : t.Brand400;
             Color mainBorder = dark ? Over(mainFill, Color.FromArgb(77, t.BrandDefault)) : Over(mainFill, Color.FromArgb(191, t.Brand500));
-            // Under the pointer: hover:bg-brand/80 over the top row. Supabase's dark:hover:bg-brand/50 leaves the pack's
-            // words at 2.73:1 in Clay dark, so dark takes brand/85, the nearest step that passes (4.74:1); question 16 (#306).
-            Color mainHover = Over(bg, Color.FromArgb(dark ? 217 : 204, t.BrandDefault));
+            // Under the pointer: Claude publishes no hover for its brand button, so Clay takes Fluent's accent button, the
+            // owner's source rule (#306 -7800605080): AccentFillColorSecondary, the fill at Opacity 0.9
+            // (microsoft-ui-xaml@32788e80db68 Button_themeresources.xaml:5-11, Common_themeresources_any.xaml:128-130,338-340).
+            // Question 16 settled by source (#306 -7800817477).
+            Color mainHover = Over(bg, Color.FromArgb(230, mainFill));
             return new WindowTheme(
                 pack.Id,
                 dark,
@@ -120,6 +122,30 @@ namespace mbi.platform.window
                 SystemColors.WindowText,
                 SystemColors.Highlight);
         }
+
+        /// <summary>
+        /// A2.2 pressed: Fluent's AccentFillColorTertiary, the fill at Opacity 0.8 (light, 7.45:1). In dark that leaves the
+        /// words at 4.40:1, so dark keeps the hover's 0.9 (5.11:1), the session's own until the owner answers at stage 6.
+        /// </summary>
+        public Color MainPressed => IsContrast ? MainHover : Over(Background, Color.FromArgb(IsDark ? 230 : 204, MainFill));
+
+        /// <summary>
+        /// The icons in A at rest: Supabase's text-foreground-lighter (CollapseButton.tsx@86c813ec:37-48), which its
+        /// compat.css@86c813ec:17 maps to tertiary-foreground. In a contrast theme, WindowText.
+        /// </summary>
+        public Color IconForeground => IsContrast ? Foreground : InactiveForeground;
+
+        /// <summary>
+        /// The icons in A under the pointer or pressed: Supabase's hover:text-foreground-light, which compat.css@86c813ec:16
+        /// maps to muted-foreground. A toggle that is on takes foreground (toggle.tsx@86c813ec:10, data-[state=on]:text-foreground).
+        /// </summary>
+        public Color IconHover => IsContrast ? SystemColors.HighlightText : MutedForeground;
+
+        /// <summary>
+        /// An inactive icon in A: the rest colour at half opacity, as Supabase's Button and toggle draw a disabled one
+        /// (disabled:opacity-50, Button.tsx@86c813ec:108, toggle.tsx@86c813ec:10). In a contrast theme, GrayText.
+        /// </summary>
+        public Color IconDisabled => IsContrast ? InactiveForeground : Over(Background, Color.FromArgb(128, InactiveForeground));
 
         /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
         public string Name { get; }
@@ -190,7 +216,7 @@ namespace mbi.platform.window
         /// <summary><c>brand</c>/30 (dark) or <c>brand-500</c>/75 (light) over the fill: A2.2's 1-px edge.</summary>
         public Color MainBorder { get; }
 
-        /// <summary><c>brand</c>/80 (light) or <c>brand</c>/85 (dark; question 16) over the background: A2.2 under the pointer or pressed.</summary>
+        /// <summary>A2.2's fill at 90 % over the background (Fluent's AccentFillColorSecondary): A2.2 under the pointer.</summary>
         public Color MainHover { get; }
 
         /// <summary>The colour an item's words take for its tone; the words themselves say what the tone means (WCAG 1.4.1).</summary>

@@ -57,8 +57,12 @@ def main():
         dark = label == "dark"
         main_name = "brand-500" if dark else "brand-400"
         main_fill = over(0xFF000000, p["brand500"] if dark else p["brand400"])
-        main_hover_pct = 85 if dark else 80
-        main_hover = over(p["background"], (round(255 * main_hover_pct / 100) << 24) | (p["brandDefault"] & 0xFFFFFF))
+        # Clay takes Fluent's accent button (#306 -7800817477): hover the fill at 0.9, pressed at 0.8 (dark keeps 0.9).
+        fill_at = lambda alpha: over(p["background"], (alpha << 24) | (p["brand500"] if dark else p["brand400"]) & 0xFFFFFF)
+        main_hover = fill_at(230)
+        main_pressed = fill_at(230 if dark else 204)
+        fluent_pressed = fill_at(204)
+        icon_disabled = over(p["background"], (128 << 24) | (p["tertiaryForeground"] & 0xFFFFFF))
         rows = [
             ("foreground on background (title, icons, words)", over(0xFF000000, p["foreground"]), bg, 4.5),
             ("foreground on hover, pressed or on (accent over background)", over(0xFF000000, p["foreground"]), over(p["background"], p["accent"]), 4.5),
@@ -71,21 +75,24 @@ def main():
             ("ring over background vs background (focus ring)", over(p["background"], p["ring"]), bg, 3.0),
             ("border-control-hover vs on (a toggle that is on)", over(p["background"], p["borderControlHover"]), over(p["background"], p["accent"]), 3.0),
             ("brand-fill-foreground on the main action's fill (%s)" % main_name, over(0xFF000000, p["brandFillForeground"]), main_fill, 4.5),
-            ("brand-fill-foreground on the main action under the pointer (brand/%d)" % main_hover_pct, over(0xFF000000, p["brandFillForeground"]), main_hover, 4.5),
-            ("brand-fill-foreground on brand/50, Supabase's dark hover (question 16, option 2 keeps it)", over(0xFF000000, p["brandFillForeground"]), over(p["background"], (128 << 24) | (p["brandDefault"] & 0xFFFFFF)), None),
-            ("foreground on brand/50 (question 16, option 2: the words turn light)", over(0xFF000000, p["foreground"]), over(p["background"], (128 << 24) | (p["brandDefault"] & 0xFFFFFF)), None),
-            ("foreground on the main action's fill (Supabase's text-foreground, not used)", over(0xFF000000, p["foreground"]), main_fill, None),
-            ("the main action's fill vs background", main_fill, bg, None),
-            ("border over background vs background (lines, the edge)", over(p["background"], p["border"]), bg, None),
+            ("brand-fill-foreground on the main action under the pointer (fill at 0.9, Fluent)", over(0xFF000000, p["brandFillForeground"]), main_hover, 4.5),
+            ("brand-fill-foreground on the main action pressed (light 0.8, dark 0.9)", over(0xFF000000, p["brandFillForeground"]), main_pressed, 4.5),
+            ("brand-fill-foreground on Fluent's own pressed, 0.8 (stage 6, dark only, not used yet)", over(0xFF000000, p["brandFillForeground"]), fluent_pressed, "unused"),
+            ("icons at rest, tertiary-foreground on background (Supabase foreground-lighter)", over(0xFF000000, p["tertiaryForeground"]), bg, 3.0),
+            ("icons under the pointer, muted-foreground on accent (foreground-light)", over(0xFF000000, p["mutedForeground"]), over(p["background"], p["accent"]), 3.0),
+            ("icons inactive, tertiary at 0.5 on background (WCAG 1.4.11 exempts inactive)", icon_disabled, bg, "inactive"),
+            ("foreground on the main action's fill (Supabase's text-foreground, not used)", over(0xFF000000, p["foreground"]), main_fill, "unused"),
+            ("the main action's fill vs background (its words name it; 1.4.11 asks no edge)", main_fill, bg, "no edge needed"),
+            ("border over background vs background (lines, the edge)", over(p["background"], p["border"]), bg, "decorative"),
         ]
         print("## %s: background %s, edge %s" % (label, hexed(bg), hexed(over(p["background"], p["border"]))))
         print("| Pair | Colours | Ratio | Needs |")
         print("|---|---|---|---|")
         for what, a, b, need in rows:
             r = ratio(a, b)
-            verdict = "" if need is None else ("pass" if r >= need else "FAIL")
+            verdict = "" if isinstance(need, str) else ("pass" if r >= need else "FAIL")
             failed |= verdict == "FAIL"
-            print("| %s | %s on %s | %.2f:1 | %s %s |" % (what, hexed(a), hexed(b), r, need or "decorative", verdict))
+            print("| %s | %s on %s | %.2f:1 | %s %s |" % (what, hexed(a), hexed(b), r, need, verdict))
         print()
     return 1 if failed else 0
 
