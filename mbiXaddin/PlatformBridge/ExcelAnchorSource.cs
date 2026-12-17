@@ -87,6 +87,18 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
+        /// <summary>
+        /// The held workbook of <paramref name="workbook"/>; false when it is not held or has closed (#638). The RCW stays the
+        /// table's: the caller never releases it. UI thread only.
+        /// </summary>
+        internal bool TryFindHeld(WorkbookRef workbook, out Excel.Workbook book)
+        {
+            book = null;
+            if (workbook == null || !_keys.TryFind(workbook.Key, out Excel.Workbook held) || IsClosed(held)) return false;
+            book = held;
+            return true;
+        }
+
         /// <summary>Lets go of every held workbook: the host's shutdown, before Excel quits.</summary>
         public void ReleaseAll()
         {
