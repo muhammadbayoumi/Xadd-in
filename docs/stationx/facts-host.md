@@ -569,7 +569,7 @@ All guides are under `mbiXaddin/GUIDE/`; line numbers are at `b3a4b11`. A rule t
 | E2 | Choose the channel: developer → `ILoggerService` (+ telemetry for errors); user action now → `DialogHelper`; persists until fixed → persistent alert (`AlertCatalog`); progress → `IStatusBarService`; sync run → pipeline session | Log guide `:848-880` |
 | E3 | A `private const string SourceName` per file, passed on every call | Log guide `:109-120` |
 | E4 | No PII in logs or telemetry; wrap every path in `Paths.SanitizePath()` before logging | Log guide `:791-802`, `:562-564`; Conventions Rule 4 `:202-259` |
-| E5 | Severity conversions only through `SeverityMapper`; alert types only through `AlertCatalog` | Log guide `:758-763`, `:1082-1087` |
+| E5 | One severity scale, `Severity`; a level read from text goes through `SeverityConvert.FromText` (`SeverityMapper` and `AlertCatalog` are gone) | Log guide §2.3 |
 | E6 | Messages in English; user messages say exactly what to do | Log guide `:820-831`, `:1088` |
 | E7 | The global handlers stay; never show a dialog, throw, or call a disposed service from inside them | Conventions Rule 6 `:328-375` |
 | E8 | Top-level command handlers are wrapped (`SafeExecuteAsync`); background tasks have their own `try/catch`; `Dispose` never throws | Conventions checklist `:625-628` |
@@ -594,7 +594,7 @@ All guides are under `mbiXaddin/GUIDE/`; line numbers are at `b3a4b11`. A rule t
 | R2 | Ribbon rows are loaded once and cached until a refresh; data-driven menus rebuild on open | RibbonControlService guide `:90-104`; `RibbonControlService.cs:158-167`, `:466-503` |
 | R3 | "Ship the reader first, fill the cell second": a value the installed build does not recognise is dropped (for `SEMANTIC_ROLE` the whole column rule with it), so a new column or value goes live only after the build that reads it reached everyone | `[GUIDE] Menu Shape and Filters.md:225-229` |
 | R4 | A size change on a top-level menu needs a restart; a structure change needs only a reopen; reader filters are never saved and are cleared by a sync and by closing Excel | Menu Shape guide `:81-87`, `:135` |
-| R5 | Runtime tables (`_SYS_SYNC_STATE`, `_SYS_PIPELINE_LOG`, `_SYS_PERSISTENT_ALERTS`, `_SRC`) are written only by the engine; only a live metadata refresh may delete, never an offline or cached run ("never wipe an offline user's data"); adding an alert is one `AlertCatalog` entry | ETL guide `[GUIDE] ETL & Data-Driven System (Dual-Perspective).md:35-42`, `:51`, `:107-109`, `:121-123` |
+| R5 | Runtime tables (`_SYS_SYNC_STATE`, `_SRC`) are written only by the engine; only a live metadata refresh may delete, never an offline or cached run ("never wipe an offline user's data") | ETL guide `[GUIDE] ETL & Data-Driven System (Dual-Perspective).md:35-42`, `:51`, `:107-109`, `:121-123` |
 | R6 | Every string written to a ribbon `Label`, `ScreenTip` or `SuperTip` passes `RibbonText.Clamp` (Office rejects more than 1,024 characters) | `mbiXaddin/Core/UI/RibbonButtonView.cs:56-80` |
 | R7 | Command buttons share one click throttle, `ClickThrottle` (3 s) | `mbiXaddin/Core/UI/ClickThrottle.cs:1-39` |
 | R8 | A control whose `Enabled` has an owner is listed in `HasOwner`, or the required-update release force-enables it; tabs are activated through `ActivateTabSafely`, and a tab is left before it is hidden | `mbiXRibbon.cs:738-745`, `:819-824`, `:1042-1065`, `:1301-1306` (sections 1.4 and 2) |
