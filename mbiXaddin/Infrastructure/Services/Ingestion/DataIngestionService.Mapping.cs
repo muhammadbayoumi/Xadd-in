@@ -163,7 +163,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 // T3: sampled per-cell raw-row validation — the richest human-data-entry detector.
-                // Findings flow to the developer log via ValidationLogBridge.
+                // Findings are logged once each, via ValidationLogBridge.
                 if (validateSchema != null && validatedRows < MaxValidateSampleRows)
                 {
                     ValidateRawSample(cells, plan, validateSchema, entityKey, sourceKey, currentLine);

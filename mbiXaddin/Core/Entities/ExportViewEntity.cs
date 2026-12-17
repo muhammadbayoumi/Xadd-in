@@ -235,7 +235,9 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Parsed per-view config bag from VIEW_CONFIG_RAW (same type as the entity's EXPORT_CONFIG).
-        /// Never null (empty bag when unset). Cached after first access.
+        /// Never null (empty bag when unset). Cached after first access. A bag that does not read is
+        /// reported by <see cref="Validate"/>, which every load runs (the fetch and the cache read-back),
+        /// so it reaches the log once instead of Debug output only (#700).
         /// </summary>
         [JsonIgnore]
         public ExportConfig VIEW_CONFIG
@@ -243,11 +245,12 @@ namespace mbiXaddin.Core.Entities
             get
             {
                 if (_viewConfig == null)
-                    _viewConfig = JsonSafeParser.TryParse<ExportConfig>(VIEW_CONFIG_RAW, VIEW_KEY, "VIEW_CONFIG");
+                    _viewConfig = JsonSafeParser.TryParse<ExportConfig>(VIEW_CONFIG_RAW, out _viewConfigFailure);
                 return _viewConfig;
             }
         }
         private ExportConfig _viewConfig;
+        private string _viewConfigFailure;
 
         /// <summary>
         /// Linked entities/views to open alongside this view — from VIEW_CONFIG.LinkedEntities.
@@ -340,7 +343,19 @@ namespace mbiXaddin.Core.Entities
 
             // 6. VIEW_CONFIG bag — same shape as the entity-level EXPORT_CONFIG:
             //    syntax + unknown keys, then banner styles against the shared vocabulary.
-            foreach (var r in ConfigValidator.ValidateBag<ExportConfig>("VIEW_CONFIG", VIEW_CONFIG_RAW)) yield return r;
+            bool bagSyntaxFailed = false;
+            foreach (var r in ConfigValidator.ValidateBag<ExportConfig>("VIEW_CONFIG", VIEW_CONFIG_RAW))
+            {
+                if (r.Severity >= ValidationSeverity.Error) bagSyntaxFailed = true;
+                yield return r;
+            }
+            // Valid JSON that still does not read as export settings (e.g. a text where a number goes):
+            // the whole bag falls back to its defaults. A syntax error is already the finding above.
+            if (VIEW_CONFIG != null && _viewConfigFailure != null && !bagSyntaxFailed)
+                yield return ValidationResult.Warn(
+                    "VIEW_CONFIG",
+                    $"VIEW_CONFIG could not be read as export settings ({_viewConfigFailure}); the view uses the default settings.",
+                    "CFG_BAG_UNREADABLE");
             foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "HeaderStyle", VIEW_CONFIG?.HeaderStyle, ConfigVocabulary.BannerStyles)) yield return r;
             foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "FooterStyle", VIEW_CONFIG?.FooterStyle, ConfigVocabulary.BannerStyles)) yield return r;
 

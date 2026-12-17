@@ -342,9 +342,13 @@ namespace mbiXaddin.Infrastructure.Services
                 object count = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{tableName}];");
                 return count != null && count != DBNull.Value && Convert.ToInt64(count) > 0;
             }
-            catch
+            catch (Exception ex)
             {
                 // Unknowable cache state → don't block the pipeline on the degenerate-fetch guard.
+                _log.LogWarning(
+                    $"{tableName.TrimStart('_')}: could not count the cached rows ({ex.Message}); " +
+                    "the empty fetch is accepted without the cache check (CFG_CACHE_UNREADABLE)",
+                    SourceName);
                 return false;
             }
         }
@@ -517,8 +521,8 @@ namespace mbiXaddin.Infrastructure.Services
         ///
         /// Post-deserialization validation (v2):
         ///   If entity implements IValidatableEntity, Validate() is called after deserialization.
-        ///   - Critical errors → entity REJECTED (not added to results) + logged
-        ///   - Non-critical errors → entity ACCEPTED + warnings logged
+        ///   - Critical errors → entity REJECTED (not added to results); each finding logged at Warning
+        ///   - Non-critical errors → entity ACCEPTED; each finding logged at Warning
         ///   This catches silent deserialization failures (e.g., column name mismatch,
         ///   null PKs, invalid enums) that JObject.ToObject swallows silently.
         ///
@@ -540,9 +544,12 @@ namespace mbiXaddin.Infrastructure.Services
                 int accepted = 0;
                 int rejected = 0;
                 int warned = 0;
+                int rowNumber = 0;
+                string tab = tableName.TrimStart('_');
 
                 foreach (DataRow row in dt.Rows)
                 {
+                    rowNumber++;
                     try
                     {
                         var json = new JObject();
@@ -559,6 +566,9 @@ namespace mbiXaddin.Infrastructure.Services
                         if (entity == null)
                         {
                             rejected++;
+                            _log.LogWarning(
+                                $"{tab}: cached row {rowNumber} read back as nothing; it is skipped (CFG_CACHE_ROW_UNREADABLE)",
+                                SourceName);
                             continue;
                         }
 
@@ -579,26 +589,26 @@ namespace mbiXaddin.Infrastructure.Services
                                 bool hasCritical = errors.Any(e =>
                                     e.Severity == ValidationSeverity.Critical);
 
+                                // One line per finding, at Warn: a config finding the owner fixes in the
+                                // sheet ([GUIDE] Log.md §2.4, #706 answer A). Was Debug for kept rows (#700).
+                                string key = ValidationOrchestrator.ExtractEntityKey(entity);
+                                string fate = hasCritical
+                                    ? "the row is dropped from the cache load"
+                                    : "the row is kept";
+                                foreach (var e in errors.Where(x => !x.IsValid && x.Severity != ValidationSeverity.Info))
+                                    _log.LogWarning(
+                                        $"{tab}: '{key}' {e.FieldName} → {e.Message}; read back from the cache, {fate}" +
+                                        (string.IsNullOrEmpty(e.ErrorCode) ? "" : $" ({e.ErrorCode})"),
+                                        SourceName);
+
                                 if (hasCritical)
                                 {
                                     // The entity has a critical error (such as an empty PK) — reject it
                                     rejected++;
-                                    _log.LogWarning(
-                                        $"[{tableName}] Row rejected (critical validation error): " +
-                                        string.Join("; ", errors.Where(e =>
-                                            e.Severity == ValidationSeverity.Critical)
-                                            .Select(e => e.Message)),
-                                        SourceName);
                                     continue;
                                 }
 
-                                // Non-critical warnings — accept the entity with logging
                                 warned++;
-                                _log.LogDebug(
-                                    $"[{tableName}] Row accepted with {errors.Count} warning(s): " +
-                                    string.Join("; ", errors.Take(3).Select(e => e.Message)) +
-                                    (errors.Count > 3 ? $" (+{errors.Count - 3} more)" : ""),
-                                    SourceName);
                             }
                         }
 
@@ -609,7 +619,8 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         rejected++;
                         _log.LogWarning(
-                            $"Failed to deserialize row from '{tableName}': {ex.Message}", SourceName);
+                            $"{tab}: cached row {rowNumber} could not be read ({ex.Message}); it is skipped (CFG_CACHE_ROW_UNREADABLE)",
+                            SourceName);
                     }
                 }
 

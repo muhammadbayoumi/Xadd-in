@@ -602,11 +602,9 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Validation ──
                 var report = _validator.ValidateContext(context);
 
-                // ── Surface each validation finding to the developer log ──
-                // ValidateContext catches CROSS-entity issues that single-entity Validate()
-                // cannot (e.g. a column mapping referencing a missing data source); each finding
-                // is written to the dev log via the shared ValidationLogBridge.
-                LogValidationFindings(report, context.EntityKey);
+                // ValidateContext catches CROSS-entity issues that single-entity Validate() cannot
+                // (e.g. a column mapping referencing a missing data source) and logs each finding
+                // once, at its own level. Nothing here logs them again (#700).
 
                 if (!report.IsValid)
                 {
@@ -772,35 +770,6 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 _log.LogWarning($"Offline load failed: {ex.Message}", SourceName);
                 return false;
-            }
-        }
-
-        // ============================================================
-        // HELPERS
-        // ============================================================
-
-        /// <summary>
-        /// Writes each per-entity ValidationReport finding (produced by
-        /// ValidationOrchestrator.ValidateContext during sync) to the developer log via the
-        /// shared ValidationLogBridge. Never throws — validation diagnostics must not affect
-        /// pipeline correctness. Empty reports short-circuit.
-        /// </summary>
-        private void LogValidationFindings(ValidationReport report, string entityKey)
-        {
-            if (report == null || report.Results == null || report.Results.Count == 0) return;
-            if (string.IsNullOrWhiteSpace(entityKey)) return;
-
-            try
-            {
-                // One mapping ValidationResult → developer log, shared with MetadataOrchestrator's bridge.
-                foreach (var result in report.Results)
-                    ValidationLogBridge.Raise(_log, entityKey, null, result, SourceName);
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning(
-                    $"LogValidationFindings failed for entity '{entityKey}': {ex.Message}.",
-                    SourceName);
             }
         }
     }
