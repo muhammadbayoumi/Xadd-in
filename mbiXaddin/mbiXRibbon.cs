@@ -12,7 +12,6 @@ using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Logging;   // LogMode / RuntimeMode (developer-mode gate)
 using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Setup;

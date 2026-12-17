@@ -183,10 +183,13 @@ this.mnuBritish.ItemsLoading += this.mnuDynamic_ItemsLoading;   // محرّك ا
 | Column tagged | Behaviour |
 |---------------|-----------|
 | `MENU_URL` | رابط تنزيل مباشر — يُستخدم كما هو |
-| `MENU_DRIVE_URL` | رابط Drive (view/share) → `DriveUrlResolver.ToDirectDownload` يحوّله إلى `https://drive.google.com/uc?export=download&id={ID}` قبل التنزيل |
+| `MENU_DRIVE_URL` | رابط Drive (view/share) → `DriveUrlResolver.ToDirectDownload` يحوّله إلى `https://drive.usercontent.google.com/download?id={ID}&export=download&confirm=t` قبل التنزيل |
 
-`DriveUrlResolver` يتعرّف على `…/file/d/{ID}/view` و`…/open?id={ID}`، ويترك الرابط المباشر أو غير
-المعروف كما هو. الأولوية: `MENU_URL` ثم `MENU_DRIVE_URL`.
+`DriveUrlResolver` يتعرّف على `…/file/d/{ID}/view` و`…/open?id={ID}`، وينقل الصيغة القديمة
+`drive.google.com/uc?export=download&id={ID}` إلى الجديدة: القديمة تعيد صفحة HTML (تحذير الفحص) لأي ملف أكبر من
+نحو 100 MB (#712). ويترك رابط `drive.usercontent.google.com` أو رابط تنزيل من موقع آخر أو غير المعروف كما هو.
+
+بعد التنزيل، يفحص `DownloadedFileCheck` أول 1024 بايت من الملف (#721). يرفض الملف إذا كان فارغاً، أو إذا كان صفحة ويب (`<!DOCTYPE` أو `<html`) والملف ليس `.htm`/`.html`، أو إذا كان PDF لا يبدأ بـ `%PDF-`. الملف المرفوض يُحذف ولا يُحفظ، ويرى المستخدم السبب. والملف المحفوظ في الـ cache يُفحص بنفس القواعد قبل فتحه، فإذا لم يمر يُنزَّل من جديد. الأولوية: `MENU_URL` ثم `MENU_DRIVE_URL`.
 
 > **شائع:** رابط Drive بصيغة `/file/d/…/view` لو وُسم `MENU_URL` سيحمّل صفحة HTML بدل الملف —
 > وسّمه `MENU_DRIVE_URL`.

@@ -141,8 +141,8 @@ namespace mbiXaddin.PlatformBridge
             return new ExcelTableCreationResult(ExcelTableCreationStatus.Created, block, plan, created, null, null, listsLeftOut);
         }
 
-        // Whether one of Excel's Protected View windows shows this workbook. On Excel's thread.
-        private static bool IsInProtectedView(Excel.Workbook workbook)
+        // Whether one of Excel's Protected View windows shows this workbook. On Excel's thread. ExcelResultSheets asks it too.
+        internal static bool IsInProtectedView(Excel.Workbook workbook)
         {
             Excel.Application app = null;
             Excel.ProtectedViewWindows windows = null;

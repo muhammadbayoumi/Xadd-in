@@ -290,10 +290,10 @@ namespace mbiXaddin.UI.TaskPane.Views
               "MetadataRegistry.GetVisible() \u2192 OrderBy","Takes 0 \u2014 appears first.","Same order = undefined sequence.","Negative: warned, 0 used."),
             C("ICON_KEY","O","TEXT","Ribbon button icon","Must match IconService manifest key.","Any IconService key","\"TableExcel\"","null \u2014 default icon",
               "Future: DataMenuBuilder","Default icon used.","Allowed.","Key not found: default icon, no crash."),
-            C("BUSINESS_DOMAIN","U","ENUM","Business classification","Classifies table by business area for Ribbon filtering.",
-              "MATERIAL | LABOR | EQUIPMENT | VENDOR | PROJECT | FINANCE | SYSTEM | GARB","MATERIAL for raw materials, SYSTEM for internal","null \u2014 no classification",
+            C("BUSINESS_DOMAIN","U","ENUM","Module","The module the table belongs to (RateX, StationX, RebarX, Repository), or XTable when every module shares it.",
+              "RateX | StationX | RebarX | Repository | XTable","RateX for a price table, XTable for units","null \u2014 no classification",
               "MetadataRegistry.GetByDomain()","Appears in all filters.","Expected.",
-              "DANGER (pre TASK-004): typo becomes MATERIAL (enum 0). After fix: null.",
+              "DANGER (pre TASK-004): a typo became enum 0. After fix: null.",
               "FUTURE: LOGISTICS, COMPLIANCE, TENDER. Inherited from parent."),
             C("UX_CONFIG","U","JSON","Excel sheet appearance",
               "Controls sheet look: TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines. Resolved by ConfigResolver but NOT applied yet \u2014 ExportEngine (TASK-005) will apply.",
@@ -438,7 +438,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             C("PROCESS_CONFIG","U","JSON","Null & error handling","NullStrategy, DefaultValue, ErrorStrategy, AutoTrim.",
               "Inline JSON — the $preset mechanism was retired","{\"NullStrategy\":\"UseDefault\",\"DefaultValue\":\"0\"}","null \u2014 Skip nulls, Skip errors, AutoTrim=true",
               "ConfigResolver \u2192 MapProcessConfig, DataIngestionService","Defaults: NULL stored, errors skipped.","N/A.","Invalid JSON: warned, defaults.",
-              "FUTURE: LogOnNull, StrictType, MaxLength. PipelineLogger integration."),
+              "FUTURE: LogOnNull, StrictType, MaxLength."),
         };
 
     }

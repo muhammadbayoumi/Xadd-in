@@ -15,11 +15,14 @@ namespace mbi.platform.hosting
     {
         /// <summary>
         /// Opens the module's window for <paramref name="workbook"/>, or activates the one already open (design 3.2.2).
-        /// UI thread only.
+        /// A null <paramref name="workbook"/> is the press's "no workbook" (none open, or Protected View in front): the
+        /// anchor source refuses it. UI thread only.
         /// </summary>
-        /// <exception cref="ArgumentNullException"><paramref name="factory"/> or <paramref name="workbook"/> is null.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="factory"/> is null.</exception>
         /// <exception cref="ArgumentException">The factory's <see cref="IShellContentFactory.ContentId"/> is not this module's id.</exception>
-        /// <exception cref="AnchorRefusedException">The workbook cannot own a window; its <c>Refusal</c> says why.</exception>
+        /// <exception cref="AnchorRefusedException">
+        /// The workbook cannot own a window, or there is none (null); its <c>Refusal</c> says why.
+        /// </exception>
         /// <exception cref="InvalidOperationException">
         /// The host is shut down, or the factory created no content. An exception from the factory itself passes through,
         /// with nothing left open.

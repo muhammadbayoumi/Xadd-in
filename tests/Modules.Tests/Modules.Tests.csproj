@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- IShellContent hands the window WinForms bodies, so StationX's entry tests read them (H1 task 8, #303). -->
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.core\mbi.rebarx.core.csproj" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
@@ -39,6 +44,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="Host\ModuleStatus.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleFailureDialog.cs" Link="Host\ModuleFailureDialog.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ModuleRuntimeMap.cs" Link="Host\ModuleRuntimeMap.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelResultWriteResult.cs" Link="Host\ExcelResultWriteResult.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ResultSheetsMap.cs" Link="Host\ResultSheetsMap.cs" />
   </ItemGroup>
 
 </Project>

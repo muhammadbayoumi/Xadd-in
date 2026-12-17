@@ -13,9 +13,9 @@
  *   Section 5:  Data Display     — Row, DataTable, Badge, Dot, Swatch
  *   Section 6:  Feedback         — Alert, InfoHint, Hint
  *   Section 7:  Metrics          — Stat, StatsRow, ProgressBar, ProgressWithLabel
- *   Section 8:  Pipeline         — FlowNode, MapRow, MapDetail, TimelineItem
+ *   Section 8:  Pipeline         — FlowNode, MapRow, MapDetail
  *   Section 9:  Persistent       — PersistentAlert
- *   Section 10: Status           — StatusBadge, EntityStatusDot, EntityStatusIcon, EventIcon
+ *   Section 10: Status           — StatusBadge, EntityStatusDot, EntityStatusIcon
  *   Section 11: Text Helpers     — Esc, Tr, FormatNum
  *
  * DESIGN RULES:
@@ -35,7 +35,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using mbiXaddin.Core.Constants;            // SyncStatus token vocabulary
-using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Security;   // LicenseServerTime — the project's InvariantCulture instant parser
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
@@ -361,24 +360,6 @@ h1 .accent { color: #0078D4; }
     font-family: 'Cascadia Code','Consolas',monospace;
 }
 
-/* ═══ Timeline ═══ */
-.timeline { border-left: 2px solid #E5E5E5; margin-left: 8px; padding-left: 16px; }
-.tl-item { position: relative; margin-bottom: 10px; padding: 4px 0; }
-.tl-item::before {
-    content: ''; position: absolute;
-    left: -21px; top: 7px;
-    width: 8px; height: 8px;
-    border-radius: 50%; background: #0078D4;
-}
-.tl-item.ok::before      { background: #107C10; }
-.tl-item.warning::before { background: #FFB900; }
-.tl-item.error::before   { background: #D13438; }
-.tl-item.skip::before    { background: #D1D1D1; }
-.tl-time { font-size: 10px; color: #A0A0A0; font-family: 'Cascadia Code','Consolas',monospace; }
-.tl-type { font-weight: 600; font-size: 11px; color: #242424; margin-left: 4px; }
-.tl-msg  { font-size: 11px; color: #606060; margin-top: 1px; }
-.tl-val  { font-size: 10px; color: #0078D4; font-family: 'Cascadia Code','Consolas',monospace; margin-top: 1px; }
-
 /* ═══ Persistent Alerts ═══ */
 .persistent-alert {
     display: flex; align-items: center; gap: 8px;
@@ -619,31 +600,6 @@ h1 .accent { color: #0078D4; }
         public static string MapDetail(string text) =>
             $"<div class='map-detail'>&#8627; {Esc(text)}</div>";
 
-        /// <summary>Timeline item.</summary>
-        public static string TimelineItem(string cls, string time, string type, string message,
-            string extra = null, string rawValue = null, string resolvedValue = null)
-        {
-            var sb = new StringBuilder(256);
-            sb.Append($"<div class='tl-item {cls}'>");
-            sb.Append($"<span class='tl-time'>{Esc(time)}</span>");
-            sb.Append($"<span class='tl-type'>{EventIcon(type, cls)} {Esc(type)}");
-            if (extra != null) sb.Append($" {Esc(extra)}");
-            sb.Append("</span>");
-            if (!string.IsNullOrEmpty(message))
-                sb.Append($"<div class='tl-msg'>{Esc(Tr(message, 100))}</div>");
-            if (!string.IsNullOrEmpty(rawValue) || !string.IsNullOrEmpty(resolvedValue))
-            {
-                sb.Append("<div class='tl-val'>");
-                if (!string.IsNullOrEmpty(rawValue))
-                    sb.Append($"\"{Esc(Tr(rawValue, 40))}\"");
-                if (!string.IsNullOrEmpty(resolvedValue))
-                    sb.Append($" &#8594; \"{Esc(Tr(resolvedValue, 40))}\"");
-                sb.Append("</div>");
-            }
-            sb.Append("</div>");
-            return sb.ToString();
-        }
-
         // ════════════════════════════════════════════════════════════
         // SECTION 9: PERSISTENT ALERTS
         // ════════════════════════════════════════════════════════════
@@ -716,88 +672,6 @@ h1 .accent { color: #0078D4; }
             if (!isActive) return "&#9675;";
             var v = Lookup(status ?? SyncStatus.NeverSynced);
             return v?.IconHtml ?? UnknownIconHtml;
-        }
-
-        // Pipeline event-type → icon (Unicode HTML entity), case-insensitive. Unknown types render a
-        // neutral bullet. Severity (error/warning) is handled separately at the top of EventIcon.
-        private static readonly Dictionary<string, string> EventTypeIcons =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["SYNC_START"] = "&#9654;",
-                ["SYNC_END"] = "&#9632;",
-                ["SYNC_SKIP"] = "&#9654;&#9654;",
-                ["INGEST"] = "<span style='color:#107C10'>&#10004;</span>",
-                ["MAP_RESOLVE"] = "&#8594;",
-                ["MAP_FAIL"] = "<span style='color:#D13438'>&#10007;</span>",
-                ["MAP_CONSTANT"] = "&#9552;",
-                ["PRESET_OK"] = "&#10003;",
-                ["SCHEMA_DRIFT"] = "&#9889;",
-                ["SCHEMA_CREATE"] = "&#43;",
-                ["DEFAULT_USED"] = "&#8592;",
-                ["NULL_STORED"] = "&#8709;",
-                ["ROW_DROP"] = "&#8722;",
-                ["VALIDATE"] = "&#9745;",
-                ["VALIDATE_FAIL"] = "&#9746;",
-                ["ACCESS_BLOCKED"] = "&#9632;",
-                ["REGION_BLOCKED"] = "&#9679;",
-                ["TRANSFORM_FAIL"] = "&#9881;",
-            };
-
-        /// <summary>Pipeline event icon (Unicode, no emoji).</summary>
-        public static string EventIcon(string eventType, string severity = "")
-        {
-            // The 'severity' param is loosely typed: callers pass either a
-            // severity string (ERROR/WARN/INFO/CRITICAL) or a CSS class name
-            // (error/warning/ok/skip/""). Only react to values that explicitly
-            // mean error or warning — everything else (ok/skip/empty/info)
-            // falls through to the event-type switch below.
-            //
-            // Previously, inline string compares missed CRITICAL when passed
-            // in lowercase and missed WARNING with the long form. The explicit
-            // check below covers all common variants without going through
-            // SeverityMapper (which would mis-bucket "ok"/"skip" as warnings
-            // because Normalize defaults unknown values to WARN).
-            if (!string.IsNullOrEmpty(severity))
-            {
-                string s = severity.Trim();
-                bool isError =
-                    string.Equals(s, "error", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(s, "ERROR", StringComparison.Ordinal) ||
-                    string.Equals(s, "CRITICAL", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(s, "FATAL", StringComparison.OrdinalIgnoreCase);
-                if (isError)
-                    return "<span style='color:#D13438'>&#10008;</span>";
-
-                bool isWarning =
-                    string.Equals(s, "warning", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(s, "WARN", StringComparison.Ordinal);
-                if (isWarning)
-                    return "<span style='color:#C67F00'>&#9888;</span>";
-                // For anything else (ok / skip / info / empty / unknown CSS
-                // class), fall through to the event-type switch — the caller
-                // is signalling "neutral, pick by event type".
-            }
-
-            if (eventType != null && EventTypeIcons.TryGetValue(eventType, out var icon))
-                return icon;
-            return "&#8226;";
-        }
-
-        /// <summary>Canonical severity word → semantic CSS class (error/warning/info), via the canonical
-        /// <see cref="SeverityConvert"/> — the replacement for SeverityMapper.ToCssClass in new builders.
-        /// Unknown words surface as "warning" so nothing silently renders as benign info.</summary>
-        public static string SevCss(string severity)
-        {
-            var s = SeverityConvert.FromText(severity, Severity.Warn);
-            return s >= Severity.Error ? "error" : s == Severity.Warn ? "warning" : "info";
-        }
-
-        /// <summary>Canonical severity word → Badge style token ("err"/"warn"/"info"), via
-        /// <see cref="SeverityConvert"/>. Unknown words surface as "warn".</summary>
-        public static string SevBadgeStyle(string severity)
-        {
-            var s = SeverityConvert.FromText(severity, Severity.Warn);
-            return s >= Severity.Error ? "err" : s == Severity.Warn ? "warn" : "info";
         }
 
         // ════════════════════════════════════════════════════════════

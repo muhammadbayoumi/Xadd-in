@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Forms;
 using mbi.platform;
+using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Modules;
@@ -35,13 +36,15 @@ namespace mbiXaddin.PlatformBridge
             int uiThreadId,
             CancellationToken shutdownToken,
             Version hostVersion,
-            IReadOnlyDictionary<Type, Func<object>> services)
+            IReadOnlyDictionary<Type, Func<object>> services,
+            IShell shell)
         {
             if (string.IsNullOrEmpty(moduleId)) throw new ArgumentException("A module id is required.", nameof(moduleId));
             _displayName = string.IsNullOrEmpty(displayName) ? moduleId : displayName;
             _logSource = "Module." + moduleId;
             _logger = logger;
             _services = services ?? throw new ArgumentNullException(nameof(services));
+            Shell = shell ?? throw new ArgumentNullException(nameof(shell));
 
             Log = new ModuleLogAdapter(logger, _logSource);
             Dialogs = new ModuleDialogsAdapter();
@@ -55,6 +58,9 @@ namespace mbiXaddin.PlatformBridge
         public IUiDispatcher Ui { get; }
         public CancellationToken ShutdownToken { get; }
         public Version HostVersion { get; }
+
+        /// <summary>The module's facade over the one shell host (H1 task 8, #303), named by the catalogue.</summary>
+        public IShell Shell { get; }
 
         /// <summary>
         /// Looks the type up in the map the bridge built (#303). The map is empty in M1, so every call answers false.

@@ -209,3 +209,35 @@ namespace mbiXaddin.Core.UI
         }
     }
 }
+
+namespace mbiXaddin.Core.UI
+{
+    /// <summary>
+    /// The status line at the foot of a library menu. Owner, 2026-12-17: shown on every library menu,
+    /// however few documents it holds (the old rule hid it at 5 or fewer), and worded by its numbers:
+    /// "1 document", "3 documents", "63 documents in 10 folders". Folders are the top-level sub-menus,
+    /// the ones the reader sees beside the line.
+    /// </summary>
+    public static class LibraryMenuFooter
+    {
+        /// <summary>The line's text, or null when the menu holds no document (nothing to report).</summary>
+        public static string Text(int documents, int folders)
+        {
+            if (documents <= 0) return null;
+
+            string text = Count(documents, "document", "documents");
+            if (folders > 0) text += " in " + Count(folders, "folder", "folders");
+            return text;
+        }
+
+        /// <summary>The line for a built tree: every leaf, and the top-level groups.</summary>
+        public static string Text(System.Collections.Generic.IReadOnlyList<MenuNode> tree)
+            => tree == null
+                ? null
+                : Text(System.Linq.Enumerable.Sum(tree, n => n.LeafCount),
+                       System.Linq.Enumerable.Count(tree, n => !n.IsLeaf));
+
+        private static string Count(int n, string one, string many)
+            => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
+    }
+}

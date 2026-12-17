@@ -290,8 +290,7 @@
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
     <Compile Include="Core\Utils\JsonSafeParser.cs" />
     <Compile Include="Core\Utils\DriveUrlResolver.cs" />
-    <Compile Include="Infrastructure\Pipeline\PipelineDomain.cs" />
-    <Compile Include="Infrastructure\Pipeline\PipelineSql.cs" />
+    <Compile Include="Core\Utils\DownloadedFileCheck.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Constants\SyncStatus.cs" />
@@ -461,6 +460,9 @@
     <Compile Include="PlatformBridge\ExcelResultSheetSteps.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetContent.cs" />
     <Compile Include="PlatformBridge\ExcelResultWriter.cs" />
+    <Compile Include="PlatformBridge\ExcelResultWriteResult.cs" />
+    <Compile Include="PlatformBridge\ResultSheetsMap.cs" />
+    <Compile Include="PlatformBridge\ExcelResultSheets.cs" />
     <Compile Include="PlatformBridge\NativeDpiApi.cs" />
     <Compile Include="PlatformBridge\ShellSettingsFile.cs" />
     <Compile Include="PlatformBridge\ExcelAnchorSource.cs" />
