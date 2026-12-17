@@ -615,13 +615,8 @@ namespace mbiXaddin.Core.Entities
  *   MaxLength       (int)     — truncate text values exceeding N characters.
  *   To add: property in MapProcessConfig + handle in DataIngestionService.
  *
- * ── PipelineLogger integration ───────────────────────────────────────────────────────────────────
- *   When PipelineLogger is built, DataIngestionService should log every mapping event:
- *     - MAP_RESOLVE: which source column matched (or failed to match)
- *     - TRANSFORM: input → output for each transform step
- *     - DEFAULT_USED: when NullStrategy=UseDefault was applied
- *     - TYPE_CONVERT: when SmartConverter changed the value type
- *   These events are written to _SYS_PIPELINE_LOG for review in ETL Inspector.
+ * ── Logging ──────────────────────────────────────────────────────────────────────────────────────
+ *   Mapping problems go to the one log (ILoggerService), from DataIngestionService.
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */

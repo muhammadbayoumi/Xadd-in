@@ -23,7 +23,6 @@ using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.UI;
 using Newtonsoft.Json.Linq;
 using System;
@@ -104,7 +103,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 // Fingerprint ONLY the tables the rebuild actually drops and recreates. Hashing the whole
                 // DDL text meant a comment edit, a re-indent, or a change to a never-dropped table
-                // (_SYS_PIPELINE_LOG, _SYS_PERSISTENT_ALERTS) triggered a destructive rebuild that could not
+                // (_SYS_SYNC_STATE) triggered a destructive rebuild that could not
                 // fix anything. Falling back to the full text when extraction fails is deliberate: an extra
                 // rebuild is wasteful, but hashing a subset that quietly lost a table would hide real drift.
                 var guardedTables = new List<string>();
@@ -137,18 +136,15 @@ namespace mbiXaddin.Infrastructure.Services
                 if (storedHash == currentHash)
                 {
                     // Structure unchanged. CREATE IF NOT EXISTS is cheap insurance against a manually
-                    // dropped table; the additive alert migrations are idempotent.
+                    // dropped table; dropping the retired log tables is a no-op once they are gone.
                     _db.ExecuteNonQuery(ddl);
-                    EnsureAlertColumns();
-                    EnsureAlertDedupIndex();
+                    DropRetiredLogTables();
                 }
                 else if (storedHash == null && !anchorTableExists)
                 {
                     // Fresh install — nothing to drop.
                     _log.LogInfo("TIER-1 fresh install: creating system tables.", SourceName);
                     _db.ExecuteNonQuery(ddl);
-                    EnsureAlertColumns();
-                    EnsureAlertDedupIndex();
                     SaveTier1Fingerprint(currentHash, "SCHEMA_CREATED");
                 }
                 else if (!allowDestructiveRebuild)
@@ -164,8 +160,7 @@ namespace mbiXaddin.Infrastructure.Services
                         "Deferring destructive rebuild until the next online sync; cached system tables preserved.",
                         SourceName);
                     _db.ExecuteNonQuery(ddl);
-                    EnsureAlertColumns();
-                    EnsureAlertDedupIndex();
+                    DropRetiredLogTables();
                     return;
                 }
                 else
@@ -245,8 +240,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Drops and recreates the entity-backed TIER-1 tables inside ONE transaction: a crash
         /// mid-rebuild rolls back to the previous schema AND the previous fingerprint, so the rebuild
         /// simply retries on the next startup. The drop list is SchemaGuardMap (single source) — the
-        /// three operational tables (_SYS_PERSISTENT_ALERTS, _SYS_PIPELINE_LOG, _SYS_SYNC_STATE) are
-        /// never dropped. TIER-1 data is re-fetched on the next online sync (existing behavior: an
+        /// operational table _SYS_SYNC_STATE is never dropped. TIER-1 data is re-fetched on the next online sync (existing behavior: an
         /// offline boot right after a schema change sees empty metadata until that sync).
         /// </summary>
         private void RebuildTier1Tables(string ddl, string currentHash, string storedHash, bool insideCallerTransaction)
@@ -268,7 +262,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{entry.TableName}];");
 
                 _db.ExecuteNonQuery(ddl);
-                EnsureAlertColumns();   // additive ALTER on the non-dropped alerts table
                 SaveTier1Fingerprint(currentHash, "SCHEMA_REBUILT");
 
                 if (ownTransaction && !_db.Commit())
@@ -282,7 +275,7 @@ namespace mbiXaddin.Infrastructure.Services
                 throw;
             }
 
-            EnsureAlertDedupIndex();
+            DropRetiredLogTables();
 
             // Record the TIER-1 schema rebuild in the developer log.
             _log.LogDebug(
@@ -295,41 +288,29 @@ namespace mbiXaddin.Infrastructure.Services
             => _db.StampSchemaFingerprint("_TIER1_SCHEMA", hash, status);
 
         /// <summary>
-        /// P4.2/P4.3: dedupe existing unresolved alerts then ensure the partial UNIQUE index the
-        /// atomic upsert (LogPersistentAlert) relies on. Guarded — must not block startup.
+        /// Drops the two tables of the retired pipeline log (_SYS_PIPELINE_LOG, _SYS_PERSISTENT_ALERTS). Nothing
+        /// has written to them since PipelineLogger was removed on 2026-07-15 (1ff07e37); the add-in keeps one
+        /// log, ILoggerService (#703, the owner's answer on #706). DROP TABLE also drops their indexes, and IF
+        /// EXISTS makes every later start a no-op. Guarded: it must not block startup.
         /// </summary>
-        private void EnsureAlertDedupIndex()
+        private void DropRetiredLogTables()
         {
-            try { _db.ExecuteNonQuery(AlertSql.DedupAndIndexSql()); }
-            catch (Exception alertEx)
+            foreach (string table in RetiredLogTables)
             {
-                _log.LogWarning($"Alert dedup/index migration skipped: {alertEx.Message}", SourceName);
+                try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"Could not drop the retired log table {table}: {ex.Message}", SourceName);
+                }
             }
         }
+
+        /// <summary>The retired pipeline log's tables, dropped once by <see cref="DropRetiredLogTables"/>.</summary>
+        internal static readonly string[] RetiredLogTables = { "_SYS_PIPELINE_LOG", "_SYS_PERSISTENT_ALERTS" };
 
         /// <summary>First 8 hex chars of a fingerprint for log lines; "NULL" when absent.</summary>
         private static string Trunc8(string hash) =>
             string.IsNullOrEmpty(hash) ? "NULL" : hash.Substring(0, Math.Min(8, hash.Length));
-
-        /// <summary>
-        /// Idempotently adds the P4 structured-identity columns (COLUMN_KEY, CODE) to
-        /// _SYS_PERSISTENT_ALERTS on existing databases — the table is never dropped on schema upgrade,
-        /// so ALTER is the only way. No-op when the columns already exist (fresh DBs get them from
-        /// BuildTier1Setup). Never throws — a failed migration must not block startup.
-        /// </summary>
-        private void EnsureAlertColumns()
-        {
-            try
-            {
-                // Shared idempotent additive migration (each call is independently guarded + never throws).
-                _db.EnsureColumn("_SYS_PERSISTENT_ALERTS", "COLUMN_KEY", "TEXT");
-                _db.EnsureColumn("_SYS_PERSISTENT_ALERTS", "CODE", "TEXT");
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"Alert column migration skipped: {ex.Message}", SourceName);
-            }
-        }
 
         /// <summary>
         /// Collects an abort reason for a REGISTRY-CRITICAL sheet: transport failure (FailReason)

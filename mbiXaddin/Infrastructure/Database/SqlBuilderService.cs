@@ -9,7 +9,7 @@
  * RESPONSIBILITIES:
  *   DDL  → BuildCreateTable, BuildIndexScript, BuildDropTable, BuildFullSetupScript
  *   DML  → BuildTruncate, BuildSelectAll, BuildSelectByPk, BuildSelectWhere, BuildCount
- *   META → BuildTier1Setup (fixed DDL for the 6 system tables + _SYS_PIPELINE_LOG)
+ *   META → BuildTier1Setup (fixed DDL for the system tables)
  *   HASH → BuildSchemaHash (fingerprint for schema drift detection)
  *   UTIL → Sanitize, MapToSqliteType
  * ======================================================================================================== */
@@ -320,46 +320,6 @@ CREATE TABLE IF NOT EXISTS [_SYS_DATA_MAP] (
 );
 
 -- ═══════════════════════════════════════════════════════════
--- TIER-1: Pipeline Execution Log
--- Records every event during data sync: validation, mapping,
--- transforms, ingestion, preset resolution, warnings, errors.
--- Used by: PipelineLogger (write), EtlInspectorView (read),
---          DiagnosticsPanel (read), future PipelineReportPanel.
--- Retention: auto-purged after 30 days by PipelineLogger.
--- ═══════════════════════════════════════════════════════════
-
-CREATE TABLE IF NOT EXISTS [_SYS_PIPELINE_LOG] (
-    LOG_ID          INTEGER PRIMARY KEY AUTOINCREMENT,
-
-    -- WHO: which entity and source triggered this event
-    SESSION_ID      TEXT    NOT NULL,           -- GUID — links all events from one sync run
-    ENTITY_KEY      TEXT    NOT NULL,           -- FK → SYS_DEFINITIONS (which table)
-    SOURCE_KEY      TEXT,                       -- FK → SYS_DATA_SOURCES (which source, null for entity-level events)
-
-    -- WHAT: the event itself
-    EVENT_TYPE      TEXT    NOT NULL,           -- SYNC_START | SYNC_END | VALIDATE | SCHEMA_DRIFT |
-                                                -- MAP_RESOLVE | MAP_FAIL | TRANSFORM | TRANSFORM_FAIL |
-                                                -- INGEST | ROW_DROP | DEFAULT_USED | TYPE_CONVERT |
-                                                -- PRESET_OK | PRESET_FAIL | PRESET_MISSING |
-                                                -- WARNING | ERROR | INFO
-    SEVERITY        TEXT    NOT NULL DEFAULT 'INFO',  -- INFO | WARN | ERROR | CRITICAL
-    MESSAGE         TEXT    NOT NULL,           -- Human-readable event description (English)
-
-    -- CONTEXT: optional structured data for detailed analysis
-    COLUMN_KEY      TEXT,                       -- ATTRIBUTE_KEY if event is column-specific
-    RAW_VALUE       TEXT,                       -- Original value before transform (if applicable)
-    RESOLVED_VALUE  TEXT,                       -- Value after transform / default applied
-    DETAILS_JSON    TEXT,                       -- Extra context as JSON (row index, transform chain, etc.)
-
-    -- METRICS: for summary/aggregation
-    ROW_COUNT       INTEGER,                   -- Number of rows affected (for INGEST, ROW_DROP events)
-    DURATION_MS     INTEGER,                   -- Duration in milliseconds (for SYNC_START→SYNC_END)
-
-    -- WHEN
-    CREATED_AT      TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-
--- ═══════════════════════════════════════════════════════════
 -- TIER-1: Export Views (multiple views per entity)
 -- Enables one entity to appear as multiple menu items,
 -- each showing different columns with custom aliases.
@@ -382,45 +342,12 @@ CREATE TABLE IF NOT EXISTS [_SYS_EXPORT_VIEWS] (
     IS_ACTIVE         INTEGER DEFAULT 1,
     VIEW_CONFIG       TEXT
 );
--- ═══════════════════════════════════════════════════════════
--- TIER-1: Persistent Alerts (survive across sync sessions)
--- Stores warnings and errors that must remain visible until
--- the underlying issue is resolved by the user.
--- Unlike _SYS_PIPELINE_LOG (which records every event per session),
--- this table tracks UNRESOLVED issues across multiple syncs.
--- Used by: DataIngestionService (write), EtlConsoleBuilder (read).
--- ═══════════════════════════════════════════════════════════
-
-CREATE TABLE IF NOT EXISTS [_SYS_PERSISTENT_ALERTS] (
-    ALERT_ID    INTEGER PRIMARY KEY AUTOINCREMENT,
-    ENTITY_KEY  TEXT    NOT NULL,
-    SOURCE_KEY  TEXT,
-    SEVERITY    TEXT    NOT NULL DEFAULT 'WARNING',
-    ALERT_TYPE  TEXT    NOT NULL,
-    MESSAGE     TEXT    NOT NULL,
-    COLUMN_KEY  TEXT,
-    CODE        TEXT,
-    FIRST_SEEN  TEXT    NOT NULL DEFAULT (datetime('now')),
-    LAST_SEEN   TEXT    NOT NULL DEFAULT (datetime('now')),
-    OCCURRENCE  INTEGER NOT NULL DEFAULT 1,
-    IS_RESOLVED INTEGER NOT NULL DEFAULT 0,
-    RESOLVED_AT TEXT
-);
-
 -- Indices for fast lookup and filtering
 CREATE INDEX IF NOT EXISTS [IDX_SCHEMA_ENTITY]  ON [_SYS_SCHEMA_RULES]  (ENTITY_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_SOURCES_TARGET] ON [_SYS_DATA_SOURCES]  (TARGET_ENTITY_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_MAP_PROFILE]    ON [_SYS_DATA_MAP]      (PROFILE_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_VIEWS_ENTITY]  ON [_SYS_EXPORT_VIEWS]  (ENTITY_KEY);
 
-
--- Pipeline log indices — optimized for EtlInspectorView queries
-CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SESSION]  ON [_SYS_PIPELINE_LOG] (SESSION_ID);
-CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_ENTITY]   ON [_SYS_PIPELINE_LOG] (ENTITY_KEY);
-CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SOURCE]   ON [_SYS_PIPELINE_LOG] (SOURCE_KEY);
-CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_TYPE]     ON [_SYS_PIPELINE_LOG] (EVENT_TYPE);
-CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SEVERITY] ON [_SYS_PIPELINE_LOG] (SEVERITY);
-CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_DATE]     ON [_SYS_PIPELINE_LOG] (CREATED_AT);
 
 -- ═══════════════════════════════════════════════════════════
 -- TIER-1: Ribbon Menu (dynamic region-aware menu items)
@@ -449,17 +376,6 @@ CREATE TABLE IF NOT EXISTS [_SYS_RIBBON_CONTROLS] (
 );
 
 
-
---PERSISTENT_ALERTS
-CREATE INDEX IF NOT EXISTS [IDX_ALERTS_ENTITY]   ON [_SYS_PERSISTENT_ALERTS] (ENTITY_KEY);
-CREATE INDEX IF NOT EXISTS [IDX_ALERTS_RESOLVED] ON [_SYS_PERSISTENT_ALERTS] (IS_RESOLVED);
--- Composite index optimized for the LogPersistentAlert deduplication query
--- (SELECT ... WHERE ENTITY_KEY=? AND ALERT_TYPE=? AND IS_RESOLVED=0 AND MESSAGE=?).
--- With this index SQLite can index-seek directly to the candidate rows and
--- only string-compare MESSAGE on the 1-3 matching rows instead of scanning.
--- Note: IDX_ALERTS_ENTITY above becomes partially redundant; SQLite's query
--- planner picks the better one — keeping both costs ~minimal storage.
-CREATE INDEX IF NOT EXISTS [IDX_ALERTS_DEDUP]    ON [_SYS_PERSISTENT_ALERTS] (ENTITY_KEY, ALERT_TYPE, IS_RESOLVED);
 
 -- RIBBON_CONTROLS
 CREATE INDEX IF NOT EXISTS [IDX_RIBBON_CONTROL] ON [_SYS_RIBBON_CONTROLS] (CONTROL_KEY);
