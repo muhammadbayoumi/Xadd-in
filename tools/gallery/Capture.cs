@@ -83,7 +83,7 @@ namespace mbi.gallery
                 var placed = markers.Select(m => ScreenBounds(m.Control)).ToList();
                 record.Markers.AddRange(markers.Select(m => new MarkerRow(m.Element, m.Type)));
 
-                using (Bitmap picture = CopyArea(area))
+                using (Bitmap picture = Native.CopyScreen(area))
                 {
                     PaintMarkers(picture, area.Location, placed);
 
@@ -119,19 +119,6 @@ namespace mbi.gallery
                 }
             }
             return record;
-        }
-
-        // The screen when it can be read; on a desktop of its own (no window on the user's screen), the windows composed.
-        private static Bitmap CopyArea(Rectangle area)
-        {
-            try
-            {
-                return Native.CopyScreen(area);
-            }
-            catch (InvalidOperationException)
-            {
-                return Native.ComposeWindows(area, BackdropColour);
-            }
         }
 
         private static string Describe(Exception ex) => ex.GetType().Name + ": " + ex.Message;
