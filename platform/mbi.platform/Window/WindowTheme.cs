@@ -46,7 +46,8 @@ namespace mbi.platform.window
                 false,
                 bg,
                 Over(bg, t.Foreground),
-                // The caption glyphs' tone is stage 5 round 2's should 6 (#306), settled at stage 6 before this merges.
+                // A3's glyphs: Claude gives no caption, so Windows' own (owner's source rule, #306 -7800605080): the title
+                // bar guide draws them in the primary text colour, and in the tertiary one while the window is inactive.
                 Over(bg, t.Foreground),
                 Over(bg, t.MutedForeground),
                 Over(bg, t.TertiaryForeground),
