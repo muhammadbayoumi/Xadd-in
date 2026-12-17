@@ -63,7 +63,15 @@ namespace Platform.Tests.Editing
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 After(() => _inner.InsertRows(schema, position, rows));
 
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => After(() => _inner.DeleteRows(schema, rows));
+            /// <summary>The next deletes wait as if Excel were busy, as many as this.</summary>
+            public int DeletesBusy;
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
+            {
+                if (DeletesBusy == 0) return After(() => _inner.DeleteRows(schema, rows));
+                DeletesBusy--;
+                return WriteResult.Fail(WriteOutcome.Busy, "Busy as asked.");
+            }
 
             private WriteResult After(Func<WriteResult> call)
             {
@@ -845,7 +853,7 @@ namespace Platform.Tests.Editing
             rig.Store.SetCell("items", 5, "No", N(7));
             rig.Service.RetryPending();
 
-            Assert.DoesNotContain(Assert.Single(rig.Changes).Rekeyed, k => k.OldKey == "2");
+            Assert.Equal(new[] { "3>7@5" }, Keys(Assert.Single(rig.Changes)));
         }
 
         [Fact]
@@ -859,7 +867,7 @@ namespace Platform.Tests.Editing
             rig.Store.SetCell("items", 6, "No", N(8));
             rig.Service.RetryPending();
 
-            Assert.DoesNotContain(Assert.Single(rig.Changes).Rekeyed, k => k.NewKey == "9");
+            Assert.Equal(new[] { "2>8@6" }, Keys(Assert.Single(rig.Changes)));
         }
 
         [Fact]
@@ -967,6 +975,82 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditRefusal.DuplicateKey, ticket.Refusal);
             Assert.Equal(3, ticket.Problems.Count);
             Assert.All(ticket.Problems, p => Assert.Equal("The key '9' is also on 2 new rows.", p.Message));
+        }
+
+        // #555 re-review 2 (R1 S1): the first read after an unread write is diffed against the table the window expects.
+
+        private static IEnumerable<string> Keys(ModelChange change) =>
+            change.Rekeyed.Select(k => k.OldKey + ">" + k.NewKey + "@" + k.SheetRow.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        [Fact]
+        public void A_hand_rekey_of_the_row_the_window_renumbered_follows_the_windows_rekey_once_read()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            rig.Service.Submit(new EditBatch("renumber").Set("items", rig.At(5), "No", N(9)));
+
+            // The user renumbers the row again before Excel lets the window read.
+            rig.Store.SetCell("items", 5, "No", N(7));
+            rig.Service.RetryPending();
+
+            Assert.Equal(new[] { "2>9@5", "9>7@5" }, Keys(Assert.Single(rig.Changes)));
+            Assert.Equal("7", rig.At(5).Key);
+        }
+
+        [Fact]
+        public void The_windows_delete_among_repeated_keys_is_no_rekey_once_read()
+        {
+            var rig = new Rig(Row(1, "a", 10), Row(4, "d", 20), Row(5, "e", 30), Row(4, "f", 40), Row(5, "g", 50));
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            EditTicket ticket = rig.Service.Submit(new EditBatch("delete 1").DeleteRow("items", rig.At(4)));
+            Assert.Equal(EditStatus.Written, ticket.Status);
+
+            rig.Service.RetryPending();
+
+            Assert.Empty(Assert.Single(rig.Changes).Rekeyed);
+            Assert.Equal(new[] { "4", "5", "4", "5" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void The_windows_set_delete_and_insert_unread_name_only_its_own_rekey_and_the_users()
+        {
+            Rig rig = Five();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+
+            // Key 1 becomes 8, key 3 goes, 9 comes in above key 5: 8,2,4,9,5 at rows 4 to 8.
+            EditTicket ticket = rig.Service.Submit(new EditBatch("mixed").Set("items", rig.At(4), "No", N(8))
+                .DeleteRow("items", rig.At(6)).InsertRow("items", 4, Values(9, "z")));
+            Assert.Equal(EditStatus.Written, ticket.Status);
+
+            // The user renumbers key 4, which the delete moved up to row 6, and key 5, which the insert moved to row 8.
+            rig.Store.SetCell("items", 6, "No", N(6));
+            rig.Store.SetCell("items", 8, "No", N(7));
+            rig.Service.RetryPending();
+
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Equal(ChangeOrigin.Window, change.Origin);
+            Assert.Equal(new[] { "1>8@4", "4>6@6", "5>7@8" }, Keys(change));
+            Assert.Equal(new[] { "8", "2", "6", "9", "7" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        [Fact]
+        public void A_batch_written_over_two_runs_unread_names_only_the_users_rekey()
+        {
+            Rig rig = Five();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            rig.Script.DeletesBusy = 1;
+
+            // The set is written and its read back is refused; Excel is busy for the delete, which waits.
+            EditTicket ticket = rig.Service.Submit(new EditBatch("two runs").Set("items", rig.At(4), "No", N(8))
+                .DeleteRow("items", rig.At(6)));
+            Assert.Equal(EditStatus.Waiting, ticket.Status);
+
+            // The user renumbers key 4 by hand meanwhile; the read before the delete names both.
+            rig.Store.SetCell("items", 7, "No", N(6));
+            rig.Service.RetryPending();
+
+            Assert.Equal(new[] { "1>8", "4>6" }, rig.Changes.SelectMany(c => c.Rekeyed).Select(k => k.OldKey + ">" + k.NewKey));
+            Assert.Equal(new[] { "8", "2", "6", "5" }, rig.Table.Rows.Select(r => r.Key));
         }
     }
 }
