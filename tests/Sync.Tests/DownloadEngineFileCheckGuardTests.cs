@@ -51,6 +51,15 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void Every_caller_takes_the_reason_and_none_negates_it()
+        {
+            string dense = Dense();
+            Assert.Equal(4, Regex.Matches(dense, @"StreamToDiskAsync\(url,").Count);
+            Assert.DoesNotMatch(@"!await StreamToDiskAsync|!awaitStreamToDiskAsync", dense);
+            Assert.Contains("if(directError!=null)returnDownloadResult.Fail(", dense);
+        }
+
+        [Fact]
         public void The_open_path_reports_the_check_s_reason_to_the_user()
         {
             string dense = Dense();

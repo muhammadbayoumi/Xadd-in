@@ -386,8 +386,9 @@ namespace mbiXaddin.Infrastructure.Engines
                     // Stream to disk (10-A) instead of buffering the whole file in memory.
                     // ConfigureAwait(true): the continuation opens the file via Excel COM and must resume
                     // on the VSTO UI thread (see ExportEngine.SafeRenderToSheetAsync).
-                    if (!await StreamToDiskAsync(url, path, scope).ConfigureAwait(true))
-                        return DownloadResult.Fail("DIRECT", "Download failed.");
+                    string directError = await StreamToDiskAsync(url, path, scope).ConfigureAwait(true);
+                    if (directError != null)
+                        return DownloadResult.Fail("DIRECT", directError);
 
                     long size = new FileInfo(path).Length;
                     if (size == 0)

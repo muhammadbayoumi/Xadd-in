@@ -12,18 +12,20 @@
  *
  * The rules:
  *   - an empty file is refused;
- *   - a file whose first bytes are a web page (<!DOCTYPE or <html, after any BOM or white space) is
- *     refused unless its name ends .htm or .html;
+ *   - a file whose first bytes are a markup document is refused unless its name ends .htm or .html.
+ *     What counts as one is decided once, by SourceIntegrityGate.LooksLikeMarkup (<!DOCTYPE, <html,
+ *     <?xml after any BOM or white space), the rule ingestion already uses for the same failure;
  *   - a .pdf must hold "%PDF-" within its first 1024 bytes, where PDF readers look for it.
  * Other types are not checked against a signature: a spreadsheet source may hand over CSV or TSV under
  * an .xlsx name today, and that is not this check's to refuse.
  *
- * Pure and dependency-free (System + System.IO + System.Text) so it is unit-tested directly.
+ * Pure (System, System.IO, System.Text and SourceIntegrityGate, itself pure) so it is unit-tested directly.
  * ======================================================================================================== */
 
 using System;
 using System.IO;
 using System.Text;
+using mbiXaddin.Infrastructure.Services;
 
 namespace mbiXaddin.Core.Utils
 {
@@ -48,7 +50,8 @@ namespace mbiXaddin.Core.Utils
             string ext = (Path.GetExtension(fileName ?? string.Empty) ?? string.Empty).ToLowerInvariant();
             if (ext == ".htm" || ext == ".html") return null;
 
-            if (StartsLikeWebPage(head)) return WebPageInsteadOfFile;
+            int sniff = Math.Min(head.Length, SourceIntegrityGate.MarkupSniffChars);
+            if (SourceIntegrityGate.LooksLikeMarkup(Encoding.UTF8.GetString(head, 0, sniff))) return WebPageInsteadOfFile;
 
             if (ext == ".pdf" && IndexOf(head, PdfHeader, HeadLength) < 0) return NotAPdf;
 
@@ -58,8 +61,9 @@ namespace mbiXaddin.Core.Utils
         /// <summary>
         /// Reads the first <see cref="HeadLength"/> bytes of <paramref name="path"/> and checks them as
         /// <see cref="Problem"/> does. The extension comes from <paramref name="nameForType"/> when given
-        /// (a ".part" file being downloaded under its final name), otherwise from the path. A missing or
-        /// unreadable file counts as empty.
+        /// (a ".part" file being downloaded under its final name), otherwise from the path. A missing file
+        /// counts as empty. A file that exists but cannot be read now (held by another process) is not
+        /// judged: null.
         /// </summary>
         public static string ProblemOnDisk(string path, string nameForType = null)
         {
@@ -76,30 +80,15 @@ namespace mbiXaddin.Core.Utils
                     Array.Copy(buf, head, read);
                 }
             }
-            catch (IOException) { return EmptyFile; }
-            catch (UnauthorizedAccessException) { return EmptyFile; }
+            // [EXPECTED] A lock or an access refusal says nothing about the file's content, so this check
+            // passes it on: the move or the open that follows meets the same lock and reports it there.
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
 
             return Problem(nameForType ?? path, head);
         }
 
         private static readonly byte[] PdfHeader = Encoding.ASCII.GetBytes("%PDF-");
-
-        private static bool StartsLikeWebPage(byte[] head)
-        {
-            int i = 0;
-            if (head.Length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) i = 3;
-            while (i < head.Length && (head[i] == 0x20 || head[i] == 0x09 || head[i] == 0x0D || head[i] == 0x0A)) i++;
-
-            return StartsWithIgnoreCase(head, i, "<!doctype") || StartsWithIgnoreCase(head, i, "<html");
-        }
-
-        private static bool StartsWithIgnoreCase(byte[] data, int at, string ascii)
-        {
-            if (data.Length - at < ascii.Length) return false;
-            for (int k = 0; k < ascii.Length; k++)
-                if (char.ToLowerInvariant((char)data[at + k]) != ascii[k]) return false;
-            return true;
-        }
 
         /// <summary>First index of <paramref name="pattern"/> wholly inside the first <paramref name="within"/> bytes.</summary>
         private static int IndexOf(byte[] data, byte[] pattern, int within)

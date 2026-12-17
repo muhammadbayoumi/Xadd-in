@@ -4,7 +4,7 @@ using System.Text;
 using mbiXaddin.Core.Utils;
 using Xunit;
 
-namespace UI.Tests
+namespace Core.Tests
 {
     // Guards the check that keeps a web page from being saved, or served from the cache, as a library
     // file (#721: Drive's 2.5 KB warning page was saved as the AASHTO 2024 PDF and served on every open).
@@ -18,6 +18,7 @@ namespace UI.Tests
         [InlineData("<html lang=\"en\">")]
         [InlineData("  \r\n\t<HTML>")]
         [InlineData("\uFEFF<!DOCTYPE html>")]
+        [InlineData("<?xml version=\"1.0\"?><Error><Code>AccessDenied</Code></Error>")]
         public void A_web_page_is_refused_where_a_pdf_was_expected(string head)
             => Assert.Equal(DownloadedFileCheck.WebPageInsteadOfFile,
                 DownloadedFileCheck.Problem("Code.pdf", B(head)));
@@ -77,6 +78,19 @@ namespace UI.Tests
                 Assert.Null(DownloadedFileCheck.ProblemOnDisk(part, null)); // its own ".part": no PDF rule
             }
             finally { File.Delete(part); }
+        }
+
+        [Fact]
+        public void ProblemOnDisk_does_not_judge_a_file_it_cannot_read_now()
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".pdf");
+            try
+            {
+                File.WriteAllText(path, "%PDF-1.7");
+                using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Assert.Null(DownloadedFileCheck.ProblemOnDisk(path));
+            }
+            finally { File.Delete(path); }
         }
 
         [Fact]
