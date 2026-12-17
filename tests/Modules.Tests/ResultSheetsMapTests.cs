@@ -71,8 +71,8 @@ namespace Modules.Tests
         private static ResultSheetPlan RefusedPlan() =>
             Plan(BbsSheet(), new ExistingSheet("Notes", null, new[] { new ExistingTable("RebarX_BBS", 1, 1, new[] { "A", "B" }, 3) }, 3));
 
-        private static ExcelResultSheetWritten Sheet(string name, Exception pageSetupError = null) =>
-            new ExcelResultSheetWritten(name, true, false, Fingerprint, new[] { "RebarX_Old" }, new[] { "RebarX_BBS" }, pageSetupError);
+        private static ExcelResultSheetWritten Sheet(string name, Exception pageSetupError = null, bool created = true, bool isDiverted = false) =>
+            new ExcelResultSheetWritten(name, created, isDiverted, Fingerprint, new[] { "RebarX_Old" }, new[] { "RebarX_BBS" }, pageSetupError);
 
         private static readonly Func<string, bool> There = name => true;
 
@@ -116,12 +116,15 @@ namespace Modules.Tests
         public void Written_keeps_each_sheet_and_turns_the_page_setup_error_into_whether_it_applied()
         {
             var result = new ExcelResultWriteResult(ExcelResultWriteStatus.Written,
-                                                    new[] { Sheet("A"), Sheet("B", new InvalidOperationException("no printer")) });
+                                                    new[] { Sheet("A"), Sheet("B", new InvalidOperationException("no printer"), created: false, isDiverted: true) });
 
             ResultSheetsWrite mapped = ResultSheetsMap.From(result, There);
 
             Assert.Equal(new[] { "A", "B" }, mapped.Sheets.Select(s => s.SheetName));
             Assert.Equal(new[] { true, false }, mapped.Sheets.Select(s => s.PageSetupApplied));
+            // Each sheet's own Created and IsDiverted come through, not one value for all.
+            Assert.Equal(new[] { true, false }, mapped.Sheets.Select(s => s.Created));
+            Assert.Equal(new[] { false, true }, mapped.Sheets.Select(s => s.IsDiverted));
             WrittenResultSheet a = mapped.Sheets[0];
             Assert.True(a.Created);
             Assert.False(a.IsDiverted);
