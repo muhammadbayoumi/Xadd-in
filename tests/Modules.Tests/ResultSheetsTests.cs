@@ -144,6 +144,7 @@ namespace Modules.Tests
 
             Assert.Throws<ArgumentNullException>(() => ResultSheetsWrite.Refused("RebarX BBS", null));
             Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Refused(null, refusal));
+            Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Refused(" ", refusal));
         }
 
         // ---- Blocked ----
@@ -162,6 +163,7 @@ namespace Modules.Tests
             Assert.Empty(result.Sheets);
             Assert.Empty(result.Tables);
             Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Blocked(block, "RebarX BBS"));
+            Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Blocked(block, ""));
         }
 
         [Theory]
@@ -189,6 +191,7 @@ namespace Modules.Tests
             Assert.Equal(new[] { "RebarX_BBS", "RebarX_MassBySize" }, result.Tables);
             Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Blocked(ResultSheetsBlock.HeaderRowHidden, "RebarX BBS"));
             Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Blocked(ResultSheetsBlock.HeaderRowHidden, "RebarX BBS", new string[0]));
+            Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Blocked(ResultSheetsBlock.HeaderRowHidden, "RebarX BBS", new[] { "RebarX_BBS", " " }));
         }
 
         [Fact]
@@ -204,22 +207,40 @@ namespace Modules.Tests
         public void A_failure_on_a_sheet_rewritten_in_place_names_it_cut_off()
         {
             var error = new InvalidOperationException("Excel refused the insert.");
-            ResultSheetsWrite result = ResultSheetsWrite.Failed(new[] { Sheet("A") }, "RebarX BBS", rewrittenInPlace: true, leftSheet: null, error: error);
+            ResultSheetsWrite result = ResultSheetsWrite.Failed(new[] { Sheet("A") }, "RebarX BBS", cutOff: true, leftSheet: null, error: error,
+                                                                possiblyDroppedTables: new[] { "RebarX_Old" });
 
             Assert.Equal(ResultSheetsWriteStatus.Failed, result.Status);
             Assert.Equal(new[] { "A" }, result.Sheets.Select(s => s.SheetName));
             Assert.Equal("RebarX BBS", result.SheetName);
             Assert.Equal("RebarX BBS", result.CutOffSheet);
+            Assert.Equal(new[] { "RebarX_Old" }, result.PossiblyDroppedTables);
             Assert.Null(result.LeftSheet);
             Assert.Same(error, result.Error);
+            Assert.Empty(ResultSheetsWrite.Failed(null, "RebarX BBS", cutOff: true, leftSheet: null, error: error).PossiblyDroppedTables);
+            Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Failed(null, "RebarX BBS", true, null, error, new[] { "RebarX_Old", " " }));
+        }
+
+        [Fact]
+        public void A_failure_on_an_in_place_sheet_already_gone_cuts_nothing_off_and_loses_no_table()
+        {
+            // Open throws when the plan's sheet is no longer in the workbook (#642 quality S1): there is no sheet to name.
+            var error = new InvalidOperationException("The workbook has no sheet named 'RebarX BBS'.");
+            ResultSheetsWrite result = ResultSheetsWrite.Failed(null, "RebarX BBS", cutOff: false, leftSheet: null, error: error);
+
+            Assert.Equal("RebarX BBS", result.SheetName);
+            Assert.Null(result.CutOffSheet);
+            Assert.Null(result.LeftSheet);
+            Assert.Empty(result.PossiblyDroppedTables);
+            Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Failed(null, "RebarX BBS", false, null, error, new[] { "RebarX_Old" }));
         }
 
         [Fact]
         public void A_failure_on_a_sheet_added_cuts_nothing_off_and_names_the_sheet_Excel_would_not_delete()
         {
             var error = new InvalidOperationException("x");
-            ResultSheetsWrite deleted = ResultSheetsWrite.Failed(null, "RebarX BBS", rewrittenInPlace: false, leftSheet: null, error: error);
-            ResultSheetsWrite left = ResultSheetsWrite.Failed(null, "RebarX BBS", rewrittenInPlace: false, leftSheet: "RebarX BBS", error: error);
+            ResultSheetsWrite deleted = ResultSheetsWrite.Failed(null, "RebarX BBS", cutOff: false, leftSheet: null, error: error);
+            ResultSheetsWrite left = ResultSheetsWrite.Failed(null, "RebarX BBS", cutOff: false, leftSheet: "RebarX BBS", error: error);
 
             Assert.Null(deleted.CutOffSheet);
             Assert.Null(deleted.LeftSheet);
@@ -232,6 +253,7 @@ namespace Modules.Tests
             Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Failed(null, "RebarX BBS", false, "Other", error));
             Assert.Throws<ArgumentNullException>(() => ResultSheetsWrite.Failed(null, "RebarX BBS", true, null, null));
             Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Failed(null, "", true, null, error));
+            Assert.Throws<ArgumentException>(() => ResultSheetsWrite.Failed(new WrittenResultSheet[] { null }, "RebarX BBS", false, null, error));
         }
 
         // ---- #533 item 1: the words after a write cut off ----
@@ -241,8 +263,8 @@ namespace Modules.Tests
         {
             Assert.Equal("RebarX couldn't finish the results", ResultSheetsCopy.CutOffTitle("RebarX"));
             Assert.Equal(
-                "Writing stopped partway through the sheet 'RebarX BBS', so it holds only part of the new results. RebarX won't write " +
-                "to this sheet again as it stands. Delete the sheet, or put its tables back as RebarX wrote them, then calculate again.",
+                "Writing stopped partway through the sheet 'RebarX BBS', so it may hold only part of the new results. Calculate again. " +
+                "If RebarX then refuses the sheet, delete it or put its tables back as RebarX wrote them.",
                 ResultSheetsCopy.CutOffBody("RebarX", "RebarX BBS"));
 
             Assert.Throws<ArgumentNullException>(() => ResultSheetsCopy.CutOffTitle(null));

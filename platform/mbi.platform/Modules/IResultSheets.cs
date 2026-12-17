@@ -15,6 +15,9 @@ namespace mbi.platform.modules
         /// rewritten in place, and each sheet's stamp is written last with <paramref name="inputFingerprint"/>, which is stamped as
         /// given: checking it against the tables is the module's. Like every write it clears Excel's undo list.
         /// Runs on Excel's thread: a call from any other thread throws <see cref="System.InvalidOperationException"/>.
+        /// A failure while planning, before any sheet is touched (reading the workbook's sheets and tables, or two sheets of the
+        /// set planned onto one name), is not a <see cref="ResultSheetsWrite"/>: the exception reaches the module as it is, and
+        /// the workbook is unchanged. Every ending after the first sheet is touched is a <see cref="ResultSheetsWrite"/>.
         /// </summary>
         /// <param name="workbook">The workbook to write into.</param>
         /// <param name="set">The sheets, in the order they are written.</param>

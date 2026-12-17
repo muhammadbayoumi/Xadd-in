@@ -20,7 +20,8 @@ namespace mbi.platform.modules
         /// <summary>
         /// A step failed after writing began. The sheets before it are written. A sheet this write added is deleted again,
         /// unless Excel would not (<see cref="ResultSheetsWrite.LeftSheet"/>); a sheet rewritten in place is left as far as
-        /// the write got (<see cref="ResultSheetsWrite.CutOffSheet"/>).
+        /// the write got (<see cref="ResultSheetsWrite.CutOffSheet"/>), and may have lost tables of earlier layouts
+        /// (<see cref="ResultSheetsWrite.PossiblyDroppedTables"/>).
         /// </summary>
         Failed,
     }
@@ -99,7 +100,7 @@ namespace mbi.platform.modules
 
         private ResultSheetsWrite(ResultSheetsWriteStatus status, IReadOnlyList<WrittenResultSheet> sheets, string sheetName,
                                   ResultSheetRefusal refusal, ResultSheetsBlock block, IReadOnlyList<string> tables, Exception error,
-                                  string leftSheet, string cutOffSheet)
+                                  string leftSheet, string cutOffSheet, IReadOnlyList<string> possiblyDroppedTables)
         {
             Status = status;
             Sheets = sheets;
@@ -110,6 +111,7 @@ namespace mbi.platform.modules
             Error = error;
             LeftSheet = leftSheet;
             CutOffSheet = cutOffSheet;
+            PossiblyDroppedTables = possiblyDroppedTables;
         }
 
         /// <summary>How it ended.</summary>
@@ -137,12 +139,21 @@ namespace mbi.platform.modules
         public string LeftSheet { get; }
 
         /// <summary>
-        /// For <see cref="ResultSheetsWriteStatus.Failed"/> on a sheet rewritten in place, that sheet; otherwise <c>null</c>. It is
-        /// left as far as the write got, under its old stamp, which is written last (the owner on #303, «اترك الختم للنهاية»).
-        /// When rows were already inserted, the next press refuses it <see cref="ResultSheetRefusalKind.TablesMoved"/>, which no
-        /// agreement lifts (#303 -7748861389), so the module tells the user what to do: <see cref="ResultSheetsCopy.CutOffBody"/> (#533 item 1).
+        /// For <see cref="ResultSheetsWriteStatus.Failed"/> on a sheet rewritten in place that is still in the workbook, that sheet;
+        /// otherwise <c>null</c>, and also when the sheet was gone before the write reached it, since nothing of it was cut off. It
+        /// is left as far as the write got, under its old stamp, which is written last (the owner on #303, «اترك الختم للنهاية»).
+        /// The next press may refuse it: when rows were already inserted it refuses <see cref="ResultSheetRefusalKind.TablesMoved"/>,
+        /// which no agreement lifts (#303 -7748861389); otherwise it may read the sheet as changed by hand, which an agreement can
+        /// lift. So the module tells the user what to do: <see cref="ResultSheetsCopy.CutOffBody"/> (#533 item 1).
         /// </summary>
         public string CutOffSheet { get; }
+
+        /// <summary>
+        /// For <see cref="ResultSheetsWriteStatus.Failed"/> with a <see cref="CutOffSheet"/>, the tables of earlier layouts the write was
+        /// to delete from it, which may already be gone for good; the user is told, as after a write (the owner's answer 5 on #303).
+        /// Otherwise empty.
+        /// </summary>
+        public IReadOnlyList<string> PossiblyDroppedTables { get; }
 
         /// <summary>Every sheet of the set was written: <paramref name="sheets"/>, in the set's order.</summary>
         public static ResultSheetsWrite Written(IEnumerable<WrittenResultSheet> sheets)
@@ -152,7 +163,7 @@ namespace mbi.platform.modules
             if (list.Count == 0) throw new ArgumentException("A written set has at least one sheet.", nameof(sheets));
             if (list.Any(s => s == null)) throw new ArgumentException("A sheet is missing.", nameof(sheets));
             return new ResultSheetsWrite(ResultSheetsWriteStatus.Written, list.AsReadOnly(), null, null, ResultSheetsBlock.None, NoTables,
-                                         null, null, null);
+                                         null, null, null, NoTables);
         }
 
         /// <summary>The plan of <paramref name="sheetName"/> refused, for <paramref name="refusal"/>'s reason. Nothing was written.</summary>
@@ -161,7 +172,7 @@ namespace mbi.platform.modules
             if (string.IsNullOrWhiteSpace(sheetName)) throw new ArgumentException("A sheet name is required.", nameof(sheetName));
             if (refusal == null) throw new ArgumentNullException(nameof(refusal));
             return new ResultSheetsWrite(ResultSheetsWriteStatus.Refused, NoSheets, sheetName, refusal, ResultSheetsBlock.None, NoTables,
-                                         null, null, null);
+                                         null, null, null, NoTables);
         }
 
         /// <summary>
@@ -192,32 +203,38 @@ namespace mbi.platform.modules
                 throw new ArgumentException("Only a hidden header row names tables, and it names at least one.", nameof(tables));
             if (named.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("A table name is missing.", nameof(tables));
             return new ResultSheetsWrite(ResultSheetsWriteStatus.Blocked, NoSheets, sheetName, null, block, named.AsReadOnly(),
-                                         null, null, null);
+                                         null, null, null, NoTables);
         }
 
         /// <summary>
         /// The write of <paramref name="sheetName"/> failed with <paramref name="error"/> after <paramref name="written"/> were
-        /// written. A sheet <paramref name="rewrittenInPlace"/> is cut off (<see cref="CutOffSheet"/>); a sheet added that Excel
-        /// would not delete again is <paramref name="leftSheet"/>, which can only be that sheet.
+        /// written. <paramref name="cutOff"/> is true for a sheet rewritten in place that is still in the workbook, which is then
+        /// <see cref="CutOffSheet"/>; it is false for a sheet added, and for an in-place sheet already gone when the write reached it.
+        /// A sheet added that Excel would not delete again is <paramref name="leftSheet"/>, which can only be that sheet. The tables
+        /// the cut-off sheet may have lost are <paramref name="possiblyDroppedTables"/>.
         /// </summary>
-        public static ResultSheetsWrite Failed(IEnumerable<WrittenResultSheet> written, string sheetName, bool rewrittenInPlace, string leftSheet,
-                                               Exception error)
+        public static ResultSheetsWrite Failed(IEnumerable<WrittenResultSheet> written, string sheetName, bool cutOff, string leftSheet,
+                                               Exception error, IEnumerable<string> possiblyDroppedTables = null)
         {
             if (string.IsNullOrWhiteSpace(sheetName)) throw new ArgumentException("A sheet name is required.", nameof(sheetName));
             if (error == null) throw new ArgumentNullException(nameof(error));
-            if (leftSheet != null && (rewrittenInPlace || !string.Equals(leftSheet, sheetName, StringComparison.Ordinal)))
+            if (leftSheet != null && (cutOff || !string.Equals(leftSheet, sheetName, StringComparison.Ordinal)))
                 throw new ArgumentException("Only the sheet this write added and failed on can be left.", nameof(leftSheet));
             List<WrittenResultSheet> list = (written ?? Enumerable.Empty<WrittenResultSheet>()).ToList();
             if (list.Any(s => s == null)) throw new ArgumentException("A sheet is missing.", nameof(written));
+            List<string> dropped = (possiblyDroppedTables ?? Enumerable.Empty<string>()).ToList();
+            if (dropped.Count > 0 && !cutOff)
+                throw new ArgumentException("Only a sheet cut off can have lost tables.", nameof(possiblyDroppedTables));
+            if (dropped.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("A table name is missing.", nameof(possiblyDroppedTables));
             return new ResultSheetsWrite(ResultSheetsWriteStatus.Failed, list.AsReadOnly(), sheetName, null, ResultSheetsBlock.None, NoTables,
-                                         error, leftSheet, rewrittenInPlace ? sheetName : null);
+                                         error, leftSheet, cutOff ? sheetName : null, dropped.AsReadOnly());
         }
     }
 
     /// <summary>
     /// The words a module shows after a write through <see cref="IResultSheets"/> (#638). The first is the message after a write
-    /// cut off midway (#533 item 1): the sheet is left as far as the write got, the next press refuses it, and no agreement
-    /// lifts that, so the words say what to do.
+    /// cut off midway (#533 item 1): the sheet is left as far as the write got and the next press may refuse it, so the words say
+    /// what to do. The owner chose these words on 2026-12-17 (#638 -7799091212).
     /// </summary>
     public static class ResultSheetsCopy
     {
@@ -233,9 +250,9 @@ namespace mbi.platform.modules
         {
             if (moduleName == null) throw new ArgumentNullException(nameof(moduleName));
             if (sheetName == null) throw new ArgumentNullException(nameof(sheetName));
-            return "Writing stopped partway through the sheet '" + sheetName + "', so it holds only part of the new results. " + moduleName +
-                   " won't write to this sheet again as it stands. Delete the sheet, or put its tables back as " + moduleName +
-                   " wrote them, then calculate again.";
+            return "Writing stopped partway through the sheet '" + sheetName + "', so it may hold only part of the new results. " +
+                   "Calculate again. If " + moduleName + " then refuses the sheet, delete it or put its tables back as " + moduleName +
+                   " wrote them.";
         }
     }
 }
