@@ -142,7 +142,7 @@ namespace mbi.platform.modules
         /// For <see cref="ResultSheetsWriteStatus.Failed"/> on a sheet rewritten in place that is still in the workbook, that sheet;
         /// otherwise <c>null</c>, and also when the sheet was gone before the write reached it, since nothing of it was cut off. It
         /// is left as far as the write got, under its old stamp, which is written last (the owner on #303, «اترك الختم للنهاية»).
-        /// The next press may refuse it: when rows were already inserted it refuses <see cref="ResultSheetRefusalKind.TablesMoved"/>,
+        /// The next press may refuse it: when rows were already inserted or deleted it refuses <see cref="ResultSheetRefusalKind.TablesMoved"/>,
         /// which no agreement lifts (#303 -7748861389); otherwise it may read the sheet as changed by hand, which an agreement can
         /// lift. So the module tells the user what to do: <see cref="ResultSheetsCopy.CutOffBody"/> (#533 item 1).
         /// </summary>
