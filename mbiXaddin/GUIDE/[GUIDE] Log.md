@@ -52,7 +52,7 @@ public interface ILoggerService : IDisposable          // Core/Logging/ILoggerSe
     void LogTrace(string message, string source = null);   // يُحذف من Release (#55)
     void LogDebug(string message, string source = null);
     void LogInfo(string message, string source = null);
-    void LogWarning(string message, string source = null);
+    void LogWarning(string message, string source = null); // becomes LogWarn in L3
     void LogError(string message, Exception ex = null, string source = null);
     void LogCritical(string message, Exception ex = null, string source = null);
     string GetBreadcrumbs();
@@ -61,7 +61,8 @@ public interface ILoggerService : IDisposable          // Core/Logging/ILoggerSe
 }
 ```
 
-اسم `LogWarning` يبقى كما هو رغم أن المستوى اسمه `Warn`: تغييره يمسّ 322 استدعاءً لكسب لا يغيّر سلوكاً. *اختيار الجلسة.*
+**`LogWarning` يصبح `LogWarn`** ليطابق اسم المستوى `Warn`. الكود الجديد يكتب `LogWarn` من أول يوم يوجد فيه. *المصدر:* قرار المالك على #706، 2026-12-17: «اعتماده مع LogWarn».
+*اليوم:* اسم الدالة `LogWarning`، في 322 استدعاءً. يعيد الجزء **L3** تسميتها، ولا يتغيّر السلوك.
 
 ### 2.3 المستويات: مقياس واحد
 
@@ -287,8 +288,8 @@ public interface IStatusBarService        // Infrastructure/UI/StatusBarService.
 
 | الجزء | ماذا | الحالة |
 |---|---|---|
-| L1 | حذف الـ log القديم في قاعدة البيانات (#703) | PR #710 |
+| L1 | حذف الـ log القديم في قاعدة البيانات (#703) | تمّ: PR #710، 16a8a09 |
 | L2 | ملاحظات config مرة واحدة وعلى مستواها؛ حذف السطر الكاذب؛ تسجيل ما يُبتلع (#700) | لم يبدأ |
-| L3 | مقياس واحد: `CRITICAL` في الملف، حذف المقاييس الميتة (#704) | لم يبدأ |
+| L3 | مقياس واحد: `CRITICAL` في الملف، حذف المقاييس الميتة، و`LogWarning` → `LogWarn` (#704) | لم يبدأ |
 | L4a–d | `LogSource = nameof(…)` في كل كلاس، وtest يرفض استدعاءً بلا مصدر (#704) | لم يبدأ |
 | L5 | `FindingCodes` ورموز ملاحظات config (#704) | لم يبدأ |
