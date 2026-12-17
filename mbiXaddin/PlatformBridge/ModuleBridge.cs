@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -36,6 +37,9 @@ namespace mbiXaddin.PlatformBridge
         private static ShellHostServices _shellServices;
         // The one shell host (design 3.5.1), made on first use (rule L5); shut down first at Excel's exit (3.2.6).
         private static ShellHost _shell;
+        // The shell's anchor source, made and forgotten with it: the press reads its workbook through it (H1 task 8), so
+        // the press and the window share the one held-workbook table (#557).
+        private static ExcelAnchorSource _anchors;
 
         // The window's minimum in logical pixels: mbi.window.core's WindowSizes.MinimumWidth and MinimumHeight, which
         // the add-in does not reference.
@@ -59,6 +63,8 @@ namespace mbiXaddin.PlatformBridge
                 return false;
             }
 
+            // Read at the press, before the module loads, as the owner window's handle is (design 3.2.1; SP-S, #131).
+            WorkbookRef workbook = ActiveWorkbook(logger);
             ModuleEntry entry = GetOrCreateEntry(descriptor, logger);
             bool wasReady = entry.Runtime.State == ModuleRuntimeState.Ready;
 
@@ -76,13 +82,33 @@ namespace mbiXaddin.PlatformBridge
                     SourceName);
             }
 
-            // Piece M1 carries no workbook (EntryContext.Workbook stays null; the shell comes in SH-1).
-            var context = new EntryContext(commandId, null, ownerWindow);
+            var context = new EntryContext(commandId, workbook, ownerWindow);
             return await entry.Runtime.RunEntryAsync(context).ConfigureAwait(true);
         }
 
         /// <summary>
-        /// The shell host, made on the first call on the UI thread. H1 task 8's press calls it; nothing does before.
+        /// The workbook behind the press: Excel's active workbook, under the key the shell's anchor source minted for it.
+        /// Null when none is active (none open, or a Protected View window in front; the shell refuses either when the
+        /// module asks for its window), or when Excel will not answer, which is logged and the module opens without one.
+        /// </summary>
+        private static WorkbookRef ActiveWorkbook(ILoggerService logger)
+        {
+            Shell();
+            try
+            {
+                return _anchors.ForActiveWorkbook();
+            }
+            catch (Exception ex) when (ex is COMException || ex is InvalidComObjectException)
+            {
+                logger?.LogWarning(
+                    $"The press's workbook could not be read ({ex.GetType().Name}); the module opens without one.", SourceName);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The shell host, made on the first call on the UI thread: the first press, after ModuleSession has recorded it,
+        /// so the shell's shutdown runs at Excel's exit (rule L7).
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static ShellHost Shell()
@@ -91,9 +117,12 @@ namespace mbiXaddin.PlatformBridge
             ILoggerService logger = Resolve<ILoggerService>();
             var services = new ShellHostServices(logger, () => Globals.ThisAddIn.Application);
             _shellServices = services;
+            _anchors = services.ExcelAnchors;
             SynchronizationContext uiContext = Bootstrapper.UiContext;
             var ui = new ModuleHostAdapter.UiDispatcherAdapter(
                 uiContext, Thread.CurrentThread.ManagedThreadId, logger, ShellHost.LogSource);
+            // No view yet: W-S6 passes its IShellView factory here as createView (#306), and until then the window opens
+            // empty, as ShellHost has it.
             _shell = new ShellHost(
                 services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight);
             return _shell;
@@ -117,6 +146,8 @@ namespace mbiXaddin.PlatformBridge
                 }
 
                 _shell = null;
+                _shellServices = null;
+                _anchors = null;
             }
 
             if (_entries == null || _entries.Count == 0) return;
@@ -206,7 +237,8 @@ namespace mbiXaddin.PlatformBridge
                 Thread.CurrentThread.ManagedThreadId,
                 cts.Token,
                 hostVersion,
-                _services);
+                _services,
+                Shell().ForModule(descriptor.Id, descriptor.DisplayName));
 
             var runtime = new ModuleRuntime(
                 descriptor.Id,
