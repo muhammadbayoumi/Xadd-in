@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.window;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -121,11 +122,40 @@ namespace mbiXaddin.PlatformBridge
             SynchronizationContext uiContext = Bootstrapper.UiContext;
             var ui = new ModuleHostAdapter.UiDispatcherAdapter(
                 uiContext, Thread.CurrentThread.ManagedThreadId, logger, ShellHost.LogSource);
-            // No view yet: W-S6 passes its IShellView factory here as createView (#306), and until then the window opens
-            // empty, as ShellHost has it.
+            // W-S6 part 1's parts over the content: the drawn frame, A and E (#306).
             _shell = new ShellHost(
-                services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight);
+                services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
+                createView: window => new WindowView(window, WindowThemeFor(), NativeWindowFrameApi.Instance));
             return _shell;
+        }
+
+        /// <summary>
+        /// The window's colours when it opens: Windows' own in a contrast theme (the profile, section 3), otherwise Clay
+        /// (Oxygen rule <c>app-window-follows-claude</c>, decision 0029) in the light or dark that Windows gives apps, as
+        /// Claude's own appearance follows the system by default. Office's own theme is not read: which one the window
+        /// follows is put to the owner at W-S6 part 1's stage 6 (#306).
+        /// </summary>
+        private static WindowTheme WindowThemeFor()
+        {
+            if (System.Windows.Forms.SystemInformation.HighContrast) return WindowTheme.Contrast();
+            return WindowTheme.From(AppsUseLightTheme() ? Oxygen.Tokens.PackRegistry.ClayLight : Oxygen.Tokens.PackRegistry.ClayDark);
+        }
+
+        // HKCU\...\Themes\Personalize AppsUseLightTheme, read only: 0 is dark; missing or unreadable is light, Windows' default.
+        private static bool AppsUseLightTheme()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false))
+                {
+                    return !(key?.GetValue("AppsUseLightTheme") is int value) || value != 0;
+                }
+            }
+            catch (System.Security.SecurityException)
+            {
+                return true;
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

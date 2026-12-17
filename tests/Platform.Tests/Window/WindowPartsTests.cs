@@ -1,0 +1,304 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.hosting;
+using mbi.platform.window;
+using mbi.window.core;
+using Oxygen.Tokens;
+using Xunit;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// A3's caption buttons, the top row's and the status line's skeleton, and the view that puts them on the shell window
+    /// (W-S6 part 1, #306). No window is shown: a handle is made where a test needs one, and nothing is drawn on screen.
+    /// </summary>
+    public class WindowPartsTests
+    {
+        private const int SC_MINIMIZE = 0xF020;
+        private const int SC_MAXIMIZE = 0xF030;
+        private const int SC_RESTORE = 0xF120;
+        private const int SC_CLOSE = 0xF060;
+        private const int HTCAPTION = 2;
+        private const int HTMAXBUTTON = 9;
+
+        private static WindowTheme Dark => WindowTheme.From(PackRegistry.ClayDark);
+
+        [Theory]
+        [InlineData(96, 46)]
+        [InlineData(144, 69)]
+        public void Each_caption_button_is_46_logical_pixels_wide(int dpi, int pixels)
+        {
+            using (var caption = new CaptionButtons(Dark, new DrawnFrameTests.FakeApi()))
+            {
+                caption.ApplyDpi(dpi);
+                caption.Size = new Size(caption.PixelWidth, 40);
+                Assert.Equal(pixels * 3, caption.PixelWidth);
+                Assert.Equal(CaptionPart.Minimize, caption.PartAt(new Point(pixels - 1, 5)));
+                Assert.Equal(CaptionPart.Maximize, caption.PartAt(new Point(pixels, 5)));
+                Assert.Equal(CaptionPart.Close, caption.PartAt(new Point(pixels * 3 - 1, 5)));
+                Assert.Equal(CaptionPart.None, caption.PartAt(new Point(pixels * 3, 5)));
+            }
+        }
+
+        [Fact]
+        public void Each_caption_button_sends_Windows_own_command()
+        {
+            var api = new DrawnFrameTests.FakeApi();
+            using (var form = new Form())
+            using (var caption = new CaptionButtons(Dark, api))
+            {
+                form.Controls.Add(caption);
+                IntPtr unused = form.Handle;
+                caption.Press(CaptionPart.Minimize);
+                caption.Press(CaptionPart.Maximize);
+                caption.Press(CaptionPart.Close);
+                Assert.Equal(new[] { SC_MINIMIZE, SC_MAXIMIZE, SC_CLOSE }, api.Commands);
+            }
+        }
+
+        [Fact]
+        public void Maximise_restores_a_maximised_window()
+        {
+            var api = new DrawnFrameTests.FakeApi();
+            using (var form = new Form { WindowState = FormWindowState.Maximized })
+            using (var caption = new CaptionButtons(Dark, api))
+            {
+                form.Controls.Add(caption);
+                IntPtr unused = form.Handle;
+                caption.Press(CaptionPart.Maximize);
+                Assert.Equal(new[] { SC_RESTORE }, api.Commands);
+            }
+        }
+
+        [Fact]
+        public void The_caption_buttons_are_three_push_buttons_named_as_Windows_names_its_own()
+        {
+            using (var form = new Form())
+            using (var caption = new CaptionButtons(Dark, new DrawnFrameTests.FakeApi()))
+            {
+                form.Controls.Add(caption);
+                AccessibleObject a = caption.AccessibilityObject;
+                Assert.Equal(3, a.GetChildCount());
+                Assert.Equal(new[] { "Minimize", "Maximize", "Close" },
+                    Enumerable.Range(0, 3).Select(i => a.GetChild(i).Name).ToArray());
+                Assert.All(Enumerable.Range(0, 3), i => Assert.Equal(AccessibleRole.PushButton, a.GetChild(i).Role));
+            }
+        }
+
+        [Fact]
+        public void The_frame_s_states_reach_the_caption_buttons()
+        {
+            using (var caption = new CaptionButtons(Dark, new DrawnFrameTests.FakeApi()))
+            {
+                ICaptionSurface surface = caption;
+                surface.Hover = CaptionPart.Maximize;
+                surface.Pressed = CaptionPart.Maximize;
+                surface.WindowActive = false;
+                Assert.Equal(CaptionPart.Maximize, caption.Hover);
+                Assert.Equal(CaptionPart.Maximize, caption.Pressed);
+                Assert.False(caption.WindowActive);
+            }
+        }
+
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void The_top_row_is_45_logical_pixels_high_and_its_caption_sits_at_its_end(int dpi)
+        {
+            using (var row = new TopRow(Dark, new DrawnFrameTests.FakeApi()))
+            {
+                row.ApplyDpi(dpi);
+                row.Width = 1000;
+                row.PerformLayout();
+                Assert.Equal((int)Math.Round(WindowSizes.TopRowHeight * dpi / 96.0), row.Height);
+                Assert.Equal(1000, row.Caption.Right);
+                // The 1-pixel line under the row is the row's own, so the caption stops above it.
+                Assert.Equal(row.Height - 1, row.Caption.Height);
+            }
+        }
+
+        [Fact]
+        public void The_top_row_answers_maximise_there_the_caption_s_other_buttons_as_client_and_the_rest_as_caption()
+        {
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 1000, 600) })
+            using (var row = new TopRow(Dark, new DrawnFrameTests.FakeApi()) { Dock = DockStyle.Top })
+            {
+                form.Controls.Add(row);
+                IntPtr unused = form.Handle;
+                form.PerformLayout();
+                Point origin = row.PointToScreen(Point.Empty);
+                Rectangle max = row.Caption.MaximizeBounds;
+                Point maxCentre = row.Caption.PointToScreen(new Point(max.Left + max.Width / 2, max.Height / 2));
+                Point minCentre = row.Caption.PointToScreen(new Point(5, 5));
+
+                Assert.Equal(HTMAXBUTTON, row.ZoneAt(maxCentre));
+                Assert.Equal(DrawnFrame.HTCLIENT, row.ZoneAt(minCentre));
+                Assert.Equal(HTCAPTION, row.ZoneAt(new Point(origin.X + 200, origin.Y + 10)));
+                Assert.Equal(DrawnFrame.HTCLIENT, row.ZoneAt(new Point(origin.X + 200, origin.Y + row.Height + 10)));
+            }
+        }
+
+        [Fact]
+        public void The_status_line_is_40_logical_pixels_high_and_shows_the_line_s_words()
+        {
+            using (var line = new StatusLine(Dark))
+            {
+                line.ApplyDpi(144);
+                Assert.Equal(WindowSizes.StatusLineHeight * 144 / 96, line.Height);
+                line.ShowLine(new LineMessage(LineState.Running, "Calculating"));
+                Assert.Equal("Calculating", line.LineText);
+                line.ShowLine(LineMessage.Ready);
+                Assert.Equal(string.Empty, line.LineText);
+            }
+        }
+
+        [Fact]
+        public void A_contrast_theme_takes_Windows_own_colours()
+        {
+            WindowTheme contrast = WindowTheme.Contrast();
+            Assert.True(contrast.IsContrast);
+            Assert.Equal(SystemColors.Window, contrast.Background);
+            Assert.Equal(SystemColors.Highlight, contrast.Hover);
+        }
+
+        [Fact]
+        public void A_pack_s_theme_is_opaque_and_its_edge_is_its_border()
+        {
+            foreach (Pack pack in new[] { PackRegistry.ClayDark, PackRegistry.ClayLight })
+            {
+                WindowTheme t = WindowTheme.From(pack);
+                Assert.Equal(pack.Appearance == "dark", t.IsDark);
+                Assert.All(new[] { t.Background, t.Foreground, t.Border, t.Hover, t.Pressed, t.CloseHover }, c => Assert.Equal(255, c.A));
+                Assert.Equal(t.Border, t.Edge);
+            }
+        }
+
+        // A real hidden owner, never shown: the window's handle is created owned by it, so a made-up handle would fail.
+        private sealed class TestWindow : ShellWindow
+        {
+            private readonly Form _owner;
+
+            public TestWindow() : this(new Form { ShowInTaskbar = false })
+            {
+            }
+
+            private TestWindow(Form owner) : base(new Platform.Tests.Hosting.FakeShellWindowApi(), owner.Handle, 600, 400)
+            {
+                _owner = owner;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing) _owner.Dispose();
+            }
+
+            protected override void ShowCore(IWin32Window owner)
+            {
+            }
+        }
+
+        private static WindowContent OnePage() => new WindowContent(new[]
+        {
+            new PageGroup("g", "Group", PageGroupKind.Module, new[]
+            {
+                new PageElement("e", "Element", new[] { new WindowPage("p1", "First"), new WindowPage("p2", "Second") }),
+            }),
+        });
+
+        [Fact]
+        public void The_view_puts_the_top_row_the_page_and_the_status_line_on_the_window_and_takes_its_frame()
+        {
+            var api = new DrawnFrameTests.FakeApi();
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, api))
+            {
+                IntPtr unused = window.Handle;
+                window.Frame = view.Frame;
+                view.Show(new WindowContent(new PageGroup[0]), new Bodies(), new ShellViewInfo("StationX", null, "Book1"));
+                Assert.IsType<DrawnFrame>(view.Frame);
+                Assert.Contains(view.Root.Controls.OfType<TopRow>(), c => c.Dock == DockStyle.Top);
+                Assert.Contains(view.Root.Controls.OfType<StatusLine>(), c => c.Dock == DockStyle.Bottom);
+                // The frame is taken once the handle exists: Windows asks WM_NCCALCSIZE again and the edge takes the theme.
+                Assert.True(api.FrameChangedAsked >= 1);
+                Assert.Equal(Dark.Edge, api.Edges.Last());
+            }
+        }
+
+        [Fact]
+        public void Show_opens_the_first_page_s_body_and_names_the_window_in_its_text_only()
+        {
+            var body = new Panel();
+            var bodies = new Bodies { Body = body };
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi()))
+            {
+                view.Show(OnePage(), bodies, new ShellViewInfo("RebarX", null, "Piles.xlsx"));
+                Assert.Equal("p1", bodies.Asked);
+                Assert.Same(view.Page, body.Parent);
+                Assert.Equal("Piles.xlsx - RebarX", window.Text);
+            }
+            Assert.True(body.IsDisposed);
+        }
+
+        [Fact]
+        public void Show_with_no_page_draws_an_empty_page()
+        {
+            var bodies = new Bodies();
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi()))
+            {
+                view.Show(new WindowContent(new PageGroup[0]), bodies, new ShellViewInfo("StationX", null, "Book1"));
+                Assert.Null(bodies.Asked);
+                Assert.Empty(view.Page.Controls);
+            }
+        }
+
+        [Fact]
+        public void A_new_theme_redraws_the_parts_and_gives_Windows_the_edge()
+        {
+            var api = new DrawnFrameTests.FakeApi();
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, api))
+            {
+                IntPtr unused = window.Handle;
+                WindowTheme light = WindowTheme.From(PackRegistry.ClayLight);
+                view.ApplyTheme(light);
+                Assert.Same(light, view.Theme);
+                Assert.Equal(light.Edge, api.Edges.Last());
+                Assert.Equal(light.Background, view.Root.Controls.OfType<TopRow>().Single().BackColor);
+            }
+        }
+
+        [Fact]
+        public void Disposing_the_view_lets_the_window_go_on_without_it()
+        {
+            using (var window = new TestWindow())
+            {
+                var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi());
+                view.Dispose();
+                view.Dispose();
+                Assert.True(view.Root.IsDisposed);
+                window.Size = new Size(800, 500);
+            }
+        }
+
+        private sealed class Bodies : IShellContent
+        {
+            public Control Body;
+            public string Asked;
+            public WindowContent Content => throw new NotSupportedException();
+            public Control CreateTabBody(string tabId) => null;
+            public Control CreatePageBody(string pageId)
+            {
+                Asked = pageId;
+                return Body;
+            }
+            public void Dispose()
+            {
+            }
+        }
+    }
+}
