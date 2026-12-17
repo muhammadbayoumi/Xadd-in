@@ -62,5 +62,43 @@ namespace Sync.Tests
             Assert.Contains("kept", line, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("reject", line, StringComparison.OrdinalIgnoreCase);
         }
+
+        [Fact]
+        public void The_sync_passes_its_outcome_and_writes_no_verdict_of_its_own()
+        {
+            string dense = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"));
+
+            Assert.Contains("_validator.ValidateContext(context,SyncSkippedOutcome)", dense);
+            // The verdict is the validator's one line; the sync used to add "failed validation … sync skipped".
+            string source = File.ReadAllText(Path.Combine(SourceTextGuard.RepoRoot(),
+                "mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"));
+            Assert.DoesNotContain("failed validation with", source);
+        }
+
+        [Theory]
+        [InlineData("MetadataOrchestrator.Tier1Schema.cs", "privateboolCachedTableHasRows(")]
+        [InlineData("MetadataOrchestrator.cs", "privateboolHasNoUsableSources(")]
+        public void The_cache_checks_log_their_catch(string file, string signature)
+        {
+            string dense = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], file));
+            string body = SourceTextGuard.Body(dense, signature);
+            int at = body.IndexOf("catch", StringComparison.Ordinal);
+
+            Assert.True(at >= 0, signature + " has no catch any more - re-anchor this guard.");
+            Assert.Contains("_log.LogWarning(", body.Substring(at));
+        }
+
+        [Fact]
+        public void Icon_failures_reach_the_log_from_callers_that_pass_no_logger()
+        {
+            string ribbon = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "mbiXRibbon.cs"));
+            Assert.Contains("IconRef.Initialize(_logger);", ribbon);
+
+            string icon = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "Infrastructure", "Icon", "RibbonControlAccessor.cs"));
+            string trace = SourceTextGuard.Body(icon, "privatestaticvoidTrace(");
+            Assert.Contains("logger=logger??_fallbackLogger;", trace);
+            Assert.Contains("logger.LogWarning(", trace);
+        }
     }
 }
