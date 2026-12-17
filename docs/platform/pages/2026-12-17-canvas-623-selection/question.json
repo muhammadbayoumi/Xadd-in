@@ -1,0 +1,36 @@
+[
+ {
+  "id": "q1",
+  "arabic": "التحديد: ما الذي يميّز القضيب المحدَّد غير لونه؟",
+  "question": "The selection's second cue: what tells a selected bar apart, besides its hue?",
+  "options": [
+   {
+    "label": "هالة حول التحديد (مُوصى به)",
+    "description": "The selected bar is drawn first in the background colour, 7.6 DIP wide, then in the selection colour, 3.6 DIP, over it: 2.0 DIP of background shows on each side. The hue stays the brand. What sets the selection apart from any bar is now that band: selection against the background 4.78:1 in light, 4.86:1 in dark, and the band against bar.1 5.27:1 and 3.00:1. It works the same for all 7 role colours, whatever their hue; the selection against each, unchanged: Windows draws its focus rectangle the same way, two-tone: a primary brush over a secondary one, so it shows on any colour under it; and it fixes every role, not bar.1 alone. The selection keeps the brand hue the owner chose. learn.microsoft.com/en-us/windows/apps/design/input/guidelines-for-visualfeedback (focus visuals: FocusVisualPrimaryBrush over FocusVisualSecondaryBrush); #149 issuecomment-7769594435 (stage 3, Q2: selection in the brand colour) Section 1A of the page."
+   },
+   {
+    "label": "تغيير لون bar.1 بعيدًا عن لون البراند",
+    "description": "bar.1 becomes #8D9817 in light and #808A15 in dark: its hue turned 48.9° (HSL, 16° → 65°), the hue farthest from the selection and from every other role that still keeps bar.1 at least 3.0:1 on the background and 1.2:1 from the selection and every role. On the background 3.00:1 light, 4.02:1 dark. Selection against bar.1: 1.59:1 light, 1.21:1 dark; 72.1° and 76.1° apart in hue. The cost: every RebarX drawing's bar.1 changes colour, and the other roles near the selection stay: nearest in hue bar.4 at 30.5° (light) and spiral at 33.0° (dark); in light, 4 roles stay within 1.2:1 of the selection. Section 1B of the page."
+   },
+   {
+    "label": "الاثنان معًا: الهالة وتغيير لون bar.1",
+    "description": "The halo of A (7.6 DIP under 3.6 DIP) and the bar.1 of B (#8D9817 / #808A15, 48.9°). The selection against bar.1 becomes 1.59:1 light and 1.21:1 dark, with the 4.78:1 / 4.86:1 band around it. Two changes for one problem the halo already solves; bar.1's colour still changes in every drawing. Section 1C of the page."
+   }
+  ]
+ },
+ {
+  "id": "q2",
+  "arabic": "هامش ألوان الثيم الداكن: كم فوق الحد الأدنى للتباين؟",
+  "question": "The dark roles' margin: how far above the contrast floor?",
+  "options": [
+   {
+    "label": "هامش 3.10:1 (مُوصى به)",
+    "description": "Each dark role under 3.10:1 is raised, same hue and saturation, to the smallest lightness that reaches it: 9 roles in 7 colours change. Lowest contrast 3.10:1; one step off, the lowest is 3.06:1, so 0 fail 3.0:1 after a rounding. The selection against the new bar.1: 1.56:1. A margin survives a rounding the exact value cannot; the change is a few lightness steps, too small to see beside today's colours. The target is #623's own suggestion. The session's own recommendation: no source settles it. Section 2A of the page."
+   },
+   {
+    "label": "إبقاء 3.00:1 وتثبيت القيم في Oxygen مع اختبار",
+    "description": "The colours stay as they are, lowest 3.00:1. Oxygen stores the exact hex, and a test asserts each is at least 3.00:1 as stored. One step off, the lowest is 2.96:1: 6 of the colours would fail if anything on the way rounded them, so the test is what keeps them. Section 2B of the page."
+   }
+  ]
+ }
+]
