@@ -146,8 +146,8 @@ namespace mbiXaddin.PlatformBridge
                 }
 
                 _shell = null;
-                _shellServices = null;
                 _anchors = null;
+                _shellServices = null;
             }
 
             if (_entries == null || _entries.Count == 0) return;
