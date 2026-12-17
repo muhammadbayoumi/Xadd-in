@@ -9,7 +9,7 @@ namespace UI.Tests
     /// <summary>
     /// The AASHTO button (#705, #708): a large dynamic menu beside Eurocodes in the Repository tab's
     /// "Codes Library" group, filled by the shared handler from its <c>6.RibbonControls</c> row, its image from
-    /// <c>Icons/icons_map.json</c>, and shown only in the Developer build until its files are in the sheet.
+    /// <c>Icons/icons_map.json</c>. Shown to every build since the owner checked its files in Excel (#705).
     /// </summary>
     public class CodesLibraryDesignerTests
     {
@@ -53,11 +53,12 @@ namespace UI.Tests
             => Assert.Contains("this.mnuAashto.Label = \"AASHTO\";", Designer(), StringComparison.Ordinal);
 
         [Fact]
-        public void Aashto_is_hidden_in_the_designer_and_shown_only_in_the_Developer_build()
+        public void Aashto_is_shown_to_every_build_like_Eurocode()
         {
-            Assert.Contains("this.mnuAashto.Visible = false;", Designer(), StringComparison.Ordinal);
-            Assert.Contains("this.mnuAashto.Visible = LogMode.Current == RuntimeMode.Developer;",
-                Read("mbiXaddin", "mbiXRibbon.cs"), StringComparison.Ordinal);
+            // Nothing sets its Visible: the designer's default (true) stands, as it does for mnuEurocode.
+            Assert.DoesNotContain("mnuAashto.Visible", Designer(), StringComparison.Ordinal);
+            Assert.DoesNotContain("mnuAashto.Visible", Read("mbiXaddin", "mbiXRibbon.cs"), StringComparison.Ordinal);
+            Assert.DoesNotContain("mnuEurocode.Visible", Designer(), StringComparison.Ordinal);
         }
 
         [Fact]
