@@ -66,27 +66,22 @@ namespace mbiXaddin.Core.Entities
     }
 
     /// <summary>
-    /// Business domain — used for filtering in the Ribbon menu.
-    /// Used in: SYS_DEFINITIONS.BUSINESS_DOMAIN
+    /// The module a table belongs to, so each module's content can stand on its own (owner, 2026-12-17,
+    /// #679). Used in: SYS_DEFINITIONS.BUSINESS_DOMAIN. Read case-insensitively, so RATEX reads as RateX.
+    /// The earlier values (MATERIAL … GARB) were never set on any row and were replaced.
     /// </summary>
     public enum BusinessDomain
     {
-        /// <summary>Material pricing and specifications.</summary>
-        MATERIAL,
-        /// <summary>Labor rates and categories.</summary>
-        LABOR,
-        /// <summary>Equipment rates and availability.</summary>
-        EQUIPMENT,
-        /// <summary>Vendor and supplier data.</summary>
-        VENDOR,
-        /// <summary>Project parameters and settings.</summary>
-        PROJECT,
-        /// <summary>Financial data — exchange rates, insurance, customs.</summary>
-        FINANCE,
-        /// <summary>System and configuration tables.</summary>
-        SYSTEM,
-        /// <summary>The unified list of the General Authority for Roads and Bridges in Egypt</summary>
-        GARB
+        /// <summary>RateX: prices, BOQs, suppliers, currencies and exchange rates for pricing, tender and cost control.</summary>
+        RateX,
+        /// <summary>StationX's tables.</summary>
+        StationX,
+        /// <summary>RebarX's tables.</summary>
+        RebarX,
+        /// <summary>The Repository tab's libraries: codes, sheets, bulletins.</summary>
+        Repository,
+        /// <summary>Tables every module shares, such as units, unit conversions and the country reference.</summary>
+        XTable
     }
 
     /// <summary>
@@ -222,8 +217,8 @@ namespace mbiXaddin.Core.Entities
         // ============================================================
 
         /// <summary>
-        /// Business domain for Ribbon filtering.
-        /// Allowed: MATERIAL | LABOR | EQUIPMENT | VENDOR | PROJECT | FINANCE | SYSTEM
+        /// The module the table belongs to.
+        /// Allowed: RateX | StationX | RebarX | Repository | XTable
         /// </summary>
         [JsonProperty("BUSINESS_DOMAIN")]
         [JsonConverter(typeof(StringEnumConverter))]
@@ -763,21 +758,14 @@ namespace mbiXaddin.Core.Entities
  * ┌─────────────────┬───────────────────────────────────────────────────────────────────────────┐
  * │ BUSINESS_DOMAIN │ 🟡 USEFUL                                                                  │
  * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
- * │ Role            │ Classifies the table by business area.                                     │
- * │                 │ Used by UniversalFilterOptions to filter the Ribbon menu.                  │
- * │                 │ Allows user to show/hide entire domains at once.                            │
+ * │ Role            │ The module the table belongs to (owner, 2026-12-17, #679), so each         │
+ * │                 │ module's content can stand on its own. Read case-insensitively.            │
  * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
- * │ MATERIAL        │ Raw material prices and specifications.                                     │
- * │ LABOR           │ Labor categories and productivity rates.                                    │
- * │ EQUIPMENT       │ Equipment rental rates and availability.                                    │
- * │ VENDOR          │ Supplier and subcontractor data.                                            │
- * │ PROJECT         │ Project-specific parameters and settings.                                   │
- * │ FINANCE         │ Exchange rates, customs, insurance, and financial data.                     │
- * │ SYSTEM          │ Internal configuration tables (not shown in production UI).                 │
- * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
- * │ Future          │ LOGISTICS: shipping and freight cost tables.                                │
- * │                 │ COMPLIANCE: regulatory and safety data.                                     │
- * │                 │ Effect: new domain automatically appears in UniversalFilterOptions.         │
+ * │ RateX           │ Prices, BOQs, suppliers, currencies, exchange rates.                        │
+ * │ StationX        │ StationX's tables.                                                          │
+ * │ RebarX          │ RebarX's tables.                                                            │
+ * │ Repository      │ Libraries: codes, sheets, bulletins.                                        │
+ * │ XTable          │ Shared by every module: units, unit conversions, country reference.        │
  * └─────────────────┴───────────────────────────────────────────────────────────────────────────┘
  *
  * ┌─────────┬─────────────────────────────────────────────────────────────────────────────────────┐
@@ -853,7 +841,7 @@ namespace mbiXaddin.Core.Entities
  *  STORAGE_STRATEGY  🟠         MergeUpsert    ReplaceAll|MergeUpsert|Append
  *  PARENT_KEY        🟠         null           Any existing ENTITY_KEY (or empty for root)
  *  VIEW_MODE         🟡         Table          Table|Card|Chart
- *  BUSINESS_DOMAIN   🟡         null           MATERIAL|LABOR|EQUIPMENT|VENDOR|PROJECT|FINANCE|SYSTEM|GARB
+ *  BUSINESS_DOMAIN   🟡         null           RateX|StationX|RebarX|Repository|XTable
  *  UX_CONFIG         🟡         null           JSON — TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines
  *  SYS_CONFIG        🟢         null           JSON — AllowEdit
  *  RIBBON_CONFIG     🟡         null           JSON — Label, ScreenTip, SuperTip, Icon, Group, Order...
@@ -884,10 +872,7 @@ namespace mbiXaddin.Core.Entities
  *   No migration needed — TsvParser accepts new values automatically after TASK-004 fix.
  *
  * ── BusinessDomain enum — future values ──────────────────────────────────────────────────────────
- *   LOGISTICS   — shipping, freight, transportation cost tables.
- *   COMPLIANCE  — regulatory, safety, and legal requirement tables.
- *   TENDER      — tender/bid-specific domain (separate from ENTITY_TYPE=TENDER).
- *   Effect: add enum value → UniversalFilterOptions shows new domain filter automatically.
+ *   One value per new module, named as the module is.
  *
  * ── UpdateStrategy enum — future values ──────────────────────────────────────────────────────────
  *   SoftDelete  — mark rows as deleted (IS_DELETED=true) instead of removing them.
@@ -917,7 +902,7 @@ namespace mbiXaddin.Core.Entities
  * ── SYS_RELATIONS — future system table ──────────────────────────────────────────────────────────
  *   When CostEngine is built, a 6th system table SYS_RELATIONS will be needed:
  *     RELATION_KEY, PARENT_ENTITY_KEY, CHILD_ENTITY_KEY, RELATION_TYPE, JOIN_CONFIG, CALC_CONFIG
- *   This table can be added as a regular entity with LICENSE_TIER=Admin + BUSINESS_DOMAIN=SYSTEM
+ *   This table can be added as a regular entity with LICENSE_TIER=Admin + BUSINESS_DOMAIN=XTable
  *   inside the existing 5-table system — no structural changes needed.
  *   See: SYS_RELATIONS discussion in session notes.
  *
