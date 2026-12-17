@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- Every library menu now ends with a line saying how many documents and folders it holds, for example "3 documents in 1 folder". Small menus used to show nothing.
 - A library file larger than about 100 MB on Google Drive now downloads as the file itself, instead of a Google warning page saved under its name. Library files you opened before download once more the next time you open them.
 - Excel no longer records a false start-up error in the add-in's log, and start-up does a little less work.
 
