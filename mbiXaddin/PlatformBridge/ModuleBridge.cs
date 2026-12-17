@@ -131,9 +131,10 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// The window's colours when it opens: Windows' own in a contrast theme (the profile, section 3), otherwise Clay
-        /// (Oxygen rule <c>app-window-follows-claude</c>, decision 0029) in the light or dark that Windows gives apps, as
-        /// Claude's own appearance follows the system by default. Office's own theme is not read: which one the window
-        /// follows is put to the owner at W-S6 part 1's stage 6 (#306).
+        /// (Oxygen rule <c>app-window-follows-claude</c>, decision 0029) in the light or dark that Windows gives apps. Claude
+        /// defines no light-or-dark rule for a Windows window, so Fluent's applies, and Fluent follows Windows' app mode
+        /// (owner's source rule, #306 -7800605080). Office's own theme is not read: a window that differs from it (Excel
+        /// in Black, Windows in light) goes to the owner at W-S6 part 1's stage 6 (#306).
         /// </summary>
         private static WindowTheme WindowThemeFor()
         {
