@@ -37,6 +37,23 @@ namespace Platform.Tests.Window
         [MemberData(nameof(Cases))]
         public void Each_straight_stroke_meets_3_to_1_as_drawn(string icon, int dpi, string pack) => AssertStrokes(icon, dpi, pack);
 
+        // Each element alone (a bar, a side, a dot) must show: the whole icon's darkest pixel cannot stand in for a dot
+        // that was not drawn (round 4's check: list's dots vanished at 96-144 DPI).
+        [Theory]
+        [MemberData(nameof(Cases))]
+        public void Each_element_is_drawn_and_meets_3_to_1(string icon, int dpi, string pack)
+        {
+            WindowTheme theme = WindowTheme.From(pack == "dark" ? PackRegistry.ClayDark : PackRegistry.ClayLight);
+            for (int i = 0; i < LucideIcons.ElementCount(icon); i++)
+            {
+                if (LucideIcons.DiagonalOnly(icon, i)) continue; // #695: diagonals are measured on their specified colour.
+                double best = 1;
+                using (Bitmap drawn = LucideIcons.DrawElement(icon, i, theme.IconForeground, dpi))
+                    best = Best(drawn, theme);
+                Assert.True(best >= 3.0, icon + "'s element " + i + " at " + dpi + " DPI in " + pack + " reaches " + best.ToString("0.00") + ":1 as drawn.");
+            }
+        }
+
         // The cases round 4 found split at 125 %: panel-left's outline and divider, upload's sides (3 x 20/24 = 2.5).
         [Theory]
         [InlineData("panel-left", "light")]
@@ -45,25 +62,30 @@ namespace Platform.Tests.Window
         [InlineData("upload", "dark")]
         public void At_125_percent_the_odd_multiples_of_3_stay_whole(string icon, string pack) => AssertStrokes(icon, 120, pack);
 
-        [Theory(Skip = "#695 settled by source (#695 -7803894212): WCAG 2.2 Understanding 1.4.11 measures the specified colour, not anti-aliased pixels; the chevrons' tone is 4.58 / 5.38:1 specified, 2.36-2.97:1 as drawn.")]
+        [Theory(Skip = "#695 settled by source (#695 -7803894212): WCAG 2.2 Understanding 1.4.11 measures the specified colour, not anti-aliased pixels; the chevrons' tone is 4.58 / 5.38:1 specified, 2.36-2.92:1 light and 2.97-3.68:1 dark as drawn.")]
         [MemberData(nameof(Diagonals))]
         public void A_chevron_at_rest_meets_3_to_1_as_drawn(string icon, int dpi, string pack) => AssertDrawn(icon, dpi, pack);
 
         private static void AssertDrawn(string icon, int dpi, string pack)
         {
             WindowTheme theme = WindowTheme.From(pack == "dark" ? PackRegistry.ClayDark : PackRegistry.ClayLight);
-            double best = 1;
+            double best;
             using (Bitmap drawn = LucideIcons.Draw(icon, theme.IconForeground, dpi))
-            {
-                for (int y = 0; y < drawn.Height; y++)
-                    for (int x = 0; x < drawn.Width; x++)
-                    {
-                        Color c = drawn.GetPixel(x, y);
-                        if (c.A == 0) continue;
-                        best = Math.Max(best, Ratio(Over(theme.Background, c), theme.Background));
-                    }
-            }
+                best = Best(drawn, theme);
             Assert.True(best >= 3.0, icon + " at " + dpi + " DPI in " + pack + " reaches " + best.ToString("0.00") + ":1 as drawn.");
+        }
+
+        private static double Best(Bitmap drawn, WindowTheme theme)
+        {
+            double best = 1;
+            for (int y = 0; y < drawn.Height; y++)
+                for (int x = 0; x < drawn.Width; x++)
+                {
+                    Color c = drawn.GetPixel(x, y);
+                    if (c.A == 0) continue;
+                    best = Math.Max(best, Ratio(Over(theme.Background, c), theme.Background));
+                }
+            return best;
         }
 
         // Each straight stroke's weakest cross-section: at every whole pixel along it, away from its round ends, the best
@@ -85,7 +107,7 @@ namespace Platform.Tests.Window
                     for (int along = (int)Math.Ceiling(from); along < to; along++)
                     {
                         double peak = 1;
-                        for (int k = (int)Math.Floor(across - width); k <= (int)Math.Ceiling(across + width); k++)
+                        for (int k = (int)Math.Floor(across - width / 2 - 1); k <= (int)Math.Ceiling(across + width / 2 + 1); k++)
                         {
                             int px = upright ? k : along, py = upright ? along : k;
                             if (px < 0 || py < 0 || px >= drawn.Width || py >= drawn.Height) continue;

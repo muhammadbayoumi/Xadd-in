@@ -49,6 +49,18 @@ namespace mbi.platform.window
             string[] elements;
             if (name == null || !Shapes.TryGetValue(name, out elements))
                 throw new ArgumentException("The window has no icon '" + name + "'.", nameof(name));
+            return DrawElements(elements, colour, dpi);
+        }
+
+        /// <summary>How many elements (lines, paths, circles) an icon has; for the tests, which draw each one alone.</summary>
+        internal static int ElementCount(string name) => Shapes[name].Length;
+
+        /// <summary>Draws one element of an icon alone, as <see cref="Draw"/> draws it; for the tests.</summary>
+        internal static Bitmap DrawElement(string name, int index, Color colour, int dpi) =>
+            DrawElements(new[] { Shapes[name][index] }, colour, dpi);
+
+        private static Bitmap DrawElements(string[] elements, Color colour, int dpi)
+        {
             int px = Math.Max(1, (int)Math.Round(Size * dpi / 96.0));
             var bitmap = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (Graphics g = Graphics.FromImage(bitmap))
@@ -63,7 +75,25 @@ namespace mbi.platform.window
                     foreach (string element in elements)
                     {
                         using (GraphicsPath path = DevicePath(element, scale, Snap(width)))
-                            g.DrawPath(pen, path);
+                        {
+                            PointF centre;
+                            if (IsDot(path, out centre))
+                            {
+                                // A dot is the round caps of a line shorter than a pixel: drawn as the disc they make,
+                                // because GDI+ draws the caps of a near-zero line faint (round 4's check: 2.24:1).
+                                // At 1 px or less the disc is one pixel: a 1-px circle covers only pi/4 of it, so it is
+                                // drawn as that whole pixel (96 DPI: 1.86:1 as a circle).
+                                using (var brush = new SolidBrush(colour))
+                                {
+                                    if (width <= 1f)
+                                        g.FillRectangle(brush, centre.X - 0.5f, centre.Y - 0.5f, 1f, 1f);
+                                    else
+                                        g.FillEllipse(brush, centre.X - width / 2, centre.Y - width / 2, width, width);
+                                }
+                            }
+                            else
+                                g.DrawPath(pen, path);
+                        }
                     }
                 }
             }
@@ -97,7 +127,7 @@ namespace mbi.platform.window
                     foreach (int[] s in Lines(path.PathTypes))
                     {
                         PointF a = p[s[0]], b = p[s[1]];
-                        if (Math.Abs(a.X - b.X) < Level || Math.Abs(a.Y - b.Y) < Level) segments.Add(new[] { a, b });
+                        if (Upright(a, b) || Flat(a, b)) segments.Add(new[] { a, b });
                     }
                 }
             }
@@ -106,6 +136,47 @@ namespace mbi.platform.window
 
         // How far apart two ends of a segment may be, in device pixels, and still count as level or upright.
         private const float Level = 0.01f;
+
+        // A segment is upright when its ends share x and it has length along y, and level the other way round. A segment
+        // shorter than Level both ways (list's dots, line 3 6 3.01 6, and the zero-length joins GDI+ adds between an arc
+        // and a line) is neither: snapping it on both axes would make a dot zero-length, and GDI+ draws nothing for that.
+        private static bool Upright(PointF a, PointF b) => Math.Abs(a.X - b.X) < Level && Math.Abs(a.Y - b.Y) >= Level;
+
+        private static bool IsDot(GraphicsPath path, out PointF centre)
+        {
+            centre = PointF.Empty;
+            if (path.PointCount != 2) return false;
+            PointF[] p = path.PathPoints;
+            byte[] t = path.PathTypes;
+            if (!Dot(t, new[] { 0, 1 }, p[0], p[1])) return false;
+            centre = new PointF((p[0].X + p[1].X) / 2, (p[0].Y + p[1].Y) / 2);
+            return true;
+        }
+
+        // A figure made of this one short segment alone, not a zero-length join GDI+ adds inside a longer figure.
+        private static bool Dot(byte[] t, int[] s, PointF a, PointF b) =>
+            (t[s[0]] & 0x07) == 0 && (s[1] + 1 == t.Length || (t[s[1] + 1] & 0x07) == 0)
+            && Math.Abs(a.X - b.X) < Level && Math.Abs(a.Y - b.Y) < Level;
+
+        /// <summary>
+        /// Whether an element is made only of diagonal straight segments (a chevron, upload's arrowhead): GDI+ never
+        /// covers a pixel of such a stroke fully, and #695 settled that these are measured on their specified colour.
+        /// </summary>
+        internal static bool DiagonalOnly(string name, int index)
+        {
+            using (GraphicsPath path = PathOf(Shapes[name][index]))
+            {
+                byte[] t = path.PathTypes;
+                PointF[] p = path.PathPoints;
+                foreach (byte type in t)
+                    if ((type & 0x07) == 3) return false;
+                foreach (int[] s in Lines(t))
+                    if (Upright(p[s[0]], p[s[1]]) || Flat(p[s[0]], p[s[1]]) || Dot(t, s, p[s[0]], p[s[1]])) return false;
+                return true;
+            }
+        }
+
+        private static bool Flat(PointF a, PointF b) => Math.Abs(a.Y - b.Y) < Level && Math.Abs(a.X - b.X) >= Level;
 
         // One element in device pixels, each straight horizontal or vertical segment snapped on its own (#306 round 4,
         // SHOULD-1). One shift for the whole icon cannot do it: a Lucide coordinate that is an odd multiple of 3 lands on
@@ -128,8 +199,16 @@ namespace mbi.platform.window
             foreach (int[] s in Lines(t))
             {
                 PointF a = p[s[0]], b = p[s[1]];
-                if (Math.Abs(a.X - b.X) < Level) x[s[0]] = x[s[1]] = OnGrid(a.X, snap);
-                if (Math.Abs(a.Y - b.Y) < Level) y[s[0]] = y[s[1]] = OnGrid(a.Y, snap);
+                if (Upright(a, b)) x[s[0]] = x[s[1]] = OnGrid(a.X, snap);
+                if (Flat(a, b)) y[s[0]] = y[s[1]] = OnGrid(a.Y, snap);
+                if (Dot(t, s, a, b))
+                {
+                    // A dot (list's bullets) is a figure of one segment shorter than Level both ways: its centre goes on
+                    // the grid on both axes and it keeps its length, so its round caps cover whole pixels.
+                    float dx = OnGrid(a.X, snap) - a.X, dy = OnGrid(a.Y, snap) - a.Y;
+                    x[s[0]] = a.X + dx; x[s[1]] = b.X + dx;
+                    y[s[0]] = a.Y + dy; y[s[1]] = b.Y + dy;
+                }
             }
             var moved = (PointF[])p.Clone();
             for (int i = 0; i < p.Length; i++)
