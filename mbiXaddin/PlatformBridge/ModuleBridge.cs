@@ -130,16 +130,38 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
-        /// The window's colours when it opens: Windows' own in a contrast theme (the profile, section 3), otherwise Clay
-        /// (Oxygen rule <c>app-window-follows-claude</c>, decision 0029) in the light or dark that Windows gives apps. Claude
-        /// defines no light-or-dark rule for a Windows window, so Fluent's applies, and Fluent follows Windows' app mode
-        /// (owner's source rule, #306 -7800605080). Office's own theme is not read: a window that differs from it (Excel
-        /// in Black, Windows in light) goes to the owner at W-S6 part 1's stage 6 (#306).
+        /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
+        /// #306 -7806971430): <see cref="WindowTheme.ForStart"/> holds the rule and its sources. A change of Office's
+        /// theme while the window is open, and the user's own choice in Settings › Appearance, are #717.
         /// </summary>
         private static WindowTheme WindowThemeFor()
         {
-            if (System.Windows.Forms.SystemInformation.HighContrast) return WindowTheme.Contrast();
-            return WindowTheme.From(AppsUseLightTheme() ? Oxygen.Tokens.PackRegistry.ClayLight : Oxygen.Tokens.PackRegistry.ClayDark);
+            return WindowTheme.ForStart(System.Windows.Forms.SystemInformation.HighContrast, OfficeUiTheme(), AppsUseLightTheme());
+        }
+
+        // Office's UI Theme DWORD, read only: an administrator's policy key first, then the user's own key.
+        // Null when neither holds one or the key cannot be read.
+        private static int? OfficeUiTheme()
+        {
+            foreach (string path in new[]
+            {
+                @"Software\Policies\Microsoft\Office\16.0\Common",
+                @"Software\Microsoft\Office\16.0\Common",
+            })
+            {
+                try
+                {
+                    using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path, false))
+                    {
+                        if (key?.GetValue("UI Theme") is int value) return value;
+                    }
+                }
+                catch (System.Security.SecurityException)
+                {
+                }
+            }
+
+            return null;
         }
 
         // HKCU\...\Themes\Personalize AppsUseLightTheme, read only: 0 is dark; missing or unreadable is light, Windows' default.

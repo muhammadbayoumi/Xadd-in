@@ -320,5 +320,43 @@ namespace Platform.Tests.Window
             {
             }
         }
+        // Office's UI Theme value (#306 -7806971430, Oxygen decision 0027): 0 Colorful, 3 Dark Gray, 4 Black, 5 White.
+        [Theory]
+        [InlineData(4, true, "clay.dark")]   // Black
+        [InlineData(3, true, "clay.dark")]   // Dark Gray
+        [InlineData(5, false, "clay.light")] // White
+        [InlineData(0, false, "clay.light")] // Colorful
+        public void The_window_starts_in_Office_s_light_or_dark(int uiTheme, bool windowsAppsLight, string pack)
+        {
+            Assert.Equal(pack, WindowTheme.ForStart(false, uiTheme, windowsAppsLight).Name);
+        }
+
+        [Fact]
+        public void Office_White_opens_light_while_Windows_apps_are_dark()
+        {
+            // This machine's own reading on 2026-12-17: UI Theme 5, AppsUseLightTheme 0.
+            Assert.Equal("clay.light", WindowTheme.ForStart(false, 5, false).Name);
+        }
+
+        [Theory]
+        [InlineData(null, true, "clay.light")]
+        [InlineData(null, false, "clay.dark")]
+        [InlineData(6, true, "clay.light")]
+        [InlineData(6, false, "clay.dark")]
+        [InlineData(-1, false, "clay.dark")]
+        [InlineData(1, true, "clay.light")]
+        public void Use_system_setting_or_an_unknown_value_follows_Windows_app_mode(int? uiTheme, bool windowsAppsLight, string pack)
+        {
+            Assert.Equal(pack, WindowTheme.ForStart(false, uiTheme, windowsAppsLight).Name);
+        }
+
+        [Theory]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(null)]
+        public void A_contrast_theme_comes_before_Office_s(int? uiTheme)
+        {
+            Assert.True(WindowTheme.ForStart(true, uiTheme, true).IsContrast);
+        }
     }
 }

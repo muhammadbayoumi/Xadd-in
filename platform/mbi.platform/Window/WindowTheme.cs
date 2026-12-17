@@ -79,6 +79,33 @@ namespace mbi.platform.window
                 SystemColors.HighlightText);
         }
 
+        /// <summary>
+        /// The window's colours when it opens. A Windows contrast theme comes first (the profile, section 3). Otherwise the
+        /// window follows Excel's light or dark (Oxygen decision 0027; the owner's answer, #306 -7806971430): Office's
+        /// Black and Dark Gray open Clay dark, White and Colorful open Clay light, and «Use system setting» opens in
+        /// Windows' app mode. Office's <c>UI Theme</c> values are not documented by Microsoft
+        /// (docs/stationx/facts-ui-build.md section 2.6); 0 Colorful, 3 Dark Gray, 4 Black and 5 White are from a Microsoft
+        /// Q&amp;A answer (learn.microsoft.com/en-us/answers/questions/104915). No source gives «Use system setting» a
+        /// number, so a missing value and every other value take Windows' app mode rather than an invented one.
+        /// </summary>
+        /// <param name="highContrast">Whether a Windows contrast theme is on.</param>
+        /// <param name="officeUiTheme">Office's <c>UI Theme</c> value, or null when there is none.</param>
+        /// <param name="windowsAppsLight">Whether Windows gives apps its light mode (<c>AppsUseLightTheme</c>).</param>
+        public static WindowTheme ForStart(bool highContrast, int? officeUiTheme, bool windowsAppsLight)
+        {
+            if (highContrast) return Contrast();
+            bool dark;
+            switch (officeUiTheme)
+            {
+                case 3:
+                case 4: dark = true; break;
+                case 0:
+                case 5: dark = false; break;
+                default: dark = !windowsAppsLight; break;
+            }
+            return From(dark ? PackRegistry.ClayDark : PackRegistry.ClayLight);
+        }
+
         /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
         public string Name { get; }
 
