@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- IShellContent hands the window WinForms bodies, so StationX's entry tests read them (H1 task 8, #303). -->
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.core\mbi.rebarx.core.csproj" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
