@@ -370,7 +370,7 @@ namespace mbiXaddin.Infrastructure.Services
  *   GetVisible(tier)     → active + license-filtered + ordered by UI_GROUP/UI_ORDER
  *   GetByType(type)      → COST / PERF / REF / CONVERSION / ...
  *   GetByGroup(group)    → Ribbon section grouping
- *   GetByDomain(domain)  → MATERIAL / LABOR / EQUIPMENT / ...
+ *   GetByDomain(domain)  → RateX / StationX / RebarX / Repository / XTable
  *   GetConversionTables()→ exchange rates + unit converters
  *   GetCostTables()      → tables with PRICE columns
  *
