@@ -67,6 +67,7 @@ namespace RebarX.UI.Tests
                     "Lap clear spacing | Choice | optional |  | Pair as one bar; Each bar alone",
                     "Ring distribution | Choice | optional |  | From top with bottom ring; Even with both ends; From top",
                     "Spiral end turns | Choice | optional |  | One and a half; None",
+                    "Cut length rounding | Choice | optional |  | Twenty five mm; One mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -227,6 +228,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing), CellValue.FromNumber(PilePreferences.DefaultCover), CellValue.FromText("Larger"), CellValue.FromText("Upper bars run down"),
                 CellValue.FromText("One lap above"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
                 CellValue.FromText("One and a half"),
+                CellValue.FromText("Twenty five mm"),     // a new project rounds cut lengths up to 25 mm (#670)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

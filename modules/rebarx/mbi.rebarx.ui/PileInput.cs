@@ -96,6 +96,7 @@ namespace mbi.rebarx.ui
                     Option<LapClearSpacing>(PileTables.LapClearSpacing, setting),
                     Option<RingDistribution>(PileTables.RingDistribution, setting),
                     Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting),
+                    Option<CutLengthRounding>(PileTables.CutLengthRounding, setting),
                     Number(setting(PileTables.Cover))),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)))),

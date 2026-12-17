@@ -315,7 +315,7 @@ namespace RebarX.Core.Tests
                 Assert.True(longitudinal.ContainsKey(bar.Mark), "Unknown mark " + bar.Mark + ".");
                 ScheduleBar scheduled = longitudinal[bar.Mark];
                 Assert.Equal(scheduled.Bar, bar.Bar);
-                Assert.Equal(scheduled.Length, BarCutting.RoundUp(bar.To - bar.From));
+                Assert.Equal(scheduled.Length, BarCutting.RoundUp(bar.To - bar.From, 25));
                 counts[bar.Mark]++;
             }
             foreach (ScheduleBar scheduled in longitudinal.Values)

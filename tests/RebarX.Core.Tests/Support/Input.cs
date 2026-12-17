@@ -47,10 +47,11 @@ namespace RebarX.Core.Tests.Support
                                         AddedBarsStart addedStart = AddedBarsStart.OneLapAbove,
                                         LapClearSpacing lapSpacing = LapClearSpacing.PairAsOneBar,
                                         RingDistribution rings = RingDistribution.FromTopWithBottomRing,
-                                        SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf)
+                                        SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
+                                        CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
-                                    rings, endTurns);
+                                    rings, endTurns, rounding);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>
