@@ -5,7 +5,7 @@
 **Date:** 2026-08-09  
 **Auditor:** Kimi Code CLI  
 
-> **Audit charter:** This document records what exists. It does **not** redesign the Add-in, copy the Website or ScrapeX visual system into it, normalize native Windows/Office controls, or recommend production changes.
+> **Audit charter:** This document records what exists. It does **not** redesign the Add-in, copy the Website or mbi-lab visual system into it, normalize native Windows/Office controls, or recommend production changes.
 
 ---
 
@@ -24,7 +24,7 @@ Key findings:
 | **Dialog contract** | Partially formed (`FluentDialog` + `DialogTheme` + `FluentButton`) but subclasses still diverge in title typography, border color, button sizing, and focus handling. An independent **Success** dialog role is not yet fully established; positive messages currently route through the **Information** path. |
 | **Task pane profile** | Not yet justified as unified; hosted views use three different theme systems (`SystemColors`, `DialogTheme`, `EtlStyles.css`). The Log Viewer is not a hosted task-pane view; it is an **ADD-IN WINDOW PROFILE** surface launched in a standalone Form. |
 | **Data grids** | All native WinForms `DataGridView` or `ListView`; no third-party grid library. Each grid duplicates configuration. |
-| **Visual foundation** | `#217346` is the **Excel host accent**, not the confirmed global MbiX brand color. The future global `brand` palette is pending finalization (preferred direction based on ScrapeX green). Three neutral/semantic scales coexist; custom owner-drawn surfaces lack full high-contrast support, while native task-pane grids inherit partial Windows high-contrast behavior through `SystemColors`. |
+| **Visual foundation** | `#217346` is the **Excel host accent**, not the confirmed global MbiX brand color. The future global `brand` palette is pending finalization (preferred direction based on mbi-lab green). Three neutral/semantic scales coexist; custom owner-drawn surfaces lack full high-contrast support, while native task-pane grids inherit partial Windows high-contrast behavior through `SystemColors`. |
 | **Accessibility** | Major gaps: no `AccessibleName` on custom owner-drawn controls, custom close button is not keyboard-focusable, tab order is implicit, color-only status dots in HTML. |
 | **Global candidates** | State-machine semantics across axes (health: `ready`/`warning`/`error`; activity: `checking`/`syncing`/`downloading`/`loading`; availability: `enabled`/`disabled`), dialog layout contract, and icon-state mapping are the strongest cross-product concepts. |
 
@@ -638,7 +638,7 @@ Do not treat all statuses as one flat enum. The Add-in evidence maps to independ
 
 ### 12.3 Global Semantic Candidates
 
-The following status concepts are strong **GLOBAL SEMANTIC CANDIDATES** because they appear across Add-in surfaces and align with ScrapeX evidence:
+The following status concepts are strong **GLOBAL SEMANTIC CANDIDATES** because they appear across Add-in surfaces and align with mbi-lab evidence:
 
 - **Health:** `healthy`, `warning`, `error`
 - **Activity:** `idle`, `checking`, `syncing`, `downloading`, `loading`
@@ -668,8 +668,8 @@ The following remain product-specific and should not be global:
 | Excel Green (host accent) | `#217346` | `DialogTheme.AccentPrimary`, `ViewerTheme.AccentExcelGreen` | **ADD-IN / EXCEL HOST ACCENT** | Accent tied to the Excel host; used in custom dialogs and the Log Viewer window. |
 | Semantic success | `#107C10` | `EtlStyles` | **ADD-IN SEMANTIC SUCCESS** | Used for success status in the HTML ETL Inspector. Not a brand color. |
 | Fluent Primary | `#0078D4` | `EtlStyles`, `DialogTheme.AccentQuestion` | **WINDOWS/OFFICE-NATIVE REFERENCE** | Microsoft Fluent reference blue; used for info/question accents and ETL links. |
-| Future global `brand` | *pending finalization* | — | **GLOBAL BRAND (PENDING)** | Preferred direction is based on the ScrapeX green palette, but the exact global value is not finalized and must not be forced onto Office-native surfaces. |
-| Optional `blue` palette | *ScrapeX product option* | — | **PRODUCT OPTION (PENDING)** | Currently a ScrapeX product option; do not apply to the Add-in without a future explicit decision. |
+| Future global `brand` | *pending finalization* | — | **GLOBAL BRAND (PENDING)** | Preferred direction is based on the mbi-lab green palette, but the exact global value is not finalized and must not be forced onto Office-native surfaces. |
+| Optional `blue` palette | *mbi-lab product option* | — | **PRODUCT OPTION (PENDING)** | Currently a mbi-lab product option; do not apply to the Add-in without a future explicit decision. |
 
 **Observation:** `#217346` and `#107C10` serve different roles. `#217346` is the Add-in/Excel host accent; `#107C10` is a semantic success value used in one HTML surface. Neither is the confirmed global MbiX brand color.
 
@@ -740,7 +740,7 @@ The future MbiX palette system is intended as an **extensible registry**, not a 
 
 Key implications for the Add-in:
 
-1. `blue` is a ScrapeX-originated palette registered under `alternatives`, not a unique hard-coded global exception.
+1. `blue` is a mbi-lab-originated palette registered under `alternatives`, not a unique hard-coded global exception.
 2. New palettes can be added without requiring Add-in component contracts to change.
 3. Every palette may provide both light and dark schemes.
 4. Add-in components must consume **semantic roles** (e.g., `success`, `warning`, `error`, `information`, `accent`, `border`, `surface`), not palette identifiers.
@@ -1081,7 +1081,7 @@ No single cross-layer status-to-color/status-to-icon mapping exists.
 
 ### 24.2 Tokens to Consolidate
 
-- Clarify that `#217346` is the **Excel host accent**, not the global `brand` color. The future global `brand` palette is pending finalization (preferred direction: ScrapeX green).
+- Clarify that `#217346` is the **Excel host accent**, not the global `brand` color. The future global `brand` palette is pending finalization (preferred direction: mbi-lab green).
 - Establish whether an independent **Success** semantic role is needed, or whether positive evidence continues to route through **Information**.
 - Reconcile semantic color scale (success/warning/error/info) across `DialogTheme`, `EtlStyles`, and `ViewerTheme`.
 - Decide neutral-scale strategy: explicit decision to use `SystemColors` for native task panes and custom tokens for dialogs/HTML/window profiles.
@@ -1134,15 +1134,15 @@ No single cross-layer status-to-color/status-to-icon mapping exists.
 15. **Accessibility findings:** Major gaps in screen-reader metadata, keyboard access to custom close button, tab order, and focus visibility on custom owner-drawn surfaces. High-contrast support is partial: `DataExplorerPanel` and `SchemaGuidePanel` inherit Windows high-contrast behavior via `SystemColors`; custom Fluent dialogs, Log Viewer, and ETL HTML do not.
 16. **Duplication/technical debt:** Parallel custom palettes (`DialogTheme`, `ViewerTheme`, `EtlStyles.css`), duplicated Excel host accent, hard-coded fonts, duplicated grid setup, duplicated status mapping, inconsistent dialog subclass behavior. Use of `SystemColors` in native task panes is a valid native adapter, not duplication to replace.
 17. **What should never be standardized globally:** Excel ribbon layouts, region/country content, activation UI, ETL diagnostics, domain sync/licensing terms.
-18. **ScrapeX/Website findings supported by Add-in evidence:**
+18. **mbi-lab/Website findings supported by Add-in evidence:**
     - Global status semantics across axes (health, activity, readiness, availability) are supported. Examples include `ready`, `warning`, `error`, `checking`, `syncing`, `downloading`, `loading`, `disabled`.
     - Reusable card/panel concepts are supported.
     - Empty/loading/error state patterns are supported.
 19. **What still requires another application audit:**
     - Whether the Website's comfortable/editorial density and cream/mint surfaces map to any Add-in surface (currently they do not).
-    - Whether ScrapeX's token-driven CSS architecture can inform a cross-platform token system.
-    - Whether the global `brand` palette should adopt the Add-in/Excel host accent (`#217346`), the ScrapeX green direction, or a different value. `#217346` is classified as **ADD-IN / EXCEL HOST ACCENT**, not confirmed global brand color.
-    - Global typography scale, radii, shadows, and motion vocabulary across Website, ScrapeX, and Add-in.
+    - Whether mbi-lab's token-driven CSS architecture can inform a cross-platform token system.
+    - Whether the global `brand` palette should adopt the Add-in/Excel host accent (`#217346`), the mbi-lab green direction, or a different value. `#217346` is classified as **ADD-IN / EXCEL HOST ACCENT**, not confirmed global brand color.
+    - Global typography scale, radii, shadows, and motion vocabulary across Website, mbi-lab, and Add-in.
 
 ---
 

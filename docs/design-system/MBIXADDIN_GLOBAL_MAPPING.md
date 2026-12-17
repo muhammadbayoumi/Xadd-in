@@ -12,7 +12,7 @@
 
 | Class | Meaning |
 |-------|---------|
-| **GLOBAL BRAND** | Concept/value that should exist across Website, ScrapeX, Add-in, and future products. |
+| **GLOBAL BRAND** | Concept/value that should exist across Website, mbi-lab, Add-in, and future products. |
 | **GLOBAL SEMANTIC** | Meaning/state that is product-agnostic and should be shared globally. |
 | **SHARED CONTRACT** | Interaction/layout pattern that can be described globally but implemented per platform. |
 | **ADD-IN PROFILE** | Visual/behavioral contract specific to the Add-in (dialogs, task panes, windows, data). |
@@ -22,7 +22,7 @@
 | **PRODUCT-SPECIFIC** | Concept/value tied to the Add-in's domain and not reusable across products. |
 | **WINDOWS/OFFICE-NATIVE** | Belongs to the host platform; Design System should not replace it. |
 | **LEGACY** | Older implementation that should be retired or absorbed into a profile. |
-| **PENDING OTHER AUDITS** | Cannot be classified without evidence from Website, ScrapeX, or future audits. |
+| **PENDING OTHER AUDITS** | Cannot be classified without evidence from Website, mbi-lab, or future audits. |
 
 ---
 
@@ -39,7 +39,7 @@ The future MbiX palette system is an **extensible registry**, not a single fixed
 
 Implications:
 
-1. `blue` is a ScrapeX-originated palette registered under `alternatives`, not a unique hard-coded global exception.
+1. `blue` is a mbi-lab-originated palette registered under `alternatives`, not a unique hard-coded global exception.
 2. New palettes can be added without changing component contracts.
 3. Every palette may provide light and dark schemes.
 4. Add-in components must consume **semantic roles**, not palette identifiers.
@@ -55,11 +55,11 @@ Implications:
 | Excel Green (host accent) | `#217346` in `DialogTheme.AccentPrimary` and `ViewerTheme.AccentExcelGreen` | **ADD-IN / EXCEL HOST ACCENT** | Accent tied to the Excel host; used in custom dialogs and the Log Viewer window. **Not the confirmed global MbiX brand color.** |
 | Semantic success value | `#107C10` in `EtlStyles.css` | **ADD-IN SEMANTIC SUCCESS** | Used for success status in the HTML ETL Inspector. Not a brand color. |
 | Fluent blue | `#0078D4` in `EtlStyles.css` and `DialogTheme.AccentQuestion` | **WINDOWS/OFFICE-NATIVE REFERENCE** | Microsoft Fluent reference color; not a MbiX brand color. |
-| Future global `brand` palette | *preferred direction: ScrapeX green* | **GLOBAL BRAND (PENDING OTHER AUDITS)** | Exact global value is not finalized and must not be forced onto Office-native surfaces. |
-| Optional `blue` palette | *ScrapeX product option* | **PRODUCT OPTION (PENDING OTHER AUDITS)** | Currently a ScrapeX product option; do not apply to the Add-in without a future explicit decision. |
+| Future global `brand` palette | *preferred direction: mbi-lab green* | **GLOBAL BRAND (PENDING OTHER AUDITS)** | Exact global value is not finalized and must not be forced onto Office-native surfaces. |
+| Optional `blue` palette | *mbi-lab product option* | **PRODUCT OPTION (PENDING OTHER AUDITS)** | Currently a mbi-lab product option; do not apply to the Add-in without a future explicit decision. |
 | Neutral white surfaces | `Color.White`, `#FAFAFA` | **GLOBAL SEMANTIC** | Concept of surface layers is global; exact values may vary by platform. |
 | Light gray borders | `#D8D8D8`, `#E5E5E5`, `#E1E1E1` | **ADD-IN PROFILE** / **GLOBAL SEMANTIC** | Semantic "subtle border" is global; WinForms values are add-in-specific. |
-| Soft shadows | DWM shadows, HTML `box-shadow: 0 1px 2px ...` | **PENDING OTHER AUDITS** | Add-in shadows are subtle; compare with Website/ScrapeX. |
+| Soft shadows | DWM shadows, HTML `box-shadow: 0 1px 2px ...` | **PENDING OTHER AUDITS** | Add-in shadows are subtle; compare with Website/mbi-lab. |
 
 ---
 
@@ -84,7 +84,7 @@ Implications:
 
 | Concept | Add-in Evidence | Classification | Notes |
 |---------|-----------------|----------------|-------|
-| UI sans-serif font | `Segoe UI` / `Segoe UI Semibold` | **WINDOWS/OFFICE-NATIVE** | Windows platform font; Website/ScrapeX likely use different families. |
+| UI sans-serif font | `Segoe UI` / `Segoe UI Semibold` | **WINDOWS/OFFICE-NATIVE** | Windows platform font; Website/mbi-lab likely use different families. |
 | Monospace font | `Consolas` / `Cascadia Code` | **GLOBAL SEMANTIC** | Concept of monospace for code/data is global; platform-specific faces. |
 | Title type size | 13.5 pt Semibold | **ADD-IN DIALOG PROFILE** | Platform-specific sizing. |
 | Body type size | 9.5 pt Regular | **ADD-IN DIALOG PROFILE** | Dense dialog body size. |
@@ -298,7 +298,7 @@ Statuses should be treated as separate semantic axes, not one flat enum.
 | Dialog fade-in | Opacity timer | **ADD-IN DIALOG PROFILE** | Platform-specific. |
 | Outside-click buzz | Shake + beep + red flash | **ADD-IN DIALOG PROFILE** | Accessibility feedback. |
 | Hover states | `FluentButton`, list hover | **ADD-IN PROFILE** | Global hover concept. |
-| No other motion | — | **PENDING OTHER AUDITS** | Website/ScrapeX may have richer motion. |
+| No other motion | — | **PENDING OTHER AUDITS** | Website/mbi-lab may have richer motion. |
 
 ---
 
@@ -361,19 +361,19 @@ These should remain native and not be replaced by custom web-style controls:
 
 ## 17. Pending Other Audits
 
-The following cannot be finalized without evidence from the Website and ScrapeX audits:
+The following cannot be finalized without evidence from the Website and mbi-lab audits:
 
 | Concept | Why Pending |
 |---------|-------------|
-| Exact global `brand` palette | Add-in uses `#217346` as Excel host accent and `#107C10` as semantic success; Website/ScrapeX values unknown. `#217346` is **not** the confirmed global brand color. |
+| Exact global `brand` palette | Add-in uses `#217346` as Excel host accent and `#107C10` as semantic success; Website/mbi-lab values unknown. `#217346` is **not** the confirmed global brand color. |
 | Global semantic color values | Need to compare exact reds/oranges/blues across products. |
-| Global type scale | Website/ScrapeX likely use different families/sizes. |
+| Global type scale | Website/mbi-lab likely use different families/sizes. |
 | Global radius scale | Add-in uses 4–6 px; compare with other products. |
 | Global shadow/elevation system | Add-in shadows are minimal; compare with Website. |
 | Global spacing scale | Need cross-product comparison. |
-| Motion/transition vocabulary | Add-in has minimal motion; compare with Website/ScrapeX. |
+| Motion/transition vocabulary | Add-in has minimal motion; compare with Website/mbi-lab. |
 | Card/panel pattern | Concept supported, but exact contract needs cross-product alignment. |
-| Empty/loading/error state contracts | Supported, but need Website/ScrapeX evidence. |
+| Empty/loading/error state contracts | Supported, but need Website/mbi-lab evidence. |
 | Destructive action pattern | No Add-in evidence; check other products. |
 
 ---
@@ -382,7 +382,7 @@ The following cannot be finalized without evidence from the Website and ScrapeX 
 
 ### 18.1 Concepts Supported by Add-in Evidence
 
-| Known Concept (from ScrapeX/Website) | Add-in Evidence | Alignment |
+| Known Concept (from mbi-lab/Website) | Add-in Evidence | Alignment |
 |--------------------------------------|-----------------|-----------|
 | Status: `ready` (readiness) | Ribbon "Up-to-date", ETL `SYNCED` | ✅ Supported. Note: `up-to-date` does not always mean `ready`; readiness also depends on license/connectivity/updates. |
 | Status: `warning` (health) | `ModernDialog` Warning, ETL `PARTIAL` | ✅ Supported |
@@ -399,7 +399,7 @@ The following cannot be finalized without evidence from the Website and ScrapeX 
 
 ### 18.2 Concepts Not Yet Supported by Add-in Evidence
 
-| Known Concept (from ScrapeX/Website) | Add-in Evidence | Alignment |
+| Known Concept (from mbi-lab/Website) | Add-in Evidence | Alignment |
 |--------------------------------------|-----------------|-----------|
 | Comfortable/editorial density | Dialogs are compact; no editorial surfaces | ⚠️ Not supported |
 | Monospace website profile | Only code/data uses monospace | ⚠️ Limited |
@@ -407,7 +407,7 @@ The following cannot be finalized without evidence from the Website and ScrapeX 
 | Technical grid (website style) | Native `DataGridView` only | ⚠️ Different |
 | Pill CTAs | `FluentButton` is rounded but not pill-shaped | ⚠️ Different |
 | Token-driven CSS | Only ETL HTML has inline CSS | ⚠️ Different architecture |
-| Chrome side panel (ScrapeX) | Custom Task Pane is similar but Office-hosted | ⚠️ Platform difference |
+| Chrome side panel (mbi-lab) | Custom Task Pane is similar but Office-hosted | ⚠️ Platform difference |
 
 ---
 
