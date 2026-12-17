@@ -487,6 +487,7 @@
     <Compile Include="Infrastructure\Setup\SetupRecordStore.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
     <Compile Include="Core\Identity.cs" />
+    <Compile Include="Core\BuildIdentity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Security\LicenseServerTime.cs" />
     <Compile Include="Infrastructure\Security\LicenseSignature.cs" />
@@ -601,6 +602,8 @@
     <ManifestCertificateThumbprint>28BB254EE25047B70BC4D082165AE9D8E965FEA3</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- #57: stamps the build's commit; see the file. -->
+  <Import Project="BuildCommit.targets" />
   <!-- Include additional build rules for an Office application add-in. -->
   <Import Project="$(VSToolsPath)\OfficeTools\Microsoft.VisualStudio.Tools.Office.targets" Condition="'$(VSToolsPath)' != ''" />
   <!-- This section defines VSTO properties that describe the host-changeable project properties. -->

@@ -144,6 +144,8 @@ namespace mbiXaddin.Bootstrap
             try
             {
                 logger?.LogInfo(">>> Core Orchestration: Starting <<<", SourceName);
+                // #57: which build is running — commit stamped at build time, version, configuration.
+                logger?.LogDebug(BuildIdentity.Line, SourceName);
 
                 // ── 1. Paths + Storage ────────────────────────────────────
                 // Paths.Initialize() creates the folders and classifies failures (critical/optional).
