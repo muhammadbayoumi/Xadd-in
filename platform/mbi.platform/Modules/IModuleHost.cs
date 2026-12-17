@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using mbi.platform.hosting;
 
 namespace mbi.platform.modules
 {
@@ -29,5 +30,12 @@ namespace mbi.platform.modules
         /// null service, when the host has none of that type.
         /// </summary>
         bool TryGetService<T>(out T service) where T : class;
+
+        /// <summary>
+        /// The module's shell (design 2.2.3, 3.5.1; H1 task 8, #303): <see cref="IShell.OpenOrActivate"/> opens the module's
+        /// window for the press's <see cref="EntryContext.Workbook"/>, or activates the one already open. The per-module
+        /// facade only, never the host's <see cref="IShellHost"/>. UI thread only.
+        /// </summary>
+        IShell Shell { get; }
     }
 }

@@ -1,0 +1,10 @@
+# mbi.platform's compiler settings for files it does not write.
+
+# DesignSystem/Generated/ holds what Oxygen's bootstrap writes (oxygen.json at the root names each file;
+# `python -I tools/oxygen/oxygen_pin.py sync` rewrites them, nothing else edits them). Oxygen's C# carries
+# no XML doc comments (oxygen#112), and this project builds with GenerateDocumentationFile and
+# TreatWarningsAsErrors, so without this section every public member is error CS1591 (242 at v0.1.0).
+# Only CS1591 is silenced, and only there: every other warning still fails the build.
+[DesignSystem/Generated/*.g.cs]
+generated_code = true
+dotnet_diagnostic.CS1591.severity = none

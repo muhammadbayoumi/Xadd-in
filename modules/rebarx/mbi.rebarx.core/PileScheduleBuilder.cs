@@ -605,7 +605,7 @@ namespace mbi.rebarx.core
             for (int i = 0; i < bars.Count; i++)
             {
                 Pending p = bars[i];
-                string mark = string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", type.Mark, i + 1);
+                string mark = PileMarks.BarMark(type.Mark, i + 1);
                 schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, p.Bar, p.Length, p.PerPile, type.Piles,
                                              p.A, p.B, p.C, p.From, p.To));
             }
@@ -1011,7 +1011,7 @@ namespace mbi.rebarx.core
                 double ds = zone.Bar;
                 double pitch = ((SpiralZoneRow)zone).Pitch;
                 double outside = inner + 2 * ds;
-                double perTurn = BarCutting.HelixTurn(inner + ds, pitch);
+                double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds));

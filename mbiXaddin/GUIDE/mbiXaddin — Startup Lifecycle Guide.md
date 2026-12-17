@@ -683,6 +683,23 @@ private static void FinalizeStartup(bool pipelineOk = true)
 }
 ```
 
+### The Start-up Audit (guard G1a)
+
+The snippet above is abridged. As its step 4, `FinalizeStartup` asks the pure `StartupAudit.Unexpected` which `mbi.*`
+assemblies are loaded although no module was pressed, from `AppDomain.CurrentDomain.GetAssemblies()` and
+`ModuleSession.ActivatedIds`. If it names any, it logs one Error, `Unexpected module assemblies loaded at start-up: …`,
+which reaches telemetry. A module and the platform load on the first press only (design 2.4.1, D-M7), and this line is
+how a start-up path that loads them early gets seen. `StartupAuditWiringGuardTests` (Sync.Tests) holds the call.
+
+- **What it found first (#291):** System.Data.SQLite's first connection ran `SQLiteFunction`'s static scan, which calls
+  `GetTypes()` on every loaded assembly. Typing `mbiXaddin.dll` resolves the interfaces of the `PlatformBridge/`
+  classes, so `mbi.platform` loaded and the Error came at every start. The add-in ships
+  `System.Data.SQLite.dll.config` with `No_SQLiteFunctions` = `1` beside the DLL, which only our copy of SQLite reads,
+  so the scan never runs.
+- **What that rules out:** a `[SQLiteFunction]` type is never registered. Register a function with
+  `SQLiteFunction.RegisterFunction` instead. `SqliteFunctionScanGuardTests` (Sync.Tests) fails on the attribute, and
+  holds the file and its ClickOnce item.
+
 ### Why `BootStatus.Ready` Is Always Set
 
 Subscribers (Ribbon, Commands) wait for `BootStatus.Ready` to enable themselves. If we
@@ -754,6 +771,10 @@ private void ThisAddIn_Shutdown(object sender, EventArgs e)
     }
 }
 ```
+
+Since #582, a step 0 runs before the block above, in its own `try`: `ModuleSession.ShutdownIfActivated()` stops the
+modules and their shell windows while Excel's windows still exist (design 3.2.6). It touches nothing when no module was
+pressed this session (rule L7). `ThisAddInShutdownGuardTests` (Sync.Tests) holds it there.
 
 ### Bootstrapper.Shutdown
 
@@ -879,6 +900,8 @@ services.AddSingleton<IMyService, MyService>();
 **Place it AFTER** its dependencies (e.g., after `ILoggerService` if you depend on logger).
 
 > **Exception — Module types:** Never register an `mbi.*` type, `ModuleSession`, or any type under `PlatformBridge/` in `AddinServices.Initialize` (rule L2, guard G1c). A module composes its own objects in `Initialize(IModuleHost)`.
+>
+> **A module's ribbon command is not a service either.** The ribbon makes one `ModuleCommand` per entry of `ModuleCatalog.All`, in `CreateModuleCommands`, with the other commands, through `ActivatorUtilities.CreateInstance` and the group and button the descriptor names. Adding a module means a catalogue entry and its designer items (design 2.5.1), never a registration here.
 
 ### Step 3: Use Constructor Injection
 

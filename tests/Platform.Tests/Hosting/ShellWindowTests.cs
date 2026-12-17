@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -46,6 +47,14 @@ namespace Platform.Tests.Hosting
             public bool Answer;
             public int CalcAsked;
             public int HitAsked;
+            public readonly List<int> NonClientAsked = new List<int>();
+
+            public bool TryNonClientMessage(ref Message m)
+            {
+                NonClientAsked.Add(m.Msg);
+                if (Answer) m.Result = new IntPtr(5);
+                return Answer;
+            }
 
             public bool TryNcCalcSize(ref Message m)
             {
@@ -208,8 +217,89 @@ namespace Platform.Tests.Hosting
 
                 Assert.Equal(withFrame ? 1 : 0, frame.HitAsked);
                 Assert.Equal(withFrame ? 1 : 0, frame.CalcAsked);
+                Assert.Empty(frame.NonClientAsked);
             }
         }
+
+        // #619: the pointer over a drawn caption button arrives as these, and WM_NCACTIVATE draws the active and inactive
+        // caption. wParam HTNOWHERE (0) and a point far outside keep Windows' own answer inert on the hidden window.
+        private static readonly (int Msg, long WindowsAnswer)[] NonClient =
+        {
+            (0x00A0, 0), // WM_NCMOUSEMOVE
+            (0x02A2, 0), // WM_NCMOUSELEAVE
+            (0x00A1, 0), // WM_NCLBUTTONDOWN
+            (0x00A2, 0), // WM_NCLBUTTONUP
+            (0x00A3, 0), // WM_NCLBUTTONDBLCLK
+            (0x00A5, 0), // WM_NCRBUTTONUP
+            (0x0086, 1), // WM_NCACTIVATE (wParam TRUE): Windows answers TRUE, so the window goes on activating
+        };
+
+        public static IEnumerable<object[]> NonClientMessages => NonClient.Select(x => new object[] { x.Msg });
+
+        public static IEnumerable<object[]> NonClientMessagesWithWindowsAnswer => NonClient.Select(x => new object[] { x.Msg, x.WindowsAnswer });
+
+        private static readonly IntPtr FarOutside = new IntPtr(unchecked((int)0x8AD08AD0)); // (-30000, -30000)
+
+        private static IntPtr WParamOf(int msg) => msg == 0x0086 ? new IntPtr(1) : IntPtr.Zero;
+
+        [Theory]
+        [MemberData(nameof(NonClientMessages))]
+        public void A_frame_that_answers_handles_each_non_client_message(int msg)
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                var frame = new Frame { Answer = true };
+                w.Frame = frame;
+                var m = Message.Create(w.Handle, msg, WParamOf(msg), FarOutside);
+
+                w.Send(ref m);
+
+                Assert.Equal(new IntPtr(5), m.Result);
+                Assert.Equal(new[] { msg }, frame.NonClientAsked);
+                Assert.Equal(0, frame.HitAsked);
+                Assert.Equal(0, frame.CalcAsked);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(NonClientMessagesWithWindowsAnswer))]
+        public void A_frame_that_declines_or_no_frame_leaves_each_non_client_message_to_windows(int msg, long windowsAnswer)
+        {
+            foreach (bool withFrame in new[] { true, false })
+            {
+                using (var w = Create(new FakeShellWindowApi()))
+                {
+                    var frame = new Frame { Answer = false };
+                    if (withFrame) w.Frame = frame;
+                    var m = Message.Create(w.Handle, msg, WParamOf(msg), FarOutside);
+                    m.Result = new IntPtr(99);
+
+                    w.Send(ref m);
+
+                    Assert.Equal(new IntPtr(windowsAnswer), m.Result);
+                    Assert.Equal(withFrame ? new[] { msg } : new int[0], frame.NonClientAsked);
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(0x00A4)] // WM_NCRBUTTONDOWN
+        [InlineData(0x02A0)] // WM_NCMOUSEHOVER
+        public void Other_non_client_messages_are_not_asked(int msg)
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                var frame = new Frame { Answer = true };
+                w.Frame = frame;
+                var m = Message.Create(w.Handle, msg, IntPtr.Zero, FarOutside);
+
+                w.Send(ref m);
+
+                Assert.Empty(frame.NonClientAsked);
+                Assert.NotEqual(new IntPtr(5), m.Result);
+            }
+        }
+
 
         [Fact]
         public void WM_DPICHANGED_moves_to_the_suggested_rectangle_and_rescales_the_minimum()

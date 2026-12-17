@@ -119,6 +119,8 @@ namespace mbi.platform.hosting
         {
             if (_shutDown) throw new InvalidOperationException("The shell host is shut down.");
 
+            // A null workbook (none open, or Protected View in front) holds no window, so the registry finds none and the
+            // anchor source refuses it below with its reason (#643 gate).
             ShellWindow existing;
             if (_registry.TryGet(moduleId, workbook, out existing))
             {
@@ -353,7 +355,6 @@ namespace mbi.platform.hosting
             public void OpenOrActivate(IShellContentFactory factory, WorkbookRef workbook)
             {
                 if (factory == null) throw new ArgumentNullException(nameof(factory));
-                if (workbook == null) throw new ArgumentNullException(nameof(workbook));
                 if (!string.Equals(factory.ContentId, _moduleId, StringComparison.Ordinal))
                     throw new ArgumentException($"The content '{factory.ContentId}' is not module '{_moduleId}''s.", nameof(factory));
                 _host.OpenOrActivate(_moduleId, _productName, factory, workbook);

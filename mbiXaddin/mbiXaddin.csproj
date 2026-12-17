@@ -277,6 +277,11 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <PublishState>Include</PublishState>
     </Content>
+    <!-- #291: turns SQLite's scan of every assembly's types off; shipped by ClickOnce like the interop DLLs. -->
+    <Content Include="System.Data.SQLite.dll.config">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <PublishState>Include</PublishState>
+    </Content>
     <Compile Include="Core\HashUtility.cs" />
     <None Include="GUIDE\DRY.md" />
     <None Include="GUIDE\Files.md" />
@@ -346,6 +351,7 @@
     <Compile Include="Core\Assets\AssetHistory.cs" />
     <Compile Include="Infrastructure\Assets\AssetService.cs" />
     <Compile Include="UI\Commands\AssetCommand.cs" />
+    <Compile Include="UI\Commands\ModuleCommand.cs" />
     <Compile Include="Core\Notifications\Notifications.cs" />
     <Compile Include="Infrastructure\Notifications\NotificationCenter.cs" />
     <Compile Include="UI\Notifications\NotificationUi.cs" />
