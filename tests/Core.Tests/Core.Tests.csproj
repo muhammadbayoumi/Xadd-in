@@ -98,6 +98,9 @@
          Deps: MapSourceType (DataMapEntity, already linked) + System.IO — DataIngestionService itself drags
          LocalDbManager/Office and cannot be file-linked, which is exactly why the policy lives apart. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\SourceIntegrityGate.cs" Link="SourceIntegrityGate.cs" />
+    <!-- DownloadedFileCheck = is a downloaded file what its name says, not a web page (#721). Deps:
+         SourceIntegrityGate.LooksLikeMarkup (linked above), System.IO, System.Text. -->
+    <Compile Include="..\..\mbiXaddin\Core\Utils\DownloadedFileCheck.cs" Link="DownloadedFileCheck.cs" />
     <!-- Tier1DdlFingerprint = the pure DDL-isolation policy behind the TIER-1 drift trigger. Deps: string
          handling only — MetadataOrchestrator drags LocalDbManager/Office and cannot be file-linked, which is
          why the extraction lives apart. Pins that a rebuild fires for what a rebuild can actually repair. -->
