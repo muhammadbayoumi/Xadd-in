@@ -56,7 +56,7 @@ namespace RebarX.UI.Tests
                     CellValue.FromText(bars[i].Type), CellValue.FromText(bar.Mark), CellValue.FromText(BbsSchedule.Size(bar.Bar)),
                     CellValue.FromNumber(2), CellValue.FromNumber(bar.PerPile), CellValue.FromNumber(bar.Total),
                     CellValue.FromNumber(bar.Length), bar.ShapeCode == null ? CellValue.Empty : CellValue.FromText(bar.ShapeCode),
-                    Cell(bar.A), Cell(bar.B), Cell(bar.C), CellValue.FromNumber(bar.KgTotal),
+                    Cell(bar.A), Cell(bar.B), Cell(bar.C), CellValue.FromNumber(BbsSchedule.Kg(bar.KgTotal)),
                 }, bbs.Table.Rows[i]);
             }
         }
@@ -110,7 +110,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[] { CellKind.Empty, CellKind.Empty, CellKind.Empty, CellKind.Empty },
                          new[] { row[7].Kind, row[8].Kind, row[9].Kind, row[10].Kind });
-            Assert.Equal(ring.KgTotal, row[11].Number);
+            Assert.Equal(BbsSchedule.Kg(ring.KgTotal), row[11].Number);
         }
 
         [Fact]
