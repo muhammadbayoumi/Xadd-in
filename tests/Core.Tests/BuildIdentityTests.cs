@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using mbiXaddin.Core;
 using Xunit;
 
@@ -77,12 +80,44 @@ namespace Core.Tests
             Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ShortCommit("not a sha"));
         }
 
+        [Theory]
+        [InlineData("8c5a3f3")]
+        [InlineData("fatal: not a git repository")]
+        public void FormatLine_WithAnInvalidCommit_SaysUnknownForBoth(string commit)
+        {
+            Assert.StartsWith("Build: commit unknown (unknown) |", BuildIdentity.FormatLine(commit, "1.0.1.86", "Debug"));
+        }
+
+        [Fact]
+        public void ResolveCommit_ReadsTheStampFromItsKey()
+        {
+            Assert.Equal(Full, BuildIdentity.ResolveCommit(AssemblyWithMetadata(
+                ("other.Key", new string('b', 40)),
+                (BuildIdentity.CommitMetadataKey, Full.ToUpperInvariant()))));
+        }
+
+        [Fact]
+        public void ResolveCommit_IgnoresMetadataUnderAnotherKey()
+        {
+            Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ResolveCommit(AssemblyWithMetadata(
+                ("other.Key", new string('b', 40)))));
+        }
+
         [Fact]
         public void ResolveCommit_OnAnAssemblyWithNoStamp_IsUnknown()
         {
             // The test assembly is not built by mbiXaddin.csproj, so it carries no stamp.
             Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ResolveCommit(typeof(BuildIdentityTests).Assembly));
             Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ResolveCommit(null));
+        }
+
+        /// <summary>An in-memory assembly carrying the given AssemblyMetadata pairs, in order.</summary>
+        private static Assembly AssemblyWithMetadata(params (string Key, string Value)[] pairs)
+        {
+            var ctor = typeof(AssemblyMetadataAttribute).GetConstructor(new[] { typeof(string), typeof(string) });
+            var attrs = pairs.Select(p => new CustomAttributeBuilder(ctor, new object[] { p.Key, p.Value })).ToArray();
+            return AssemblyBuilder.DefineDynamicAssembly(
+                new AssemblyName("BuildIdentityProbe" + Guid.NewGuid().ToString("N")), AssemblyBuilderAccess.Run, attrs);
         }
 
         [Fact]
