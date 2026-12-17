@@ -37,8 +37,7 @@
 | Table | State | Why it exists | Developer impact | Operator impact |
 |---|---|---|---|---|
 | **`_SYS_SYNC_STATE`** | 🟢 Active | One row per (entity, source): last version, hash, tier, row count, status | Atomic write stamps it **only** when data commits (`#6/#7`) | You never touch it; it's how "Up to Date" is decided |
-| **`_SYS_PIPELINE_LOG`** | 🟢 Active | The **EVENT** trace of every run (`EVENT_TYPE` = `SYNC_START`, `MAP_RESOLVE`, `INGEST`…) | Vocabulary in `PipelineEventType`/`PipelineEventTypes` | Feeds the live ETL Console/trace you watch during sync |
-| **`_SYS_PERSISTENT_ALERTS`** | 🟢 Active | Durable **ALERTS** that survive across runs (`ALERT_TYPE` = `PK_MISSING`…) | Registry = `AlertCatalog`; deduped by `ALERT_TYPE` | The "Review Alerts / Fix in Sheet" list in the ETL Inspector |
+| ~~`_SYS_PIPELINE_LOG`~~, ~~`_SYS_PERSISTENT_ALERTS`~~ | ⚫ Removed | The retired pipeline DB log. Nothing wrote to them after 2026-07-15 (1ff07e37); #710 stopped creating them and drops them at the next start | Everything goes to the one log, `ILoggerService` (`[GUIDE] Log.md`) | The ETL Inspector computes its findings live; nothing is stored |
 | **`_SRC`** (hidden column on every data table) | 🟢 Active | Row provenance — which source produced each row (`#8`) | `EnsureProvenanceColumn` + `DeleteRowsForSource`; stripped from exports | Invisible; lets removing a source delete **only** its rows |
 
 ### 1c. Cross-cutting rules & features (the engine behaviour)
@@ -111,16 +110,12 @@ SYS_DEFINITIONS.ENTITY_KEY  ◄── SYS_SCHEMA_RULES.ENTITY_KEY        (column
   buffer); Phase 2 reads it row-by-row and writes bounded batches inside the atomic session. The write lock
   is held only over local disk→DB, never the network.
 
-### 2.4 The two observability axes
+### 2.4 Where a run is observed
 
-| Axis | Table | Vocabulary | Purpose |
-|---|---|---|---|
-| **EVENT** | `_SYS_PIPELINE_LOG.EVENT_TYPE` | `PipelineEventType` → `PipelineEventTypes.ToToken` (`SYNC_START`, `MAP_RESOLVE`, `INGEST`, `ROW_DROP`, `TYPE_CONVERT_FAIL`…) | The chronological trace of one run (live ETL Console) |
-| **ALERT** | `_SYS_PERSISTENT_ALERTS.ALERT_TYPE` | `AlertCatalog` (`PK_MISSING`, `MANDATORY_UNMAPPED`, `ORPHAN_MAPPING`, `KEY_SPACES`, `SCHEMA_CHANGED`, `INVALID_JSON`, `VALIDATION_FAIL`, `VALIDATION_WARN`) | Durable, deduped issues shown in the ETL Inspector's "Review Alerts" |
-
-Each `AlertDescriptor` carries `Category` (`UserData` = fix in sheet, `Configuration` = cross-sheet fix,
-`System` = restart/admin), `DefaultSeverity`, a badge, and a plain-language `Description`. **Adding an alert
-= one entry in `AlertCatalog`.**
+A run writes to **the log** (`ILoggerService`), read in the Log Viewer; its level, source and code rules are
+in `[GUIDE] Log.md`. The ETL Inspector's `console` tab computes each table's findings live from
+`TableMetadataContext.ValidateCompleteness` when it opens. Nothing is stored in the database: the two
+pipeline tables and their vocabulary (`PipelineEventType`, `AlertCatalog`) were removed by #710.
 
 ### 2.5 Debugging & troubleshooting ("Why did this happen?")
 
@@ -132,9 +127,9 @@ Each `AlertDescriptor` carries `Category` (`UserData` = fix in sheet, `Configura
 | "Table is empty after sync" | `SELECT SourceKey, SyncStatus, RowCount FROM _SYS_SYNC_STATE WHERE EntityKey='T_X';` — 0/absent rows means every source skipped or failed |
 | "It says Up to Date but the sheet changed" | Compare the stored fingerprint: `SELECT DecisionHash FROM _SYS_SYNC_STATE WHERE EntityKey='T_X';` — if it starts `v2:` and didn't change, the *data-determining* inputs didn't change (headers-only edits don't count) |
 | "Which source produced this bad row?" | `SELECT _SRC, COUNT(*) FROM T_X GROUP BY _SRC;` |
-| "What went wrong this run?" | `SELECT EVENT_TYPE, MESSAGE FROM _SYS_PIPELINE_LOG WHERE ENTITY_KEY='T_X' ORDER BY rowid DESC LIMIT 50;` |
-| "What persistent issues are open?" | `SELECT ALERT_TYPE, SEVERITY, MESSAGE FROM _SYS_PERSISTENT_ALERTS WHERE ENTITY_KEY='T_X';` |
-| "Column came out all NULL" | Look for `MAP_FAIL` (header not found) or `TYPE_CONVERT_FAIL` events for that column |
+| "What went wrong this run?" | Open the Log Viewer (Developer build) and filter on the table's key, or read today's file in `Paths.LogsDir` |
+| "What issues does this table have?" | ETL Inspector → `console`, for that table |
+| "Column came out all NULL" | Search the log for that column: a header that was not found, or a value that did not convert |
 
 ---
 
@@ -245,7 +240,7 @@ For each ENTITY → IngestEntityAsync
 [stamp _SYS_SYNC_STATE]  version + hash + tier + row count  (only on a committed write)
         │
         ▼
-DATA VISIBLE IN EXCEL  +  EVENTS in _SYS_PIPELINE_LOG  +  open issues in _SYS_PERSISTENT_ALERTS
+DATA VISIBLE IN EXCEL  +  lines in the log (Log Viewer)
 ```
 
 **One-line summary of the "why":** a table only fills when *declared → schema'd → sourced → mapped*, the

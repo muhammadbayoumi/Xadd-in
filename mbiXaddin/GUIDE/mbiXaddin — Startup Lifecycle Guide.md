@@ -355,9 +355,6 @@ public static void Initialize(Excel.Application excelApp)
     services.AddSingleton<DataIngestionService>();
     services.AddSingleton<SyncManager>();
 
-    // 6. Pipeline logger (must come AFTER LocalDbManager)
-    services.AddSingleton<PipelineLogger>();
-
     // 7. UI services
     services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
     services.AddSingleton<ExportService>();

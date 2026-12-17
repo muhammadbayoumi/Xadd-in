@@ -604,7 +604,7 @@ Before merging any code, verify:
 - [ ] Paths in logs use `Paths.SanitizePath()`
 - [ ] No emails, passwords, license keys in logs
 - [ ] No full SQL with parameter values (use parameterized queries)
-- [ ] Log level appropriate (Debug for traces, Info for milestones, Warning/Error for issues)
+- [ ] Level, source and code follow `[GUIDE] Log.md` §2.3–§2.6: one `Severity` scale; the level rule by build (§2.4); `private const string LogSource = nameof(ClassName);` on every call; a finding's code once at the end as `(AREA_PROBLEM)`
 
 ### COM (VSTO-specific)
 - [ ] Every `ActiveWindow` / `Workbooks` access uses `Marshal.ReleaseComObject` in finally
