@@ -49,7 +49,7 @@ LoggerService ── يُسقط ما دون Debug (LoggerService.cs:30)
 ```csharp
 public interface ILoggerService : IDisposable          // Core/Logging/ILoggerService.cs
 {
-    void LogTrace(string message, string source = null);   // يُحذف من Release (#55)
+    void LogTrace(string message, string source = null);   // never recorded today, see §2.3 (#55)
     void LogDebug(string message, string source = null);
     void LogInfo(string message, string source = null);
     void LogWarning(string message, string source = null); // becomes LogWarn in L3
@@ -70,7 +70,7 @@ public interface ILoggerService : IDisposable          // Core/Logging/ILoggerSe
 
 | المستوى | الكلمة المكتوبة | متى | مثال |
 |---|---|---|---|
-| `Trace` | `TRACE` | تتبّع خطوة بخطوة | `"Entering ResolveAttribute()"` |
+| `Trace` | `TRACE` | تتبّع خطوة بخطوة. *اليوم لا يُسجَّل في أي نسخة:* الـ logger يُسقط ما دون Debug (`LoggerService.cs:30`)، فاستعمل `Debug` حتى يُحسم #55 | `"Entering ResolveAttribute()"` |
 | `Debug` | `DEBUG` | قيم وسيطة للمطوّر | `"User region resolved: GCC"` |
 | `Info` | `INFO` | حدث طبيعي في حياة العمل | `"Sync started for T_DIESEL"` |
 | `Warn` | `WARN` | شيء غير متوقع، والعمل استمر | `"Duplicate ENTITY_KEY T_X; the first row wins (CFG_DUPLICATE_KEY)"` |
