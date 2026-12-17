@@ -57,17 +57,12 @@ namespace mbi.platform.window
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.Clear(Color.Transparent);
                 float scale = px / 24f;
-                // Lucide's straight strokes sit on whole units, which land on pixel edges at every scale the window
-                // draws at. GDI+ then splits a 1-pixel stroke into two half-alpha rows, and the icon measures under
-                // 3:1 as drawn (#690: A2.4's list at 1.94:1). Shifting by the stroke's snap puts it on whole pixels.
-                float snap = Snap(StrokeWidth * scale);
-                g.TranslateTransform(snap, snap);
-                g.ScaleTransform(scale, scale);
-                using (var pen = new Pen(colour, StrokeWidth) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                float width = StrokeWidth * scale;
+                using (var pen = new Pen(colour, width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
                     foreach (string element in elements)
                     {
-                        using (GraphicsPath path = PathOf(element))
+                        using (GraphicsPath path = DevicePath(element, scale, Snap(width)))
                             g.DrawPath(pen, path);
                     }
                 }
@@ -76,11 +71,98 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The device-pixel shift that puts a stroke <paramref name="width"/> pixels wide, centred on a whole pixel
-        /// coordinate, onto whole pixels: half a pixel when its nearest whole width (ties down) is odd, none when even.
-        /// Measured with GDI+'s anti-aliasing at 96 to 288 DPI (#690).
+        /// The device-pixel offset from the grid that puts a stroke <paramref name="width"/> pixels wide onto whole
+        /// pixels: a straight stroke is centred on a pixel centre (offset half a pixel) when its nearest whole width
+        /// (ties down) is odd, and on a pixel edge (offset none) when even. Measured with GDI+'s anti-aliasing at 96 to
+        /// 288 DPI (#690).
         /// </summary>
         internal static float Snap(float width) => ((int)Math.Ceiling(width - 0.5f)) % 2 == 1 ? 0.5f : 0f;
+
+        /// <summary>
+        /// The straight horizontal and vertical segments of an icon as drawn at <paramref name="dpi"/>, in device pixels,
+        /// each as its two ends; with the stroke's width in device pixels. For the tests, which measure each stroke.
+        /// </summary>
+        internal static List<PointF[]> StraightSegments(string name, int dpi, out float width)
+        {
+            int px = Math.Max(1, (int)Math.Round(Size * dpi / 96.0));
+            float scale = px / 24f;
+            width = StrokeWidth * scale;
+            var segments = new List<PointF[]>();
+            foreach (string element in Shapes[name])
+            {
+                using (GraphicsPath path = DevicePath(element, scale, Snap(width)))
+                {
+                    if (path.PointCount == 0) continue;
+                    PointF[] p = path.PathPoints;
+                    foreach (int[] s in Lines(path.PathTypes))
+                    {
+                        PointF a = p[s[0]], b = p[s[1]];
+                        if (Math.Abs(a.X - b.X) < Level || Math.Abs(a.Y - b.Y) < Level) segments.Add(new[] { a, b });
+                    }
+                }
+            }
+            return segments;
+        }
+
+        // How far apart two ends of a segment may be, in device pixels, and still count as level or upright.
+        private const float Level = 0.01f;
+
+        // One element in device pixels, each straight horizontal or vertical segment snapped on its own (#306 round 4,
+        // SHOULD-1). One shift for the whole icon cannot do it: a Lucide coordinate that is an odd multiple of 3 lands on
+        // a pixel centre at 125 % (3 x 20/24 = 2.5) while a multiple of 6 lands on an edge, so each straight segment's
+        // own across coordinate c goes to round(c - snap) + snap. A curve that meets a moved end moves its control
+        // point beside that end with it, so the join stays smooth.
+        private static GraphicsPath DevicePath(string element, float scale, float snap)
+        {
+            GraphicsPath path = PathOf(element);
+            using (var m = new Matrix())
+            {
+                m.Scale(scale, scale);
+                path.Transform(m);
+            }
+            if (path.PointCount == 0) return path;
+            PointF[] p = path.PathPoints;
+            byte[] t = path.PathTypes;
+            var x = new float?[p.Length];
+            var y = new float?[p.Length];
+            foreach (int[] s in Lines(t))
+            {
+                PointF a = p[s[0]], b = p[s[1]];
+                if (Math.Abs(a.X - b.X) < Level) x[s[0]] = x[s[1]] = OnGrid(a.X, snap);
+                if (Math.Abs(a.Y - b.Y) < Level) y[s[0]] = y[s[1]] = OnGrid(a.Y, snap);
+            }
+            var moved = (PointF[])p.Clone();
+            for (int i = 0; i < p.Length; i++)
+            {
+                float dx = x[i].HasValue ? x[i].Value - p[i].X : 0f;
+                float dy = y[i].HasValue ? y[i].Value - p[i].Y : 0f;
+                if (dx == 0f && dy == 0f) continue;
+                moved[i] = new PointF(p[i].X + dx, p[i].Y + dy);
+                // A snapped point is always on the curve: the control point before it (a curve ending here) and the one
+                // after it (a curve starting here) move with it.
+                if ((t[i] & 0x07) == 3) moved[i - 1] = new PointF(p[i - 1].X + dx, p[i - 1].Y + dy);
+                if (i + 1 < p.Length && (t[i + 1] & 0x07) == 3) moved[i + 1] = new PointF(p[i + 1].X + dx, p[i + 1].Y + dy);
+            }
+            var snapped = new GraphicsPath(moved, t);
+            path.Dispose();
+            return snapped;
+        }
+
+        private static float OnGrid(float c, float snap) => (float)Math.Floor(c - snap + 0.5f) + snap;
+
+        // The straight segments of a path as pairs of point indices: a line point and the point before it, and the
+        // closing segment of a closed figure.
+        private static IEnumerable<int[]> Lines(byte[] t)
+        {
+            int start = 0;
+            for (int i = 0; i < t.Length; i++)
+            {
+                int kind = t[i] & 0x07;
+                if (kind == 0) start = i;
+                else if (kind == 1) yield return new[] { i - 1, i };
+                if ((t[i] & 0x80) != 0 && i != start) yield return new[] { i, start };
+            }
+        }
 
         private static GraphicsPath PathOf(string element)
         {

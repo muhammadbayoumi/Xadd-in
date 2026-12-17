@@ -4,8 +4,8 @@ The mbi window's root that shares the width, A (the top row), E (the status line
 through the gallery from the permanent code in `platform/mbi.platform/Window/`. Branch
 `claude/ws6-p1-stage4-mock` never merges. The study record is #306. This page holds stage 5 rounds 1 and 2's fixes,
 the owner's answers to questions 8, 13 and 15 (#306 -7796198447), all three the recommended option, and question 16
-settled by the owner's source rule (#306 -7800605080, -7800817477), and round 3's fixes (the ninth owner). Captured on
-the fix commit (capture 7, 2026-12-17).
+settled by the owner's source rule (#306 -7800605080, -7800817477), round 3's fixes (the ninth owner), and round 4's
+two fixes (the eleventh owner). Captured on the fix commit (capture 8, 2026-12-17).
 
 - **Harness:** `mbi.gallery.exe --capture`, with the shipped `ShellWindow` and the host's Win32 seams linked in
   (`NativeShellWindowApi`, `NativeDpiApi`, and the new `NativeWindowFrameApi`). The window is made inside a
@@ -135,8 +135,9 @@ icons and the focus ring at 3; the rest is labelled unused, inactive or decorati
 | brand-fill-foreground on A2.2 pressed (light 0.8; dark 0.9 until stage 6) | 7.45 | 5.11 | 4.5 |
 | brand-fill-foreground on Fluent's pressed 0.8 in dark (stage 6 question) | — | **4.40** | 4.5, fails |
 | icons at rest, tertiary-foreground on background (token) | 4.58 | 5.38 | 3 |
-| icons at rest **as drawn**, darkest pixel, 96-192 DPI, straight strokes (`LucideIconsTests`) | ≥ 3, `list` 4.58 at 150 % | ≥ 3, `list` 5.38 at 150 % | 3 |
-| the chevrons as drawn (diagonal strokes), 96-144 DPI | 2.36-2.89 | 2.97 at 120 % | 3, **fails: #695, open** |
+| icons at rest **as drawn**, each straight stroke's weakest cross-section, 96-192 DPI (`LucideIconsTests`) | ≥ 3, `list` 4.58 at 150 % | ≥ 3, `list` 5.38 at 150 % | 3 |
+| the chevrons (diagonal strokes), specified: tertiary-foreground on background | 4.58 | 5.38 | 3, passes: **#695 settled** |
+| the chevrons as drawn, 96-144 DPI (`LucideIcons`) and sheet 09's Back at 150 % | 2.36-2.92 (Back 2.92) | 2.97-3.68 (Back 3.68) | not the measure: #695 -7803894212 |
 | inactive words, tertiary-foreground on popover (⋯ More's menu) and on background (E2 Calculate while it runs) | 4.82 / 4.58 | 4.69 / 5.38 | inactive (exempt); both pass 4.5 |
 | icons under the pointer, muted-foreground on accent | 9.39 | 7.04 | 3 |
 | ring over background (focus ring) | 6.75 | 7.81 | 3 |
@@ -154,7 +155,7 @@ an ellipsis and keeps its whole words as its accessible name and tooltip (stage 
 
 **Sheet 05's markers** follow the order on screen: A2.2 is 6, and More, Share, Activity, A3, «Ready» and «3 issues» move up one, to 7-12. The window has no marker there. Sheets 22-27 carry no markers: each shows one control's state, named in the table.
 
-**Icons as drawn (round 3 must 2, #690).** Lucide's straight strokes sit on whole units, which land on pixel edges, so GDI+ split a 1-px stroke into two half-alpha rows: `list` measured 1.94:1 in light. `LucideIcons` now shifts each icon by its stroke's snap (half a pixel when the stroke's nearest whole width is odd), and `tests/Platform.Tests/Window/LucideIconsTests.cs` measures every icon's darkest drawn pixel at 96-192 DPI in both packs. Diagonal strokes cannot be snapped: the chevrons stay under 3:1 at 96-144 DPI (#695, not settled).
+**Icons as drawn (round 3 must 2, #690).** Lucide's straight strokes sit on whole units, which land on pixel edges, so GDI+ split a 1-px stroke into two half-alpha rows: `list` measured 1.94:1 in light. Round 3 shifted the whole icon by one amount; round 4 found that this splits strokes at 125 % (SHOULD-1): a Lucide coordinate that is an odd multiple of 3 lands on a pixel centre there (3 × 20/24 = 2.5), so panel-left's outline, upload's sides and rotate-cw's corner fell to 1.95:1 in light (2.41 in dark), measured with GDI+. `LucideIcons` now snaps each straight horizontal or vertical segment's own across coordinate, round(c − s) + s, where s is half a pixel when the stroke's nearest whole width is odd and none when even; a curve meeting a moved end moves its control point with it. `tests/Platform.Tests/Window/LucideIconsTests.cs` measures every icon's darkest drawn pixel and, separately, each straight stroke's weakest cross-section along its length, at 96-192 DPI in both packs, with panel-left and upload at 125 % as named cases: every stroke reaches 3:1. Diagonal strokes cannot be snapped, and the chevrons measure 2.36-2.92:1 as drawn in light (sheet 09's Back 2.92 at 150 %). **#695 is settled by source** (#695 -7803894212): WCAG 2.2's Understanding 1.4.11 measures the colour the control is specified in, not anti-aliased pixels, so the chevrons keep CollapseButton's tone and 1.5 stroke at 4.58 / 5.38:1. It is not a stage-6 question; the skipped chevron test names this settlement.
 
 ## Not drawn, and why
 
@@ -189,6 +190,7 @@ on Oxygen's gap and mandate PR.
   (question 15); its hover and pressed are Fluent's (question 16, settled by source).
 - **The issue count read «1 issues» at 1** (#647). Settled by Supabase's words: «No issues», «1 issue», «N issues».
 - **The gallery shows windows on the user's screen** (#648).
-- **A's chevrons fall under 3:1 as drawn** (#695), found while fixing #690.
+- **A's chevrons fall under 3:1 as drawn** (#695), found while fixing #690: settled by source (#695 -7803894212),
+  they pass on their specified colour, 4.58 / 5.38:1; the skill's wording conflict is mbi-skills#182.
 - **Cancel below 1040** (#692): open; stage 7 settles it by source or brings it to the owner.
 - **A2.2 in the profile's §3 list of approved drawn controls** (round 2): goes with A2.2's mandate row in Oxygen's #115.

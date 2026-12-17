@@ -10,7 +10,9 @@ namespace Platform.Tests.Window
     /// <summary>
     /// The window's icons measured as drawn, not as tokens (#690; WCAG 2.2, 1.4.11: a control's icon meets 3:1 against
     /// what is next to it). Each icon is drawn at rest in each pack at the DPIs Windows offers, laid on the row's
-    /// background, and its darkest (light pack) or lightest (dark pack) pixel must reach 3:1.
+    /// background, and its darkest (light pack) or lightest (dark pack) pixel must reach 3:1. Each straight stroke is
+    /// also measured on its own, along its whole length: one fully covered corner pixel cannot pass a split side
+    /// (#306 round 4, SHOULD-1).
     /// </summary>
     public class LucideIconsTests
     {
@@ -31,7 +33,19 @@ namespace Platform.Tests.Window
         [MemberData(nameof(Cases))]
         public void An_icon_at_rest_meets_3_to_1_as_drawn(string icon, int dpi, string pack) => AssertDrawn(icon, dpi, pack);
 
-        [Theory(Skip = "#695: the chevrons' diagonals reach 2.36 to 2.97:1 at 96-144 DPI; the way out is not settled yet.")]
+        [Theory]
+        [MemberData(nameof(Cases))]
+        public void Each_straight_stroke_meets_3_to_1_as_drawn(string icon, int dpi, string pack) => AssertStrokes(icon, dpi, pack);
+
+        // The cases round 4 found split at 125 %: panel-left's outline and divider, upload's sides (3 x 20/24 = 2.5).
+        [Theory]
+        [InlineData("panel-left", "light")]
+        [InlineData("panel-left", "dark")]
+        [InlineData("upload", "light")]
+        [InlineData("upload", "dark")]
+        public void At_125_percent_the_odd_multiples_of_3_stay_whole(string icon, string pack) => AssertStrokes(icon, 120, pack);
+
+        [Theory(Skip = "#695 settled by source (#695 -7803894212): WCAG 2.2 Understanding 1.4.11 measures the specified colour, not anti-aliased pixels; the chevrons' tone is 4.58 / 5.38:1 specified, 2.36-2.97:1 as drawn.")]
         [MemberData(nameof(Diagonals))]
         public void A_chevron_at_rest_meets_3_to_1_as_drawn(string icon, int dpi, string pack) => AssertDrawn(icon, dpi, pack);
 
@@ -50,6 +64,41 @@ namespace Platform.Tests.Window
                     }
             }
             Assert.True(best >= 3.0, icon + " at " + dpi + " DPI in " + pack + " reaches " + best.ToString("0.00") + ":1 as drawn.");
+        }
+
+        // Each straight stroke's weakest cross-section: at every whole pixel along it, away from its round ends, the best
+        // pixel across it; the stroke passes when the weakest of those reaches 3:1.
+        private static void AssertStrokes(string icon, int dpi, string pack)
+        {
+            WindowTheme theme = WindowTheme.From(pack == "dark" ? PackRegistry.ClayDark : PackRegistry.ClayLight);
+            float width;
+            List<PointF[]> segments = LucideIcons.StraightSegments(icon, dpi, out width);
+            using (Bitmap drawn = LucideIcons.Draw(icon, theme.IconForeground, dpi))
+            {
+                foreach (PointF[] s in segments)
+                {
+                    bool upright = Math.Abs(s[0].X - s[1].X) < 0.01f;
+                    float across = upright ? s[0].X : s[0].Y;
+                    float from = Math.Min(upright ? s[0].Y : s[0].X, upright ? s[1].Y : s[1].X) + width;
+                    float to = Math.Max(upright ? s[0].Y : s[0].X, upright ? s[1].Y : s[1].X) - width;
+                    double weakest = double.MaxValue;
+                    for (int along = (int)Math.Ceiling(from); along < to; along++)
+                    {
+                        double peak = 1;
+                        for (int k = (int)Math.Floor(across - width); k <= (int)Math.Ceiling(across + width); k++)
+                        {
+                            int px = upright ? k : along, py = upright ? along : k;
+                            if (px < 0 || py < 0 || px >= drawn.Width || py >= drawn.Height) continue;
+                            Color c = drawn.GetPixel(px, py);
+                            if (c.A == 0) continue;
+                            peak = Math.Max(peak, Ratio(Over(theme.Background, c), theme.Background));
+                        }
+                        weakest = Math.Min(weakest, peak);
+                    }
+                    if (weakest == double.MaxValue) continue; // A dot or a stub shorter than its round ends.
+                    Assert.True(weakest >= 3.0, icon + "'s " + (upright ? "upright" : "level") + " stroke at " + across.ToString("0.###") + " px, " + dpi + " DPI, " + pack + ", reaches " + weakest.ToString("0.00") + ":1 as drawn.");
+                }
+            }
         }
 
         [Theory]
