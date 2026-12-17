@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StationX's first press: window or dialog</title>
+<meta name="claude:search" content="A two-option decision page for an Excel add-in: what pressing a module's ribbon button shows first. One option draws an empty window owned by the workbook, the other an information dialog. Each option lists its sizes, line counts and what it unblocks.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f3ec);--mute:light-dark(#4a5560,#a9b8ae);--acc:#00a862;--mist:light-dark(#eafaf2,#0f2219);--line:light-dark(#d5dde2,#2a3a31);--xl:light-dark(#f3f3f3,#1d2620);--win:light-dark(#fff,#121c16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--acc);color:#fff;padding:28px 20px}
+header div,main{max-width:1240px;margin:0 auto}
+h1{font:500 clamp(28px,4vw,44px)/1.05 "Space Grotesk",sans-serif;margin:0 0 10px}
+header p{margin:0;max-width:70ch}
+main{padding:24px 20px 48px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:24px}
+section{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--mist)}
+h2{font:500 22px/1.2 "Space Grotesk",sans-serif;margin:0 0 4px}
+.rec{color:var(--acc);font-weight:600}
+svg{width:100%;height:auto;display:block;margin:12px 0;background:var(--xl);border-radius:6px}
+svg text{font:12px Inter,sans-serif;fill:var(--ink)}
+ul{margin:8px 0 0;padding-left:20px}li{margin:4px 0}
+.n{font-weight:600}
+footer{max-width:1240px;margin:0 auto;padding:0 20px 32px;color:var(--mute);font-size:14px}
+#chk{font-size:13px;color:var(--mute)}
+</style></head><body>
+<header><div><h1>StationX's button: open its window now, or show the approved dialog?</h1>
+<p>H1 task 8 wires the ribbon press to the mbi window. On 2026-12-14 you kept the dialog «StationX loaded» / «Its window isn't built yet.» as a stub (#127). Shown inside the window, its second line would be false. So the dialog and the window are two different paths, and one has to be chosen.</p></div></header>
+<main><div class="opts">
+<section id="opt1"><h2>1. Open StationX's own window, empty <span class="rec">(recommended)</span></h2>
+<svg viewBox="0 0 480 330" aria-label="Excel with an empty StationX window owned by the workbook">
+<rect x="10" y="10" width="460" height="310" fill="none" stroke="currentColor" stroke-opacity=".4"/>
+<rect x="10" y="10" width="460" height="34" fill="#217346"/><text x="20" y="32" style="fill:#fff">Book1 - Excel</text>
+<rect x="10" y="44" width="460" height="40" fill="none" stroke="currentColor" stroke-opacity=".25"/><text x="20" y="68">Module tab: [StationX] pressed</text>
+<rect x="120" y="110" width="300" height="200" fill="var(--win)" stroke="#00a862" stroke-width="2"/>
+<rect x="120" y="110" width="300" height="24" fill="none" stroke="#00a862"/><text x="130" y="127">(caption from W-S6's view)</text>
+<text x="190" y="215">empty until StationX's screens</text>
+<text x="230" y="300">600 x 400 px minimum</text>
+</svg>
+<ul>
+<li>The press opens a window owned by the workbook you pressed from. Its minimum size is <span class="n">600 × 400</span> logical px (WindowSizes). A second press brings it to the front.</li>
+<li>It stays empty until StationX's screens arrive. Its name and caption come with W-S6's view (#306, being built), which no one has written words for yet. Until then the caption is Windows' own.</li>
+<li>About <span class="n">60</span> production lines in #643: the permanent StationXModule and an empty content. The row 39 dialog is <span class="n">never built</span>, so nothing is thrown away.</li>
+<li>It unblocks your Excel check of the window (owner, minimise, close, switch workbook) and W-S7's Narrator check (N5) now, before RebarX's R4.</li>
+<li>Visible only in Developer builds, since StationX is Dark. No user sees it.</li>
+<li>Source: #328's phase-1 path (a module's content goes in the mbi window), your rule «لا اريد بناء شى مرتين», and the coordinator's ruling.</li></ul>
+</section>
+<section id="opt2"><h2>2. Keep the approved dialog</h2>
+<svg viewBox="0 0 480 330" aria-label="Excel with an information dialog">
+<rect x="10" y="10" width="460" height="310" fill="none" stroke="currentColor" stroke-opacity=".4"/>
+<rect x="10" y="10" width="460" height="34" fill="#217346"/><text x="20" y="32" style="fill:#fff">Book1 - Excel</text>
+<rect x="10" y="44" width="460" height="40" fill="none" stroke="currentColor" stroke-opacity=".25"/><text x="20" y="68">Module tab: [StationX] pressed</text>
+<rect x="110" y="130" width="260" height="130" fill="var(--win)" stroke="currentColor" stroke-opacity=".6"/>
+<circle cx="138" cy="166" r="12" fill="#0078d4"/><text x="134" y="171" style="fill:#fff">i</text>
+<text x="160" y="162" style="font-weight:600">StationX loaded</text>
+<text x="160" y="185">Its window isn't built yet.</text>
+<rect x="300" y="225" width="56" height="24" fill="none" stroke="currentColor"/><text x="318" y="242">OK</text>
+</svg>
+<ul>
+<li>The press shows Excel's information dialog with the words you approved on 2026-12-09: «StationX loaded» / «Its window isn't built yet.». It has <span class="n">1</span> button and opens no window.</li>
+<li>About <span class="n">25</span> production lines in #643. They are replaced when StationX's window comes. You allowed this as a stub on 2026-12-14 (#127 -7697716881).</li>
+<li>The first window in Excel comes with RebarX's R4/R5. Your check of the window and W-S7's Narrator check (N5) wait until then.</li>
+<li>Source: your answer of 2026-12-14, «Keep it as a stub (Recommended)».</li></ul>
+</section></div></main>
+<footer><p>Drawings are not to scale. The line counts are this session's estimates. There is no ask profile in this repository; the page follows the mbi-ask skill alone.</p><p id="chk"></p></footer>
+<script>{const bad=[];for(const s of document.querySelectorAll('svg')){const r=s.getBoundingClientRect(),t=[...s.querySelectorAll('text')].map(e=>[e,e.getBoundingClientRect()]);for(const[e,b]of t){if(b.left<r.left||b.right>r.right||b.top<r.top||b.bottom>r.bottom)bad.push('edge: '+e.textContent);}for(let i=0;i<t.length;i++)for(let j=i+1;j<t.length;j++){const a=t[i][1],b=t[j][1];if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)bad.push('overlap: '+t[i][0].textContent+' / '+t[j][0].textContent)}}window.layoutReport=bad;document.getElementById('chk').textContent=bad.length?'Layout check: '+bad.join('; '):'Layout check: no overlaps.'}</script>
+</body></html>

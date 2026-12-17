@@ -251,6 +251,85 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void A_selection_with_a_halo_knocks_the_drawing_out_around_its_stroke()
+        {
+            // #623 Q1: a 1.6 DIP stroke widened by 2 is 3.6 DIP of selection (rows 48.2 to 51.8), over a halo 2 DIP wider
+            // on each side, 7.6 DIP (rows 46.2 to 53.8), in the paper. A wide bar crosses under it, so where the halo
+            // shows, the bar is knocked out; past the halo the bar still shows.
+            Polyline under = Line(0, -40, 0, 40, "drawing.bar.1", 20);
+            Polyline line = Line(-40, 0, 40, 0, "drawing.concrete", 1.6);
+            ViewTransform view = View(100, 100, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(under, line), view, renderer))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                renderer.Highlight(g, view, new Primitive[] { line }, Selected, 2, Paper, 2);
+                AssertColour(Selected, picture.GetPixel(50, 49));
+                AssertColour(Selected, picture.GetPixel(50, 50));
+                AssertColour(Paper, picture.GetPixel(50, 47));     // the halo band above the selection, over the bar
+                AssertColour(Paper, picture.GetPixel(50, 52));     // and below it
+                AssertColour(Paper, picture.GetPixel(20, 47));     // over the paper, it is the paper still
+                AssertColour(Bar, picture.GetPixel(50, 44));       // past the halo, the bar shows
+                AssertColour(Bar, picture.GetPixel(50, 56));
+            }
+        }
+
+        [Fact]
+        public void A_halo_is_as_wide_as_the_shapes_own_stroke_plus_twice_its_width()
+        {
+            // The halo follows the stroke: a 6 DIP stroke widened by 2 is 8 DIP of selection (rows 46 to 54) inside 12 DIP
+            // of halo (rows 44 to 56); a 1.6 DIP stroke's halo (rows 46.2 to 53.8) would leave row 44 to the bar.
+            Polyline under = Line(0, -40, 0, 40, "drawing.bar.1", 20);
+            Polyline line = Line(-40, 0, 40, 0, "drawing.concrete", 6);
+            ViewTransform view = View(100, 100, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(under, line), view, renderer))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                renderer.Highlight(g, view, new Primitive[] { line }, Selected, 2, Paper, 2);
+                AssertColour(Selected, picture.GetPixel(50, 46));
+                AssertColour(Paper, picture.GetPixel(50, 44));
+                AssertColour(Paper, picture.GetPixel(50, 55));
+                AssertColour(Bar, picture.GetPixel(50, 42));
+            }
+        }
+
+        [Fact]
+        public void A_halo_under_several_shapes_never_cuts_another_selected_shape()
+        {
+            // Two selected lines cross: every halo is drawn before any selection, so where they cross the selection is
+            // whole in both directions.
+            Polyline across = Line(-40, 0, 40, 0, "drawing.bar.1", 1.6);
+            Polyline down = Line(0, -40, 0, 40, "drawing.bar.1", 1.6);
+            ViewTransform view = View(100, 100, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(across, down), view, renderer))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                renderer.Highlight(g, view, new Primitive[] { across, down }, Selected, 2, Paper, 2);
+                AssertColour(Selected, picture.GetPixel(47, 49));  // the across line, inside the down line's halo
+                AssertColour(Selected, picture.GetPixel(49, 47));  // the down line, inside the across line's halo
+            }
+        }
+
+        [Fact]
+        public void A_halo_refuses_a_width_that_is_negative_or_not_finite()
+        {
+            ViewTransform view = View(10, 10, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (var picture = new Bitmap(10, 10))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                var none = Array.Empty<Primitive>();
+                Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Highlight(g, view, none, Selected, 2, Paper, -1));
+                Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Highlight(g, view, none, Selected, 2, Paper, double.NaN));
+                Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Highlight(g, view, none, Selected, 2, Paper, double.PositiveInfinity));
+                Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Highlight(g, view, none, Selected, -1, Paper, 2));
+                Assert.Throws<ArgumentNullException>(() => renderer.Highlight(g, view, null, Selected, 2, Paper, 2));
+            }
+        }
+
+        [Fact]
         public void The_renderer_refuses_what_it_cannot_draw()
         {
             using (var renderer = new SceneRenderer(Palette))

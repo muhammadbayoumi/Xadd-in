@@ -83,6 +83,7 @@ namespace RebarX.Core.Tests
                 { "PileCountDiffers", "P-04" },
                 { "LevelsDoNotHoldCage", "P-05" },
                 { "TypedCountDiffers", "P-06" },
+                { "PileLengthsDiffer", "P-07" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));

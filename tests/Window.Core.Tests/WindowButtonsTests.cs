@@ -31,6 +31,7 @@ namespace Window.Core.Tests
             "A2.2 PerProduct Active a2.main -",
             "A2.3 PerProduct Inactive a2.share upload",
             "A2.4 Fixed Active a2.activity-toggle list",
+            "A2.5 PerProduct Active a2.more ellipsis",
             "A3.1 Fixed Active - -",
             "B1a.1 PerProduct Inactive b1a.new plus",
             "B1a.2 PerProduct Inactive b1a.search search",
@@ -125,14 +126,14 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void The_table_here_is_the_owner_s_80_rows()
+        public void The_table_here_is_the_owner_s_81_rows()
         {
-            // The list grew from 79 to 80 on 2026-12-12 (#267, issuecomment-7651630187): 38 fixed and 42 per product,
-            // 45 active and 35 inactive.
-            Assert.Equal(80, Table.Length);
+            // The list grew from 79 to 80 on 2026-12-12 (#267, issuecomment-7651630187), and to 81 on 2026-12-16 with
+            // A2.5, ⋯ More (#526, issuecomment-7750097586): 38 fixed and 43 per product, 46 active and 35 inactive.
+            Assert.Equal(81, Table.Length);
             Assert.Equal(38, Table.Count(line => line.Split(' ')[1] == "Fixed"));
-            Assert.Equal(42, Table.Count(line => line.Split(' ')[1] == "PerProduct"));
-            Assert.Equal(45, Table.Count(line => line.Split(' ')[2] == "Active"));
+            Assert.Equal(43, Table.Count(line => line.Split(' ')[1] == "PerProduct"));
+            Assert.Equal(46, Table.Count(line => line.Split(' ')[2] == "Active"));
             Assert.Equal(35, Table.Count(line => line.Split(' ')[2] == "Inactive"));
         }
 
@@ -161,7 +162,7 @@ namespace Window.Core.Tests
 
         [Theory]
         [InlineData("A1", 5)]
-        [InlineData("A2", 4)]
+        [InlineData("A2", 5)]
         [InlineData("A3", 1)]
         [InlineData("B1a", 6)]
         [InlineData("B1b", 3)]
@@ -191,7 +192,7 @@ namespace Window.Core.Tests
         {
             Assert.Equal(new[] { "A1", "A2", "A3", "B1a", "B1b", "B2", "D1", "D2", "D5", "E1", "E2",
                                  "F1", "F2", "F3", "G1", "G2", "G4", "G5", "G6", "G7" }, WindowButtons.PartCodes);
-            Assert.Equal(80, WindowButtons.PartCodes.Sum(part => WindowButtons.Rows.Count(row => row.Part == part)));
+            Assert.Equal(81, WindowButtons.PartCodes.Sum(part => WindowButtons.Rows.Count(row => row.Part == part)));
         }
 
         [Fact]
@@ -211,7 +212,7 @@ namespace Window.Core.Tests
         public void The_list_counts_what_the_owner_accepted()
         {
             Assert.Equal(38, WindowButtons.Rows.Count(row => row.Scope == ButtonScope.Fixed));
-            Assert.Equal(42, WindowButtons.Rows.Count(row => row.Scope == ButtonScope.PerProduct));
+            Assert.Equal(43, WindowButtons.Rows.Count(row => row.Scope == ButtonScope.PerProduct));
         }
 
         [Fact]
@@ -231,7 +232,7 @@ namespace Window.Core.Tests
         public void The_owner_s_35_buttons_whose_use_is_not_decided_are_the_table_s()
         {
             Assert.Equal(35, WindowButtons.Rows.Count(row => !row.Decided));
-            Assert.Equal(45, WindowButtons.Rows.Count(row => row.Decided));
+            Assert.Equal(46, WindowButtons.Rows.Count(row => row.Decided));
         }
 
         [Fact]
@@ -303,14 +304,14 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void The_window_s_77_buttons_have_an_id_each_and_no_two_share_one()
+        public void The_window_s_78_buttons_have_an_id_each_and_no_two_share_one()
         {
             var buttons = WindowButtons.Rows.SelectMany(row => row.Buttons, (row, button) => (row, button)).ToList();
 
-            Assert.Equal(77, buttons.Count);
+            Assert.Equal(78, buttons.Count);
             Assert.Equal(33, buttons.Count(pair => pair.row.Scope == ButtonScope.Fixed));
-            Assert.Equal(44, buttons.Count(pair => pair.row.Scope == ButtonScope.PerProduct));
-            Assert.Equal(23, buttons.Count(pair => pair.row.Decided));
+            Assert.Equal(45, buttons.Count(pair => pair.row.Scope == ButtonScope.PerProduct));
+            Assert.Equal(24, buttons.Count(pair => pair.row.Decided));
             Assert.Equal(54, buttons.Count(pair => !pair.row.Decided));
             Assert.Equal(buttons.Count, buttons.Select(pair => pair.button.Id).Distinct().Count());
             Assert.Equal(WindowButtons.Rows.Count, WindowButtons.Rows.Select(row => row.Code).Distinct().Count());

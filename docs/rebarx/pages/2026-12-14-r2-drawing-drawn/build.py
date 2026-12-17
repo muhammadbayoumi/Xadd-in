@@ -16,7 +16,9 @@ import math
 import os
 import sys
 
-REPO, OUT = sys.argv[1], sys.argv[2]
+# Run as a script, the repo comes from the command line; imported by another page, from where this file lies.
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = sys.argv[1] if __name__ == "__main__" else os.path.normpath(os.path.join(HERE, "..", "..", "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools", "rebarx"))
 import pile_model as m  # noqa: E402
 
@@ -43,7 +45,7 @@ def project(spiral_to=12000.0):
 
 def geometry(c, mark):
     """What the core computes for one type, and what R2 would draw: mm, with depths measured down from the cage's top."""
-    s = c["settings"]
+    s = c["preferences"]
     result = m.schedule(c)
     t = next(x for x in result["types"] if x["type"] == mark)
     row = next(x for x in c["types"] if x["mark"] == mark)
@@ -242,9 +244,19 @@ DRAW = {
     "q4b": figure(P2z, sections(P2z), "P2 with Z-01: what the core computed"),
 }
 
-page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "template.html"), encoding="utf-8").read()
-for key, svg in DRAW.items():
-    page = page.replace("{{" + key + "}}", svg)
-assert "{{" not in page, page[page.index("{{"):page.index("{{") + 40]
-open(OUT, "w", encoding="utf-8", newline="\n").write(page)
-print("written", OUT, len(page))
+
+
+def build():
+    """The page: the template with each drawing in its place."""
+    page = open(os.path.join(HERE, "template.html"), encoding="utf-8").read()
+    for key, svg in DRAW.items():
+        page = page.replace("{{" + key + "}}", svg)
+    assert "{{" not in page, page[page.index("{{"):page.index("{{") + 40]
+    return page
+
+
+if __name__ == "__main__":
+    OUT = sys.argv[2]
+    page = build()
+    open(OUT, "w", encoding="utf-8", newline="\n").write(page)
+    print("written", OUT, len(page))

@@ -29,17 +29,31 @@ mbiXaddin/
 │   ├── Paths.cs                 # AppData-based path resolution (consumes Identity storage keys)
 │   ├── Endpoints.cs · HashUtility.cs · PiiScrubber.cs · PresetResolver.cs · SecurityContext.cs · AddinState.cs
 │   ├── Bootstrap/ · Constants/ · Diagnostics/ · Entities/ · Models/ · Utils/ · Validation/
+│   ├── Modules/                 # Pure: ModuleCatalog (what the host knows of each module), ModuleAccessPolicy, ModuleStatus, ModuleActivations, StartupAudit
+│   └── UI/                      # Pure UI decisions: ModuleButtonView (incl. PressBlocked), OptionalTabRule, FirstRunSetupView (ShouldReduceTab), …
 ├── Infrastructure/              # External bridges (DB, network, telemetry, logging, COM, icons)
 │   ├── Database/ · Icon/ · Interop/ · Logging/ · Network/ · Pipeline/ · Telemetry/
 │   └── UpdateService.cs · LicenseService.cs · StatusBarService.cs · … (consume Identity)
+├── PlatformBridge/              # The only folder that names mbi.* types (rule L5, G1c): ModuleBridge, ModuleHostAdapter, ModuleRuntimeMap, shell services
 ├── UI/                          # Ribbon commands & task panes
-│   ├── Commands/ · TaskPane/Views/
+│   ├── Commands/ · TaskPane/Views/   # Commands/ModuleCommand.cs: one per catalogue module, draws its group and button, opens it on a press
+│   ├── Modules/ModuleSession.cs # The press's one way to a module: records the activation, then calls ModuleBridge
+├── System.Data.SQLite.dll.config # No_SQLiteFunctions = 1, shipped by ClickOnce (#291)
 ├── Properties/AssemblyInfo.cs   # Assembly attributes — consume Identity constants
 ├── _Archive/                    # Excluded from build (planned feature, not dead code)
 ├── Country/ · GUIDE/
 ```
 
 ---
+
+## The module system (M1, #127)
+
+Not yet reviewed file by file; this is the map, and `docs/stationx/STATIONX-DESIGN.md` section 2 is the design.
+
+- **Pure decisions** under `Core/Modules/` and `Core/UI/`, linked into `Core.Tests` and `UI.Tests` (see `tests/TESTING.md`).
+- **The ribbon** (`mbiXRibbon.cs`): `tglShowTabModule` in `group1` after Repository, `tabModule` (hidden, before Insert), and per module its group and button (StationX: `grpStationX`, `btnStationX`). `SetTabShown` is the one writer of a tab's `Visible`. `ApplyOptionalTabToggle` serves the Repository and Module toggles. `ApplyModuleTabPolicy` shows the toggle only while a module group shows (D-M2), and `CollapseModuleTabIfEmpty` hides the tab once no group is left.
+- **A press:** `ModuleCommand` → `ModuleSession.OpenAsync(id, "open", owner window)` → `ModuleBridge` → the module. Two choices the design does not spell out: the press is blocked by the latch **or** the raw update flag (`ModuleButtonView.PressBlocked`), since a click can come before the latch sees the flag; the owner window is the active window's handle, read at the press, else Excel's own handle, else none (logged at Debug).
+- **Release stage:** StationX is `Dark`, so its group and the Module toggle show only in Developer builds.
 
 ## Module Registry
 

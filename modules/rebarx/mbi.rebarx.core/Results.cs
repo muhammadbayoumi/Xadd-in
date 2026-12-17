@@ -77,6 +77,17 @@ namespace mbi.rebarx.core
             return new BarRun(bars, RoundUp(last));
         }
 
+        /// <summary>
+        /// The diameter of a spiral's centre line, mm: its inside diameter plus one bar, the circle the core winds a helix
+        /// on (<see cref="HelixTurn"/>). A drawing reads it from here, so the helix it draws is the one the core cut.
+        /// </summary>
+        /// <param name="insideDiameter">The spiral's inside diameter, mm (<see cref="PileTypeSchedule.SpiralInsideDiameter"/>).</param>
+        /// <param name="bar">The spiral bar's diameter, mm.</param>
+        public static double HelixCentreDiameter(double insideDiameter, double bar)
+        {
+            return insideDiameter + bar;
+        }
+
         /// <summary>The length of one turn of a helix: √((π dc)² + pitch²), exact whatever the pitch.</summary>
         /// <param name="centreDiameter">The diameter of the bar's centre line, mm.</param>
         /// <param name="pitch">The pitch, mm.</param>

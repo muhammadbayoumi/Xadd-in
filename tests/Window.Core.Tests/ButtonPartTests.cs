@@ -12,8 +12,8 @@ namespace Window.Core.Tests
     /// product's own where the list puts them. A product adds a button of its own in a part that takes one, and a part
     /// that takes none refuses it. The owner's words are «زر جديد بجانب الأزرار الموجودة» ("A new button beside the
     /// existing buttons", 2026-12-09), «Where the list puts them (Recommended)» (2026-12-12, issuecomment-7651630187), and
-    /// on 2026-12-14 a place for each named button (77 places) and each window id belonging to its own row alone
-    /// (issuecomment-7689255565). A page's actions fill A2's place and G1's items, as the one model decided (#262).
+    /// on 2026-12-14 a place for each named button (78 places since A2.5, #526) and each window id belonging to its own row alone
+    /// (issuecomment-7689255565). A page's main action fills A2's place, as the one model decided (#262), and a product's own items fill G1.2.
     /// </summary>
     public class ButtonPartTests
     {
@@ -105,7 +105,7 @@ namespace Window.Core.Tests
 
         [Theory]
         [InlineData("A1", 5)]
-        [InlineData("A2", 4)]
+        [InlineData("A2", 5)]
         [InlineData("A3", 0)]
         [InlineData("B1a", 6)]
         [InlineData("B1b", 0)]
@@ -130,15 +130,15 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Every_row_of_the_list_is_in_one_of_the_twenty_parts_and_the_77_buttons_have_their_place()
+        public void Every_row_of_the_list_is_in_one_of_the_twenty_parts_and_the_78_buttons_have_their_place()
         {
             List<ButtonPart> parts = WindowButtons.PartCodes.Select(Part).ToList();
 
             Assert.Equal(20, parts.Count);
-            Assert.Equal(80, parts.Sum(part => part.Rows.Count));
-            Assert.Equal(77, parts.Sum(part => part.Places.Count));
+            Assert.Equal(81, parts.Sum(part => part.Rows.Count));
+            Assert.Equal(78, parts.Sum(part => part.Places.Count));
             Assert.Equal(33, parts.SelectMany(part => part.Places).Count(place => place.Scope == ButtonScope.Fixed));
-            Assert.Equal(44, parts.SelectMany(part => part.Places).Count(place => place.Scope == ButtonScope.PerProduct));
+            Assert.Equal(45, parts.SelectMany(part => part.Places).Count(place => place.Scope == ButtonScope.PerProduct));
             Assert.Equal(WindowButtons.Rows.Select(row => row.Code), parts.SelectMany(part => part.Rows).Select(row => row.Code));
             Assert.Equal(WindowButtons.Rows.SelectMany(row => row.Buttons).Select(button => button.Id),
                 parts.SelectMany(part => part.Places).Select(place => place.Id));
@@ -228,9 +228,9 @@ namespace Window.Core.Tests
             var askedA2 = new List<string>();
             var a2 = new ButtonPart("A2", id => { askedA2.Add(id); return null; });
 
-            // A2.3 Share is not decided, and A2's four rows are each one button.
-            Assert.Equal(new[] { "a2.title", "a2.main", "a2.activity-toggle" }, askedA2);
-            Assert.Equal(4, a2.Places.Count);
+            // A2.3 Share is not decided, and A2's five rows are each one button.
+            Assert.Equal(new[] { "a2.title", "a2.main", "a2.activity-toggle", "a2.more" }, askedA2);
+            Assert.Equal(5, a2.Places.Count);
 
             // F2.4 names two decided buttons: each is asked by its own id and can take its own action.
             int accessibilityRuns = 0;
@@ -301,7 +301,7 @@ namespace Window.Core.Tests
                 }
             }
 
-            Assert.Equal(23, decided);
+            Assert.Equal(24, decided);
             Assert.Equal(54, undecided);
         }
 
@@ -856,11 +856,11 @@ namespace Window.Core.Tests
         [Fact]
         public void A_page_s_main_action_goes_in_A2_s_one_place_for_it()
         {
-            // The roles the owner approved: A2 holds the title and one main action, and the page's other actions wait in
-            // its title menu (G1) (muhammadbayoumi/oxygen#5, issuecomment-7507608871).
+            // The roles the owner approved: A2 holds the title and one main action (muhammadbayoumi/oxygen#5,
+            // issuecomment-7507608871), and the page's other actions wait in ⋯ More's menu, A2.5 (#526).
             var a2 = Part("A2");
 
-            Assert.Equal(new[] { "a2.title", "a2.main", "a2.share", "a2.activity-toggle" }, Ids(a2));
+            Assert.Equal(new[] { "a2.title", "a2.main", "a2.share", "a2.activity-toggle", "a2.more" }, Ids(a2));
             ButtonSlot main = a2["a2.main"];
             Assert.Equal(ButtonScope.PerProduct, main.Scope);
 
@@ -903,7 +903,7 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void A_page_s_actions_fill_G1_s_items_and_the_next_page_s_replace_them()
+        public void A_product_s_own_items_fill_G1_2_and_the_next_ones_replace_them()
         {
             var g1 = Part("G1");
 

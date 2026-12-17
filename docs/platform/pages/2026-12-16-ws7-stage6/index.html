@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>W-S7: صور الجدول القابل للتحرير واختياراتك</title>
+<style>
+  :root { color-scheme: light dark; --bg:#faf9f5; --fg:#141413; --mute:#5e5d59; --line:#e5e3dc; --acc:#c96442; --card:#ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#262624; --fg:#faf9f5; --mute:#b7b5a9; --line:#3d3d3a; --acc:#d97757; --card:#30302e; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.7 "Segoe UI", Tahoma, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 20px 64px; }
+  h1 { font-size:26px; margin:0 0 6px; } h2 { font-size:21px; margin:40px 0 8px; border-top:1px solid var(--line); padding-top:24px; }
+  h3 { font-size:17px; margin:20px 0 6px; }
+  p, li { color:var(--fg); } .mute { color:var(--mute); font-size:14px; }
+  .opt { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin:10px 0; }
+  .rec { border-color:var(--acc); border-width:2px; }
+  .tag { display:inline-block; background:var(--acc); color:#fff; border-radius:4px; padding:0 8px; font-size:13px; margin-inline-start:6px; }
+  figure { margin:14px 0; } figure img { width:100%; height:auto; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  figcaption { font-size:13px; color:var(--mute); margin-top:4px; }
+  code, .ltr { direction:ltr; unicode-bidi:isolate; font-family:Consolas, monospace; font-size:14px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } td, th { border:1px solid var(--line); padding:6px 8px; text-align:start; }
+</style>
+</head>
+<body><main>
+<h1>W-S7: الجدول القابل للتحرير، المرحلة 6 (تأكيدك)</h1>
+<p>هذه صور الجدول القابل للتحرير (<span class="ltr">TableEditor</span>) بألوان Clay، مرسومة من الكود الحقيقي في المعرض. مرّت بثماني مراجعات مستقلة على تسع جولات، وأُصلح آخر بند وجدته آخرها (تعليق قديم في الكود)، فلم يبقَ «يجب» ولا «ينبغي». لا يُبنى شيء نهائيًا قبل تأكيدك.</p>
+<p class="mute">النافذة نفسها لم تُبنَ بعد (W-S6)، فالجدول مرسوم وحده في نموذج بسيط. العروض 320 و600 و720 و960 هي عروض الصفحة عند نوافذ 600 و1040 و1280. الشاشة هنا بمقياس 150 %، و100 % و200 % ينتظران شاشة بهما (#172). السجل: <span class="ltr">#147</span>.</p>
+
+<h2>الاختيار 1: كيف تُعلَّم الصفوف</h2>
+<p>أربعة أنواع من الصفوف: صف ينتظر الإضافة، صف ينتظر الحذف، صف به خطأ، صف به تحذير. ليس في Clay لون «نجاح» أخضر، فالإضافة تستعير لون المعلومات الأزرق. كل خيار يجتاز التباين، وله علامة غير اللون: خط يشطب المحذوف، ودائرة Windows على رأس صف الخطأ والتحذير.</p>
+<div class="opt rec"><b>(B) بلا خلفية، ونص الصف بلون دوره</b><span class="tag">موصى به</span>
+<br>النص 5.48 إلى 8.69 : 1 في الفاتح، و6.13 إلى 6.36 في الداكن (المطلوب 4.5). يفرّق بين الخطأ والتحذير بلون النص. السبب: جدول Supabase نفسه يلوّن نص الصفوف المنتظرة (<span class="ltr">grid.css</span>)، وهذا أقرب تطبيق له يجتاز التباين في Clay. والخطأ والتحذير هنا يختلفان باللون وحده، فالتلميح والقارئ الصوتي يقولان «خطأ:» أو «تحذير:».</div>
+<div class="opt"><b>(A) خلفية خفيفة خلف الصف، والنص بلونه العادي</b>
+<br>النص 13.55 إلى 16.18 : 1 في الفاتح، و11.07 إلى 13.26 في الداكن. لكن خلفيتَي الخطأ والتحذير متطابقتان (1.00 : 1 بينهما)، فلا يفرّق بينهما على الشاشة إلا التلميح والقارئ الصوتي.</div>
+<div class="opt"><b>(C) بلا خلفية، والنص بلونه العادي، وحافة ملونة بعرض 2 بكسل في بداية الصف</b>
+<br>النص 17.50 : 1 فاتح و14.39 داكن، والحواف 3.68 إلى 5.92 فاتح و3.80 إلى 3.91 داكن (المطلوب 3). هو الأهدأ والأقرب لمظهر Windows، والخطأ والتحذير يختلفان بلون الحافة وحده.</div>
+<figure><img src="img/compare-row-roles.png" alt="Row roles: options A, B and C side by side, light above, dark below, at four widths"><figcaption>A على اليسار ثم B ثم C على اليمين، الفاتح فوق والداكن تحت، بالعروض الأربعة. الأرقام مطبوعة فوق كل عمود.</figcaption></figure>
+<figure><img src="img/compare-row-roles-selected.png" alt="The same row roles with the rows selected"><figcaption>الخيارات نفسها والصفوف محددة: كل صف يحتفظ بشريط بلون دوره، فتبقى العلامة 3 : 1 أو أكثر فوق أزرق التحديد.</figcaption></figure>
+
+<h2>الاختيار 2: مكان زر الحذف × في العرض الضيق 320</h2>
+<div class="opt rec"><b>(a) × بعد عمود المفتاح، مثبّت لا يتحرك مع التمرير</b><span class="tag">موصى به</span>
+<br>يبقى ظاهرًا دائمًا. الثمن: الجزء الذي يتمرر 221 بكسل بدل 253. السبب: في (b) لا يظهر × عند فتح الجدول بعرض 320 إلا بالتمرير، ولا يجده الفأرة إلا بالقائمة.</div>
+<div class="opt"><b>(b) × في آخر الصف كما هو اليوم، والقائمة (زر الفأرة الأيمن أو Delete على رأس الصف) بديل</b>
+<br>الجزء الذي يتمرر 253 بكسل، لكن × خارج الرؤية عند البداية بعرض 320.</div>
+<figure><img src="img/compare-delete-place.png" alt="Where the delete button stands: after the key or at the row's end, at 320 and 600"><figcaption>(a) و(b) بعرضَي 320 و600.</figcaption></figure>
+
+<h2>الاختيار 3: شكل زر ×</h2>
+<div class="opt rec"><b>(b) × مسطّح بألوان Clay</b><span class="tag">موصى به، خروج عن D16</span>
+<br>في السكون 10.34 : 1 فاتح و8.31 داكن، وتحت المؤشر 9.39 و7.04، والضغط 8.89 و5.97. السبب: زر Windows يبقى أبيض في الثيم الداكن ولا يمكن تلوينه، فيقطع الثيم. هذا خروج عن قاعدتك «الأصلي أولًا» (D16)، ولذلك يُعرض عليك.</div>
+<div class="opt"><b>(a) زر Windows الأصلي</b>
+<br>يتبع D16، لكنه يبقى أبيض في الداكن (مكتوب تحت الصورة).</div>
+<figure><img src="img/compare-delete-x-Piles.png" alt="Native button against flat delete button, Piles"><figcaption>جدول Piles: (a) على اليسار و(b) على اليمين.</figcaption></figure>
+<figure><img src="img/compare-delete-x-Preferences.png" alt="Native button against flat delete button, Preferences, turned off"><figcaption>جدول Preferences: صف واحد، و× معطّل وتلميحه يذكر القاعدة.</figcaption></figure>
+
+<h2>للمراجعة، ليست اختيارات</h2>
+<table>
+<tr><th>البند</th><th>ما قررته الجلسة ومصدره</th></tr>
+<tr><td>نص التحديد</td><td>زوج ألوان Windows نفسه (أزرق التحديد والأبيض)، 4.499 : 1، أقل قليلًا من 4.5. يُترك أصليًا (D16) لأنه يتبع ألوان نظامك.</td></tr>
+<tr><td>دائرة الخطأ</td><td>تُقاس بعلامة «!» داخلها: 4.00 : 1 (المطلوب 3)، حسب شرح WCAG 2.2 للمعيار 1.4.11 الذي يقيس الرسم بالجزء اللازم لفهمه. الدائرة الحمراء على أزرق التحديد 1.13 : 1.</td></tr>
+<tr><td>ثيمات التباين في Windows</td><td>الجدول يأخذ ألوان النظام وحدها، ويضيف شكلين من عندنا ليبقى المعنى: حافة 2 بكسل للصف المضاف، وإطار 2 بكسل بعيد عن خطوط الشبكة للخلية المنتظرة. الصورة محاكاة بألوان هذا الجهاز.</td></tr>
+<tr><td>الكلمات</td><td>كل نص لم يُكتب بعد يظهر «<span class="ltr">[words pending #296]</span>» أو «<span class="ltr">[words pending #577]</span>»، لا جملة مستعارة.</td></tr>
+</table>
+
+<h2>صور من الحالات</h2>
+<p class="mute">47 حالة في المجموع، فاتح وداكن، بالعروض الأربعة. هذه عيّنة. الباقي مع الورقة المرجعية (<span class="ltr">SHEET.md</span>).</p>
+<figure><img src="img/Piles-normal-list.png" alt="Piles, normal list"><figcaption>الحالة العادية.</figcaption></figure>
+<figure><img src="img/Piles-an-error-row-and-a-warning-row.png" alt="Piles, an error row and a warning row"><figcaption>صف خطأ وصف تحذير (هنا بخيار A).</figcaption></figure>
+<figure><img src="img/Piles-a-conflict-row.png" alt="Piles, a conflict row"><figcaption>تعارض: Excel غيّر الخلية، فعادت قيمته ومعها العلامة.</figcaption></figure>
+<figure><img src="img/Piles-waiting-for-Excel.png" alt="Piles, waiting for Excel"><figcaption>خلايا تنتظر Excel.</figcaption></figure>
+<figure><img src="img/LongitudinalZones-From-and-To-derived.png" alt="Zones, derived From and To"><figcaption>From وTo محسوبتان، مائلتان وللقراءة فقط.</figcaption></figure>
+<figure><img src="img/PileTypes-italic-Cover-and-Pile-count.png" alt="PileTypes, italic inherited values"><figcaption>Cover وPile count الفارغتان تُظهران القيمة الموروثة مائلة.</figcaption></figure>
+<figure><img src="img/Preferences-choice-list-open.png" alt="Preferences, choice list open"><figcaption>قائمة اختيار مفتوحة.</figcaption></figure>
+<figure><img src="img/Piles-loading.png" alt="Piles, loading skeleton"><figcaption>التحميل: الهيكل الرمادي مع رؤوس الأعمدة.</figcaption></figure>
+<figure><img src="img/Piles-contrast-theme-simulated.png" alt="Piles, contrast theme simulated"><figcaption>ثيم التباين (محاكاة).</figcaption></figure>
+
+<h2>ما زال معلّقًا</h2>
+<ul>
+<li>فحص القارئ الصوتي داخل Excel نفسه قبل البناء النهائي (ينتظر آخر مهام H1).</li>
+<li>الصور بمقياس 100 % و200 % (#172).</li>
+<li>الكتابة إلى Excel تنتظر SH-2 وSH-3.</li>
+</ul>
+</main></body>
+</html>

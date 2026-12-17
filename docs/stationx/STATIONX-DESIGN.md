@@ -590,7 +590,7 @@ entryAccess)` (`mbiXaddin/Core/UI/ModuleButtonView.cs`), first match wins:
 | 5 | runtime `Failed` and no retry pending | visible | disabled; "restart Excel" |
 | 6 | runtime `Loading` | visible | disabled; busy |
 | 7 | access `Pending` (a paid capability before the licence lane is ready) | visible | disabled; "checking your plan" |
-| 8 | access `Locked` | visible | enabled; a click shows the plan teaser (`RibbonContentBuilder.cs:372-386`) |
+| 8 | access `Locked` | visible | enabled; a click shows a short dialog of its own: the module's name as the title and `ModuleButtonCopy.Locked` as the text (`mbiXaddin/UI/Commands/ModuleCommand.cs:143-145`); a ribbon button has no plan teaser to call, since the house's teaser is a menu item's lock icon (`RibbonContentBuilder.cs:372-386`); owner's choice, #127, 2026-12-17 |
 | 8a | runtime `Failed` with its retry pending | visible | enabled; the retry's own words (`ModuleButtonCopy.RetryPending`) |
 | 9 | otherwise | visible | enabled |
 
