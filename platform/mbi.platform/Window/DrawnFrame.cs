@@ -26,8 +26,8 @@ namespace mbi.platform.window
     /// Windows' own. <c>WM_NCACTIVATE</c> draws A3 active or not and answers TRUE without Windows' handling, which
     /// would paint its own caption over the top row.</description></item>
     /// </list>
-    /// The edge Windows 11 draws round the window takes the theme's <c>WindowTheme.Edge</c> through
-    /// <c>DWMWA_BORDER_COLOR</c> (<c>WindowView</c>; owner, #306 -7769626550, Q3). Its Windows calls go through
+    /// The edge Windows 11 draws round the window takes the theme's <see cref="WindowTheme.Edge"/> through
+    /// <c>DWMWA_BORDER_COLOR</c> (<see cref="WindowView"/>; owner, #306 -7769626550, Q3). Its Windows calls go through
     /// <see cref="IWindowFrameApi"/>.
     /// </summary>
     internal sealed class DrawnFrame : IWindowFrame
