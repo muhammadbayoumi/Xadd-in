@@ -438,7 +438,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             C("PROCESS_CONFIG","U","JSON","Null & error handling","NullStrategy, DefaultValue, ErrorStrategy, AutoTrim.",
               "Inline JSON — the $preset mechanism was retired","{\"NullStrategy\":\"UseDefault\",\"DefaultValue\":\"0\"}","null \u2014 Skip nulls, Skip errors, AutoTrim=true",
               "ConfigResolver \u2192 MapProcessConfig, DataIngestionService","Defaults: NULL stored, errors skipped.","N/A.","Invalid JSON: warned, defaults.",
-              "FUTURE: LogOnNull, StrictType, MaxLength. PipelineLogger integration."),
+              "FUTURE: LogOnNull, StrictType, MaxLength."),
         };
 
     }

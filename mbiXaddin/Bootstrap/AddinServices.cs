@@ -14,7 +14,6 @@ using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Setup;
 using mbiXaddin.Infrastructure.Engines;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Core.Assets;

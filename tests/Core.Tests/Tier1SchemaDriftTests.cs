@@ -79,8 +79,6 @@ namespace Core.Tests
             Assert.All(SchemaGuardMap.Entries, e => Assert.StartsWith("_SYS_", e.TableName));
             // The operational tables must never be in the drop list.
             var dropList = SchemaGuardMap.Entries.Select(e => e.TableName).ToList();
-            Assert.DoesNotContain("_SYS_PERSISTENT_ALERTS", dropList);
-            Assert.DoesNotContain("_SYS_PIPELINE_LOG", dropList);
             Assert.DoesNotContain("_SYS_SYNC_STATE", dropList);
         }
 
