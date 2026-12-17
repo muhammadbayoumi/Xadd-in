@@ -49,6 +49,12 @@ namespace Sync.Tests
 
         private const string ActiveWorkbookRead = "{Shell();try{return_anchors.ForActiveWorkbook();}";
 
+        // #643 gate, tests finding: only Excel's own refusals (a COM error, a released object) are logged and turned
+        // into no workbook; anything else is a bug and reaches the runtime as the entry's failure.
+        private const string ActiveWorkbookCatch = "catch(Exceptionex)when(exisCOMException||exisInvalidComObjectException){";
+
+        private const string ActiveWorkbookTail = "returnnull;}}";
+
         private const string ShellSignature = "internalstaticShellHostShell()";
 
         private const string ShellKeepsAnchors = "_anchors=services.ExcelAnchors;";
@@ -125,7 +131,8 @@ namespace Sync.Tests
         /// <summary>
         /// H1 task 8: the press reads its workbook once, before the module loads, through the shell's anchor source (the
         /// one held-workbook table, #557), and the entry gets it. A workbook that cannot be read is logged and the module
-        /// opens without one. The anchors are the shell's, so they are kept with it and forgotten with it.
+        /// opens without one; only Excel's own refusals are caught (#643 gate). The anchors are the shell's, so they are
+        /// kept with it and forgotten with it.
         /// </summary>
         private static void AssertPress(string bridge)
         {
@@ -137,7 +144,10 @@ namespace Sync.Tests
             Assert.Equal(1, Count(open, ContextStatement));
             Assert.Equal(1, Count(bridge, "newEntryContext("));
 
-            Assert.StartsWith(ActiveWorkbookRead, SourceTextGuard.Body(bridge, ActiveWorkbookSignature), StringComparison.Ordinal);
+            string active = SourceTextGuard.Body(bridge, ActiveWorkbookSignature);
+            Assert.StartsWith(ActiveWorkbookRead + ActiveWorkbookCatch, active, StringComparison.Ordinal);
+            Assert.Equal(1, Count(active, "catch("));
+            Assert.EndsWith(ActiveWorkbookTail, active, StringComparison.Ordinal);
             Assert.Contains(ShellKeepsAnchors, SourceTextGuard.Body(bridge, ShellSignature), StringComparison.Ordinal);
             Assert.Contains(ShutdownForgetsShell, SourceTextGuard.Body(bridge, ShutdownAllSignature), StringComparison.Ordinal);
         }
@@ -172,6 +182,14 @@ namespace Sync.Tests
                 Mutated(bridge, "return_anchors.ForActiveWorkbook();", "returnnull;"),
                 Mutated(bridge, ShellKeepsAnchors, ""),
                 Mutated(bridge, ShutdownForgetsShell, "_shell=null;"),
+                // The catch filter widened: every exception becomes no workbook.
+                Mutated(bridge, "catch(Exceptionex)when(exisCOMException||exisInvalidComObjectException)", "catch(Exceptionex)"),
+                Mutated(bridge, "exisCOMException||exisInvalidComObjectException", "exisCOMException||exisException"),
+                // The catch filter narrowed: a released workbook object fails the press.
+                Mutated(bridge, "||exisInvalidComObjectException", ""),
+                Mutated(bridge, "exisCOMException||", ""),
+                // The catch rethrows instead of opening without a workbook.
+                Mutated(bridge, "SourceName);returnnull;}}", "SourceName);throw;}}"),
                 // The read moved after the module loads.
                 Mutated(bridge, WorkbookStatement + "ModuleEntryentry", "ModuleEntryentry")
                     .Replace("varcontext=newEntryContext(", WorkbookStatement + "varcontext=newEntryContext("),
