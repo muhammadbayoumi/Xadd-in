@@ -1,5 +1,5 @@
 {
-  "updated": "17 ديسمبر 2026، الساعة 11:00",
+  "updated": "17 ديسمبر 2026، الساعة 11:15",
   "phase": "المرحلة الأولى تنتهي حين يعمل RebarX في نافذة mbi ويفتحه زره (R5)، بقرار #328. ما بعدها هو المرحلة الثانية.",
   "estimate": "تقدير نهاية المرحلة الأولى: بين 5 و14 يناير 2027، قبل فحوصك في Excel (#328، تعليق 7748970243). المسار الحرج: الإدخال في الاتجاهين في مسار الصدفة حتى SH-3، ثم جدول النافذة W-S7، ثم ربط RebarX به، ثم R5.",
   "weights": "الأشرطة تقيس العمل لا عدد الخطوات: لكل خطوة وزن بأيام العمل. أوزان المرحلة الأولى من تقديرات الجلسات (#328، تعليق 7748970243)، وأوزان الخطوات المنجزة والمرحلة الثانية تقدير المنسّق التقريبي. الخطوة الجارية تُحسب غير منجزة حتى تُدمج.",
@@ -1092,16 +1092,16 @@
   ],
   "now": [
     {
+      "track": "window",
+      "text": "التركيز على النافذة المرئية: جلسة #619 (رسائل الإطار) والجلسة الثانية عشرة (#643) وW-S6 السادسة تعمل معًا. جلسة الإدخال السابعة على #555، ولوحة الرسم وأشكال الأسياخ لكل منهما جلسة.",
+      "ref": "#306",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/306"
+    },
+    {
       "track": "rebarx",
       "text": "#638 (المالك الثالث): مراجعة PR A (#642) ثم دمجه، ثم PR B ثم #659. جدول الأسياخ دُمج (PR #661).",
       "ref": "#638",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/638"
-    },
-    {
-      "track": "shell",
-      "text": "#643 (المهمة 8 من H1) روجعت، وإصلاحاها ينتظران جلسة. الإدخال في الاتجاهين (#555) ولوحة الرسم (#149) بلا جلسة منذ 16 ديسمبر.",
-      "ref": "#303",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/303"
     },
     {
       "track": "window",
@@ -1118,24 +1118,47 @@
   ],
   "questions": [
     {
-      "text": "المسار الحرج متوقف عند #555 (4 إصلاحات). قل «افتح جلسة الإدخال السابعة».",
-      "ref": "PR #555",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/555"
+      "text": "Excel حُدّث على آخر main. افتحه مرة، وقل «فتحت Excel» لأتحقق أنه حمّل النسخة الجديدة، ثم جرّب تبويب Module.",
+      "ref": "#127",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
+    }
+  ],
+  "focus": "التركيز الآن: أن تظهر نافذة mbi في Excel لتجرّبها، بقرارك «1 ركّز على النافذة» (17 ديسمبر). بعد كل دمج يغيّر ما تراه، يحدّث المنسّق Excel ويرسل لك ما الجديد وكيف تجرّبه.",
+  "visible": [
+    {
+      "when": "الآن (Excel حُدّث على main 57c11b2)",
+      "state": "done",
+      "what": "تبويب Module وزر StationX. فعّله من RateX › Profile › Module.",
+      "ref": "#127",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
     },
     {
-      "text": "إصلاحا #643 قبل دمجه. قل «افتح جلسة الصدفة الثانية عشرة».",
+      "when": "بعد دمج #643",
+      "state": "doing",
+      "what": "ضغطة StationX تفتح نافذة فارغة فوق المصنّف: تتبعه، وتُغلق معه، ولا تتكرر.",
       "ref": "PR #643",
       "url": "https://github.com/muhammadbayoumi/Xadd-in/pull/643"
     },
     {
-      "text": "لوحة الرسم بلا جلسة، وخيارات #623 تنتظرك. قل «افتح جلسة لوحة الرسم».",
-      "ref": "#149",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/149"
+      "when": "بعد #619 والمرحلتين 6 و7 من W-S6",
+      "state": "next",
+      "what": "النافذة بشكلها الحقيقي: الإطار المرسوم، والشريط العلوي A، وشريط الحالة E، وأزرار التكبير والإغلاق مع Snap layouts.",
+      "ref": "#619",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/619"
     },
     {
-      "text": "أشكال الأسياخ، الخطوة 5 من مفهوم ورقة الرسم. قل «افتح جلسة أشكال الحديد».",
-      "ref": "#610",
-      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/610"
+      "when": "بعد R4",
+      "state": "later",
+      "what": "صفحات RebarX داخل النافذة، و«احسب» يكتب ورقة BBS ويرسم.",
+      "ref": "#310",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/310"
+    },
+    {
+      "when": "بعد R5",
+      "state": "later",
+      "what": "زر RebarX في تبويب Module يفتحه، وبه تنتهي المرحلة الأولى.",
+      "ref": "#127",
+      "url": "https://github.com/muhammadbayoumi/Xadd-in/issues/127"
     }
   ]
 }

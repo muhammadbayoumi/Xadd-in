@@ -86,6 +86,19 @@ body.rem .l1.all-done .empty{display:block}
 .qs li,.now li{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
 .qs li .t,.now li .t{flex:1 1 22em}
 footer p{color:var(--mut);font-size:13.5px}
+.vis{border-bottom:1px solid var(--line)}
+.ladder{display:grid;gap:10px;margin-top:10px;counter-reset:v}
+.ladder li{display:grid;grid-template-columns:2em 1fr auto;gap:2px 12px;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:10px 14px;counter-increment:v}
+.ladder li::before{content:counter(v);font-weight:700;font-size:20px;color:var(--c)}
+.ladder li.doing{border:2px solid var(--acc)}
+.ladder .w{font-weight:700}
+.ladder .x{grid-column:2/-1;font-size:15px}
+@media (max-width:560px){.ladder li .chip{grid-column:2;justify-self:start}}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px;margin-top:10px}
+.shots figure{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.shots img{display:block;width:100%;height:auto;background:var(--bg)}
+.shots figcaption{padding:8px 12px;font-size:14px;display:grid;gap:2px}
+.shots figcaption .m{color:var(--mut);font-size:13px}
 #err{color:var(--sp);font-weight:600}
 </style>
 </head>
@@ -109,6 +122,15 @@ footer p{color:var(--mut);font-size:13.5px}
 </div>
 <p class="small" id="weights" style="margin-top:12px"></p>
 </div></header>
+
+<section class="band vis" id="vsec" hidden><div class="wrap">
+<h2>ما تراه في Excel</h2>
+<p class="small" id="focus"></p>
+<ol class="ladder" id="visible"></ol>
+<h2 style="margin-top:22px">آخر الصور</h2>
+<p class="small" id="shotsnote"></p>
+<div class="shots" id="shots"></div>
+</div></section>
 
 <section class="band" id="qsec" hidden><div class="wrap">
 <h2>ما ينتظرك الآن</h2>
@@ -236,6 +258,29 @@ const render = state => {
     tree.append(add(det, sm, body));
   });
 
+  document.getElementById("focus").textContent = str(state.focus);
+  for (const v of list(state.visible)) {
+    const li = el("li", known(v.state) ? v.state : "other");
+    const x = el("span", "x", str(v.what) + (v.ref ? " · " : ""));
+    add(x, link(v));
+    add(document.getElementById("visible"), add(li, el("span", "w", str(v.when)), chip(v.state), x));
+  }
+  document.getElementById("vsec").hidden = !list(state.visible).length;
+  const shots = list(state.shots);
+  document.getElementById("shotsnote").textContent = shots.length
+    ? "صور النافذة والوحدات من النسخة الحقيقية بعد كل دمج، الأحدث أولًا."
+    : "لا صور بعد. بعد كل دمج يغيّر ما تعرضه النافذة أو وحدة، تضيف الجلسة صورة من النسخة الحقيقية هنا.";
+  for (const sh of shots) {
+    const img = str(sh.img);
+    if (!/^shots\/[\w.-]+\.(png|jpg|webp)$/.test(img)) continue;
+    const t = tracks.find(t => t.id === sh.track);
+    const im = el("img");
+    im.src = img; im.alt = str(sh.title); im.loading = "lazy";
+    const cap = add(el("figcaption"), el("span", "", str(sh.title)),
+      add(el("span", "m", (t ? str(t.name) + " · " : "") + str(sh.date) + (sh.ref ? " · " : "")), link(sh)));
+    if (str(sh.note)) cap.append(el("span", "m", str(sh.note)));
+    add(document.getElementById("shots"), add(el("figure"), im, cap));
+  }
   for (const q of list(state.questions)) add(document.getElementById("questions"), add(el("li"), el("span", "t", str(q.text)), link(q)));
   document.getElementById("qsec").hidden = !list(state.questions).length;
   for (const n of list(state.now)) {
