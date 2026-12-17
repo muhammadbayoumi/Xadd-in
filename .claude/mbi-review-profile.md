@@ -70,6 +70,28 @@ The architecture dimension says which of these it opened.
 - **The five ribbon commands must speak one vocabulary.** Dialog words come from
   `CommandDialogCopy`; the guards in `tests/Sync.Tests/DialogVocabularyGuardTests.cs` hold
   that, plus the click-throttle wiring and the single gate release.
+- **Nothing on a user-reachable path may block the UI thread.** The owner's standing
+  requirement is that no part of the code may freeze the user's machine.
+  - On a path a ribbon click or a state-change notification can reach, these are
+    forbidden: a lock, a `SynchronizationContext.Send`, or any synchronous I/O, COM or
+    network call. The one exception is a call whose bound is named at the line and is
+    short enough that a user does not notice.
+  - An `async` method runs its body synchronously up to its first real await, and the
+    caller's thread pays for that prefix. That is how a ribbon click came to sit in
+    `Monitor.Enter` behind a system-proxy resolution.
+  - #56 lists the paths that legitimately block, with their bounds.
+  - Tell a freeze apart from a button that does nothing for a long time. In a freeze the
+    UI thread is blocked, and that is never acceptable. In the other case the thread is
+    free and the command is awaiting. They look the same to a user and need different
+    fixes.
+- **Confirm which build is running before trusting any symptom, and before concluding a
+  fix worked.** On 2026-12-01, three symptom reports each came from a build that predated
+  its own fix, so they could not be attributed.
+  - Read the session's startup log line that names the build: commit, version and
+    configuration (#57).
+  - Compare it with the commit you expect.
+  - Say in the verdict which build the observation came from. Where no such line exists,
+    say the build is unknown.
 
 ## 3. The real scale the performance dimension judges against
 
