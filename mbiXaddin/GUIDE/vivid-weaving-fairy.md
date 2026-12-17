@@ -86,7 +86,7 @@ and (d) grows a **living, self-truthful in-app guide (`MBIGuideView`)** for both
 
 Decompose the god-classes into testable units, biggest/most-central first, preserving behavior:
 `DataIngestionService` (1676) → download/parse/plan/map/write phases; then `MetadataOrchestrator`
-(1314), `PipelineLogger` (1265), `ExportEngine` (1218), `LogViewerPanel` (1629), `IconService` (1361),
+(1314), `PipelineLogger` (1265; removed 2026-07-15, 1ff07e37), `ExportEngine` (1218), `LogViewerPanel` (1629), `IconService` (1361),
 `EtlInfoBuilder` (1428), `RibbonContentBuilder` (1157), `LocalDbManager` (1067),
 `ValidationOrchestrator` (1032), `RibbonControlService` (1016). Enforce layer boundaries: Core (pure) /
 Infrastructure (IO+interop) / UI.

@@ -147,6 +147,14 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         public static string Size(double bar) => "T" + bar.ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// A mass as the sheet prints it, in kg to 0.1, half up as Excel shows it: the value goes through decimal, which keeps
+        /// Excel's 15 significant digits, so a mass stored as 0.1499999… prints and sums as 0.2 there and here alike. Every
+        /// Mass cell holds this value and every total sums such values, so a checker who adds a column gets the printed total
+        /// (#659, the owner's answer #610 issuecomment-7799089586).
+        /// </summary>
+        public static double Kg(double kg) => (double)Math.Round((decimal)kg, 1, MidpointRounding.AwayFromZero);
+
         private static IList<string> RuleIds(IEnumerable<Issue> issues, string mark)
         {
             // Only an Error blocks an output (Issue.Blocks).
@@ -171,7 +179,7 @@ namespace mbi.rebarx.ui.results
                 Optional(bar.A),
                 Optional(bar.B),
                 Optional(bar.C),
-                CellValue.FromNumber(bar.KgTotal),
+                CellValue.FromNumber(Kg(bar.KgTotal)),
             };
         }
 

@@ -304,7 +304,7 @@ namespace Window.Core.Tests
         {
             // Guard G7, the base class library only, is CoreRuleGuardTests.The_core_references_the_base_class_library_only.
             // This one reads the names the core makes public: its types, their members and its enum values.
-            string[] modules = { "RebarX", "StationX", "ScrapeX", "RateX" };
+            string[] modules = { "RebarX", "StationX", "RateX" };
             Assembly core = typeof(WindowContent).Assembly;
             const BindingFlags Public = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static
                 | BindingFlags.DeclaredOnly;

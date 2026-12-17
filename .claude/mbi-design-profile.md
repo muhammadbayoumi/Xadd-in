@@ -7,7 +7,7 @@ the review. This carries what it cannot know, and nothing else.
 ## 1. The design system and its pin
 
 **Supabase's design system, at commit `86c813ec03e340ffbe4aeb97cd0c5bee7a0ead94`**: the
-owner's choice for Xadd-in, and the same pin ScrapeX uses.
+owner's choice for Xadd-in, and the same pin mbi-lab uses.
 
 - **Oxygen holds the pin** (`muhammadbayoumi/oxygen`). Its `systems/supabase/system.json`
   records the commit, and `systems/supabase/NOTICE.txt` is the licence notice that travels
@@ -35,8 +35,8 @@ owner's choice for Xadd-in, and the same pin ScrapeX uses.
   the pin and moves it to its place in Oxygen, as Oxygen's `drafts/README.md` says. Where
   the draft disagrees with Oxygen's own files or decisions, or with a decision of the
   owner's, those win. Three disagreements are known: the pin's home is Oxygen's
-  `system.json`, not ScrapeX's notice; Supabase is checked out with Oxygen's
-  `upstream-checkout`, not ScrapeX's tool; and no Supabase value that fails WCAG ships,
+  `system.json`, not mbi-lab's notice; Supabase is checked out with Oxygen's
+  `upstream-checkout`, not mbi-lab's tool; and no Supabase value that fails WCAG ships,
   where the draft lists such values as shipping (`decisions/0008`).
 - **The record of departures is Oxygen's, not Xadd-in's**, because a departure holds for
   every product.

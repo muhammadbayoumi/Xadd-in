@@ -83,6 +83,7 @@ namespace mbiXaddin
             this.grpStationX = this.Factory.CreateRibbonGroup();
             this.btnStationX = this.Factory.CreateRibbonButton();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
+            this.mnuAashto = this.Factory.CreateRibbonMenu();
             this.group11 = this.Factory.CreateRibbonGroup();
             this.mnuEgypt = this.Factory.CreateRibbonMenu();
             this.grpSaudiArabia = this.Factory.CreateRibbonGroup();
@@ -524,6 +525,7 @@ namespace mbiXaddin
             // grpCodesLibrary
             // 
             this.grpCodesLibrary.Items.Add(this.mnuEurocode);
+            this.grpCodesLibrary.Items.Add(this.mnuAashto);
             this.grpCodesLibrary.Label = "Codes Library";
             this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
@@ -535,6 +537,15 @@ namespace mbiXaddin
             this.mnuEurocode.Name = "mnuEurocode";
             this.mnuEurocode.ShowImage = true;
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuAashto
+            // 
+            this.mnuAashto.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuAashto.Dynamic = true;
+            this.mnuAashto.Label = "AASHTO";
+            this.mnuAashto.Name = "mnuAashto";
+            this.mnuAashto.ShowImage = true;
+            this.mnuAashto.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // group11
             // 
@@ -820,6 +831,7 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnStationX;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpCodesLibrary;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEurocode;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuAashto;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group8;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuMaterial;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuLabor;

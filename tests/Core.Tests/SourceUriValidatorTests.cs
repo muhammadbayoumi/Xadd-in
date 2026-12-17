@@ -132,6 +132,7 @@ namespace Core.Tests
         /// </summary>
         [Theory]
         [InlineData("https://drive.google.com/uc?export=download&id=ABC123")]
+        [InlineData("https://drive.usercontent.google.com/download?id=ABC123&export=download&confirm=t")]
         [InlineData("https://script.google.com/macros/s/ABC123/exec")]
         public void Non_sheets_google_hosts_are_left_alone(string uri)
         {

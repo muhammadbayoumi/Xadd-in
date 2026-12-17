@@ -10,13 +10,11 @@
  *   ├── EtlConsoleBuilder.cs      — Console: fleet overview (All entities) + per-entity run console
  *   │                               (run summary, run-vs-run, stage trace, column lineage, history,
  *   │                               open alerts, pre-flight) — reads RECORDED events only
- *   ├── EtlInfoBuilder.cs         — Info: full static configuration view (kept as-is)
- *   └── EtlLogExplorerBuilder.cs  — Log: faceted forensic explorer over _SYS_PIPELINE_LOG
+ *   └── EtlInfoBuilder.cs         — Info: full static configuration view (kept as-is)
  *
  * VIEW ROUTING:
  *   "console" → EtlConsoleBuilder.Build()   (default landing; dropdown "All entities" = fleet)
  *   "info"    → EtlInfoBuilder.Build()
- *   "log"     → EtlLogExplorerBuilder.Build()
  *
  * UI COMPONENTS:
  *   Tab Bar     — Office 365 style (Label + underline, no TabControl)
