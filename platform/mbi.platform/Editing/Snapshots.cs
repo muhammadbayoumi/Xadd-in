@@ -56,10 +56,13 @@ namespace mbi.platform.editing
     public sealed class TableSnapshot
     {
         internal TableSnapshot(string tableId, string excelName, IReadOnlyList<string> headers, IReadOnlyList<RowSnapshot> rows,
-                               IReadOnlyList<TableProblem> problems, bool hasFormulas, string fingerprint)
+                               IReadOnlyList<TableProblem> problems, bool hasFormulas, string fingerprint, int headerRow,
+                               int bodyRowCount)
         {
             TableId = tableId;
             ExcelName = excelName;
+            HeaderRow = headerRow;
+            BodyRowCount = bodyRowCount;
             Headers = headers;
             Rows = rows;
             Problems = problems;
@@ -72,6 +75,16 @@ namespace mbi.platform.editing
 
         /// <summary>The Excel table's name as it was found.</summary>
         public string ExcelName { get; }
+
+        /// <summary>The table's header row on the sheet, counted from 1; the body starts on the row below.</summary>
+        public int HeaderRow { get; }
+
+        /// <summary>
+        /// How many rows the table's body has on the sheet, fully blank rows included, so a body position for
+        /// <see cref="EditBatch.InsertRow"/> runs from 0 to this count (a row's position is its sheet row minus
+        /// <see cref="HeaderRow"/> minus 1).
+        /// </summary>
+        public int BodyRowCount { get; }
 
         /// <summary>The headers in sheet order, trimmed, a user's own columns included.</summary>
         public IReadOnlyList<string> Headers { get; }
