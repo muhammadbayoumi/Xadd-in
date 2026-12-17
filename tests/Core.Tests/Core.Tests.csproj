@@ -126,6 +126,7 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Interop\InteropConstants.cs" Link="InteropConstants.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Storage\StorageService.cs" Link="StorageService.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\BuildIdentity.cs" Link="BuildIdentity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\PiiScrubber.cs" Link="PiiScrubber.cs" />
     <!-- ReconciliationExecutor (arch review T3) = sync STEP 3, extracted from SyncManager into a focused,
          testable collaborator. It touches only a narrow DB store (IReconcileStore), the registry
@@ -159,5 +160,8 @@
     <Compile Include="..\Shared\ModuleCodeFolders.cs" Link="Shared\ModuleCodeFolders.cs" />
     <Compile Include="..\Shared\CSharpSource.cs" Link="Shared\CSharpSource.cs" />
   </ItemGroup>
+
+  <!-- #57: the same target that stamps the add-in stamps this assembly, so BuildIdentityTests hold it by behaviour. -->
+  <Import Project="..\..\mbiXaddin\BuildCommit.targets" />
 
 </Project>

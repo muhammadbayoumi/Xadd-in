@@ -1,0 +1,30 @@
+<Project>
+
+  <!-- #57: stamp the commit this build was made from, so the startup log names the build Excel loaded
+       (Core/BuildIdentity.cs reads it). It is written at build time and never read from git at run time.
+       No git, or no repository: the stamp says "unknown" and the build goes on. The generated file is
+       rewritten only when the commit changes, so an unchanged commit keeps the build incremental.
+       Imported by mbiXaddin.csproj and by tests/Core.Tests, whose BuildIdentityTests prove by behaviour
+       that this target stamps the test assembly with the checkout's HEAD.
+       git's stderr goes to nul and its text is never parsed as an error or warning: a git warning can
+       neither change the stamp nor surface as a build warning. -->
+  <Target Name="StampBuildCommit" BeforeTargets="CoreCompile">
+    <Exec Command="git rev-parse --verify HEAD 2&gt;nul" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" EchoOff="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" ContinueOnError="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MbiGitHead" />
+      <Output TaskParameter="ExitCode" PropertyName="_MbiGitExit" />
+    </Exec>
+    <PropertyGroup>
+      <_MbiCommitCandidate Condition="'$(_MbiGitExit)' == '0'">$(_MbiGitHead.Trim().ToLowerInvariant())</_MbiCommitCandidate>
+      <_MbiCommit>unknown</_MbiCommit>
+      <_MbiCommit Condition="'$(_MbiCommitCandidate)' != '' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_MbiCommitCandidate)', '^([0-9a-f]{40}|[0-9a-f]{64})$'))">$(_MbiCommitCandidate)</_MbiCommit>
+      <_MbiCommitFile>$(IntermediateOutputPath)BuildCommit.g.cs</_MbiCommitFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_MbiCommitFile)" Lines="[assembly: System.Reflection.AssemblyMetadata(&quot;mbi.Commit&quot;, &quot;$(_MbiCommit)&quot;)]" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_MbiCommitFile)" />
+      <FileWrites Include="$(_MbiCommitFile)" />
+    </ItemGroup>
+    <Message Importance="normal" Text="StampBuildCommit: $(_MbiCommit)" />
+  </Target>
+
+</Project>
