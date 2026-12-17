@@ -601,6 +601,8 @@
     <ManifestCertificateThumbprint>28BB254EE25047B70BC4D082165AE9D8E965FEA3</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- #57: stamps the build's commit; see the file. -->
+  <Import Project="BuildCommit.targets" />
   <!-- Include additional build rules for an Office application add-in. -->
   <Import Project="$(VSToolsPath)\OfficeTools\Microsoft.VisualStudio.Tools.Office.targets" Condition="'$(VSToolsPath)' != ''" />
   <!-- This section defines VSTO properties that describe the host-changeable project properties. -->
@@ -615,28 +617,6 @@
     </VisualStudio>
   </ProjectExtensions>
   <Import Project="..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\build\net46\Stub.System.Data.SQLite.Core.NetFramework.targets" Condition="Exists('..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\build\net46\Stub.System.Data.SQLite.Core.NetFramework.targets')" />
-  <!-- #57: stamp the commit this build was made from, so the startup log names the build Excel loaded
-       (BuildIdentity.cs reads it). It is written at build time and never read from git at run time.
-       No git, or no repository: the stamp says "unknown" and the build goes on. The generated file is
-       rewritten only when the commit changes, so an unchanged commit keeps the build incremental. -->
-  <Target Name="StampBuildCommit" BeforeTargets="CoreCompile">
-    <Exec Command="git rev-parse HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" EchoOff="true" IgnoreExitCode="true" ContinueOnError="true" StandardOutputImportance="low" StandardErrorImportance="low">
-      <Output TaskParameter="ConsoleOutput" PropertyName="_MbiGitHead" />
-      <Output TaskParameter="ExitCode" PropertyName="_MbiGitExit" />
-    </Exec>
-    <PropertyGroup>
-      <_MbiCommitCandidate Condition="'$(_MbiGitExit)' == '0'">$(_MbiGitHead.Trim().ToLowerInvariant())</_MbiCommitCandidate>
-      <_MbiCommit>unknown</_MbiCommit>
-      <_MbiCommit Condition="'$(_MbiCommitCandidate)' != '' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_MbiCommitCandidate)', '^([0-9a-f]{40}|[0-9a-f]{64})$'))">$(_MbiCommitCandidate)</_MbiCommit>
-      <_MbiCommitFile>$(IntermediateOutputPath)BuildCommit.g.cs</_MbiCommitFile>
-    </PropertyGroup>
-    <WriteLinesToFile File="$(_MbiCommitFile)" Lines="[assembly: System.Reflection.AssemblyMetadata(&quot;mbi.Commit&quot;, &quot;$(_MbiCommit)&quot;)]" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <Compile Include="$(_MbiCommitFile)" />
-      <FileWrites Include="$(_MbiCommitFile)" />
-    </ItemGroup>
-    <Message Importance="normal" Text="StampBuildCommit: $(_MbiCommit)" />
-  </Target>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
       <ErrorText>This project references NuGet package(s) that are missing on this computer. Use NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105. The missing file is {0}.</ErrorText>

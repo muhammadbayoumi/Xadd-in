@@ -161,4 +161,7 @@
     <Compile Include="..\Shared\CSharpSource.cs" Link="Shared\CSharpSource.cs" />
   </ItemGroup>
 
+  <!-- #57: the same target that stamps the add-in stamps this assembly, so BuildIdentityTests hold it by behaviour. -->
+  <Import Project="..\..\mbiXaddin\BuildCommit.targets" />
+
 </Project>

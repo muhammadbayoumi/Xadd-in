@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -10,7 +12,7 @@ namespace Core.Tests
 {
     /// <summary>
     /// The startup line that names the build Excel actually loaded (#57). The commit is stamped into the
-    /// assembly at build time (mbiXaddin.csproj, target StampBuildCommit), never read from git at run time;
+    /// assembly at build time (mbiXaddin/BuildCommit.targets, target StampBuildCommit, imported by mbiXaddin.csproj and by this test project), never read from git at run time;
     /// a build without git says "unknown" and still succeeds.
     /// </summary>
     public class BuildIdentityTests
@@ -106,9 +108,85 @@ namespace Core.Tests
         [Fact]
         public void ResolveCommit_OnAnAssemblyWithNoStamp_IsUnknown()
         {
-            // The test assembly is not built by mbiXaddin.csproj, so it carries no stamp.
-            Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ResolveCommit(typeof(BuildIdentityTests).Assembly));
+            Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ResolveCommit(AssemblyWithMetadata()));
+        }
+
+        [Fact]
+        public void ResolveCommit_OnNull_IsUnknown()
+        {
             Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ResolveCommit(null));
+        }
+
+        [Fact]
+        public void ResolveCommit_WhenReflectionThrows_IsUnknown()
+        {
+            // Commit is a static readonly field: a throw here would break BuildIdentity for the session.
+            Assert.Equal(BuildIdentity.Unknown, BuildIdentity.ResolveCommit(new ThrowingAssembly()));
+        }
+
+        [Fact]
+        public void Line_IsTheStampedCommitThisAssemblysVersionAndConfiguration()
+        {
+            // Core.Tests compiles BuildIdentity.cs into itself, so Line reads this assembly's stamp.
+            Assert.Equal(
+                BuildIdentity.FormatLine(BuildIdentity.Commit, Identity.Version, BuildIdentity.Configuration),
+                BuildIdentity.Line);
+            Assert.Contains("| version " + Identity.Version + " | configuration " + BuildIdentity.Configuration, BuildIdentity.Line);
+        }
+
+        [Fact]
+        public void Configuration_IsTheConfigurationThisAssemblyWasCompiledIn()
+        {
+#if DEBUG
+            Assert.Equal("Debug", BuildIdentity.Configuration);
+#else
+            Assert.Equal("Release", BuildIdentity.Configuration);
+#endif
+        }
+
+        [Fact]
+        public void TheBuildTargetStampsThisAssemblyWithTheCheckoutsHead()
+        {
+            // BuildCommit.targets, imported by mbiXaddin.csproj and by Core.Tests.csproj, stamped this test
+            // assembly when it was built. Held by behaviour: the stamp equals HEAD of the checkout that built it.
+            string head = GitHead();
+            string stamped = BuildIdentity.ResolveCommit(typeof(BuildIdentityTests).Assembly);
+
+            Assert.Equal(head ?? BuildIdentity.Unknown, stamped);
+            Assert.Equal(stamped, BuildIdentity.Commit);
+            Assert.StartsWith("Build: commit " + BuildIdentity.ShortCommit(stamped) + " (" + stamped + ") |", BuildIdentity.Line);
+        }
+
+        /// <summary>HEAD of the repository holding this test, or null when git cannot say.</summary>
+        private static string GitHead()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "mbiXaddin.slnx")))
+                dir = dir.Parent;
+            Assert.True(dir != null, "Could not locate the repository root.");
+            try
+            {
+                var psi = new ProcessStartInfo("git", "rev-parse --verify HEAD")
+                {
+                    WorkingDirectory = Path.Combine(dir.FullName, "mbiXaddin"),
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string output = p.StandardOutput.ReadToEnd();
+                    p.StandardError.ReadToEnd();
+                    p.WaitForExit();
+                    string commit = BuildIdentity.NormalizeCommit(output);
+                    return p.ExitCode == 0 && commit != BuildIdentity.Unknown ? commit : null;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                return null; // no git on this machine: the target stamped "unknown"
+            }
         }
 
         /// <summary>An in-memory assembly carrying the given AssemblyMetadata pairs, in order.</summary>
@@ -120,18 +198,11 @@ namespace Core.Tests
                 new AssemblyName("BuildIdentityProbe" + Guid.NewGuid().ToString("N")), AssemblyBuilderAccess.Run, attrs);
         }
 
-        [Fact]
-        public void TheBuildTargetStampsTheKeyTheReaderLooksFor()
+        private sealed class ThrowingAssembly : Assembly
         {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "mbiXaddin.slnx")))
-                dir = dir.Parent;
-            Assert.True(dir != null, "Could not locate the repository root.");
-
-            string csproj = File.ReadAllText(Path.Combine(dir.FullName, "mbiXaddin", "mbiXaddin.csproj"));
-
-            Assert.Contains("<Target Name=\"StampBuildCommit\"", csproj);
-            Assert.Contains("&quot;" + BuildIdentity.CommitMetadataKey + "&quot;", csproj);
+            public override object[] GetCustomAttributes(bool inherit) => throw new InvalidOperationException("probe");
+            public override object[] GetCustomAttributes(Type attributeType, bool inherit) => throw new InvalidOperationException("probe");
+            public override IList<CustomAttributeData> GetCustomAttributesData() => throw new InvalidOperationException("probe");
         }
     }
 }
