@@ -102,9 +102,9 @@ namespace mbiXaddin.Infrastructure.Services
                 string ddl = SqlBuilderService.BuildTier1Setup();
 
                 // Fingerprint ONLY the tables the rebuild actually drops and recreates. Hashing the whole
-                // DDL text meant a comment edit, a re-indent, or a change to a never-dropped table
-                // (_SYS_SYNC_STATE) triggered a destructive rebuild that could not
-                // fix anything. Falling back to the full text when extraction fails is deliberate: an extra
+                // DDL text meant a comment edit, a re-indent, or a change to a table the rebuild never drops
+                // (then the retired pipeline log's two tables, removed from the DDL by #703) triggered a
+                // destructive rebuild that could not fix anything. Falling back to the full text when extraction fails is deliberate: an extra
                 // rebuild is wasteful, but hashing a subset that quietly lost a table would hide real drift.
                 var guardedTables = new List<string>();
                 foreach (var entry in SchemaGuardMap.Entries)

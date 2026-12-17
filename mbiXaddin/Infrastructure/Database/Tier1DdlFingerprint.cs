@@ -6,8 +6,9 @@
  * answers the question the rebuild can answer.
  *
  * The fingerprint used to be a SHA-256 of the WHOLE BuildTier1Setup() text. But RebuildTier1Tables only
- * drops and recreates the SchemaGuardMap tables — the operational tables (then the pipeline log's,
- * now only _SYS_SYNC_STATE) are deliberately never dropped. So a comment edit, a re-indent, or a column added to a non-guarded table
+ * drops and recreates the SchemaGuardMap tables. The DDL then also created the retired pipeline log's two
+ * tables, which the rebuild deliberately never dropped (they left the DDL with #703). So a comment edit, a
+ * re-indent, or a column added to a non-guarded table
  * changed the hash and triggered a DESTRUCTIVE rebuild that could not, by construction, fix anything.
  * (Observed 2026-08-04: stored=[e14f374f] vs current=[aaab31e9] with all six guarded tables already
  * matching the DDL column-for-column.)
