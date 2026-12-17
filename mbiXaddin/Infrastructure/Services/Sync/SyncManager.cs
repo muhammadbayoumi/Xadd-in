@@ -591,6 +591,9 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 4: INGEST
         // ============================================================
 
+        /// <summary>What a sync does with a table whose context fails validation; stated in the verdict line.</summary>
+        internal const string SyncSkippedOutcome = "The table's data sync is skipped.";
+
         private async Task<EntitySyncResult> IngestEntitySafeAsync(
                     TableMetadataContext context, IStatusScope scope, bool isUserAction = false,
                     bool metadataLive = false, CancellationToken ct = default)
@@ -600,18 +603,14 @@ namespace mbiXaddin.Infrastructure.Services
             // ── Per-entity sync (diagnostics go to the developer log) ──
             {
                 // ── Validation ──
-                var report = _validator.ValidateContext(context);
-
                 // ValidateContext catches CROSS-entity issues that single-entity Validate() cannot
-                // (e.g. a column mapping referencing a missing data source) and logs each finding
-                // once, at its own level. Nothing here logs them again (#700).
+                // (e.g. a column mapping referencing a missing data source). It logs each finding once,
+                // at its own level, and one verdict line stating the outcome given here. Nothing here
+                // logs them again (#700).
+                var report = _validator.ValidateContext(context, SyncSkippedOutcome);
 
                 if (!report.IsValid)
                 {
-                    _log.LogWarning(
-                        $"Entity '{context.EntityKey}' failed validation with {report.ErrorCount} error(s) and {report.WarningCount} warning(s) — sync skipped.",
-                        SourceName);
-
                     return new EntitySyncResult
                     {
                         EntityKey = context.EntityKey,
@@ -619,11 +618,6 @@ namespace mbiXaddin.Infrastructure.Services
                         FailReason = $"Validation: {report.ErrorCount} error(s)"
                     };
                 }
-
-                if (report.WarningCount > 0)
-                    _log.LogWarning(
-                        $"Entity '{context.EntityKey}' passed validation with {report.WarningCount} warning(s).",
-                        SourceName);
 
                 try
                 {

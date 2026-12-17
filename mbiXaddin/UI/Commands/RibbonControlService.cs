@@ -701,7 +701,7 @@ namespace mbiXaddin.UI.Commands
             sub.Label = display.Label ?? menuItem.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
             if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
-            ApplyIcon(sub, display.Icon);
+            ApplyIcon(sub, display.Icon, menuItem.ITEM_KEY);
 
             // An AUTHORED menu takes its shape from the same column a data-driven one does. Round one
             // covered only Library and ExportTree, on the reasoning that those own their own renderers —
@@ -918,7 +918,7 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.Clamp(display.SuperTip);
             // In a Large menu the parent forces big tiles; the item's own ControlSize stays
             // Regular, so the icon size must be passed explicitly instead of derived.
-            ApplyIcon(btn, display.Icon, largeIcon);
+            ApplyIcon(btn, display.Icon, item.ITEM_KEY, largeIcon);
 
             string actionClass = item.ACTION_CLASS ?? "Export";
             string actionTag = item.ACTION_TAG ?? "";
@@ -978,7 +978,7 @@ namespace mbiXaddin.UI.Commands
             sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(views)";
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
             if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
-            ApplyIcon(sub, display.Icon);
+            ApplyIcon(sub, display.Icon, item.ITEM_KEY);
 
             FillViewListInto(sub, item, registry);
             return sub;
@@ -992,7 +992,7 @@ namespace mbiXaddin.UI.Commands
             var display = ResolveDisplay(item, registry);
             sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(export tree)";
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            ApplyIcon(sub, display.Icon);
+            ApplyIcon(sub, display.Icon, item.ITEM_KEY);
             FillExportTreeInto(sub, item, registry);
             return sub;
         }
@@ -1118,7 +1118,7 @@ namespace mbiXaddin.UI.Commands
             sub.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
             if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
-            ApplyIcon(sub, display.Icon ?? "Mso:Folder");
+            ApplyIcon(sub, display.Icon ?? "Mso:Folder", item.ITEM_KEY);
 
             FillLibraryInto(sub, item, registry);
             return sub;
@@ -1336,8 +1336,8 @@ namespace mbiXaddin.UI.Commands
         /// a local implementation with INVERTED precedence (dot-check first, no fallback) plus three
         /// hand-rolled type-switches now covered by the RibbonControlAccessor registry.
         /// </summary>
-        private void ApplyIcon(object control, string icon, bool? isLarge = null)
-            => IconRef.Apply(control, icon, _iconService, _log, SourceName, isLarge);
+        private void ApplyIcon(object control, string icon, string itemKey, bool? isLarge = null)
+            => IconRef.Apply(control, icon, _iconService, _log, $"SYS_RIBBON_CONTROLS: '{itemKey}' ICON", isLarge);
 
         /// <summary>
         /// Applies a data-row icon to a NAMED ribbon control and claims ownership of it, so the icon
@@ -1348,7 +1348,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         private void ApplyOwnedIcon(RibbonButton button, string icon)
         {
-            ApplyIcon(button, icon);
+            ApplyIcon(button, icon, button.Name);
             _iconService?.SetIconOwnedByData(button.Name, !string.IsNullOrWhiteSpace(icon));
         }
 

@@ -236,7 +236,9 @@ namespace mbiXaddin.Infrastructure.Services
                 foreach (var action in plan)
                     rawRow[action.Map.TARGET_ATTRIBUTE_KEY] = ResolveRawValue(cells, action);
 
-                var report = _validator.ValidateRawRow(entityKey, rawRow, schema, lineNum);
+                // The sample decides nothing: MapRow keeps or drops the row by the column's own rules.
+                var report = _validator.ValidateRawRow(entityKey, rawRow, schema, lineNum,
+                    "This sampled check does not drop the row; mapping applies the column's own null and error rules.");
                 foreach (var result in report.Results)
                     ValidationLogBridge.Raise(_log, entityKey, sourceKey, result, SourceName);
             }

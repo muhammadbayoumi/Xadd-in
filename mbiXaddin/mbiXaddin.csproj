@@ -314,6 +314,7 @@
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationSeverityConvert.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
+    <Compile Include="Core\Validation\CacheReadBackReview.cs" />
     <Compile Include="Core\Validation\SourceUriValidator.cs" />
     <Compile Include="Infrastructure\Engines\DownloadEngine.cs" />
     <Compile Include="Core\Licensing\LicensePlan.cs" />
@@ -485,6 +486,7 @@
     <Compile Include="Infrastructure\Setup\FirstRunSetupCoordinator.cs" />
     <Compile Include="Infrastructure\Setup\SetupRecordStore.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
+    <Compile Include="Core\Logging\FindingCodes.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Security\LicenseServerTime.cs" />

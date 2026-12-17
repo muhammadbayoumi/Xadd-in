@@ -347,7 +347,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // Unknowable cache state → don't block the pipeline on the degenerate-fetch guard.
                 _log.LogWarning(
                     $"{tableName.TrimStart('_')}: could not count the cached rows ({ex.Message}); " +
-                    "the empty fetch is accepted without the cache check (CFG_CACHE_UNREADABLE)",
+                    "the empty fetch is accepted without the cache check" + FindingCodes.Suffix(FindingCodes.CfgCacheUnreadable),
                     SourceName);
                 return false;
             }
@@ -521,8 +521,8 @@ namespace mbiXaddin.Infrastructure.Services
         ///
         /// Post-deserialization validation (v2):
         ///   If entity implements IValidatableEntity, Validate() is called after deserialization.
-        ///   - Critical errors → entity REJECTED (not added to results); each finding logged at Warning
-        ///   - Non-critical errors → entity ACCEPTED; each finding logged at Warning
+        ///   - Critical errors → entity REJECTED (not added to results); non-critical → ACCEPTED.
+        ///   - Each finding logged at Warning, once per session (CacheReadBackReview).
         ///   This catches silent deserialization failures (e.g., column name mismatch,
         ///   null PKs, invalid enums) that JObject.ToObject swallows silently.
         ///
@@ -567,48 +567,24 @@ namespace mbiXaddin.Infrastructure.Services
                         {
                             rejected++;
                             _log.LogWarning(
-                                $"{tab}: cached row {rowNumber} read back as nothing; it is skipped (CFG_CACHE_ROW_UNREADABLE)",
+                                $"{tab}: cached row {rowNumber} read back as nothing; it is skipped" +
+                                FindingCodes.Suffix(FindingCodes.CfgCacheRowUnreadable),
                                 SourceName);
                             continue;
                         }
 
                         // ── Post-deserialization validation ──
+                        // Fields deliberately not persisted (e.g. SOURCE_URI) are skipped, or every offline
+                        // read would reject the row. CacheReadBackReview logs each finding once per session.
                         if (entity is IValidatableEntity validatable)
                         {
-                            // Filter out errors for fields that were deliberately not persisted
-                            // (e.g. SOURCE_URI for DataSourceEntity). Without this filter, any
-                            // such field flagged as Critical in Validate() would cause the row
-                            // to be rejected on every offline read.
-                            var errors = validatable.Validate()
-                                .Where(e => skipValidationFields == null ||
-                                            !skipValidationFields.Contains(e.FieldName))
-                                .ToList();
-
-                            if (errors.Count > 0)
+                            if (!_readBackReview.Review(validatable, tab, skipValidationFields, _log, SourceName,
+                                    out bool hadFindings))
                             {
-                                bool hasCritical = errors.Any(e =>
-                                    e.Severity == ValidationSeverity.Critical);
-
-                                // One line per finding, at Warn: a config finding the owner fixes in the
-                                // sheet ([GUIDE] Log.md §2.4, #706 answer A). Was Debug for kept rows (#700).
-                                string key = ValidationOrchestrator.ExtractEntityKey(entity);
-                                string fate = hasCritical
-                                    ? "the row is dropped from the cache load"
-                                    : "the row is kept";
-                                foreach (var e in errors.Where(x => !x.IsValid && x.Severity != ValidationSeverity.Info))
-                                    _log.LogWarning(
-                                        ValidationReportLogger.FormatFinding(tab, key, e, "read back from the cache, " + fate),
-                                        SourceName);
-
-                                if (hasCritical)
-                                {
-                                    // The entity has a critical error (such as an empty PK) — reject it
-                                    rejected++;
-                                    continue;
-                                }
-
-                                warned++;
+                                rejected++;
+                                continue;
                             }
+                            if (hadFindings) warned++;
                         }
 
                         results.Add(entity);
@@ -618,7 +594,8 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         rejected++;
                         _log.LogWarning(
-                            $"{tab}: cached row {rowNumber} could not be read ({ex.Message}); it is skipped (CFG_CACHE_ROW_UNREADABLE)",
+                            $"{tab}: cached row {rowNumber} could not be read ({ex.Message}); it is skipped" +
+                            FindingCodes.Suffix(FindingCodes.CfgCacheRowUnreadable),
                             SourceName);
                     }
                 }

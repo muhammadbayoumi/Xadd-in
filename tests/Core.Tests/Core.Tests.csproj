@@ -39,6 +39,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Validation\SourceUriValidator.cs" Link="SourceUriValidator.cs" />
     <!-- ValidationOrchestrator: each config finding logged once, at its own level (#700, L2 of #706). -->
     <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationOrchestrator.cs" Link="ValidationOrchestrator.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\CacheReadBackReview.cs" Link="CacheReadBackReview.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\FindingCodes.cs" Link="FindingCodes.cs" />
     <!-- Schema guard = SchemaGuardMap + SchemaIntegrityCheck (one file). Also the Tier-1 CI drift-test
          closure: the real six entities + the map + the real DDL (SqlBuilderService) executed against
          in-memory SQLite — a ships-blocking guarantee that the entity models and the TIER-1 DDL can

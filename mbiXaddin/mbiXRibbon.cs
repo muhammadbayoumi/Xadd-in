@@ -566,6 +566,10 @@ namespace mbiXaddin
             // needs somewhere to report when it cannot show a box at all.
             DialogHelper.Initialize(_uiContext, _logger);
 
+            // And the icon resolver, for the static menu builders that pass no logger: a bad icon name in the
+            // config is then one Warn line in the log instead of Debug output only (#700).
+            IconRef.Initialize(_logger);
+
             // 5-A: refresh dynamic ribbon content whenever the metadata registry is (re)built.
             // Fires after BOTH an online sync and offline cache priming — unlike the old
             // DataSync.Succeeded trigger, which never fired offline and left the ribbon empty

@@ -34,6 +34,7 @@
 
 using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 using Newtonsoft.Json;
@@ -355,7 +356,7 @@ namespace mbiXaddin.Core.Entities
                 yield return ValidationResult.Warn(
                     "VIEW_CONFIG",
                     $"VIEW_CONFIG could not be read as export settings ({_viewConfigFailure}); the view uses the default settings.",
-                    "CFG_BAG_UNREADABLE");
+                    FindingCodes.CfgBagUnreadable);
             foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "HeaderStyle", VIEW_CONFIG?.HeaderStyle, ConfigVocabulary.BannerStyles)) yield return r;
             foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "FooterStyle", VIEW_CONFIG?.FooterStyle, ConfigVocabulary.BannerStyles)) yield return r;
 

@@ -35,8 +35,9 @@ namespace mbiXaddin.Core.Validation
             if (log == null) return;
             if (result.Severity == ValidationSeverity.Info) return;   // not surfaced — too noisy
 
-            string ctx = string.IsNullOrWhiteSpace(sourceKey) ? entityKey : $"{entityKey}/{sourceKey}";
-            log.LogWarning($"[{ctx}] {result}", source);
+            // The one shape of a finding's line (ValidationReportLogger.FormatFinding), with the source named.
+            string key = string.IsNullOrWhiteSpace(sourceKey) ? entityKey : $"{entityKey}/{sourceKey}";
+            log.LogWarning(ValidationReportLogger.FormatFinding(null, key, result), source);
         }
     }
 }

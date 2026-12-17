@@ -260,7 +260,8 @@ namespace mbiXaddin.Core.Validation
             string entityKey,
             Dictionary<string, string> row,
             IEnumerable<SchemaRuleEntity> schema,
-            int? rowIndex = null)
+            int? rowIndex = null,
+            string failureOutcome = null)
         {
             if (row == null) throw new ArgumentNullException(nameof(row));
             if (schema == null) throw new ArgumentNullException(nameof(schema));
@@ -357,10 +358,8 @@ namespace mbiXaddin.Core.Validation
                 "CRITICAL", "FAILED", "PASSED WITH WARNINGS", "PASSED");
 
             // skipDetails=true — every field was already logged line-by-line above (at Trace; the caller,
-            // DataIngestionService.ValidateRawSample, records each finding). The sample decides nothing:
-            // MapRow keeps or drops the row by the column's own null and error rules.
-            _reportLogger.Log(report, skipDetails: true,
-                outcome: "This sampled check does not drop the row; mapping applies the column's own null and error rules.");
+            // DataIngestionService.ValidateRawSample, records each finding). The caller states the outcome.
+            _reportLogger.Log(report, skipDetails: true, outcome: failureOutcome);
             return report;
         }
 
@@ -380,7 +379,9 @@ namespace mbiXaddin.Core.Validation
         ///
         /// This lets the user confirm the system read the sheet correctly BEFORE sync starts.
         /// </summary>
-        public ValidationReport ValidateContext(TableMetadataContext context)
+        /// <param name="failureOutcome">What the caller does when the context fails (e.g. SyncManager skips
+        /// the table's data sync), stated in the verdict line. The validator decides nothing (#700).</param>
+        public ValidationReport ValidateContext(TableMetadataContext context, string failureOutcome = null)
         {
             // ── NULL guard ────────────────────────────────────────────────────
             if (context == null)
@@ -508,10 +509,15 @@ namespace mbiXaddin.Core.Validation
             LogEndMarker("ValidateContext", context.EntityKey, report,
                 "BLOCKED — DO NOT SYNC", "FAILED — CHECK ERRORS", "READY FOR SYNC (with warnings)", "READY FOR SYNC");
 
-            // skipDetails=false — ValidateCompleteness() results not yet logged; this is their one line
-            // each (SyncManager does not log them again, #700).
-            _reportLogger.Log(report, skipDetails: false,
-                outcome: "The table's data sync is skipped.");
+            // ValidateCompleteness() repeats Definition.Validate(); those findings already have their one
+            // line, from the fetch (ValidateBatch) or the cache read-back. Log only the cross-entity ones
+            // here, once each (#700; SyncManager does not log them again).
+            var definitionFindings = new HashSet<ValidationResult>(context.Definition.Validate());
+            foreach (var result in report.Results)
+                if (!result.IsValid && !definitionFindings.Contains(result))
+                    _reportLogger.LogSingleResult(report.OperationName, result);
+
+            _reportLogger.Log(report, skipDetails: true, outcome: failureOutcome);
             return report;
         }
 
@@ -839,6 +845,7 @@ namespace mbiXaddin.Core.Validation
             }
 
             // ── Final verdict line ─────────────────────────────────────────────
+            if (report.IsValid && report.WarningCount == 0) return;   // clean pass: BEGIN/END already logged
             string what = string.Format("{0}'{1}'", TabPrefix(sourceTable), report.OperationName);
             string then = string.IsNullOrWhiteSpace(outcome) ? string.Empty : " " + outcome.Trim();
 
@@ -878,7 +885,7 @@ namespace mbiXaddin.Core.Validation
                 result.FieldName,
                 result.Message,
                 string.IsNullOrWhiteSpace(outcome) ? string.Empty : "; " + outcome.Trim(),
-                string.IsNullOrEmpty(result.ErrorCode) ? string.Empty : " (" + result.ErrorCode + ")");
+                FindingCodes.Suffix(result.ErrorCode));
 
         private static string TabPrefix(string sourceTable) =>
             string.IsNullOrWhiteSpace(sourceTable) ? string.Empty : sourceTable + ": ";

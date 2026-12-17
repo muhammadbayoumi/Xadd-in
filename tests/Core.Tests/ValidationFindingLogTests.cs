@@ -97,13 +97,119 @@ namespace Core.Tests
                 new TableDefinitionEntity { ENTITY_KEY = "T_EMPTY", DISPLAY_NAME = "Empty" },
                 new List<SchemaRuleEntity>(), new List<DataSourceEntity>(), new List<DataMapEntity>());
 
-            var report = new ValidationOrchestrator(log).ValidateContext(ctx);
+            var report = new ValidationOrchestrator(log).ValidateContext(ctx, "The table's data sync is skipped.");
 
             var errors = report.Results.Where(r => !r.IsValid && r.Severity >= ValidationSeverity.Error).ToList();
             Assert.NotEmpty(errors);
             foreach (var finding in errors)
                 Assert.Single(LinesNaming(log, finding.Message));
             Assert.Contains(log.Lines, l => l.Message.Contains("failed validation") && l.Message.Contains("data sync is skipped"));
+        }
+
+        [Fact]
+        public void A_critical_verdict_states_the_outcome_and_never_claims_a_rejection()
+        {
+            var (log, _) = ValidateDefinitions(new TableDefinitionEntity { ENTITY_KEY = "", DISPLAY_NAME = "Diesel" });
+
+            var verdict = Assert.Single(log.Lines, l => l.Message.Contains("failed validation"));
+            Assert.Equal(Severity.Critical, verdict.Level);
+            Assert.Contains(KeptOutcome, verdict.Message);
+            Assert.DoesNotContain(log.Lines, l => l.Message.IndexOf("rejected", StringComparison.OrdinalIgnoreCase) >= 0
+                                               || l.Message.IndexOf("ABORTED", StringComparison.Ordinal) >= 0);
+        }
+
+        [Fact]
+        public void A_warning_finding_is_logged_once_at_Warn()
+        {
+            // No ENTITY_TYPE is a Warn finding: answer A keeps it for the owner's Debug build.
+            var (log, summary) = ValidateDefinitions(new TableDefinitionEntity { ENTITY_KEY = "T_X", DISPLAY_NAME = "X" });
+
+            var finding = summary.Reports.Single().Results.Single(r => r.FieldName == "ENTITY_TYPE");
+            var line = Assert.Single(LinesNaming(log, finding.Message));
+            Assert.Equal(Severity.Warn, line.Level);
+        }
+
+        [Fact]
+        public void Without_an_outcome_the_verdict_claims_none()
+        {
+            var log = new RecordingLogger();
+            new ValidationOrchestrator(log).ValidateBatch(new[] { new TableDefinitionEntity { ENTITY_KEY = "T_X", DISPLAY_NAME = "" } });
+
+            var verdict = Assert.Single(log.Lines, l => l.Message.Contains("failed validation"));
+            Assert.EndsWith("warning(s).", verdict.Message);
+        }
+
+        [Fact]
+        public void A_definition_finding_is_logged_once_across_the_fetch_and_the_sync()
+        {
+            // The fetch validates the row (ValidateBatch), the sync validates its context (ValidateContext),
+            // and ValidateCompleteness repeats Definition.Validate(): the finding must still have ONE line.
+            var log = new RecordingLogger();
+            var validator = new ValidationOrchestrator(log);
+            var def = new TableDefinitionEntity { ENTITY_KEY = "T_DIESEL", DISPLAY_NAME = "" };
+
+            var summary = validator.ValidateBatch(new[] { def }, new ValidationContext { SourceTable = "SYS_DEFINITIONS" });
+            validator.ValidateContext(new TableMetadataContext(def,
+                new List<SchemaRuleEntity>(), new List<DataSourceEntity>(), new List<DataMapEntity>()));
+
+            var finding = summary.Reports.Single().Results.Single(r => r.FieldName == "DISPLAY_NAME");
+            Assert.Single(LinesNaming(log, finding.Message));
+        }
+
+        [Fact]
+        public void The_cache_read_back_logs_each_finding_once_per_session_at_Warn()
+        {
+            var log = new RecordingLogger();
+            var review = new CacheReadBackReview();
+            var def = new TableDefinitionEntity { ENTITY_KEY = "T_DIESEL", DISPLAY_NAME = "" };
+
+            bool keptFirst = review.Review(def, "SYS_DEFINITIONS", null, log, "Test", out bool hadFindings);
+            bool keptAgain = review.Review(def, "SYS_DEFINITIONS", null, log, "Test", out _);
+
+            Assert.True(keptFirst);
+            Assert.True(keptAgain);
+            Assert.True(hadFindings);
+            var finding = def.Validate().Single(r => r.FieldName == "DISPLAY_NAME");
+            var line = Assert.Single(LinesNaming(log, finding.Message));
+            Assert.Equal(Severity.Warn, line.Level);
+            Assert.StartsWith("SYS_DEFINITIONS: 'T_DIESEL' DISPLAY_NAME → ", line.Message);
+            Assert.Contains("read back from the cache, the row is kept", line.Message);
+        }
+
+        [Fact]
+        public void The_cache_read_back_drops_a_critical_row_and_says_so()
+        {
+            var log = new RecordingLogger();
+            bool kept = new CacheReadBackReview().Review(
+                new TableDefinitionEntity { ENTITY_KEY = "", DISPLAY_NAME = "X" }, "SYS_DEFINITIONS", null, log, "Test", out _);
+
+            Assert.False(kept);
+            Assert.Contains(log.Lines, l => l.Level == Severity.Warn && l.Message.Contains("dropped from the cache load"));
+        }
+
+        [Fact]
+        public void The_cache_read_back_ignores_the_fields_it_does_not_cache()
+        {
+            var log = new RecordingLogger();
+            bool kept = new CacheReadBackReview().Review(
+                new TableDefinitionEntity { ENTITY_KEY = "", DISPLAY_NAME = "X" }, "SYS_DEFINITIONS",
+                new HashSet<string> { "ENTITY_KEY" }, log, "Test", out _);
+
+            Assert.True(kept);
+            Assert.DoesNotContain(log.Lines, l => l.Message.Contains("ENTITY_KEY →"));
+        }
+
+        [Fact]
+        public void A_clean_row_writes_no_read_back_line()
+        {
+            var log = new RecordingLogger();
+            bool kept = new CacheReadBackReview().Review(
+                new TableDefinitionEntity { ENTITY_KEY = "T_X", DISPLAY_NAME = "X", ENTITY_TYPE = EntityType.REF },
+                "SYS_DEFINITIONS", null, log, "Test", out bool hadFindings);
+
+            Assert.True(kept);
+            Assert.False(hadFindings);
+            Assert.Empty(log.Lines);
         }
 
         [Fact]

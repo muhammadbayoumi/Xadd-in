@@ -185,6 +185,13 @@ namespace mbiXaddin.Infrastructure.Icon
     {
         private const string SourceName = "IconRef";
 
+        // Where a caller with no logger of its own (the static menu builders) still reports a bad icon.
+        // Set once at ribbon load, beside DialogHelper.Initialize; null before that and in tests (#700).
+        private static ILoggerService _fallbackLogger;
+
+        /// <summary>Gives IconRef the add-in's logger for callers that pass none. Called once from ribbon load.</summary>
+        public static void Initialize(ILoggerService logger) => _fallbackLogger = logger;
+
         /// <summary>
         /// Resolves <paramref name="icon"/> per the canonical precedence and applies it to
         /// <paramref name="control"/>. Null-safe on every argument.
@@ -194,8 +201,11 @@ namespace mbiXaddin.Infrastructure.Icon
         /// pass false; callers that precomputed the size pass it explicitly).
         /// </param>
         /// <param name="logger">
-        /// Optional — static callers (RibbonContentBuilder) have no logger; failures then go to the
-        /// debug trace instead of being swallowed (no-empty-catch rule, 5-A).
+        /// Optional — static callers (RibbonContentBuilder, the menu builders) pass none; failures then go to
+        /// the logger given to <see cref="Initialize"/>, and only before that to the debug trace.
+        /// </param>
+        /// <param name="context">Names what the icon belongs to — the tab and the key where the icon comes
+        /// from the config (e.g. "SYS_EXPORT_VIEWS: 'T_X.V_Y' ICON").
         /// </param>
         /// <returns>true if an icon (image or Office id) was applied.</returns>
         public static bool Apply(
@@ -211,7 +221,8 @@ namespace mbiXaddin.Infrastructure.Icon
             var accessor = RibbonControlAccessor.For(control);
             if (accessor == null)
             {
-                Trace(logger, $"No icon accessor for {control.GetType().Name} ({context}); the control keeps its default icon (CFG_ICON_UNSUPPORTED)");
+                Trace(logger, $"{context}: no icon accessor for {control.GetType().Name}; the control keeps its default icon" +
+                    FindingCodes.Suffix(FindingCodes.CfgIconUnsupported));
                 return false;
             }
 
@@ -221,8 +232,8 @@ namespace mbiXaddin.Infrastructure.Icon
             if (value.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
                 return TrySetOfficeId(accessor, control, value.Substring(4), logger, context);
 
-            // 2. Custom file via IconService. A miss is not logged here: the Office-id attempt below logs
-            // ONE line for the name if that fails too, with the file's reason in it (#700).
+            // 2. Custom file via IconService. A name with a dot is meant as a file, so a miss is the one
+            // line for this name (#700); the Office-id attempt below then runs quietly.
             string fileMiss = null;
             if (value.Contains(".") && iconService != null)
             {
@@ -245,13 +256,17 @@ namespace mbiXaddin.Infrastructure.Icon
                 }
             }
 
+            if (fileMiss != null)
+                Trace(logger, $"{context}: icon '{value}': {fileMiss}; trying it as an Office image id" +
+                    FindingCodes.Suffix(FindingCodes.CfgIconNotFound));
+
             // 3. Bare Office built-in id.
-            return TrySetOfficeId(accessor, control, value, logger, context, fileMiss);
+            return TrySetOfficeId(accessor, control, value, logger, context, quiet: fileMiss != null);
         }
 
         private static bool TrySetOfficeId(
             RibbonControlAccessor accessor, object control, string officeId, ILoggerService logger, string context,
-            string fileMiss = null)
+            bool quiet = false)
         {
             try
             {
@@ -261,9 +276,10 @@ namespace mbiXaddin.Infrastructure.Icon
             catch (Exception ex)
             {
                 // An unknown built-in Office image id is non-fatal — the control keeps its default.
-                string code = fileMiss != null ? "CFG_ICON_NOT_FOUND" : "CFG_ICON_INVALID";
-                string why = fileMiss != null ? fileMiss + ", and it" : "it";
-                Trace(logger, $"Icon '{officeId}' ({context}): {why} is not an Office image id ({ex.Message}); the control keeps its default icon ({code})");
+                // quiet: the file miss above is already this name's one line.
+                if (!quiet)
+                    Trace(logger, $"{context}: icon '{officeId}' is not an Office image id ({ex.Message}); " +
+                        "the control keeps its default icon" + FindingCodes.Suffix(FindingCodes.CfgIconInvalid));
                 return false;
             }
         }
@@ -272,6 +288,7 @@ namespace mbiXaddin.Infrastructure.Icon
         // ([GUIDE] Log.md §2.4, #706 answer A). It was Debug, below what even a Developer build keeps in view (#700).
         private static void Trace(ILoggerService logger, string message)
         {
+            logger = logger ?? _fallbackLogger;
             if (logger != null) logger.LogWarning(message, SourceName);
             else System.Diagnostics.Debug.WriteLine($"[{SourceName}] {message}");
         }

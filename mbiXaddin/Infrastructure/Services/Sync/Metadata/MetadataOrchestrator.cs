@@ -95,6 +95,8 @@ namespace mbiXaddin.Infrastructure.Services
         // their Validate() methods invoked at sync time. Without this, 55 of
         // the 60 declared validation rules would remain dormant.
         private readonly ValidationOrchestrator _validator;
+        // Logs each cached finding once per session however often the cache is read back (#700, #723 gate).
+        private readonly CacheReadBackReview _readBackReview = new CacheReadBackReview();
 
         // --------------------------------------------------------
         // CONSTRUCTOR
@@ -186,7 +188,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // let the caller proceed as if the cache were valid.
                 _log.LogWarning(
                     $"Could not check the cached registry for usable sources ({ex.Message}); " +
-                    "the cache is used as it is (CFG_CACHE_UNREADABLE)",
+                    "the cache is used as it is" + FindingCodes.Suffix(FindingCodes.CfgRegistryUnreadable),
                     SourceName);
                 return false;
             }
