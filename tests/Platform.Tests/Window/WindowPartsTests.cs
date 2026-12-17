@@ -61,7 +61,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void Maximise_restores_a_maximised_window()
         {
-            var api = new DrawnFrameTests.FakeApi();
+            var api = new DrawnFrameTests.FakeApi { Maximized = true };
             using (var form = new Form { WindowState = FormWindowState.Maximized })
             using (var caption = new CaptionButtons(Dark, api))
             {
@@ -69,6 +69,26 @@ namespace Platform.Tests.Window
                 IntPtr unused = form.Handle;
                 caption.Press(CaptionPart.Maximize);
                 Assert.Equal(new[] { SC_RESTORE }, api.Commands);
+            }
+        }
+
+        [Fact]
+        public void Maximise_reads_Windows_own_state_of_the_window()
+        {
+            // Windows maximises a window (Win+Up, a double-click on the title, Aero Snap) without
+            // WinForms' WindowState always following, so the button asks Windows itself.
+            var api = new DrawnFrameTests.FakeApi { Maximized = true };
+            using (var form = new Form())
+            using (var caption = new CaptionButtons(Dark, api))
+            {
+                form.Controls.Add(caption);
+                IntPtr unused = form.Handle;
+                Assert.Equal("Restore", caption.AccessibilityObject.GetChild(1).Name);
+                caption.Press(CaptionPart.Maximize);
+                api.Maximized = false;
+                Assert.Equal("Maximize", caption.AccessibilityObject.GetChild(1).Name);
+                caption.Press(CaptionPart.Maximize);
+                Assert.Equal(new[] { SC_RESTORE, SC_MAXIMIZE }, api.Commands);
             }
         }
 

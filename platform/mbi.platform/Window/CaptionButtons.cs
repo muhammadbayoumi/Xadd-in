@@ -129,8 +129,11 @@ namespace mbi.platform.window
         {
             get
             {
+                // Windows' own state, as DrawnFrame reads it: Win+Up, a double-click on the title
+                // and Snap maximise the window without WinForms' WindowState always following.
                 Form form = FindForm();
-                return form != null && form.WindowState == FormWindowState.Maximized;
+                if (form == null) return false;
+                return form.IsHandleCreated ? _api.IsMaximized(form.Handle) : form.WindowState == FormWindowState.Maximized;
             }
         }
 
