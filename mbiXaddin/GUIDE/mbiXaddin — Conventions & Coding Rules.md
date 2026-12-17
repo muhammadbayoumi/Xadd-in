@@ -634,10 +634,10 @@ Before merging any code, verify:
 
 ### Modules and optional tabs (M1, design 2.5)
 - [ ] A module's group and button are written only by its `ModuleCommand`; `HasOwner` asks `ModuleCatalog.OwnsControl` (G4)
-- [ ] A tab's `Visible` is written only through `SetTabShown`; a toggle that shows a tab goes through `ApplyOptionalTabToggle` and `OptionalTabRule` (G5)
+- [ ] A tab's `Visible` is written only through `SetTabShown`, which asks `OptionalTabRule`; a toggle that shows a tab goes through `ApplyOptionalTabToggle` (G5)
 - [ ] The first-run reduction skips the tab `ShouldReduceTab` keeps, the Module tab (G15)
 - [ ] A module press decides again at the press: `ModuleButtonView.PressBlocked(latch, raw flag)`, then `ClickActionFor`; only Ready and a pending retry open the module
-- [ ] Nothing on the start-up path names an `mbi.*` type, and no type carries `[SQLiteFunction]` (G1a, #291)
+- [ ] Nothing on the start-up path loads an `mbi.*` assembly before a press (G1a), and no type carries `[SQLiteFunction]` (#291)
 
 ### Documentation
 - [ ] Public API has XML doc comments
