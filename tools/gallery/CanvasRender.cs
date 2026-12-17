@@ -90,6 +90,7 @@ namespace mbi.gallery
         public bool Focus;
         public bool DpiChange;
         public bool Contrast;
+        public bool FocusChoice;   // the focus question (#149 stage 5 item 3): rows = theme × A ring / B native
     }
 
     internal static class CanvasRender
@@ -229,6 +230,16 @@ namespace mbi.gallery
             };
             yield return new CanvasState
             {
+                Id = "18-focus-choice-selection", Title = "The focus question, a selection (Right arrow): A, the window's ring (2 DIP ring over a 2 DIP halo); B, Windows' cue",
+                Scene = elevation, Focus = true, FocusChoice = true, Act = (c, s) => c.Key(Keys.Right),
+            };
+            yield return new CanvasState
+            {
+                Id = "19-focus-choice-edge", Title = "The focus question, nothing selected: A, the window's ring at the canvas's edge; B, Windows' cue",
+                Scene = elevation, Focus = true, FocusChoice = true,
+            };
+            yield return new CanvasState
+            {
                 Id = "10-no-scene", Title = "No scene: background only (the window's C states wrap the body)", Scene = () => null,
                 Markers = (c, s) => new[] { (14, new Point(c.ClientSize.Width / 2, c.ClientSize.Height / 2)), (2, new Point(c.ClientSize.Width - 14, c.ClientSize.Height - 14)) },
             };
@@ -312,6 +323,7 @@ namespace mbi.gallery
         private static Bitmap Sheet(CanvasState state, List<string> notes, out ISet<int> rows)
         {
             var palettes = new List<(string, DrawingPalette)> { ("light", DrawingPalettes.Light()), ("dark", DrawingPalettes.Dark()) };
+            if (state.FocusChoice) return ChoiceSheet(state, palettes, notes, out rows);
             if (state.Contrast) palettes.Add(("contrast (proposal)", DrawingPalettes.ContrastProposal()));
             var used = new HashSet<int>();
             var lines = new List<List<(string Caption, Bitmap Tile)>>();
@@ -336,9 +348,31 @@ namespace mbi.gallery
             return Compose(state.Title, palettes.Select(p => p.Item1).ToList(), lines);
         }
 
-        private static OffscreenCanvas Canvas(CanvasState state, Size dip, int dpi, DrawingPalette palette, out Scene scene)
+        private static Bitmap ChoiceSheet(CanvasState state, List<(string, DrawingPalette)> palettes, List<string> notes, out ISet<int> rows)
         {
-            var c = new OffscreenCanvas { FocusCue = state.Focus, FailDraw = state.Fail };
+            var used = new HashSet<int>();
+            var names = new List<string>();
+            var lines = new List<List<(string Caption, Bitmap Tile)>>();
+            foreach ((string name, DrawingPalette palette) in palettes)
+                foreach (bool ring in new[] { true, false })
+                {
+                    names.Add(name + (ring ? " · A ring" : " · B native"));
+                    var line = new List<(string, Bitmap)>();
+                    foreach (int dpi in Dpis)
+                        using (OffscreenCanvas c = Canvas(state, Sizes[1], dpi, palette, out Scene _, ring))
+                        {
+                            line.Add((Sizes[1].Width + "×" + Sizes[1].Height + " DIP · " + dpi * 100 / 96 + " %", c.Picture()));
+                            Note(c, notes);
+                        }
+                    lines.Add(line);
+                }
+            rows = used;
+            return Compose(state.Title, names, lines);
+        }
+
+        private static OffscreenCanvas Canvas(CanvasState state, Size dip, int dpi, DrawingPalette palette, out Scene scene, bool ring = false)
+        {
+            var c = new OffscreenCanvas { FocusCue = state.Focus, FailDraw = state.Fail, RingFocus = ring };
             c.SetDpi(dpi);
             c.Size = new Size(dip.Width * dpi / 96, dip.Height * dpi / 96);
             c.Palette = palette;
@@ -460,9 +494,22 @@ namespace mbi.gallery
                 text.AppendLine("| What | Colour | Ratio | Needs | Result |");
                 text.AppendLine("|---|---|---|---|---|");
                 foreach (string role in DrawingPalettes.Roles)
-                    Row(text, role, palette.Of(role), palette.Background, role == "drawing.annotation" ? Contrast.MinimumForText : Contrast.MinimumForGraphics);
+                    Row(text, role, palette.Of(role), palette.Background, role == "drawing.annotation" ? Contrast.MinimumForText : role == "drawing.concrete.area" ? 1.0 : Contrast.MinimumForGraphics);   // an area's fill: its 3:1 outline carries 1.4.11
                 Row(text, "selection", palette.Selection, palette.Background, Contrast.MinimumForGraphics);
                 Row(text, "placeholder text (ink)", palette.Ink, palette.Background, Contrast.MinimumForText);
+                Row(text, "placeholder link (selection)", palette.Selection, palette.Background, Contrast.MinimumForText);
+                text.AppendLine();
+
+                // stage 5 item 1: what really lies under the bars of a section and the pile names is the concrete's tint
+                Color tint = Over(Color.FromArgb(89, palette.Of("drawing.concrete.area")), palette.Background);
+                text.AppendLine("### " + name + ": roles on the concrete's tint " + Hex(tint) + " (35 % of drawing.concrete.area over the background)");
+                text.AppendLine();
+                text.AppendLine("| What | Colour | Ratio | Needs | Result |");
+                text.AppendLine("|---|---|---|---|---|");
+                foreach (string role in DrawingPalettes.Roles.Where(r => !r.StartsWith("drawing.concrete", StringComparison.Ordinal)))
+                    Row(text, role + " on concrete", palette.Of(role), tint, role == "drawing.annotation" ? Contrast.MinimumForText : Contrast.MinimumForGraphics);
+                Row(text, "selection on concrete", palette.Selection, tint, Contrast.MinimumForGraphics);
+                Row(text, "concrete outline on its tint", palette.Of("drawing.concrete"), tint, 1.0);
                 text.AppendLine();
             }
 
@@ -474,6 +521,12 @@ namespace mbi.gallery
             double ratio = Contrast.Ratio(colour, on);
             text.AppendLine("| " + what + " | " + Hex(colour) + " | " + ratio.ToString("0.00", CultureInfo.InvariantCulture) + " | " + needs.ToString("0.0", CultureInfo.InvariantCulture)
                             + " | " + (ratio >= needs ? "pass" : "**FAIL**") + " |");
+        }
+
+        private static Color Over(Color top, Color under)
+        {
+            double k = top.A / 255.0;
+            return Color.FromArgb((int)Math.Round(k * top.R + (1 - k) * under.R), (int)Math.Round(k * top.G + (1 - k) * under.G), (int)Math.Round(k * top.B + (1 - k) * under.B));
         }
 
         private static string Hex(Color c) => "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2");

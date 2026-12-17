@@ -13,6 +13,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The pile's concrete.</summary>
         public const string Concrete = "drawing.concrete";
 
+        /// <summary>MOCK (#149 stage 5 fix round, #674): the concrete's area fill, apart from its outline, so dark can recess it.</summary>
+        public const string ConcreteArea = "drawing.concrete.area";
+
         /// <summary>The spiral.</summary>
         public const string Spiral = "drawing.spiral";
 

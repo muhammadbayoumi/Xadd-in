@@ -24,6 +24,7 @@ namespace mbi.platform.drawing
                 ["drawing.bar.3"] = Hex("#6b3fa0"),
                 ["drawing.bar.4"] = Hex("#8a5a00"),
                 ["drawing.concrete"] = Hex("#969083"),
+                ["drawing.concrete.area"] = Hex("#969083"),   // stage 5: 35 % of it over the paper, #D7D4CD
                 ["drawing.lap"] = Hex("#1f5fbf"),
                 ["drawing.ring"] = Hex("#0e7c86"),
                 ["drawing.section-cut"] = Hex("#111820"),
@@ -49,6 +50,7 @@ namespace mbi.platform.drawing
                 ["drawing.bar.3"] = Hex("#885CBF"),
                 ["drawing.bar.4"] = Hex("#9C6600"),
                 ["drawing.concrete"] = Hex("#a8a398"),
+                ["drawing.concrete.area"] = Hex("#000000"),   // stage 5: dark recesses the area, 35 % black → #191918; a lighter tint fails every 3.10 role
                 ["drawing.lap"] = Hex("#256EDC"),
                 ["drawing.ring"] = Hex("#0E7D87"),
                 ["drawing.section-cut"] = Hex("#FAF9F5"),
@@ -65,6 +67,9 @@ namespace mbi.platform.drawing
         {
             var roles = new Dictionary<string, Color>();
             foreach (string role in Roles) roles[role] = Opaque(SystemColors.WindowText);
+            roles["drawing.concrete"] = Opaque(SystemColors.GrayText);   // stage 5 item 7: areas are not black blocks
+            roles["drawing.lap"] = Opaque(SystemColors.GrayText);
+            roles["drawing.concrete.area"] = Opaque(SystemColors.Window);   // no visible fill: WindowText outlines carry the area
             return new DrawingPalette(Opaque(SystemColors.Window), Opaque(SystemColors.WindowText), Opaque(SystemColors.Highlight), roles);
         }
 
@@ -72,7 +77,7 @@ namespace mbi.platform.drawing
         public static readonly IReadOnlyList<string> Roles = new[]
         {
             "drawing.alignment", "drawing.annotation", "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4",
-            "drawing.concrete", "drawing.lap", "drawing.ring", "drawing.section-cut", "drawing.spiral", "drawing.structure",
+            "drawing.concrete", "drawing.concrete.area", "drawing.lap", "drawing.ring", "drawing.section-cut", "drawing.spiral", "drawing.structure",
         };
 
         private static Color Opaque(Color c) => Color.FromArgb(255, c.R, c.G, c.B);

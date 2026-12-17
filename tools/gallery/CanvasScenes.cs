@@ -69,6 +69,14 @@ namespace mbi.gallery
         /// kept in grid coordinates (local origin 0, 0), as a module that forgot to take the origin off would; the renderer
         /// must still draw them right, since it works in double.
         /// </summary>
+        private static IReadOnlyList<Point2> Disc(Point2 centre, double radius)
+        {
+            var points = new Point2[96];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new Point2(centre.X + radius * Math.Cos(2 * Math.PI * i / points.Length), centre.Y + radius * Math.Sin(2 * Math.PI * i / points.Length));
+            return points;
+        }
+
         public static Scene PilesOnGrid(bool raw)
         {
             var origin = new Point2(2_700_000, 1_234_000);
@@ -84,7 +92,7 @@ namespace mbi.gallery
                     string mark = "P" + (1 + i + 2 * j).ToString(Invariant);
                     var pile = new EntityRef("pile", mark);
                     Point2 centre = Grid(2_700_100.125 + 3 * i, 1_234_050.250 + 3 * j);
-                    piles.Add(new mbi.platform.drawing.Marker(pile, centre, MarkerKind.Dot, 1, SizeUnit.World, "drawing.concrete"));
+                    piles.Add(new Polygon(pile, Disc(centre, 0.5), null, "drawing.concrete.area", null));   // stage 5 fix: an area, tinted (#674)
                     piles.Add(new Arc(pile, centre, 0.5, 0, 2 * Math.PI, outline));
                     piles.Add(new Label(pile, centre, mark, 0.3, SizeUnit.World, LabelAlignment.Centre, 0, "drawing.annotation"));
                 }
@@ -123,13 +131,13 @@ namespace mbi.gallery
         {
             var pile = new EntityRef("pile", "P1");
             var t25 = new StrokeStyle("drawing.bar", LineKind.Solid, 3, SizeUnit.Device);
-            var t20 = new StrokeStyle("drawing.bar", LineKind.Dashed, 2.4, SizeUnit.Device);
+            var t20 = new StrokeStyle("drawing.bar", LineKind.DashDot, 2.4, SizeUnit.Device);
             var hair = new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device);
-            var hairDashed = new StrokeStyle("drawing.structure", LineKind.Dashed, 1, SizeUnit.Device);
+            var hairDashed = new StrokeStyle("drawing.structure", LineKind.DashDot, 1, SizeUnit.Device);   // stage 5 item 4: blocked = dash-dot, not the dashes of back turns
             var cut = new StrokeStyle("drawing.structure", LineKind.Dashed, 1.2, SizeUnit.Device);
             var body = new Primitive[]
             {
-                new Polygon(pile, Rectangle(-0.5, -6, 0.5, 0), null, "drawing.concrete", hair),
+                new Polygon(pile, Rectangle(-0.5, -6, 0.5, 0), null, "drawing.concrete.area", hair),
                 new Polyline(pile, new[] { P(-0.5, -6), P(-0.5, -12), P(0.5, -12), P(0.5, -6) }, false, hairDashed),
                 new Polygon(new EntityRef("lap", "P1-1"), Rectangle(-0.48, -7, 0.48, -6), null, "drawing.lap", null),
             };
@@ -146,6 +154,7 @@ namespace mbi.gallery
                 new Label(new EntityRef("section", "A"), P(-0.72, -3), "A", 15, SizeUnit.Device, LabelAlignment.MiddleRight, 0, "drawing.annotation"),
                 Note(P(0, -1.5), "20T25", LabelAlignment.Centre),
                 Note(P(0, -6.5), "20T20", LabelAlignment.Centre),
+                Note(P(0.62, -9), "Below 6.00: partly blocked, drawn as an outline", LabelAlignment.MiddleLeft),   // stage 5 item 4: say why
             };
             foreach (double depth in new[] { 0.0, 6, 7, 12 })
             {
@@ -162,7 +171,7 @@ namespace mbi.gallery
         }
 
         private static Label Note(Point2 anchor, string text, LabelAlignment alignment) =>
-            new Label(default(EntityRef), anchor, text, 11, SizeUnit.Device, alignment, 0, "drawing.annotation");
+            new Label(default(EntityRef), anchor, text, 12, SizeUnit.Device, alignment, 0, "drawing.annotation");   // stage 5 item 13: Fluent Caption 1, 12
 
         private static Point2 P(double x, double y) => new Point2(x, y);
 

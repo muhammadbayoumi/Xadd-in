@@ -99,7 +99,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 new Layer("concrete", PileRoles.Concrete, new Primitive[]
                 {
-                    Box(pile, type.Row.Diameter / 2, 0, type.Row.CageLength, PileRoles.Concrete, PileStrokes.Concrete),
+                    Box(pile, type.Row.Diameter / 2, 0, type.Row.CageLength, PileRoles.ConcreteArea, PileStrokes.Concrete),
                 }, 0),
             };
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));

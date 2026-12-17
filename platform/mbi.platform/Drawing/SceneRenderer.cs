@@ -37,6 +37,9 @@ namespace mbi.platform.drawing
         /// <summary>The smallest em, in device pixels, a label is drawn at; one zoomed out past it is left out. This session's own value.</summary>
         public const double SmallestEm = 1;
 
+        /// <summary>MOCK (stage 5 item 13): the least a label is drawn at, in DIP: Fluent's Caption 2, 10.</summary>
+        public const double LeastLabelDip = 10;
+
         private const double Tolerance = 0.25;                 // device pixels a chord may stray from its arc
         private const int FillAlpha = 89;                      // 35 %, as the test pictures fill (SvgPicture)
         private static readonly float[] Dash = { 6, 4 };       // device pixels, as the test pictures dash
@@ -358,6 +361,7 @@ namespace mbi.platform.drawing
         {
             double em = view.DeviceLength(label.Size, label.Unit);
             if (!(em >= SmallestEm) || em > LargestEm) return;
+            if (em < LeastLabelDip * view.Dpi / 96) return;   // MOCK, stage 5 item 13: a label under 10 DIP is left out, not shrunk to a speck
 
             SizeF box = Measure(label, em);
             string column = label.Alignment.ToString();

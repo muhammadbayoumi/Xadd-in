@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Linq;
 using System.Windows.Forms;
@@ -31,7 +32,16 @@ namespace mbi.platform.drawing
         public const double PickToleranceDip = 4;
 
         /// <summary>The placeholder's words (#149 row 12).</summary>
-        public const string FailureText = "This drawing couldn't be drawn. The log has the details.";
+        public const string FailureText = "Couldn't show this drawing.";   // stage 5 item 10
+
+        /// <summary>The way to the details under <see cref="FailureText"/> (stage 5 item 10): the Log Viewer.</summary>
+        public const string FailureLink = "Open the Log Viewer";
+
+        /// <summary>What an empty scene says (stage 5 item 6).</summary>
+        public const string EmptyText = "Nothing to draw yet.";
+
+        /// <summary>The most a view zooms in: 20,000 DIP a metre, 1 mm drawn 20 DIP (stage 5 item 12; the session's own).</summary>
+        public const double MostScaleDipPerMetre = 20000;
 
         private Scene scene;
         private SceneEntities entities;
@@ -175,6 +185,13 @@ namespace mbi.platform.drawing
             if (scene == null || size.Width <= 0 || size.Height <= 0)
             {
                 g.Clear(palette.Background);
+                FocusCue(g);
+                return;
+            }
+
+            if (scene.Layers.Count == 0)
+            {
+                Message(g, size, EmptyText, null);   // stage 5 item 6: an empty scene says so
                 FocusCue(g);
                 return;
             }
@@ -374,6 +391,9 @@ namespace mbi.platform.drawing
 
         private void Zoom(PointF about, double factor)
         {
+            double most = MostScaleDipPerMetre * Dpi / 96.0;
+            if (view.Scale * factor > most) factor = most / view.Scale;   // stage 5 item 12: a cap
+            if (factor > 1 - 1e-9 && factor < 1 + 1e-9) return;
             view = view.ZoomAt(about, factor);
             viewIsFit = false;
             Invalidate();
@@ -428,7 +448,7 @@ namespace mbi.platform.drawing
             {
                 // Hover: each shape in its own colour, 1 DIP wider (row 8). Highlight takes one colour, so one call per colour.
                 foreach (IGrouping<Color, Primitive> group in entities.ShapesOf(hovered).GroupBy(OwnColour))
-                    renderer.Highlight(g, view, group, group.Key, 1);
+                    renderer.Highlight(g, view, group, group.Key, 2, palette.Background, 1);   // stage 5 item 11: seen at 100 %
             }
 
             if (!selected.IsEmpty)
@@ -448,21 +468,85 @@ namespace mbi.platform.drawing
             }
         }
 
+        /// <summary>
+        /// MOCK (#149 stage 5 item 3, the focus question): false draws Windows' own cue (W-S6's "native cues",
+        /// -7769712782); true draws the window's ring (WindowRenderer.DrawFocus: 2 DIP in Oxygen's `ring`, which is the
+        /// ink at 70 % opacity) over a 2 DIP background halo each side, the #623 knockout.
+        /// </summary>
+        public bool RingFocus { get; set; }
+
+        /// <summary>The ring's width and its halo's width on each side, in DIP (WindowRenderer.DrawFocus; #623).</summary>
+        public const float FocusRingDip = 2f, FocusHaloDip = 2f;
+
         private void FocusCue(Graphics g)
         {
             if (!ShowsFocusCue) return;
             Rectangle around = selected.IsEmpty ? Rectangle.Empty : DeviceBoundsOf(selected);
-            around = around.IsEmpty ? new Rectangle(0, 0, ClientSize.Width, ClientSize.Height) : Rectangle.Inflate(around, 2, 2);
-            ControlPaint.DrawFocusRectangle(g, Rectangle.Intersect(around, ClientRectangle), palette.Ink, palette.Background);
+            if (!RingFocus)
+            {
+                around = around.IsEmpty ? new Rectangle(0, 0, ClientSize.Width, ClientSize.Height) : Rectangle.Inflate(around, 2, 2);
+                ControlPaint.DrawFocusRectangle(g, Rectangle.Intersect(around, ClientRectangle), palette.Ink, palette.Background);
+                return;
+            }
+
+            float k = Dpi / 96f, ring = FocusRingDip * k, halo = FocusHaloDip * k;
+            RectangleF r;
+            if (around.IsEmpty)
+            {
+                // the canvas's edge: the ring lies inside the client area, its halo inside it
+                r = new RectangleF(ring / 2f, ring / 2f, ClientSize.Width - ring, ClientSize.Height - ring);
+            }
+            else
+            {
+                // round the selection: a halo's width of gap, then the ring, kept inside the client area
+                float out_ = halo + ring / 2f;
+                r = RectangleF.Inflate(around, out_, out_);
+                r = RectangleF.FromLTRB(Math.Max(r.Left, ring / 2f), Math.Max(r.Top, ring / 2f),
+                                        Math.Min(r.Right, ClientSize.Width - ring / 2f), Math.Min(r.Bottom, ClientSize.Height - ring / 2f));
+            }
+
+            SmoothingMode was = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.None;
+            using (var knockout = new Pen(palette.Background, ring + 2f * halo) { Alignment = PenAlignment.Center })
+            using (var pen = new Pen(Color.FromArgb(0xB3, palette.Ink), ring) { Alignment = PenAlignment.Center })
+            {
+                if (around.IsEmpty)
+                {
+                    // the halo only inside: the stroke's outer half would fall off the canvas
+                    RectangleF inner = RectangleF.Inflate(r, -(ring / 2f + halo / 2f), -(ring / 2f + halo / 2f));
+                    using (var inside = new Pen(palette.Background, halo)) g.DrawRectangle(inside, inner.X, inner.Y, inner.Width, inner.Height);
+                }
+                else
+                {
+                    g.DrawRectangle(knockout, r.X, r.Y, r.Width, r.Height);
+                }
+
+                g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
+            }
+
+            g.SmoothingMode = was;
         }
 
-        private void Placeholder(Graphics g, Size size)
+        private void Placeholder(Graphics g, Size size) => Message(g, size, FailureText, FailureLink);
+
+        // MOCK (stage 5 items 6 and 10): a centred line in ink, Segoe UI 14 DIP (Fluent Body 1), and under it, when given,
+        // a link in the selection's colour (brandLink in light, brand500 in dark), underlined. C2 makes the link a real
+        // LinkLabel-like target with focus and Enter; the mock only draws it.
+        private void Message(Graphics g, Size size, string text, string link)
         {
             g.Clear(palette.Background);
-            using (var font = new Font("Segoe UI", 9f * Dpi / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
+            const TextFormatFlags centred = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
+            using (var font = new Font("Segoe UI", 14f * Dpi / 96f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var under = new Font("Segoe UI", 14f * Dpi / 96f, FontStyle.Underline, GraphicsUnit.Pixel))
             {
-                TextRenderer.DrawText(g, FailureText, font, new Rectangle(Point.Empty, size), palette.Ink, palette.Background,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                var area = new Rectangle(8 * Dpi / 96, 0, Math.Max(1, size.Width - 16 * Dpi / 96), size.Height);
+                Size first = TextRenderer.MeasureText(g, text, font, area.Size, centred);
+                Size second = link == null ? Size.Empty : TextRenderer.MeasureText(g, link, under, area.Size, centred);
+                int gap = link == null ? 0 : 8 * Dpi / 96;
+                int top = (size.Height - first.Height - gap - second.Height) / 2;
+                TextRenderer.DrawText(g, text, font, new Rectangle(area.X, top, area.Width, first.Height), palette.Ink, palette.Background, centred);
+                if (link != null)
+                    TextRenderer.DrawText(g, link, under, new Rectangle(area.X, top + first.Height + gap, area.Width, second.Height), palette.Selection, palette.Background, centred);
             }
         }
     }

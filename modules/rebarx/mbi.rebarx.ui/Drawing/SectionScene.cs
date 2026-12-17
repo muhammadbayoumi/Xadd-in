@@ -16,6 +16,15 @@ namespace mbi.rebarx.ui.drawing
         private const double FullTurn = 2 * Math.PI;
         private static readonly Point2 Axis = new Point2(0, 0);
 
+        // MOCK (#149 stage 5 fix round; #674 item 1): a circle as a 96-sided polygon, so concrete is an area with a tint.
+        internal static IReadOnlyList<Point2> Disc(Point2 centre, double radius)
+        {
+            var points = new Point2[96];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new Point2(centre.X + radius * Math.Cos(FullTurn * i / points.Length), centre.Y + radius * Math.Sin(FullTurn * i / points.Length));
+            return points;
+        }
+
         // The stroke widths of the R2 drawing page (#350).
         private static readonly StrokeStyle SpiralStroke = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1.4, SizeUnit.Device);
 
@@ -50,7 +59,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 new Layer("concrete", PileRoles.Concrete, new Primitive[]
                 {
-                    new Marker(pile, Axis, MarkerKind.Dot, diameter, SizeUnit.World, PileRoles.Concrete),
+                    new Polygon(pile, Disc(Axis, diameter / 2), null, PileRoles.ConcreteArea, null),   // MOCK (#674 1): an area, tinted
                     new Arc(pile, Axis, diameter / 2, 0, FullTurn, PileStrokes.Concrete),
                 }, 0),
             };
