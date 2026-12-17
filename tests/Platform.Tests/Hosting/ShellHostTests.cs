@@ -309,6 +309,8 @@ namespace Platform.Tests.Hosting
             public bool TryNcCalcSize(ref Message m) => false;
 
             public bool TryNcHitTest(ref Message m) => false;
+
+            public bool TryNonClientMessage(ref Message m) => false;
         }
 
         private readonly List<View> _views = new List<View>();
