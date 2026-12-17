@@ -220,13 +220,6 @@ captured
 | 1 | a2.activity-toggle | ToolStrip |
 | 2 | D5, the Activity panel (part 4) | Panel |
 
-## mbi window / sidebar collapsed, 600x400, light (mbi-window-sidebar-collapsed-600x400-light.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a1.sidebar-toggle | ToolStrip |
-| 2 | C1, the page | Panel |
-
 ## mbi window / normal, 1040x640, light (mbi-window-normal-1040x640-light.png)
 
 | Marker | Element | Type |
@@ -573,13 +566,6 @@ captured
 |---|---|---|
 | 1 | a2.activity-toggle | ToolStrip |
 | 2 | D5, the Activity panel (part 4) | Panel |
-
-## mbi window / sidebar collapsed, 600x400, dark (mbi-window-sidebar-collapsed-600x400-dark.png)
-
-| Marker | Element | Type |
-|---|---|---|
-| 1 | a1.sidebar-toggle | ToolStrip |
-| 2 | C1, the page | Panel |
 
 ## mbi window / normal, 1040x640, dark (mbi-window-normal-1040x640-dark.png)
 

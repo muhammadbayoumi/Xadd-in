@@ -65,8 +65,16 @@ namespace mbi.platform.window
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
             var tone = e.Item.Tag as ToneTag;
-            if (!e.Item.Enabled) e.TextColor = _theme.InactiveForeground;
-            else if (_theme.IsContrast && (e.Item.Selected || e.Item.Pressed)) e.TextColor = SystemColors.HighlightText;
+            if (!e.Item.Enabled)
+            {
+                // WinForms' base renderer swaps a disabled item's words to SystemColors.GrayText whatever TextColor
+                // says (#691: #6D6D6D, 2.93:1 in dark, a colour from outside the pack). The pack's inactive colour,
+                // tertiary-foreground, is drawn here instead; UI Automation still reports the item disabled. In a
+                // contrast theme InactiveForeground is GrayText, Windows' own.
+                TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, _theme.InactiveForeground, e.TextFormat);
+                return;
+            }
+            if (_theme.IsContrast && (e.Item.Selected || e.Item.Pressed)) e.TextColor = SystemColors.HighlightText;
             else if (tone != null) e.TextColor = tone.Colour;
             else if (e.ToolStrip is StatusStrip) e.TextColor = _theme.MutedForeground;
             // The page's title keeps the colour the row gives it: tertiary-foreground while the window is not active.

@@ -4,7 +4,8 @@ The mbi window's root that shares the width, A (the top row), E (the status line
 through the gallery from the permanent code in `platform/mbi.platform/Window/`. Branch
 `claude/ws6-p1-stage4-mock` never merges. The study record is #306. This page holds stage 5 rounds 1 and 2's fixes,
 the owner's answers to questions 8, 13 and 15 (#306 -7796198447), all three the recommended option, and question 16
-settled by the owner's source rule (#306 -7800605080, -7800817477). Captured on 67d9a22 (capture 4, 2026-12-17).
+settled by the owner's source rule (#306 -7800605080, -7800817477), and round 3's fixes (the ninth owner). Captured on
+the fix commit (capture 7, 2026-12-17).
 
 - **Harness:** `mbi.gallery.exe --capture`, with the shipped `ShellWindow` and the host's Win32 seams linked in
   (`NativeShellWindowApi`, `NativeDpiApi`, and the new `NativeWindowFrameApi`). The window is made inside a
@@ -29,33 +30,33 @@ settled by the owner's source rule (#306 -7800605080, -7800817477). Captured on 
 
 | # | State | What it shows |
 |---|---|---|
-| 01 | normal | every part, with markers 1-15 (below) |
+| 01 | normal | every part, with markers 1-15 (below). The table numbers the 1040 picture: at 700 or less B starts closed, so at 600 marker 13 is C1 and 14 the window |
 | 02 | more open | ⋯ More's menu, listing `PageOpener.MorePlaces`: «Recognize again» |
 | 03 | waiting for Excel | E1 «Waiting for Excel» with E1.1 Retry |
 | 04 | BBS written | E2's Calculate item after its action ran: «RebarX BBS written» (the owner, question 8) |
-| 05 | a main action | A2.2 «Write schedule», Supabase's primary Button from the pack: brand-400 (light) or brand-500 (dark), its words in brand-fill-foreground (the owner, question 15); ⋯ More holds Check the inputs and Export the schedule |
+| 05 | a main action | A2.2 «Write schedule», Supabase's primary Button from the pack: brand-400 (light) or brand-500 (dark), its words in brand-fill-foreground (the owner, question 15); ⋯ More holds Check the inputs and Export the schedule (6e3's shape; its menu is drawn open only in sheet 02, RebarX's shape). 6e3's shape has no E2 Calculate, so sheets 05 and 22-26 draw none |
 | 06 | close under the pointer | A3's Close on its destructive backplate |
 | 07 | inactive | another window active: only the title and A3's glyphs change, to tertiary-foreground (Windows' own title bar) |
 | 08 | keyboard focus | A1.2 with the focus ring, 2 DIP in `ring`, inset at offset 0 (#149 -7800403240) |
-| 09 | no further actions | the Inputs page: no ⋯ More |
+| 09 | no further actions | the Inputs page: no ⋯ More. Back is active: the window came to Inputs from the Bar schedule |
 | 10 | activity panel open | A2.4 on; D5 (part 4's) as an empty column, 320 wide. At 600 the toggle shows on but D5 stays hidden: D5 shows only from 1040 (`WindowSizes.ActivityPanelShownFrom`), so C keeps its width |
-| 11 | sidebar collapsed | A1.2 pressed: B hides, A1 narrows to its buttons, C takes the width (both sizes) |
+| 11 | sidebar collapsed | 1040 only: A1.2 pressed, B hides, A1 narrows to its buttons, C takes the width. At 600 B starts closed (sheet 01), and A1.2 opens it over the page (sheet 20) |
 | 12 | maximised | the client starts under the frame Windows pushes off the monitor; A3 shows Restore (E923) |
 | 13 | loading | E1 «Loading» |
-| 14 | running | E1 «Running» |
-| 15 | more item not available | ⋯ More open, «Recognize again» disabled; its reason falls back to «Not available yet» |
+| 14 | running | E1 «Running»: a run another place started (the line's own state), not Calculate's. Calculate stays active, and a press asks the product, whose CanRun decides (for RebarX #684). Sheet 27 is Calculate's own run |
+| 15 | more item not available | ⋯ More open, «Recognize again» disabled, in `tertiary-foreground` (round 3 must 3, #691; UI Automation still reports it disabled); its reason falls back to «Not available yet» |
 | 16 | more closed by Escape | the menu closed from the keyboard: focus back on ⋯ More, with its ring |
-| 17 | no issues | E2 «No issues», in no tone: it warns of nothing (Supabase `apps/studio/components/interfaces/Linter/AdvisorSection.tsx@86c813ec:59-60`; settles #647) |
-| 18 | 1 issue | E2 «1 issue», the singular, from the same source |
+| 17 | no issues | E2 «No issues», in no tone: it warns of nothing (Supabase `apps/studio/components/interfaces/ProjectHome/AdvisorSection.tsx@86c813ec:59-61`; settles #647) |
+| 18 | 1 issue | E2 «1 issue», the singular, from the same source (`AdvisorSection.tsx@86c813ec:59-61`) |
 | 19 | theme changed while open | opened in the other pack, then switched: every part redrawn in the new one |
-| 20 | sidebar over the page | 600 wide: B opens over the page, not beside it (WidthShare, at 700 or less). It closes by A1.2 again, or when the window widens past 700 and B moves beside the page (`WidthShare.cs:65-66`). Escape and a press outside B do nothing today: stage 6 asks (below). B covers E1's start; E1 is a polite live region, so «Waiting for Excel» is still announced, and E1.1 Retry is reached once B closes |
+| 20 | sidebar over the page | 600 wide: B opens over the page, not beside it (WidthShare, at 700 or less). It closes by A1.2 again, or when the window widens past 700 and B moves beside the page (`WidthShare.cs:65-66`). **How it closes is settled by source, not asked:** below its breakpoint Supabase's sidebar is a Sheet (`packages/ui/src/components/shadcn/ui/sidebar.tsx@86c813ec:187-203`, a Radix dialog), which closes on Escape and on a press outside, keeps focus inside, and draws an overlay `bg-alternative/90 backdrop-blur-xs` (`sheet.tsx@86c813ec:51-53`) with B in `bg-sidebar`. Stage 7 builds B over the page as that Sheet; this sheet shows only where B sits (B's content is part 2's), not the overlay. B covers E1's start; E1 is a polite live region, so «Waiting for Excel» is still announced, and E1.1 Retry is reached once B closes |
 | 21 | toggle on, another under the pointer | the Activity toggle on and the sidebar toggle under the pointer, both in `accent` (the owner, question 13); the on one keeps its 1-px edge (both sizes) |
 | 22 | main action under the pointer | A2.2's fill at 0.9 over the background, Fluent's AccentButton (question 16, settled by source): light #DC8466, dark #C76F52 |
 | 23 | main action pressed | the fill at 0.8 in light (#E09177, Fluent); in dark it stays at 0.9 (#C76F52), the session's own, until stage 6 |
-| 24 | pressed, Fluent's 0.8 in dark | dark only, for stage 6: Fluent's own pressed fill, #B5674D, words 4.40:1 |
+| 24 | pressed, Fluent's 0.8 in dark | dark only, for stage 6: Fluent's own pressed fill, #B5674D, words 4.40:1, under AA, so it cannot ship (Oxygen decision 0008). Fluent's pressed also dims the words (`AccentButtonForegroundPressed` = `TextOnAccentFillColorSecondaryBrush`, `Button_themeresources.xaml@32788e80db68:11`); the mock takes only the fill and keeps `brand-fill-foreground` |
 | 25 | main action not available | A2.2 at half opacity, as Supabase's disabled Button (`Button.tsx@86c813ec:108`, `opacity-50`) |
 | 26 | main action keyboard focus | A2.2 draws the 2-DIP ring itself (`MainButton`) |
-| 27 | calculate while it runs | E1 «Running»; Calculate's place is CannotActNow while its own run lasts (`platform/mbi.window.core/ButtonSlot.cs:366`), so a press does nothing, and D5 shows the run with Cancel (#262) |
+| 27 | calculate while it runs | E1 «Running»; Calculate's place is CannotActNow while its own run lasts (`platform/mbi.window.core/ButtonSlot.cs:366`), so a press does nothing; its words take `tertiary-foreground`, the pack's inactive colour (round 3 must 3, #691). D5 would show the run with Cancel (#262) from 1040; D5 is part 4's and is not drawn, and below 1040 Cancel has no place yet (#692, open) |
 
 ## Reference sheet: markers of sheet 01 (1040 × 640)
 
@@ -110,8 +111,8 @@ named source, N none yet. Round 1's class fixes are marked ✱.
 The earlier typed values 2 (gap), 4 (title), 6 (after the main action), +24 (main action) and 12 (status line ends)
 are gone: they had no source. `HTTOP` = 12 is Windows' hit-test code, not a size.
 
-**Colour roles.** `background` fills; `foreground` for words and icons; `muted-foreground` for E's words;
-`tertiary-foreground` for inactive words and for icons at rest; `accent` over the background under the pointer (Supabase's text Button,
+**Colour roles.** `background` fills; `foreground` for words and for an icon that is on; `muted-foreground` for E's words;
+`tertiary-foreground` for inactive words (also in ⋯ More's menu and E2, never Windows' GrayText) and for icons at rest; `muted-foreground` for icons under the pointer; `accent` over the background under the pointer (Supabase's text Button,
 `Button.tsx@86c813ec:73-77`); pressed and on in `accent` too (Supabase's toggle, the owner's answer to question 13),
 so a caption button pressed shows the same fill as under the pointer; A2.2 in the pack's brand roles (question 15), with Fluent's 0.9 and 0.8 fills under the pointer and pressed (question 16); `popover` for the menu; `border` for the lines;
 `destructive` for Close under the pointer; `warning` for the warning tone. In a contrast theme, hover, press and on
@@ -133,7 +134,10 @@ icons and the focus ring at 3; the rest is labelled unused, inactive or decorati
 | brand-fill-foreground on A2.2 under the pointer (0.9, Fluent) | 6.61 | 5.11 | 4.5 |
 | brand-fill-foreground on A2.2 pressed (light 0.8; dark 0.9 until stage 6) | 7.45 | 5.11 | 4.5 |
 | brand-fill-foreground on Fluent's pressed 0.8 in dark (stage 6 question) | — | **4.40** | 4.5, fails |
-| icons at rest, tertiary-foreground on background | 4.58 | 5.38 | 3 |
+| icons at rest, tertiary-foreground on background (token) | 4.58 | 5.38 | 3 |
+| icons at rest **as drawn**, darkest pixel, 96-192 DPI, straight strokes (`LucideIconsTests`) | ≥ 3, `list` 4.58 at 150 % | ≥ 3, `list` 5.38 at 150 % | 3 |
+| the chevrons as drawn (diagonal strokes), 96-144 DPI | 2.36-2.89 | 2.97 at 120 % | 3, **fails: #695, open** |
+| inactive words, tertiary-foreground on popover (⋯ More's menu) and on background (E2 Calculate while it runs) | 4.82 / 4.58 | 4.69 / 5.38 | inactive (exempt); both pass 4.5 |
 | icons under the pointer, muted-foreground on accent | 9.39 | 7.04 | 3 |
 | ring over background (focus ring) | 6.75 | 7.81 | 3 |
 | border-control-hover against on (a toggle that is on) | 4.16 | 4.56 | 3 |
@@ -148,7 +152,9 @@ focus. A is a toolbar, A3 a title bar, B, D and D5 panes, C the client.
 **A long title.** At 600 with A2.2 the title has about 4 px to spare. The rule the build follows: the title ends in
 an ellipsis and keeps its whole words as its accessible name and tooltip (stage 7).
 
-**Sheet 05's markers** are the normal sheet's numbers, plus A2.2, which sheet 01 does not draw.
+**Sheet 05's markers** follow the order on screen: A2.2 is 6, and More, Share, Activity, A3, «Ready» and «3 issues» move up one, to 7-12. The window has no marker there. Sheets 22-27 carry no markers: each shows one control's state, named in the table.
+
+**Icons as drawn (round 3 must 2, #690).** Lucide's straight strokes sit on whole units, which land on pixel edges, so GDI+ split a 1-px stroke into two half-alpha rows: `list` measured 1.94:1 in light. `LucideIcons` now shifts each icon by its stroke's snap (half a pixel when the stroke's nearest whole width is odd), and `tests/Platform.Tests/Window/LucideIconsTests.cs` measures every icon's darkest drawn pixel at 96-192 DPI in both packs. Diagonal strokes cannot be snapped: the chevrons stay under 3:1 at 96-144 DPI (#695, not settled).
 
 ## Not drawn, and why
 
@@ -183,3 +189,6 @@ on Oxygen's gap and mandate PR.
   (question 15); its hover and pressed are Fluent's (question 16, settled by source).
 - **The issue count read «1 issues» at 1** (#647). Settled by Supabase's words: «No issues», «1 issue», «N issues».
 - **The gallery shows windows on the user's screen** (#648).
+- **A's chevrons fall under 3:1 as drawn** (#695), found while fixing #690.
+- **Cancel below 1040** (#692): open; stage 7 settles it by source or brings it to the owner.
+- **A2.2 in the profile's §3 list of approved drawn controls** (round 2): goes with A2.2's mandate row in Oxygen's #115.

@@ -77,7 +77,12 @@ def main():
             ("brand-fill-foreground on the main action's fill (%s)" % main_name, over(0xFF000000, p["brandFillForeground"]), main_fill, 4.5),
             ("brand-fill-foreground on the main action under the pointer (fill at 0.9, Fluent)", over(0xFF000000, p["brandFillForeground"]), main_hover, 4.5),
             ("brand-fill-foreground on the main action pressed (light 0.8, dark 0.9)", over(0xFF000000, p["brandFillForeground"]), main_pressed, 4.5),
-            ("brand-fill-foreground on Fluent's own pressed, 0.8 (stage 6, dark only, not used yet)", over(0xFF000000, p["brandFillForeground"]), fluent_pressed, "unused"),
+        ]
+        if dark:
+            rows.append(("brand-fill-foreground on Fluent's own pressed, 0.8 (stage 6, not used)", over(0xFF000000, p["brandFillForeground"]), fluent_pressed, "unused"))
+        rows += [
+            ("tertiary-foreground on popover (More's unavailable item, round 3 must 3)", over(0xFF000000, p["tertiaryForeground"]), pop, "inactive"),
+            ("tertiary-foreground on background (E2 Calculate while it runs, round 3 must 3)", over(0xFF000000, p["tertiaryForeground"]), bg, "inactive"),
             ("icons at rest, tertiary-foreground on background (Supabase foreground-lighter)", over(0xFF000000, p["tertiaryForeground"]), bg, 3.0),
             ("icons under the pointer, muted-foreground on accent (foreground-light)", over(0xFF000000, p["mutedForeground"]), over(p["background"], p["accent"]), 3.0),
             ("icons inactive, tertiary at 0.5 on background (WCAG 1.4.11 exempts inactive)", icon_disabled, bg, "inactive"),

@@ -57,6 +57,11 @@ namespace mbi.platform.window
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.Clear(Color.Transparent);
                 float scale = px / 24f;
+                // Lucide's straight strokes sit on whole units, which land on pixel edges at every scale the window
+                // draws at. GDI+ then splits a 1-pixel stroke into two half-alpha rows, and the icon measures under
+                // 3:1 as drawn (#690: A2.4's list at 1.94:1). Shifting by the stroke's snap puts it on whole pixels.
+                float snap = Snap(StrokeWidth * scale);
+                g.TranslateTransform(snap, snap);
                 g.ScaleTransform(scale, scale);
                 using (var pen = new Pen(colour, StrokeWidth) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
@@ -69,6 +74,13 @@ namespace mbi.platform.window
             }
             return bitmap;
         }
+
+        /// <summary>
+        /// The device-pixel shift that puts a stroke <paramref name="width"/> pixels wide, centred on a whole pixel
+        /// coordinate, onto whole pixels: half a pixel when its nearest whole width (ties down) is odd, none when even.
+        /// Measured with GDI+'s anti-aliasing at 96 to 288 DPI (#690).
+        /// </summary>
+        internal static float Snap(float width) => ((int)Math.Ceiling(width - 0.5f)) % 2 == 1 ? 0.5f : 0f;
 
         private static GraphicsPath PathOf(string element)
         {

@@ -61,7 +61,9 @@ namespace mbi.gallery
                     yield return Make(theme, pack, size, "main action keyboard focus", State.MainFocus);
                     yield return Make(theme, pack, size, "calculate while it runs", State.CalculateRunning);
                     yield return Make(theme, pack, size, "activity panel open", State.Activity);
-                    yield return Make(theme, pack, size, "sidebar collapsed", State.SidebarOff);
+                    // At 700 or less B starts closed (sheet 01 at 600 shows it so), and A1.2 then opens it over the page
+                    // (sheet 20): "collapsed" is a 1040 state only (round 3, must 1).
+                    if (size != Minimum) yield return Make(theme, pack, size, "sidebar collapsed", State.SidebarOff);
                 }
                 yield return Make(theme, pack, Minimum, "sidebar over the page", State.SidebarOver);
                 yield return Make(theme, pack, Size.Empty, "maximised", State.Maximised);

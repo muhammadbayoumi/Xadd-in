@@ -40,6 +40,7 @@
   <ItemGroup>
     <!-- The gallery draws a state the pointer would reach, such as A3's Close under the pointer (W-S6 part 1, #306). -->
     <InternalsVisibleTo Include="mbi.gallery" />
+    <InternalsVisibleTo Include="Platform.Tests" />
   </ItemGroup>
 
 </Project>
