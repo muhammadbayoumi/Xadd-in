@@ -26,10 +26,14 @@ namespace mbi.rebarx.ui.results
         /// The calculation version, raised when the same inputs may give other results, so a stamp shows which rules wrote
         /// the sheet.
         /// </summary>
-        public const int CalculationVersion = 1;
+        internal const int CalculationVersion = 1;
 
-        /// <summary>The version of the sheet's tables, written after the calculation version; raised when a table or a column changes.</summary>
-        public const string TableLayout = "table layout 1";
+        /// <summary>
+        /// The version of the sheet's tables, written after the calculation version; raised when a table or a column changes.
+        /// Internal, as is <see cref="CalculationVersion"/>: both are raised, and a public constant would be compiled into
+        /// another assembly with its old value (#597).
+        /// </summary>
+        internal const string TableLayout = "table layout 1";
 
         /// <summary>The summary block's title.</summary>
         public const string SummaryTitle = "Summary";

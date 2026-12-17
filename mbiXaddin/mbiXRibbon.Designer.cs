@@ -46,6 +46,7 @@ namespace mbiXaddin
             this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
             this.tglShowTabRepository = this.Factory.CreateRibbonToggleButton();
+            this.tglShowTabModule = this.Factory.CreateRibbonToggleButton();
             this.group6 = this.Factory.CreateRibbonGroup();
             this.group7 = this.Factory.CreateRibbonGroup();
             this.mnuBOQ = this.Factory.CreateRibbonMenu();
@@ -78,6 +79,9 @@ namespace mbiXaddin
             this.group8 = this.Factory.CreateRibbonGroup();
             this.mnuRepository = this.Factory.CreateRibbonMenu();
             this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
+            this.tabModule = this.Factory.CreateRibbonTab();
+            this.grpStationX = this.Factory.CreateRibbonGroup();
+            this.btnStationX = this.Factory.CreateRibbonButton();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
             this.group11 = this.Factory.CreateRibbonGroup();
             this.mnuEgypt = this.Factory.CreateRibbonMenu();
@@ -120,6 +124,8 @@ namespace mbiXaddin
             this.tabRepository.SuspendLayout();
             this.group8.SuspendLayout();
             this.grpCodesLibrary.SuspendLayout();
+            this.tabModule.SuspendLayout();
+            this.grpStationX.SuspendLayout();
             this.group11.SuspendLayout();
             this.grpSaudiArabia.SuspendLayout();
             this.grpUnitedArabEmirates.SuspendLayout();
@@ -200,6 +206,7 @@ namespace mbiXaddin
             this.group1.Items.Add(this.btnSubscription);
             this.group1.Items.Add(this.splitbtnData);
             this.group1.Items.Add(this.tglShowTabRepository);
+            this.group1.Items.Add(this.tglShowTabModule);
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
             // 
@@ -234,6 +241,13 @@ namespace mbiXaddin
             this.tglShowTabRepository.Label = "Repository";
             this.tglShowTabRepository.Name = "tglShowTabRepository";
             this.tglShowTabRepository.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.tglShowTabRepository_Click);
+            // 
+            // tglShowTabModule
+            // 
+            this.tglShowTabModule.Label = "Module";
+            this.tglShowTabModule.Name = "tglShowTabModule";
+            this.tglShowTabModule.Visible = false;
+            this.tglShowTabModule.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.tglShowTabModule_Click);
             // 
             // group6
             // 
@@ -470,6 +484,28 @@ namespace mbiXaddin
             this.tabRepository.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
             this.tabRepository.Visible = false;
             // 
+            // tabModule
+            // 
+            this.tabModule.Groups.Add(this.grpStationX);
+            this.tabModule.Label = "Module";
+            this.tabModule.Name = "tabModule";
+            this.tabModule.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
+            this.tabModule.Visible = false;
+            // 
+            // grpStationX
+            // 
+            this.grpStationX.Items.Add(this.btnStationX);
+            this.grpStationX.Label = "StationX";
+            this.grpStationX.Name = "grpStationX";
+            this.grpStationX.Visible = false;
+            // 
+            // btnStationX
+            // 
+            this.btnStationX.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnStationX.Label = "StationX";
+            this.btnStationX.Name = "btnStationX";
+            this.btnStationX.ShowImage = true;
+            // 
             // group8
             // 
             this.group8.Items.Add(this.mnuRepository);
@@ -689,6 +725,7 @@ namespace mbiXaddin
             this.RibbonType = "Microsoft.Excel.Workbook";
             this.Tabs.Add(this.tabRateX);
             this.Tabs.Add(this.tabRepository);
+            this.Tabs.Add(this.tabModule);
             this.Tabs.Add(this.tabEgypt);
             this.Tabs.Add(this.tabGCC);
             this.Load += new Microsoft.Office.Tools.Ribbon.RibbonUIEventHandler(this.mbiXRibbon_Load);
@@ -720,6 +757,10 @@ namespace mbiXaddin
             this.group8.PerformLayout();
             this.grpCodesLibrary.ResumeLayout(false);
             this.grpCodesLibrary.PerformLayout();
+            this.tabModule.ResumeLayout(false);
+            this.tabModule.PerformLayout();
+            this.grpStationX.ResumeLayout(false);
+            this.grpStationX.PerformLayout();
             this.group11.ResumeLayout(false);
             this.group11.PerformLayout();
             this.grpSaudiArabia.ResumeLayout(false);
@@ -773,6 +814,10 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
         internal Microsoft.Office.Tools.Ribbon.RibbonToggleButton tglShowTabRepository;
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabRepository;
+        internal Microsoft.Office.Tools.Ribbon.RibbonToggleButton tglShowTabModule;
+        internal Microsoft.Office.Tools.Ribbon.RibbonTab tabModule;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpStationX;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnStationX;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpCodesLibrary;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEurocode;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group8;

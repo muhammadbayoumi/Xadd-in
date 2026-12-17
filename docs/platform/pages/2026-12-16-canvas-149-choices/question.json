@@ -1,0 +1,62 @@
+[
+ {
+  "id": "q1",
+  "arabic": "كيف يستجيب الرسم لعجلة الفأرة؟",
+  "question": "How does the drawing answer the mouse wheel?",
+  "options": [
+   {
+    "label": "A · The wheel zooms about the pointer · العجلة تكبّر حول المؤشر (Recommended · مُوصى به)",
+    "description": "The drawing opens fitted: all 12.00 m of the pile, 22.5 DIP per metre down the pile. One notch zooms ×1.2 to 120 % (27.0 DIP per metre); the toe stays under the pointer, and the pane then shows 1.65 to 12.00 m. Dragging pans. An engineer reads a drawing by zooming into a spot, as in every CAD viewer; the wheel goes straight to it, and fit on open shows the whole pile first. Supabase Studio's schema graph does the same: React Flow's defaults, zoom on scroll and pan on drag, with fitView when it loads. apps/studio/components/interfaces/Database/Schemas/SchemaGraph.tsx@86c813ec:573-589 Section 1A of the page."
+   },
+   {
+    "label": "B · The wheel scrolls; Ctrl+wheel zooms · العجلة تمرّر و Ctrl+العجلة تكبّر",
+    "description": "The drawing opens at the pane's width (31.9 DIP per metre) and runs 440 DIP tall, past the pane's 310. One notch scrolls 48 DIP, 1.50 m of pile: the pane shows 1.08 to 10.79 m. Shift+wheel scrolls sideways, Ctrl+wheel zooms; the drawing slides under a pointer that stays put. Fluent / WinUI ScrollViewer: learn.microsoft.com/en-us/windows/apps/design/controls/scroll-controls Section 1B of the page."
+   }
+  ]
+ },
+ {
+  "id": "q2",
+  "arabic": "كيف يبدو الرسم في سِمة أوفيس الداكنة؟",
+  "question": "What does the drawing look like in a dark Office theme?",
+  "options": [
+   {
+    "label": "A · Follow the theme · اتباع سِمة أوفيس (Recommended · مُوصى به)",
+    "description": "The drawing area takes the window's dark background #262624. 11 roles change colour: each keeps its hue, its lightness raised just until it reaches its contrast; section-cut, annotation and structure take the foreground #FAF9F5. Lowest line contrast 3.00:1, lowest label contrast 14.39:1, 0 roles under their target. Supabase's schema graph follows the colour mode and Fluent follows the app's theme; Xadd-in follows Office's theme. A white sheet in a dark window is the one bright block on the screen. apps/studio/components/interfaces/Database/Schemas/SchemaGraph.tsx@86c813ec (colorMode); Oxygen decisions/0012 Section 2A of the page."
+   },
+   {
+    "label": "B · A white sheet in the dark window · ورقة بيضاء داخل النافذة الداكنة",
+    "description": "The pane's chrome is dark, the drawing area white #FFFFFF, the light palette as it is. Lowest line contrast 2.51:1, lowest label contrast 14.16:1, 1 role under its target (concrete, the pile's outline). Section 2B of the page."
+   }
+  ]
+ },
+ {
+  "id": "q3",
+  "arabic": "أين يوجد زر الملاءمة والتكبير؟",
+  "question": "Where are Fit and zoom pressed?",
+  "options": [
+   {
+    "label": "A · Fit in D2's row, and keys · زر الملاءمة في صف الأدوات ومفاتيح (Recommended · مُوصى به)",
+    "description": "A Fit button, 28×28 DIP, among the tab's own buttons in D2's row; Home fits, + and − zoom, Ctrl+arrows pan. Nothing floats over the drawing: 0 DIP² covered. The drawing keeps its whole area, and the buttons sit where the window's map puts a tab's buttons. Supabase Studio puts its schema graph's actions in the toolbar above the canvas and draws no zoom buttons on it. apps/studio/components/interfaces/Database/Schemas/SchemaGraph.tsx@86c813ec:430-520, 573-620 Section 3A of the page."
+   },
+   {
+    "label": "B · Floating +, −, Fit over the drawing · أزرار عائمة فوق الرسم",
+    "description": "Three buttons, 28×84 DIP together, in the drawing's bottom-right corner: 2,352 DIP² of the 86,800 DIP² area (2.7 %), of which 1,076 DIP² lie over the drawing's extent. React Flow's Controls; Fluent's map control Section 3B of the page."
+   }
+  ]
+ },
+ {
+  "id": "q4",
+  "arabic": "ما الذي يظهر خلف الرسم؟",
+  "question": "What is behind the drawing?",
+  "options": [
+   {
+    "label": "A · Plain background, no grid · خلفية سادة بلا شبكة (Recommended · مُوصى به)",
+    "description": "The drawing on Clay's background #FAF9F5 and nothing else: 0 marks besides the drawing's own lines. Supabase's dots belong to a node editor, where nodes snap to them. On a scaled engineering drawing a dot grid implies a scale it does not have, and it sits among the bars' one-pixel lines. The session's own recommendation: no source settles it. Section 4A of the page."
+   },
+   {
+    "label": "B · Supabase's dotted background · خلفية منقّطة كما في Supabase",
+    "description": "Dots every 16 DIP in mutedForeground #3D3D3A at 25 % opacity: 380 dots in the pane's visible area (20 × 19). A dot composites to #CBCAC6, 1.56:1 on the background. apps/studio/components/interfaces/Database/Schemas/SchemaGraph.tsx@86c813ec:593-598 Section 4B of the page."
+   }
+  ]
+ }
+]

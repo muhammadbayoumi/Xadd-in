@@ -14,6 +14,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
+## Unreleased
+
+- Excel no longer records a false start-up error in the add-in's log, and start-up does a little less work.
+
 ## 1.0.1.86
 
 - Nothing you use changes in this update.

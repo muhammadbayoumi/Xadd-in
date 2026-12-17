@@ -80,6 +80,13 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_helix_is_wound_on_its_inside_diameter_plus_one_bar()
+        {
+            // A spiral of T12 inside a 1026 mm circle: its centre line is 1038 mm across.
+            Assert.Equal(1038, BarCutting.HelixCentreDiameter(1026, 12));
+        }
+
+        [Fact]
         public void A_helix_turn_is_exact_and_longer_than_its_circle()
         {
             double turn = BarCutting.HelixTurn(1038, 150);

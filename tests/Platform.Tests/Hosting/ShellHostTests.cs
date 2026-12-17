@@ -81,6 +81,7 @@ namespace Platform.Tests.Hosting
             public Action OnShow;
             public bool WriteThrows;
             public AnchorRefusal Refuse = AnchorRefusal.None;
+            public readonly List<WorkbookRef> Resolved = new List<WorkbookRef>();
             public int ReleaseAllCalls;
 
             public IntPtr OwnerHandle;
@@ -108,6 +109,7 @@ namespace Platform.Tests.Hosting
             public AnchorResult Resolve(WorkbookRef workbook)
             {
                 Trail.Add("resolve");
+                Resolved.Add(workbook);
                 return Refuse == AnchorRefusal.None ? AnchorResult.Found(OwnerHandle, workbook) : AnchorResult.Refused(Refuse);
             }
 
@@ -345,7 +347,6 @@ namespace Platform.Tests.Hosting
         {
             var shell = _host.ForModule("stationx", ProductOf("stationx"));
             Assert.Throws<ArgumentNullException>(() => shell.OpenOrActivate(null, _book));
-            Assert.Throws<ArgumentNullException>(() => shell.OpenOrActivate(new Factory(_f, "stationx"), null));
             Assert.Throws<ArgumentException>(() => shell.OpenOrActivate(new Factory(_f, "rebarx"), _book));
             Assert.Throws<ArgumentException>(() => shell.OpenOrActivate(new Factory(_f, "StationX"), _book));
             Assert.Empty(_f.Made);
@@ -433,6 +434,28 @@ namespace Platform.Tests.Hosting
             Assert.Equal(refusal, ex.Refusal);
             Assert.Empty(_f.Made);
             Assert.DoesNotContain("enter", _trail);
+        }
+
+        // #643 gate: a press with no workbook (none open, or Protected View in front) carries null; the anchor source
+        // decides which refusal it is, so the module's entry fails as an anchor refusal, not as a bad argument.
+        [Theory]
+        [InlineData(AnchorRefusal.NoWorkbook)]
+        [InlineData(AnchorRefusal.ProtectedView)]
+        public void A_null_workbook_goes_to_the_anchor_source_and_is_refused_with_its_reason(AnchorRefusal refusal)
+        {
+            Open();
+            _f.Refuse = refusal;
+            _trail.Clear();
+            _f.Resolved.Clear();
+
+            var ex = Assert.Throws<AnchorRefusedException>(
+                () => _host.ForModule("stationx", ProductOf("stationx")).OpenOrActivate(new Factory(_f, "stationx"), null));
+
+            Assert.Equal(refusal, ex.Refusal);
+            Assert.Null(Assert.Single(_f.Resolved));
+            Assert.Equal(new[] { "resolve" }, _trail);
+            Assert.Single(_f.Made);
+            Assert.Equal(1, _host.Count);
         }
 
         [Fact]

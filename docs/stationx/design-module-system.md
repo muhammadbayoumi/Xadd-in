@@ -678,7 +678,7 @@ namespace mbi.platform.modules
    its own handler, `mbiXaddin/UI/Commands/AssetCommand.cs:96`, `:107`).
 2. `ModuleCommand` checks, in order: the shared click throttle (`ClickThrottle`, R7); the required-update block (as
    `AssetCommand.cs:123-124`); the current decision (4.5), because a click can race a state change. A Locked decision
-   shows the plan teaser; Pending, Off or Failed do nothing visible (the button is already disabled) and log a Warning,
+   shows the module's own Locked dialog (4.5, row 8); Pending, Off or Failed do nothing visible (the button is already disabled) and log a Warning,
    as `AssetCommand.cs:130-134` does for its own race.
 3. `ModuleCommand` calls `ModuleSession.OpenAsync(descriptor, "open", contextData)` with host-only data (the window
    handle and a workbook key), inside the `SafeExecuteAsync` shape (`mbiXaddin/mbiXRibbon.cs:1109-1129`: a telemetry
@@ -990,7 +990,7 @@ Precedence, first match wins:
 | 5 | runtime `Failed` | visible | disabled; "restart Excel" |
 | 6 | runtime `Loading` | visible | disabled; busy |
 | 7 | access `Pending` (a paid capability while the licence lane is not ready) | visible | disabled; "checking your plan" |
-| 8 | access `Locked` | visible | enabled; a click shows the plan teaser, the house's locked experience (`RibbonContentBuilder.cs:372-386`) |
+| 8 | access `Locked` | visible | enabled; a click shows a short dialog of its own: the module's name as the title and `ModuleButtonCopy.Locked` as the text (`mbiXaddin/UI/Commands/ModuleCommand.cs:143-145`); a ribbon button has no plan teaser to call, since the house's teaser is a menu item's lock icon (`RibbonContentBuilder.cs:372-386`); owner's choice, #127, 2026-12-17 |
 | 9 | otherwise | visible | enabled |
 
 Owners, one per property:
@@ -1053,7 +1053,7 @@ Not decided here, because Xadd-in has no design profile yet and interface work s
 - where the Module tab sits among the custom tabs;
 - the label, screen tip and super tip of the toggle, the tab, the group and the button in each state of 4.5;
 - the icons of the toggle and the button;
-- the plan teaser's content once tiers exist;
+- the words of the Locked dialog (`ModuleButtonCopy.Locked`, a draft until the copy study) once tiers exist;
 - the words of the failure dialog, of the default switched-off reason, of the crash notice (5.4) and of the schema
   notices (5.7);
 - whether a module group later holds more than one control (for example "Write results" beside "Open").
