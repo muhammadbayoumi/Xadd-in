@@ -257,6 +257,96 @@ namespace Core.Tests
             Assert.Equal(ValidationSeverity.Error, syntax.Severity);
         }
 
+        // ── The read-back: one line per finding, never one per row or one per message (r2 tests SHOULD-1) ──
+
+        private sealed class RowA : IValidatableEntity
+        {
+            public List<ValidationResult> Findings = new List<ValidationResult>();
+            public IEnumerable<ValidationResult> Validate() => Findings;
+        }
+
+        private sealed class RowB : IValidatableEntity
+        {
+            public List<ValidationResult> Findings = new List<ValidationResult>();
+            public IEnumerable<ValidationResult> Validate() => Findings;
+        }
+
+        [Fact]
+        public void The_cache_read_back_logs_every_finding_of_a_row_not_only_the_first()
+        {
+            var log = new RecordingLogger();
+            var row = new RowA
+            {
+                Findings =
+                {
+                    ValidationResult.Fail("LABEL", "LABEL is empty.", "ERR_FORMAT"),
+                    ValidationResult.Warn("ORDER", "ORDER is not a number.", "ERR_TYPE"),
+                },
+            };
+
+            bool kept = new CacheReadBackReview().Review(row, "SYS_RIBBON_CONTROLS", null, log, "Test", out _);
+
+            Assert.True(kept);
+            Assert.Single(LinesNaming(log, "LABEL is empty."));
+            Assert.Single(LinesNaming(log, "ORDER is not a number."));
+        }
+
+        [Fact]
+        public void The_cache_read_back_logs_the_same_finding_once_for_each_row_it_is_on()
+        {
+            // Two rows (two keys) with the same field and message are two findings, not one.
+            var log = new RecordingLogger();
+            var review = new CacheReadBackReview();
+            var same = ValidationResult.Fail("LABEL", "LABEL is empty.", "ERR_FORMAT");
+
+            review.Review(new RowA { Findings = { same } }, "SYS_RIBBON_CONTROLS", null, log, "Test", out _);
+            review.Review(new RowB { Findings = { same } }, "SYS_RIBBON_CONTROLS", null, log, "Test", out _);
+
+            var lines = LinesNaming(log, "LABEL is empty.");
+            Assert.Equal(2, lines.Count);
+            Assert.Contains(lines, l => l.Message.StartsWith("SYS_RIBBON_CONTROLS: 'RowA' LABEL → "));
+            Assert.Contains(lines, l => l.Message.StartsWith("SYS_RIBBON_CONTROLS: 'RowB' LABEL → "));
+        }
+
+        [Fact]
+        public void The_cache_read_back_drops_a_row_that_does_not_read()
+        {
+            Assert.False(new CacheReadBackReview().Review(null, "SYS_DEFINITIONS", null, new RecordingLogger(), "Test", out bool had));
+            Assert.False(had);
+        }
+
+        // ── ValidationLogBridge: the sampled raw-row check's one recorded line (r2 tests SHOULD-4) ──
+
+        [Fact]
+        public void The_bridge_logs_a_finding_once_at_Warn_in_the_one_shape_naming_the_source()
+        {
+            var log = new RecordingLogger();
+            var finding = ValidationResult.Fail("QTY", "QTY is not a number.", "ERR_TYPE");
+
+            ValidationLogBridge.Raise(log, "T_DIESEL", "SRC_1", finding);
+
+            var line = Assert.Single(log.Lines);
+            Assert.Equal(Severity.Warn, line.Level);
+            Assert.Equal("'T_DIESEL/SRC_1' QTY → QTY is not a number. (ERR_TYPE)", line.Message);
+        }
+
+        [Fact]
+        public void The_bridge_names_only_the_entity_when_there_is_no_source()
+        {
+            var log = new RecordingLogger();
+
+            ValidationLogBridge.Raise(log, "T_DIESEL", null, ValidationResult.Fail("QTY", "QTY is not a number.", "ERR_TYPE"));
+
+            Assert.StartsWith("'T_DIESEL' QTY → ", Assert.Single(log.Lines).Message);
+        }
+
+        [Fact]
+        public void A_config_cell_is_named_tab_key_field()
+        {
+            Assert.Equal("SYS_EXPORT_VIEWS: 'T_X.V_Y' ICON", ConfigCell.Name("SYS_EXPORT_VIEWS", "T_X.V_Y", "ICON"));
+            Assert.Equal("'T_X' ICON", ConfigCell.Name(null, "T_X", "ICON"));
+        }
+
         private sealed class RecordingLogger : ILoggerService
         {
             public readonly List<(Severity Level, string Message)> Lines = new List<(Severity, string)>();

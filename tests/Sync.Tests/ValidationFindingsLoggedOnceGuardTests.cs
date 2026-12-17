@@ -76,9 +76,9 @@ namespace Sync.Tests
         }
 
         [Theory]
-        [InlineData("MetadataOrchestrator.Tier1Schema.cs", "privateboolCachedTableHasRows(")]
-        [InlineData("MetadataOrchestrator.cs", "privateboolHasNoUsableSources(")]
-        public void The_cache_checks_log_their_catch(string file, string signature)
+        [InlineData("MetadataOrchestrator.Tier1Schema.cs", "privateboolCachedTableHasRows(", "CfgCacheUnreadable")]
+        [InlineData("MetadataOrchestrator.cs", "privateboolHasNoUsableSources(", "CfgRegistryUnreadable")]
+        public void The_cache_checks_log_their_catch(string file, string signature, string code)
         {
             string dense = SourceTextGuard.Dense(
                 Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], file));
@@ -87,6 +87,7 @@ namespace Sync.Tests
 
             Assert.True(at >= 0, signature + " has no catch any more - re-anchor this guard.");
             Assert.Contains("_log.LogWarning(", body.Substring(at));
+            Assert.Contains("FindingCodes.Suffix(FindingCodes." + code + ")", body.Substring(at));
         }
 
         [Fact]
@@ -99,6 +100,63 @@ namespace Sync.Tests
             string trace = SourceTextGuard.Body(icon, "privatestaticvoidTrace(");
             Assert.Contains("logger=logger??_fallbackLogger;", trace);
             Assert.Contains("logger.LogWarning(", trace);
+            // Initialize must keep the logger it is given, or the line above has nothing to fall back to.
+            Assert.Contains("publicstaticvoidInitialize(ILoggerServicelogger)=>_fallbackLogger=logger;", icon);
+        }
+
+        [Fact]
+        public void A_missing_icon_file_is_one_line_with_its_own_code()
+        {
+            // r2 tests SHOULD-3: a dotted name that is no file gets its one CFG_ICON_NOT_FOUND line, and only
+            // then does the Office-id attempt run quietly (quiet whenever, and only when, that line was written).
+            string icon = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "Infrastructure", "Icon", "RibbonControlAccessor.cs"));
+            string apply = SourceTextGuard.Body(icon, "publicstaticboolApply(");
+
+            int miss = apply.IndexOf("if(fileMiss!=null)Trace(logger,", StringComparison.Ordinal);
+            Assert.True(miss >= 0, "The file-miss line is gone.");
+            int code = apply.IndexOf("FindingCodes.Suffix(FindingCodes.CfgIconNotFound)", miss, StringComparison.Ordinal);
+            Assert.True(code >= 0 && code < apply.IndexOf("TrySetOfficeId(", miss, StringComparison.Ordinal),
+                "The file-miss line must carry CFG_ICON_NOT_FOUND.");
+            Assert.Contains("quiet:fileMiss!=null);", apply);
+        }
+
+        [Fact]
+        public void The_cache_read_back_reviews_each_row_and_skips_the_ones_it_drops()
+        {
+            // r2 tests SHOULD-2: CacheReadBackReview decides (Core.Tests run it); ReadEntities must ask it about
+            // every validatable row and leave out a row it drops.
+            string dense = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.Tier1Schema.cs"));
+            string body = SourceTextGuard.Body(dense, "privateList<T>ReadEntities<T>(");
+
+            Assert.Contains(
+                "if(entityisIValidatableEntityvalidatable){if(!_readBackReview.Review(validatable,tab,skipValidationFields,_log,SourceName,outboolhadFindings)){rejected++;continue;}",
+                body);
+        }
+
+        [Fact]
+        public void The_sync_outcome_says_the_sync_is_skipped_and_the_sync_adds_no_warnings_verdict()
+        {
+            // r2 tests SHOULD-5. Read unscrubbed: the outcome is a string literal.
+            string source = File.ReadAllText(Path.Combine(SourceTextGuard.RepoRoot(),
+                "mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"));
+            int at = source.IndexOf("SyncSkippedOutcome =", StringComparison.Ordinal);
+            Assert.True(at >= 0, "SyncSkippedOutcome is gone - re-anchor this guard.");
+            string line = source.Substring(at, source.IndexOf('\n', at) - at);
+
+            Assert.Contains("skipped", line, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("passed validation with", source);
+        }
+
+        [Fact]
+        public void The_sampled_raw_row_check_states_its_outcome()
+        {
+            string dense = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "Infrastructure", "Services", "Ingestion",
+                "DataIngestionService.Mapping.cs"));
+            var calls = SourceTextGuard.CallArguments(dense, "_validator.ValidateRawRow(");
+
+            var call = Assert.Single(calls);
+            Assert.Equal(5, call.Split(',').Length);
         }
     }
 }

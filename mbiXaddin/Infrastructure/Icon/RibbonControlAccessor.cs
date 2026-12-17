@@ -204,8 +204,8 @@ namespace mbiXaddin.Infrastructure.Icon
         /// Optional — static callers (RibbonContentBuilder, the menu builders) pass none; failures then go to
         /// the logger given to <see cref="Initialize"/>, and only before that to the debug trace.
         /// </param>
-        /// <param name="context">Names what the icon belongs to — the tab and the key where the icon comes
-        /// from the config (e.g. "SYS_EXPORT_VIEWS: 'T_X.V_Y' ICON").
+        /// <param name="context">Names what the icon belongs to. Where the icon comes from the config, the cell
+        /// as <see cref="ConfigCell.Name"/> gives it (e.g. "SYS_EXPORT_VIEWS: 'T_X.V_Y' ICON").
         /// </param>
         /// <returns>true if an icon (image or Office id) was applied.</returns>
         public static bool Apply(
@@ -221,7 +221,7 @@ namespace mbiXaddin.Infrastructure.Icon
             var accessor = RibbonControlAccessor.For(control);
             if (accessor == null)
             {
-                Trace(logger, $"{context}: no icon accessor for {control.GetType().Name}; the control keeps its default icon" +
+                Trace(logger, $"{context}{ConfigCell.Arrow}no icon accessor for {control.GetType().Name}; the control keeps its default icon" +
                     FindingCodes.Suffix(FindingCodes.CfgIconUnsupported));
                 return false;
             }
@@ -257,7 +257,7 @@ namespace mbiXaddin.Infrastructure.Icon
             }
 
             if (fileMiss != null)
-                Trace(logger, $"{context}: icon '{value}': {fileMiss}; trying it as an Office image id" +
+                Trace(logger, $"{context}{ConfigCell.Arrow}icon '{value}': {fileMiss}; trying it as an Office image id" +
                     FindingCodes.Suffix(FindingCodes.CfgIconNotFound));
 
             // 3. Bare Office built-in id.
@@ -278,7 +278,7 @@ namespace mbiXaddin.Infrastructure.Icon
                 // An unknown built-in Office image id is non-fatal — the control keeps its default.
                 // quiet: the file miss above is already this name's one line.
                 if (!quiet)
-                    Trace(logger, $"{context}: icon '{officeId}' is not an Office image id ({ex.Message}); " +
+                    Trace(logger, $"{context}{ConfigCell.Arrow}icon '{officeId}' is not an Office image id ({ex.Message}); " +
                         "the control keeps its default icon" + FindingCodes.Suffix(FindingCodes.CfgIconInvalid));
                 return false;
             }

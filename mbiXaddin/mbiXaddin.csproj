@@ -486,6 +486,7 @@
     <Compile Include="Infrastructure\Setup\FirstRunSetupCoordinator.cs" />
     <Compile Include="Infrastructure\Setup\SetupRecordStore.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
+    <Compile Include="Core\Logging\ConfigCell.cs" />
     <Compile Include="Core\Logging\FindingCodes.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />

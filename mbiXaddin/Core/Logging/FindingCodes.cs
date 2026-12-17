@@ -25,7 +25,7 @@ namespace mbiXaddin.Core.Logging
         /// <summary>The registry built from the config could not be inspected.</summary>
         public const string CfgRegistryUnreadable = "CFG_REGISTRY_UNREADABLE";
 
-        /// <summary>An icon name matches no icon file and is no Office image id.</summary>
+        /// <summary>An icon name with a dot names no icon file, or the file could not be loaded; the name is then tried as an Office image id.</summary>
         public const string CfgIconNotFound = "CFG_ICON_NOT_FOUND";
 
         /// <summary>An icon name is no Office image id (and was not meant as a file).</summary>

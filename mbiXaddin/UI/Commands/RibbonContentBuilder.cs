@@ -35,7 +35,9 @@
  * remains — used by the Update-Table menu.
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Logging;   // ConfigCell — the one name of a config cell in a log line
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.UI;   // RibbonText.Clamp — enforce the ribbon 1024-char text limit
@@ -352,7 +354,7 @@ namespace mbiXaddin.UI.Commands
             // Decision 2-A: canonical resolver — view.ICON now supports files AND Mso:/bare ids like
             // every other icon column, instead of the old raw-OfficeImageId-only behavior.
             IconRef.Apply(btn, view.ICON, iconService, logger: null,
-                context: $"SYS_EXPORT_VIEWS: '{entityKey}.{view.VIEW_KEY}' ICON", isLarge: false);
+                context: ConfigCell.Name("SYS_EXPORT_VIEWS", entityKey + "." + view.VIEW_KEY, "ICON"), isLarge: false);
             btn.Tag = $"{entityKey}|{view.VIEW_KEY}";
             btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
             return btn;
@@ -516,7 +518,7 @@ namespace mbiXaddin.UI.Commands
         private static void ApplyButtonIcon(RibbonButton btn, string icon, IIconService iconService, string entityKey,
             bool isLarge = false)
             => IconRef.Apply(btn, icon, iconService, logger: null,
-                context: $"SYS_DEFINITIONS: '{entityKey}' RIBBON_CONFIG.Icon", isLarge: isLarge);
+                context: ConfigCell.Name(SystemConstants.Tables.Definitions, entityKey, "RIBBON_CONFIG.Icon"), isLarge: isLarge);
 
         /// <summary>
         /// Applies the entity's RIBBON_CONFIG icon to a sub-menu (used when an entity has
@@ -526,7 +528,8 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         private static void ApplySubMenuIcon(RibbonMenu subMenu, EntityItem item, IIconService iconService)
             => IconRef.Apply(subMenu, item?.Context?.Definition?.RIBBON_CONFIG?.Icon, iconService,
-                             logger: null, context: $"SYS_DEFINITIONS: '{item?.Context?.EntityKey}' RIBBON_CONFIG.Icon",
+                             logger: null,
+                             context: ConfigCell.Name(SystemConstants.Tables.Definitions, item?.Context?.EntityKey, "RIBBON_CONFIG.Icon"),
                              isLarge: false);
 
         private static EntityState GetEntityState(

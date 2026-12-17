@@ -879,10 +879,9 @@ namespace mbiXaddin.Core.Validation
         /// Shared by the fetch (here) and the cache read-back (MetadataOrchestrator.ReadEntities), #700.
         /// </summary>
         public static string FormatFinding(string sourceTable, string key, ValidationResult result, string outcome = null) =>
-            string.Format("{0}'{1}' {2} → {3}{4}{5}",
-                TabPrefix(sourceTable),
-                key,
-                result.FieldName,
+            string.Format("{0}{1}{2}{3}{4}",
+                ConfigCell.Name(sourceTable, key, result.FieldName),
+                ConfigCell.Arrow,
                 result.Message,
                 string.IsNullOrWhiteSpace(outcome) ? string.Empty : "; " + outcome.Trim(),
                 FindingCodes.Suffix(result.ErrorCode));

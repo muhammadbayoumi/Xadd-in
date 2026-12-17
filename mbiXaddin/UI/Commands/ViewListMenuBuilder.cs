@@ -198,7 +198,7 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(v.SuperTip)) btn.SuperTip = RibbonText.Clamp(v.SuperTip);
             if (!string.IsNullOrEmpty(v.Icon))
                 IconRef.Apply(btn, v.Icon, icons, logger: null,
-                    context: $"view list '{entityKey}': '{v.DisplayLabel}' icon", isLarge: isLarge);
+                    context: ConfigCell.Name("SYS_EXPORT_VIEWS", entityKey + "." + v.ViewKey, "ICON"), isLarge: isLarge);
 
             // The tag ActionRouter has always parsed for a filtered export. Captured by value, because a
             // foreach variable closed over directly is the oldest bug in ribbon building.
