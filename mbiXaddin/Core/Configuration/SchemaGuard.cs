@@ -52,9 +52,8 @@ namespace mbiXaddin.Core.Configuration
     /// schema-integrity guard (drift check), the Tier-1 rebuild drop list, and the guide's Schema page —
     /// one list, so those three can never disagree.
     ///
-    /// The 3 operational tables (_SYS_PERSISTENT_ALERTS, _SYS_PIPELINE_LOG, _SYS_SYNC_STATE) are
-    /// deliberately NOT listed: they hold accumulated data, are never dropped on a schema rebuild, and
-    /// have no single backing entity.
+    /// The operational table _SYS_SYNC_STATE is deliberately NOT listed: it holds accumulated data, is
+    /// never dropped on a schema rebuild, and has no single backing entity.
     /// </summary>
     public static class SchemaGuardMap
     {

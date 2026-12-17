@@ -482,7 +482,7 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         // ── Dictionary-based parameter overloads ──────────────────
-        // Used by PipelineLogger and future services that build
+        // For services that build
         // parameter dictionaries instead of SQLiteParameter arrays.
         // Safer than string concatenation — prevents SQL injection.
 

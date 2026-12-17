@@ -92,7 +92,7 @@ namespace mbiXaddin.UI.Commands
         public static EntityFilter NeverSynced => new EntityFilter { Title = "Never Synced", OnlyNeverSynced = true };
         public static EntityFilter WithIssues => new EntityFilter { Title = "With Issues", OnlyWithIssues = true };
         public static EntityFilter NoSources => new EntityFilter { Title = "No Sources", Custom = c => !c.HasActiveSources };
-        public static EntityFilter Materials => new EntityFilter { Title = "Materials", Domain = BusinessDomain.MATERIAL };
+        public static EntityFilter RateXTables => new EntityFilter { Title = "RateX", Domain = BusinessDomain.RateX };
         public static EntityFilter GroupedByType => new EntityFilter { Title = "By Type", GroupBy = GroupBy.Type };
         public static EntityFilter GroupedByDomain => new EntityFilter { Title = "By Domain", GroupBy = GroupBy.Domain };
         public static EntityFilter GroupedByTier => new EntityFilter { Title = "By License", GroupBy = GroupBy.Tier };

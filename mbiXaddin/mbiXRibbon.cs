@@ -12,7 +12,6 @@ using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Logging;   // LogMode / RuntimeMode (developer-mode gate)
 using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Setup;
@@ -133,6 +132,9 @@ namespace mbiXaddin
                 // was permanent: a disabled dynamic menu never raises ItemsLoading, so nothing in that
                 // group could ever come back within the session.
                 this.grpConsole.Visible = LogMode.Current == RuntimeMode.Developer;
+
+                // AASHTO (#705) waits for its files in the config sheet; until then only the Developer build shows it.
+                this.mnuAashto.Visible = LogMode.Current == RuntimeMode.Developer;
 
                 // ── System readiness check ──
                 if (!AddinServices.IsInitialized)

@@ -162,15 +162,14 @@ CREATE TABLE IF NOT EXISTS [_SYS_UNGUARDED] (
         }
 
         [Fact]
-        public void TheRealFingerprint_ExcludesTablesTheRebuildNeverDrops()
+        public void TheRealDdl_NoLongerCreatesTheRetiredPipelineLogTables()
         {
-            string result = Text(SqlBuilderService.BuildTier1Setup(),
-                                 SchemaGuardMap.Entries.Select(e => e.TableName));
+            // #703: the pipeline log has had no writer since 2026-07-15; the add-in keeps one log
+            // (ILoggerService). Its two tables are dropped at start-up and must never be created again.
+            string ddl = SqlBuilderService.BuildTier1Setup();
 
-            // These exist in the DDL but are deliberately never dropped, so a change to them must not be
-            // able to demand a destructive rebuild.
-            Assert.DoesNotContain("_SYS_PIPELINE_LOG", result);
-            Assert.DoesNotContain("_SYS_PERSISTENT_ALERTS", result);
+            Assert.DoesNotContain("_SYS_PIPELINE_LOG", ddl);
+            Assert.DoesNotContain("_SYS_PERSISTENT_ALERTS", ddl);
         }
 
         [Fact]
