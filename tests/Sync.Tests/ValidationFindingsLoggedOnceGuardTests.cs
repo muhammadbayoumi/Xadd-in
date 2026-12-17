@@ -144,7 +144,9 @@ namespace Sync.Tests
             Assert.True(at >= 0, "SyncSkippedOutcome is gone - re-anchor this guard.");
             string line = source.Substring(at, source.IndexOf('\n', at) - at);
 
-            Assert.Contains("skipped", line, StringComparison.OrdinalIgnoreCase);
+            string value = line.Substring(line.IndexOf('=') + 1);
+            Assert.Contains("\"", value);
+            Assert.Contains("sync is skipped", value, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("passed validation with", source);
         }
 
