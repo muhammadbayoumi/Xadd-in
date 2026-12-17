@@ -1,0 +1,123 @@
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using mbi.platform.window;
+
+namespace mbiXaddin.PlatformBridge
+{
+    /// <summary>
+    /// The user32, dwmapi and ntdll calls behind <see cref="IWindowFrameApi"/>, the drawn frame's seam (W-S6 part 1,
+    /// #306). Here in the host, since platform code runs no native code (guard G13, design 2.9). The gallery links this
+    /// file.
+    /// </summary>
+    public sealed class NativeWindowFrameApi : IWindowFrameApi
+    {
+        /// <summary>The one instance.</summary>
+        public static readonly NativeWindowFrameApi Instance = new NativeWindowFrameApi();
+
+        private const int DWMWA_BORDER_COLOR = 34;
+        private const int SM_CXSIZEFRAME = 32;
+        private const int SM_CYSIZEFRAME = 33;
+        private const int SM_CXPADDEDBORDER = 92;
+        private const int WM_SYSCOMMAND = 0x0112;
+        private const int TME_LEAVE = 0x0002;
+        private const int TME_NONCLIENT = 0x0010;
+        private const uint SWP_FRAME = 0x0020 /* FRAMECHANGED */ | 0x0002 /* NOMOVE */ | 0x0001 /* NOSIZE */
+            | 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */;
+
+        private readonly int _build;
+
+        private NativeWindowFrameApi()
+        {
+            // Environment.OSVersion stops at the version the process's manifest declares; RtlGetVersion does not.
+            var info = new OsVersionInfo { Size = Marshal.SizeOf(typeof(OsVersionInfo)) };
+            _build = RtlGetVersion(ref info) == 0 ? info.Build : 0;
+        }
+
+        /// <inheritdoc/>
+        public IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam) => DefWindowProcW(hwnd, msg, wParam, lParam);
+
+        /// <inheritdoc/>
+        public int ResizeFrameHeight(IntPtr hwnd) => Metric(SM_CYSIZEFRAME, hwnd) + Metric(SM_CXPADDEDBORDER, hwnd);
+
+        /// <inheritdoc/>
+        public int ResizeFrameWidth(IntPtr hwnd) => Metric(SM_CXSIZEFRAME, hwnd) + Metric(SM_CXPADDEDBORDER, hwnd);
+
+        /// <inheritdoc/>
+        public void FrameChanged(IntPtr hwnd) => SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FRAME);
+
+        /// <inheritdoc/>
+        public bool SetEdgeColour(IntPtr hwnd, Color colour)
+        {
+            if (hwnd == IntPtr.Zero || _build < 22000) return false;
+            int colorref = colour.R | (colour.G << 8) | (colour.B << 16);
+            return DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref colorref, sizeof(int)) == 0;
+        }
+
+        /// <inheritdoc/>
+        public void SystemCommand(IntPtr hwnd, int command) => PostMessage(hwnd, WM_SYSCOMMAND, (IntPtr)command, IntPtr.Zero);
+
+        /// <inheritdoc/>
+        public void TrackNonClientLeave(IntPtr hwnd)
+        {
+            var track = new TrackMouseEventInfo
+            {
+                Size = Marshal.SizeOf(typeof(TrackMouseEventInfo)),
+                Flags = TME_LEAVE | TME_NONCLIENT,
+                Hwnd = hwnd,
+            };
+            TrackMouseEvent(ref track);
+        }
+
+        private static int Metric(int index, IntPtr hwnd)
+        {
+            uint dpi = GetDpiForWindow(hwnd);
+            return GetSystemMetricsForDpi(index, dpi == 0 ? 96u : dpi);
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct OsVersionInfo
+        {
+            public int Size;
+            public int Major;
+            public int Minor;
+            public int Build;
+            public int Platform;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string ServicePack;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct TrackMouseEventInfo
+        {
+            public int Size;
+            public int Flags;
+            public IntPtr Hwnd;
+            public int HoverTime;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool TrackMouseEvent(ref TrackMouseEventInfo track);
+
+        [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+        private static extern IntPtr DefWindowProcW(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        [DllImport("ntdll.dll")]
+        private static extern int RtlGetVersion(ref OsVersionInfo info);
+    }
+}
