@@ -61,6 +61,8 @@
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacetState.cs" Link="MenuFacetState.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\DriveUrlResolver.cs" Link="DriveUrlResolver.cs" />
+    <!-- Pure check that a downloaded file is what its name says, not a web page (#721). -->
+    <Compile Include="..\..\mbiXaddin\Core\Utils\DownloadedFileCheck.cs" Link="DownloadedFileCheck.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />
     <!-- AssetSyncStatus, read by AssetButtonView.From — same reason IconDomain.cs is linked above.
          Assets.cs is net8-clean: Newtonsoft, System.Collections.Generic and System.Threading only. -->

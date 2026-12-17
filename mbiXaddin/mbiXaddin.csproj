@@ -290,6 +290,7 @@
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
     <Compile Include="Core\Utils\JsonSafeParser.cs" />
     <Compile Include="Core\Utils\DriveUrlResolver.cs" />
+    <Compile Include="Core\Utils\DownloadedFileCheck.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Constants\SyncStatus.cs" />
