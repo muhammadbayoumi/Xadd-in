@@ -60,10 +60,13 @@ namespace Platform.Tests.Editing
             /// <summary>Reads report a formula in the body, as Excel's <c>HasFormula</c> does; the tables hold no blank row.</summary>
             public bool Formulas;
 
+            /// <summary>As <see cref="Formulas"/>, for this one table only.</summary>
+            public string FormulasIn;
+
             public ReadResult Read(TableSchema schema)
             {
                 Reads++;
-                if (ReadsRefused == 0) return Formulas ? WithFormulas(schema, _inner.Read(schema)) : _inner.Read(schema);
+                if (ReadsRefused == 0) return Formulas || FormulasIn == schema.TableId ? WithFormulas(schema, _inner.Read(schema)) : _inner.Read(schema);
                 ReadsRefused--;
                 return ReadResult.Fail(ReadOutcome, "Read refused as asked.");
             }

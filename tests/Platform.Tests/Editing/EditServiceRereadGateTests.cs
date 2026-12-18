@@ -93,5 +93,62 @@ namespace Platform.Tests.Editing
             Assert.Single(rig.Service.Pending);
             Assert.Equal(calls, rig.Store.Calls);
         }
+            // #805 gate, tests SHOULD-2 to SHOULD-5: the reviewer's guards G1, G3, G4 and G5.
+
+        [Fact]
+        public void Marking_every_table_keeps_the_first_signals_origin()
+        {
+            Rig rig = Three();
+            rig.Store.SetCell("items", 5, "Length", N(99));
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.MarkChanged(ChangeOrigin.Remote);
+            rig.Service.ReadChanged();
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Equal(ChangeOrigin.Manual, change.Origin);
+            Assert.Equal(new[] { "items" }, change.Tables);
+        }
+
+        [Fact]
+        public void An_undo_that_brings_rows_back_into_any_table_with_formulas_has_the_notice()
+        {
+            Rig rig = Three();
+            rig.Script.FormulasIn = "parts";
+            rig.Service.Reload();
+            Assert.False(rig.Table.HasFormulas);
+            Assert.True(rig.Service.Current.Tables["parts"].HasFormulas);
+            EditTicket delete = rig.Service.Submit(new EditBatch("Delete").DeleteRow("items", rig.At(5))
+                                                                         .DeleteRow("parts", new RowRef("P1", 2)));
+            Assert.Equal(EditStatus.Written, delete.Status);
+            EditTicket ticket = rig.Service.Undo();
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            Assert.Equal(EditNotice.RowsBackWithoutFormulas, ticket.Notice);
+        }
+
+        [Fact]
+        public void The_close_check_counts_every_waiting_batch()
+        {
+            Rig rig = Waiting(3);
+            rig.Service.Submit(new EditBatch("Name").Set("items", rig.At(6), "Name", T("z")));
+            CloseCheck asked = rig.Service.BeforeClose(ClosePath.Window);
+            Assert.False(asked.CanClose);
+            Assert.Equal(2, asked.Waiting);
+            CloseCheck staying = rig.Service.Answer(ClosePath.Window, CloseChoice.KeepOpen);
+            Assert.Equal(2, staying.Waiting);
+        }
+
+        [Fact]
+        public void A_trailing_blank_row_filled_by_hand_is_a_change()
+        {
+            CellValue[] blank = { CellValue.Empty, CellValue.Empty, CellValue.Empty };
+            Rig rig = new Rig(Row(1, "a", 10), Row(2, "b", 20), blank);
+            Assert.Equal(2, rig.Table.Rows.Count);
+            rig.Store.SetCell("items", 6, "No", N(3));
+            rig.Store.SetCell("items", 6, "Name", T("c"));
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.ReadChanged();
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Equal(new[] { "items" }, change.Tables);
+            Assert.Equal(3, rig.Table.Rows.Count);
+        }
     }
 }
