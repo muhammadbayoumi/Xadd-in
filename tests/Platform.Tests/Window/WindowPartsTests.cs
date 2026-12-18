@@ -359,7 +359,28 @@ namespace Platform.Tests.Window
                 ChangeDpi(window, 168);
                 Assert.Equal(DpiScale.ToPixels(WindowSizes.TopRowHeight, 168), view.Root.Controls.OfType<TopRow>().Single().Height);
                 Assert.Equal(DpiScale.ToPixels(WindowSizes.StatusLineHeight, 168), view.WidthRoot.PageColumn.Controls.OfType<StatusLine>().Single().Height);
-                Assert.Equal(DpiScale.ToLogical(view.WidthRoot.ClientSize.Width, 168), view.WidthRoot.Share.Width);
+                Assert.Equal(DpiScale.ToLogical(view.WidthRoot.ClientSize.Width, 168), view.WidthRoot.LogicalWidth);
+            }
+        }
+
+        [Fact]
+        public void A_DPI_change_of_the_open_window_shares_its_width_again_at_the_new_DPI()
+        {
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi()))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                view.Show(new WindowContent(new PageGroup[0]), new Bodies(), new ShellViewInfo("StationX", null, "Book1"));
+                window.ClientSize = new Size(1052, 600);
+                int pixels = view.WidthRoot.ClientSize.Width;
+                Assert.Equal(1052, pixels);
+                Assert.Equal(1052, view.WidthRoot.LogicalWidth);
+                // 1,052 pixels hold 701 logical pixels at 150 %: the sidebar stays, 480 pixels wide.
+                ChangeDpi(window, 144);
+                Assert.Equal(pixels, view.WidthRoot.ClientSize.Width);
+                Assert.Equal(701, view.WidthRoot.LogicalWidth);
+                Assert.Equal(480, view.WidthRoot.Sidebar.Width);
             }
         }
 

@@ -68,10 +68,16 @@ namespace mbi.platform.window
         /// <summary>D5, the Activity panel's place.</summary>
         public Control ActivityPanel => _activityPanel;
 
-        /// <summary>The share the root lays out by. Change it through <see cref="Change"/>, which lays the root out again.</summary>
-        public WidthShare Share => _share;
+        /// <summary>The window's width in whole logical pixels, as the root last shared it.</summary>
+        public int LogicalWidth => _share.Width;
 
-        /// <summary>Changes the share (the sidebar's toggle, a panel opened or closed) and lays the parts out by it.</summary>
+        /// <summary>Whether the sidebar is drawn over the page (<see cref="WidthShare.SidebarOverPage"/>).</summary>
+        public bool SidebarOverPage => _share.SidebarOverPage;
+
+        /// <summary>
+        /// Changes the share (the sidebar's toggle, a panel opened or closed) and lays the parts out by it: the one way to
+        /// change it, so no change leaves the layout stale. The share is not handed out otherwise.
+        /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="change"/> is null.</exception>
         public void Change(Action<WidthShare> change)
         {

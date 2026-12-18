@@ -18,14 +18,17 @@ namespace mbi.window.core
 
         /// <summary>
         /// The sidebar's width: 320, NavigationView's <c>OpenPaneLength</c>, and it is not dragged. Fluent's value, not
-        /// measured in Claude: the owner chose Fluent's values over measuring (#181 -7740804949, -7741202976).
+        /// measured in Claude: the owner chose Fluent's values over measuring (#181 -7740804949, -7741202976); Oxygen rule
+        /// app-window-widths-from-fluent (decision 0031).
         /// </summary>
         public const int SidebarWidth = 320;
 
         /// <summary>
-        /// The side pane's width when it opens: 320, SplitView's <c>OpenPaneLength</c>, and it is not dragged. It narrows
-        /// to <see cref="SidePaneNarrowest"/> by <see cref="WidthShare"/>'s rule. Fluent's value, not measured in Claude,
-        /// by the same answer (#181 -7741202976).
+        /// The side pane's width when it opens: 320, SplitView's <c>OpenPaneLength</c> default
+        /// (https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.controls.splitview.openpanelength).
+        /// The owner answered "320 by default, no drag" (#181 -7741202976); Claude gives no default, as its pane is dragged,
+        /// so Clay takes Fluent's (Oxygen rule app-window-source-per-pack, decision 0034). It narrows to
+        /// <see cref="SidePaneNarrowest"/> by <see cref="WidthShare"/>'s rule.
         /// </summary>
         public const int SidePaneWidth = 320;
 

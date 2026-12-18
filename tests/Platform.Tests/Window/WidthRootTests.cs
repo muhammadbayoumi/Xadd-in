@@ -43,7 +43,7 @@ namespace Platform.Tests.Window
         private static void AssertTiled(WidthRoot root)
         {
             Control[] beside = new[] { root.Sidebar, root.PageColumn, root.SidePane, root.ActivityPanel }
-                .Where(c => c.Visible && !(c == root.Sidebar && root.Share.SidebarOverPage)).ToArray();
+                .Where(c => c.Visible && !(c == root.Sidebar && root.SidebarOverPage)).ToArray();
             int x = 0;
             foreach (Control part in beside)
             {
@@ -151,7 +151,7 @@ namespace Platform.Tests.Window
                         root.PerformLayout();
                         AssertTiled(root);
                         Assert.True(root.PageColumn.Width >= Px(WindowSizes.PageFloor, dpi) - 1, "page " + root.PageColumn.Width + " at " + w);
-                        Assert.Equal(DpiScale.ToLogical(w, dpi), root.Share.Width);
+                        Assert.Equal(DpiScale.ToLogical(w, dpi), root.LogicalWidth);
                     }
                 }
             }
@@ -183,7 +183,7 @@ namespace Platform.Tests.Window
             using (WidthRoot root = Root(dpi, narrow))
             {
                 root.Change(s => s.ToggleSidebar());
-                Assert.True(root.Share.SidebarOverPage);
+                Assert.True(root.SidebarOverPage);
                 Assert.True(root.Sidebar.Visible);
                 Assert.Equal(new Rectangle(0, 0, Px(WindowSizes.SidebarWidth, dpi), Height), root.Sidebar.Bounds);
                 // The page keeps its width under it, and the sidebar is drawn on top.
@@ -215,7 +215,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(320, root.Sidebar.Width);
                 // 1,052 pixels at 150 % hold 701 logical pixels: the sidebar stays, 480 pixels wide.
                 root.ApplyDpi(144);
-                Assert.Equal(701, root.Share.Width);
+                Assert.Equal(701, root.LogicalWidth);
                 Assert.Equal(480, root.Sidebar.Width);
                 // At 175 % they hold 601: the sidebar hides.
                 root.ApplyDpi(168);
