@@ -15,13 +15,16 @@
  * ([GUIDE] Log.md §2.4: a config mistake the owner fixes in the sheet is Warn).
  *   • A cell that does not convert (CFG_VALUE_INVALID): the column keeps its default. An enum written as a
  *     number ("0") is refused, because .NET would read it as enum value 0 (STORAGE_STRATEGY 0 = ReplaceAll).
- *     Yes/no words are SmartConverter's: true = 1, true, yes, y, on, نعم, صح, صحيح; false = 0, false, no, n,
- *     off, لا, خطأ, غلط (case ignored). Anything else in a yes/no column is refused.
+ *     Yes/no words are SmartConverter's (its TrueValues / FalseValues, case ignored): yes/no, y/n, 1/0,
+ *     true/false, on/off, نعم/لا and more. Anything else in a yes/no column is refused. A whole-number column
+ *     takes only a whole number (Arabic-Indic digits and thousands separators allowed): "1.6", "5 rows" and
+ *     a value too large for the type are refused, where SmartConverter would round, strip or throw.
  *   • A sheet error shown in a cell (CFG_CELL_ERROR): #REF!, #N/A, #VALUE!, ... is read as empty.
  *   • Header: an expected column missing (CFG_COLUMN_MISSING), a column twice (CFG_COLUMN_DUPLICATE; the
  *     first is read), a column this version does not read (CFG_COLUMN_UNKNOWN). Blank headers are not reported.
- *   • A missing KEY column (CFG_KEY_COLUMN_MISSING) is not a finding but a failed fetch (FailReason), so the
- *     orchestrator keeps the cache and does not mark it fresh: without it no row can be named or linked.
+ *   • A missing KEY column (CFG_KEY_COLUMN_MISSING) is not a finding but a failed fetch (FailReason): without
+ *     it no row can be named or linked. Key columns are the entity's [ConfigKey] properties. Tabs 1-4 then
+ *     abort the generation, so the cache is kept and not stamped; tabs 5-6 keep their cached rows.
  *   • A row with more or fewer cells than the header (CFG_ROW_SHAPE). The published TSV is not quoted, and
  *     Google writes a line break inside a cell as a space (checked 2026-12-18: '2.SchemaRule'!M35 holds
  *     "{\n    ..." and the TSV holds "{     ..."), so a row never splits on one. A row of the wrong width
@@ -30,7 +33,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Utils;
 
@@ -38,17 +43,6 @@ namespace mbiXaddin.Infrastructure.Services
 {
     public static class TsvParser
     {
-        /// <summary>
-        /// The columns that name a row or link it to its table. A tab whose entity declares one of these and
-        /// whose header lacks it cannot be read at all, so the fetch fails. PARENT_KEY and CONTROL_KEY are
-        /// optional by design and are not here. Session's choice (C1, #706), from each entity's Validate().
-        /// </summary>
-        private static readonly HashSet<string> KeyColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "ENTITY_KEY", "ATTRIBUTE_KEY", "SOURCE_KEY", "TARGET_ENTITY_KEY",
-            "PROFILE_KEY", "TARGET_ATTRIBUTE_KEY", "VIEW_KEY", "ITEM_KEY"
-        };
-
         /// <summary>The error values Google Sheets shows in a cell.</summary>
         private static readonly HashSet<string> SheetErrors = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -227,6 +221,11 @@ namespace mbiXaddin.Infrastructure.Services
                 byName[name] = prop;
             }
 
+            var keyNames = new HashSet<string>(
+                byName.Where(kv => kv.Value.GetCustomAttributes(typeof(ConfigKeyAttribute), true).Length > 0)
+                      .Select(kv => kv.Key),
+                StringComparer.OrdinalIgnoreCase);
+
             var layout = new Layout();
             var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < headers.Length; i++)
@@ -247,7 +246,7 @@ namespace mbiXaddin.Infrastructure.Services
                 if (byName.TryGetValue(header, out var p))
                 {
                     layout.Map[i] = p;
-                    if (KeyColumns.Contains(header)) layout.KeyIndexes.Add(i);
+                    if (keyNames.Contains(header)) layout.KeyIndexes.Add(i);
                 }
                 else
                 {
@@ -258,7 +257,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var name in byName.Keys.Where(n => !seen.ContainsKey(n)))
             {
-                if (KeyColumns.Contains(name))
+                if (keyNames.Contains(name))
                     layout.MissingKeys.Add(name);
                 else
                     layout.HeaderFindings.Add(Finding(1, FindingCodes.CfgColumnMissing, name,
@@ -301,12 +300,48 @@ namespace mbiXaddin.Infrastructure.Services
             if (underlying.IsClass && underlying != typeof(string))
                 return true;
 
-            // ── PRIMITIVES: shared with the data path via SmartConverter.ChangeType (DRY) ──
-            // One string→type converter for string/bool/int/decimal/DateTime/Guid + the Convert.ChangeType
+            // ── WHOLE NUMBERS: strict here, on purpose. SmartConverter's lenient path strips letters ("5 rows"
+            // → 5), rounds ("1.6" → 2) and throws on overflow; a config cell that is not a whole number is a
+            // mistake to report, not to guess at.
+            if (underlying == typeof(int) || underlying == typeof(long))
+            {
+                string digits = AsciiDigits(raw);
+                const NumberStyles Whole = NumberStyles.AllowLeadingSign | NumberStyles.AllowThousands;
+                if (underlying == typeof(int))
+                {
+                    if (!int.TryParse(digits, Whole, CultureInfo.InvariantCulture, out int n)) return false;
+                    value = n;
+                }
+                else
+                {
+                    if (!long.TryParse(digits, Whole, CultureInfo.InvariantCulture, out long n)) return false;
+                    value = n;
+                }
+                return true;
+            }
+
+            // ── OTHER PRIMITIVES: shared with the data path via SmartConverter.ChangeType (DRY) ──
+            // One string→type converter for string/bool/decimal/DateTime/Guid + the Convert.ChangeType
             // fallback, incl. its lenient numeric normalization (thousands separators, currency symbols).
-            // It returns null for text that is not a value of the type; that null is a refusal here.
-            value = SmartConverter.ChangeType(raw, underlying);
+            // It returns null for text that is not a value of the type, and may throw (an overflow); both
+            // are a refusal here, never a lost row.
+            try { value = SmartConverter.ChangeType(raw, underlying); }
+            catch (OverflowException) { return false; }
+            catch (FormatException) { return false; }
             return value != null;
+        }
+
+        /// <summary>Arabic-Indic and Extended Arabic-Indic digits as ASCII; every other character unchanged.</summary>
+        private static string AsciiDigits(string raw)
+        {
+            var sb = new System.Text.StringBuilder(raw.Length);
+            foreach (char c in raw)
+            {
+                if (c >= '\u0660' && c <= '\u0669') sb.Append((char)('0' + (c - '\u0660')));
+                else if (c >= '\u06F0' && c <= '\u06F9') sb.Append((char)('0' + (c - '\u06F0')));
+                else sb.Append(c);
+            }
+            return sb.ToString();
         }
 
         /// <summary>

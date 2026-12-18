@@ -17,7 +17,7 @@ namespace Core.Tests
 
         private sealed class KeyedRow
         {
-            [JsonProperty("ENTITY_KEY")] public string Key { get; set; }
+            [ConfigKey, JsonProperty("ENTITY_KEY")] public string Key { get; set; }
             [JsonProperty("IS_ACTIVE")] public bool Active { get; set; } = true;
             [JsonProperty("ORDER")] public int Order { get; set; }
             [JsonProperty("STRATEGY")] public Strat Strategy { get; set; } = Strat.MergeUpsert;
@@ -34,6 +34,8 @@ namespace Core.Tests
         [InlineData("0")]
         [InlineData("2")]
         [InlineData("-1")]
+        [InlineData("-0")]   // Enum.Parse reads it as 0 = ReplaceAll; only the sign check refuses it
+        [InlineData("+1")]   // Enum.Parse reads it as 1 = MergeUpsert, a defined value
         public void An_enum_written_as_a_number_is_refused_and_keeps_its_default(string raw)
         {
             var r = Parse("T_A\tTRUE\t1\t" + raw);
@@ -56,9 +58,12 @@ namespace Core.Tests
         [Fact]
         public void An_enum_comma_list_is_refused()
         {
-            var r = Parse("T_A\tTRUE\t1\tAppend, MergeUpsert");
+            // 0 | 2 = Append, a defined value: only the comma check refuses it.
+            var r = Parse("T_A\tTRUE\t1\tReplaceAll, Append");
             Assert.Equal(Strat.MergeUpsert, r.Valid.Single().Strategy);
-            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid);
+            var e = Assert.Single(r.Errors);
+            Assert.Equal(FindingCodes.CfgValueInvalid, e.Code);
+            Assert.Equal("ReplaceAll, Append", e.RawValue);
         }
 
         [Fact]
@@ -75,12 +80,35 @@ namespace Core.Tests
             Assert.EndsWith("(CFG_VALUE_INVALID)", e.Message);
         }
 
-        [Fact]
-        public void An_int_that_does_not_parse_is_refused()
+        [Theory]
+        [InlineData("first")]
+        [InlineData("5 rows")]        // SmartConverter would strip the letters: 5
+        [InlineData("v2")]
+        [InlineData("1.6")]           // SmartConverter would round: 2
+        [InlineData("1e5")]
+        [InlineData("99999999999")]   // SmartConverter throws on the overflow, which used to drop the row
+        public void An_int_that_is_not_a_whole_number_is_refused_and_the_row_still_loads(string raw)
         {
-            var r = Parse("T_A\tTRUE\tfirst\tAppend");
-            Assert.Equal(0, r.Valid.Single().Order);
-            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.Message.Contains("column ORDER"));
+            var r = Parse("T_A\tTRUE\t" + raw + "\tAppend");
+
+            var row = Assert.Single(r.Valid);
+            Assert.Equal("T_A", row.Key);
+            Assert.Equal(0, row.Order);
+            var e = Assert.Single(r.Errors);
+            Assert.Equal(FindingCodes.CfgValueInvalid, e.Code);
+            Assert.Contains("column ORDER", e.Message);
+        }
+
+        [Theory]
+        [InlineData("42", 42)]
+        [InlineData("1,000", 1000)]
+        [InlineData("-3", -3)]
+        [InlineData("\u0664\u0662", 42)]   // Arabic-Indic digits
+        public void A_whole_number_reads(string raw, int expected)
+        {
+            var r = Parse("T_A\tTRUE\t" + raw + "\tAppend");
+            Assert.Equal(expected, r.Valid.Single().Order);
+            Assert.Empty(r.Errors);
         }
 
         [Theory]

@@ -137,6 +137,7 @@ namespace mbiXaddin.Core.Entities
         /// Primary key — unique entity identifier.
         /// Example: "T_MATERIALS", "SYS_EXCHANGE_RATES"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("ENTITY_KEY")]
         public string ENTITY_KEY { get; set; } = string.Empty;
 
