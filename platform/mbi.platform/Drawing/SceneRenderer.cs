@@ -242,7 +242,7 @@ namespace mbi.platform.drawing
             bool closed = piece.Count > 2 && piece[0] == piece[piece.Count - 1];
             PointF[] points = Device(view, closed ? piece.Take(piece.Count - 1).ToList() : piece);
             double raw = view.DeviceLength(stroke.Width, stroke.Unit) + widen;
-            double width = Snap(points, closed, Whole(raw, view.Dpi, curved)) ? Whole(raw, view.Dpi, curved) : Least(raw, view.Dpi, curved);
+            double width = Snap(points, closed, Whole(raw, view.Dpi, curved)) || curved ? Whole(raw, view.Dpi, curved) : Least(raw, view.Dpi);
             Pen pen = pens.Get(over ?? palette.Of(stroke.Role), width, stroke.Kind);
             if (closed)
                 g.DrawPolygon(pen, points);
@@ -273,7 +273,7 @@ namespace mbi.platform.drawing
                 {
                     // A highlight draws the area's edge only, so the drawing under a selected area still shows.
                     double width = area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 0;
-                    g.DrawPath(pens.Get(over.Value, snapped ? Whole(width + widen, view.Dpi, curved) : Least(width + widen, view.Dpi, curved), LineKind.Solid), path);
+                    g.DrawPath(pens.Get(over.Value, snapped || curved ? Whole(width + widen, view.Dpi, curved) : Least(width + widen, view.Dpi), LineKind.Solid), path);
                     return;
                 }
 
@@ -288,7 +288,7 @@ namespace mbi.platform.drawing
                 if (area.Stroke.HasValue)
                 {
                     StrokeStyle stroke = area.Stroke.Value;
-                    g.DrawPath(pens.Get(palette.Of(stroke.Role), (snapped ? Whole(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi, curved) : Least(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi, curved)), stroke.Kind), path);
+                    g.DrawPath(pens.Get(palette.Of(stroke.Role), (snapped || curved ? Whole(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi, curved) : Least(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi)), stroke.Kind), path);
                 }
             }
         }
@@ -463,13 +463,14 @@ namespace mbi.platform.drawing
         /// stroke weighs the same at every scale; a curve, which anti-aliasing always blends, gets at least 2 device pixels, so
         /// its core keeps its role's full colour under 150 % (#149 stage 5, rounds 3 and 4).
         /// </summary>
-        /// <summary>A slanted or curved stroke's width: never under 1 DIP, nor under 2 device pixels for a curve under 150 %, and
-        /// otherwise exact, since only snapped straight lines need whole pixels (#149 stage 5, round 4).</summary>
-        internal static double Least(double width, double dpi, bool curved)
+        /// <summary>
+        /// A slanted straight stroke's width: never under 1 DIP, otherwise exact. Whole pixels are for snapped lines and for
+        /// curves, whose blended edges need them (round 4: a 1.51 px circle fell to 2.48:1 at 150 %); a slanted line drawn in
+        /// whole pixels made a dense spiral heaviest at 150 % (#149 stage 5, round 4).
+        /// </summary>
+        internal static double Least(double width, double dpi)
         {
-            double least = Math.Max(1, dpi / 96);
-            if (curved && dpi < 144) least = Math.Max(least, 2);
-            double w = Math.Max(least, width);
+            double w = Math.Max(Math.Max(1, dpi / 96), width);
 
             // GDI+ draws an anti-aliased pen of more than 1 and at most 1.5 device pixels as a 1 px hairline (measured on
             // net48, Windows 11: a 1.5 px line inks 1.00 px across, a 1.51 px line 1.53): such a width is drawn at 1.51.
