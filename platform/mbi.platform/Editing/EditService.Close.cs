@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 
 namespace mbi.platform.editing
 {
@@ -77,13 +78,57 @@ namespace mbi.platform.editing
         /// </summary>
         public CloseCheck BeforeClose(ClosePath path)
         {
-            throw new NotImplementedException();
+            if (path == ClosePath.ExcelExit) return Drop();
+            ChoicesOf(path);
+            if (_queue.Count > 0) RetryPending();
+            return Check(path);
         }
 
         /// <summary>Applies the answer to <see cref="BeforeClose"/>'s question; the next check.</summary>
         public CloseCheck Answer(ClosePath path, CloseChoice choice)
         {
-            throw new NotImplementedException();
+            if (!ChoicesOf(path).Contains(choice))
+                throw new ArgumentException("The path '" + path + "' does not offer '" + choice + "'.", nameof(choice));
+            switch (choice)
+            {
+                case CloseChoice.RetryNow:
+                    RetryPending();
+                    return Check(path);
+                case CloseChoice.Discard:
+                    return Drop();
+                default:
+                    return CloseCheck.Staying(_queue.Count);
+            }
+        }
+
+        private CloseCheck Check(ClosePath path) =>
+            _queue.Count == 0 ? CloseCheck.Closing(0) : CloseCheck.Ask(_queue.Count, ChoicesOf(path));
+
+        private CloseCheck Drop()
+        {
+            int waiting = _queue.Count;
+            DiscardPending();
+            return CloseCheck.Closing(waiting);
+        }
+
+        // What each path offers while an edit still waits (design 3.2.4); Excel's exit asks nothing.
+        private static readonly IReadOnlyList<CloseChoice> Offered =
+            Array.AsReadOnly(new[] { CloseChoice.RetryNow, CloseChoice.Discard, CloseChoice.KeepOpen });
+        private static readonly IReadOnlyList<CloseChoice> OfferedByWorkbook = Array.AsReadOnly(new[] { CloseChoice.KeepOpen, CloseChoice.Discard });
+        private static readonly IReadOnlyList<CloseChoice> OfferedOnFault = Array.AsReadOnly(new[] { CloseChoice.RetryNow, CloseChoice.Discard });
+        private static readonly IReadOnlyList<CloseChoice> OfferedOnExit = Array.AsReadOnly(new CloseChoice[0]);
+
+        private static IReadOnlyList<CloseChoice> ChoicesOf(ClosePath path)
+        {
+            switch (path)
+            {
+                case ClosePath.Window:
+                case ClosePath.Module: return Offered;
+                case ClosePath.Workbook: return OfferedByWorkbook;
+                case ClosePath.Fault: return OfferedOnFault;
+                case ClosePath.ExcelExit: return OfferedOnExit;
+                default: throw new ArgumentOutOfRangeException(nameof(path));
+            }
         }
     }
 }

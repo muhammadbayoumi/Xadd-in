@@ -892,8 +892,10 @@ namespace mbi.platform.editing
             return new ReadOnlyDictionary<string, CellValue>(values);
         }
 
+        /// <summary>Before an edit, an undo or a retry: reads the tables a signal marked, then those a read could not reach.</summary>
         private void ReadStale()
         {
+            ReadMarked();
             foreach (string tableId in _stale.ToList()) ReadAgain(_schemaOf[tableId], ChangeOrigin.Reload);
         }
 
@@ -904,7 +906,7 @@ namespace mbi.platform.editing
         /// meanwhile: the read compared with the table the window expected after its write, so the rows the window moved are
         /// matched where it put them, and a hand re-key of a key the window wrote follows the window's.
         /// </summary>
-        private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin)
+        private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin, bool quiet = false)
         {
             string tableId = schema.TableId;
             ReadResult read = _store.Read(schema);
@@ -914,6 +916,8 @@ namespace mbi.platform.editing
             if (read.Found)
             {
                 _stale.Remove(tableId);
+                _marked.Remove(tableId);
+                if (quiet && before != null && !_unread.ContainsKey(tableId) && Same(before, read.Snapshot)) return read;
                 _tables[tableId] = read.Snapshot;
                 bool windows = _unread.TryGetValue(tableId, out unread);
                 if (windows)
@@ -935,6 +939,7 @@ namespace mbi.platform.editing
             if (read.Outcome == WriteOutcome.Missing)
             {
                 _stale.Remove(tableId);
+                _marked.Remove(tableId);
                 _unread.Remove(tableId);
                 if (_tables.Remove(tableId)) _notes.Changed(origin, tableId);
             }

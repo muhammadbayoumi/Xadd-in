@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace mbi.platform.editing
 {
@@ -19,7 +20,10 @@ namespace mbi.platform.editing
         /// </summary>
         public void MarkChanged(ChangeOrigin origin, string tableId)
         {
-            throw new NotImplementedException();
+            if (tableId == null) throw new ArgumentNullException(nameof(tableId));
+            NotWindow(origin);
+            if (!_schemaOf.ContainsKey(tableId)) throw new ArgumentException("No schema has the id '" + tableId + "'.", nameof(tableId));
+            if (!_marked.ContainsKey(tableId)) _marked.Add(tableId, origin);
         }
 
         /// <summary>
@@ -28,7 +32,11 @@ namespace mbi.platform.editing
         /// </summary>
         public void MarkChanged(ChangeOrigin origin)
         {
-            throw new NotImplementedException();
+            NotWindow(origin);
+            foreach (TableSchema schema in _schemas)
+            {
+                if (!_marked.ContainsKey(schema.TableId)) _marked.Add(schema.TableId, origin);
+            }
         }
 
         /// <summary>
@@ -39,7 +47,51 @@ namespace mbi.platform.editing
         /// </summary>
         public void ReadChanged()
         {
-            throw new NotImplementedException();
+            try
+            {
+                ReadMarked();
+            }
+            finally
+            {
+                Flush();
+            }
+        }
+
+        private void ReadMarked()
+        {
+            if (_marked.Count == 0) return;
+            foreach (TableSchema schema in _schemas.Where(s => _marked.ContainsKey(s.TableId)).ToList())
+                ReadAgain(schema, _marked[schema.TableId], quiet: true);
+        }
+
+        private static void NotWindow(ChangeOrigin origin)
+        {
+            if (origin == ChangeOrigin.Window)
+                throw new ArgumentException("The window's own writes are named by Submit, Undo and Redo, not by a signal.", nameof(origin));
+        }
+
+        /// <summary>
+        /// Whether a read holds nothing the window shows differently: the name, the header row, the headers, the body
+        /// row count, the formula flag, and every row's key, sheet row and values in all columns (a user's own included).
+        /// </summary>
+        private static bool Same(TableSnapshot before, TableSnapshot after)
+        {
+            if (!string.Equals(before.ExcelName, after.ExcelName, StringComparison.Ordinal) || before.HeaderRow != after.HeaderRow ||
+                before.BodyRowCount != after.BodyRowCount || before.HasFormulas != after.HasFormulas ||
+                !string.Equals(before.Fingerprint, after.Fingerprint, StringComparison.Ordinal) ||
+                !before.Headers.SequenceEqual(after.Headers, StringComparer.Ordinal) || before.Rows.Count != after.Rows.Count)
+                return false;
+            List<string> headers = before.Headers.Distinct(StringComparer.Ordinal).ToList();
+            for (int i = 0; i < before.Rows.Count; i++)
+            {
+                RowSnapshot was = before.Rows[i], now = after.Rows[i];
+                if (!string.Equals(was.Key, now.Key, StringComparison.Ordinal) || was.SheetRow != now.SheetRow) return false;
+                foreach (string header in headers)
+                {
+                    if (!was[header].Equals(now[header])) return false;
+                }
+            }
+            return true;
         }
     }
 }

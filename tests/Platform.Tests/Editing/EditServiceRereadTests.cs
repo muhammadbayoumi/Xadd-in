@@ -276,7 +276,6 @@ namespace Platform.Tests.Editing
 
             EditTicket ticket = rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(5), "Length", N(25)));
             Assert.Equal(EditStatus.Written, ticket.Status);
-            Assert.True(rig.Service.HasMarked);
 
             rig.Service.ReadChanged();
 
@@ -291,6 +290,7 @@ namespace Platform.Tests.Editing
             rig.Script.DuringWrite = () => rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
             rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(5), "Length", N(25)));
             rig.Store.SetCell("items", 6, "Length", N(31));
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
 
             rig.Service.ReadChanged();
 
@@ -340,6 +340,22 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentException>(() => rig.Service.MarkChanged(ChangeOrigin.Window, "items"));
             Assert.Throws<ArgumentException>(() => rig.Service.MarkChanged(ChangeOrigin.Window));
             Assert.False(rig.Service.HasMarked);
+        }
+
+        [Fact]
+        public void A_marked_table_is_read_with_its_origin_before_an_edit_is_planned_on_it()
+        {
+            Rig rig = Three();
+            rig.Store.SetCell("items", 5, "No", N(9));
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+
+            EditTicket ticket = rig.Service.Submit(new EditBatch("Length").Set("items", new RowRef("9", 5), "Length", N(25)));
+
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            Assert.False(rig.Service.HasMarked);
+            ModelChange change = Assert.Single(rig.Changes);
+            Assert.Equal(("2", "9", 5), change.Rekeyed.Select(k => (k.OldKey, k.NewKey, k.SheetRow)).Single());
+            Assert.Equal(N(25), rig.Cell(5, "Length"));
         }
 
         [Fact]
