@@ -21,6 +21,8 @@ namespace Platform.Tests.Window
         // Diagonal strokes: GDI+ never covers a pixel of a 1 to 1.5 px diagonal fully, so no snap lifts them (#695).
         public static IEnumerable<object[]> Diagonals() => Of("chevron-left", "chevron-right", "chevron-down");
 
+        private static IEnumerable<string> AllIcons => LucideIcons.Names;
+
         private static IEnumerable<object[]> Of(params string[] icons)
         {
             foreach (string icon in icons)
@@ -135,6 +137,150 @@ namespace Platform.Tests.Window
         {
             Assert.Equal(expected, LucideIcons.Snap(width));
         }
+
+        // The bitmap is the slot's size as every other part rounds it (DpiScale, half away from zero): at 99 DPI 16 is
+        // 16.5 device pixels, which DpiScale makes 17 and a banker's or truncating round would make 16 (#823's gate).
+        [Theory]
+        [InlineData(96, 16)]
+        [InlineData(99, 17)]
+        [InlineData(120, 20)]
+        [InlineData(144, 24)]
+        [InlineData(150, 25)]
+        public void An_icon_is_drawn_at_the_size_DpiScale_gives(int dpi, int expected)
+        {
+            using (Bitmap drawn = LucideIcons.Draw("menu", Color.Black, dpi))
+            {
+                Assert.Equal(expected, drawn.Width);
+                Assert.Equal(expected, drawn.Height);
+                Assert.Equal(mbi.platform.hosting.DpiScale.ToPixels(LucideIcons.Size, dpi), drawn.Width);
+            }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-96)]
+        public void A_DPI_of_zero_or_less_is_refused(int dpi)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => LucideIcons.Draw("menu", Color.Black, dpi));
+        }
+
+        // Each element lies where its SVG puts it (lucide-static@0.436.0), worked out by hand from the SVG, not read back
+        // from the code: rotate-cw's arc of radius 9 from (21,12) to (12,3), large and clockwise, is centred on (12,12),
+        // so it spans 3 to 21 both ways; upload's H5 is absolute, so its base runs from 3 to 21. A flipped arc centre or
+        // a relative H moves a bound (#823's gate, tests SHOULD-2).
+        public static IEnumerable<object[]> ElementBounds()
+        {
+            yield return new object[] { "menu", 0, 4f, 12f, 20f, 12f };
+            yield return new object[] { "menu", 1, 4f, 6f, 20f, 6f };
+            yield return new object[] { "menu", 2, 4f, 18f, 20f, 18f };
+            yield return new object[] { "panel-left", 0, 3f, 3f, 21f, 21f };
+            yield return new object[] { "panel-left", 1, 9f, 3f, 9f, 21f };
+            yield return new object[] { "chevron-left", 0, 9f, 6f, 15f, 18f };
+            yield return new object[] { "chevron-right", 0, 9f, 6f, 15f, 18f };
+            yield return new object[] { "chevron-down", 0, 6f, 9f, 18f, 15f };
+            yield return new object[] { "upload", 0, 3f, 15f, 21f, 21f };
+            yield return new object[] { "upload", 1, 7f, 3f, 17f, 8f };
+            yield return new object[] { "upload", 2, 12f, 3f, 12f, 15f };
+            yield return new object[] { "list", 0, 8f, 6f, 21f, 6f };
+            yield return new object[] { "list", 1, 8f, 12f, 21f, 12f };
+            yield return new object[] { "list", 2, 8f, 18f, 21f, 18f };
+            yield return new object[] { "list", 3, 3f, 6f, 3.01f, 6f };
+            yield return new object[] { "list", 4, 3f, 12f, 3.01f, 12f };
+            yield return new object[] { "list", 5, 3f, 18f, 3.01f, 18f };
+            yield return new object[] { "ellipsis", 0, 11f, 11f, 13f, 13f };
+            yield return new object[] { "ellipsis", 1, 18f, 11f, 20f, 13f };
+            yield return new object[] { "ellipsis", 2, 4f, 11f, 6f, 13f };
+            yield return new object[] { "rotate-cw", 0, 3f, 3f, 21f, 21f };
+            yield return new object[] { "rotate-cw", 1, 16f, 3f, 21f, 8f };
+        }
+
+        [Theory]
+        [MemberData(nameof(ElementBounds))]
+        public void Each_element_lies_where_its_SVG_puts_it(string icon, int index, float left, float top, float right, float bottom)
+        {
+            RectangleF b = LucideIcons.Bounds(icon, index);
+            const float tolerance = 0.02f;
+            Assert.InRange(b.Left, left - tolerance, left + tolerance);
+            Assert.InRange(b.Top, top - tolerance, top + tolerance);
+            Assert.InRange(b.Right, right - tolerance, right + tolerance);
+            Assert.InRange(b.Bottom, bottom - tolerance, bottom + tolerance);
+        }
+
+        [Fact]
+        public void Every_element_of_every_icon_has_its_bounds_listed()
+        {
+            var listed = new HashSet<string>();
+            foreach (object[] row in ElementBounds()) listed.Add((string)row[0] + "#" + (int)row[1]);
+            foreach (string icon in AllIcons)
+                for (int i = 0; i < LucideIcons.ElementCount(icon); i++)
+                    Assert.Contains(icon + "#" + i, listed);
+        }
+
+        // A curve that meets a snapped end keeps its tangent there: a point beside the end that shared its x (or y) before
+        // the snap still shares it after, and a join written twice stays closed, at every DPI the stroke theory draws
+        // (#823's gate, tests SHOULD-2; it found upload's corners opening by half a pixel).
+        [Theory]
+        [InlineData(96)]
+        [InlineData(120)]
+        [InlineData(144)]
+        [InlineData(168)]
+        [InlineData(192)]
+        public void A_curve_keeps_its_tangent_where_it_meets_a_snapped_end(int dpi)
+        {
+            int checkedJoins = 0;
+            foreach (string icon in AllIcons)
+                for (int e = 0; e < LucideIcons.ElementCount(icon); e++)
+                {
+                    LucideIcons.DevicePoints(icon, e, dpi, out PointF[] scaled, out PointF[] snapped, out byte[] types);
+                    // Two points written at one place (a line's end and the arc that starts there) stay one point.
+                    for (int i = 1; i < types.Length; i++)
+                        if ((types[i] & 0x07) != 0 && Near(scaled[i], scaled[i - 1]))
+                            Assert.True(Near(snapped[i], snapped[i - 1]), icon + "#" + e + " points " + (i - 1) + " and " + i + " part at " + dpi + " DPI.");
+                    for (int i = 0; i < types.Length; i++)
+                    {
+                        if ((types[i] & 0x07) != 3) continue;
+                        foreach (int end in new[] { i - 1, i + 1 })
+                        {
+                            if (end < 0 || end >= types.Length || (types[end] & 0x07) == 3) continue;
+                            bool moved = snapped[end] != scaled[end];
+                            if (!moved) continue;
+                            if (Math.Abs(scaled[i].X - scaled[end].X) < 1e-3f)
+                            {
+                                checkedJoins++;
+                                Assert.True(Math.Abs(snapped[i].X - snapped[end].X) < 1e-3f, icon + "#" + e + " point " + i + " at " + dpi + " DPI leaves its end's x.");
+                            }
+                            if (Math.Abs(scaled[i].Y - scaled[end].Y) < 1e-3f)
+                            {
+                                checkedJoins++;
+                                Assert.True(Math.Abs(snapped[i].Y - snapped[end].Y) < 1e-3f, icon + "#" + e + " point " + i + " at " + dpi + " DPI leaves its end's y.");
+                            }
+                        }
+                    }
+                }
+            Assert.True(checkedJoins > 0, "No curve met a snapped end at " + dpi + " DPI, so nothing was checked.");
+        }
+
+        // Which elements the per-element check measures and which it leaves to #695 (diagonals only), worked out from the
+        // SVG: a chevron and upload's arrowhead are only diagonal strokes; every other element has a level or upright
+        // stroke, a dot or a curve. Pinned, so the per-element theory cannot pass by skipping everything (tests SHOULD-3).
+        [Theory]
+        [InlineData("menu", "fff")]
+        [InlineData("panel-left", "ff")]
+        [InlineData("chevron-left", "t")]
+        [InlineData("chevron-right", "t")]
+        [InlineData("chevron-down", "t")]
+        [InlineData("upload", "ftf")]
+        [InlineData("list", "ffffff")]
+        [InlineData("ellipsis", "fff")]
+        [InlineData("rotate-cw", "ff")]
+        public void Diagonal_only_elements_are_the_SVG_s_diagonal_strokes(string icon, string expected)
+        {
+            Assert.Equal(expected.Length, LucideIcons.ElementCount(icon));
+            for (int i = 0; i < expected.Length; i++)
+                Assert.True(LucideIcons.DiagonalOnly(icon, i) == (expected[i] == 't'), icon + "'s element " + i + " is " + (expected[i] == 't' ? "" : "not ") + "diagonal only.");
+        }
+
+        private static bool Near(PointF a, PointF b) => Math.Abs(a.X - b.X) < 1e-3f && Math.Abs(a.Y - b.Y) < 1e-3f;
 
         private static Color Over(Color under, Color over)
         {
