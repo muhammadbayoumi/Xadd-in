@@ -77,7 +77,7 @@ namespace mbi.platform.validation
             {
                 List<TableProblem> group = groups[i];
                 TableProblem first = group[0];
-                Severity severity = first.Kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
+                Severity severity = SeverityOf(first);
                 string title = first.Message;
                 string detail = null;
                 if (group.Count > 1)
@@ -91,6 +91,17 @@ namespace mbi.platform.validation
                 findings.Add(new Finding(first.RuleId, severity, title, detail, sectionId, subjectsOf[i], null, null));
             }
             return findings.AsReadOnly();
+        }
+
+        /// <summary>
+        /// How serious a read's problem is: a missing optional column is a Warning (3.6.8, #339), every other problem an
+        /// Error. The one place that decides it; a module that shows a read's problems itself asks here.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="problem"/> is null.</exception>
+        public static Severity SeverityOf(TableProblem problem)
+        {
+            if (problem == null) throw new ArgumentNullException(nameof(problem));
+            return problem.Kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
         }
 
         /// <summary>What a problem is about (see the remarks), the one focused first.</summary>

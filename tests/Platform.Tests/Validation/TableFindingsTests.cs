@@ -203,6 +203,17 @@ namespace Platform.Tests.Validation
         }
 
         [Fact]
+        public void Only_a_missing_optional_column_is_a_warning_of_every_kind()
+        {
+            foreach (TableProblemKind kind in Enum.GetValues(typeof(TableProblemKind)))
+            {
+                Severity expected = kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
+                Assert.Equal(expected, TableFindings.SeverityOf(new TableProblem(kind, "r", "m")));
+            }
+            Assert.Throws<ArgumentNullException>(() => TableFindings.SeverityOf(null));
+        }
+
+        [Fact]
         public void Null_snapshots_are_refused()
         {
             Assert.Throws<ArgumentNullException>(() => TableFindings.Of((TableSnapshot)null, null));
