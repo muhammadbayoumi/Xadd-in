@@ -22,12 +22,10 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// Tells assistive technology that something changed: <paramref name="child"/> is an index in
-        /// <see cref="SceneEntities.Order"/>, or -1 for the canvas itself. Nothing is told before the canvas has a window.
+        /// <see cref="SceneEntities.Order"/>, or -1 for the canvas itself. Nothing is told before the canvas has a window:
+        /// <see cref="Control.AccessibilityNotifyClients(AccessibleEvents, int)"/> makes none.
         /// </summary>
-        protected virtual void NotifyAccessible(AccessibleEvents change, int child)
-        {
-            if (IsHandleCreated) AccessibilityNotifyClients(change, child);
-        }
+        protected virtual void NotifyAccessible(AccessibleEvents change, int child) => AccessibilityNotifyClients(change, child);
 
         // A new selection is told as selected and, while the canvas has focus, as focused, so a screen reader reads it.
         private void AnnounceSelection(int was)
@@ -159,8 +157,8 @@ namespace mbi.platform.drawing
             public override void DoDefaultAction()
             {
                 if (!canvas.Live(entity)) return;
-                canvas.Select(entity);
-                if (canvas.selected == entity) canvas.GoToRow?.Invoke(canvas, entity);
+                canvas.Select(entity);   // a live entity is always taken
+                canvas.GoToRow?.Invoke(canvas, entity);
             }
 
             public override void Select(AccessibleSelection flags)

@@ -372,18 +372,35 @@ namespace Platform.Tests.Drawing
             using (var form = new Form())
             using (TestCanvas canvas = InForm(form, Piles()))
             {
-                canvas.Select(P2);
+                canvas.Select(P1);   // the first entity: its place is the link's
                 canvas.Focus = true;
                 canvas.FailWith = new InvalidOperationException("boom");
                 canvas.PaintOnce().Dispose();
 
                 AccessibleObject diagram = canvas.AccessibilityObject;
-                Assert.Equal(P2, canvas.Selected);
+                Assert.Equal(P1, canvas.Selected);
                 Assert.Null(diagram.GetSelected());
                 Assert.Null(diagram.GetFocused());
                 Assert.Null(diagram.GetChild(1));
                 Assert.Same(diagram, diagram.GetChild(0).Parent);
                 Assert.Equal(AccessibleStates.Linked | AccessibleStates.Focusable, diagram.GetChild(0).State);
+            }
+        }
+
+        [Fact]
+        public void An_empty_scene_with_a_failed_scenes_version_says_it_is_empty_as_the_paint_does()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles("v1")))
+            {
+                canvas.FailWith = new InvalidOperationException("boom");
+                canvas.PaintOnce().Dispose();
+                canvas.FailWith = null;
+                canvas.Scene = Scene("v1");
+                canvas.PaintOnce().Dispose();
+                Assert.Equal(DrawingCanvas.EmptyText, canvas.Message);
+                Assert.Equal(DrawingCanvas.EmptyText, canvas.AccessibilityObject.Description);
+                Assert.Equal(0, canvas.AccessibilityObject.GetChildCount());
             }
         }
 
