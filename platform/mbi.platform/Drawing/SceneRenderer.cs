@@ -76,6 +76,7 @@ namespace mbi.platform.drawing
             if (graphics == null) throw new ArgumentNullException(nameof(graphics));
             if (scene == null) throw new ArgumentNullException(nameof(scene));
             if (view == null) throw new ArgumentNullException(nameof(view));
+            Require.SameExaggeration(scene, view, nameof(view));
             Alive();
 
             GraphicsState caller = graphics.Save();
@@ -335,8 +336,8 @@ namespace mbi.platform.drawing
             PointF at = view.ToDevice(marker.Point);
             float r = (float)(marker.Radius(view) + widen / 2);
             Color colour = over ?? palette.Of(marker.Role);
-            float pen = (float)(2 * Marker.HalfPen(view) + widen);
-            if (r > LargestPixels || pen > LargestPixels) return;
+            double raw = 2 * Marker.HalfPen(view) + widen;
+            if (r > LargestPixels || raw > LargestPixels) return;
             switch (marker.Kind)
             {
                 case MarkerKind.Dot:
@@ -347,12 +348,15 @@ namespace mbi.platform.drawing
 
                     return;
                 case MarkerKind.Ring:
-                    g.DrawEllipse(pens.Get(colour, pen, LineKind.Solid), at.X - r, at.Y - r, 2 * r, 2 * r);
+                    // A curve, in whole pixels and at least 2 under 150 %, as every curve (#677; stage 5 round 3).
+                    g.DrawEllipse(pens.Get(colour, Whole(raw, view.Dpi, true), LineKind.Solid), at.X - r, at.Y - r, 2 * r, 2 * r);
                     return;
                 case MarkerKind.Cross:
-                    Pen cross = pens.Get(colour, pen, LineKind.Solid);
-                    g.DrawLine(cross, at.X - r, at.Y, at.X + r, at.Y);
-                    g.DrawLine(cross, at.X, at.Y - r, at.X, at.Y + r);
+                    // Two snapped arms, as every axis-aligned stroke (#677).
+                    double width = Whole(raw, view.Dpi, false);
+                    Pen cross = pens.Get(colour, width, LineKind.Solid);
+                    Snapped(g, cross, width, at.X - r, at.Y, at.X + r, at.Y);
+                    Snapped(g, cross, width, at.X, at.Y - r, at.X, at.Y + r);
                     return;
                 default:
                     throw new InvalidOperationException("The renderer has no drawing for the marker " + marker.Kind + ".");
@@ -454,14 +458,24 @@ namespace mbi.platform.drawing
                 if (symbol.Kind != SymbolKind.ScaleBar)
                     throw new InvalidOperationException("The renderer has no drawing for the symbol " + symbol.Kind + ".");
 
-                float pen = Math.Min(1.5f, s / 16), tick = s / 6;
-                Pen line = pens.Get(colour, pen, LineKind.Solid);
-                g.DrawLine(line, x + pen / 2, y, x + s - pen / 2, y);
-                g.DrawLine(line, x + pen / 2, y - tick, x + pen / 2, y + tick);
-                g.DrawLine(line, x + s - pen / 2, y - tick, x + s - pen / 2, y + tick);
+                // 1 DIP in snapped whole pixels, as every axis-aligned stroke (#677).
+                double width = Whole(view.DeviceLength(Marker.OutlineWidth, SizeUnit.Device), view.Dpi, false);
+                float pen = (float)width, tick = s / 6;
+                Pen line = pens.Get(colour, width, LineKind.Solid);
+                Snapped(g, line, width, x + pen / 2, y, x + s - pen / 2, y);
+                Snapped(g, line, width, x + pen / 2, y - tick, x + pen / 2, y + tick);
+                Snapped(g, line, width, x + s - pen / 2, y - tick, x + s - pen / 2, y + tick);
                 if (s / 3 >= SmallestEm)
                     g.DrawString(ScaleBarText(view, s), FontOf(s / 3), brush, new PointF(x + s / 2, y - s / 6), format);
             }
+        }
+
+        // Draws one axis-aligned line snapped to the device grid for a pen `width` whole pixels wide.
+        private static void Snapped(Graphics g, Pen pen, double width, float x1, float y1, float x2, float y2)
+        {
+            var points = new[] { new PointF(x1, y1), new PointF(x2, y2) };
+            Snap(points, false, width);
+            g.DrawLine(pen, points[0], points[1]);
         }
 
         // What a scale bar `pixels` long says: its length in metres, to the millimetre.

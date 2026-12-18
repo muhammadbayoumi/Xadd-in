@@ -84,9 +84,7 @@ namespace mbi.platform.drawing
             if (measure == null) throw new ArgumentNullException(nameof(measure));
             Require.Point(point, nameof(point));
             Require.Margin(tolerancePixels, nameof(tolerancePixels));
-            if (view.VerticalExaggeration != scene.VerticalExaggeration)
-                throw new ArgumentException("The view draws y " + view.VerticalExaggeration + " times x, and the scene "
-                                            + scene.VerticalExaggeration + " times.", nameof(view));
+            Require.SameExaggeration(scene, view, nameof(view));
 
             Primitive best = null;
             Layer bestLayer = null;
