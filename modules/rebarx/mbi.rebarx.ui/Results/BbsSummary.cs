@@ -18,9 +18,6 @@ namespace mbi.rebarx.ui.results
         /// <summary>The line that follows the counts while no Error stands.</summary>
         public const string Complete = "Every pile type is complete.";
 
-        /// <summary>The last line while a ring is written, whose shape code waits for #231 (plan decision 5).</summary>
-        public const string RingsPending = "The shape code of rings is pending.";
-
         /// <summary>
         /// The summary of a BBS built from an input (<see cref="BbsSchedule.Of(PileInput)"/>): the issues are its schedule's,
         /// and the findings its input's, so the two always belong together. The counts cover both, each finding once at its
@@ -44,7 +41,6 @@ namespace mbi.rebarx.ui.results
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");
             foreach (CellFindings group in BbsFindings.Group(input, issues))
                 lines.Add(Where(group.Cell) + ": " + string.Join("; ", group.Problems.Select(p => p.Message.TrimEnd('.')).Concat(group.Issues.Select(Item))));
-            if (bbs.Written.Any(t => t.Bars.Any(b => b.Role == BarRole.Ring))) lines.Add(RingsPending);
             return lines.AsReadOnly();
         }
 

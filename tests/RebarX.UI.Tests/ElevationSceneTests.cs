@@ -461,14 +461,14 @@ namespace RebarX.UI.Tests
             // 14 to 17: each longitudinal zone's bars, then each spiral stretch's pitch, 30 px outside the right face; a
             // spiral's 14 px below the middle of its stretch.
             double beside = 0.6 + 30 * across;
-            AssertLabel(Assert.IsType<Label>(annotation[14]), beside, -5.5, "20T25", LabelAlignment.MiddleLeft);
-            AssertLabel(Assert.IsType<Label>(annotation[15]), beside, -14.5, "10T25", LabelAlignment.MiddleLeft);
-            AssertLabel(Assert.IsType<Label>(annotation[16]), beside, -1.5 - 14 * down, "T12@100", LabelAlignment.MiddleLeft);
-            AssertLabel(Assert.IsType<Label>(annotation[17]), beside, -10.5 - 14 * down, "T12@150", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[14]), beside, -5.5, "20H25", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[15]), beside, -14.5, "10H25", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[16]), beside, -1.5 - 14 * down, "H12@100", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[17]), beside, -10.5 - 14 * down, "H12@150", LabelAlignment.MiddleLeft);
 
             // 18 and 19: the title, 18 px under the cage, and the note on the cage's proportion and the scene's exaggeration,
             // 34 px under it.
-            AssertLabel(Assert.IsType<Label>(annotation[18]), 0, -18 - 18 * down, "P1 \u00B7 rings T16 @ 2.00 m", LabelAlignment.Centre);
+            AssertLabel(Assert.IsType<Label>(annotation[18]), 0, -18 - 18 * down, "P1 \u00B7 rings H16 @ 2.00 m", LabelAlignment.Centre);
             AssertLabel(Assert.IsType<Label>(annotation[19]), 0, -18 - 34 * down, "drawn 4\u00D7 as tall as wide \u00B7 vertical 0.27",
                 LabelAlignment.Centre);
         }
@@ -510,7 +510,7 @@ namespace RebarX.UI.Tests
             var rings = new[] { new RingZoneRow(0, "P1", 0, 6000, 16, 2000), new RingZoneRow(1, "P1", 6000, 12000, 12, 3000) };
             PileTypeSchedule type = One(Schedule(Pile, "P1", SixteenT20, Spiral, rings));
 
-            Assert.Contains("P1 \u00B7 rings T16 @ 2.00 m, T12 @ 3.00 m",
+            Assert.Contains("P1 \u00B7 rings H16 @ 2.00 m, H12 @ 3.00 m",
                 Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(text => text.Text));
         }
 
@@ -529,8 +529,8 @@ namespace RebarX.UI.Tests
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal(new[] { "0.00", "1.61", "12.00", "A", "A", "B", "B", "16T20", "T10@128.8", "T10@150",
-                                     "P1 \u00B7 rings T16 @ 2.50 m", "drawn 4\u00D7 as tall as wide \u00B7 vertical 0.33" },
+                Assert.Equal(new[] { "0.00", "1.61", "12.00", "A", "A", "B", "B", "16H20", "H10@128.8", "H10@150",
+                                     "P1 \u00B7 rings H16 @ 2.50 m", "drawn 4\u00D7 as tall as wide \u00B7 vertical 0.33" },
                     Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(text => text.Text));
             }
             finally
@@ -600,10 +600,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_elevations_match_their_pictures()
         {
-            AssertPicture("rebarx-elevation-default", Uniform(), "P1's elevation: a 12.000 m cage of 16T20");
-            AssertPicture("rebarx-elevation-two-patterns", TwoPatterns(), "P1's elevation: 20T25, ten of them stopping at 12.000 m");
-            AssertPicture("rebarx-elevation-size-change", SizeChange(), "P1's elevation: 16T25 lapping 16T20 at 6.000 m");
-            AssertPicture("rebarx-elevation-four-bars", FourBars(), "P1's elevation: T25, T20 and T16, four bars of each line at 11.900 m");
+            AssertPicture("rebarx-elevation-default", Uniform(), "P1's elevation: a 12.000 m cage of 16H20");
+            AssertPicture("rebarx-elevation-two-patterns", TwoPatterns(), "P1's elevation: 20H25, ten of them stopping at 12.000 m");
+            AssertPicture("rebarx-elevation-size-change", SizeChange(), "P1's elevation: 16H25 lapping 16H20 at 6.000 m");
+            AssertPicture("rebarx-elevation-four-bars", FourBars(), "P1's elevation: H25, H20 and H16, four bars of each line at 11.900 m");
         }
 
         // ---- The inputs ----------------------------------------------------------------------------------------

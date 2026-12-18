@@ -13,7 +13,8 @@ The rules of v0.1, as this model and the core both apply them:
 - one lap per bar type, in bar diameters (the project's number); stock bars of one length;
 - the spiral is wound on the longitudinal bars, so the largest spiral bar sets the cage: inner diameter
   Di = D - 2 cover - 2 ds_max; a spiral zone of bar ds has centre-line Di + ds and outside diameter A = Di + 2 ds
-  (BS 8666 shape 77: A, B the pitch, C the turns); one turn is the exact helix sqrt((pi dc)^2 + B^2);
+  (BS 8666:2005 shape 77: A, B the pitch, C the turns); one turn is the exact helix sqrt((pi dc)^2 + B^2), the 2005
+  Table 3 length for B > A/5;
 - each spiral zone is its own run of bars (the owner's answer on #231); the spiral's top zone and its bottom zone each
   take 1.5 extra turns for that end, and a change of pitch is no end (the SpiralEndTurns option, #231
   issuecomment-7550283817);
@@ -54,7 +55,10 @@ import sys
 
 TOL = 1e-6          # mm: positions closer than this are one; a length this close above a step is that step
 STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its step, mm; the first is the default
-SCHEMA = "rebarx-pile-vectors/5"
+# The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
+# 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
+SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
+SCHEMA = "rebarx-pile-vectors/6"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -245,9 +249,9 @@ def longitudinal_bars(groups, stock, lap_phi, step):
     for start, end, d, lines in sorted(groups, key=lambda g: (g[0], -g[1], -g[2])):
         n, full, last = pieces(end - start, stock, lap_phi * d, step)
         if full:
-            bars.append(dict(role="longitudinal", shape="straight", code="00", bar=d, length=ceil_mm(stock, step),
+            bars.append(dict(role="longitudinal", shape="straight", bar=d, length=ceil_mm(stock, step),
                              perPile=lines * full, A=float(ceil_mm(stock, step)), B=None, C=None, **{"from": start, "to": end}))
-        bars.append(dict(role="longitudinal", shape="straight", code="00", bar=d, length=last,
+        bars.append(dict(role="longitudinal", shape="straight", bar=d, length=last,
                          perPile=lines, A=float(last), B=None, C=None, **{"from": start, "to": end}))
     return bars
 
@@ -287,9 +291,9 @@ def spiral_bars(zones, Di, stock, lap_phi, end_turns, step):
         n, full, last = pieces(total, stock, lap_phi * ds, step)
         if full:
             L = ceil_mm(stock, step)
-            bars.append(dict(role="spiral", shape="helix", code="77", bar=ds, length=L, perPile=full,
+            bars.append(dict(role="spiral", shape="helix", bar=ds, length=L, perPile=full,
                              A=A, B=pitch, C=L / per_turn, **{"from": z["from"], "to": z["to"]}))
-        bars.append(dict(role="spiral", shape="helix", code="77", bar=ds, length=last, perPile=1,
+        bars.append(dict(role="spiral", shape="helix", bar=ds, length=last, perPile=1,
                          A=A, B=pitch, C=last / per_turn, **{"from": z["from"], "to": z["to"]}))
     return bars
 
@@ -330,9 +334,10 @@ def ring_bars(zones, Di, sizes, lap_phi, mode, step):
             else:
                 marks.append([st, 1])
         for st, n in marks:
-            L = ceil_mm(math.pi * (Di - 2 * st[2] - dr) + lap_phi * dr, step)
-            bars.append(dict(role="ring", shape="ring", code=None, bar=dr, length=L, perPile=n,
-                             A=None, B=None, C=None, **{"from": max(z["from"], st[0]), "to": min(z["to"], st[1])}))
+            dcr = Di - 2 * st[2] - dr               # the ring's centre line
+            L = ceil_mm(math.pi * dcr + lap_phi * dr, step)
+            bars.append(dict(role="ring", shape="ring", bar=dr, length=L, perPile=n,     # shape 75: A outside, B the lap
+                             A=dcr + dr, B=lap_phi * dr, C=None, **{"from": max(z["from"], st[0]), "to": min(z["to"], st[1])}))
     return bars
 
 
@@ -340,6 +345,7 @@ def schedule(case):
     s = case["preferences"]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
     step = STEPS[s.get("cutLengthRounding") or "TwentyFiveMm"]
+    codes = SHAPE_CODES[s.get("barShapeReference") or "Bs8666Of2005"]
     laps = {"longitudinal": s["lapLongitudinal"], "spiral": s["lapSpiral"], "ring": s["lapRing"]}
     issues, types_out, kg_all = [], [], 0.0
 
@@ -436,6 +442,8 @@ def schedule(case):
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):
+            items = list(b.items())                 # the code after the shape, where the vectors keep it
+            b = bars[i - 1] = dict(items[:2] + [("code", codes[b["shape"]])] + items[2:])
             b["mark"] = "%s-%02d" % (mark, i)
             b["piles"] = piles
             b["total"] = b["perPile"] * piles
@@ -459,11 +467,11 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
-                rounding="TwentyFiveMm"):
+                rounding="TwentyFiveMm", shapes="Bs8666Of2005"):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
-                cutLengthRounding=rounding)
+                cutLengthRounding=rounding, barShapeReference=shapes)
 
 
 def cases():

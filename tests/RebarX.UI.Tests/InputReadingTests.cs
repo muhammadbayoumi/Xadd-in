@@ -95,7 +95,10 @@ namespace RebarX.UI.Tests
             Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Preferences, option)));
         }
 
-        /// <summary>Each option's choices read as the core's values of the same names, the words without their spaces.</summary>
+        /// <summary>
+        /// Each option's choices read as the core's values of the same names, the words without their spaces; a reference
+        /// reads as the value whose name a person writes, such as "BS 8666:2005" (<see cref="BarShapes.Name"/>, #669).
+        /// </summary>
         [Fact]
         public void Each_choice_reads_as_the_cores_value_of_its_name()
         {
@@ -107,11 +110,12 @@ namespace RebarX.UI.Tests
                 {
                     PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(option.Key, choice))));
                     object value = Enum.ToObject(option.Value, Options.Of(input.Project.Preferences, option.Key));
-                    Assert.Equal(choice.Replace(" ", ""), value.ToString(), ignoreCase: true);
+                    string name = value is BarShapeReference reference ? BarShapes.Name(reference) : value.ToString();
+                    Assert.Equal(choice.Replace(" ", ""), name.Replace(" ", ""), ignoreCase: true);
                     read++;
                 }
             }
-            Assert.Equal(15, read);
+            Assert.Equal(16, read);
         }
 
         [Theory]
@@ -145,6 +149,24 @@ namespace RebarX.UI.Tests
             Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
             Assert.Contains(BarRole.Ring, schedule.Types.Single().Blocked);
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
+        }
+
+        /// <summary>
+        /// Every option is read from its own cell: mistyped, each one reaches the core as no value of its enum and the core
+        /// refuses that cell (V-01), so no option is silently taken as its default (#669: the bar-shapes reference too).
+        /// </summary>
+        [Fact]
+        public void Every_option_mistyped_is_refused_on_its_own_cell()
+        {
+            foreach (KeyValuePair<string, Type> option in Options.All)
+            {
+                PileInput input = PileInput.Read(Example.Workbook(Example.Settings(SettingsWith(option.Key, "no such choice"))));
+
+                object value = Enum.ToObject(option.Value, Options.Of(input.Project.Preferences, option.Key));
+                Assert.False(Enum.IsDefined(option.Value, value), option.Key);
+                Assert.Contains(PileSchedule.Build(input.Project).Issues, i => i.RuleId == PileRules.ValueImpossible
+                                                                             && i.Cells.Any(c => c.Column == option.Key));
+            }
         }
 
         [Fact]
