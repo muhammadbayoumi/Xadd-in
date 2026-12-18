@@ -84,9 +84,7 @@ namespace mbi.platform.drawing
             if (measure == null) throw new ArgumentNullException(nameof(measure));
             Require.Point(point, nameof(point));
             Require.Margin(tolerancePixels, nameof(tolerancePixels));
-            if (view.VerticalExaggeration != scene.VerticalExaggeration)
-                throw new ArgumentException("The view draws y " + view.VerticalExaggeration + " times x, and the scene "
-                                            + scene.VerticalExaggeration + " times.", nameof(view));
+            Require.SameExaggeration(scene, view, nameof(view));
 
             Primitive best = null;
             Layer bestLayer = null;
@@ -188,20 +186,8 @@ namespace mbi.platform.drawing
             double turn = view.ToDeviceAngle(label.Angle), down = -v;   // radians clockwise; the device's y axis runs down
             double a = u * Math.Cos(turn) + down * Math.Sin(turn);
             double b = -u * Math.Sin(turn) + down * Math.Cos(turn);
-            double aFrom, aTo, bFrom, bTo;
-            switch (label.Alignment)
-            {
-                case LabelAlignment.TopLeft: aFrom = 0; aTo = width; bFrom = 0; bTo = height; break;
-                case LabelAlignment.TopCentre: aFrom = -width / 2; aTo = width / 2; bFrom = 0; bTo = height; break;
-                case LabelAlignment.TopRight: aFrom = -width; aTo = 0; bFrom = 0; bTo = height; break;
-                case LabelAlignment.MiddleLeft: aFrom = 0; aTo = width; bFrom = -height / 2; bTo = height / 2; break;
-                case LabelAlignment.Centre: aFrom = -width / 2; aTo = width / 2; bFrom = -height / 2; bTo = height / 2; break;
-                case LabelAlignment.MiddleRight: aFrom = -width; aTo = 0; bFrom = -height / 2; bTo = height / 2; break;
-                case LabelAlignment.BottomLeft: aFrom = 0; aTo = width; bFrom = -height; bTo = 0; break;
-                case LabelAlignment.BottomCentre: aFrom = -width / 2; aTo = width / 2; bFrom = -height; bTo = 0; break;
-                case LabelAlignment.BottomRight: aFrom = -width; aTo = 0; bFrom = -height; bTo = 0; break;
-                default: throw new InvalidOperationException("No box for a label aligned " + label.Alignment + ".");
-            }
+            (double across, double downward) = Label.BoxOffset(label.Alignment);
+            double aFrom = across * width, aTo = aFrom + width, bFrom = downward * height, bTo = bFrom + height;
             return Hypot(Math.Max(Math.Max(aFrom - a, a - aTo), 0), Math.Max(Math.Max(bFrom - b, b - bTo), 0));
         }
 

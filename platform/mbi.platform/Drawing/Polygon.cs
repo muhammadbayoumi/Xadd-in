@@ -13,6 +13,12 @@ namespace mbi.platform.drawing
     /// </summary>
     public sealed class Polygon : Primitive
     {
+        /// <summary>
+        /// How opaque an area's fill is drawn, from 0 to 1: the drawing under it still shows. Decided here once, for the
+        /// screen's renderer and the test pictures (the #789 review).
+        /// </summary>
+        public const double FillOpacity = 0.35;
+
         /// <summary>Creates a polygon. The loops are copied; a loop is closed without repeating its first point.</summary>
         /// <param name="entity">What the area is; empty for drawing only.</param>
         /// <param name="outer">The outer loop, of three or more points.</param>

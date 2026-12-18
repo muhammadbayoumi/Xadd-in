@@ -117,7 +117,7 @@ namespace Platform.Tests.Drawing
 
                     svg.Append("\" fill-rule=\"evenodd\"").Append(area.FillRole == null
                         ? " fill=\"none\""
-                        : " fill=\"" + SvgPicture.Colour(area.FillRole) + "\" fill-opacity=\"0.35\"");
+                        : " fill=\"" + SvgPicture.Colour(area.FillRole) + "\" fill-opacity=\"" + SvgPicture.N(Polygon.FillOpacity) + "\"");
                     if (area.Stroke.HasValue)
                     {
                         SvgPicture.StrokeOf(svg, view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit), area.Stroke.Value);

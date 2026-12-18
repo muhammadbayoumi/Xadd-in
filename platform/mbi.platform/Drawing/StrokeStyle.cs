@@ -27,6 +27,12 @@ namespace mbi.platform.drawing
 
         /// <summary>Dashes and dots in turn.</summary>
         DashDot,
+
+        /// <summary>
+        /// The phantom line of ISO 128-2, type 05: one long dash and two short ones in turn. A partly hidden line (the
+        /// owner's stage-6 answer 3 on #149, -7834551849).
+        /// </summary>
+        Phantom,
     }
 
     /// <summary>

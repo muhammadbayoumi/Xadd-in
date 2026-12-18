@@ -11,6 +11,14 @@ namespace mbi.platform.drawing
     /// </summary>
     internal static class Require
     {
+        // The view draws y as many times x as its scene, so what is drawn and what is picked never part (the #789 review).
+        public static void SameExaggeration(Scene scene, ViewTransform view, string name)
+        {
+            if (view.VerticalExaggeration != scene.VerticalExaggeration)
+                throw new ArgumentException("The view draws y " + view.VerticalExaggeration + " times x, and the scene "
+                                            + scene.VerticalExaggeration + " times.", name);
+        }
+
         public static double Finite(double value, string name)
         {
             if (double.IsNaN(value) || double.IsInfinity(value))
