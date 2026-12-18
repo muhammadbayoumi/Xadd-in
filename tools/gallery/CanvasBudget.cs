@@ -71,8 +71,8 @@ namespace mbi.gallery
         public static readonly int[] Dpis = { 96, 144, 192 };
 
         /// <summary>
-        /// A repaint over the kept buffer, in ms: what the pointer and the keys cost. The design's line for a step on the UI
-        /// thread, logged as a warning above 50 ms (D-M7, design 2.4.5).
+        /// A repaint over the kept buffer, in ms: what the pointer and the keys cost. D-M7's 50 ms (design 2.4.5), a
+        /// warning logged when module work in a state notification takes longer, taken as this session's own for a repaint.
         /// </summary>
         public const double RepaintBudgetMs = 50;
 
@@ -137,6 +137,7 @@ namespace mbi.gallery
                 // What was timed is what it is called: each full draw painted the scene, and no repaint did.
                 if (canvas.ScenePaints != draws + 1) throw new InvalidOperationException(name + ": " + canvas.ScenePaints + " scene paints in " + (draws + 1) + " full draws.");
                 canvas.Select(new SceneEntities(canvas.Scene).Order.FirstOrDefault());
+                if (canvas.Selected.IsEmpty) throw new InvalidOperationException(name + ": the repaint has no entity selected.");
                 canvas.PaintInto(screen);
                 var repaint = new List<double>();
                 for (int i = 0; i < draws; i++) repaint.Add(Time(() => canvas.PaintInto(screen)));
