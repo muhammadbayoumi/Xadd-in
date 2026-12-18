@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.window;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -121,11 +122,34 @@ namespace mbiXaddin.PlatformBridge
             SynchronizationContext uiContext = Bootstrapper.UiContext;
             var ui = new ModuleHostAdapter.UiDispatcherAdapter(
                 uiContext, Thread.CurrentThread.ManagedThreadId, logger, ShellHost.LogSource);
-            // No view yet: W-S6 passes its IShellView factory here as createView (#306), and until then the window opens
-            // empty, as ShellHost has it.
+            // W-S6 part 1's parts over the content: the drawn frame, A and E (#306).
             _shell = new ShellHost(
-                services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight);
+                services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
+                createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
             return _shell;
+        }
+
+        /// <summary>
+        /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
+        /// #306 -7806971430): <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForStart"/> hold the rules and
+        /// their sources; this gives them the read of the user's hive, read only, and the log. A change of Office's theme
+        /// while the window is open, and the user's own choice in Settings › Appearance, are #717.
+        /// </summary>
+        private static WindowTheme WindowThemeFor(ILoggerService logger)
+        {
+            var signals = new ThemeSignalSource(
+                ReadUserValue,
+                () => System.Windows.Forms.SystemInformation.HighContrast,
+                (message, ex) => logger?.LogWarning(message, SourceName));
+            return signals.StartTheme();
+        }
+
+        private static object ReadUserValue(string keyPath, string valueName)
+        {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath, false))
+            {
+                return key?.GetValue(valueName);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
