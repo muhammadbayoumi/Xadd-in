@@ -6,7 +6,7 @@ using Oxygen.Tokens;
 namespace mbi.platform.window
 {
     /// <summary>
-    /// The colours a <see cref="TableEditor"/> draws in (W-S7, #147): one Oxygen pack's roles (oxygen.json, v0.1.0, #626),
+    /// The colours a <c>TableEditor</c> draws in (W-S7, #147): one Oxygen pack's roles (oxygen.json, v0.1.0, #626),
     /// each translucent role laid over what is under it, because GDI+ fills a cell opaque. Windows draws the rest of the
     /// grid natively (D16). A Windows contrast theme takes Windows' own colours instead; the editor decides that itself.
     /// Which role each part takes is on W-S7's reference sheet (docs/platform/pages/2026-12-16-ws7-stage6/SHEET.md).
