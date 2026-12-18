@@ -888,6 +888,40 @@ namespace RebarX.Core.Tests
             Assert.False(schedule.IsComplete);
         }
 
+        [Theory]
+        [InlineData(1)]
+        [InlineData(-1)]
+        public void A_shape_reference_refused_stops_every_bar_of_every_type(int reference)
+        {
+            // Every bar's shape code and steel letter are read from it (#669); P2 has no rings, so its rings are not stopped.
+            var input = new Input { Preferences = Input.With(shapes: (BarShapeReference)reference) };
+            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BarShapeReference);
+            Assert.Equal("0", issue.Data["max"]);
+            Assert.Equal("true", issue.Data["whole"]);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
+                          (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked.OrderBy(r => r));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral }, Expect.Type(schedule, "P2").Blocked.OrderBy(r => r));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.False(schedule.IsComplete);
+        }
+
+        [Fact]
+        public void Every_bar_and_type_carries_the_projects_shape_reference()
+        {
+            PileTypeSchedule p1 = Expect.Type(new Input().Build(), "P1");
+
+            Assert.Equal(BarShapeReference.Bs8666Of2005, p1.ShapeReference);
+            Assert.All(p1.Bars, b => Assert.Equal(BarShapeReference.Bs8666Of2005, b.ShapeReference));
+        }
+
         [Fact]
         public void A_rounding_refused_still_finds_a_ring_longer_than_a_stock_bar_at_the_whole_mm()
         {
@@ -2463,7 +2497,7 @@ namespace RebarX.Core.Tests
             var rings = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).ToList();
             Assert.Equal(new[] { 4, 1, 2 }, rings.Select(r => r.PerPile));
             Assert.Equal(new[] { 0.0, 6000.0, 7000.0 }, rings.Select(r => r.From));
-            Assert.All(rings, r => Assert.Null(r.ShapeCode));
+            Assert.All(rings, r => Assert.Equal("75", r.ShapeCode));     // BS 8666:2005 shape 75, a lapped circle (#669)
         }
 
         [Theory]
@@ -2564,6 +2598,10 @@ namespace RebarX.Core.Tests
 
             ScheduleBar ring = p1.Bars[3];
             Assert.Equal(BarShape.Ring, ring.Shape);
+            Assert.Equal("75", ring.ShapeCode);     // BS 8666:2005 Table 3, shape 75: A the outside diameter, B the lap (#669)
+            Assert.Equal(774.0 + 16, ring.A);       // centre line 830 - 2 * 20 - 16, and one bar
+            Assert.Equal(40.0 * 16, ring.B);
+            Assert.Null(ring.C);
             Assert.Equal(BarCutting.RoundUp(Math.PI * 774 + 40 * 16, 25), ring.Length);
             Assert.Equal(6, ring.PerPile);
             Assert.Equal(p1.Bars.Sum(b => b.KgEach * b.PerPile), p1.KgPerPile, 9);

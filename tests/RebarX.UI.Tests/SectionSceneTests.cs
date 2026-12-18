@@ -343,7 +343,7 @@ namespace RebarX.UI.Tests
         {
             AssertPicture("rebarx-section-default", Uniform(), 0, "P1, section A at 6.000 m");
             AssertPicture("rebarx-section-stock-lap", StockLap(), 1, "P1, section B at 11.400 m, through a lap");
-            AssertPicture("rebarx-section-size-change", SizeChange(), 1, "P1, section B at 6.800 m, T25 lapping T20");
+            AssertPicture("rebarx-section-size-change", SizeChange(), 1, "P1, section B at 6.800 m, H25 lapping H20");
             AssertPicture("rebarx-section-three-bars", ThreeBars(), 1, "P1, section B at 11.750 m, three bars of each line");
         }
 

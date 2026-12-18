@@ -96,7 +96,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_ring_has_its_shape_code_and_dimensions_empty()
+        public void A_ring_is_shape_75_with_its_outside_diameter_and_lap()
         {
             PileSchedule schedule = Schedule(1,
                 new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
@@ -104,12 +104,16 @@ namespace RebarX.UI.Tests
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
             ScheduleBar ring = schedule.Types.Single().Bars.First(b => b.Role == BarRole.Ring);
-            Assert.Null(ring.ShapeCode);
+            Assert.Equal("75", ring.ShapeCode);
 
             IReadOnlyList<CellValue> row = BbsSchedule.Of(schedule).Table.Rows.Single(r => r[1].Text == ring.Mark);
 
-            Assert.Equal(new[] { CellKind.Empty, CellKind.Empty, CellKind.Empty, CellKind.Empty },
-                         new[] { row[7].Kind, row[8].Kind, row[9].Kind, row[10].Kind });
+            // BS 8666:2005 Table 3, shape 75 (#669): A the outside diameter, 1000 - 2 * 75 - 2 * 10 - 2 * 20 - 16 + 16 = 790;
+            // B the lap, 40 * 16 = 640; no C.
+            Assert.Equal("75", row[7].Text);
+            Assert.Equal(790, row[8].Number);
+            Assert.Equal(640, row[9].Number);
+            Assert.Equal(CellKind.Empty, row[10].Kind);
             Assert.Equal(BbsSchedule.Kg(ring.KgTotal), row[11].Number);
         }
 
@@ -190,15 +194,19 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P3" }, bbs.Written.Select(t => t.Mark));
         }
 
-        /// <summary>The size is written the same in every culture: under one that writes a decimal comma, still "T12.5".</summary>
+        /// <summary>
+        /// The size is the reference's steel letter and the diameter, the same in every culture: under one that writes a decimal
+        /// comma, still "H12.5" (BS 8666:2005 Table 1: H, grade B500A, B500B or B500C; #669).
+        /// </summary>
         [Fact]
-        public void A_bar_size_is_T_and_its_diameter_in_any_culture()
+        public void A_bar_size_is_H_and_its_diameter_in_any_culture()
         {
             CultureInfo before = CultureInfo.CurrentCulture;
             try
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal(new[] { "T16", "T12.5" }, new[] { BbsSchedule.Size(16), BbsSchedule.Size(12.5) });
+                Assert.Equal(new[] { "H16", "H12.5" }, new[] { BbsSchedule.Size(16, BarShapeReference.Bs8666Of2005),
+                                                                BbsSchedule.Size(12.5, BarShapeReference.Bs8666Of2005) });
             }
             finally
             {

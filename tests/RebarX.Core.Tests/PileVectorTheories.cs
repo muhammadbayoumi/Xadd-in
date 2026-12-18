@@ -129,6 +129,7 @@ namespace RebarX.Core.Tests
                                             Option<RingDistribution>(s, "ringDistribution"),
                                             Option<SpiralEndTurns>(s, "spiralEndTurns"),
                                             Option<CutLengthRounding>(s, "cutLengthRounding"),
+                                            Option<BarShapeReference>(s, "barShapeReference"),
                                             (double)s["cover"]);
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],

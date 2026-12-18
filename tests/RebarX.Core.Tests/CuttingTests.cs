@@ -146,6 +146,31 @@ namespace RebarX.Core.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.Step((CutLengthRounding)2));
         }
 
+        [Theory]
+        [InlineData(BarShape.Straight, "00")]     // BS 8666:2005 Table 3, shape 00: straight, L = A
+        [InlineData(BarShape.Helix, "77")]        // Table 3, shape 77: a helix, A outside diameter, B pitch, C turns
+        [InlineData(BarShape.Ring, "75")]         // Table 3, shape 75: a lapped circle, L = pi (A - d) + B
+        public void BS_8666_2005_gives_each_shape_its_code(BarShape shape, string code)
+        {
+            Assert.Equal(code, BarShapes.Code(BarShapeReference.Bs8666Of2005, shape));
+        }
+
+        [Fact]
+        public void A_new_project_takes_BS_8666_2005_and_its_steel_letter_H()
+        {
+            // The owner's answer, #669 issuecomment-7799899845: «أ: BS 8666:2005 (مُوصى به)».
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100);
+
+            Assert.Equal(BarShapeReference.Bs8666Of2005, preferences.BarShapeReference);
+            Assert.Equal(BarShapeReference.Bs8666Of2005, default(BarShapeReference));
+            Assert.Equal("H", BarShapes.SteelLetter(BarShapeReference.Bs8666Of2005));     // BS 8666:2005 Table 1: H, B500A, B500B or B500C
+            Assert.Equal("BS 8666:2005", BarShapes.Name(BarShapeReference.Bs8666Of2005));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Code((BarShapeReference)1, BarShape.Straight));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Code(BarShapeReference.Bs8666Of2005, (BarShape)3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.SteelLetter((BarShapeReference)1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Name((BarShapeReference)1));
+        }
+
         [Fact]
         public void A_bar_weighs_its_diameter_squared_over_162_kg_a_metre()
         {
