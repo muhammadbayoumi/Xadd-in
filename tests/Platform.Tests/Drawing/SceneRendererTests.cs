@@ -115,6 +115,62 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        // #149 stage 5 round 3: a curve is always blended at its edges, so a 1 DIP curve at 100 % gets 2 device pixels and
+        // keeps a core in its role's full colour.
+        [Fact]
+        public void A_thin_curve_keeps_a_core_in_its_roles_colour_at_100_percent()
+        {
+            var thin = new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device);
+            var ring = new Arc(P1, new Point2(0, 0), 30.3, 0, 2 * Math.PI, thin);
+            using (Bitmap picture = Draw(Scene(ring), View(100, 100, 0, 0, 1)))
+            {
+                int full = 0, crossings = 0;
+                for (int a = 0; a < 360; a += 5)
+                {
+                    double t = a * Math.PI / 180;
+                    bool hit = false;
+                    for (double r = 27; r <= 34 && !hit; r += 0.25)
+                    {
+                        int x = (int)Math.Floor(50 + r * Math.Cos(t)), y = (int)Math.Floor(50 - r * Math.Sin(t));
+                        hit = Near(picture.GetPixel(x, y), Bar);
+                    }
+
+                    crossings++;
+                    if (hit) full++;
+                }
+
+                Assert.Equal(crossings, full);
+            }
+        }
+
+        // A stroke weighs the same at every scale: its least width is 1 DIP, not 1 device pixel.
+        [Fact]
+        public void A_hairline_is_at_least_one_DIP_wide_at_every_scale()
+        {
+            var hair = new Polyline(P1, new[] { new Point2(-40, 0), new Point2(40, 0) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 0.001, SizeUnit.World));
+            using (Bitmap picture = Draw(Scene(hair), new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 192)))
+            {
+                Assert.Equal((2, 0), Crossing(picture, 50, vertical: false));
+            }
+        }
+
+        // Dash patterns are in DIP: at 200 % the first dash of a dashed line is twice as many pixels as at 100 %.
+        [Theory]
+        [InlineData(96)]
+        [InlineData(192)]
+        public void A_dash_keeps_its_length_in_DIP(int dpi)
+        {
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(200, 100), dpi);
+            using (Bitmap picture = Draw(Scene(Line(-90, 0, 90, 0, "drawing.bar.1", 1, LineKind.Dashed)), view))
+            {
+                int row = 50, x = 0;
+                while (x < picture.Width && !Near(picture.GetPixel(x, row), Bar)) x++;
+                int start = x;
+                while (x < picture.Width && Near(picture.GetPixel(x, row), Bar)) x++;
+                Assert.InRange(x - start, 6 * dpi / 96 - 1, 6 * dpi / 96 + 1);
+            }
+        }
+
         // Walks across a stroke through `through` (a row for a vertical stroke, a column for a horizontal one) and counts
         // the pixels in the stroke's colour and those that are neither it nor the paper.
         private static (int Inked, int Blended) Crossing(Bitmap picture, int through, bool vertical, int from = 30, int to = 70, Color? colour = null)
