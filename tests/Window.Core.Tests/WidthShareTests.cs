@@ -88,6 +88,8 @@ namespace Window.Core.Tests
                     int beside = share.SidebarWidth;
                     bool panelFits = !sidebarOn || width - sidebar - 320 >= 320;
                     bool room = width > 700 && width - sidebar - (open == "pane" ? pane : 0) >= 320;
+                    // Off, the sidebar leaves its icons, 48 wide, wherever the window is wider than 700 (#807).
+                    bool rail = !sidebarOn && width > 700;
 
                     Assert.False(share.SidebarOverPage, at);
                     Assert.True(beside + share.PageWidth + share.SidePaneWidth + share.ActivityPanelWidth == width, at);
@@ -99,8 +101,9 @@ namespace Window.Core.Tests
                         Assert.True(share.SidePaneWidth >= Math.Min(280, width) && share.SidePaneWidth <= pane, at);
                     else
                         Assert.True(share.SidePaneWidth == 0, at);
-                    Assert.True(beside == (sidebarOn && room ? sidebar : 0), at);
-                    Assert.True(share.ShowsModeSwitch == (beside > 0), at);
+                    Assert.True(beside == (sidebarOn && room ? sidebar : rail ? 48 : 0), at);
+                    Assert.True(share.SidebarCompact == rail, at);
+                    Assert.True(share.ShowsModeSwitch == (sidebarOn && room), at);
 
                     // Widening never hides a part that showed at a narrower width.
                     Assert.True(!sidebarShown || beside > 0, at);
@@ -277,19 +280,21 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Where_the_sidebar_has_room_the_toggle_turns_it_off_and_on()
+        public void Where_the_sidebar_has_room_the_toggle_turns_it_to_its_icons_and_back()
         {
             var share = new WidthShare(1280, 280, 280);
 
             share.ToggleSidebar();
             Assert.False(share.SidebarOn);
             Assert.False(share.SidebarOverPage);
-            Assert.Equal(0, share.SidebarWidth);
-            Assert.Equal(1280, share.PageWidth);
+            Assert.True(share.SidebarCompact);
+            Assert.Equal(48, share.SidebarWidth);
+            Assert.Equal(1232, share.PageWidth);
             Assert.False(share.ShowsModeSwitch);
 
             share.ToggleSidebar();
             Assert.True(share.SidebarOn);
+            Assert.False(share.SidebarCompact);
             Assert.Equal(280, share.SidebarWidth);
             Assert.Equal(1000, share.PageWidth);
             Assert.True(share.ShowsModeSwitch);
@@ -310,6 +315,7 @@ namespace Window.Core.Tests
             share.ToggleSidebar();
             Assert.False(share.SidebarOverPage);
             Assert.False(share.SidebarOn);
+            Assert.False(share.SidebarCompact);
             Assert.Equal(0, share.SidebarWidth);
             Assert.Equal(700, share.PageWidth);
 
@@ -351,8 +357,9 @@ namespace Window.Core.Tests
             closed.ToggleSidebar();
             closed.Resize(1280);
             Assert.False(closed.SidebarOn);
-            Assert.Equal(0, closed.SidebarWidth);
-            Assert.Equal(1280, closed.PageWidth);
+            Assert.True(closed.SidebarCompact);
+            Assert.Equal(48, closed.SidebarWidth);
+            Assert.Equal(1232, closed.PageWidth);
             Assert.False(closed.ShowsModeSwitch);
         }
 
@@ -380,9 +387,9 @@ namespace Window.Core.Tests
 
             // With the sidebar off nothing holds the panel back, and the toggle turns the sidebar on again beside it.
             share.ToggleSidebar();
-            Assert.Equal(0, share.SidebarWidth);
+            Assert.Equal(48, share.SidebarWidth);
             Assert.Equal(320, share.ActivityPanelWidth);
-            Assert.Equal(739, share.PageWidth);
+            Assert.Equal(691, share.PageWidth);
             share.ToggleSidebar();
             Assert.False(share.SidebarOverPage);
             Assert.Equal(420, share.SidebarWidth);
@@ -552,6 +559,78 @@ namespace Window.Core.Tests
             Assert.Equal(0, share.SidebarWidth);
             Assert.Equal(1680, share.SidePaneWidth);
             Assert.Equal(320, share.PageWidth);
+        }
+            // The sidebar's icons, 48 wide: NavigationView's CompactPaneLength in Left mode, which its menu button closes the
+        // open pane to (#181 -7741202976, Oxygen's mandate; #807). The width rule stays the owner's 700.
+        [Fact]
+        public void Off_the_sidebar_leaves_its_icons_48_wide_wider_than_700_and_nothing_at_700_or_narrower()
+        {
+            var share = new WidthShare(1280, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            share.ToggleSidebar();
+
+            share.Resize(701);
+            Assert.True(share.SidebarCompact);
+            Assert.Equal(WindowSizes.SidebarCompactWidth, share.SidebarWidth);
+            Assert.Equal(653, share.PageWidth);
+
+            share.Resize(700);
+            Assert.False(share.SidebarCompact);
+            Assert.Equal(0, share.SidebarWidth);
+            Assert.Equal(700, share.PageWidth);
+
+            share.Resize(701);
+            Assert.True(share.SidebarCompact);
+            Assert.Equal(48, share.SidebarWidth);
+        }
+
+        [Fact]
+        public void The_icons_keep_their_48_beside_an_open_side_pane_which_narrows_for_the_page_s_floor()
+        {
+            var share = new WidthShare(1280, WindowSizes.SidebarWidth, 520);
+            share.ToggleSidebar();
+            share.OpenSidePane();
+
+            share.Resize(701);
+            Assert.True(share.SidebarCompact);
+            Assert.Equal(48, share.SidebarWidth);
+            Assert.Equal(333, share.SidePaneWidth);
+            Assert.Equal(320, share.PageWidth);
+
+            // The side pane's drag stops where the page would fall under its floor, the icons counted.
+            share.Resize(1000);
+            share.DragSidePane(900);
+            Assert.Equal(632, share.SidePaneWidth);
+            Assert.Equal(320, share.PageWidth);
+        }
+
+        [Fact]
+        public void Where_the_sidebar_has_no_room_its_icons_turn_to_the_sidebar_over_the_page()
+        {
+            // 760 - 320 - 320 leaves 120: no room for the open sidebar beside the side pane.
+            var share = new WidthShare(1280, WindowSizes.SidebarWidth, 320);
+            share.ToggleSidebar();
+            share.OpenSidePane();
+            share.Resize(760);
+            Assert.True(share.SidebarCompact);
+
+            share.ToggleSidebar();
+            Assert.True(share.SidebarOverPage);
+            Assert.False(share.SidebarCompact);
+            Assert.Equal(320, share.SidebarWidth);
+            Assert.Equal(440, share.PageWidth);
+
+            share.ToggleSidebar();
+            Assert.False(share.SidebarOverPage);
+            Assert.True(share.SidebarCompact);
+            Assert.Equal(48, share.SidebarWidth);
+        }
+
+        [Fact]
+        public void A_new_window_shows_its_sidebar_open_not_its_icons()
+        {
+            Assert.False(new WidthShare(1280, 320, 320).SidebarCompact);
+            Assert.False(new WidthShare(701, 320, 320).SidebarCompact);
+            Assert.False(new WidthShare(700, 320, 320).SidebarCompact);
         }
     }
 }
