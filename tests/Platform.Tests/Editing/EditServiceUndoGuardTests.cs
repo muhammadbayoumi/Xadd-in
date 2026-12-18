@@ -215,5 +215,35 @@ namespace Platform.Tests.Editing
             EditTicket undo = rig.Service.Undo();
             Assert.Equal(EditRefusal.Conflict, undo.Refusal);
             Assert.Equal(N(99), rig.Cell(5, "Length")); }
+        // #770 gate round 2, the session's own mutants R3-5 and R3-9.
+
+        [Fact]
+        public void A_partly_written_undo_that_waited_is_written_on_retry_when_nothing_changed()
+        {
+            Rig rig = Three();
+            string before = Picture(rig);
+            rig.Service.Submit(new EditBatch("Both").Set("items", rig.At(5), "Length", N(25)).InsertRow("items", 3, NewRow(7, "new")));
+            rig.Script.DeletesBusy = 1;
+            Assert.Equal(EditStatus.Waiting, rig.Service.Undo().Status);
+
+            Assert.Equal(0, rig.Service.RetryPending());
+
+            Assert.Equal(EditStatus.Written, rig.Ended.Last().Status);
+            Assert.Equal(before, Picture(rig));
+            Assert.True(rig.Service.CanRedo);
+        }
+
+        [Fact]
+        public void An_insert_not_read_back_is_still_refused_once_a_cell_it_left_blank_is_filled_by_hand()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Insert").InsertRow("items", 1, NewRow(7, "new"))).Status);
+            rig.Store.SetCell("items", 5, "Length", N(99));
+            rig.Service.Reload();
+
+            Assert.Equal(EditRefusal.Conflict, rig.Service.Undo().Refusal);
+            Assert.Equal(N(99), rig.Cell(5, "Length"));
+        }
     }
 }
