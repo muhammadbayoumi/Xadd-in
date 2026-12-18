@@ -38,7 +38,10 @@ namespace mbi.gallery
         public int Buffers { get; set; }
     }
 
-    /// <summary>What a soak saw: a sample after its first cycle, at each interval, and at its end; and every broken rule.</summary>
+    /// <summary>
+    /// What a soak saw: a sample once its cycle has visited every state (<see cref="CanvasBudget.WarmCycles"/>), then at
+    /// each interval and at its end; and every broken rule.
+    /// </summary>
     public sealed class SoakReport
     {
         public int Windows { get; set; }
@@ -90,6 +93,14 @@ namespace mbi.gallery
 
         public static readonly Size SoakCanvas = new Size(1280, 720);
 
+        /// <summary>
+        /// The cycles after which the soak has visited every state its steps make (the scenes repeat every 3 cycles, the hide
+        /// every 3, the palette every 4 and the DPI every 10): their least common multiple. Its first sample is taken here,
+        /// so a cache that fills on a state's first visit is not counted as growth. Seen in the hour of 2026-12-18: GDI
+        /// objects rose from 61 to 71 by the first minute, then stayed at 71 for 17,653 cycles.
+        /// </summary>
+        public const int WarmCycles = 60;
+
         /// <summary>The scenes measured: RebarX's two (budgeted) and the dense fake (reported only: no module draws one in phase 1).</summary>
         public static readonly (string Name, Func<string, Scene> Make, bool Budgeted)[] Measured =
         {
@@ -139,7 +150,7 @@ namespace mbi.gallery
         /// Opens <see cref="SoakWindows"/> windows at <paramref name="location"/> and runs <paramref name="cycles"/> cycles
         /// (or until <paramref name="until"/> passes, when it is given): each window takes a new version of the next scene,
         /// selects and clears, is resized, and now and then changes palette and DPI, and is hidden and shown again. A sample
-        /// is taken after the first cycle, every <paramref name="sampleEvery"/>, and after the last. Runs on an STA thread.
+        /// is taken after <see cref="WarmCycles"/>, every <paramref name="sampleEvery"/>, and after the last. Runs on an STA thread.
         /// </summary>
         public static SoakReport Soak(int cycles, TimeSpan? until, TimeSpan sampleEvery, Point location)
         {
@@ -163,7 +174,7 @@ namespace mbi.gallery
                 {
                     cycle++;
                     for (int w = 0; w < forms.Count; w++) Step(forms[w], screen.Graphics, cycle, w, report);
-                    if (cycle == 1 || watch.Elapsed >= nextSample)
+                    if (cycle == WarmCycles || (cycle > WarmCycles && watch.Elapsed >= nextSample))
                     {
                         report.Samples.Add(Sample(cycle, watch.Elapsed, forms));
                         nextSample = watch.Elapsed + sampleEvery;

@@ -45,11 +45,12 @@ namespace Gallery.Tests
         public void Three_windows_drawing_for_many_cycles_keep_handles_and_memory_flat_and_release_hidden_buffers()
         {
             SoakReport report = null;
-            Sta.Run(() => report = CanvasBudget.Soak(60, null, TimeSpan.FromMinutes(1), OffScreen), TimeSpan.FromMinutes(5));
+            Sta.Run(() => report = CanvasBudget.Soak(2 * CanvasBudget.WarmCycles, null, TimeSpan.FromMinutes(1), OffScreen), TimeSpan.FromMinutes(5));
 
             Assert.Equal(CanvasBudget.SoakWindows, report.Windows);
-            Assert.Equal(60, report.Cycles);
-            Assert.Equal(CanvasBudget.SoakWindows * 60 / 3, report.Hides);
+            Assert.Equal(2 * CanvasBudget.WarmCycles, report.Cycles);
+            Assert.Equal(CanvasBudget.WarmCycles, report.Warm.Cycle);
+            Assert.Equal(CanvasBudget.SoakWindows * 2 * CanvasBudget.WarmCycles / 3, report.Hides);
             Assert.Equal(CanvasBudget.SoakWindows, report.End.Buffers);
             Assert.Empty(CanvasBudget.Broken(report));
             output.WriteLine(string.Format(CultureInfo.InvariantCulture,
