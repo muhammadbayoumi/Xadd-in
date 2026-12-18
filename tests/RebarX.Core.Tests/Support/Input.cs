@@ -50,10 +50,10 @@ namespace RebarX.Core.Tests.Support
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
                                         CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm,
                                         BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
-                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type)
+                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
-                                    rings, endTurns, rounding, shapes, keyPlan);
+                                    rings, endTurns, rounding, shapes, keyPlan, projection: projection);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>

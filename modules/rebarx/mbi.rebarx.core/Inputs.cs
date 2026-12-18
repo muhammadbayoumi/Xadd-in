@@ -84,6 +84,12 @@ namespace mbi.rebarx.core
         /// <summary>Column: which piles the drawing sheet's key plan shows (<see cref="mbi.rebarx.core.KeyPlanPiles"/>).</summary>
         public const string KeyPlanPiles = "KeyPlanPiles";
 
+        /// <summary>
+        /// Column: how far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters
+        /// (#788 item 3).
+        /// </summary>
+        public const string Projection = "Projection";
+
         /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
         public const string Type = "Type";
 
@@ -337,6 +343,12 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double DefaultCover = 75;
 
+        /// <summary>
+        /// The projection into the pile cap a new project starts with, in bar diameters: the example the owner approved
+        /// (#788 item 3, «اوافق على الموصى» on #660 issuecomment-7834487602), the drawn page's own, typed as laps are.
+        /// </summary>
+        public const double DefaultProjection = 40;
+
         /// <summary>Creates the project's numbers.</summary>
         /// <param name="stockLength">The length of a stock bar, mm.</param>
         /// <param name="lapLongitudinal">
@@ -361,6 +373,10 @@ namespace mbi.rebarx.core
         /// The clear cover to the spiral, mm, that a type which gives none takes; NaN when blank, refused only if a type
         /// takes it.
         /// </param>
+        /// <param name="projection">
+        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters; NaN when
+        /// blank, which projects nothing.
+        /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -370,7 +386,8 @@ namespace mbi.rebarx.core
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
-                               KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN)
+                               KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
+                               double projection = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -387,6 +404,7 @@ namespace mbi.rebarx.core
             BarShapeReference = barShapeReference;
             KeyPlanPiles = keyPlanPiles;
             Cover = cover;
+            Projection = projection;
         }
 
         /// <summary>The length of a stock bar, mm.</summary>
@@ -439,6 +457,14 @@ namespace mbi.rebarx.core
 
         /// <summary>Which piles the drawing sheet's key plan shows; a value outside the enum is refused.</summary>
         public KeyPlanPiles KeyPlanPiles { get; }
+
+        /// <summary>
+        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters (#788 item
+        /// 3, the owner's «اوافق على الموصى» on #660 issuecomment-7834487602); NaN when blank, which projects nothing. Each
+        /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock
+        /// bars again (#344).
+        /// </summary>
+        public double Projection { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
