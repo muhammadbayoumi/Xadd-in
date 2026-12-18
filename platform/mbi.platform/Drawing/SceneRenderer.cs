@@ -460,12 +460,12 @@ namespace mbi.platform.drawing
         /// <summary>
         /// A stroke's width in whole device pixels, so a snapped stroke has no half-inked edge (#677). The least is 1 DIP, so a
         /// stroke weighs the same at every scale; a curve, which anti-aliasing always blends, gets at least 2 device pixels, so
-        /// its core keeps its role's full colour at 100 % (#149 stage 5, round 3).
+        /// its core keeps its role's full colour under 150 % (#149 stage 5, rounds 3 and 4).
         /// </summary>
         internal static double Whole(double width, double dpi, bool curved)
         {
             double least = Math.Max(1, Math.Round(dpi / 96, MidpointRounding.AwayFromZero));
-            if (curved) least = Math.Max(least, 2);
+            if (curved && dpi < 144) least = Math.Max(least, 2);   // from 150 % plain anti-aliasing keeps the core (round 4)
             return Math.Max(least, Math.Round(width, MidpointRounding.AwayFromZero));
         }
 

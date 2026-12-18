@@ -154,6 +154,20 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        // Whole pixels are for snapped straight lines only: a slanted 1 DIP line at 150 % keeps its 1.5 px, so a dense
+        // spiral weighs the same at 150 % as at 100 % and 200 % (stage 5 round 4).
+        [Fact]
+        public void A_slanted_stroke_keeps_its_exact_width_at_150_percent()
+        {
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(150, 150), 144);
+            using (Bitmap picture = Draw(Scene(Line(-40, -4, 40, 4, "drawing.bar.1", 1)), view))
+            {
+                double ink = 0;
+                for (int y = 0; y < picture.Height; y++) ink += Math.Max(0, Coverage(picture.GetPixel(75, y), Bar));
+                Assert.InRange(ink, 1.3, 1.75);
+            }
+        }
+
         // Dash patterns are in DIP: at 200 % the first dash of a dashed line is twice as many pixels as at 100 %.
         [Theory]
         [InlineData(96)]
