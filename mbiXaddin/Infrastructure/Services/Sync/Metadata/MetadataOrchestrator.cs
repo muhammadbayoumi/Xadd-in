@@ -299,14 +299,17 @@ namespace mbiXaddin.Infrastructure.Services
                 LastLeftOut = LeftOutConfigKeys.None;
                 var defsLeftOut = KeepRowsWithoutCriticalFindings(rawDefs.Valid, "SYS_DEFINITIONS");
                 var colsLeftOut = KeepRowsWithoutCriticalFindings(rawCols.Valid, "SYS_SCHEMA_RULES");
-                var sourcesLeftOut = KeepRowsWithoutCriticalFindings(rawSources.Valid, "SYS_DATA_SOURCES");
+                // SOURCE_URI is never cached, so the read-back skips its check: a blank link must not leave the
+                // source out here either, or the online and cache-boot registries differ again (#729).
+                var sourcesLeftOut = KeepRowsWithoutCriticalFindings(rawSources.Valid, "SYS_DATA_SOURCES",
+                    SourceSkipValidationFields);
                 var mapsLeftOut = KeepRowsWithoutCriticalFindings(rawMaps.Valid, "SYS_DATA_MAP");
                 KeepRowsWithoutCriticalFindings(rawViews.Valid, "SYS_EXPORT_VIEWS");
                 KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
 
                 // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729).
                 LastLeftOut = new LeftOutConfigKeys(
-                    defsLeftOut.Select(d => d.ENTITY_KEY),
+                    defsLeftOut.Select(d => (d.ENTITY_KEY, d.DISPLAY_NAME)),
                     sourcesLeftOut.Select(src => (src.TARGET_ENTITY_KEY, src.SOURCE_KEY)));
 
                 // ═══════════ PHASE 1.1: COMPLETENESS GATE (D3/D6) ═══════════
@@ -857,8 +860,10 @@ namespace mbiXaddin.Infrastructure.Services
         /// key (#700); its verdict says whether the row is kept or left out. Never throws: when validation
         /// itself fails, the rows are kept as fetched and the failure is logged.
         /// </remarks>
+        /// <param name="dropIgnoresFields">Fields whose Critical findings do not leave the row out.</param>
         /// <returns>The rows left out.</returns>
-        private List<T> KeepRowsWithoutCriticalFindings<T>(List<T> rows, string sourceTable)
+        private List<T> KeepRowsWithoutCriticalFindings<T>(List<T> rows, string sourceTable,
+            ICollection<string> dropIgnoresFields = null)
             where T : IValidatableEntity
         {
             try
@@ -868,6 +873,7 @@ namespace mbiXaddin.Infrastructure.Services
                     SourceTable = sourceTable,
                     FailureOutcome = MetadataRowKeptOutcome,
                     CriticalOutcome = MetadataRowDroppedOutcome,
+                    DropIgnoresFields = dropIgnoresFields,
                 }, out var summary);
 
                 if (summary == null) return leftOut;

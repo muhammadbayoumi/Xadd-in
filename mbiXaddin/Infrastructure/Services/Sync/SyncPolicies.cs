@@ -290,35 +290,50 @@ namespace mbiXaddin.Infrastructure.Services
     /// </summary>
     public sealed class LeftOutConfigKeys
     {
-        private readonly HashSet<string> _entities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _entities = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _sourceEntities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Nothing left out (an offline load, a cache hit, or a clean sheet).</summary>
         public static readonly LeftOutConfigKeys None = new LeftOutConfigKeys(null, null);
 
-        /// <param name="entityKeys">ENTITY_KEY of each left-out SYS_DEFINITIONS row. Blank keys are ignored.</param>
-        /// <param name="sources">(TARGET_ENTITY_KEY, SOURCE_KEY) of each left-out SYS_DATA_SOURCES row.</param>
-        public LeftOutConfigKeys(IEnumerable<string> entityKeys, IEnumerable<(string Entity, string Source)> sources)
+        /// <param name="definitions">(ENTITY_KEY, DISPLAY_NAME) of each left-out SYS_DEFINITIONS row. Blank keys
+        /// are ignored: such a row never had a table.</param>
+        /// <param name="sources">(TARGET_ENTITY_KEY, SOURCE_KEY) of each left-out SYS_DATA_SOURCES row. A blank
+        /// target is ignored (the row was never linked to a table); a blank source key is kept as one.</param>
+        public LeftOutConfigKeys(IEnumerable<(string Key, string DisplayName)> definitions,
+            IEnumerable<(string Entity, string Source)> sources)
         {
-            foreach (var key in entityKeys ?? Enumerable.Empty<string>())
-                if (!string.IsNullOrWhiteSpace(key)) _entities.Add(key.Trim());
+            foreach (var (key, display) in definitions ?? Enumerable.Empty<(string, string)>())
+                if (!string.IsNullOrWhiteSpace(key)) _entities[key.Trim()] = display;
             foreach (var (entity, source) in sources ?? Enumerable.Empty<(string, string)>())
-                if (!string.IsNullOrWhiteSpace(entity) && !string.IsNullOrWhiteSpace(source))
-                    _sources.Add(Pair(entity, source));
+            {
+                if (string.IsNullOrWhiteSpace(entity)) continue;
+                _sources.Add(Pair(entity, source));
+                _sourceEntities.Add(entity.Trim());
+            }
         }
 
         public bool IsEmpty => _entities.Count == 0 && _sources.Count == 0;
 
+        /// <summary>The left-out definitions: their table name and display name (for library files).</summary>
+        public IEnumerable<KeyValuePair<string, string>> Definitions => _entities;
+
         /// <summary>true when <paramref name="table"/> belongs to a definition left out this sync.</summary>
-        public bool KeepsTable(string table) => table != null && _entities.Contains(table);
+        public bool KeepsTable(string table) => table != null && _entities.ContainsKey(table);
 
         /// <summary>
         /// true when a sync state (and the rows it wrote) belongs to a left-out definition or source.
         /// </summary>
         public bool KeepsState(string entityKey, string sourceKey) =>
-            entityKey != null && (_entities.Contains(entityKey)
-                                  || (sourceKey != null && _sources.Contains(Pair(entityKey, sourceKey))));
+            entityKey != null && (_entities.ContainsKey(entityKey) || _sources.Contains(Pair(entityKey, sourceKey)));
 
-        private static string Pair(string entity, string source) => entity.Trim() + "|" + source.Trim();
+        /// <summary>
+        /// true when some source of <paramref name="entityKey"/> was left out: a table left with no source for
+        /// that reason keeps its rows instead of being emptied as "a table with no sources".
+        /// </summary>
+        public bool HasSourcesLeftOutFor(string entityKey) => entityKey != null && _sourceEntities.Contains(entityKey);
+
+        private static string Pair(string entity, string source) => entity.Trim() + "|" + (source ?? string.Empty).Trim();
     }
 }

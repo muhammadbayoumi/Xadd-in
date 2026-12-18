@@ -106,6 +106,37 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void A_source_with_a_blank_link_is_kept_on_both_paths_and_its_verdict_says_kept()
+        {
+            // SOURCE_URI is never cached, so the read-back skips it; the fetch must not drop on it either (#749 gate
+            // r2 MUST-1: a dropped only-source left its table to be emptied by ingestion).
+            var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOURCE_URI" };
+            var source = new DataSourceEntity
+            {
+                SOURCE_KEY = "SRC_1", TARGET_ENTITY_KEY = "T_DIESEL", PROFILE_KEY = "P1", SOURCE_REGION = "EG",
+                SOURCE_URI = "",
+            };
+            Assert.Contains(source.Validate(), f => f.FieldName == "SOURCE_URI" && f.Severity == ValidationSeverity.Critical);
+
+            var log = new Recorder();
+            var fetched = new List<DataSourceEntity> { source };
+            var leftOut = ConfigRowRule.LeaveOutCriticalRows(new ValidationOrchestrator(log), fetched, new ValidationContext
+            {
+                SourceTable = "SYS_DATA_SOURCES",
+                FailureOutcome = Kept,
+                CriticalOutcome = LeftOut,
+                DropIgnoresFields = skip,
+            }, out _);
+
+            Assert.Empty(leftOut);
+            Assert.Same(source, Assert.Single(fetched));
+            Assert.True(new CacheReadBackReview().Review(source, "SYS_DATA_SOURCES", skip, new Recorder(), "Test", out _));
+            Assert.DoesNotContain(log.Lines, l => l.Contains(LeftOut));
+            Assert.Contains(log.Lines, l => l.Contains(Kept));
+            Assert.Contains(log.Lines, l => l.Contains("SOURCE_URI"));   // the finding itself is still logged
+        }
+
+        [Fact]
         public void Only_a_failing_critical_finding_leaves_a_row_out()
         {
             Assert.True(ConfigRowRule.Keeps(new[]

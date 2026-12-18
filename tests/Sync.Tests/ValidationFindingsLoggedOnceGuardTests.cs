@@ -85,7 +85,11 @@ namespace Sync.Tests
                 Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
             string run = SourceTextGuard.Body(meta, "privateasyncTaskRunOnlinePipeline(");
             Assert.Contains("LastLeftOut=LeftOutConfigKeys.None;", run);
-            Assert.Contains("LastLeftOut=newLeftOutConfigKeys(defsLeftOut.Select(d=>d.ENTITY_KEY),sourcesLeftOut.Select(src=>(src.TARGET_ENTITY_KEY,src.SOURCE_KEY)));", run);
+            Assert.Contains("LastLeftOut=newLeftOutConfigKeys(defsLeftOut.Select(d=>(d.ENTITY_KEY,d.DISPLAY_NAME)),sourcesLeftOut.Select(src=>(src.TARGET_ENTITY_KEY,src.SOURCE_KEY)));", run);
+            // A blank link is not a reason to leave a source out: the read-back cannot see it (r2 MUST-1).
+            Assert.Contains("KeepRowsWithoutCriticalFindings(rawSources.Valid,", run);
+            Assert.Contains(",SourceSkipValidationFields);", run.Substring(run.IndexOf("KeepRowsWithoutCriticalFindings(rawSources.Valid,", StringComparison.Ordinal)));
+            Assert.Contains("DropIgnoresFields=dropIgnoresFields", SourceTextGuard.Body(meta, "privateList<T>KeepRowsWithoutCriticalFindings<T>("));
             Assert.True(run.IndexOf("LastLeftOut=LeftOutConfigKeys.None;", StringComparison.Ordinal)
                         < run.IndexOf("KeepRowsWithoutCriticalFindings(", StringComparison.Ordinal),
                 "LastLeftOut must be reset before this run's filter.");
@@ -94,6 +98,13 @@ namespace Sync.Tests
             Assert.Contains(
                 "_reconciler.Reconcile(report,gate,tierNow,metaOutcome,metaOutcome==MetadataOutcome.Fresh?_metaOrchestrator.LastLeftOut:LeftOutConfigKeys.None);",
                 sync);
+
+            // Ingestion would empty a registered table with no sources; one whose sources were left out keeps its rows.
+            string ingest = SourceTextGuard.Body(sync, "privateasyncTask<EntitySyncResult>IngestEntitySafeAsync(");
+            int guard = ingest.IndexOf("if(!context.HasActiveSources&&_metaOrchestrator.LastLeftOut.HasSourcesLeftOutFor(context.EntityKey))", StringComparison.Ordinal);
+            Assert.True(guard >= 0, "The left-out-sources guard is gone.");
+            Assert.True(guard < ingest.IndexOf("_ingestion.IngestEntityAsync(", StringComparison.Ordinal), "The guard must come before ingestion.");
+            Assert.Contains("Skipped=true", ingest.Substring(guard, 400));
         }
 
         [Fact]

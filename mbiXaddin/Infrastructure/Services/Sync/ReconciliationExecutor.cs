@@ -109,7 +109,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //        safe-default that a failed/absent license check leaves behind.
                 if (gate.AllowLicenseEnforcement)
                 {
-                    report.LicensePurged = EnforceLicense(tierNow);
+                    report.LicensePurged = EnforceLicense(tierNow, leftOut);
                 }
                 else
                 {
@@ -122,7 +122,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //        from the verified user profile).
                 if (gate.AllowRegionEnforcement)
                 {
-                    report.RegionPurged = EnforceRegion(userRegion, allStates);
+                    report.RegionPurged = EnforceRegion(userRegion, allStates, leftOut);
                 }
                 else
                 {
@@ -271,7 +271,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3c: LICENSE ENFORCEMENT ───────────────────────────────
 
-        private int EnforceLicense(LicenseTier currentTier)
+        private int EnforceLicense(LicenseTier currentTier, LeftOutConfigKeys leftOut)
         {
             try
             {
@@ -310,6 +310,20 @@ namespace mbiXaddin.Infrastructure.Services
                             purged++;
                         }
                     }
+
+                    // A table kept because its definition is left out this sync (#729) has no tier to compare:
+                    // on a downgrade it goes, so no paid data outlives the licence. Fixing the row re-downloads it.
+                    foreach (var def in leftOut.Definitions)
+                    {
+                        if (!_db.TableExists(def.Key)) continue;
+                        _db.DropTable(def.Key);
+                        _db.ClearSyncState(def.Key);
+                        if (!string.IsNullOrWhiteSpace(def.Value)) _library.DeleteLibraryFiles(def.Value);
+                        _log.LogInfo(
+                            $"License purge: '{def.Key}' (its definition is left out this sync, so its tier is unknown).",
+                            SourceName);
+                        purged++;
+                    }
                     return purged;
                 }
 
@@ -343,7 +357,7 @@ namespace mbiXaddin.Infrastructure.Services
         // ── 3d: REGION ENFORCEMENT ────────────────────────────────
 
         private int EnforceRegion(string currentRegion,
-            Dictionary<string, SyncStateRecord> allStates)
+            Dictionary<string, SyncStateRecord> allStates, LeftOutConfigKeys leftOut)
         {
             try
             {
@@ -357,11 +371,16 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogInfo($"Region: {prevRegion} → {currentRegion}.", SourceName);
 
                 int purged = 0;
-                foreach (var ctx in _registry.GetAll())
+                // The registered tables, plus any kept because its definition is left out this sync (#729), so a
+                // left-out table's other-region rows go like everyone else's.
+                var tables = _registry.GetAll().Select(c => c.EntityKey)
+                    .Concat(leftOut.Definitions.Select(d => d.Key))
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+                foreach (var table in tables)
                 {
                     // Filter the pre-loaded snapshot instead of re-querying per entity.
                     var states = allStates.Values
-                        .Where(s => string.Equals(s.EntityKey, ctx.EntityKey,
+                        .Where(s => string.Equals(s.EntityKey, table,
                             StringComparison.OrdinalIgnoreCase))
                         .Where(s => s.SourceKey != "*" && s.SyncStatus == "SYNCED")
                         .ToList();
@@ -372,11 +391,11 @@ namespace mbiXaddin.Infrastructure.Services
                         !string.IsNullOrEmpty(s.SourceRegion) &&
                         !_security.IsRegionMatch(s.SourceRegion));
 
-                    if (hasStaleData && _db.TableExists(ctx.EntityKey))
+                    if (hasStaleData && _db.TableExists(table))
                     {
-                        _db.TruncateTable(ctx.EntityKey);
-                        _db.ClearSyncState(ctx.EntityKey);
-                        _log.LogInfo($"Region purge: '{ctx.EntityKey}'.", SourceName);
+                        _db.TruncateTable(table);
+                        _db.ClearSyncState(table);
+                        _log.LogInfo($"Region purge: '{table}'.", SourceName);
                         purged++;
                     }
                 }

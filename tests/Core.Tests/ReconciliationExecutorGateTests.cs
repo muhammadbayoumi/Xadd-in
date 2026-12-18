@@ -127,7 +127,7 @@ namespace Core.Tests
 
             exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: false, metadataFresh: true),
                 LicenseTier.Free, MetadataOutcome.Fresh,
-                new LeftOutConfigKeys(new[] { "ORPHAN_TBL" }, null));
+                new LeftOutConfigKeys(new[] { ("ORPHAN_TBL", "Orphan") }, null));
 
             Assert.DoesNotContain("ORPHAN_TBL", store.Dropped);
             Assert.DoesNotContain("ORPHAN_TBL", store.ClearedStates);
@@ -153,15 +153,48 @@ namespace Core.Tests
         [Fact]
         public void LeftOutKeys_IgnoreBlankKeys_AndMatchWithoutCase()
         {
-            var keys = new LeftOutConfigKeys(new[] { "", "  ", null, "T_A" }, new[] { ("T_B", ""), ("T_B", "S1") });
+            var keys = new LeftOutConfigKeys(
+                new[] { ("", "x"), ("  ", "x"), ((string)null, "x"), ("T_A", "A") },
+                new[] { ("T_B", ""), ("T_B", "S1"), ("", "S9") });
 
             Assert.True(keys.KeepsTable("t_a"));
             Assert.False(keys.KeepsTable(""));
             Assert.True(keys.KeepsState("T_A", "ANY"));
             Assert.True(keys.KeepsState("t_b", "s1"));
             Assert.False(keys.KeepsState("T_B", "S2"));
-            Assert.False(keys.KeepsState("T_B", ""));
+            Assert.True(keys.KeepsState("T_B", ""));          // a left-out source with a blank key is still one
+            Assert.False(keys.KeepsState("", "S9"));          // a source linked to no table protects nothing
+            Assert.True(keys.HasSourcesLeftOutFor("t_b"));
+            Assert.False(keys.HasSourcesLeftOutFor("T_A"));
+            Assert.Single(keys.Definitions);
             Assert.True(LeftOutConfigKeys.None.IsEmpty);
+        }
+
+        [Fact]
+        public void VerifiedDowngrade_AlsoPurgesATableKeptBecauseItsDefinitionIsLeftOut()
+        {
+            // #749 gate r2 SHOULD-1: a left-out definition has no tier to compare, so a downgrade takes its table.
+            var (store, lib, exec) = Build();
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: true, metadataFresh: false),
+                LicenseTier.Free, MetadataOutcome.Stale,
+                new LeftOutConfigKeys(new[] { ("ORPHAN_TBL", "Orphan Library") }, null));
+
+            Assert.Contains("ORPHAN_TBL", store.Dropped);
+            Assert.Contains("Orphan Library", lib.Cleaned);
+        }
+
+        [Fact]
+        public void RegionChange_AlsoTruncatesATableKeptBecauseItsDefinitionIsLeftOut()
+        {
+            var (store, _, exec) = Build();
+            store.SeedState(SyncedState("ORPHAN_TBL", "SRC", "EG"));   // other-region rows under SA
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: true, metadataFresh: false),
+                LicenseTier.Premium, MetadataOutcome.Stale,
+                new LeftOutConfigKeys(new[] { ("ORPHAN_TBL", "Orphan") }, null));
+
+            Assert.Contains("ORPHAN_TBL", store.Truncated);
         }
 
         private static (RecordingReconcileStore store, RecordingLibraryCleaner lib, ReconciliationExecutor exec) Build()

@@ -153,6 +153,13 @@ namespace mbiXaddin.Core.Validation
         /// </summary>
         public string CriticalOutcome { get; set; }
 
+        /// <summary>
+        /// Fields whose Critical findings do not leave a row out (ConfigRowRule.Keeps): SOURCE_URI, which is never
+        /// cached, so the read-back cannot check it and the fetch must not drop on it either (#729). The finding
+        /// is still logged. Null: every field counts.
+        /// </summary>
+        public ICollection<string> DropIgnoresFields { get; set; }
+
         public static ValidationContext Default =>
             new ValidationContext();
 

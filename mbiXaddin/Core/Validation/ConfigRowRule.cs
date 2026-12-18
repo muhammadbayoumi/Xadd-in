@@ -65,7 +65,7 @@ namespace mbiXaddin.Core.Validation
             if (rows == null || rows.Count == 0) return new List<T>();
 
             summary = validator.ValidateBatch(rows, context);
-            if (summary == null || summary.Critical == 0) return new List<T>();
+            if (summary == null || summary.Critical == 0) return new List<T>();   // nothing can be left out
 
             var reports = summary.Reports;
             if (reports.Count != rows.Count)
@@ -75,7 +75,7 @@ namespace mbiXaddin.Core.Validation
             var kept = new List<T>(rows.Count);
             var leftOut = new List<T>();
             for (int i = 0; i < rows.Count; i++)
-                (Keeps(reports[i].Results) ? kept : leftOut).Add(rows[i]);
+                (Keeps(reports[i].Results, context?.DropIgnoresFields) ? kept : leftOut).Add(rows[i]);
             rows.Clear();
             rows.AddRange(kept);
             return leftOut;
