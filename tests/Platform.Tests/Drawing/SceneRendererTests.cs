@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using Xunit;
@@ -525,6 +526,168 @@ namespace Platform.Tests.Drawing
             }
 
             return picture;
+        }
+
+        // The owner's stage-6 answer 3 (#149 -7834551849, «خط الشبح ISO (مُوصى به)»): the partly hidden line is ISO 128-2
+        // type 05, one long dash and two short ones, every pattern in DIP and decided once, in the core.
+        [Fact]
+        public void Every_line_kind_has_one_pattern_in_DIP()
+        {
+            Assert.Empty(LinePattern.Dip(LineKind.Solid));
+            Assert.Equal(new[] { 6.0, 4 }, LinePattern.Dip(LineKind.Dashed));
+            Assert.Equal(new[] { 8.0, 3, 2, 3 }, LinePattern.Dip(LineKind.DashDot));
+            Assert.Equal(new[] { 12.0, 3, 3, 3, 3, 3 }, LinePattern.Dip(LineKind.Phantom));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LinePattern.Dip((LineKind)99));
+            foreach (LineKind kind in (LineKind[])Enum.GetValues(typeof(LineKind)))
+            {
+                var svg = new System.Text.StringBuilder();
+                SvgPicture.StrokeOf(svg, 1, new StrokeStyle("drawing.bar.1", kind, 1, SizeUnit.Device));
+                string pattern = string.Join(" ", LinePattern.Dip(kind).Select(d => d.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                Assert.Equal(kind != LineKind.Solid, svg.ToString().Contains("stroke-dasharray=\"" + pattern + "\""));
+            }
+        }
+
+        [Fact]
+        public void A_phantom_line_is_a_long_dash_and_two_short_ones()
+        {
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(200, 100), 96);
+            using (Bitmap picture = Draw(Scene(Line(-95, 0, 95, 0, "drawing.bar.1", 1, LineKind.Phantom)), view))
+            {
+                var runs = new List<int>();
+                int x = 5;
+                while (x < 195)
+                {
+                    while (x < 195 && Coverage(picture.GetPixel(x, 50), Bar) < 0.5) x++;
+                    int start = x;
+                    while (x < 195 && Coverage(picture.GetPixel(x, 50), Bar) >= 0.5) x++;
+                    if (x > start && x < 195 && start > 5) runs.Add(x - start);
+                }
+
+                int longs = runs.Count(r => r >= 11 && r <= 13), shorts = runs.Count(r => r >= 2 && r <= 4);
+                Assert.True(longs >= 4, "Long dashes: " + string.Join(",", runs));
+                Assert.InRange(shorts, 2 * longs - 2, 2 * longs + 2);
+            }
+        }
+
+        // An area with no outline is a fill alone: its edges sit on pixel edges, so no edge pixel is half inked.
+        [Fact]
+        public void A_fill_without_an_outline_has_no_half_inked_edge()
+        {
+            var square = new Polygon(P1, new[] { new Point2(-20.4, -20.4), new Point2(20.4, -20.4), new Point2(20.4, 20.4), new Point2(-20.4, 20.4) },
+                null, "drawing.bar.1", null);
+            using (Bitmap picture = Draw(Scene(square), View(100, 100, 0, 0, 1)))
+            {
+                Color fill = Color.FromArgb(Blend(Bar.R, Paper.R), Blend(Bar.G, Paper.G), Blend(Bar.B, Paper.B));
+                for (int x = 20; x < 40; x++)
+                {
+                    double c = Coverage(picture.GetPixel(x, 50), fill);
+                    Assert.True(c < 0.1 || c > 0.9, "Column " + x + " is " + c.ToString("0.00") + " inked.");
+                }
+            }
+        }
+
+        [Fact]
+        public void A_highlighted_fill_without_an_outline_gets_a_crisp_edge()
+        {
+            var square = new Polygon(P1, new[] { new Point2(-20.4, -20.4), new Point2(20.4, -20.4), new Point2(20.4, 20.4), new Point2(-20.4, 20.4) },
+                null, "drawing.bar.1", null);
+            ViewTransform view = View(100, 100, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(square), view, renderer))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                renderer.Highlight(g, view, new Primitive[] { square }, Selected, 2);
+                (int inked, int blended) = Crossing(picture, 50, vertical: true, from: 20, to: 40, colour: Selected);
+                Assert.Equal((2, 0), (inked, blended));
+            }
+        }
+
+        // An outline wider than the margin is cut where its own width cannot show the cut (arch SHOULD-1 on #789).
+        [Fact]
+        public void A_wide_outline_far_off_the_view_paints_no_edge_inside_it()
+        {
+            var square = new Polygon(P1, new[] { new Point2(-1000, -1000), new Point2(1000, -1000), new Point2(1000, 1000), new Point2(-1000, 1000) },
+                null, null, new StrokeStyle("drawing.bar.1", LineKind.Solid, 200, SizeUnit.Device));
+            using (Bitmap picture = Draw(Scene(square), View(100, 100, 0, 0, 1)))
+            {
+                Assert.Equal(100 * 100, PaperIn(picture));
+            }
+        }
+
+        [Fact]
+        public void A_wide_line_crossing_the_view_is_drawn_without_a_cut_end()
+        {
+            var line = new Polyline(P1, new[] { new Point2(-5, -100000), new Point2(5, 100000) }, false,
+                new StrokeStyle("drawing.bar.1", LineKind.Solid, 300, SizeUnit.Device));
+            using (Bitmap picture = Draw(Scene(line), View(100, 100, 0, 0, 1)))
+            {
+                Assert.Equal(0, PaperIn(picture));
+            }
+        }
+
+        // A size GDI+ cannot draw is left out, as a label past LargestEm is (arch SHOULD-2 on #789).
+        [Fact]
+        public void A_stroke_marker_or_symbol_too_large_to_draw_is_left_out()
+        {
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 960);
+            var huge = new Primitive[]
+            {
+                new Polyline(P1, new[] { new Point2(-4, 0), new Point2(4, 0.3) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, mbi.platform.drawing.Scene.MostSize, SizeUnit.Device)),
+                new Polyline(P1, new[] { new Point2(-4, 0), new Point2(4, 0) }, false, new StrokeStyle("drawing.bar.1", LineKind.Dashed, mbi.platform.drawing.Scene.MostSize, SizeUnit.Device)),
+                new Polygon(P1, new[] { new Point2(-4, -4), new Point2(4, -4), new Point2(4, 4) }, null, null, new StrokeStyle("drawing.bar.1", LineKind.Solid, mbi.platform.drawing.Scene.MostSize, SizeUnit.Device)),
+                new Marker(P1, new Point2(0, 0), MarkerKind.Dot, mbi.platform.drawing.Scene.MostSize, SizeUnit.Device, "drawing.bar.1"),
+                new Marker(P1, new Point2(0, 0), MarkerKind.Ring, mbi.platform.drawing.Scene.MostSize, SizeUnit.Device, "drawing.bar.1"),
+                new Marker(P1, new Point2(0, 0), MarkerKind.Cross, mbi.platform.drawing.Scene.MostSize, SizeUnit.Device, "drawing.bar.1"),
+                new Symbol(P1, SymbolKind.NorthArrow, new Point2(0, 0), mbi.platform.drawing.Scene.MostSize),
+                new Symbol(P1, SymbolKind.ScaleBar, new Point2(0, 0), mbi.platform.drawing.Scene.MostSize),
+            };
+            foreach (Primitive primitive in huge)
+            {
+                using (var renderer = new SceneRenderer(Palette))
+                using (Bitmap picture = Draw(Scene(primitive), view, renderer))
+                using (Graphics g = Graphics.FromImage(picture))
+                {
+                    Assert.Equal(100 * 100, PaperIn(picture));
+                    renderer.Highlight(g, view, new[] { primitive }, Selected, 2, Paper, 2);
+                }
+            }
+        }
+
+        [Fact]
+        public void Drawing_leaves_the_callers_graphics_settings_as_they_were()
+        {
+            Polyline line = Line(-40, 0, 40, 0, "drawing.bar.1", 1);
+            ViewTransform view = View(100, 100, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (var picture = new Bitmap(100, 100))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.None;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixel;
+                renderer.Draw(g, Scene(line), view);
+                renderer.Highlight(g, view, new Primitive[] { line }, Selected, 2, Paper, 2);
+                Assert.Equal(System.Drawing.Drawing2D.SmoothingMode.None, g.SmoothingMode);
+                Assert.Equal(System.Drawing.Drawing2D.PixelOffsetMode.None, g.PixelOffsetMode);
+                Assert.Equal(System.Drawing.Text.TextRenderingHint.SingleBitPerPixel, g.TextRenderingHint);
+            }
+        }
+
+        // Where a label's box sits from its anchor is decided once, in the core, for the renderer and the hit test.
+        [Theory]
+        [InlineData(LabelAlignment.TopLeft, 0, 0)]
+        [InlineData(LabelAlignment.TopCentre, -0.5, 0)]
+        [InlineData(LabelAlignment.TopRight, -1, 0)]
+        [InlineData(LabelAlignment.MiddleLeft, 0, -0.5)]
+        [InlineData(LabelAlignment.Centre, -0.5, -0.5)]
+        [InlineData(LabelAlignment.MiddleRight, -1, -0.5)]
+        [InlineData(LabelAlignment.BottomLeft, 0, -1)]
+        [InlineData(LabelAlignment.BottomCentre, -0.5, -1)]
+        [InlineData(LabelAlignment.BottomRight, -1, -1)]
+        public void A_labels_box_sits_from_its_anchor_by_its_alignment(LabelAlignment alignment, double across, double down)
+        {
+            Assert.Equal((across, down), DrawingLabel.BoxOffset(alignment));
+            Assert.Throws<InvalidOperationException>(() => DrawingLabel.BoxOffset((LabelAlignment)99));
         }
 
         private static ViewTransform View(int width, int height, double centreX, double centreY, double scale)

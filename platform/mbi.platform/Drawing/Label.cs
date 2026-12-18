@@ -44,6 +44,9 @@ namespace mbi.platform.drawing
     {
         private readonly double reach;
 
+        /// <summary>RED STUB.</summary>
+        public static (double Across, double Down) BoxOffset(LabelAlignment alignment) => (0, 0);
+
         /// <summary>Creates a label.</summary>
         /// <param name="entity">What the label stands for; empty for drawing only.</param>
         /// <param name="anchor">The point the label is placed at.</param>
