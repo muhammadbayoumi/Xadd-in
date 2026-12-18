@@ -65,6 +65,12 @@ namespace mbiXaddin.Infrastructure.Services
     {
         private const string SourceName = "MetaOrch";
         private const string MetaSyncKey = "_METADATA_SYNC";
+
+        /// <summary>
+        /// The sync-state record that keeps the last live fetch's left-out keys beside the cache it wrote (#749).
+        /// A leading "_" keeps it out of orphan cleanup, like every bookkeeping record.
+        /// </summary>
+        internal const string LeftOutStateKey = "_CONFIG_LEFT_OUT";
         private static readonly TimeSpan MetaTtl = TimeSpan.FromHours(24);
 
         // Columns to EXCLUDE when storing DataSourceEntity (security). Sourced from SchemaGuardMap —
@@ -95,6 +101,8 @@ namespace mbiXaddin.Infrastructure.Services
         // their Validate() methods invoked at sync time. Without this, 55 of
         // the 60 declared validation rules would remain dormant.
         private readonly ValidationOrchestrator _validator;
+        // Logs each cached finding once per session however often the cache is read back (#700, #723 gate).
+        private readonly CacheReadBackReview _readBackReview = new CacheReadBackReview();
 
         // --------------------------------------------------------
         // CONSTRUCTOR
@@ -180,10 +188,14 @@ namespace mbiXaddin.Infrastructure.Services
                 if (all == null || all.Count == 0) return true;
                 return all.All(ctx => ctx.Sources == null || ctx.Sources.Count == 0);
             }
-            catch
+            catch (Exception ex)
             {
                 // Defensive: if we can't determine state, don't force a network fetch —
                 // let the caller proceed as if the cache were valid.
+                _log.LogWarning(
+                    $"Could not check the cached registry for usable sources ({ex.Message}); " +
+                    "the cache is used as it is" + FindingCodes.Suffix(FindingCodes.CfgRegistryUnreadable),
+                    SourceName);
                 return false;
             }
         }
@@ -232,6 +244,7 @@ namespace mbiXaddin.Infrastructure.Services
                 var views = ReadEntities<ExportViewEntity>("_SYS_EXPORT_VIEWS");
 
                 BuildAndRegister(defs, cols, sources, maps, views);
+                LastLeftOut = ReadLeftOutKeys();
                 _log.LogInfo($"Offline load complete. Entities={defs.Count}", SourceName);
                 return true;
             }
@@ -283,6 +296,30 @@ namespace mbiXaddin.Infrastructure.Services
                 LogFetchErrors("SYS_EXPORT_VIEWS", rawViews);
                 LogFetchErrors("SYS_RIBBON_CONTROLS", rawRibbonControls);
 
+                // ═══════════ PHASE 1.05: ENTITY VALIDATION ═══════════
+                // Each entity's own Validate() runs here, and a row with a Critical finding is left out
+                // before anything is saved or registered — the rule the cache read-back follows too, so a
+                // sheet gives the same registry online and after a cache boot (ConfigRowRule, #729).
+                // It runs before the completeness gate: a tab whose every row is Critical then counts as
+                // a tab with no valid rows, and a good cache is not overwritten with nothing.
+                scope?.Update("Metadata", "Validating metadata...");
+                LastLeftOut = LeftOutConfigKeys.None;
+                var defsLeftOut = KeepRowsWithoutCriticalFindings(rawDefs.Valid, "SYS_DEFINITIONS");
+                var colsLeftOut = KeepRowsWithoutCriticalFindings(rawCols.Valid, "SYS_SCHEMA_RULES");
+                // SOURCE_URI is never cached, so the read-back skips its check: a blank link must not leave the
+                // source out here either, or the online and cache-boot registries differ again (#729).
+                var sourcesLeftOut = KeepRowsWithoutCriticalFindings(rawSources.Valid, "SYS_DATA_SOURCES",
+                    SourceSkipValidationFields);
+                var mapsLeftOut = KeepRowsWithoutCriticalFindings(rawMaps.Valid, "SYS_DATA_MAP");
+                KeepRowsWithoutCriticalFindings(rawViews.Valid, "SYS_EXPORT_VIEWS");
+                KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
+
+                // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). Saved beside
+                // the cache with the freshness marker below, and read back by LoadFromSqlite.
+                LastLeftOut = new LeftOutConfigKeys(
+                    defsLeftOut.Select(d => (d.ENTITY_KEY, d.DISPLAY_NAME)),
+                    sourcesLeftOut.Select(src => (src.TARGET_ENTITY_KEY, src.SOURCE_KEY)));
+
                 // ═══════════ PHASE 1.1: COMPLETENESS GATE (D3/D6) ═══════════
                 // One coherent generation or none: the 4 REGISTRY-CRITICAL sheets must all be
                 // positively fresh before anything is persisted — a partial fetch must never
@@ -294,10 +331,10 @@ namespace mbiXaddin.Infrastructure.Services
                 //   • "HTTP 200 but zero valid rows" while the cached table is NON-empty (an HTML
                 //     interstitial or a fully-unparseable sheet must not wipe a good cache).
                 var criticalFailures = new List<string>();
-                CollectCriticalFailure(criticalFailures, "SYS_DEFINITIONS", "_SYS_DEFINITIONS", rawDefs);
-                CollectCriticalFailure(criticalFailures, "SYS_SCHEMA_RULES", "_SYS_SCHEMA_RULES", rawCols);
-                CollectCriticalFailure(criticalFailures, "SYS_DATA_SOURCES", "_SYS_DATA_SOURCES", rawSources);
-                CollectCriticalFailure(criticalFailures, "SYS_DATA_MAP", "_SYS_DATA_MAP", rawMaps);
+                CollectCriticalFailure(criticalFailures, "SYS_DEFINITIONS", "_SYS_DEFINITIONS", rawDefs, defsLeftOut.Count);
+                CollectCriticalFailure(criticalFailures, "SYS_SCHEMA_RULES", "_SYS_SCHEMA_RULES", rawCols, colsLeftOut.Count);
+                CollectCriticalFailure(criticalFailures, "SYS_DATA_SOURCES", "_SYS_DATA_SOURCES", rawSources, sourcesLeftOut.Count);
+                CollectCriticalFailure(criticalFailures, "SYS_DATA_MAP", "_SYS_DATA_MAP", rawMaps, mapsLeftOut.Count);
 
                 if (criticalFailures.Count > 0)
                     throw new MetadataFetchException(criticalFailures);
@@ -307,8 +344,8 @@ namespace mbiXaddin.Infrastructure.Services
                 if (rawDefs.Valid.Count == 0)
                     throw new MetadataFetchException(new[]
                     {
-                        rawDefs.Errors.Count > 0
-                            ? $"SYS_DEFINITIONS fetched OK but ALL {rawDefs.Errors.Count} row(s) were rejected by parsing/validation."
+                        rawDefs.Errors.Count + defsLeftOut.Count > 0
+                            ? $"SYS_DEFINITIONS fetched OK but ALL {rawDefs.Errors.Count + defsLeftOut.Count} row(s) were rejected by parsing/validation."
                             : "SYS_DEFINITIONS fetched OK but the published sheet contains 0 rows (server-side configuration)."
                     });
 
@@ -328,22 +365,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogWarning(
                         $"SYS_RIBBON_CONTROLS fetch failed ({rawRibbonControls.FailReason}) — cached ribbon controls preserved.",
                         SourceName);
-
-                // ═══════════ PHASE 1.25: ENTITY VALIDATION ═══════════
-                // Run each entity's own Validate() method (declared via
-                // IValidatableEntity) and surface failures as persistent
-                // alerts in the ETL Inspector. Without this phase, 55 of
-                // the 60 declared validation rules would never execute at
-                // sync time — only TableDefinitionEntity rules ran via
-                // SyncManager's per-entity validation, the other 6 entity
-                // types had their Validate() methods written but never called.
-                scope?.Update("Metadata", "Validating metadata...");
-                ValidateAndAlertBatch(rawDefs.Valid, "SYS_DEFINITIONS");
-                ValidateAndAlertBatch(rawCols.Valid, "SYS_SCHEMA_RULES");
-                ValidateAndAlertBatch(rawSources.Valid, "SYS_DATA_SOURCES");
-                ValidateAndAlertBatch(rawMaps.Valid, "SYS_DATA_MAP");
-                ValidateAndAlertBatch(rawViews.Valid, "SYS_EXPORT_VIEWS");
-                ValidateAndAlertBatch(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
 
                 // ═══════════ PHASE 1.5: PERSIST TO SQLite (transactional) ═══════════
                 // Optional sheets pass NULL on a failed fetch → their cached tables are left
@@ -372,6 +393,16 @@ namespace mbiXaddin.Infrastructure.Services
                         SyncStatus = SyncStatus.Synced,
                         SyncedAt = DateTime.UtcNow,
                         DecisionHash = DateTime.UtcNow.ToString("O")
+                    });
+
+                    // What this generation left out goes with it, so a cache boot of it knows (#749).
+                    _db.SetSyncState(new SyncStateRecord
+                    {
+                        EntityKey = LeftOutStateKey,
+                        SourceKey = "*",
+                        SyncStatus = SyncStatus.Synced,
+                        SyncedAt = DateTime.UtcNow,
+                        SourceVersion = LastLeftOut.Serialize()
                     });
                 }
                 else
@@ -818,73 +849,96 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ============================================================
-        // VALIDATION HELPER — bridges ValidationOrchestrator to alerts
+        // VALIDATION — one rule for what a finding does to its row (#729)
         // ============================================================
 
-        /// <summary>
-        /// Runs ValidateBatch on a collection of entities and converts every
-        /// failed result into a persistent alert visible in ETL Inspector.
-        /// </summary>
-        /// <typeparam name="T">Entity type implementing IValidatableEntity.</typeparam>
-        /// <param name="entities">Entities just read from TSV — unfiltered.</param>
-        /// <param name="sourceTable">Logical source table name (e.g. "SYS_DATA_SOURCES"),
-        /// embedded in the logged message so the developer can see which sheet a finding came from.</param>
-        /// <remarks>
-        /// SAFETY:
-        ///   - Never throws. Validation failures are non-fatal at this stage —
-        ///     they are logged for the developer, but the sync continues. Hard validation
-        ///     happens later in SyncManager (per-entity, with rejection).
-        ///
-        /// Each non-Info finding is written to the developer log via ValidationLogBridge
-        /// (Info is not surfaced — too noisy).
-        /// </remarks>
-        private void ValidateAndAlertBatch<T>(IEnumerable<T> entities, string sourceTable)
-            where T : IValidatableEntity
-        {
-            if (entities == null) return;
+        /// <summary>What happens to a metadata row whose findings are not Critical: it is kept.</summary>
+        internal const string MetadataRowKeptOutcome = "The row is kept, saved and registered; fix it in the sheet.";
 
+        /// <summary>What happens to a metadata row with a Critical finding: it is left out (ConfigRowRule, #729).</summary>
+        internal const string MetadataRowDroppedOutcome =
+            "The row is left out: not saved and not registered; fix it in the sheet.";
+
+        /// <summary>
+        /// The config keys this run's live fetch left out for a Critical finding. SyncManager hands them to
+        /// reconciliation so orphan cleanup keeps their local data (the owner's answer on #729). Reset at the
+        /// start of every online run; meaningful only when that run's metadata is Fresh.
+        /// </summary>
+        internal LeftOutConfigKeys LastLeftOut { get; private set; } = LeftOutConfigKeys.None;
+
+        /// <summary>
+        /// The left-out keys saved with the cache's generation (LeftOutStateKey). An unreadable record gives
+        /// none, with one Warn line: the cache itself still loads.
+        /// </summary>
+        private LeftOutConfigKeys ReadLeftOutKeys()
+        {
             try
             {
-                var summary = _validator.ValidateBatch(entities);
-
-                if (summary == null || summary.Failed == 0)
-                {
-                    // No failures — log a single info line so the operator
-                    // can see in the log that validation actually ran.
-                    _log.LogInfo(
-                        $"[VALIDATE/{sourceTable}] {summary?.Total ?? 0} entities validated, all passed.",
-                        SourceName);
-                    return;
-                }
-
-                _log.LogWarning(
-                    $"[VALIDATE/{sourceTable}] {summary.Failed}/{summary.Total} entities failed validation. " +
-                    $"See per-field findings below.",
-                    SourceName);
-
-                foreach (var report in summary.FailedReports)
-                {
-                    if (report == null || report.Results == null) continue;
-
-                    // OperationName carries the entity key (set by
-                    // ValidationOrchestrator.ExtractEntityKey when the
-                    // report was created). Fallback if it's empty.
-                    string entityKey = string.IsNullOrWhiteSpace(report.OperationName)
-                        ? "UNKNOWN"
-                        : report.OperationName;
-
-                    // One mapping ValidationResult → developer log, shared with SyncManager's bridge.
-                    foreach (var result in report.Results)
-                        ValidationLogBridge.Raise(_log, entityKey, sourceTable, result, SourceName);
-                }
+                return LeftOutConfigKeys.Parse(_db.GetSyncState(LeftOutStateKey)?.SourceVersion);
             }
             catch (Exception ex)
             {
-                // Validation must never crash the sync. Log and swallow.
+                _log.LogWarning(
+                    $"Could not read which config rows the last live fetch left out ({ex.Message}); " +
+                    "their tables are not protected this session" + FindingCodes.Suffix(FindingCodes.CfgCacheUnreadable),
+                    SourceName);
+                return LeftOutConfigKeys.None;
+            }
+        }
+
+        /// <summary>
+        /// Validates the rows just fetched from one config tab and removes, in place, each row with a Critical
+        /// finding (ConfigRowRule.LeaveOutCriticalRows), so it is neither saved nor registered: the cache
+        /// read-back drops the same rows, so the registry is the same online and after a cache boot (#729).
+        /// </summary>
+        /// <param name="rows">The fetch's valid rows; rows with a Critical finding are removed from it.</param>
+        /// <param name="sourceTable">The tab (e.g. "SYS_DEFINITIONS"), named in each finding's line.</param>
+        /// <remarks>
+        /// Each finding is logged ONCE, by the validator, at the finding's own level, naming the tab and the
+        /// key (#700); its verdict says whether the row is kept or left out. Never throws: when validation
+        /// itself fails, the rows are kept as fetched and the failure is logged.
+        /// </remarks>
+        /// <param name="dropIgnoresFields">Fields whose Critical findings do not leave the row out.</param>
+        /// <returns>The rows left out.</returns>
+        private List<T> KeepRowsWithoutCriticalFindings<T>(List<T> rows, string sourceTable,
+            ICollection<string> dropIgnoresFields = null)
+            where T : IValidatableEntity
+        {
+            try
+            {
+                var leftOut = ConfigRowRule.LeaveOutCriticalRows(_validator, rows, new ValidationContext
+                {
+                    SourceTable = sourceTable,
+                    FailureOutcome = MetadataRowKeptOutcome,
+                    CriticalOutcome = MetadataRowDroppedOutcome,
+                    DropIgnoresFields = dropIgnoresFields,
+                }, out var summary);
+
+                if (summary == null) return leftOut;
+                if (summary.Failed == 0)
+                {
+                    // No failures — log a single info line so the operator
+                    // can see in the log that validation actually ran.
+                    _log.LogInfo($"[VALIDATE/{sourceTable}] {summary.Total} entities validated, all passed.", SourceName);
+                    return leftOut;
+                }
+
+                // A count only: each finding already has its one line, written by the validator above.
+                _log.LogWarning(
+                    $"[VALIDATE/{sourceTable}] {summary.Failed}/{summary.Total} entities failed validation; " +
+                    $"their findings are logged above. {leftOut.Count} with a critical finding left out, " +
+                    $"{rows.Count} saved and registered.",
+                    SourceName);
+                return leftOut;
+            }
+            catch (Exception ex)
+            {
+                // Validation must never crash the sync. Log and keep the rows as fetched.
                 _log.LogWarning(
                     $"[VALIDATE/{sourceTable}] Batch validation failed unexpectedly: {ex.Message}. " +
-                    "Sync will continue without alerts for this batch.",
+                    "The rows are kept as fetched.",
                     SourceName);
+                return new List<T>();
             }
         }
     }

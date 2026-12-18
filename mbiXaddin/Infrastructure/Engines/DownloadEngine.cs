@@ -224,7 +224,8 @@ namespace mbiXaddin.Infrastructure.Engines
                         string cachedPath = GetCachePath(sheetKey, name, format, subFolder, config.BaseDir);
 
                         // Serve from cache if exists, not forced, and URL hasn't changed
-                        if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
+                        if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url)
+                            && CachedFileUsable(sheetKey, cachedPath))
                         {
                             sw.Stop();
                             _log.LogInfo($"[{sheetKey}] Serving from cache: {cachedPath}", SourceName);
@@ -240,8 +241,9 @@ namespace mbiXaddin.Infrastructure.Engines
                         EnsureDirFor(cachedPath);
                         // ConfigureAwait(true): the continuation opens the file via Excel COM (OpenInExcel)
                         // and MUST resume on the VSTO UI thread — same rule as ExportEngine.SafeRenderToSheetAsync.
-                        if (!await StreamToDiskAsync(url, cachedPath, scope).ConfigureAwait(true))
-                            return DownloadResult.Fail(sheetKey, "Download failed.");
+                        string cachedError = await StreamToDiskAsync(url, cachedPath, scope).ConfigureAwait(true);
+                        if (cachedError != null)
+                            return DownloadResult.Fail(sheetKey, cachedError);
 
                         long cachedSize = new FileInfo(cachedPath).Length;
                         if (cachedSize == 0)
@@ -273,8 +275,9 @@ namespace mbiXaddin.Infrastructure.Engines
 
                         // ConfigureAwait(true): the continuation opens the file via Excel COM and must
                         // resume on the VSTO UI thread (see ExportEngine.SafeRenderToSheetAsync).
-                        if (!await StreamToDiskAsync(url, tempPath, scope).ConfigureAwait(true))
-                            return DownloadResult.Fail(sheetKey, "Download failed.");
+                        string streamError = await StreamToDiskAsync(url, tempPath, scope).ConfigureAwait(true);
+                        if (streamError != null)
+                            return DownloadResult.Fail(sheetKey, streamError);
 
                         long streamSize = new FileInfo(tempPath).Length;
                         if (streamSize == 0)
@@ -316,11 +319,12 @@ namespace mbiXaddin.Infrastructure.Engines
 
             string cachedPath = GetCachePath(sheetKey, name, format, subFolder, config.BaseDir);
 
-            if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
+            if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url)
+                && CachedFileUsable(sheetKey, cachedPath))
                 return cachedPath;
 
             EnsureDirFor(cachedPath);
-            if (!await StreamToDiskAsync(url, cachedPath, null).ConfigureAwait(false))
+            if (await StreamToDiskAsync(url, cachedPath, null).ConfigureAwait(false) != null)
                 return null;
 
             long size = new FileInfo(cachedPath).Length;
@@ -382,8 +386,9 @@ namespace mbiXaddin.Infrastructure.Engines
                     // Stream to disk (10-A) instead of buffering the whole file in memory.
                     // ConfigureAwait(true): the continuation opens the file via Excel COM and must resume
                     // on the VSTO UI thread (see ExportEngine.SafeRenderToSheetAsync).
-                    if (!await StreamToDiskAsync(url, path, scope).ConfigureAwait(true))
-                        return DownloadResult.Fail("DIRECT", "Download failed.");
+                    string directError = await StreamToDiskAsync(url, path, scope).ConfigureAwait(true);
+                    if (directError != null)
+                        return DownloadResult.Fail("DIRECT", directError);
 
                     long size = new FileInfo(path).Length;
                     if (size == 0)
@@ -686,7 +691,13 @@ namespace mbiXaddin.Infrastructure.Engines
         /// sidecar first and renames on success, so a failed/partial download never replaces
         /// a good cache file. Returns true on success.
         /// </summary>
-        private async Task<bool> StreamToDiskAsync(string url, string destPath, IStatusScope scope)
+        /// <summary>
+        /// Streams <paramref name="url"/> to <paramref name="destPath"/> through a ".part" file, and keeps it
+        /// only when its first bytes fit the name (<see cref="DownloadedFileCheck"/>, #721): a web page sent
+        /// in place of the file is deleted, never saved under the file's name. Returns null on success,
+        /// otherwise the reason, as a sentence for the user.
+        /// </summary>
+        private async Task<string> StreamToDiskAsync(string url, string destPath, IStatusScope scope)
         {
             string partPath = destPath + ".part";
             try
@@ -698,19 +709,41 @@ namespace mbiXaddin.Infrastructure.Engines
                 {
                     _log.LogWarning($"Download failed: {result.ErrorMessage} (HTTP {result.StatusCode})", SourceName);
                     TryDelete(partPath);
-                    return false;
+                    return DownloadFailed;
+                }
+
+                string problem = DownloadedFileCheck.ProblemOnDisk(partPath, destPath);
+                if (problem != null)
+                {
+                    _log.LogWarning($"Download refused for '{Path.GetFileName(destPath)}': {problem}", SourceName);
+                    TryDelete(partPath);
+                    return problem;
                 }
 
                 if (File.Exists(destPath)) File.Delete(destPath);
                 File.Move(partPath, destPath);
-                return true;
+                return null;
             }
             catch (Exception ex)
             {
                 _log.LogError($"Streamed download to '{destPath}' failed.", ex, SourceName);
                 TryDelete(partPath);
-                return false;
+                return DownloadFailed;
             }
+        }
+
+        private const string DownloadFailed = "Download failed.";
+
+        /// <summary>
+        /// A cached file is served only when its first bytes fit its name (#721). One that does not, such
+        /// as a web page saved before this check existed, is downloaded again.
+        /// </summary>
+        private bool CachedFileUsable(string sheetKey, string cachedPath)
+        {
+            string problem = DownloadedFileCheck.ProblemOnDisk(cachedPath);
+            if (problem == null) return true;
+            _log.LogWarning($"[{sheetKey}] Cached file is not usable, downloading it again: {problem}", SourceName);
+            return false;
         }
 
         /// <summary>Best-effort file delete — logs at debug level, never throws.</summary>

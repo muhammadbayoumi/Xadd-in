@@ -1,5 +1,5 @@
 {
-  "Version": "11Aug2026-a",
+  "Version": "17Dec2026-a",
   "ForceRefresh": false,
   "PreloadAssets": [
     "_library/Copy/copy (copied).png",
@@ -82,6 +82,11 @@
     {
       "ControlName": "mnuEurocode",
       "FileName": "mnuEurocode/european-union.png",
+      "ForceRefresh": false
+    },
+    {
+      "ControlName": "mnuAashto",
+      "FileName": "mnuAashto/aashto-seal.png",
       "ForceRefresh": false
     },
     {

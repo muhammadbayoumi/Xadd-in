@@ -133,5 +133,33 @@ namespace Core.Tests
             Assert.Equal(42, row.Id);
             Assert.Equal(9.99m, row.Price);
         }
+
+        // BUSINESS_DOMAIN names the module a table belongs to (owner, 2026-12-17, #679). The sheet may write
+        // the module's name in any case; a retired value is recorded as an error and leaves the domain unset.
+        [Theory]
+        [InlineData("RateX", mbiXaddin.Core.Entities.BusinessDomain.RateX)]
+        [InlineData("RATEX", mbiXaddin.Core.Entities.BusinessDomain.RateX)]
+        [InlineData("StationX", mbiXaddin.Core.Entities.BusinessDomain.StationX)]
+        [InlineData("RebarX", mbiXaddin.Core.Entities.BusinessDomain.RebarX)]
+        [InlineData("Repository", mbiXaddin.Core.Entities.BusinessDomain.Repository)]
+        [InlineData("xtable", mbiXaddin.Core.Entities.BusinessDomain.XTable)]
+        public void Parse_BusinessDomain_ReadsTheModuleName(string raw, mbiXaddin.Core.Entities.BusinessDomain expected)
+        {
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tBUSINESS_DOMAIN\nT_UNITS\t" + raw);
+
+            Assert.Equal(expected, r.Valid.Single().BUSINESS_DOMAIN);
+            Assert.Empty(r.Errors);
+        }
+
+        [Fact]
+        public void Parse_BusinessDomain_RetiredValue_IsRecorded_AndLeftUnset()
+        {
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tBUSINESS_DOMAIN\nT_UNITS\tMATERIAL");
+
+            Assert.Null(r.Valid.Single().BUSINESS_DOMAIN);
+            Assert.Contains(r.Errors, e => e.RawValue == "MATERIAL");
+        }
     }
 }

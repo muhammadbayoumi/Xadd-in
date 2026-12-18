@@ -28,9 +28,6 @@
     <Compile Include="..\..\mbiXaddin\Core\Constants\SystemConstants.cs" Link="SystemConstants.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\Validation.cs" Link="Validation.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationSeverityConvert.cs" Link="ValidationSeverityConvert.cs" />
-    <!-- P2.1: pipeline event taxonomy (dependency-free enum + token bridge). Lives in
-         PipelineDomain.cs, which also carries the (equally dependency-free) alert catalog. -->
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Pipeline\PipelineDomain.cs" Link="PipelineDomain.cs" />
   </ItemGroup>
 
 </Project>

@@ -23,7 +23,6 @@ using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.UI;
 using Newtonsoft.Json.Linq;
 using System;
@@ -103,9 +102,9 @@ namespace mbiXaddin.Infrastructure.Services
                 string ddl = SqlBuilderService.BuildTier1Setup();
 
                 // Fingerprint ONLY the tables the rebuild actually drops and recreates. Hashing the whole
-                // DDL text meant a comment edit, a re-indent, or a change to a never-dropped table
-                // (_SYS_PIPELINE_LOG, _SYS_PERSISTENT_ALERTS) triggered a destructive rebuild that could not
-                // fix anything. Falling back to the full text when extraction fails is deliberate: an extra
+                // DDL text meant a comment edit, a re-indent, or a change to a table the rebuild never drops
+                // (then the retired pipeline log's two tables, removed from the DDL by #703) triggered a
+                // destructive rebuild that could not fix anything. Falling back to the full text when extraction fails is deliberate: an extra
                 // rebuild is wasteful, but hashing a subset that quietly lost a table would hide real drift.
                 var guardedTables = new List<string>();
                 foreach (var entry in SchemaGuardMap.Entries)
@@ -137,18 +136,15 @@ namespace mbiXaddin.Infrastructure.Services
                 if (storedHash == currentHash)
                 {
                     // Structure unchanged. CREATE IF NOT EXISTS is cheap insurance against a manually
-                    // dropped table; the additive alert migrations are idempotent.
+                    // dropped table; dropping the retired log tables is a no-op once they are gone.
                     _db.ExecuteNonQuery(ddl);
-                    EnsureAlertColumns();
-                    EnsureAlertDedupIndex();
+                    DropRetiredLogTables();
                 }
                 else if (storedHash == null && !anchorTableExists)
                 {
                     // Fresh install — nothing to drop.
                     _log.LogInfo("TIER-1 fresh install: creating system tables.", SourceName);
                     _db.ExecuteNonQuery(ddl);
-                    EnsureAlertColumns();
-                    EnsureAlertDedupIndex();
                     SaveTier1Fingerprint(currentHash, "SCHEMA_CREATED");
                 }
                 else if (!allowDestructiveRebuild)
@@ -164,8 +160,7 @@ namespace mbiXaddin.Infrastructure.Services
                         "Deferring destructive rebuild until the next online sync; cached system tables preserved.",
                         SourceName);
                     _db.ExecuteNonQuery(ddl);
-                    EnsureAlertColumns();
-                    EnsureAlertDedupIndex();
+                    DropRetiredLogTables();
                     return;
                 }
                 else
@@ -245,8 +240,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Drops and recreates the entity-backed TIER-1 tables inside ONE transaction: a crash
         /// mid-rebuild rolls back to the previous schema AND the previous fingerprint, so the rebuild
         /// simply retries on the next startup. The drop list is SchemaGuardMap (single source) — the
-        /// three operational tables (_SYS_PERSISTENT_ALERTS, _SYS_PIPELINE_LOG, _SYS_SYNC_STATE) are
-        /// never dropped. TIER-1 data is re-fetched on the next online sync (existing behavior: an
+        /// operational table _SYS_SYNC_STATE is never dropped. TIER-1 data is re-fetched on the next online sync (existing behavior: an
         /// offline boot right after a schema change sees empty metadata until that sync).
         /// </summary>
         private void RebuildTier1Tables(string ddl, string currentHash, string storedHash, bool insideCallerTransaction)
@@ -268,7 +262,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{entry.TableName}];");
 
                 _db.ExecuteNonQuery(ddl);
-                EnsureAlertColumns();   // additive ALTER on the non-dropped alerts table
                 SaveTier1Fingerprint(currentHash, "SCHEMA_REBUILT");
 
                 if (ownTransaction && !_db.Commit())
@@ -282,7 +275,7 @@ namespace mbiXaddin.Infrastructure.Services
                 throw;
             }
 
-            EnsureAlertDedupIndex();
+            DropRetiredLogTables();
 
             // Record the TIER-1 schema rebuild in the developer log.
             _log.LogDebug(
@@ -295,41 +288,29 @@ namespace mbiXaddin.Infrastructure.Services
             => _db.StampSchemaFingerprint("_TIER1_SCHEMA", hash, status);
 
         /// <summary>
-        /// P4.2/P4.3: dedupe existing unresolved alerts then ensure the partial UNIQUE index the
-        /// atomic upsert (LogPersistentAlert) relies on. Guarded — must not block startup.
+        /// Drops the two tables of the retired pipeline log (_SYS_PIPELINE_LOG, _SYS_PERSISTENT_ALERTS). Nothing
+        /// has written to them since PipelineLogger was removed on 2026-07-15 (1ff07e37); the add-in keeps one
+        /// log, ILoggerService (#703, the owner's answer on #706). DROP TABLE also drops their indexes, and IF
+        /// EXISTS makes every later start a no-op. Guarded: it must not block startup.
         /// </summary>
-        private void EnsureAlertDedupIndex()
+        private void DropRetiredLogTables()
         {
-            try { _db.ExecuteNonQuery(AlertSql.DedupAndIndexSql()); }
-            catch (Exception alertEx)
+            foreach (string table in RetiredLogTables)
             {
-                _log.LogWarning($"Alert dedup/index migration skipped: {alertEx.Message}", SourceName);
+                try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"Could not drop the retired log table {table}: {ex.Message}", SourceName);
+                }
             }
         }
+
+        /// <summary>The retired pipeline log's tables, dropped once by <see cref="DropRetiredLogTables"/>.</summary>
+        internal static readonly string[] RetiredLogTables = { "_SYS_PIPELINE_LOG", "_SYS_PERSISTENT_ALERTS" };
 
         /// <summary>First 8 hex chars of a fingerprint for log lines; "NULL" when absent.</summary>
         private static string Trunc8(string hash) =>
             string.IsNullOrEmpty(hash) ? "NULL" : hash.Substring(0, Math.Min(8, hash.Length));
-
-        /// <summary>
-        /// Idempotently adds the P4 structured-identity columns (COLUMN_KEY, CODE) to
-        /// _SYS_PERSISTENT_ALERTS on existing databases — the table is never dropped on schema upgrade,
-        /// so ALTER is the only way. No-op when the columns already exist (fresh DBs get them from
-        /// BuildTier1Setup). Never throws — a failed migration must not block startup.
-        /// </summary>
-        private void EnsureAlertColumns()
-        {
-            try
-            {
-                // Shared idempotent additive migration (each call is independently guarded + never throws).
-                _db.EnsureColumn("_SYS_PERSISTENT_ALERTS", "COLUMN_KEY", "TEXT");
-                _db.EnsureColumn("_SYS_PERSISTENT_ALERTS", "CODE", "TEXT");
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"Alert column migration skipped: {ex.Message}", SourceName);
-            }
-        }
 
         /// <summary>
         /// Collects an abort reason for a REGISTRY-CRITICAL sheet: transport failure (FailReason)
@@ -337,7 +318,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// (persisting that would silently destroy a good cache).
         /// </summary>
         private void CollectCriticalFailure<T>(
-            List<string> failures, string label, string cacheTable, FetchResult<T> result)
+            List<string> failures, string label, string cacheTable, FetchResult<T> result, int leftOut = 0)
         {
             if (result.FetchFailed)
             {
@@ -348,7 +329,8 @@ namespace mbiXaddin.Infrastructure.Services
             if (result.Valid.Count == 0 && CachedTableHasRows(cacheTable))
             {
                 failures.Add(
-                    $"{label}: fetch returned 0 valid rows (raw errors: {result.Errors.Count}) while the " +
+                    $"{label}: fetch returned 0 valid rows (raw errors: {result.Errors.Count}, left out for a " +
+                    $"critical finding: {leftOut}) while the " +
                     "local cache is non-empty — refusing to overwrite a good cache with nothing.");
             }
         }
@@ -361,9 +343,13 @@ namespace mbiXaddin.Infrastructure.Services
                 object count = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{tableName}];");
                 return count != null && count != DBNull.Value && Convert.ToInt64(count) > 0;
             }
-            catch
+            catch (Exception ex)
             {
                 // Unknowable cache state → don't block the pipeline on the degenerate-fetch guard.
+                _log.LogWarning(
+                    $"{tableName.TrimStart('_')}: could not count the cached rows ({ex.Message}); " +
+                    "the empty fetch is accepted without the cache check" + FindingCodes.Suffix(FindingCodes.CfgCacheUnreadable),
+                    SourceName);
                 return false;
             }
         }
@@ -536,8 +522,8 @@ namespace mbiXaddin.Infrastructure.Services
         ///
         /// Post-deserialization validation (v2):
         ///   If entity implements IValidatableEntity, Validate() is called after deserialization.
-        ///   - Critical errors → entity REJECTED (not added to results) + logged
-        ///   - Non-critical errors → entity ACCEPTED + warnings logged
+        ///   - Critical errors → entity REJECTED (not added to results); non-critical → ACCEPTED.
+        ///   - Each finding logged at Warning, once per session (CacheReadBackReview).
         ///   This catches silent deserialization failures (e.g., column name mismatch,
         ///   null PKs, invalid enums) that JObject.ToObject swallows silently.
         ///
@@ -559,9 +545,12 @@ namespace mbiXaddin.Infrastructure.Services
                 int accepted = 0;
                 int rejected = 0;
                 int warned = 0;
+                int rowNumber = 0;
+                string tab = tableName.TrimStart('_');
 
                 foreach (DataRow row in dt.Rows)
                 {
+                    rowNumber++;
                     try
                     {
                         var json = new JObject();
@@ -578,47 +567,25 @@ namespace mbiXaddin.Infrastructure.Services
                         if (entity == null)
                         {
                             rejected++;
+                            _log.LogWarning(
+                                $"{tab}: cached row {rowNumber} read back as nothing; it is skipped" +
+                                FindingCodes.Suffix(FindingCodes.CfgCacheRowUnreadable),
+                                SourceName);
                             continue;
                         }
 
                         // ── Post-deserialization validation ──
+                        // Fields deliberately not persisted (e.g. SOURCE_URI) are skipped, or every offline
+                        // read would reject the row. CacheReadBackReview logs each finding once per session.
                         if (entity is IValidatableEntity validatable)
                         {
-                            // Filter out errors for fields that were deliberately not persisted
-                            // (e.g. SOURCE_URI for DataSourceEntity). Without this filter, any
-                            // such field flagged as Critical in Validate() would cause the row
-                            // to be rejected on every offline read.
-                            var errors = validatable.Validate()
-                                .Where(e => skipValidationFields == null ||
-                                            !skipValidationFields.Contains(e.FieldName))
-                                .ToList();
-
-                            if (errors.Count > 0)
+                            if (!_readBackReview.Review(validatable, tab, skipValidationFields, _log, SourceName,
+                                    out bool hadFindings))
                             {
-                                bool hasCritical = errors.Any(e =>
-                                    e.Severity == ValidationSeverity.Critical);
-
-                                if (hasCritical)
-                                {
-                                    // The entity has a critical error (such as an empty PK) — reject it
-                                    rejected++;
-                                    _log.LogWarning(
-                                        $"[{tableName}] Row rejected (critical validation error): " +
-                                        string.Join("; ", errors.Where(e =>
-                                            e.Severity == ValidationSeverity.Critical)
-                                            .Select(e => e.Message)),
-                                        SourceName);
-                                    continue;
-                                }
-
-                                // Non-critical warnings — accept the entity with logging
-                                warned++;
-                                _log.LogDebug(
-                                    $"[{tableName}] Row accepted with {errors.Count} warning(s): " +
-                                    string.Join("; ", errors.Take(3).Select(e => e.Message)) +
-                                    (errors.Count > 3 ? $" (+{errors.Count - 3} more)" : ""),
-                                    SourceName);
+                                rejected++;
+                                continue;
                             }
+                            if (hadFindings) warned++;
                         }
 
                         results.Add(entity);
@@ -628,7 +595,9 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         rejected++;
                         _log.LogWarning(
-                            $"Failed to deserialize row from '{tableName}': {ex.Message}", SourceName);
+                            $"{tab}: cached row {rowNumber} could not be read ({ex.Message}); it is skipped" +
+                            FindingCodes.Suffix(FindingCodes.CfgCacheRowUnreadable),
+                            SourceName);
                     }
                 }
 

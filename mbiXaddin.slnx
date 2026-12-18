@@ -13,7 +13,6 @@
   <Project Path="tests/Logging.Tests/Logging.Tests.csproj" />
   <Project Path="tests/Modules.Tests/Modules.Tests.csproj" />
   <Project Path="tests/Network.Tests/Network.Tests.csproj" />
-  <Project Path="tests/PipelineDb.Tests/PipelineDb.Tests.csproj" />
   <Project Path="tests/Platform.Tests/Platform.Tests.csproj" />
   <Project Path="tests/RebarX.Core.Tests/RebarX.Core.Tests.csproj" />
   <Project Path="tests/RebarX.UI.Tests/RebarX.UI.Tests.csproj" />

@@ -116,6 +116,7 @@ namespace mbi.rebarx.ui
                 Option<LapClearSpacing>(PileTables.LapClearSpacing),
                 Option<RingDistribution>(PileTables.RingDistribution),
                 Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
+                Option<CutLengthRounding>(PileTables.CutLengthRounding),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

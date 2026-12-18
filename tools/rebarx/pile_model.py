@@ -34,7 +34,9 @@ The rules of v0.1, as this model and the core both apply them:
   zone has a mark for each stretch of one largest bar its rings sit in;
 - a run longer than a stock bar is cut into stock bars lapped by one lap, full stock bars from the run's top and the
   last bar, taking the rest, at its bottom;
-- lengths are rounded up to a whole mm; weight is d^2 / 162 kg per metre (the owner's workbook);
+- cut lengths are rounded up to a multiple of the project's step, 25 mm as BS 8666:2000 clause 7.1 asks, or 1 mm (the
+  CutLengthRounding option, #670 issuecomment-7800459860); a bar's count is cut at the whole mm, whatever the step;
+  weight is d^2 / 162 kg per metre (the owner's workbook);
 - the inputs sit on levels, the project's preferences first (#310 issuecomment-7747486697): a type whose cover is left
   out takes the preferences' cover; a type with rows in the piles table has as many piles as it has rows there, with or
   without coordinates and levels, and a number typed for it that differs is warned (P-06); a type with no rows has the
@@ -50,8 +52,9 @@ import json
 import math
 import sys
 
-TOL = 1e-6          # mm: positions closer than this are one; a length this close above a whole mm is that mm
-SCHEMA = "rebarx-pile-vectors/4"
+TOL = 1e-6          # mm: positions closer than this are one; a length this close above a step is that step
+STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its step, mm; the first is the default
+SCHEMA = "rebarx-pile-vectors/5"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -60,23 +63,25 @@ def kg_per_m(d):
     return d * d / 162.0
 
 
-def ceil_mm(x):
-    return int(math.ceil(x - TOL))
+def ceil_mm(x, step=1):
+    """A length rounded up to a multiple of `step` mm; a length within TOL above a multiple is that multiple."""
+    return int(math.ceil((x - TOL) / step)) * step
 
 
-def pieces(total, stock, lap):
-    """Cuts a run of `total` mm from `stock` bars lapped by `lap`: (bars, full stock bars, last bar's length).
+def pieces(total, stock, lap, step=1):
+    """Cuts a run of `total` mm from `stock` bars lapped by `lap`: (bars, full stock bars, last bar's length rounded
+    up to `step`).
 
     The count uses TOL, in mm, like every position; when the division loses an excess the subtraction keeps, the last
     bar would be longer than its stock, and one bar more is taken."""
     if total <= stock + TOL:
-        return 1, 0, ceil_mm(total)
+        return 1, 0, ceil_mm(total, step)
     n = int(math.ceil((total - lap - TOL) / (stock - lap)))
     last = total - (n - 1) * (stock - lap)
     if ceil_mm(last) > ceil_mm(stock):
         n += 1
         last = total - (n - 1) * (stock - lap)
-    return n, n - 1, ceil_mm(last)
+    return n, n - 1, ceil_mm(last, step)
 
 
 def workbook_spiral(D, c, d, B, dist, L, lap_phi):
@@ -235,13 +240,13 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
                   **{"from": a, "to": b}) for a, b, c, n in laps if c < minimum - TOL]
 
 
-def longitudinal_bars(groups, stock, lap_phi):
+def longitudinal_bars(groups, stock, lap_phi, step):
     bars = []
     for start, end, d, lines in sorted(groups, key=lambda g: (g[0], -g[1], -g[2])):
-        n, full, last = pieces(end - start, stock, lap_phi * d)
+        n, full, last = pieces(end - start, stock, lap_phi * d, step)
         if full:
-            bars.append(dict(role="longitudinal", shape="straight", code="00", bar=d, length=ceil_mm(stock),
-                             perPile=lines * full, A=float(ceil_mm(stock)), B=None, C=None, **{"from": start, "to": end}))
+            bars.append(dict(role="longitudinal", shape="straight", code="00", bar=d, length=ceil_mm(stock, step),
+                             perPile=lines * full, A=float(ceil_mm(stock, step)), B=None, C=None, **{"from": start, "to": end}))
         bars.append(dict(role="longitudinal", shape="straight", code="00", bar=d, length=last,
                          perPile=lines, A=float(last), B=None, C=None, **{"from": start, "to": end}))
     return bars
@@ -267,7 +272,7 @@ def stretches(groups):
     return out
 
 
-def spiral_bars(zones, Di, stock, lap_phi, end_turns):
+def spiral_bars(zones, Di, stock, lap_phi, end_turns, step):
     """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends."""
     extra = 1.5 if end_turns == "OneAndAHalf" else 0.0
     bars = []
@@ -279,9 +284,9 @@ def spiral_bars(zones, Di, stock, lap_phi, end_turns):
         per_turn = math.sqrt(around * around + pitch * pitch)
         turns = (z["to"] - z["from"]) / pitch + (extra if i == 0 else 0.0) + (extra if i == len(zones) - 1 else 0.0)
         total = turns * per_turn
-        n, full, last = pieces(total, stock, lap_phi * ds)
+        n, full, last = pieces(total, stock, lap_phi * ds, step)
         if full:
-            L = ceil_mm(stock)
+            L = ceil_mm(stock, step)
             bars.append(dict(role="spiral", shape="helix", code="77", bar=ds, length=L, perPile=full,
                              A=A, B=pitch, C=L / per_turn, **{"from": z["from"], "to": z["to"]}))
         bars.append(dict(role="spiral", shape="helix", code="77", bar=ds, length=last, perPile=1,
@@ -303,7 +308,7 @@ def ring_positions(z, mode):
     return at
 
 
-def ring_bars(zones, Di, sizes, lap_phi, mode):
+def ring_bars(zones, Di, sizes, lap_phi, mode, step):
     """sizes: the stretches [from, to, largest bar] the rings sit in."""
     bars = []
     last_position = None
@@ -325,7 +330,7 @@ def ring_bars(zones, Di, sizes, lap_phi, mode):
             else:
                 marks.append([st, 1])
         for st, n in marks:
-            L = ceil_mm(math.pi * (Di - 2 * st[2] - dr) + lap_phi * dr)
+            L = ceil_mm(math.pi * (Di - 2 * st[2] - dr) + lap_phi * dr, step)
             bars.append(dict(role="ring", shape="ring", code=None, bar=dr, length=L, perPile=n,
                              A=None, B=None, C=None, **{"from": max(z["from"], st[0]), "to": min(z["to"], st[1])}))
     return bars
@@ -334,6 +339,7 @@ def ring_bars(zones, Di, sizes, lap_phi, mode):
 def schedule(case):
     s = case["preferences"]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
+    step = STEPS[s.get("cutLengthRounding") or "TwentyFiveMm"]
     laps = {"longitudinal": s["lapLongitudinal"], "spiral": s["lapSpiral"], "ring": s["lapRing"]}
     issues, types_out, kg_all = [], [], 0.0
 
@@ -420,13 +426,13 @@ def schedule(case):
         if Di is not None and chains is not None:
             issues += lap_spacing(chains, Di, stock, laps["longitudinal"], minimum, s["lapClearSpacing"], mark)
         if groups is not None:
-            bars += longitudinal_bars(groups, stock, laps["longitudinal"])
+            bars += longitudinal_bars(groups, stock, laps["longitudinal"], step)
         if "spiral" not in blocked:
-            bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"], s["spiralEndTurns"])
+            bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"], s["spiralEndTurns"], step)
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
             bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
-                              s["ringDistribution"])
+                              s["ringDistribution"], step)
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):
@@ -452,18 +458,21 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
-                rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0):
+                rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
+                rounding="TwentyFiveMm"):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
-                addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns)
+                addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
+                cutLengthRounding=rounding)
 
 
 def cases():
     yield dict(
         id="workbook-spiral",
         note="The owner's workbook (D 1200, cover 75, T12 at 150, 1 m, lap 60 bar diameters) with the exact helix: "
-             "12000 + 10483 where the workbook's simplified turn gives 12000 + 10460. No end turns, as the workbook.",
-        input=dict(preferences=preferences(end_turns="None"),
+             "12000 + 10483 where the workbook's simplified turn gives 12000 + 10460. No end turns, and lengths to the "
+             "whole mm, as the workbook.",
+        input=dict(preferences=preferences(end_turns="None", rounding="OneMm"),
                    types=[dict(mark="W", diameter=1200.0, cover=75.0, cageLength=1000.0, piles=1)],
                    longitudinal=[{"type": "W", "from": 0.0, "to": 1000.0, "count": 10, "bar": 25.0}],
                    spiral=[{"type": "W", "from": 0.0, "to": 1000.0, "bar": 12.0, "pitch": 150.0}],
@@ -473,6 +482,17 @@ def cases():
         note="The study's example pile P1 (#231 issuecomment-7493440403): 24 piles, 20T25 to 10 m then 10T25, "
              "T12 at 100 to 3 m then at 150, T20 rings at 2 m.",
         input=dict(preferences=preferences(), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                 {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                           {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=grid("P", "P1", 24)))
+    yield dict(
+        id="example-p1-whole-mm",
+        note="The study's example pile P1 (#231 issuecomment-7493440403): 24 piles, 20T25 to 10 m then 10T25, "
+             "T12 at 100 to 3 m then at 150, T20 rings at 2 m; cut lengths rounded up to the whole mm, as before #670.",
+        input=dict(preferences=preferences(rounding="OneMm"), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
                    longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
                                  {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
                    spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},

@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/4): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/5): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/4";
+        private const string Schema = "rebarx-pile-vectors/5";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -63,6 +63,7 @@ namespace RebarX.Core.Tests
             {
                 { "workbook-spiral", 60 },
                 { "example-p1", 140 },
+                { "example-p1-whole-mm", 140 },
                 { "spiral-sizes-and-ring-zones", 261 },
                 { "curtailment-at-the-bottom", 92 },
                 { "long-cage", 92 },
@@ -127,6 +128,7 @@ namespace RebarX.Core.Tests
                                             Option<LapClearSpacing>(s, "lapClearSpacing"),
                                             Option<RingDistribution>(s, "ringDistribution"),
                                             Option<SpiralEndTurns>(s, "spiralEndTurns"),
+                                            Option<CutLengthRounding>(s, "cutLengthRounding"),
                                             (double)s["cover"]);
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],

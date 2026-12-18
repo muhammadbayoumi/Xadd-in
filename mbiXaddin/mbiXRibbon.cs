@@ -12,7 +12,6 @@ using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Logging;   // LogMode / RuntimeMode (developer-mode gate)
 using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Setup;
@@ -563,6 +562,10 @@ namespace mbiXaddin
             // behind Excel or hang — so the presenter needs to know which thread is the right one, and
             // needs somewhere to report when it cannot show a box at all.
             DialogHelper.Initialize(_uiContext, _logger);
+
+            // And the icon resolver, for the static menu builders that pass no logger: a bad icon name in the
+            // config is then one Warn line in the log instead of Debug output only (#700).
+            IconRef.Initialize(_logger);
 
             // 5-A: refresh dynamic ribbon content whenever the metadata registry is (re)built.
             // Fires after BOTH an online sync and offline cache priming — unlike the old

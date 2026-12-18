@@ -8,7 +8,8 @@ namespace mbi.platform.hosting
 {
     /// <summary>
     /// The frame a drawn caption plugs into (the window session's condition 1, #306 -7751186342). The shell window asks it
-    /// first for these two messages; when it answers true the message is handled and Windows' own handling is skipped.
+    /// first for these messages; when it answers true the message is handled, with the frame's <c>m.Result</c>, and
+    /// Windows' own handling is skipped. When it answers false, Windows handles it as if there were no frame.
     /// </summary>
     public interface IWindowFrame
     {
@@ -17,6 +18,16 @@ namespace mbi.platform.hosting
 
         /// <summary>Handles <c>WM_NCHITTEST</c>, or returns false to leave it to Windows.</summary>
         bool TryNcHitTest(ref Message m);
+
+        /// <summary>
+        /// Handles a non-client message, or returns false to leave it to Windows. Asked for <c>WM_NCMOUSEMOVE</c>,
+        /// <c>WM_NCMOUSELEAVE</c>, <c>WM_NCLBUTTONDOWN</c>, <c>WM_NCLBUTTONUP</c>, <c>WM_NCLBUTTONDBLCLK</c>,
+        /// <c>WM_NCRBUTTONUP</c> and <c>WM_NCACTIVATE</c> (#619): once the hit test answers a caption button
+        /// (<c>HTMAXBUTTON</c>, which gives Snap layouts), the pointer over it arrives as these, and left to Windows a press
+        /// tracks Windows' own button over the drawn one. A frame that handles <c>WM_NCACTIVATE</c> sets
+        /// <c>m.Result</c> to TRUE, or the window stays active.
+        /// </summary>
+        bool TryNonClientMessage(ref Message m);
     }
 
     /// <summary>
@@ -35,6 +46,13 @@ namespace mbi.platform.hosting
         private const int WM_GETMINMAXINFO = 0x0024;
         private const int WM_NCCALCSIZE = 0x0083;
         private const int WM_NCHITTEST = 0x0084;
+        private const int WM_NCACTIVATE = 0x0086;
+        private const int WM_NCMOUSEMOVE = 0x00A0;
+        private const int WM_NCLBUTTONDOWN = 0x00A1;
+        private const int WM_NCLBUTTONUP = 0x00A2;
+        private const int WM_NCLBUTTONDBLCLK = 0x00A3;
+        private const int WM_NCRBUTTONUP = 0x00A5;
+        private const int WM_NCMOUSELEAVE = 0x02A2;
         private const int WM_EXITSIZEMOVE = 0x0232;
         private const int WM_DPICHANGED = 0x02E0;
 
@@ -100,7 +118,8 @@ namespace mbi.platform.hosting
         public Size MinimumPixels => _minimumPixels;
 
         /// <summary>
-        /// The drawn frame, asked first for <c>WM_NCCALCSIZE</c> and <c>WM_NCHITTEST</c>; null leaves Windows' caption.
+        /// The drawn frame, asked first for <c>WM_NCCALCSIZE</c>, <c>WM_NCHITTEST</c> and the non-client messages
+        /// <see cref="IWindowFrame.TryNonClientMessage"/> lists; null leaves Windows' caption.
         /// </summary>
         public IWindowFrame Frame { get; set; }
 
@@ -245,6 +264,15 @@ namespace mbi.platform.hosting
                     break;
                 case WM_NCHITTEST:
                     if (Frame != null && Frame.TryNcHitTest(ref m)) return;
+                    break;
+                case WM_NCMOUSEMOVE:
+                case WM_NCMOUSELEAVE:
+                case WM_NCLBUTTONDOWN:
+                case WM_NCLBUTTONUP:
+                case WM_NCLBUTTONDBLCLK:
+                case WM_NCRBUTTONUP:
+                case WM_NCACTIVATE:
+                    if (Frame != null && Frame.TryNonClientMessage(ref m)) return;
                     break;
                 case WM_GETMINMAXINFO:
                     base.WndProc(ref m);

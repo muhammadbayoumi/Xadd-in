@@ -138,6 +138,28 @@ namespace mbiXaddin.Core.Validation
         /// <summary>Name of the current operation, for logging.</summary>
         public string OperationName { get; set; } = "Validation";
 
+        /// <summary>The config tab the entity came from (e.g. "SYS_DEFINITIONS"), named in each finding's log line.</summary>
+        public string SourceTable { get; set; }
+
+        /// <summary>
+        /// What the CALLER does with a row that fails, stated in the verdict line (e.g. "The row is still saved
+        /// and registered."). Null states no outcome: the validator never decides what happens to the row (#700).
+        /// </summary>
+        public string FailureOutcome { get; set; }
+
+        /// <summary>
+        /// What the caller does with a row that has a Critical finding, when that differs from
+        /// <see cref="FailureOutcome"/> (the metadata fetch leaves such a row out, #729). Null: FailureOutcome.
+        /// </summary>
+        public string CriticalOutcome { get; set; }
+
+        /// <summary>
+        /// Fields whose Critical findings do not leave a row out (ConfigRowRule.Keeps): SOURCE_URI, which is never
+        /// cached, so the read-back cannot check it and the fetch must not drop on it either (#729). The finding
+        /// is still logged. Null: every field counts.
+        /// </summary>
+        public ICollection<string> DropIgnoresFields { get; set; }
+
         public static ValidationContext Default =>
             new ValidationContext();
 

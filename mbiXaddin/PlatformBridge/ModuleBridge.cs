@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.window;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -31,8 +32,10 @@ namespace mbiXaddin.PlatformBridge
         // No field initializers (rule L5): created lazily on first activation.
         private static Dictionary<string, ModuleEntry> _entries;
         private static IModuleLoader _loader;
-        // What TryGetService answers, by type: empty in M1 (#303; #354 issuecomment-7699413750).
+        // What TryGetService answers, by type: IResultSheets from #638 (#303; #354 issuecomment-7699413750).
         private static IReadOnlyDictionary<Type, Func<object>> _services;
+        // The shell's services, made with the shell (Shell()).
+        private static ShellHostServices _shellServices;
         // The one shell host (design 3.5.1), made on first use (rule L5); shut down first at Excel's exit (3.2.6).
         private static ShellHost _shell;
         // The shell's anchor source, made and forgotten with it: the press reads its workbook through it (H1 task 8), so
@@ -114,15 +117,39 @@ namespace mbiXaddin.PlatformBridge
             if (_shell != null) return _shell;
             ILoggerService logger = Resolve<ILoggerService>();
             var services = new ShellHostServices(logger, () => Globals.ThisAddIn.Application);
+            _shellServices = services;
             _anchors = services.ExcelAnchors;
             SynchronizationContext uiContext = Bootstrapper.UiContext;
             var ui = new ModuleHostAdapter.UiDispatcherAdapter(
                 uiContext, Thread.CurrentThread.ManagedThreadId, logger, ShellHost.LogSource);
-            // No view yet: W-S6 passes its IShellView factory here as createView (#306), and until then the window opens
-            // empty, as ShellHost has it.
+            // W-S6 part 1's parts over the content: the drawn frame, A and E (#306).
             _shell = new ShellHost(
-                services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight);
+                services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
+                createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
             return _shell;
+        }
+
+        /// <summary>
+        /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
+        /// #306 -7806971430): <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForStart"/> hold the rules and
+        /// their sources; this gives them the read of the user's hive, read only, and the log. A change of Office's theme
+        /// while the window is open, and the user's own choice in Settings › Appearance, are #717.
+        /// </summary>
+        private static WindowTheme WindowThemeFor(ILoggerService logger)
+        {
+            var signals = new ThemeSignalSource(
+                ReadUserValue,
+                () => System.Windows.Forms.SystemInformation.HighContrast,
+                (message, ex) => logger?.LogWarning(message, SourceName));
+            return signals.StartTheme();
+        }
+
+        private static object ReadUserValue(string keyPath, string valueName)
+        {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath, false))
+            {
+                return key?.GetValue(valueName);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -144,6 +171,7 @@ namespace mbiXaddin.PlatformBridge
 
                 _shell = null;
                 _anchors = null;
+                _shellServices = null;
             }
 
             if (_entries == null || _entries.Count == 0) return;
@@ -213,7 +241,14 @@ namespace mbiXaddin.PlatformBridge
 
             if (_services == null)
             {
-                _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>());
+                // One IResultSheets for every module. The factory may run off Excel's thread: the instance reaches the shell
+                // (made on Excel's thread) only inside Write, after its thread check (#638).
+                var resultSheets = new ExcelResultSheets(
+                    () => { Shell(); return _shellServices; }, logger, Thread.CurrentThread.ManagedThreadId);
+                _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>
+                {
+                    { typeof(IResultSheets), () => resultSheets },
+                });
             }
 
             var cts = new CancellationTokenSource();

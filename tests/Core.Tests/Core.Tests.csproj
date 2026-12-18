@@ -37,6 +37,13 @@
     <Compile Include="..\..\mbiXaddin\Core\Entities\DisplayModels.cs" Link="DisplayModels.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\Validation.cs" Link="Validation.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\SourceUriValidator.cs" Link="SourceUriValidator.cs" />
+    <!-- ValidationOrchestrator: each config finding logged once, at its own level (#700, L2 of #706). -->
+    <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationOrchestrator.cs" Link="ValidationOrchestrator.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\CacheReadBackReview.cs" Link="CacheReadBackReview.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\ConfigRowRule.cs" Link="ConfigRowRule.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\FindingCodes.cs" Link="FindingCodes.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\ConfigCell.cs" Link="ConfigCell.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationLogBridge.cs" Link="ValidationLogBridge.cs" />
     <!-- Schema guard = SchemaGuardMap + SchemaIntegrityCheck (one file). Also the Tier-1 CI drift-test
          closure: the real six entities + the map + the real DDL (SqlBuilderService) executed against
          in-memory SQLite — a ships-blocking guarantee that the entity models and the TIER-1 DDL can
@@ -98,6 +105,9 @@
          Deps: MapSourceType (DataMapEntity, already linked) + System.IO — DataIngestionService itself drags
          LocalDbManager/Office and cannot be file-linked, which is exactly why the policy lives apart. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\SourceIntegrityGate.cs" Link="SourceIntegrityGate.cs" />
+    <!-- DownloadedFileCheck = is a downloaded file what its name says, not a web page (#721). Deps:
+         SourceIntegrityGate.LooksLikeMarkup (linked above), System.IO, System.Text. -->
+    <Compile Include="..\..\mbiXaddin\Core\Utils\DownloadedFileCheck.cs" Link="DownloadedFileCheck.cs" />
     <!-- Tier1DdlFingerprint = the pure DDL-isolation policy behind the TIER-1 drift trigger. Deps: string
          handling only — MetadataOrchestrator drags LocalDbManager/Office and cannot be file-linked, which is
          why the extraction lives apart. Pins that a rebuild fires for what a rebuild can actually repair. -->
@@ -123,6 +133,7 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Interop\InteropConstants.cs" Link="InteropConstants.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Storage\StorageService.cs" Link="StorageService.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\BuildIdentity.cs" Link="BuildIdentity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\PiiScrubber.cs" Link="PiiScrubber.cs" />
     <!-- ReconciliationExecutor (arch review T3) = sync STEP 3, extracted from SyncManager into a focused,
          testable collaborator. It touches only a narrow DB store (IReconcileStore), the registry
@@ -156,5 +167,8 @@
     <Compile Include="..\Shared\ModuleCodeFolders.cs" Link="Shared\ModuleCodeFolders.cs" />
     <Compile Include="..\Shared\CSharpSource.cs" Link="Shared\CSharpSource.cs" />
   </ItemGroup>
+
+  <!-- #57: the same target that stamps the add-in stamps this assembly, so BuildIdentityTests hold it by behaviour. -->
+  <Import Project="..\..\mbiXaddin\BuildCommit.targets" />
 
 </Project>
