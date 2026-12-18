@@ -23,13 +23,14 @@ namespace mbi.gallery
 
         /// <summary>
         /// The sizes, in logical pixels: 700 wide hides the sidebar and 701 shows its place (Claude's: shown at 701,
-        /// hidden at 700), and 1,280 is a wide window (#754).
+        /// hidden at 700), and 1,100 by 600 is a wide window: at 150 % it is 1,650 by 900 pixels, which fits a 1,920 by
+        /// 1,080 desktop with its frame and the capture's margin; 1,280 by 720 did not, and was captured clipped (#754).
         /// </summary>
         public static readonly ScenarioSize[] Sizes =
         {
             ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
             ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo + 1, 480),
-            ScenarioSize.Logical(1280, 720),
+            ScenarioSize.Logical(1100, 600),
         };
 
         public static IEnumerable<Scenario> All()
