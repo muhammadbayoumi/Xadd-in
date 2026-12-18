@@ -20,8 +20,8 @@ HERE = pathlib.Path(__file__).parent
 
 # The 14 tables of version 3. A line may only cite these.
 TABLES = ["T_UNITS", "T_UNIT_CONVERSIONS", "T_CURRENCIES", "T_EXCHANGE_RATES", "T_LOCATIONS",
-          "T_CLASS_NODES", "T_CLASS_LINKS", "T_RESOURCES", "T_RESOURCE_PRICES", "T_LOGISTICS",
-          "T_COST_INDICES", "T_ASSEMBLIES", "T_ASSEMBLY_LINES", "T_PARAMS"]
+          "T_CLASSIFICATION_CODES", "T_CLASSIFICATION_ASSIGNMENTS", "T_RESOURCES", "T_RESOURCE_PRICES", "T_LANDED_COST_CHARGES",
+          "T_COST_INDICES", "T_ASSEMBLIES", "T_ASSEMBLY_COMPONENTS", "T_PARAMETERS"]
 assert len(set(TABLES)) == 14
 
 
@@ -54,7 +54,7 @@ def priced(name, lines, markups, usd_per=None):
     return v
 
 
-MARKUPS = [("مصاريف عمومية 10٪", 0.10), ("ربح 10٪", 0.10)]          # T_PARAMS, country defaults
+MARKUPS = [("مصاريف عمومية 10٪", 0.10), ("ربح 10٪", 0.10)]          # T_PARAMETERS, country defaults
 MARKUPS_RISK = [("مصاريف عمومية 10٪", 0.10), ("مخاطر المشروع 3٪", 0.03), ("ربح 10٪", 0.10)]
 USD_SAR = 3.75
 
@@ -64,7 +64,7 @@ fixer_rows = [("الأجر الأساسي", "شهرياً", 2200), ("السكن"
               ("رسوم الإقامة ورخصة العمل", "شهرياً", 800), ("التأمين الطبي", "شهرياً", 100),
               ("مخصص الإجازة والتذاكر ونهاية الخدمة", "15٪ من الأساسي", 0.15 * 2200)]
 fixer_month = r2(sum(v for _, _, v in fixer_rows))
-fixer_day = r2(fixer_month / 26)                      # T_PARAMS: working days a month, Saudi Arabia
+fixer_day = r2(fixer_month / 26)                      # T_PARAMETERS: working days a month, Saudi Arabia
 assert fixer_month == 4324.00 and fixer_day == 166.31
 
 price, life, salvage, interest, hours_year = 1_200_000, 10_000, 0.20, 0.08, 1_000
@@ -77,13 +77,13 @@ assert (r2(dep), r2(fin), r2(rep), paver_hour, r2(paver_hour * 8)) == (96.00, 57
 buildups = [
     {"title": "حداد مسلح، السعودية: سعر اليوم من مكوناته", "ccy": "SAR",
      "rows": [[a, b, r2(c)] for a, b, c in fixer_rows],
-     "sum": ["الشهر", fixer_month], "result": ["اليوم = الشهر ÷ 26 يوم عمل (من T_PARAMS)", fixer_day],
+     "sum": ["الشهر", fixer_month], "result": ["اليوم = الشهر ÷ 26 يوم عمل (من T_PARAMETERS)", fixer_day],
      "note": "السعر السريع في المثال الخامس يقرأ الحداد من هذا التحليل المعدل. تتغير رسوم أو تأمينات، فيتغير كل سعر يستخدم الحداد."},
     {"title": "فرادة أسفلت مملوكة، السعودية: تكلفة الساعة دون الوقود والمشغل", "ccy": "SAR",
      "rows": [["الإهلاك", "1,200,000 × (1 − 20٪ قيمة متبقية) ÷ 10,000 ساعة عمر", r2(dep)],
               ["الفائدة والتأمين والضرائب", "8٪ سنوياً × متوسط القيمة 720,000 ÷ 1,000 ساعة في السنة", r2(fin)],
               ["الإصلاحات", "50٪ من الإهلاك", r2(rep)]],
-     "sum": ["الساعة", paver_hour], "result": ["اليوم = الساعة × 8 ساعات (من T_PARAMS)", r2(paver_hour * 8)],
+     "sum": ["الساعة", paver_hour], "result": ["اليوم = الساعة × 8 ساعات (من T_PARAMETERS)", r2(paver_hour * 8)],
      "note": "طريقة USACE EP 1110-1-8 المنشورة للعامة، مبسطة. الوقود يُحسب في الطاقم من سعر الديزل، والمشغل عامل في الطاقم. مثال الأسفلت يستأجر الفرادة بـ 3,200 في اليوم، وهو يشمل ربح المؤجر والمشغل ووقت التوقف؛ والشركة المالكة تضع هذا التحليل في طبقتها."},
 ]
 
@@ -91,9 +91,9 @@ examples = []
 
 # ------------------------------------------------------------ 1. easy: paint, Egypt
 paint = line("MATERIAL", "دهان بلاستيك", "0.1 لتر/م² للوجه × 2 وجه × 120 للتر (جردل 18 لتر = 2,160) × 1.05 هالك",
-             0.1 * 2 * 120 * 1.05, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES", "T_UNIT_CONVERSIONS"])
+             0.1 * 2 * 120 * 1.05, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES", "T_UNIT_CONVERSIONS"])
 painters = line("LABOR", "طاقم الدهان", "(نقاش 500 من طبقة شركتك + مساعد 350) ÷ 60 م²/يوم", (500 + 350) / 60,
-                ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"], "طبقة الشركة")
+                ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"], "طبقة الشركة")
 paint_q = priced("—", [paint, painters], MARKUPS)
 assert paint_q["direct"] == 39.37 and paint_q["total"] == 47.64, paint_q
 examples.append({
@@ -112,16 +112,16 @@ examples.append({
 
 # ------------------------------------------------------------ 2. medium: plastering, Egypt
 cement = line("MATERIAL", "أسمنت", "8 كجم × (210 ÷ 50 كجم) × 1.05 هالك", 8 * 210 / 50 * 1.05,
-              ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES", "T_UNIT_CONVERSIONS"])
-sand = line("MATERIAL", "رمل", "0.025 م³ × 400 × 1.10 هالك", 0.025 * 400 * 1.10, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"])
+              ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES", "T_UNIT_CONVERSIONS"])
+sand = line("MATERIAL", "رمل", "0.025 م³ × 400 × 1.10 هالك", 0.025 * 400 * 1.10, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"])
 plaster_q = priced("—", [cement, sand,
-    line("LABOR", "طاقم المحارة: عمالة", "(600 + 350) ÷ 20 م²/يوم", 950 / 20, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"]),
-    line("EQUIPMENT", "طاقم المحارة: خلاطة", "200 ÷ 20 م²/يوم", 200 / 20, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"])], MARKUPS)
+    line("LABOR", "طاقم المحارة: عمالة", "(600 + 350) ÷ 20 م²/يوم", 950 / 20, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"]),
+    line("EQUIPMENT", "طاقم المحارة: خلاطة", "200 ÷ 20 م²/يوم", 200 / 20, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"])], MARKUPS)
 plaster_p = priced("—", [cement, sand,
     line("LABOR", "طاقم المحارة: عمالة", "(600 + 350) ÷ (20 × 0.80 ارتفاع فوق 3 م = 16 م²/يوم)", 950 / 16,
-         ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES", "T_PARAMS"], "المشروع"),
+         ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES", "T_PARAMETERS"], "المشروع"),
     line("EQUIPMENT", "طاقم المحارة: خلاطة", "200 ÷ 16 م²/يوم", 200 / 16,
-         ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES", "T_PARAMS"], "المشروع")], MARKUPS)
+         ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES", "T_PARAMETERS"], "المشروع")], MARKUPS)
 assert plaster_q["direct"] == 103.78 and plaster_q["total"] == 125.58, plaster_q
 assert plaster_p["direct"] == 118.16 and plaster_p["total"] == 142.98, plaster_p
 examples.append({
@@ -134,7 +134,7 @@ examples.append({
                   "notes": ["المكان: القاهرة.", "ظروف عادية: الإنتاجية 20 م²/يوم كما في سطر التحليل.",
                             "مصاريف 10٪ وربح 10٪ من افتراضات مصر."]},
         "project": {"context": "مشروع: مبنى إداري، حوائط بارتفاع 4 م", "variants": [plaster_p],
-                    "notes": ["حوائط فوق 3 م: معامل 0.80 على إنتاجية المحارة، صف في T_PARAMS ينطبق على حرفة المحارة.",
+                    "notes": ["حوائط فوق 3 م: معامل 0.80 على إنتاجية المحارة، صف في T_PARAMETERS ينطبق على حرفة المحارة.",
                               "لو اجتمع ظرفان يُضرب المعاملان، فلا صف لكل تركيبة."]}}})
 
 # ------------------------------------------------------------ 3. hard: asphalt wearing course, Saudi Arabia
@@ -150,16 +150,16 @@ def asphalt(output, haul_km, tag):
         line("MATERIAL", "خلطة أسفلتية", "0.05 م × 2.35 طن/م³ × 1.03 = 0.121 طن × 230 × (102 ÷ 100 مؤشر)", hma_t * 230 * 1.02,
              ["T_UNIT_CONVERSIONS", "T_RESOURCE_PRICES", "T_COST_INDICES"], "مؤشر"),
         line("MATERIAL", "طبقة لاصقة", "0.5 لتر × 1.0 كجم/لتر × 2.00 للكجم (رابط لجدول البيتومين في mbi-lab)", 0.5 * 1.0 * 2.0,
-             ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"]),
+             ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"]),
         line("LABOR", "طاقم الرصف: عمالة", f"(450 + 6 × 150) ÷ {output:,.0f} م²/يوم", 1350 / output,
-             ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"] + (["T_PARAMS"] if t else []), t),
+             ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"] + (["T_PARAMETERS"] if t else []), t),
         line("EQUIPMENT", "فرادة + هراسان", f"(3,200 + 1,400 + 1,300) ÷ {output:,.0f}", 5900 / output,
-             ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"] + (["T_PARAMS"] if t else []), t),
+             ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"] + (["T_PARAMETERS"] if t else []), t),
         line("EQUIPMENT", "وقود المعدات", f"40 لتر/س × 8 س × 1.66 (رابط لجدول الديزل) ÷ {output:,.0f}", fuel_day / output,
-             ["T_RESOURCES", "T_RESOURCE_PRICES", "T_PARAMS"], t),
+             ["T_RESOURCES", "T_RESOURCE_PRICES", "T_PARAMETERS"], t),
         line("SUBCONTRACT", "نقل الخلطة",
              f"دورة الشاحنة 0.5 + 2 × {haul_km} كم ÷ 40 كم/س = {cycle:g} س × 180 ÷ 20 طن = {per_t:.2f} للطن × 0.121 طن",
-             hma_t * per_t, ["T_ASSEMBLY_LINES", "T_PARAMS"], tag or "افتراضي الدولة"),
+             hma_t * per_t, ["T_ASSEMBLY_COMPONENTS", "T_PARAMETERS"], tag or "افتراضي الدولة"),
     ]
 
 
@@ -185,8 +185,8 @@ examples.append({
 # ------------------------------------------------------------ 4. hard: RC columns, Egypt, two methods
 mix = 350 * 210 / 50 + 0.4 * 400 + 0.8 * 600 + 0.18 * 30
 assert r2(mix) == 2115.40
-inland = 900                                          # T_LOGISTICS: inland, Cairo to Aswan, per tonne
-steel = line("LABOR", "طاقم الحدادة", "0.15 طن ÷ 1 طن/يوم × (700 + 350)", 0.15 * 1050, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"])
+inland = 900                                          # T_LANDED_COST_CHARGES: inland, Cairo to Aswan, per tonne
+steel = line("LABOR", "طاقم الحدادة", "0.15 طن ÷ 1 طن/يوم × (700 + 350)", 0.15 * 1050, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"])
 
 
 def columns(site):
@@ -194,24 +194,24 @@ def columns(site):
     rebar = line("MATERIAL", "حديد تسليح",
                  "0.15 طن × (40,000 القاهرة + 900 نقل إلى أسوان) × 1.03 هالك" if site else "0.15 طن × 40,000 × 1.03 هالك",
                  0.15 * (40000 + (inland if site else 0)) * 1.03,
-                 ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"] + (["T_LOGISTICS"] if site else []), tag)
+                 ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"] + (["T_LANDED_COST_CHARGES"] if site else []), tag)
     mix_here = mix + (0.35 * inland if site else 0)
     site_mix = priced("خلط بالموقع", [
         line("MATERIAL", "خلطة C30 (تحليل فرعي MIX-C30)",
              "2,115.40 + نقل الأسمنت 0.35 طن × 900 = 2,430.40 × 1.05 هالك" if site else "1.00 م³ × 2,115.40 × 1.05 هالك",
-             mix_here * 1.05, ["T_ASSEMBLIES", "T_ASSEMBLY_LINES"] + (["T_LOGISTICS"] if site else []), tag),
+             mix_here * 1.05, ["T_ASSEMBLIES", "T_ASSEMBLY_COMPONENTS"] + (["T_LANDED_COST_CHARGES"] if site else []), tag),
         rebar,
-        line("LABOR", "طاقم الصب: عمالة", "(900 + 6 × 350) ÷ 12 م³/يوم", 3000 / 12, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"]),
-        line("EQUIPMENT", "خلاطة 0.5 م³ + هزاز", "(600 + 150) ÷ 12 م³/يوم", 750 / 12, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"]),
+        line("LABOR", "طاقم الصب: عمالة", "(900 + 6 × 350) ÷ 12 م³/يوم", 3000 / 12, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"]),
+        line("EQUIPMENT", "خلاطة 0.5 م³ + هزاز", "(600 + 150) ÷ 12 م³/يوم", 750 / 12, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"]),
         steel], MARKUPS)
     ready = priced("خرسانة جاهزة", [
         line("MATERIAL", "خرسانة جاهزة C30",
              "1.00 م³ × 2,050 (سعر أسوان يغلب سعر القاهرة) × 1.03 هالك" if site else "1.00 م³ × 1,900 × 1.03 هالك",
-             (2050 if site else 1900) * 1.03, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES", "T_LOCATIONS"],
+             (2050 if site else 1900) * 1.03, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES", "T_LOCATIONS"],
              "سعر المدينة" if site else None),
         rebar,
-        line("LABOR", "طاقم الصب: عمالة", "(900 + 4 × 350) ÷ 20 م³/يوم", 2300 / 20, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"]),
-        line("EQUIPMENT", "هزاز", "150 ÷ 20 م³/يوم", 150 / 20, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"]),
+        line("LABOR", "طاقم الصب: عمالة", "(900 + 4 × 350) ÷ 20 م³/يوم", 2300 / 20, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"]),
+        line("EQUIPMENT", "هزاز", "150 ÷ 20 م³/يوم", 150 / 20, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"]),
         steel], MARKUPS)
     return [site_mix, ready]
 
@@ -230,7 +230,7 @@ examples.append({
                             "الخلطة MIX-C30 تحليل فرعي: 350 كجم أسمنت + 0.4 م³ رمل + 0.8 م³ سن + 0.18 م³ مياه = 2,115.40 للمتر، تُعرّف مرة لكل بنود الخرسانة.",
                             "مصاريف 10٪ وربح 10٪."]},
         "project": {"context": "مشروع: عمارة في أسوان", "variants": cp,
-                    "notes": ["الموقع أسوان. الحديد والأسمنت موردان «مشحونان» سعرهما في القاهرة، فيُضاف النقل الداخلي 900 جنيه/طن من T_LOGISTICS.",
+                    "notes": ["الموقع أسوان. الحديد والأسمنت موردان «مشحونان» سعرهما في القاهرة، فيُضاف النقل الداخلي 900 جنيه/طن من T_LANDED_COST_CHARGES.",
                               "الرمل والسن والمياه موارد «محلية»: لا نقل.",
                               "الخرسانة الجاهزة لها سعر في أسوان (2,050)، فيغلب سعر القاهرة لأن المدينة أدق من الدولة."]}}})
 
@@ -246,21 +246,21 @@ assert (fob, freight, insurance, cif, duty, landed) == (1976.00, 300.00, 11.38, 
 
 rmx_sa = line("MATERIAL", "خرسانة جاهزة C30", "1.00 م³ × 280 × (102 ÷ 100 مؤشر) × 1.05 فاقد المضخة", 280 * 1.02 * 1.05,
               ["T_RESOURCE_PRICES", "T_COST_INDICES"], "مؤشر")
-pump = line("EQUIPMENT", "مضخة خرسانة (بالساعة)", "350 للساعة ÷ 25 م³/ساعة", 350 / 25, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"])
-pour = line("LABOR", "طاقم الصب", "(450 + 4 × 150) ÷ 40 م³/يوم", 1050 / 40, ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"])
+pump = line("EQUIPMENT", "مضخة خرسانة (بالساعة)", "350 للساعة ÷ 25 م³/ساعة", 350 / 25, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"])
+pour = line("LABOR", "طاقم الصب", "(450 + 4 × 150) ÷ 40 م³/يوم", 1050 / 40, ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"])
 slab_q = priced("—", [
     line("MATERIAL", "حديد تسليح محلي", "0.130 طن × 2,600 (المكتبة، السعودية) × 1.03 هالك", 0.130 * 2600 * 1.03,
-         ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES"]),
+         ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES"]),
     rmx_sa, pump, pour,
     line("LABOR", "طاقم الحدادة", f"0.130 طن ÷ 3 طن/يوم × (2 × {fixer_day:.2f} من التحليل المعدل)", 0.130 / 3 * 2 * fixer_day,
-         ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES", "T_ASSEMBLIES"], "تحليل معدل")], MARKUPS, USD_SAR)
+         ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES", "T_ASSEMBLIES"], "تحليل معدل")], MARKUPS, USD_SAR)
 slab_p = priced("—", [
     line("MATERIAL", "حديد تسليح مستورد من الصين",
          f"0.130 طن × {landed:,.2f} على الموقع × 1.03 هالك", 0.130 * landed * 1.03,
-         ["T_RESOURCE_PRICES", "T_EXCHANGE_RATES", "T_LOGISTICS"], "المشروع"),
+         ["T_RESOURCE_PRICES", "T_EXCHANGE_RATES", "T_LANDED_COST_CHARGES"], "المشروع"),
     rmx_sa, pump, pour,
     line("LABOR", "طاقم حدادة دولي (يومية بالدولار)", "0.130 طن ÷ 3 طن/يوم × (2 × 60$ × 3.75)", 0.130 / 3 * 120 * USD_SAR,
-         ["T_ASSEMBLY_LINES", "T_RESOURCE_PRICES", "T_EXCHANGE_RATES"], "المشروع")], MARKUPS_RISK, USD_SAR)
+         ["T_ASSEMBLY_COMPONENTS", "T_RESOURCE_PRICES", "T_EXCHANGE_RATES"], "المشروع")], MARKUPS_RISK, USD_SAR)
 assert slab_q["direct"] == 702.68 and slab_q["total"] == 850.25 and slab_q["usd"] == 226.73, slab_q
 assert slab_p["direct"] == 694.61 and slab_p["total"] == 865.69 and slab_p["usd"] == 230.85, slab_p
 landed_steps = [["سعر المورد", "3,800 يوان × 0.52", fob], ["شحن بحري الصين ← الدمام", "80$ × 3.75", freight],
@@ -280,7 +280,7 @@ examples.append({
                             "الخرسانة الجاهزة سعرها من 2026-06 رُفع بالمؤشر (102).", "مصاريف 10٪ وربح 10٪؛ لا مخاطر."]},
         "project": {"context": "مشروع: برج سكني في الرياض", "variants": [slab_p],
                     "notes": ["عرض مورد لهذا العطاء (طبقة المشروع): حديد صيني 3,800 يوان/طن، فيغلب سعر المكتبة.",
-                              "منشأ الحديد الصين ≠ السعودية، فتُضاف رسوم الاستيراد من T_LOGISTICS، مفصلة تحت الجدول.",
+                              "منشأ الحديد الصين ≠ السعودية، فتُضاف رسوم الاستيراد من T_LANDED_COST_CHARGES، مفصلة تحت الجدول.",
                               "طاقم حدادة دولي بالدولار (طبقة المشروع).", "مخاطر المشروع 3٪ بين المصاريف والربح."]}}})
 
 for e in examples:

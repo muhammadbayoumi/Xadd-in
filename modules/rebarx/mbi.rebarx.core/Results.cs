@@ -37,7 +37,7 @@ namespace mbi.rebarx.core
     /// <summary>The cutting rules of RebarX v0.1, alone so that each can be tested.</summary>
     public static class BarCutting
     {
-        /// <summary>Two positions closer than this, in mm, are one; a length this close above a whole mm is that mm.</summary>
+        /// <summary>Two positions closer than this, in mm, are one; a length this close above a step is that step.</summary>
         public const double Tolerance = 1e-6;
 
         /// <summary>The mass of a bar, kg per metre: d² / 162, the owner's workbook rule.</summary>
@@ -47,34 +47,55 @@ namespace mbi.rebarx.core
             return bar * bar / 162.0;
         }
 
-        /// <summary>A length rounded up to a whole mm.</summary>
-        /// <param name="length">The length, mm.</param>
-        public static int RoundUp(double length)
+        /// <summary>The step a rounding rounds cut lengths up to, mm: 25 or 1.</summary>
+        /// <param name="rounding">The project's rounding.</param>
+        public static int Step(CutLengthRounding rounding)
         {
-            return (int)Math.Ceiling(length - Tolerance);
+            switch (rounding)
+            {
+                case CutLengthRounding.TwentyFiveMm:
+                    return 25;
+                case CutLengthRounding.OneMm:
+                    return 1;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(rounding), rounding, "RebarX has no such rounding.");
+            }
+        }
+
+        /// <summary>A length rounded up to a multiple of <paramref name="step"/> mm.</summary>
+        /// <param name="length">The length, mm.</param>
+        /// <param name="step">The step, mm: 1 or more.</param>
+        public static int RoundUp(double length, int step)
+        {
+            if (step < 1) throw new ArgumentOutOfRangeException(nameof(step), step, "A step is 1 mm or more.");
+            return (int)Math.Ceiling((length - Tolerance) / step) * step;
         }
 
         /// <summary>
         /// Cuts a run from stock bars lapped by <paramref name="lap"/>: a run no longer than a stock bar is one bar;
         /// a longer one takes as few bars as cover it, every bar but the last a full stock bar, and the last no longer
-        /// than <paramref name="stock"/> rounded up.
+        /// than <paramref name="stock"/> at the whole mm. The count is cut at the whole mm, and the last bar's length is then
+        /// rounded up to <paramref name="step"/>: the step changes no count (#670). Rounded up, the last bar can exceed a
+        /// stock that is not a multiple of the step; #697 refuses such a stock (the owner's answer, 2026-12-18).
         /// </summary>
         /// <param name="run">The run's length, mm.</param>
         /// <param name="stock">The stock bar's length, mm.</param>
         /// <param name="lap">The lap, mm; less than half <paramref name="stock"/>.</param>
-        public static BarRun Cut(double run, double stock, double lap)
+        /// <param name="step">The step the last bar's length is rounded up to, mm: 1 or more.</param>
+        public static BarRun Cut(double run, double stock, double lap, int step)
         {
+            if (step < 1) throw new ArgumentOutOfRangeException(nameof(step), step, "A step is 1 mm or more.");
             if (run <= stock + Tolerance)
-                return new BarRun(1, RoundUp(run));
+                return new BarRun(1, RoundUp(run, step));
             int bars = (int)Math.Ceiling((run - lap - Tolerance) / (stock - lap));
             double last = run - (bars - 1) * (stock - lap);
-            if (RoundUp(last) > RoundUp(stock))
+            if (RoundUp(last, 1) > RoundUp(stock, 1))
             {
                 // The division lost an excess of a few picometres that the subtraction kept: one bar more.
                 bars++;
                 last = run - (bars - 1) * (stock - lap);
             }
-            return new BarRun(bars, RoundUp(last));
+            return new BarRun(bars, RoundUp(last, step));
         }
 
         /// <summary>
@@ -174,7 +195,7 @@ namespace mbi.rebarx.core
         /// <summary>The bar diameter, mm.</summary>
         public double Bar { get; }
 
-        /// <summary>The cut length, mm, rounded up to a whole mm.</summary>
+        /// <summary>The cut length, mm, rounded up to the project's step (<see cref="PilePreferences.CutLengthStep"/>).</summary>
         public int Length { get; }
 
         /// <summary>How many of this bar one pile takes.</summary>

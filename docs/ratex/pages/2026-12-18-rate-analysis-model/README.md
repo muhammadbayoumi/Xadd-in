@@ -19,3 +19,10 @@ After «صلح المشاكل وشوف هل يمكن نقلص قليلا عدد 
 - A quick price from the item and the country alone, every other factor from the country's defaults and listed; the project is the advanced stage.
 - The five worked items in both modes, and two rate build-ups (a steel fixer's day, an owned paver's hour).
 - Rounding policy: each line to 2 places, each markup amount to 2 places; the plastering rate moves from 125.57 to 125.58.
+
+## Version 3.1 (2026-12-18): table names
+
+The owner approved version 3 in principle («اوافق مبدائيا على الخطة ولكن اريد مراجعة اسماء الجداول هل هى معبرة و standard هل يوجد ref للاسماء هل نستخدم الاسماء جمع ام مفرد») and chose «Plural + 5 renames (Recommended)».
+- The rule: `T_` prefix, full English words, the plural of what one row is, the content not the source, at most 31 characters.
+- The renames: `T_CLASS_NODES` → `T_CLASSIFICATION_CODES`, `T_CLASS_LINKS` → `T_CLASSIFICATION_ASSIGNMENTS`, `T_LOGISTICS` → `T_LANDED_COST_CHARGES`, `T_ASSEMBLY_LINES` → `T_ASSEMBLY_COMPONENTS`, `T_PARAMS` → `T_PARAMETERS`.
+- The later layers' names follow the same rule and are proposals until those layers are built.

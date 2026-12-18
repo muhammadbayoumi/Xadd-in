@@ -87,10 +87,11 @@ namespace RebarX.UI.Tests
     internal static class Example
     {
         /// <summary>The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]).</summary>
-        public const double ModelKgTotal = 41039.61362962963;
+        public const double ModelKgTotal = 41052.2074074074;
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
-                                                          "Pair as one bar", "From top with bottom ring", "One and a half");
+                                                          "Pair as one bar", "From top with bottom ring", "One and a half",
+                                                          "Twenty five mm");
 
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()
@@ -149,6 +150,7 @@ namespace RebarX.UI.Tests
             [PileTables.LapClearSpacing] = typeof(LapClearSpacing),
             [PileTables.RingDistribution] = typeof(RingDistribution),
             [PileTables.SpiralEndTurns] = typeof(SpiralEndTurns),
+            [PileTables.CutLengthRounding] = typeof(CutLengthRounding),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>
