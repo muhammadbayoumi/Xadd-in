@@ -39,6 +39,7 @@ namespace RebarX.Core.Tests
                 { "LapClearSpacing", "LapClearSpacing" },
                 { "RingDistribution", "RingDistribution" },
                 { "SpiralEndTurns", "SpiralEndTurns" },
+                { "CutLengthRounding", "CutLengthRounding" },
                 { "Type", "Type" },
                 { "Diameter", "Diameter" },
                 { "Cover", "Cover" },
@@ -106,6 +107,7 @@ namespace RebarX.Core.Tests
                 { "LapClearSpacing", "PairAsOneBar=0, EachBarAlone=1" },
                 { "RingDistribution", "FromTopWithBottomRing=0, EvenWithBothEnds=1, FromTop=2" },
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
+                { "CutLengthRounding", "TwentyFiveMm=0, OneMm=1" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

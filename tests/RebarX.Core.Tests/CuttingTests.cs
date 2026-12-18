@@ -25,7 +25,7 @@ namespace RebarX.Core.Tests
         [InlineData(30000.0, 1600.0, 3, 9200)]           // three bars
         public void A_run_takes_as_few_lapped_stock_bars_as_cover_it(double run, double lap, int bars, int last)
         {
-            BarRun cut = BarCutting.Cut(run, 12000, lap);
+            BarRun cut = BarCutting.Cut(run, 12000, lap, 1);
 
             Assert.Equal(bars, cut.Bars);
             Assert.Equal(bars - 1, cut.FullBars);
@@ -40,6 +40,7 @@ namespace RebarX.Core.Tests
             const double stock = 12000;
             double[] pasts = { 0, 1e-7, 5e-7, 1e-6, 1.5e-6, 2e-6, 5e-6, 1e-5, 1.2e-5, 1e-4, 1e-3, 0.5 };
             var wrong = new List<string>();
+            foreach (int step in new[] { 1, 25 })
             foreach (double lap in new[] { 0.0, 1000.0, 1500.0 })
             {
                 foreach (int n in new[] { 1, 2, 3, 5, 17 })
@@ -47,10 +48,10 @@ namespace RebarX.Core.Tests
                     foreach (double past in pasts)
                     {
                         double run = lap + n * (stock - lap) + past;
-                        BarRun cut = BarCutting.Cut(run, stock, lap);
+                        BarRun cut = BarCutting.Cut(run, stock, lap, step);
                         if (cut.LastLength > stock || (cut.Bars > 1 && cut.LastLength < lap))
                         {
-                            wrong.Add(run.ToString("R", CultureInfo.InvariantCulture) + " with a lap of " + lap + ": "
+                            wrong.Add(run.ToString("R", CultureInfo.InvariantCulture) + " with a lap of " + lap + " at " + step + " mm: "
                                       + cut.Bars + " bars, the last " + cut.LastLength);
                         }
                     }
@@ -69,7 +70,80 @@ namespace RebarX.Core.Tests
         [InlineData(7499.2, 7500)]
         public void A_length_is_rounded_up_to_a_whole_mm(double length, int rounded)
         {
-            Assert.Equal(rounded, BarCutting.RoundUp(length));
+            Assert.Equal(rounded, BarCutting.RoundUp(length, 1));
+        }
+
+        [Theory]
+        [InlineData(1248.3, 1250)]          // P1-05 (#670): 1249 at the whole mm
+        [InlineData(4218.2, 4225)]          // P1-07: 4219
+        [InlineData(4203.4, 4225)]          // P1-08: 4204
+        [InlineData(1250.0, 1250)]          // a multiple stays
+        [InlineData(1250.0000001, 1250)]    // within the tolerance of a multiple
+        [InlineData(1250.000002, 1275)]     // just past it
+        [InlineData(1250.5, 1275)]
+        [InlineData(12000.0, 12000)]
+        [InlineData(0.4, 25)]
+        public void A_length_is_rounded_up_to_a_multiple_of_25_mm(double length, int rounded)
+        {
+            Assert.Equal(rounded, BarCutting.RoundUp(length, 25));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-25)]
+        public void A_step_under_1_mm_is_refused(int step)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.RoundUp(1000, step));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.Cut(1000, 12000, 1500, step));
+        }
+
+        [Fact]
+        public void The_step_takes_no_bar_away_nor_adds_one_and_rounds_only_the_last_bar()
+        {
+            // BS 8666:2000 7.1 rounds the length on the schedule; the bars a run needs are cut at the whole mm (#670). A stock
+            // that is not a multiple of 25 (11990) tells a count at the whole mm from one at the step, just past where a run
+            // needs one more bar (#696's tests SHOULD-1).
+            double[] pasts = { 0, 1e-7, 5e-7, 1e-6, 1.5e-6, 2e-6, 5e-6, 1e-5, 1e-4, 0.5 };
+            var wrong = new List<string>();
+            foreach (double stock in new[] { 12000.0, 11990.0 })
+            foreach (double lap in new[] { 0.0, 1000.0, 1500.0 })
+            {
+                var runs = new List<double>();
+                for (double run = 500; run < 40000; run += 137.3)
+                    runs.Add(run);
+                foreach (int n in new[] { 1, 2, 3, 5, 17 })
+                    runs.AddRange(pasts.Select(past => lap + n * (stock - lap) + past));
+                foreach (double run in runs)
+                {
+                    BarRun mm = BarCutting.Cut(run, stock, lap, 1);
+                    BarRun step = BarCutting.Cut(run, stock, lap, 25);
+                    if (step.Bars != mm.Bars || step.LastLength != BarCutting.RoundUp(mm.LastLength, 25))
+                        wrong.Add(run.ToString("R", CultureInfo.InvariantCulture) + " from " + stock + " with a lap of " + lap);
+                }
+            }
+
+            Assert.True(wrong.Count == 0, wrong.Count + " runs differ: " + string.Join("; ", wrong.Take(5)));
+        }
+
+        [Theory]
+        [InlineData(CutLengthRounding.TwentyFiveMm, 25)]
+        [InlineData(CutLengthRounding.OneMm, 1)]
+        public void Each_rounding_has_its_step(CutLengthRounding rounding, int step)
+        {
+            Assert.Equal(step, BarCutting.Step(rounding));
+            Assert.Equal(step, new PilePreferences(12000, 40, 60, 40, 100, cutLengthRounding: rounding).CutLengthStep);
+        }
+
+        [Fact]
+        public void A_new_project_rounds_to_25_mm_and_an_unknown_rounding_is_refused()
+        {
+            // The owner's answer, #670 issuecomment-7800459860: «25 مم (مُوصى به)».
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100);
+
+            Assert.Equal(CutLengthRounding.TwentyFiveMm, preferences.CutLengthRounding);
+            Assert.Equal(25, preferences.CutLengthStep);
+            Assert.Equal(CutLengthRounding.TwentyFiveMm, default(CutLengthRounding));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.Step((CutLengthRounding)2));
         }
 
         [Fact]

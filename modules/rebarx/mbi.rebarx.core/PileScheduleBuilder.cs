@@ -43,6 +43,7 @@ namespace mbi.rebarx.core
         private readonly Dictionary<BarRole, Lap> _laps;
         private readonly List<Issue> _issues = new List<Issue>();
         private bool _ringsOk;          // the RingDistribution option passed V-01: the rings have places
+        private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while CutLengthRounding is refused
         private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
 
         internal PileScheduleBuilder(PileProject project)
@@ -109,6 +110,7 @@ namespace mbi.rebarx.core
             _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _preferences.LapClearSpacing, Enumerable.Empty<OutputKey>());
             _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
             CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
+            CheckRounding(types);
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
             var schedules = new List<PileTypeSchedule>();
@@ -842,7 +844,7 @@ namespace mbi.rebarx.core
         {
             double stock = _preferences.StockLength;
             double lap = LapLength(BarRole.Longitudinal, run.Bar);
-            int bars = BarCutting.Cut(run.To - run.From, stock, lap).Bars;
+            int bars = BarCutting.Cut(run.To - run.From, stock, lap, 1).Bars;     // the count alone: no step changes it
             for (int j = 0; j < bars; j++)
             {
                 double from = run.From + j * (stock - lap);
@@ -946,10 +948,11 @@ namespace mbi.rebarx.core
             var bars = new List<Pending>();
             foreach (Group group in runs.OrderBy(g => g.Start).ThenByDescending(g => g.End).ThenByDescending(g => g.Bar))
             {
-                BarRun cut = BarCutting.Cut(group.End - group.Start, stock, LapLength(BarRole.Longitudinal, group.Bar));
+                BarRun cut = BarCutting.Cut(group.End - group.Start, stock, LapLength(BarRole.Longitudinal, group.Bar),
+                                             _step);
                 if (cut.FullBars > 0)
                 {
-                    int full = BarCutting.RoundUp(stock);
+                    int full = BarCutting.RoundUp(stock, _step);
                     bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, full, group.Lines * cut.FullBars,
                                          full, null, null, group.Start, group.End) { Group = group });
                 }
@@ -1014,10 +1017,10 @@ namespace mbi.rebarx.core
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
-                BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds));
+                BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
                 if (cut.FullBars > 0)
                 {
-                    int full = BarCutting.RoundUp(stock);
+                    int full = BarCutting.RoundUp(stock, _step);
                     bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
                                          outside, pitch, full / perTurn, zone.From, zone.To));
                 }
@@ -1106,7 +1109,7 @@ namespace mbi.rebarx.core
         private int RingLength(double inner, double dl, double dr)
         {
             double centre = RingCentre(inner, dl, dr);
-            return BarCutting.RoundUp(Math.PI * centre + LapLength(BarRole.Ring, dr));
+            return BarCutting.RoundUp(Math.PI * centre + LapLength(BarRole.Ring, dr), _step);
         }
 
         /// <summary>A ring's centre-line diameter, mm: on the spiral's inside diameter, inside the longitudinal bar it sits inside.</summary>
@@ -1156,6 +1159,23 @@ namespace mbi.rebarx.core
             foreach (TypeState type in fed)
                 type.Blocked.Add(role);
             return false;
+        }
+
+        /// <summary>
+        /// The step every bar's cut length is rounded up to (#670): refused, it stops every bar type in every type with zones
+        /// of it, and the checks left measure at the whole mm, the least a length can be.
+        /// </summary>
+        private void CheckRounding(List<TypeState> types)
+        {
+            var fed = types.SelectMany(t => AllRoles.Where(r => t.Zones(r).Count > 0).Select(r => (Type: t, Role: r))).ToList();
+            if (CheckOption(PileTables.CutLengthRounding, _preferences.CutLengthRounding,
+                            fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark))))
+            {
+                _step = _preferences.CutLengthStep;
+                return;
+            }
+            foreach (var f in fed)
+                f.Type.Blocked.Add(f.Role);
         }
 
         /// <summary>
