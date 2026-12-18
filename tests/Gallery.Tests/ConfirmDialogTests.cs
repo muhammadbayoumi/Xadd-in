@@ -240,8 +240,9 @@ namespace Gallery.Tests
         {
             Shown(() => new ModernDialog("Apply?", "Apply settings", "Apply settings"), dialog =>
             {
-                dialog.Close();
-                Assert.NotEqual(DialogResult.Yes, dialog.Result);
+                // Escape and the close button take FluentDialog's OnCloseRequested, the path a user's close takes.
+                typeof(ModernDialog).GetMethod("OnCloseRequested", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(dialog, null);
+                Assert.Equal($"{DialogResult.Cancel} False", $"{dialog.Result} {dialog.Confirmed}");
             });
         }
 
