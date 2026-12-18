@@ -465,5 +465,92 @@ namespace Platform.Tests.Editing
             Assert.Equal(N(25), rig.Cell(5, "Length"));
             Assert.Equal("Length", rig.Service.UndoDescription);
         }
+        // #770 gate, architecture MUST-1, MUST-2, SHOULD-1, SHOULD-2: an undo never deletes or overwrites what the user typed.
+
+        [Fact]
+        public void An_undo_of_an_insert_is_refused_when_a_cell_it_left_blank_was_filled_by_hand()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("Insert").InsertRow("items", 1, NewRow(7, "new")));
+            rig.Store.SetCell("items", 5, "Length", N(99));
+            rig.Service.Reload();
+
+            Assert.Equal(EditRefusal.Conflict, rig.Service.Undo().Refusal);
+            Assert.Equal(N(99), rig.Cell(5, "Length"));
+            Assert.True(rig.Service.CanUndo);
+        }
+
+        [Fact]
+        public void An_undo_of_a_blank_new_row_is_refused_once_the_user_typed_in_it()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("New row").InsertRow("items", 1, new Dictionary<string, CellValue>()));
+            rig.Store.SetCell("items", 5, "Name", T("typed by hand"));
+            rig.Service.Reload();
+
+            Assert.Equal(EditRefusal.Conflict, rig.Service.Undo().Refusal);
+            Assert.Equal(4, rig.Store.Read(Items()).Snapshot.BodyRowCount);
+        }
+
+        [Fact]
+        public void An_undo_of_an_insert_is_refused_when_the_row_was_changed_by_hand_and_not_read_yet()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("Insert").InsertRow("items", 1, NewRow(7, "new")));
+            rig.Store.SetCell("items", 5, "Name", T("typed over"));
+
+            Assert.Equal(EditRefusal.Conflict, rig.Service.Undo().Refusal);
+            Assert.Equal(T("typed over"), rig.Cell(5, "Name"));
+            Assert.True(rig.Service.CanUndo);
+        }
+
+        [Fact]
+        public void A_waiting_undo_of_an_insert_is_refused_when_the_row_is_changed_by_hand_meanwhile()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("Insert").InsertRow("items", 1, NewRow(7, "new")));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Undo().Status);
+            rig.Store.SetCell("items", 5, "Name", T("typed over"));
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(EditRefusal.Conflict, rig.Ended.Last().Refusal);
+            Assert.Equal(T("typed over"), rig.Cell(5, "Name"));
+            Assert.True(rig.Service.CanUndo);
+        }
+
+        [Fact]
+        public void A_waiting_undo_of_a_delete_is_refused_when_a_row_is_added_by_hand_meanwhile()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("Delete").DeleteRow("items", rig.At(5)));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Undo().Status);
+            rig.Store.InsertRows(Items(), 0, new[] { NewRow(9, "by hand") });
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(EditRefusal.Conflict, rig.Ended.Last().Refusal);
+            Assert.Equal(3, rig.Store.Read(Items()).Snapshot.BodyRowCount);
+            Assert.True(rig.Service.CanUndo);
+        }
+
+        [Fact]
+        public void A_newer_edit_that_replaces_part_of_a_waiting_undo_undoes_to_the_undone_value()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("S").Set("items", rig.At(5), "Length", N(25)).Set("items", rig.At(4), "Name", T("x")));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Undo().Status);
+
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("E").Set("items", rig.At(5), "Length", N(27))).Status);
+            Assert.Equal(T("a"), rig.Cell(4, "Name"));
+            Assert.Equal(N(27), rig.Cell(5, "Length"));
+
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            Assert.Equal(N(20), rig.Cell(5, "Length"));
+            Assert.Equal(T("a"), rig.Cell(4, "Name"));
+        }
     }
 }
