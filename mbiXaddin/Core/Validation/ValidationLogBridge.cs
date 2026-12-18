@@ -2,15 +2,15 @@
  * FILE: ValidationLogBridge.cs
  * NAMESPACE: mbiXaddin.Core.Validation
  * --------------------------------------------------------------------------------------------------------
- * The SINGLE mapping from a validation finding to the developer log.
+ * Logs the findings of the SAMPLED raw-row check (DataIngestionService.ValidateRawSample) — its only caller.
+ * ValidationOrchestrator.ValidateRawRow writes its per-field lines at Trace, which no build records, so this
+ * is the one recorded line per finding there.
  *
- * Replaces the retired ValidationAlertBridge (which wrote rows to the _SYS_PERSISTENT_ALERTS DB table via
- * PipelineLogger). Every fetch-time and sync-time validation finding routes through here so the message
- * shape lives in exactly one place and cannot drift.
+ * NOT for anything ValidationOrchestrator already logs: ValidateEntity / ValidateBatch (metadata fetch) and
+ * ValidateContext (sync) write each finding once, at its own level. Routing those here as well logged every
+ * config finding twice (#700); Sync.Tests' ValidationFindingsLoggedOnceGuardTests keeps them apart.
  *
- * VISIBILITY: findings are logged at WARNING level — recorded for the DEVELOPER (a diagnostic/Debug build
- * writes Warning+ to the log file) but NOT surfaced to the normal user (the shipped/User build records
- * Error+ only). This matches the intent: diagnostics live in the dev log, never in the user path.
+ * VISIBILITY: logged at WARNING — a source-data finding seen in the owner's Debug build only (#706 answer A).
  *
  * Info-severity results are skipped (too noisy).
  * ======================================================================================================== */
@@ -35,8 +35,9 @@ namespace mbiXaddin.Core.Validation
             if (log == null) return;
             if (result.Severity == ValidationSeverity.Info) return;   // not surfaced — too noisy
 
-            string ctx = string.IsNullOrWhiteSpace(sourceKey) ? entityKey : $"{entityKey}/{sourceKey}";
-            log.LogWarning($"[{ctx}] {result}", source);
+            // The one shape of a finding's line (ValidationReportLogger.FormatFinding), with the source named.
+            string key = string.IsNullOrWhiteSpace(sourceKey) ? entityKey : $"{entityKey}/{sourceKey}";
+            log.LogWarning(ValidationReportLogger.FormatFinding(null, key, result), source);
         }
     }
 }
