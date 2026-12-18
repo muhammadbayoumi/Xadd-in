@@ -151,6 +151,24 @@ namespace RebarX.UI.Tests
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
         }
 
+        /// <summary>
+        /// Every option is read from its own cell: mistyped, each one reaches the core as no value of its enum and the core
+        /// refuses that cell (V-01), so no option is silently taken as its default (#669: the bar-shapes reference too).
+        /// </summary>
+        [Fact]
+        public void Every_option_mistyped_is_refused_on_its_own_cell()
+        {
+            foreach (KeyValuePair<string, Type> option in Options.All)
+            {
+                PileInput input = PileInput.Read(Example.Workbook(Example.Settings(SettingsWith(option.Key, "no such choice"))));
+
+                object value = Enum.ToObject(option.Value, Options.Of(input.Project.Preferences, option.Key));
+                Assert.False(Enum.IsDefined(option.Value, value), option.Key);
+                Assert.Contains(PileSchedule.Build(input.Project).Issues, i => i.RuleId == PileRules.ValueImpossible
+                                                                             && i.Cells.Any(c => c.Column == option.Key));
+            }
+        }
+
         [Fact]
         public void A_number_that_is_blank_or_no_number_reaches_the_core_as_unreadable()
         {
