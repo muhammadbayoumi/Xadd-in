@@ -36,7 +36,7 @@ namespace Gallery.Tests
                 Assert.NotNull(window.Frame);
                 Assert.False(window.Visible);
                 Assert.Equal(
-                    new[] { "CaptionButtons", "StatusLine", "The window", "TopRow" },
+                    new[] { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" },
                     scenario.Markers(form).Select(m => m.Element).OrderBy(e => e, StringComparer.Ordinal).ToArray());
             }
         }
@@ -90,6 +90,43 @@ namespace Gallery.Tests
                     Assert.NotNull(Control.FromHandle(owner));
                 }
                 Assert.Null(Control.FromHandle(owner));
+            });
+        }
+
+        [Theory]
+        [InlineData(96, 700, 701, 1100)]
+        [InlineData(120, 875, 877, 1375)]  // 876.25 holds 700.8: 877 is the first that holds 701
+        [InlineData(144, 1050, 1052, 1650)]
+        [InlineData(168, 1225, 1227, 1925)]
+        public void The_window_is_pictured_at_the_sidebar_s_breakpoint_and_wide_in_logical_pixels(int dpi, int hidden, int shown, int wide)
+        {
+            Assert.Equal(new[] { "700x480", "701x480", "1100x600" }, WindowScenarios.Sizes.Select(z => z.Name).ToArray());
+            Assert.Equal(new[] { hidden, shown, wide }, WindowScenarios.Sizes.Select(z => z.PixelsAt(dpi).Width).ToArray());
+            Assert.All(WindowScenarios.Sizes, z => Assert.Equal(z.Name,
+                DpiScale.ToLogical(z.PixelsAt(dpi).Width, dpi) + "x" + DpiScale.ToLogical(z.PixelsAt(dpi).Height, dpi)));
+        }
+
+        // At 700 the sidebar takes no width; one logical pixel wider its place takes 320 (#754).
+        [Theory]
+        [InlineData("clay-light")]
+        [InlineData("clay-dark")]
+        public void The_sidebar_s_place_shows_from_701_logical_pixels(string state)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                foreach (ScenarioSize size in scenario.Sizes)
+                {
+                    using (Form form = ScenarioHost.Build(scenario, size))
+                    {
+                        int dpi = ((ShellWindow)form).Dpi;
+                        Assert.Equal(size.PixelsAt(dpi), form.ClientSize);
+                        bool shown = size.LogicalSize.Value.Width > 700;
+                        Marker[] sidebar = scenario.Markers(form).Where(m => m.Element == "Sidebar").ToArray();
+                        Assert.Equal(shown ? 1 : 0, sidebar.Length);
+                        if (shown) Assert.Equal(DpiScale.ToPixels(320, dpi), sidebar[0].Control.Width);
+                    }
+                }
             });
         }
 

@@ -5,6 +5,8 @@ using System.Drawing.Imaging;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Forms;
+using mbi.platform.hosting;
+using mbiXaddin.PlatformBridge;
 
 namespace mbi.gallery
 {
@@ -32,6 +34,7 @@ namespace mbi.gallery
             try
             {
                 if (size.ClientSize.HasValue) RunMessages(() => form.ClientSize = size.ClientSize.Value);
+                else if (size.LogicalSize.HasValue) RunMessages(() => SizeLogically(form, size));
                 return form;
             }
             catch
@@ -39,6 +42,14 @@ namespace mbi.gallery
                 form.Dispose();
                 throw;
             }
+        }
+
+        // A Per Monitor v2 window takes its size in its own context, in its own device pixels: set from the harness's
+        // System aware or unaware thread, the size would be scaled by Windows on its way (#754).
+        private static void SizeLogically(Form form, ScenarioSize size)
+        {
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+                form.ClientSize = size.PixelsAt(Native.WindowDpi(form.Handle));
         }
 
         /// <summary>

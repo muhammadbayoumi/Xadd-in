@@ -7,11 +7,11 @@ namespace mbi.platform.window
 {
     /// <summary>
     /// The window's parts over one module's content (H2's <see cref="IShellView"/>, #589), as W-S6 part 1 builds them
-    /// (#306): the drawn frame, A (the top row) with A3's caption buttons, the page, and E (the status line) under it.
+    /// (#306): the drawn frame, A (the top row) with A3's caption buttons, and under A the root that shares the width
+    /// (<see cref="WidthRoot"/>, #754): B, the page with E (the status line) under it, D and D5.
     /// The page shows the first page's body, or nothing where the content has no page or the page no body. The host makes
     /// it with the window, puts <see cref="Root"/> and <see cref="Frame"/> on it, and calls <see cref="Show"/> once. UI
-    /// thread only. The root docks A, the page and E for now: it gives way to the root that shares the width by
-    /// <c>WidthShare</c> (B, C with E under it, D, D5) when B or D lands, #754.
+    /// thread only. B, D and D5 take their widths now and stay empty places until W-S6 parts 2 and 4.
     /// </summary>
     public sealed class WindowView : IShellView
     {
@@ -19,6 +19,7 @@ namespace mbi.platform.window
         private readonly IWindowFrameApi _api;
         private readonly Control _root;
         private readonly TopRow _top;
+        private readonly WidthRoot _width;
         private readonly Panel _page;
         private readonly StatusLine _status;
         private readonly DrawnFrame _frame;
@@ -39,11 +40,11 @@ namespace mbi.platform.window
 
             _top = new TopRow(theme, api) { Dock = DockStyle.Top };
             _status = new StatusLine(theme);
-            _page = new Panel { Dock = DockStyle.Fill, BackColor = theme.Background };
+            _page = new Panel { BackColor = theme.Background };
+            _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
             _root = new Control { Dock = DockStyle.Fill, BackColor = theme.Background };
-            // Fill first, then the edges: WinForms docks the last added first.
-            _root.Controls.Add(_page);
-            _root.Controls.Add(_status);
+            // Fill first, then the edge: WinForms docks the last added first.
+            _root.Controls.Add(_width);
             _root.Controls.Add(_top);
             _frame = new DrawnFrame(window, api, _top.Caption, _top.ZoneAt);
 
@@ -61,6 +62,9 @@ namespace mbi.platform.window
 
         /// <summary>The page, which holds the open page's body.</summary>
         public Control Page => _page;
+
+        /// <summary>The root that shares the width under the top row.</summary>
+        internal WidthRoot WidthRoot => _width;
 
         /// <summary>The colours the window is drawn in.</summary>
         public WindowTheme Theme => _theme;
@@ -105,6 +109,7 @@ namespace mbi.platform.window
             _root.BackColor = theme.Background;
             _page.BackColor = theme.Background;
             _top.ApplyTheme(theme);
+            _width.ApplyTheme(theme);
             _status.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
@@ -137,6 +142,7 @@ namespace mbi.platform.window
         {
             _top.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);
+            _width.ApplyDpi(dpi);
         }
 
         private void TakeFrame()

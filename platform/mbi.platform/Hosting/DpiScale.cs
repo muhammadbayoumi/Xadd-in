@@ -21,5 +21,20 @@ namespace mbi.platform.hosting
             if (dpi <= 0) throw new ArgumentOutOfRangeException(nameof(dpi), dpi, "A DPI is positive.");
             return (int)Math.Round(logical * (double)dpi / Default, MidpointRounding.AwayFromZero);
         }
+
+        /// <summary>
+        /// The whole logical pixels that <paramref name="pixels"/> device pixels hold at <paramref name="dpi"/>, rounded
+        /// down: a window's logical width, which a breakpoint in logical pixels is held to, so no part takes room the
+        /// window lacks (#754).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="pixels"/> is under 0, or <paramref name="dpi"/> is zero or less.
+        /// </exception>
+        public static int ToLogical(int pixels, int dpi)
+        {
+            if (dpi <= 0) throw new ArgumentOutOfRangeException(nameof(dpi), dpi, "A DPI is positive.");
+            if (pixels < 0) throw new ArgumentOutOfRangeException(nameof(pixels), pixels, "A width is not under 0.");
+            return (int)(pixels * (long)Default / dpi);
+        }
     }
 }

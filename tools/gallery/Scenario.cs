@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using mbi.platform.hosting;
 
 namespace mbi.gallery
 {
@@ -14,7 +15,8 @@ namespace mbi.gallery
 
     /// <summary>
     /// One size a scenario is drawn at. <see cref="Content"/> is the size the surface gives itself (a dialog:
-    /// design profile, section 4); any other size is the window's client size at 100 %.
+    /// design profile, section 4); <see cref="Logical"/> is a client size in logical pixels, which the harness sets at the
+    /// window's own DPI; any other size is the window's client size at 100 %.
     /// </summary>
     public sealed class ScenarioSize
     {
@@ -27,9 +29,40 @@ namespace mbi.gallery
             ClientSize = clientSize;
         }
 
+        /// <summary>
+        /// A client size in logical pixels, named "<paramref name="width"/>x<paramref name="height"/>": for a Per Monitor
+        /// v2 window, whose breakpoints are in logical pixels, so it is pictured at the same logical size at every DPI.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A side is not over 0.</exception>
+        public static ScenarioSize Logical(int width, int height)
+        {
+            if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width), width, "A side is over 0.");
+            if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height), height, "A side is over 0.");
+            return new ScenarioSize(width + "x" + height, null) { LogicalSize = new Size(width, height) };
+        }
+
         public string Name { get; }
 
-        /// <summary>Null for <see cref="Content"/>; otherwise the client size the harness sets before showing.</summary>
+        /// <summary>The client size in logical pixels for a <see cref="Logical"/> size; null otherwise.</summary>
+        public Size? LogicalSize { get; private set; }
+
+        /// <summary>
+        /// A <see cref="Logical"/> size in device pixels at <paramref name="dpi"/>: the fewest that hold the whole of it,
+        /// so the window's logical size, rounded down as the window rounds it, is exactly the size.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The size is not a logical one.</exception>
+        public Size PixelsAt(int dpi)
+        {
+            if (!LogicalSize.HasValue) throw new InvalidOperationException("Only a logical size scales by DPI.");
+            return new Size(Holding(LogicalSize.Value.Width, dpi), Holding(LogicalSize.Value.Height, dpi));
+        }
+
+        private static int Holding(int logical, int dpi) => (int)Math.Ceiling(logical * (double)dpi / DpiScale.Default);
+
+        /// <summary>
+        /// Null for <see cref="Content"/> and for a <see cref="Logical"/> size; otherwise the client size the harness sets
+        /// before showing.
+        /// </summary>
         public Size? ClientSize { get; }
 
         public override string ToString() => Name;

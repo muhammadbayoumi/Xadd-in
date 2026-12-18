@@ -17,6 +17,22 @@ namespace mbi.window.core
         public const int MinimumWidth = 600;
 
         /// <summary>
+        /// The sidebar's width: 320, NavigationView's <c>OpenPaneLength</c>, and it is not dragged. Fluent's value, not
+        /// measured in Claude: the owner chose Fluent's values over measuring (#181 -7740804949, -7741202976); Oxygen rule
+        /// app-window-widths-from-fluent (decision 0031).
+        /// </summary>
+        public const int SidebarWidth = 320;
+
+        /// <summary>
+        /// The side pane's width when it opens: 320, SplitView's <c>OpenPaneLength</c> default
+        /// (https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.controls.splitview.openpanelength).
+        /// The owner answered "320 by default, no drag" (#181 -7741202976); Claude gives no default, as its pane is dragged,
+        /// so Clay takes Fluent's (Oxygen rule app-window-source-per-pack, decision 0034). It narrows to
+        /// <see cref="SidePaneNarrowest"/> by <see cref="WidthShare"/>'s rule.
+        /// </summary>
+        public const int SidePaneWidth = 320;
+
+        /// <summary>
         /// The window's shortest height, as Claude's. At it the page keeps 315 between the top row and the status line.
         /// </summary>
         public const int MinimumHeight = 400;

@@ -122,7 +122,7 @@ namespace mbiXaddin.PlatformBridge
             SynchronizationContext uiContext = Bootstrapper.UiContext;
             var ui = new ModuleHostAdapter.UiDispatcherAdapter(
                 uiContext, Thread.CurrentThread.ManagedThreadId, logger, ShellHost.LogSource);
-            // W-S6 part 1's parts over the content: the drawn frame, A and E (#306).
+            // W-S6 part 1's parts over the content: the drawn frame, A, and the root that shares the width with E under the page (#306, #754).
             _shell = new ShellHost(
                 services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
                 createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
