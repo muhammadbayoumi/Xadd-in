@@ -591,6 +591,9 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 4: INGEST
         // ============================================================
 
+        /// <summary>What a sync does with a table whose context fails validation; stated in the verdict line.</summary>
+        internal const string SyncSkippedOutcome = "The table's data sync is skipped.";
+
         private async Task<EntitySyncResult> IngestEntitySafeAsync(
                     TableMetadataContext context, IStatusScope scope, bool isUserAction = false,
                     bool metadataLive = false, CancellationToken ct = default)
@@ -600,20 +603,14 @@ namespace mbiXaddin.Infrastructure.Services
             // ── Per-entity sync (diagnostics go to the developer log) ──
             {
                 // ── Validation ──
-                var report = _validator.ValidateContext(context);
-
-                // ── Surface each validation finding to the developer log ──
-                // ValidateContext catches CROSS-entity issues that single-entity Validate()
-                // cannot (e.g. a column mapping referencing a missing data source); each finding
-                // is written to the dev log via the shared ValidationLogBridge.
-                LogValidationFindings(report, context.EntityKey);
+                // ValidateContext catches CROSS-entity issues that single-entity Validate() cannot
+                // (e.g. a column mapping referencing a missing data source). It logs each finding once,
+                // at its own level, and one verdict line stating the outcome given here. Nothing here
+                // logs them again (#700).
+                var report = _validator.ValidateContext(context, SyncSkippedOutcome);
 
                 if (!report.IsValid)
                 {
-                    _log.LogWarning(
-                        $"Entity '{context.EntityKey}' failed validation with {report.ErrorCount} error(s) and {report.WarningCount} warning(s) — sync skipped.",
-                        SourceName);
-
                     return new EntitySyncResult
                     {
                         EntityKey = context.EntityKey,
@@ -621,11 +618,6 @@ namespace mbiXaddin.Infrastructure.Services
                         FailReason = $"Validation: {report.ErrorCount} error(s)"
                     };
                 }
-
-                if (report.WarningCount > 0)
-                    _log.LogWarning(
-                        $"Entity '{context.EntityKey}' passed validation with {report.WarningCount} warning(s).",
-                        SourceName);
 
                 try
                 {
@@ -772,35 +764,6 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 _log.LogWarning($"Offline load failed: {ex.Message}", SourceName);
                 return false;
-            }
-        }
-
-        // ============================================================
-        // HELPERS
-        // ============================================================
-
-        /// <summary>
-        /// Writes each per-entity ValidationReport finding (produced by
-        /// ValidationOrchestrator.ValidateContext during sync) to the developer log via the
-        /// shared ValidationLogBridge. Never throws — validation diagnostics must not affect
-        /// pipeline correctness. Empty reports short-circuit.
-        /// </summary>
-        private void LogValidationFindings(ValidationReport report, string entityKey)
-        {
-            if (report == null || report.Results == null || report.Results.Count == 0) return;
-            if (string.IsNullOrWhiteSpace(entityKey)) return;
-
-            try
-            {
-                // One mapping ValidationResult → developer log, shared with MetadataOrchestrator's bridge.
-                foreach (var result in report.Results)
-                    ValidationLogBridge.Raise(_log, entityKey, null, result, SourceName);
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning(
-                    $"LogValidationFindings failed for entity '{entityKey}': {ex.Message}.",
-                    SourceName);
             }
         }
     }
