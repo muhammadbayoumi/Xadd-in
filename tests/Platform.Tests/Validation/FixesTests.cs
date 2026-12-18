@@ -235,7 +235,7 @@ namespace Platform.Tests.Validation
             }
         }
 
-        private sealed class QueueDispatcher : mbi.platform.modules.IUiDispatcher
+        private sealed class QueueDispatcher : mbi.platform.hosting.IShellDispatcher
         {
             private readonly Queue<Action> _queue;
 
