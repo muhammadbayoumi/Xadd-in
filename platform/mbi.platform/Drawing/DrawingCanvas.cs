@@ -26,7 +26,7 @@ namespace mbi.platform.drawing
     /// </para>
     /// <para>The window gives the canvas its DPI (<see cref="ApplyDpi"/>), as it gives every part of it; widths and sizes come from it, never from <c>Graphics.DpiX</c> (design 3.3, rule 8).</para>
     /// </summary>
-    public class DrawingCanvas : Control
+    public partial class DrawingCanvas : Control
     {
         /// <summary>The margin, in DIP, a fit leaves on every side. This session's own value, kept from the mock-up the owner approved (#149 stage 6).</summary>
         public const double FitMarginDip = 16;
@@ -75,6 +75,9 @@ namespace mbi.platform.drawing
 
         /// <summary>What an empty scene says (stage 5 item 6).</summary>
         public const string EmptyText = "Nothing to draw yet.";
+
+        /// <summary>The default action of an entity's accessible child (design-shell.md 10, "The canvas"): Enter's action.</summary>
+        public const string GoToRowAction = "Go to row";
 
         private Scene scene;
         private SceneEntities entities;
@@ -137,6 +140,7 @@ namespace mbi.platform.drawing
 
                 if (!selected.IsEmpty && (entities == null || entities.ShapesOf(selected).Count == 0))
                     SetSelected(default(EntityRef));
+                NotifyAccessible(AccessibleEvents.Reorder, -1);
                 Invalidate();
             }
         }
@@ -238,7 +242,16 @@ namespace mbi.platform.drawing
         /// Whether the focus ring is drawn: whenever the canvas has keyboard focus. It is not gated by
         /// <see cref="Control.ShowFocusCues"/>: the owner chose the window's ring, shown on focus (#149 -7800403240).
         /// </summary>
-        protected virtual bool ShowsFocusCue => Focused;
+        protected virtual bool ShowsFocusCue => HasKeyboardFocus;
+
+        /// <summary>Whether the canvas has keyboard focus: the focus ring, and the accessible child that reports focus.</summary>
+        protected virtual bool HasKeyboardFocus => Focused;
+
+        /// <summary>
+        /// Names an entity for assistive technology, as the module words it ("Pile P-01, 900 mm"); null, or a name that is
+        /// null or blank, falls back to the entity's kind and key.
+        /// </summary>
+        public Func<EntityRef, string> EntityNames { get; set; }
 
         /// <summary>Paints the scene through the renderer into the back buffer. A seam: a test makes it fail or counts it.</summary>
         protected virtual void PaintScene(Graphics graphics, Scene drawn, ViewTransform through)
@@ -542,8 +555,10 @@ namespace mbi.platform.drawing
         private void SetSelected(EntityRef entity)
         {
             if (entity == selected) return;
+            int was = IndexOf(selected);
             selected = entity;
             Invalidate();
+            AnnounceSelection(was);
             SelectionChanged?.Invoke(this, entity);
         }
 
