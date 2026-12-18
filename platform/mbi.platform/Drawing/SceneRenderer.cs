@@ -241,8 +241,8 @@ namespace mbi.platform.drawing
             if (piece.Count < 2) return;
             bool closed = piece.Count > 2 && piece[0] == piece[piece.Count - 1];
             PointF[] points = Device(view, closed ? piece.Take(piece.Count - 1).ToList() : piece);
-            double width = Whole(view.DeviceLength(stroke.Width, stroke.Unit) + widen, view.Dpi, curved);
-            Snap(points, closed, width);
+            double raw = view.DeviceLength(stroke.Width, stroke.Unit) + widen;
+            double width = Snap(points, closed, Whole(raw, view.Dpi, curved)) ? Whole(raw, view.Dpi, curved) : Least(raw, view.Dpi, curved);
             Pen pen = pens.Get(over ?? palette.Of(stroke.Role), width, stroke.Kind);
             if (closed)
                 g.DrawPolygon(pen, points);
@@ -260,11 +260,12 @@ namespace mbi.platform.drawing
             {
                 // The fill and its outline share one snapped edge, so no sliver opens between them (#677).
                 bool curved = loops.Any(Leans);
+                bool snapped = false;
                 double edge = Whole((area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 1) + widen, view.Dpi, curved);
                 foreach (IReadOnlyList<Point2> loop in loops)
                 {
                     PointF[] points = Device(view, loop);
-                    Snap(points, true, edge);
+                    snapped |= Snap(points, true, edge);
                     path.AddPolygon(points);
                 }
 
@@ -272,7 +273,7 @@ namespace mbi.platform.drawing
                 {
                     // A highlight draws the area's edge only, so the drawing under a selected area still shows.
                     double width = area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 0;
-                    g.DrawPath(pens.Get(over.Value, Whole(width + widen, view.Dpi, curved), LineKind.Solid), path);
+                    g.DrawPath(pens.Get(over.Value, snapped ? Whole(width + widen, view.Dpi, curved) : Least(width + widen, view.Dpi, curved), LineKind.Solid), path);
                     return;
                 }
 
@@ -287,7 +288,7 @@ namespace mbi.platform.drawing
                 if (area.Stroke.HasValue)
                 {
                     StrokeStyle stroke = area.Stroke.Value;
-                    g.DrawPath(pens.Get(palette.Of(stroke.Role), Whole(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi, curved), stroke.Kind), path);
+                    g.DrawPath(pens.Get(palette.Of(stroke.Role), (snapped ? Whole(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi, curved) : Least(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi, curved)), stroke.Kind), path);
                 }
             }
         }
@@ -462,6 +463,19 @@ namespace mbi.platform.drawing
         /// stroke weighs the same at every scale; a curve, which anti-aliasing always blends, gets at least 2 device pixels, so
         /// its core keeps its role's full colour under 150 % (#149 stage 5, rounds 3 and 4).
         /// </summary>
+        /// <summary>A slanted or curved stroke's width: never under 1 DIP, nor under 2 device pixels for a curve under 150 %, and
+        /// otherwise exact, since only snapped straight lines need whole pixels (#149 stage 5, round 4).</summary>
+        internal static double Least(double width, double dpi, bool curved)
+        {
+            double least = Math.Max(1, dpi / 96);
+            if (curved && dpi < 144) least = Math.Max(least, 2);
+            double w = Math.Max(least, width);
+
+            // GDI+ draws an anti-aliased pen of more than 1 and at most 1.5 device pixels as a 1 px hairline (measured on
+            // net48, Windows 11: a 1.5 px line inks 1.00 px across, a 1.51 px line 1.53): such a width is drawn at 1.51.
+            return w > 1 && w <= 1.5 ? 1.51 : w;
+        }
+
         internal static double Whole(double width, double dpi, bool curved)
         {
             double least = Math.Max(1, Math.Round(dpi / 96, MidpointRounding.AwayFromZero));
@@ -475,10 +489,10 @@ namespace mbi.platform.drawing
         /// even one on a pixel's edge. Under <see cref="PixelOffsetMode.Half"/>, pixel n spans [n, n + 1). Slanted and
         /// curved segments keep their place: anti-aliasing draws them (#677).
         /// </summary>
-        internal static void Snap(PointF[] points, bool closed, double width)
+        internal static bool Snap(PointF[] points, bool closed, double width)
         {
             int n = points.Length;
-            if (n < 2) return;
+            if (n < 2) return false;
             bool odd = (int)width % 2 == 1;
             var snapX = new bool[n];
             var snapY = new bool[n];
@@ -489,11 +503,15 @@ namespace mbi.platform.drawing
                 if (Math.Abs(points[i].Y - points[j].Y) < AxisSlack) snapY[i] = snapY[j] = true;
             }
 
+            bool any = false;
             for (int i = 0; i < n; i++)
             {
+                any |= snapX[i] || snapY[i];
                 if (snapX[i]) points[i].X = OnGrid(points[i].X, odd);
                 if (snapY[i]) points[i].Y = OnGrid(points[i].Y, odd);
             }
+
+            return any;
         }
 
         private static float OnGrid(float c, bool odd)
