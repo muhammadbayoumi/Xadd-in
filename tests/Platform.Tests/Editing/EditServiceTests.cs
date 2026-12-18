@@ -1040,7 +1040,26 @@ namespace Platform.Tests.Editing
             rig.Service.RetryPending();
 
             Assert.Equal(new[] { "2>9@5", "9>7@5" }, Keys(Assert.Single(rig.Changes)));
+            // Two comparisons, one after the other: a ref to row 2 follows both (#843).
+            Assert.Equal(mbi.platform.TableEntities.Row("items", "7"), mbi.platform.TableEntities.Repoint(mbi.platform.TableEntities.Row("items", "2"), rig.Changes[0]));
             Assert.Equal("7", rig.At(5).Key);
+        }
+
+        [Fact]
+        public void A_window_rekey_after_a_hand_rekey_in_one_retry_is_its_own_comparison()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            rig.Service.Submit(new EditBatch("renumber").Set("items", rig.At(5), "No", N(9)));
+            rig.Store.SetCell("items", 5, "No", N(7));
+            rig.Service.Submit(new EditBatch("again").Set("items", new RowRef("7", 5), "No", N(4)));
+
+            rig.Service.RetryPending();
+
+            // 2 to 9 by the window, 9 to 7 by hand, 7 to 4 by the window: three comparisons, so row 2 ends at 4 (#843).
+            Assert.Equal("items/4", rig.Changes.Aggregate(mbi.platform.TableEntities.Row("items", "2"),
+                                                          (subject, c) => mbi.platform.TableEntities.Repoint(subject, c)).Key);
+            Assert.Equal("4", rig.At(5).Key);
         }
 
         [Fact]

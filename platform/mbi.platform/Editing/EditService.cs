@@ -25,6 +25,8 @@ namespace mbi.platform.editing
 
         // Tables the window wrote that Excel would not let it read back yet, with the re-keys to name once it does.
         private readonly Dictionary<string, Unread> _unread = new Dictionary<string, Unread>(StringComparer.Ordinal);
+        // Numbers each comparison that finds rekeys (KeyChange.Comparison), so a reader tells together from one after another.
+        private int _comparisons;
         private readonly List<Work> _queue = new List<Work>();
         private Notes _notes = new Notes();
 
@@ -700,7 +702,8 @@ namespace mbi.platform.editing
             if (wrote)
             {
                 step.BodyCount = body ?? _tables[tableId].BodyRowCount;
-                List<KeyChange> changes = rekeyed.Select(r => new KeyChange(tableId, r.OldKey, r.Row.Row.Key, r.Row.Row.SheetRow)).ToList();
+                int comparison = ++_comparisons;
+                List<KeyChange> changes = rekeyed.Select(r => new KeyChange(tableId, r.OldKey, r.Row.Row.Key, r.Row.Row.SheetRow, comparison)).ToList();
                 if (ReadAgain(schema, ChangeOrigin.Window).Found)
                 {
                     _notes.Rekeyed.AddRange(changes);
@@ -956,7 +959,8 @@ namespace mbi.platform.editing
                     : origin != ChangeOrigin.Window && before != null
                         ? TableDiff.Compare(schema, before, read.Snapshot).Rekeyed
                         : Enumerable.Empty<Rekey>();
-                foreach (Rekey rekey in byHand) _notes.Rekeyed.Add(new KeyChange(tableId, rekey.OldKey, rekey.NewKey, rekey.SheetRow));
+                int comparison = ++_comparisons;
+                foreach (Rekey rekey in byHand) _notes.Rekeyed.Add(new KeyChange(tableId, rekey.OldKey, rekey.NewKey, rekey.SheetRow, comparison));
                 _notes.Changed(origin, tableId);
                 return read;
             }
