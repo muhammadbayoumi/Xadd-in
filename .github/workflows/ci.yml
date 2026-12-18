@@ -28,10 +28,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to the same branch makes an in-flight run pointless.
+# On a pull request or a dispatch, a newer push to the same branch makes an in-flight run pointless, so it
+# cancels it. A push to main is never cancelled (#742): each merge commit needs its own finished run, the
+# guard mbi-review's step 7 waits on. One shared group cancelled main's run on the previous merge and, with
+# cancel-in-progress off, would still drop a pending run when a third push queued. So each push to main
+# gets a group of its own, keyed by its SHA, and the cancel flag is off for pushes as well.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
