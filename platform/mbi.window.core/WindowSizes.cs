@@ -17,6 +17,19 @@ namespace mbi.window.core
         public const int MinimumWidth = 600;
 
         /// <summary>
+        /// The sidebar's width: 320, NavigationView's <c>OpenPaneLength</c>, and it is not dragged. Fluent's value, not
+        /// measured in Claude: the owner chose Fluent's values over measuring (#181 -7740804949, -7741202976).
+        /// </summary>
+        public const int SidebarWidth = 320;
+
+        /// <summary>
+        /// The side pane's width when it opens: 320, SplitView's <c>OpenPaneLength</c>, and it is not dragged. It narrows
+        /// to <see cref="SidePaneNarrowest"/> by <see cref="WidthShare"/>'s rule. Fluent's value, not measured in Claude,
+        /// by the same answer (#181 -7741202976).
+        /// </summary>
+        public const int SidePaneWidth = 320;
+
+        /// <summary>
         /// The window's shortest height, as Claude's. At it the page keeps 315 between the top row and the status line.
         /// </summary>
         public const int MinimumHeight = 400;

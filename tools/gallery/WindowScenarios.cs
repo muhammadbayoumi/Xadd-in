@@ -14,14 +14,23 @@ namespace mbi.gallery
     /// The module window as the add-in builds it (ModuleBridge.Shell, ShellHost.Open): a ShellWindow with the shipped
     /// WindowView over it, the drawn frame and Windows' own calls, made inside a Per Monitor v2 block and mounted by
     /// <see cref="ShellViews.Mount"/> as ShellHost does, in Clay light and Clay dark (W-S6 part 1, #306).
-    /// The window has no product content yet, so the page shows the view's empty state.
+    /// The window has no product content yet, so the page shows the view's empty state. It is pictured at the root's
+    /// sidebar breakpoint, one logical pixel either side (<see cref="WindowSizes.SidebarHiddenUpTo"/>, #754), and wide.
     /// </summary>
     public static class WindowScenarios
     {
         public const string Surface = "WindowView";
 
-        // A size above the window's minimum (WindowSizes) at 100 %.
-        private static readonly ScenarioSize Default = new ScenarioSize("960x640", new Size(960, 640));
+        /// <summary>
+        /// The sizes, in logical pixels: 700 wide hides the sidebar and 701 shows its place (Claude's: shown at 701,
+        /// hidden at 700), and 1,280 is a wide window (#754).
+        /// </summary>
+        public static readonly ScenarioSize[] Sizes =
+        {
+            ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
+            ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo + 1, 480),
+            ScenarioSize.Logical(1280, 720),
+        };
 
         public static IEnumerable<Scenario> All()
         {
@@ -34,7 +43,7 @@ namespace mbi.gallery
             return new Scenario(
                 Surface,
                 state,
-                new[] { Default },
+                Sizes,
                 ShowMode.Modeless,
                 () => Open(pack),
                 form => form.Visible,
@@ -82,7 +91,10 @@ namespace mbi.gallery
             foreach (Control part in Descendants(form))
             {
                 string type = part.GetType().Name;
-                if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine") yield return new Marker(type, part);
+                if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot")
+                    yield return new Marker(type, part);
+                // B, D and D5's places, by the names they are read by, while they take a width.
+                else if (part.AccessibleName == "Sidebar" && part.Width > 0) yield return new Marker("Sidebar", part);
             }
         }
 

@@ -26,6 +26,34 @@ namespace Platform.Tests.Hosting
             Assert.Throws<ArgumentOutOfRangeException>(() => DpiScale.ToPixels(600, dpi));
         }
 
+        // The logical width a window has room for: rounded down, so a part never takes room the window lacks (#754).
+        [Theory]
+        [InlineData(700, 96, 700)]
+        [InlineData(1051, 144, 700)]  // 700.67: the window lacks the 701st logical pixel
+        [InlineData(1052, 144, 701)]  // 701.33
+        [InlineData(1227, 168, 701)]  // 701.14
+        [InlineData(1226, 168, 700)]  // 700.57
+        [InlineData(0, 240, 0)]
+        public void Device_pixels_give_the_logical_pixels_they_hold_rounded_down(int pixels, int dpi, int expected)
+        {
+            Assert.Equal(expected, DpiScale.ToLogical(pixels, dpi));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-96)]
+        public void ToLogical_refuses_a_dpi_of_zero_or_less(int dpi)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => DpiScale.ToLogical(600, dpi));
+        }
+
+        [Fact]
+        public void ToLogical_refuses_pixels_under_0_and_holds_the_widest_width()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => DpiScale.ToLogical(-1, 96));
+            Assert.Equal(int.MaxValue / 2, DpiScale.ToLogical(int.MaxValue, 192));
+        }
+
         [Fact]
         public void The_default_dpi_is_96()
         {

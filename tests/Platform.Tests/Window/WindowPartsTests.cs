@@ -316,7 +316,12 @@ namespace Platform.Tests.Window
                 view.Show(new WindowContent(new PageGroup[0]), new Bodies(), new ShellViewInfo("StationX", null, "Book1"));
                 Assert.IsType<DrawnFrame>(view.Frame);
                 Assert.Contains(view.Root.Controls.OfType<TopRow>(), c => c.Dock == DockStyle.Top);
-                Assert.Contains(view.Root.Controls.OfType<StatusLine>(), c => c.Dock == DockStyle.Bottom);
+                // Under the top row, the root that shares the width, with the status line under the page only (#754).
+                WidthRoot root = Assert.Single(view.Root.Controls.OfType<WidthRoot>());
+                Assert.Equal(DockStyle.Fill, root.Dock);
+                Assert.Same(view.WidthRoot, root);
+                Assert.Same(root.PageColumn, view.Page.Parent);
+                Assert.Contains(root.PageColumn.Controls.OfType<StatusLine>(), c => c.Dock == DockStyle.Bottom);
                 // The frame is taken once the handle exists: Windows asks WM_NCCALCSIZE again and the edge takes the theme.
                 Assert.True(api.FrameChangedAsked >= 1);
                 Assert.Equal(Dark.Edge, api.Edges.Last());
@@ -353,7 +358,8 @@ namespace Platform.Tests.Window
                 view.Show(new WindowContent(new PageGroup[0]), new Bodies(), new ShellViewInfo("StationX", null, "Book1"));
                 ChangeDpi(window, 168);
                 Assert.Equal(DpiScale.ToPixels(WindowSizes.TopRowHeight, 168), view.Root.Controls.OfType<TopRow>().Single().Height);
-                Assert.Equal(DpiScale.ToPixels(WindowSizes.StatusLineHeight, 168), view.Root.Controls.OfType<StatusLine>().Single().Height);
+                Assert.Equal(DpiScale.ToPixels(WindowSizes.StatusLineHeight, 168), view.WidthRoot.PageColumn.Controls.OfType<StatusLine>().Single().Height);
+                Assert.Equal(DpiScale.ToLogical(view.WidthRoot.ClientSize.Width, 168), view.WidthRoot.Share.Width);
             }
         }
 
@@ -420,6 +426,7 @@ namespace Platform.Tests.Window
                 Assert.Same(light, view.Theme);
                 Assert.Equal(light.Edge, api.Edges.Last());
                 Assert.Equal(light.Background, view.Root.Controls.OfType<TopRow>().Single().BackColor);
+                Assert.Equal(light.Background, view.WidthRoot.Sidebar.BackColor);
             }
         }
 
