@@ -124,8 +124,8 @@ namespace mbi.platform.editing
         /// </summary>
         public bool PartlyWritten { get; }
 
-        internal static EditTicket Written(EditBatch batch) =>
-            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false);
+        internal static EditTicket Written(EditBatch batch, EditNotice notice = EditNotice.None) =>
+            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false) { Notice = notice };
 
         internal static EditTicket Waiting(EditBatch batch, WaitReason reason, string detail) =>
             new EditTicket(batch, EditStatus.Waiting, EditRefusal.None, reason, None, detail, false);

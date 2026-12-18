@@ -563,8 +563,17 @@ namespace mbi.platform.editing
                 EditTicket end = RunTable(work, tableId);
                 if (end != null) return end;
             }
-            return EditTicket.Written(work.Batch);
+            return EditTicket.Written(work.Batch, NoticeOf(work));
         }
+
+        /// <summary>
+        /// An undo or redo that brought back rows deleted from a table that had formulas: the rows hold their values only
+        /// (the owner's answer on #793, option 1).
+        /// </summary>
+        private static EditNotice NoticeOf(Work work) =>
+            work.Step != null && work.Step.Tables.Any(t => t.HadFormulas)
+                ? EditNotice.RowsBackWithoutFormulas
+                : EditNotice.None;
 
         private EditTicket RunTable(Work work, string tableId)
         {
@@ -645,6 +654,7 @@ namespace mbi.platform.editing
                     {
                         RowSnapshot deleted = RowAt(held, sheetRow);
                         step.Deleted.Add(new StepRow(sheetRow - held.HeaderRow - 1, ValuesOf(held, deleted)));
+                        if (held.HasFormulas) step.HadFormulas = true;
                         if (Shared(held, deleted.Key)) step.SharedKeys.Add(deleted.Key);
                     }
                     body = held.BodyRowCount - sheetRows.Length;
