@@ -49,6 +49,7 @@ namespace Gallery.Tests
 
             Assert.Equal(CanvasBudget.SoakWindows, report.Windows);
             Assert.Equal(60, report.Cycles);
+            Assert.Equal(CanvasBudget.SoakWindows * 60 / 3, report.Hides);
             Assert.Equal(CanvasBudget.SoakWindows, report.End.Buffers);
             Assert.Empty(CanvasBudget.Broken(report));
             output.WriteLine(string.Format(CultureInfo.InvariantCulture,

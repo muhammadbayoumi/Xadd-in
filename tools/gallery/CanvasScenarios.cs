@@ -43,7 +43,7 @@ namespace mbi.gallery
                     var (name, make, fails) = drawing;
                     Pack pack = theme.Item2;
                     yield return new Scenario(Surface, name + ", " + theme.Item1, Sizes, ShowMode.Modeless,
-                        () => Open(make(), pack, fails), IsSettled, Markers);
+                        () => Open(fails ? new FailingCanvas() : new DrawingCanvas(), make(), pack), IsSettled, Markers);
                 }
             }
         }
@@ -56,14 +56,13 @@ namespace mbi.gallery
             throw new InvalidOperationException("The window holds no canvas.");
         }
 
-        /// <summary>A window holding a canvas that fills it, drawing <paramref name="scene"/> in <paramref name="pack"/>'s palette.</summary>
-        public static Form Open(Scene scene, Pack pack, bool fails)
+        /// <summary>A window holding <paramref name="canvas"/>, filling it, drawing <paramref name="scene"/> in <paramref name="pack"/>'s palette.</summary>
+        public static Form Open(DrawingCanvas canvas, Scene scene, Pack pack)
         {
             DrawingPalette palette = DrawingPalettes.From(pack);
             var form = new Form { Text = Surface, ShowInTaskbar = false, BackColor = palette.Background };
             try
             {
-                DrawingCanvas canvas = fails ? new FailingCanvas() : new DrawingCanvas();
                 canvas.Dock = DockStyle.Fill;
                 canvas.Palette = palette;
                 canvas.AccessibleName = "Drawing";
@@ -76,17 +75,19 @@ namespace mbi.gallery
             }
             catch
             {
+                canvas.Dispose();
                 form.Dispose();
                 throw;
             }
         }
 
-        /// <summary>Shown, and the canvas has painted: its drawing is in the back buffer, or it says why there is none.</summary>
-        private static bool IsSettled(Form form)
-        {
-            DrawingCanvas canvas = CanvasOf(form);
-            return form.Visible && (canvas.HasBuffer || canvas.Message != null);
-        }
+        /// <summary>
+        /// Shown, as WindowView's scenarios settle: the canvas draws its scene whole on its first paint, with nothing that
+        /// changes after. Its paint is not waited for, because a window off the screen of a desktop that is not composed
+        /// gets no paint message at all (a desktop of its own, seen 2026-12-18); the capture's PrintWindow and the tests'
+        /// DrawToBitmap paint it themselves.
+        /// </summary>
+        private static bool IsSettled(Form form) => form.Visible;
 
         private static IEnumerable<Marker> Markers(Form form)
         {

@@ -44,6 +44,8 @@ namespace mbi.gallery
         public int Windows { get; set; }
         public int Cycles { get; set; }
         public int Bits { get; set; }
+        /// <summary>How many times a window was hidden and shown again: every third cycle, each window.</summary>
+        public int Hides { get; set; }
         public List<ResourceSample> Samples { get; } = new List<ResourceSample>();
         /// <summary>A hidden canvas that held a buffer, or a shown one that held none: each a sentence.</summary>
         public List<string> BufferFaults { get; } = new List<string>();
@@ -121,10 +123,13 @@ namespace mbi.gallery
                     if (i > 0) full.Add(ms);   // the first draw also warms the code and the fonts
                 }
 
+                // What was timed is what it is called: each full draw painted the scene, and no repaint did.
+                if (canvas.ScenePaints != draws + 1) throw new InvalidOperationException(name + ": " + canvas.ScenePaints + " scene paints in " + (draws + 1) + " full draws.");
                 canvas.Select(new SceneEntities(canvas.Scene).Order.FirstOrDefault());
                 canvas.PaintInto(screen);
                 var repaint = new List<double>();
                 for (int i = 0; i < draws; i++) repaint.Add(Time(() => canvas.PaintInto(screen)));
+                if (canvas.ScenePaints != draws + 1) throw new InvalidOperationException(name + ": a repaint painted the scene again.");
                 if (!canvas.HasBuffer) throw new InvalidOperationException(name + " drew nothing: the canvas holds no buffer.");
                 return new DrawCost { Scene = name, Dpi = dpi, FullMs = Median(full), RepaintMs = Median(repaint) };
             }
@@ -141,11 +146,12 @@ namespace mbi.gallery
             var report = new SoakReport { Windows = SoakWindows, Bits = IntPtr.Size * 8 };
             var forms = new List<Form>();
             var watch = Stopwatch.StartNew();
+            var screen = new ScreenLike(SoakCanvas);
             try
             {
                 for (int w = 0; w < SoakWindows; w++)
                 {
-                    Form form = CanvasScenarios.Open(CanvasScenes.Empty(), PackRegistry.ClayLight, false);
+                    Form form = CanvasScenarios.Open(new PaintedCanvas(), CanvasScenes.Empty(), PackRegistry.ClayLight);
                     form.ClientSize = SoakCanvas;
                     forms.Add(form);
                     ScenarioHost.ShowAt(form, new Point(location.X + 40 * w, location.Y + 40 * w), null);
@@ -156,7 +162,7 @@ namespace mbi.gallery
                 while (until.HasValue ? watch.Elapsed < until.Value : cycle < cycles)
                 {
                     cycle++;
-                    for (int w = 0; w < forms.Count; w++) Step(forms[w], cycle, w, report);
+                    for (int w = 0; w < forms.Count; w++) Step(forms[w], screen.Graphics, cycle, w, report);
                     if (cycle == 1 || watch.Elapsed >= nextSample)
                     {
                         report.Samples.Add(Sample(cycle, watch.Elapsed, forms));
@@ -171,6 +177,7 @@ namespace mbi.gallery
             finally
             {
                 foreach (Form form in forms) ScenarioHost.Close(form);
+                screen.Dispose();
             }
         }
 
@@ -204,28 +211,30 @@ namespace mbi.gallery
             return broken;
         }
 
-        // One window's turn in one cycle.
-        private static void Step(Form form, int cycle, int window, SoakReport report)
+        // One window's turn in one cycle. Each paint is the canvas's own, through WinForms' double buffer, called here: a
+        // window off the screen of a desktop that is not composed gets no paint message (CanvasScenarios.IsSettled).
+        private static void Step(Form form, Graphics screen, int cycle, int window, SoakReport report)
         {
-            DrawingCanvas canvas = CanvasScenarios.CanvasOf(form);
+            var canvas = (PaintedCanvas)CanvasScenarios.CanvasOf(form);
             var made = Measured[(cycle + window) % Measured.Length];
             canvas.Scene = made.Make("soak-" + cycle.ToString(CultureInfo.InvariantCulture));
             if (cycle % 2 == 0) canvas.Palette = DrawingPalettes.From(cycle % 4 == 0 ? PackRegistry.ClayLight : PackRegistry.ClayDark);
             if (cycle % 5 == 0) canvas.ApplyDpi(canvas.Dpi == 96 ? 144 : 96);
             form.ClientSize = new Size(SoakCanvas.Width - 40 * (cycle % 2), SoakCanvas.Height);
-            form.Refresh();
+            canvas.PaintInto(screen);
             canvas.Select(new SceneEntities(canvas.Scene).Order.FirstOrDefault());
-            form.Refresh();
+            canvas.PaintInto(screen);
             canvas.Select(default(EntityRef));
             canvas.FitToExtents();
-            form.Refresh();
+            canvas.PaintInto(screen);
             if (!canvas.HasBuffer) report.BufferFaults.Add("Cycle " + cycle + ", window " + window + ": a shown canvas holds no buffer.");
             if (cycle % 3 == 0)
             {
                 form.Hide();
+                report.Hides++;
                 if (canvas.HasBuffer) report.BufferFaults.Add("Cycle " + cycle + ", window " + window + ": a hidden canvas holds its buffer.");
                 form.Show();
-                form.Refresh();
+                canvas.PaintInto(screen);
             }
 
             Application.DoEvents();
@@ -270,6 +279,15 @@ namespace mbi.gallery
         /// <summary>The shipped canvas, painted as WinForms paints a double-buffered control, with no window.</summary>
         private sealed class PaintedCanvas : DrawingCanvas
         {
+            /// <summary>How many times the scene itself was painted into the back buffer.</summary>
+            public int ScenePaints { get; private set; }
+
+            protected override void PaintScene(Graphics graphics, Scene drawn, ViewTransform through)
+            {
+                ScenePaints++;
+                base.PaintScene(graphics, drawn, through);
+            }
+
             public void PaintInto(Graphics screen)
             {
                 var all = new Rectangle(Point.Empty, ClientSize);
