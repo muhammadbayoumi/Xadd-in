@@ -10,7 +10,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECKS = ["colours", "dark", "office_theme", "modality", "keyboard", "dpi", "rtl", "buttons", "close", "ui_thread"]
+CHECKS = ["colours", "dark", "frame", "office_theme", "modality", "keyboard", "dpi", "rtl", "buttons", "close", "ui_thread"]
 VERDICTS = {"pass", "gap", "n/a", "native"}
 
 
