@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+using mbi.platform.drawing;
+using Oxygen.Tokens;
+
+namespace mbi.gallery
+{
+    /// <summary>
+    /// The drawing canvas as a pane tab's body (#149, C4; design 3.7): the shipped <see cref="DrawingCanvas"/> filling a
+    /// plain window, with RebarX's elevation and section, the fake piles on a grid, an empty scene and a failed draw, in
+    /// Clay light and Clay dark. The side pane's chrome is W-S6 part 4's, so only the canvas is pictured. It is pictured
+    /// at the side pane's narrowest width (280 DIP, <c>WindowSizes.SidePaneNarrowest</c>) and at a wide one.
+    /// </summary>
+    public static class CanvasScenarios
+    {
+        public const string Surface = "DrawingCanvas";
+
+        /// <summary>The sizes, in logical pixels: the narrowest side pane, and a pane as wide as a half of a 1,280 DIP window.</summary>
+        public static readonly ScenarioSize[] Sizes =
+        {
+            ScenarioSize.Logical(280, 480),
+            ScenarioSize.Logical(640, 480),
+        };
+
+        /// <summary>What a scenario draws: a scene's name and how to make it, or a draw that fails.</summary>
+        private static readonly (string Name, Func<Scene> Make, bool Fails)[] Drawings =
+        {
+            ("rebarx-elevation", () => CanvasScenes.Elevation("gallery"), false),
+            ("rebarx-section", () => CanvasScenes.Section("gallery"), false),
+            ("piles-on-grid", () => CanvasScenes.PilesOnGrid("gallery"), false),
+            ("empty", CanvasScenes.Empty, false),
+            ("failed", () => CanvasScenes.PilesOnGrid("gallery"), true),
+        };
+
+        public static IEnumerable<Scenario> All()
+        {
+            foreach (var theme in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
+            {
+                foreach (var drawing in Drawings)
+                {
+                    var (name, make, fails) = drawing;
+                    Pack pack = theme.Item2;
+                    yield return new Scenario(Surface, name + ", " + theme.Item1, Sizes, ShowMode.Modeless,
+                        () => Open(make(), pack, fails), IsSettled, Markers);
+                }
+            }
+        }
+
+        /// <summary>The canvas a scenario's window holds.</summary>
+        public static DrawingCanvas CanvasOf(Form form)
+        {
+            foreach (Control child in form.Controls)
+                if (child is DrawingCanvas canvas) return canvas;
+            throw new InvalidOperationException("The window holds no canvas.");
+        }
+
+        /// <summary>A window holding a canvas that fills it, drawing <paramref name="scene"/> in <paramref name="pack"/>'s palette.</summary>
+        public static Form Open(Scene scene, Pack pack, bool fails)
+        {
+            DrawingPalette palette = DrawingPalettes.From(pack);
+            var form = new Form { Text = Surface, ShowInTaskbar = false, BackColor = palette.Background };
+            try
+            {
+                DrawingCanvas canvas = fails ? new FailingCanvas() : new DrawingCanvas();
+                canvas.Dock = DockStyle.Fill;
+                canvas.Palette = palette;
+                canvas.AccessibleName = "Drawing";
+                canvas.Scene = scene;
+                form.Controls.Add(canvas);
+                // The window gives the canvas its DPI, as the mbi window gives it to every part (design 3.3, rule 8).
+                form.HandleCreated += (s, e) => canvas.ApplyDpi(form.DeviceDpi);
+                form.DpiChanged += (s, e) => canvas.ApplyDpi(e.DeviceDpiNew);
+                return form;
+            }
+            catch
+            {
+                form.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Shown, and the canvas has painted: its drawing is in the back buffer, or it says why there is none.</summary>
+        private static bool IsSettled(Form form)
+        {
+            DrawingCanvas canvas = CanvasOf(form);
+            return form.Visible && (canvas.HasBuffer || canvas.Message != null);
+        }
+
+        private static IEnumerable<Marker> Markers(Form form)
+        {
+            yield return new Marker("The window", form);
+            yield return new Marker("The canvas", CanvasOf(form));
+        }
+
+        /// <summary>A canvas whose every draw throws, as a renderer that met a scene it cannot draw: the failure placeholder.</summary>
+        private sealed class FailingCanvas : DrawingCanvas
+        {
+            protected override void PaintScene(Graphics graphics, Scene drawn, ViewTransform through) =>
+                throw new InvalidOperationException("The gallery's failing canvas: no scene is drawn.");
+        }
+    }
+}
