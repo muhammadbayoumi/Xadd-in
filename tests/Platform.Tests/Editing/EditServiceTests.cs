@@ -66,8 +66,14 @@ namespace Platform.Tests.Editing
             /// <summary>The next deletes wait as if Excel were busy, as many as this.</summary>
             public int DeletesBusy;
 
+            /// <summary>Runs once just before the next delete, as a user acting between two of the window's calls.</summary>
+            public Action BeforeDelete;
+
             public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
             {
+                Action before = BeforeDelete;
+                BeforeDelete = null;
+                before?.Invoke();
                 if (DeletesBusy == 0) return After(() => _inner.DeleteRows(schema, rows));
                 DeletesBusy--;
                 return WriteResult.Fail(WriteOutcome.Busy, "Busy as asked.");
@@ -1065,6 +1071,46 @@ namespace Platform.Tests.Editing
 
             Assert.Equal(new[] { "1>8", "4>6" }, rig.Changes.SelectMany(c => c.Rekeyed).Select(k => k.OldKey + ">" + k.NewKey));
             Assert.Equal(new[] { "8", "2", "6", "5" }, rig.Table.Rows.Select(r => r.Key));
+        }
+
+        // #555 re-review 3 (R1 SHOULD-1): a sort between two of the window's steps, then the read back refused.
+
+        [Fact]
+        public void A_sort_between_the_windows_set_and_delete_names_no_rekey_once_read()
+        {
+            var rig = new Rig(Row(7, "a", 10), Row(5, "b", 20), Row(6, "c", 30), Row(5, "d", 40));
+            rig.Script.BeforeDelete = () =>
+            {
+                rig.Store.MoveRow("items", 4, 7);
+                rig.Script.ReadsRefusedAfterWrite = 1;
+            };
+            EditTicket ticket = rig.Service.Submit(new EditBatch("x").Set("items", rig.At(4), "Length", N(11)).DeleteRow("items", rig.At(6)));
+            Assert.Equal(EditStatus.Written, ticket.Status);
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(new[] { "5", "5", "7" }, rig.Table.Rows.Select(r => r.Key));
+            Assert.Empty(rig.Changes.SelectMany(Keys));
+        }
+
+        [Fact]
+        public void A_hand_rekey_after_a_sort_between_the_windows_set_and_delete_is_named_once_read()
+        {
+            Rig rig = Five();
+            rig.Script.BeforeDelete = () =>
+            {
+                rig.Store.MoveRow("items", 8, 4);
+                rig.Script.ReadsRefusedAfterWrite = 1;
+            };
+            EditTicket ticket = rig.Service.Submit(new EditBatch("x").Set("items", rig.At(4), "Length", N(11)).DeleteRow("items", rig.At(6)));
+            Assert.Equal(EditStatus.Written, ticket.Status);
+
+            // The table is 5,1,2,4 at rows 4 to 7; the user renumbers key 1 before Excel lets the window read.
+            rig.Store.SetCell("items", 5, "No", N(8));
+            rig.Service.RetryPending();
+
+            Assert.Equal(new[] { "5", "8", "2", "4" }, rig.Table.Rows.Select(r => r.Key));
+            Assert.Equal(new[] { "1>8@5" }, rig.Changes.SelectMany(Keys));
         }
     }
 }
