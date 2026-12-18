@@ -79,6 +79,9 @@ namespace mbi.platform.editing
             /// <summary>The rows deleted, at their body positions in the table before the deletes, with every value.</summary>
             public List<StepRow> Deleted { get; } = new List<StepRow>();
 
+            /// <summary>Whether the table had formulas when its rows were deleted, so they come back as values only.</summary>
+            public bool HadFormulas { get; set; }
+
             /// <summary>The rows inserted, by group, at the group's body position in the table after the deletes.</summary>
             public List<StepGroup> Inserted { get; } = new List<StepGroup>();
 

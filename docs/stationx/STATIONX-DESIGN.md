@@ -1456,6 +1456,10 @@ that an undo step would restore is noted, so that undo refuses rather than overw
 **Own-write guard**: each write first records its expected effect (table, key, header, value); the handler consumes
 matching changes. This works whether `SheetChange` arrives inside the `Value2` assignment or after it (unverified,
 `facts-excel.md` 7.2 Q4; K13) and leaves `EnableEvents` alone. Expected writes expire after a few seconds.
+*Built otherwise (SH-2 t6, #805; lane call on #137):* SP-E2 (#130) showed that `SheetChange` arrives inside the `Value2`
+assignment. So the handler only marks the table (`EditService.MarkChanged`). The debounced read
+(`EditService.ReadChanged`) compares the read with the snapshot, which already holds the window's write, and raises
+nothing for it. There is no ledger of expected writes, and nothing expires. SH-4 builds no ledger.
 
 **Fingerprint (SR-f adopted)**: per table, the table id, the headers the schema knows in schema order (a user's own
 columns left out), the rows sorted by key, each value as a type tag plus, for a number, the IEEE 754 binary64 bit

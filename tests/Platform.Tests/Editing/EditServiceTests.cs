@@ -51,14 +51,50 @@ namespace Platform.Tests.Editing
             /// <summary>The next write, insert or delete throws.</summary>
             public bool ThrowNext;
 
+            /// <summary>How many reads reached the store, refused ones included.</summary>
+            public int Reads;
+
+            /// <summary>Runs inside the next write, as Excel raises <c>SheetChange</c> inside a <c>Value2</c> write (SP-E2, #130).</summary>
+            public Action DuringWrite;
+
+            /// <summary>Reads report a formula in the body, as Excel's <c>HasFormula</c> does; the tables hold no blank row.</summary>
+            public bool Formulas;
+
+            /// <summary>As <see cref="Formulas"/>, for this one table only.</summary>
+            public string FormulasIn;
+
             public ReadResult Read(TableSchema schema)
             {
-                if (ReadsRefused == 0) return _inner.Read(schema);
+                Reads++;
+                if (ReadsRefused == 0) return Formulas || FormulasIn == schema.TableId ? WithFormulas(schema, _inner.Read(schema)) : _inner.Read(schema);
                 ReadsRefused--;
                 return ReadResult.Fail(ReadOutcome, "Read refused as asked.");
             }
 
-            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => After(() => _inner.Write(schema, writes));
+            private static ReadResult WithFormulas(TableSchema schema, ReadResult read)
+            {
+                if (!read.Found) return read;
+                TableSnapshot table = read.Snapshot;
+                int columns = table.Headers.Count, rows = table.Rows.Count;
+                var header = (object[,])Array.CreateInstance(typeof(object), new[] { 1, columns }, new[] { 1, 1 });
+                for (int c = 0; c < columns; c++) header[1, c + 1] = table.Headers[c];
+                var body = rows == 0 ? null : (object[,])Array.CreateInstance(typeof(object), new[] { rows, columns }, new[] { 1, 1 });
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < columns; c++) body[r + 1, c + 1] = ExcelValues.ToValue2(table.Rows[r][table.Headers[c]]);
+                }
+                var raw = new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, rows == 0 ? null : (object)true);
+                return ReadResult.Of(TableReading.Read(schema, raw, TextHasher.Instance));
+            }
+
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => After(() =>
+            {
+                WriteResult result = _inner.Write(schema, writes);
+                Action during = DuringWrite;
+                DuringWrite = null;
+                during?.Invoke();
+                return result;
+            });
 
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 After(() => _inner.InsertRows(schema, position, rows));

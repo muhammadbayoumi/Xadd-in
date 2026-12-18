@@ -27,6 +27,9 @@ namespace mbi.platform.editing
         private readonly Dictionary<string, Unread> _unread = new Dictionary<string, Unread>(StringComparer.Ordinal);
         private readonly List<Work> _queue = new List<Work>();
         private Notes _notes = new Notes();
+
+        // What the reads of marked tables found in this call, published before _notes by the call's last Flush.
+        private readonly List<Notes> _signalled = new List<Notes>();
         private long _reads;
 
         // The window's own steps (design 3.6.7): the last one at the end. Not persisted.
@@ -563,8 +566,17 @@ namespace mbi.platform.editing
                 EditTicket end = RunTable(work, tableId);
                 if (end != null) return end;
             }
-            return EditTicket.Written(work.Batch);
+            return EditTicket.Written(work.Batch, NoticeOf(work));
         }
+
+        /// <summary>
+        /// An undo or redo that brought back rows deleted from a table that had formulas: the rows hold their values only
+        /// (the owner's answer on #793, option 1).
+        /// </summary>
+        private static EditNotice NoticeOf(Work work) =>
+            work.Step != null && work.Step.Tables.Any(t => t.HadFormulas)
+                ? EditNotice.RowsBackWithoutFormulas
+                : EditNotice.None;
 
         private EditTicket RunTable(Work work, string tableId)
         {
@@ -645,6 +657,7 @@ namespace mbi.platform.editing
                     {
                         RowSnapshot deleted = RowAt(held, sheetRow);
                         step.Deleted.Add(new StepRow(sheetRow - held.HeaderRow - 1, ValuesOf(held, deleted)));
+                        if (held.HasFormulas) step.HadFormulas = true;
                         if (Shared(held, deleted.Key)) step.SharedKeys.Add(deleted.Key);
                     }
                     body = held.BodyRowCount - sheetRows.Length;
@@ -892,9 +905,23 @@ namespace mbi.platform.editing
             return new ReadOnlyDictionary<string, CellValue>(values);
         }
 
+        /// <summary>Before an edit, an undo or a retry: reads the tables a signal marked, then those a read could not reach.</summary>
+        /// <remarks>
+        /// What the marked reads find is kept apart and published first, as its own <see cref="ModelChanged"/> with the
+        /// signal's origin, so the window's write that follows never names it (#805 gate, architecture SHOULD-1). It is
+        /// published by the call's last <see cref="Flush"/>, never in the middle of the call, so no handler runs between an
+        /// undo's checks and its write (#805 gate round 2, architecture MUST-1). A marked table Excel
+        /// refused just now is not tried again in this call, so it keeps its mark and its origin.
+        /// </remarks>
         private void ReadStale()
         {
-            foreach (string tableId in _stale.ToList()) ReadAgain(_schemaOf[tableId], ChangeOrigin.Reload);
+            ReadMarked();
+            if (_notes.Tables.Count > 0)
+            {
+                _signalled.Add(_notes);
+                _notes = new Notes();
+            }
+            foreach (string tableId in _stale.Where(id => !_marked.ContainsKey(id)).ToList()) ReadAgain(_schemaOf[tableId], ChangeOrigin.Reload);
         }
 
         /// <summary>
@@ -904,7 +931,7 @@ namespace mbi.platform.editing
         /// meanwhile: the read compared with the table the window expected after its write, so the rows the window moved are
         /// matched where it put them, and a hand re-key of a key the window wrote follows the window's.
         /// </summary>
-        private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin)
+        private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin, bool quiet = false)
         {
             string tableId = schema.TableId;
             ReadResult read = _store.Read(schema);
@@ -914,6 +941,8 @@ namespace mbi.platform.editing
             if (read.Found)
             {
                 _stale.Remove(tableId);
+                _marked.Remove(tableId);
+                if (quiet && before != null && !_unread.ContainsKey(tableId) && Same(before, read.Snapshot)) return read;
                 _tables[tableId] = read.Snapshot;
                 bool windows = _unread.TryGetValue(tableId, out unread);
                 if (windows)
@@ -935,6 +964,7 @@ namespace mbi.platform.editing
             if (read.Outcome == WriteOutcome.Missing)
             {
                 _stale.Remove(tableId);
+                _marked.Remove(tableId);
                 _unread.Remove(tableId);
                 if (_tables.Remove(tableId)) _notes.Changed(origin, tableId);
             }
@@ -948,16 +978,17 @@ namespace mbi.platform.editing
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>
         private void Flush()
         {
-            Notes notes = _notes;
+            List<Notes> all = new List<Notes>(_signalled) { _notes };
+            _signalled.Clear();
             _notes = new Notes();
-            if (notes.Tables.Count > 0)
+            if (all.Any(notes => notes.Tables.Count > 0))
             {
                 _reads++;
                 Current = new WorkbookSnapshot(_schemas.Where(s => _tables.ContainsKey(s.TableId)).Select(s => _tables[s.TableId]), _reads, _hasher);
-                ChangeOrigin origin = notes.Origin ?? ChangeOrigin.Reload;
-                ModelChanged?.Invoke(this, new ModelChange(origin, notes.Tables, notes.Rekeyed));
             }
-            foreach (EditTicket ticket in notes.Ended) PendingEnded?.Invoke(this, ticket);
+            foreach (Notes notes in all.Where(notes => notes.Tables.Count > 0))
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed));
+            foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
         /// <summary>The table to plan a batch on; a refusal when it was never read, or when a write of the window's is not read back.</summary>
