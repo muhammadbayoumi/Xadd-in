@@ -38,6 +38,7 @@ namespace mbi.platform.drawing
         public const double SmallestEm = 1;
 
         private const double Tolerance = 0.25;                 // device pixels a chord may stray from its arc
+        private const float AxisSlack = 0.01f;                 // device pixels a segment may lean and still count as axis-aligned (#677); the session's own
         private const int FillAlpha = 89;                      // 35 %, as the test pictures fill (SvgPicture)
         private static readonly float[] Dash = { 6, 4 };       // device pixels, as the test pictures dash
         private static readonly float[] DashDot = { 8, 3, 2, 3 };
@@ -240,7 +241,9 @@ namespace mbi.platform.drawing
             if (piece.Count < 2) return;
             bool closed = piece.Count > 2 && piece[0] == piece[piece.Count - 1];
             PointF[] points = Device(view, closed ? piece.Take(piece.Count - 1).ToList() : piece);
-            Pen pen = pens.Get(over ?? palette.Of(stroke.Role), view.DeviceLength(stroke.Width, stroke.Unit) + widen, stroke.Kind);
+            double width = Whole(view.DeviceLength(stroke.Width, stroke.Unit) + widen);
+            Snap(points, closed, width);
+            Pen pen = pens.Get(over ?? palette.Of(stroke.Role), width, stroke.Kind);
             if (closed)
                 g.DrawPolygon(pen, points);
             else
@@ -255,16 +258,20 @@ namespace mbi.platform.drawing
 
             using (var path = new GraphicsPath(FillMode.Alternate))   // the even-odd rule, as the scene defines holes
             {
+                // The fill and its outline share one snapped edge, so no sliver opens between them (#677).
+                double edge = Whole((area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 1) + widen);
                 foreach (IReadOnlyList<Point2> loop in loops)
                 {
-                    path.AddPolygon(Device(view, loop));
+                    PointF[] points = Device(view, loop);
+                    Snap(points, true, edge);
+                    path.AddPolygon(points);
                 }
 
                 if (over.HasValue)
                 {
                     // A highlight draws the area's edge only, so the drawing under a selected area still shows.
                     double width = area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 0;
-                    g.DrawPath(pens.Get(over.Value, width + widen, LineKind.Solid), path);
+                    g.DrawPath(pens.Get(over.Value, Whole(width + widen), LineKind.Solid), path);
                     return;
                 }
 
@@ -279,7 +286,7 @@ namespace mbi.platform.drawing
                 if (area.Stroke.HasValue)
                 {
                     StrokeStyle stroke = area.Stroke.Value;
-                    g.DrawPath(pens.Get(palette.Of(stroke.Role), view.DeviceLength(stroke.Width, stroke.Unit), stroke.Kind), path);
+                    g.DrawPath(pens.Get(palette.Of(stroke.Role), Whole(view.DeviceLength(stroke.Width, stroke.Unit)), stroke.Kind), path);
                 }
             }
         }
@@ -449,6 +456,42 @@ namespace mbi.platform.drawing
             return font;
         }
 
+        /// <summary>
+        /// A stroke's width in whole device pixels, at least one, so a snapped stroke has no half-inked edge and a role
+        /// measured at 3:1 keeps a pixel of its full colour (#677).
+        /// </summary>
+        internal static double Whole(double width) => Math.Max(1, Math.Round(width, MidpointRounding.AwayFromZero));
+
+        /// <summary>
+        /// Moves each axis-aligned segment of <paramref name="points"/> onto the device grid, so a stroke
+        /// <paramref name="width"/> whole pixels wide covers whole pixels: an odd width is centred on a pixel's middle, an
+        /// even one on a pixel's edge. Under <see cref="PixelOffsetMode.Half"/>, pixel n spans [n, n + 1). Slanted and
+        /// curved segments keep their place: anti-aliasing draws them (#677).
+        /// </summary>
+        internal static void Snap(PointF[] points, bool closed, double width)
+        {
+            int n = points.Length;
+            if (n < 2) return;
+            bool odd = (int)width % 2 == 1;
+            var snapX = new bool[n];
+            var snapY = new bool[n];
+            for (int i = 0, segments = closed ? n : n - 1; i < segments; i++)
+            {
+                int j = (i + 1) % n;
+                if (Math.Abs(points[i].X - points[j].X) < AxisSlack) snapX[i] = snapX[j] = true;
+                if (Math.Abs(points[i].Y - points[j].Y) < AxisSlack) snapY[i] = snapY[j] = true;
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                if (snapX[i]) points[i].X = OnGrid(points[i].X, odd);
+                if (snapY[i]) points[i].Y = OnGrid(points[i].Y, odd);
+            }
+        }
+
+        private static float OnGrid(float c, bool odd)
+            => odd ? (float)Math.Floor(c) + 0.5f : (float)Math.Round(c, MidpointRounding.AwayFromZero);
+
         private static PointF[] Device(ViewTransform view, IReadOnlyList<Point2> points)
         {
             var device = new PointF[points.Count];
@@ -467,7 +510,7 @@ namespace mbi.platform.drawing
 
             public Pen Get(Color colour, double width, LineKind kind)
             {
-                float w = (float)Math.Max(width, 0.01);
+                float w = (float)Math.Max(width, 1);
                 var key = (colour.ToArgb(), (int)Math.Round(w * 100), kind);
                 if (pens.TryGetValue(key, out Pen pen)) return pen;
 
