@@ -73,14 +73,15 @@ namespace mbi.platform.editing
     public sealed partial class EditService
     {
         /// <summary>
-        /// Runs before a close. Excel's exit drops every waiting batch without trying it; every other path tries each once,
-        /// and asks when one still waits. Committing an open editor is the view's, before this call.
+        /// Runs before a close. Excel's exit drops every waiting batch without trying it; a fault asks first; every other
+        /// path tries each once, and asks when one still waits. Committing an open editor is the view's, before this call.
         /// </summary>
         public CloseCheck BeforeClose(ClosePath path)
         {
             if (path == ClosePath.ExcelExit) return Drop();
             ChoicesOf(path);
-            if (_queue.Count > 0) RetryPending();
+            // A faulted shell offers the retry first, and tries nothing unasked (design 3.2.4; #805 gate, architecture SHOULD-3).
+            if (path != ClosePath.Fault && _queue.Count > 0) RetryPending();
             return Check(path);
         }
 

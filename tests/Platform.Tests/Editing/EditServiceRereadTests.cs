@@ -411,8 +411,8 @@ namespace Platform.Tests.Editing
 
             Assert.Equal(EditStatus.Written, ticket.Status);
             Assert.False(rig.Service.HasMarked);
-            ModelChange change = Assert.Single(rig.Changes);
-            Assert.Equal(("2", "9", 5), change.Rekeyed.Select(k => (k.OldKey, k.NewKey, k.SheetRow)).Single());
+            Assert.Equal(new[] { ChangeOrigin.Manual, ChangeOrigin.Window }, rig.Changes.Select(c => c.Origin));
+            Assert.Equal(("2", "9", 5), rig.Changes[0].Rekeyed.Select(k => (k.OldKey, k.NewKey, k.SheetRow)).Single());
             Assert.Equal(N(25), rig.Cell(5, "Length"));
         }
 
@@ -462,7 +462,6 @@ namespace Platform.Tests.Editing
         [InlineData(ClosePath.Window)]
         [InlineData(ClosePath.Module)]
         [InlineData(ClosePath.Workbook)]
-        [InlineData(ClosePath.Fault)]
         public void A_waiting_edit_Excel_now_accepts_is_written_and_the_close_goes_on(ClosePath path)
         {
             Rig rig = Waiting(1);

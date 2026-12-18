@@ -583,7 +583,7 @@ namespace mbi.platform.editing
             if (_stale.Contains(tableId) || undone != null)
             {
                 // An earlier write here was not read back: the rows are found only on what the table holds now.
-                ReadResult read = ReadAgain(schema, ChangeOrigin.Reload);
+                ReadResult read = ReadAgain(schema, OriginOf(tableId));
                 if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
             }
             TableSnapshot table;
@@ -903,10 +903,23 @@ namespace mbi.platform.editing
         }
 
         /// <summary>Before an edit, an undo or a retry: reads the tables a signal marked, then those a read could not reach.</summary>
+        /// <remarks>
+        /// What the marked reads find is published at once, as its own <see cref="ModelChanged"/> with the signal's origin,
+        /// so the window's write that follows never names it (#805 gate, architecture SHOULD-1). A marked table Excel
+        /// refused just now is not tried again in this call, so it keeps its mark and its origin.
+        /// </remarks>
         private void ReadStale()
         {
             ReadMarked();
-            foreach (string tableId in _stale.ToList()) ReadAgain(_schemaOf[tableId], ChangeOrigin.Reload);
+            if (_notes.Tables.Count > 0) Flush();
+            foreach (string tableId in _stale.Where(id => !_marked.ContainsKey(id)).ToList()) ReadAgain(_schemaOf[tableId], ChangeOrigin.Reload);
+        }
+
+        /// <summary>The origin of a read of a table: the signal's, while one marks it, else a reload.</summary>
+        private ChangeOrigin OriginOf(string tableId)
+        {
+            ChangeOrigin origin;
+            return _marked.TryGetValue(tableId, out origin) ? origin : ChangeOrigin.Reload;
         }
 
         /// <summary>
