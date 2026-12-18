@@ -40,6 +40,15 @@ namespace Platform.Tests.Window
             }
         }
 
+        // The renderer takes its DPI only from its owner, never from DeviceDpi, so it refuses to be made without one
+        // (#824's round-1 re-review, tests SHOULD-2).
+        [Fact]
+        public void A_renderer_is_never_made_without_its_theme_or_its_owner_s_DPI()
+        {
+            Assert.Equal("dpi", Assert.Throws<ArgumentNullException>(() => new WindowRenderer(Dark, null)).ParamName);
+            Assert.Equal("theme", Assert.Throws<ArgumentNullException>(() => new WindowRenderer(null, () => 96)).ParamName);
+        }
+
         // WinForms would draw a disabled item's words in SystemColors.GrayText; the renderer draws the pack's inactive
         // colour (#691).
         [Fact]

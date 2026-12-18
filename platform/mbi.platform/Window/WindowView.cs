@@ -178,8 +178,8 @@ namespace mbi.platform.window
         /// <summary>The panes F6 moves between, in reading order: A1, B, C, D and D5.</summary>
         internal Control[] Panes => new Control[] { _top.A1, _width.Sidebar, _width.PageColumn, _width.SidePane, _width.ActivityPanel };
 
-        // Whether a pane holds a control the focus can go to: a strip with an item that acts, or any control that is a tab
-        // stop and can be selected.
+        // Whether a pane holds a control the focus can go to, by the way MovePane enters it: a pane that is a strip, by an
+        // item that acts; any other pane, by a control that is a tab stop and can be selected.
         internal static bool Takes(Control pane)
         {
             if (!pane.Visible || !pane.Enabled) return false;
@@ -187,15 +187,27 @@ namespace mbi.platform.window
             // is an item that acts (#824's gate: the CanSelect test had kept F6 out of A1).
             var strip = pane as ToolStrip;
             if (strip != null) return FirstActing(strip) != null;
-            foreach (Control child in pane.Controls)
-                if ((child.TabStop && child.CanSelect) || Takes(child)) return true;
+            return HoldsTabStop(pane);
+        }
+
+        // SelectNextControl, which enters a pane that is not a strip, never selects a strip nested in it (one is never
+        // CanSelect), so a nested strip's items do not count: the page column's status line holds only a label (#824's
+        // round-1 re-review, architecture SHOULD-1).
+        private static bool HoldsTabStop(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (!child.Visible || !child.Enabled) continue;
+                if ((child.TabStop && child.CanSelect) || HoldsTabStop(child)) return true;
+            }
             return false;
         }
 
-        private static ToolStripItem FirstActing(ToolStrip strip)
+        // An item acts when it shows, is enabled and can be selected; a label, the status line's included, cannot.
+        internal static ToolStripItem FirstActing(ToolStrip strip)
         {
             foreach (ToolStripItem item in strip.Items)
-                if (item.Available && item.Enabled) return item;
+                if (item.Available && item.Enabled && item.CanSelect) return item;
             return null;
         }
 

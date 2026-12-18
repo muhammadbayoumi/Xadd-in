@@ -172,8 +172,22 @@ namespace Platform.Tests.Window
                 item.Available = false;
                 Assert.False(WindowView.Takes(strip));
 
+                // A label is no item that acts, so a strip of labels does not take F6.
+                using (var labels = new ToolStrip())
+                {
+                    labels.Items.Add(new ToolStripStatusLabel("words"));
+                    Assert.False(WindowView.Takes(labels));
+                }
+
                 Assert.False(WindowView.Takes(empty));
                 page.Controls.Add(new Label());
+                Assert.False(WindowView.Takes(page));
+                // The page column's status line: a strip nested in a pane is never selected by SelectNextControl, so even
+                // an item that acts in it does not make the pane take F6 (#824's round-1 re-review, architecture SHOULD-1).
+                var status = new StatusStrip();
+                status.Items.Add(new ToolStripStatusLabel("words"));
+                status.Items.Add(new ToolStripButton("b"));
+                page.Controls.Add(status);
                 Assert.False(WindowView.Takes(page));
                 var inner = new Panel();
                 inner.Controls.Add(new TextBox());
@@ -184,6 +198,27 @@ namespace Platform.Tests.Window
                 Assert.False(WindowView.Takes(hidden));
                 off.Controls.Add(new TextBox());
                 Assert.False(WindowView.Takes(off));
+            }
+        }
+
+        // F6 into a strip selects its first item that acts: shown, enabled and selectable, so never a label (#824's round-1
+        // re-review, tests SHOULD-1). Moving the focus itself needs a shown window: it is on the owner's Excel check (#807).
+        [Fact]
+        public void F6_into_a_strip_picks_its_first_item_that_acts()
+        {
+            using (var strip = new ToolStrip())
+            {
+                var label = new ToolStripLabel("words");
+                var hidden = new ToolStripButton("hidden") { Available = false };
+                var off = new ToolStripButton("off") { Enabled = false };
+                var first = new ToolStripButton("first");
+                var second = new ToolStripButton("second");
+                strip.Items.AddRange(new ToolStripItem[] { label, hidden, off, first, second });
+                Assert.Same(first, WindowView.FirstActing(strip));
+                first.Enabled = false;
+                Assert.Same(second, WindowView.FirstActing(strip));
+                second.Available = false;
+                Assert.Null(WindowView.FirstActing(strip));
             }
         }
 
