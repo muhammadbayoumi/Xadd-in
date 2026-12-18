@@ -50,6 +50,13 @@ namespace Gallery.Tests
             Sta.Run(() => Assert.Throws<ArgumentException>(() => ModernDialog.CheckConfirmLabel(new string('\uFDFD', 32))));
         }
 
+        /// <summary>A label of wide glyphs within the length rule fits beside Cancel (round 4 of #778 measured 25 × «中»).</summary>
+        [Fact]
+        public void A_label_of_25_wide_ideographs_is_accepted()
+        {
+            Sta.Run(() => ModernDialog.CheckConfirmLabel(new string('\u4E2D', 25)));
+        }
+
         [Theory]
         [InlineData("Apply settings")]
         [InlineData("Apply settings to every workbook")]
@@ -117,18 +124,114 @@ namespace Gallery.Tests
             });
         }
 
+        /// <summary>
+        /// The label check and the drawn row are one row: CheckConfirmLabel measures what the dialog draws (code quality
+        /// review of #822, SHOULD-3).
+        /// </summary>
+        [Fact]
+        public void The_label_check_measures_the_row_the_dialog_draws()
+        {
+            string label = "Apply settings to every workbook";
+            Shown(() => new ModernDialog("Apply these settings?", "Apply settings", label), dialog =>
+            {
+                FluentButton[] row = Buttons(dialog);
+                Assert.Equal(ModernDialog.ConfirmRowWidth(label), row[row.Length - 1].Right - row[0].Left);
+            });
+        }
+
+        /// <summary>
+        /// FluentDialog draws the window's 1-px border in the form's own paint; the button row is a child control docked
+        /// to the bottom, which painted over that border on the left, right and bottom (the coordinator saw it on the
+        /// build's pictures). Each side of the border must show in the button row's rows too.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_border_runs_round_the_button_row(bool confirm)
+        {
+            Shown(() => confirm
+                    ? new ModernDialog("Apply these settings?", "Apply settings", "Apply settings")
+                    : new ModernDialog("Saved.", "Done", MessageBoxIcon.Information, MessageBoxButtons.OK, MessageBoxDefaultButton.Button1, false),
+                dialog =>
+                {
+                    Panel row = (Panel)Buttons(dialog)[0].Parent;
+                    using (var picture = new Bitmap(dialog.Width, dialog.Height))
+                    {
+                        dialog.DrawToBitmap(picture, new Rectangle(Point.Empty, dialog.Size));
+                        int y = row.Top + row.Height / 2;
+                        string read = string.Join(" ",
+                            $"left {Edge(picture, 0, y, row.BackColor)}",
+                            $"right {Edge(picture, dialog.ClientSize.Width - 1, y, row.BackColor)}",
+                            $"bottom {Edge(picture, dialog.ClientSize.Width / 2, dialog.ClientSize.Height - 1, row.BackColor)}");
+                        Assert.Equal("left border right border bottom border", read);
+                    }
+                });
+        }
+
+        /// <summary>Whether a pixel of the picture is the border's, not the button row's fill.</summary>
+        private static string Edge(Bitmap picture, int x, int y, Color fill)
+        {
+            Color c = picture.GetPixel(x, y);
+            int distance = Math.Abs(c.R - fill.R) + Math.Abs(c.G - fill.G) + Math.Abs(c.B - fill.B);
+            return distance > 40 ? "border" : $"fill {c.R},{c.G},{c.B}";
+        }
+
+        /// <summary>Confirmed is the answer DialogHelper returns: only the action confirms (tests review of #822, SHOULD-4).</summary>
         [Fact]
         public void Clicking_the_action_answers_yes_and_cancel_answers_no()
         {
             Shown(() => new ModernDialog("Apply?", "Apply settings", "Apply settings"), dialog =>
             {
                 Buttons(dialog)[1].PerformClick();
-                Assert.Equal(DialogResult.Yes, dialog.Result);
+                Assert.Equal($"{DialogResult.Yes} True", $"{dialog.Result} {dialog.Confirmed}");
             });
             Shown(() => new ModernDialog("Apply?", "Apply settings", "Apply settings"), dialog =>
             {
                 Buttons(dialog)[0].PerformClick();
-                Assert.Equal(DialogResult.No, dialog.Result);
+                Assert.Equal($"{DialogResult.No} False", $"{dialog.Result} {dialog.Confirmed}");
+            });
+        }
+
+        /// <summary>A long label widens the dialog: the row starts inside the content (tests review of #822, SHOULD-2).</summary>
+        [Fact]
+        public void A_long_label_widens_the_dialog_so_the_row_starts_inside_the_content()
+        {
+            Shown(() => new ModernDialog("Go?", "Go", "Apply settings to every workbook"), dialog =>
+            {
+                FluentButton[] row = Buttons(dialog);
+                Assert.True(row[0].Left >= ContentPad, $"Cancel starts at {row[0].Left}; the content starts at {ContentPad}.");
+            });
+        }
+
+        /// <summary>
+        /// The Arabic message is drawn right-aligned in the content, an English one left-aligned (tests review of #822,
+        /// SHOULD-1: drawn with Left, the Arabic block stayed at the left and no test failed). Read from the drawn ink.
+        /// </summary>
+        [Theory]
+        [InlineData("هل تريد تطبيق الإعدادات؟", "right")]
+        [InlineData("Apply the settings?", "left")]
+        public void The_message_is_set_against_the_edge_its_language_reads_from(string message, string edge)
+        {
+            Shown(() => new ModernDialog(message, "Apply settings", "Apply settings to every workbook"), dialog =>
+            {
+                using (var picture = new Bitmap(dialog.Width, dialog.Height))
+                {
+                    dialog.DrawToBitmap(picture, new Rectangle(Point.Empty, dialog.Size));
+                    int top = Field<int>(dialog, "_layoutTopY");
+                    int left = int.MaxValue, right = -1;
+                    for (int y = top; y < top + DialogTheme.Scale(20); y++)
+                        for (int x = 0; x < dialog.ClientSize.Width; x++)
+                        {
+                            Color c = picture.GetPixel(x, y);
+                            if (Math.Max(c.R, Math.Max(c.G, c.B)) < 120) { left = Math.Min(left, x); right = Math.Max(right, x); }
+                        }
+                    int slack = DialogTheme.Scale(8), width = dialog.ClientSize.Width;
+                    string seen = right < 0 ? "no ink"
+                        : right >= width - ContentPad - slack && left > ContentPad + slack ? "right"
+                        : left <= ContentPad + slack && right < width - ContentPad - slack ? "left"
+                        : $"both ({left}..{right} of {width})";
+                    Assert.Equal(edge, seen);
+                }
             });
         }
 
@@ -193,6 +296,24 @@ namespace Gallery.Tests
             });
         }
 
+        /// <summary>
+        /// A title wider than the rest sizes the dialog, with room for the close button beside it; a right-set Arabic
+        /// title must still start inside the content (code quality review of #822, SHOULD-1: it started at x = -4).
+        /// </summary>
+        [Fact]
+        public void A_wide_arabic_title_stays_inside_the_dialog_and_clear_of_the_close_button()
+        {
+            string title = "تطبيق الإعدادات الجديدة على كل المصنفات المفتوحة؟";
+            Shown(() => new ModernDialog("Apply?", title, "Apply settings"), dialog =>
+            {
+                var close = (Rectangle)typeof(FluentDialog)
+                    .GetProperty("CloseButtonRect", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(dialog);
+                int x = Field<int>(dialog, "_layoutTitleX");
+                int right = x + Field<int>(dialog, "_layoutTitleWidth");
+                Assert.True(x >= ContentPad && right <= close.Left, $"The title spans {x}..{right}; the content starts at {ContentPad}, the close button at {close.Left}.");
+            });
+        }
+
         [Fact]
         public void The_family_dialog_is_unchanged_it_keeps_its_icon_and_fixed_buttons()
         {
@@ -231,6 +352,14 @@ namespace Gallery.Tests
             Assert.Equal(0x8, config.Flags);
         }
 
+        /// <summary>Level 3: OK/Cancel with Cancel the default; only OK confirms (tests review of #822, SHOULD-3).</summary>
+        [Fact]
+        public void The_message_box_offers_ok_and_cancel_with_cancel_the_default()
+        {
+            Assert.Equal(0x0001u | 0x0100u, NativeConfirm.MessageBoxStyle);   // MB_OKCANCEL | MB_DEFBUTTON2
+            Assert.Equal("True False False", $"{NativeConfirm.ConfirmedByMessageBox(1)} {NativeConfirm.ConfirmedByMessageBox(2)} {NativeConfirm.ConfirmedByMessageBox(0)}");
+        }
+
         [Theory]
         [InlineData(100, true)]
         [InlineData(2, false)]   // IDCANCEL: the Cancel button, Escape, the close button
@@ -242,11 +371,73 @@ namespace Gallery.Tests
             Assert.Equal(confirmed, NativeConfirm.Confirmed(pressed));
         }
 
+        /// <summary>
+        /// Level 3's caption names the program, as level 2's title bar does (#778, round 3's list for the build); the
+        /// question then leads the text (requirements review of #822, SHOULD-1).
+        /// </summary>
         [Fact]
-        public void The_message_box_names_the_action_after_ok()
+        public void The_message_box_is_captioned_by_the_program_and_names_the_action_after_ok()
         {
-            Assert.Equal("Apply these settings?\n\nSelect OK to apply settings.",
-                NativeConfirm.MessageBoxText("Apply these settings?", "Apply settings"));
+            Assert.Equal(Identity.Product, NativeConfirm.MessageBoxCaption);
+            Assert.Equal("Apply the new settings?\n\nThe new settings apply to every open workbook.\n\nSelect OK to apply settings.",
+                NativeConfirm.MessageBoxText("Apply the new settings?", "The new settings apply to every open workbook.", "Apply settings"));
+        }
+
+        /// <summary>The label joins the sentence in lower case, unless it opens with an acronym (code quality review of #822, SHOULD-2).</summary>
+        [Theory]
+        [InlineData("Apply settings", "apply settings")]
+        [InlineData("OK", "OK")]
+        [InlineData("PDF export", "PDF export")]
+        [InlineData("A", "a")]
+        public void The_label_joins_the_sentence_in_lower_case_unless_it_opens_with_an_acronym(string label, string inSentence)
+        {
+            Assert.Equal(inSentence, NativeConfirm.InSentence(label));
+        }
+
+        // ── The order of the levels ─────────────────────────────────────────
+
+        [Fact]
+        public void The_modern_dialog_answers_and_no_other_level_is_asked()
+        {
+            var asked = new System.Collections.Generic.List<string>();
+            bool answer = ConfirmChain.Run(() => { asked.Add("modern"); return true; },
+                () => { asked.Add("task"); return false; }, () => { asked.Add("box"); return false; }, w => asked.Add("warn"));
+            Assert.Equal("True: modern", $"{answer}: {string.Join(", ", asked)}");
+        }
+
+        [Fact]
+        public void A_failed_modern_dialog_falls_to_taskdialog_and_says_so()
+        {
+            var asked = new System.Collections.Generic.List<string>();
+            bool answer = ConfirmChain.Run(() => throw new InvalidOperationException("no handle"),
+                () => { asked.Add("task"); return true; }, () => { asked.Add("box"); return false; },
+                w => asked.Add(w.StartsWith("Modern confirm failed (InvalidOperationException: no handle)") ? "warn modern" : "warn ?"));
+            Assert.Equal("True: warn modern, task", $"{answer}: {string.Join(", ", asked)}");
+        }
+
+        [Fact]
+        public void A_failed_taskdialog_falls_to_the_message_box_and_says_so()
+        {
+            var asked = new System.Collections.Generic.List<string>();
+            bool answer = ConfirmChain.Run(null,
+                () => throw new System.ComponentModel.Win32Exception(5), () => { asked.Add("box"); return true; },
+                w => asked.Add(w.StartsWith("TaskDialog confirm failed (Win32Exception") ? "warn task" : "warn ?"));
+            Assert.Equal("True: warn task, box", $"{answer}: {string.Join(", ", asked)}");
+        }
+
+        [Fact]
+        public void Outside_modern_mode_taskdialog_is_asked_first()
+        {
+            var asked = new System.Collections.Generic.List<string>();
+            bool answer = ConfirmChain.Run(null, () => { asked.Add("task"); return false; }, () => { asked.Add("box"); return true; }, w => asked.Add("warn"));
+            Assert.Equal("False: task", $"{answer}: {string.Join(", ", asked)}");
+        }
+
+        [Fact]
+        public void A_failed_message_box_reaches_the_caller()
+        {
+            Assert.Throws<System.ComponentModel.Win32Exception>(() => ConfirmChain.Run(null,
+                () => throw new InvalidOperationException(), () => throw new System.ComponentModel.Win32Exception(5), w => { }));
         }
 
         // ── Helpers ─────────────────────────────────────────────────────────
