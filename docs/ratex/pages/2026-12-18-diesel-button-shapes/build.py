@@ -1,14 +1,15 @@
 """Builds the page that shows the Diesel button's two shapes (Xadd-in #836).
 
 It reads four published tables from one folder, as read on 2026-12-18:
-- diesel.tsv: the live diesel table that mbi-lab writes;
+- diesel.tsv: the live diesel sheet the add-in reads (kept by hand on that date);
 - countries.tsv: the add-in's region list;
 - rules.tsv: the config's column rules (headers, order, formats, tiers);
 - defs.tsv: the config's table definitions (the sheet's name).
 
 Every real value on the page comes from these files, as JSON the page renders. The History
 rows older than each country's newest row are a random sample, which the page draws itself
-and marks cell by cell. mbi-lab keeps no diesel history yet.
+and marks cell by cell. The sheet the add-in reads has no history yet: mbi-lab's store holds
+the price changes, not yet written to it.
 
     python -I -X utf8 build.py <folder>    writes index.html beside this file
 """
