@@ -276,5 +276,36 @@ namespace Platform.Tests
             Assert.Equal("piles/B", Repoint(TableEntities.Row("piles", "A"), twice).Key);
             Assert.Equal("piles/B/L", Repoint(TableEntities.Cell("piles", "A", "L"), twice).Key);
         }
+
+        // Table and Column (#853): what a table's own problem and a header's problem name.
+
+        [Fact]
+        public void A_table_is_its_id_and_a_column_its_table_and_trimmed_header_compared_ignoring_case()
+        {
+            Assert.Equal(new EntityRef("table", "piles"), TableEntities.Table("piles"));
+            Assert.Equal(new EntityRef("column", "piles/Length"), TableEntities.Column("piles", "  Length "));
+            Assert.Equal(TableEntities.Column("piles", "length"), TableEntities.Column("piles", "LENGTH"));
+            Assert.NotEqual(TableEntities.Column("piles", "Length"), TableEntities.Cell("piles", "", "Length"));
+            Assert.NotEqual(TableEntities.Table("piles"), TableEntities.Row("piles", ""));
+        }
+
+        [Fact]
+        public void A_table_or_column_reference_refuses_what_a_row_reference_refuses()
+        {
+            Assert.Throws<ArgumentException>(() => TableEntities.Table("a/b"));
+            Assert.Throws<ArgumentException>(() => TableEntities.Table(" "));
+            Assert.Throws<ArgumentException>(() => TableEntities.Column("a/b", "Length"));
+            Assert.Throws<ArgumentException>(() => TableEntities.Column("piles", " "));
+            Assert.Throws<ArgumentException>(() => TableEntities.Column("piles", null));
+        }
+
+        [Fact]
+        public void A_rekey_never_moves_a_table_or_a_column()
+        {
+            KeyChange rekey = Rekey("piles", "piles", "other");
+
+            Assert.Equal(TableEntities.Table("piles"), Repoint(TableEntities.Table("piles"), rekey));
+            Assert.Equal(TableEntities.Column("piles", "A"), Repoint(TableEntities.Column("piles", "A"), Rekey("piles", "A", "B")));
+        }
     }
 }
