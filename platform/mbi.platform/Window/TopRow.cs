@@ -1,68 +1,144 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.window.core;
+using ButtonState = mbi.window.core.ButtonState;
 
 namespace mbi.platform.window
 {
     /// <summary>
-    /// A, the top row, which takes the place of Windows' caption: A3's caption buttons at its end and, everywhere else,
-    /// the caption's own behaviour through the drawn frame's hit test (<see cref="ZoneAt"/>). It is
+    /// A, the top row, which takes the place of Windows' caption: A1 at its start, A3's caption buttons at its end and,
+    /// everywhere else, the caption's own behaviour through the drawn frame's hit test (<see cref="ZoneAt"/>). It is
     /// <see cref="WindowSizes.TopRowHeight"/> high, its 1-pixel line under it in the theme's border (Claude's top bar
-    /// measured 44 + 1, oxygen#5 -7483940503). No product or workbook name is drawn here: they stay in the Form's text
-    /// (owner, #306 -7769626550, Q2). A1's and A2's buttons are W-S6 part 1's later commits on this row.
+    /// measured 44 + 1, oxygen#5 -7483940503). A1 holds the menu, the sidebar toggle, back and forward, as the window's
+    /// button list holds them (#267), in a native <see cref="ToolStrip"/> coloured through <see cref="WindowRenderer"/>
+    /// (profile section 3; #181's map, row A1); each button draws its place's state, so a button whose use is not decided,
+    /// or that has no action yet, is drawn inactive with its reason. No product or workbook name is drawn here: they stay
+    /// in the Form's text (owner, #306 -7769626550, Q2). A2's buttons come with the parts that give them their jobs.
     /// </summary>
     internal sealed class TopRow : Control
     {
-        private readonly CaptionButtons _caption;
-        private WindowTheme _theme;
-        private int _dpi = 96;
+        // Claude's top-bar icon buttons, measured: 28 square, spaced 32 apart (oxygen#5 -7483940503, Claude 18.35363.2,
+        // 150 %, 2026-12-07), as the owner's order says the window's structure follows Claude's (oxygen#5 -7483463136).
+        private const int ItemSize = 28;
+        private const int ItemGap = 4;
+        // Supabase's header starts 16 in: pl-4 (apps/studio/components/layouts/Navigation/LayoutHeader/LayoutHeader.tsx@86c813ec:118).
+        private const int StartPad = 16;
 
-        /// <exception cref="ArgumentNullException"><paramref name="theme"/> or <paramref name="api"/> is null.</exception>
-        public TopRow(WindowTheme theme, IWindowFrameApi api)
+        private const string ToggleId = "a1.sidebar-toggle";
+
+        private readonly CaptionButtons _caption;
+        private readonly ToolStrip _a1;
+        private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
+        private readonly List<Image> _images = new List<Image>();
+        private WindowTheme _theme;
+        private int _dpi = DpiScale.Default;
+        private bool _sidebarOn = true;
+
+        /// <param name="theme">The colours.</param>
+        /// <param name="a1">The window's part A1, whose places the row draws.</param>
+        /// <param name="api">Windows' calls for A3.</param>
+        /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="a1"/> is not the part A1.</exception>
+        public TopRow(WindowTheme theme, ButtonPart a1, IWindowFrameApi api)
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            if (a1 == null) throw new ArgumentNullException(nameof(a1));
             if (api == null) throw new ArgumentNullException(nameof(api));
+            if (a1.Code != "A1") throw new ArgumentException("The row's start holds the part A1, not '" + a1.Code + "'.", nameof(a1));
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.Selectable, false);
             TabStop = false;
             AccessibleRole = AccessibleRole.Grouping;
             AccessibleName = "Top row";
+
+            _a1 = new ToolStrip
+            {
+                Name = "A1",
+                Dock = DockStyle.None,
+                GripStyle = ToolStripGripStyle.Hidden,
+                CanOverflow = false,
+                AutoSize = false,
+                LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow,
+                TabStop = true,
+                AccessibleName = "Navigation",
+                ShowItemToolTips = true,
+            };
+            foreach (ButtonSlot slot in a1.Places)
+            {
+                // A row the list names no glyph for (A1.5, the mode switch) is drawn by the part that decides it.
+                if (!LucideIcons.Has(slot.Glyph)) continue;
+                var button = new ToolStripButton
+                {
+                    Name = slot.Id,
+                    DisplayStyle = ToolStripItemDisplayStyle.Image,
+                    AutoSize = false,
+                    ImageScaling = ToolStripItemImageScaling.None,
+                    AutoToolTip = false,
+                };
+                ButtonSlot pressed = slot;
+                button.Click += (s, e) => pressed.Press();
+                _slots[button] = slot;
+                _a1.Items.Add(button);
+            }
+
             _caption = new CaptionButtons(theme, api);
+            Controls.Add(_a1);
             Controls.Add(_caption);
             ApplyTheme(theme);
-            ApplyDpi(96);
+            ApplyDpi(DpiScale.Default);
         }
 
         /// <summary>A3, the caption buttons.</summary>
         public CaptionButtons Caption => _caption;
 
+        /// <summary>A1: the menu, the sidebar toggle, back and forward.</summary>
+        public ToolStrip A1 => _a1;
+
         /// <summary>Draws A3 active or not.</summary>
         public void SetWindowActive(bool active) => _caption.WindowActive = active;
+
+        /// <summary>Names the sidebar toggle for what its press does: collapse the open sidebar, or expand it.</summary>
+        public void SetSidebarOn(bool on)
+        {
+            if (_sidebarOn == on) return;
+            _sidebarOn = on;
+            DrawButtons();
+        }
+
+        /// <summary>Whether a point on the screen lies on the sidebar toggle: a press there is the toggle's, not outside the sidebar.</summary>
+        public bool IsOnToggle(Point screen)
+        {
+            ToolStripItem toggle = _a1.Items[ToggleId];
+            if (toggle == null || !_a1.IsHandleCreated || !toggle.Available) return false;
+            return _a1.RectangleToScreen(toggle.Bounds).Contains(screen);
+        }
 
         public void ApplyTheme(WindowTheme theme)
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
+            _a1.BackColor = theme.Background;
+            _a1.Renderer = new WindowRenderer(theme);
             _caption.ApplyTheme(theme);
-            Invalidate();
+            DrawButtons();
         }
 
         public void ApplyDpi(int dpi)
         {
-            _dpi = dpi <= 0 ? 96 : dpi;
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             _caption.ApplyDpi(_dpi);
             Height = Scale(WindowSizes.TopRowHeight);
-            PerformLayout();
-            Invalidate();
+            DrawButtons();
         }
 
         /// <summary>
         /// What lies at a point on the screen, for the drawn frame's hit test: <see cref="DrawnFrame.HTMAXBUTTON"/> over
-        /// maximise (Snap layouts), <see cref="DrawnFrame.HTCLIENT"/> over minimise and close and outside the row, and
-        /// <see cref="DrawnFrame.HTCAPTION"/> over the rest of the row.
+        /// maximise (Snap layouts), <see cref="DrawnFrame.HTCLIENT"/> over A1's buttons, minimise and close, and outside the
+        /// row, and <see cref="DrawnFrame.HTCAPTION"/> over the rest of the row.
         /// </summary>
         public int ZoneAt(Point screen)
         {
@@ -74,21 +150,71 @@ namespace mbi.platform.window
                 CaptionPart part = _caption.PartAt(new Point(p.X - _caption.Left, p.Y - _caption.Top));
                 return part == CaptionPart.Maximize ? DrawnFrame.HTMAXBUTTON : DrawnFrame.HTCLIENT;
             }
+            if (_a1.Bounds.Contains(p))
+            {
+                ToolStripItem item = _a1.GetItemAt(new Point(p.X - _a1.Left, p.Y - _a1.Top));
+                if (item != null && item.Visible) return DrawnFrame.HTCLIENT;
+            }
             return DrawnFrame.HTCAPTION;
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
+            // The line under the row is the row's own: A1 and the caption buttons stop above it.
+            int height = Math.Max(0, Height - 1);
             int width = _caption.PixelWidth;
-            // The line under the row is the row's own: the caption buttons stop above it.
-            _caption.Bounds = new Rectangle(Math.Max(0, ClientSize.Width - width), 0, width, Math.Max(0, Height - 1));
+            _caption.Bounds = new Rectangle(Math.Max(0, ClientSize.Width - width), 0, width, height);
+            int a1 = Math.Min(_a1.PreferredSize.Width, Math.Max(0, ClientSize.Width - width));
+            _a1.Bounds = new Rectangle(0, 0, a1, height);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(_theme.Background);
             using (var line = new SolidBrush(_theme.Border)) e.Graphics.FillRectangle(line, 0, Height - 1, Width, 1);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (Image image in _images) image.Dispose();
+                _images.Clear();
+            }
+            base.Dispose(disposing);
+        }
+
+        // Puts each button's state, words, icon and size at the DPI. The icons are drawn again in their state's colour, and
+        // the old ones are freed once the new ones are in place.
+        private void DrawButtons()
+        {
+            var previous = new List<Image>(_images);
+            _images.Clear();
+            int size = Scale(ItemSize);
+            int margin = Math.Max(0, (Height - 1 - size) / 2);
+            _a1.Padding = new Padding(Scale(StartPad), 0, 0, 0);
+            foreach (KeyValuePair<ToolStripItem, ButtonSlot> pair in _slots)
+            {
+                ToolStripItem item = pair.Key;
+                ButtonSlot slot = pair.Value;
+                bool active = slot.State == ButtonState.Active;
+                item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
+                item.Enabled = active;
+                item.Size = new Size(size, size);
+                item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
+                string words = WindowWords.Of(slot.Id, _sidebarOn);
+                string reason = slot.ReasonText ?? WindowWords.NotDecided;
+                item.ToolTipText = active ? words : words + ": " + reason;
+                item.AccessibleName = words;
+                item.AccessibleDescription = active ? null : reason;
+                Bitmap image = LucideIcons.Draw(slot.Glyph, active ? _theme.IconForeground : _theme.IconDisabled, _dpi);
+                _images.Add(image);
+                item.Image = image;
+            }
+            PerformLayout();
+            Invalidate(true);
+            foreach (Image old in previous) old.Dispose();
         }
 
         private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);

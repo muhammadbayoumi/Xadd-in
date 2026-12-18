@@ -1,0 +1,129 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Windows.Forms;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// The renderer of the window's own tool strips (A1 now; B1a with W-S6 part 2b): Windows' own
+    /// <see cref="ToolStripProfessionalRenderer"/>, given the theme's colours through its colour table (profile section 3:
+    /// native controls, customised, never rebuilt; #181's map, rows A1, B1a). It draws flat fills with no gradient, no grip
+    /// and no border, a 2 DIP focus ring, and each icon in the colour of its state. Its corners are square: WinForms rounds
+    /// no corner it does not own-draw (profile section 3). Ported from W-S6 part 1's reviewed mock
+    /// (<c>claude/ws6-p1-stage4-mock</c> 1bbc653, design rounds 3 and 4), with only what the drawn strips use.
+    /// </summary>
+    internal sealed class WindowRenderer : ToolStripProfessionalRenderer
+    {
+        private readonly WindowTheme _theme;
+
+        /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
+        public WindowRenderer(WindowTheme theme) : base(new WindowColorTable(theme))
+        {
+            _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            RoundedEdges = false;
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            // The strips draw no border of their own: the parts' edges are their places'.
+        }
+
+        protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            base.OnRenderButtonBackground(e);
+            DrawFocus(e);
+        }
+
+        // Keyboard focus: a 2 DIP ring in the pack's ring role round the selected item while its strip has the focus,
+        // inset at offset 0 (WCAG 2.2, 2.4.7 and 1.4.11; the rule shared with the canvas, #149 -7800403240). Under the
+        // pointer alone, the hover fill shows without the ring.
+        private void DrawFocus(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected || e.ToolStrip == null || !e.ToolStrip.Focused) return;
+            int width = Math.Max(1, (int)Math.Round(2 * e.ToolStrip.DeviceDpi / 96.0));
+            using (var pen = new Pen(_theme.Focus, width) { Alignment = PenAlignment.Inset })
+                e.Graphics.DrawRectangle(pen, 0, 0, e.Item.Width, e.Item.Height);
+        }
+
+        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+        {
+            // The window draws each icon itself in its rest or inactive colour (LucideIcons), so the grey copy WinForms
+            // makes for a disabled item is never drawn. Under the pointer or pressed, the icon takes IconHover
+            // (Supabase's CollapseButton), or HighlightText over Highlight in a contrast theme (WCAG 2.2, 1.4.11).
+            Image image = e.Item.Image;
+            if (image == null) return;
+            if (e.Item.Enabled && (e.Item.Selected || e.Item.Pressed))
+            {
+                Color c = _theme.IconHover;
+                var matrix = new ColorMatrix(new[]
+                {
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 1, 0 },
+                    new float[] { c.R / 255f, c.G / 255f, c.B / 255f, 0, 1 },
+                });
+                using (var attributes = new ImageAttributes())
+                {
+                    attributes.SetColorMatrix(matrix);
+                    Rectangle r = e.ImageRectangle;
+                    e.Graphics.DrawImage(image, r, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
+                }
+                return;
+            }
+            e.Graphics.DrawImage(image, e.ImageRectangle);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (!e.Item.Enabled)
+            {
+                // WinForms' base renderer swaps a disabled item's words to SystemColors.GrayText whatever TextColor says
+                // (#691: a colour from outside the pack). The pack's inactive colour is drawn instead; UI Automation still
+                // reports the item disabled. In a contrast theme InactiveForeground is GrayText, Windows' own.
+                TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, _theme.InactiveForeground, e.TextFormat);
+                return;
+            }
+            e.TextColor = _theme.IsContrast && (e.Item.Selected || e.Item.Pressed) ? SystemColors.HighlightText : _theme.Foreground;
+            base.OnRenderItemText(e);
+        }
+    }
+
+    /// <summary>The colour table: every fill the professional renderer asks of a strip and its buttons, from the theme's roles.</summary>
+    internal sealed class WindowColorTable : ProfessionalColorTable
+    {
+        private readonly WindowTheme _t;
+
+        public WindowColorTable(WindowTheme theme)
+        {
+            _t = theme;
+            UseSystemColors = false;
+        }
+
+        public override Color ToolStripGradientBegin => _t.Background;
+        public override Color ToolStripGradientMiddle => _t.Background;
+        public override Color ToolStripGradientEnd => _t.Background;
+        public override Color ToolStripBorder => _t.Background;
+
+        public override Color ButtonSelectedHighlight => _t.Hover;
+        public override Color ButtonSelectedGradientBegin => _t.Hover;
+        public override Color ButtonSelectedGradientMiddle => _t.Hover;
+        public override Color ButtonSelectedGradientEnd => _t.Hover;
+        public override Color ButtonSelectedBorder => _t.Hover;
+        public override Color ButtonSelectedHighlightBorder => _t.Hover;
+
+        public override Color ButtonPressedHighlight => _t.Pressed;
+        public override Color ButtonPressedGradientBegin => _t.Pressed;
+        public override Color ButtonPressedGradientMiddle => _t.Pressed;
+        public override Color ButtonPressedGradientEnd => _t.Pressed;
+        public override Color ButtonPressedBorder => _t.Pressed;
+        public override Color ButtonPressedHighlightBorder => _t.Pressed;
+
+        public override Color GripDark => _t.Background;
+        public override Color GripLight => _t.Background;
+        public override Color SeparatorDark => _t.Border;
+        public override Color SeparatorLight => _t.Border;
+    }
+}

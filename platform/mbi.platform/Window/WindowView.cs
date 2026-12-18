@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.window.core;
@@ -8,16 +9,18 @@ namespace mbi.platform.window
     /// <summary>
     /// The window's parts over one module's content (H2's <see cref="IShellView"/>, #589), as W-S6 part 1 builds them
     /// (#306): the drawn frame, A (the top row) with A3's caption buttons, and under A the root that shares the width
-    /// (<see cref="WidthRoot"/>, #754): B, the page with E (the status line) under it, D and D5.
+    /// (<see cref="WidthRoot"/>, #754): B, the page with E (the status line) under it, D and D5. A1's toggle turns the
+    /// sidebar open, to its icons or over the page (W-S6 part 2a, #807); a press outside the sidebar over the page, or Esc,
+    /// closes it, and F6 and Shift+F6 move between the panes (<see cref="WindowRoot"/>).
     /// The page shows the first page's body, or nothing where the content has no page or the page no body. The host makes
     /// it with the window, puts <see cref="Root"/> and <see cref="Frame"/> on it, and calls <see cref="Show"/> once. UI
-    /// thread only. B, D and D5 take their widths now and stay empty places until W-S6 parts 2 and 4.
+    /// thread only. B, D and D5 take their widths now, and their contents come with W-S6 parts 2b, 2c and 4.
     /// </summary>
     public sealed class WindowView : IShellView
     {
         private readonly ShellWindow _window;
         private readonly IWindowFrameApi _api;
-        private readonly Control _root;
+        private readonly WindowRoot _root;
         private readonly TopRow _top;
         private readonly WidthRoot _width;
         private readonly Panel _page;
@@ -38,11 +41,15 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _api = api ?? throw new ArgumentNullException(nameof(api));
 
-            _top = new TopRow(theme, api) { Dock = DockStyle.Top };
+            var a1 = new ButtonPart("A1", id => id == "a1.sidebar-toggle" ? new ButtonAction(ToggleSidebar) : null);
+            _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
             _status = new StatusLine(theme);
             _page = new Panel { BackColor = theme.Background };
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
-            _root = new Control { Dock = DockStyle.Fill, BackColor = theme.Background };
+            _root = new WindowRoot { Dock = DockStyle.Fill, BackColor = theme.Background };
+            _root.Pressed = OnPressed;
+            _root.Escape = CloseSidebarOverPage;
+            _root.MovePane = MovePane;
             // Fill first, then the edge: WinForms docks the last added first.
             _root.Controls.Add(_width);
             _root.Controls.Add(_top);
@@ -124,6 +131,60 @@ namespace mbi.platform.window
             _window.Resize -= OnWindowResize;
             _body?.Dispose();
             _root.Dispose();
+        }
+
+        // A1's toggle: the latest press decides (#281), and the toggle's words say what the next press does.
+        private void ToggleSidebar()
+        {
+            _width.Change(s => s.ToggleSidebar());
+            _top.SetSidebarOn(_width.SidebarOn);
+        }
+
+        // NavigationView's light dismiss: a press outside the sidebar over the page closes it. A press on the toggle is the
+        // toggle's own, which closes it by its click.
+        private void OnPressed(Point screen)
+        {
+            if (!_width.SidebarOverPage) return;
+            if (_width.RectangleToScreen(_width.Sidebar.Bounds).Contains(screen) || _top.IsOnToggle(screen)) return;
+            ToggleSidebar();
+        }
+
+        private bool CloseSidebarOverPage()
+        {
+            if (!_width.SidebarOverPage) return false;
+            ToggleSidebar();
+            return true;
+        }
+
+        // F6 and Shift+F6: A1, B, C, D and D5 in reading order, each where it shows and holds something that takes the
+        // focus.
+        private bool MovePane(bool forward)
+        {
+            Control[] panes = { _top.A1, _width.Sidebar, _width.PageColumn, _width.SidePane, _width.ActivityPanel };
+            int current = Array.FindIndex(panes, p => p.ContainsFocus);
+            int next = WindowRoot.NextPane(panes.Length, current, forward, i => Takes(panes[i]));
+            if (next < 0 || next == current) return next >= 0;
+            Control pane = panes[next];
+            if (pane is ToolStrip) return pane.Focus();
+            return pane.SelectNextControl(null, true, true, true, false);
+        }
+
+        // Whether a pane holds a control the focus can go to: a strip with an item that acts, or any control that is a tab
+        // stop and can be selected.
+        private static bool Takes(Control pane)
+        {
+            if (!pane.Visible || !pane.Enabled) return false;
+            var strip = pane as ToolStrip;
+            if (strip != null)
+            {
+                if (!strip.CanSelect) return false;
+                foreach (ToolStripItem item in strip.Items)
+                    if (item.Available && item.Enabled) return true;
+                return false;
+            }
+            foreach (Control child in pane.Controls)
+                if ((child.TabStop && child.CanSelect) || Takes(child)) return true;
+            return false;
         }
 
         private static string FirstPage(WindowContent content)
