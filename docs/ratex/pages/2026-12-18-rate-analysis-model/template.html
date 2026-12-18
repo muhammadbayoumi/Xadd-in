@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>جداول تحليل السعر في RateX</title>
-<meta name="claude:search" content="RateX pricing tables, version 3: 14 tables instead of 19, a quick price from only the item and the country (project details are an advanced stage), fifteen fixes from the critique, five worked items in quick and project modes (paint, plastering, asphalt road layer, reinforced concrete columns in two methods, a Riyadh slab with imported rebar), labour and equipment rate build-ups, the flowchart, table names and roles, and workflows.">
+<meta name="claude:search" content="RateX pricing tables, version 3: 14 tables instead of 19, a quick price from only the item and the country (project details are an advanced stage), fifteen fixes from the critique, five worked items in quick and project modes (paint, plastering, asphalt road layer, reinforced concrete columns in two methods, a Riyadh slab with imported rebar), labour and equipment rate build-ups, the flowchart, table names and roles, and workflows. Step 1: the columns of the six quick-price tables (type, required, allowed values, references) with the five examples' rows as they will sit in the sheet, checked by a small pricer that reproduces every quick price from those rows alone; and the owner's decisions of 2026-12-18: the columns approved, and the cost indices table moved into stage 1 as its seventh table.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -107,6 +107,20 @@ tr.total td{border-top:2px solid var(--ink);font-weight:800;font-size:17px}
 .wf article{border-top:3px solid var(--ink);padding-top:10px}
 .wf ol{margin:8px 0 0;padding-inline-start:20px}
 .wf li{margin:5px 0}
+/* step 1: columns and sheet rows */
+.gap{margin-top:24px}
+.cnotes{margin:8px 0 14px;padding-inline-start:20px;max-width:90ch}
+.cnotes li{margin:3px 0}
+.sheet{width:auto;min-width:100%;font-size:13px;background:var(--bg);border:1px solid var(--line)}
+.sheet th,.sheet td{border:1px solid var(--line);padding:3px 7px;white-space:nowrap;text-align:start}
+.sheet th{font-family:"Archivo",monospace;color:var(--ink);background:var(--soft);border-bottom:2px solid var(--ink)}
+.sheet tr.abc th{font-family:inherit;font-weight:400;color:var(--grey);text-align:center;border-bottom:1px solid var(--line);padding-block:0}
+.sheet .rn{color:var(--grey);background:var(--soft);text-align:center;font-weight:400;font-family:inherit}
+.sheet td.w{white-space:normal;min-width:26ch}
+.extra{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.extra h3 .pill{margin-inline-start:6px}
+.opts li{margin:8px 0}
+.nw{white-space:nowrap}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}.stack tr.layer{display:block}.stack tr.layer td{padding-inline-start:6px}.stack tr.layer td::before{display:none}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -120,7 +134,8 @@ tr.total td{border-top:2px solid var(--ink);font-weight:800;font-size:17px}
   <div class="tile"><b>2</b>مدخلان يكفيان للسعر السريع: البند والدولة</div>
   <div class="tile"><b>15</b>مشكلة صُلحت، ومعها التحسينات الصغيرة</div>
 </div>
-<nav class="nav"><a href="#modes">السريع والمشروع</a><a href="#examples">الأمثلة</a><a href="#count">كيف قلّ العدد</a><a href="#names">الجداول وأدوارها</a><a href="#flow">مخطط الحساب</a><a href="#fixes">الإصلاحات</a><a href="#buildups">التحاليل المعدلة</a><a href="#workflows">سير العمل</a></nav>
+<div class="box" style="margin-top:18px"><b>المرحلة 1 اعتُمدت <span class="nw">2026-12-18</span>:</b> أعمدة الجداول السبعة للسعر السريع، وصفوف الأمثلة الخمسة كما ستكون في الشيت. التالي: الخطوة 2، تجهيز الشيت. <a href="#columns">اذهب إليها</a></div>
+<nav class="nav"><a href="#modes">السريع والمشروع</a><a href="#examples">الأمثلة</a><a href="#count">كيف قلّ العدد</a><a href="#names">الجداول وأدوارها</a><a href="#columns">المرحلة 1: الأعمدة</a><a href="#flow">مخطط الحساب</a><a href="#fixes">الإصلاحات</a><a href="#buildups">التحاليل المعدلة</a><a href="#workflows">سير العمل</a></nav>
 </div></section>
 
 <section class="band alt" id="modes"><div class="wrap">
@@ -147,8 +162,8 @@ tr.total td{border-top:2px solid var(--ink);font-weight:800;font-size:17px}
     </ul></div>
   <div class="box"><h3>ترتيب البناء</h3>
     <ol>
-      <li><b>السعر السريع:</b> 6 جداول جديدة (الأماكن، المعاملات، الموارد، الأسعار، التحاليل، مكوناتها) مع الوحدات والعملات الموجودة.</li>
-      <li>تكاليف الوصول، المؤشرات، التصنيف.</li>
+      <li><b>السعر السريع:</b> 7 جداول جديدة (الأماكن، المعاملات، الموارد، الأسعار، التحاليل، مكوناتها، المؤشرات) مع الوحدات والعملات الموجودة. المؤشرات انتقلت إليها بقرارك يوم <span class="nw">2026-12-18</span>.</li>
+      <li>تكاليف الوصول، التصنيف.</li>
       <li>المشاريع والعطاءات.</li>
       <li>مراقبة التكلفة.</li>
     </ol></div>
@@ -196,24 +211,75 @@ tr.total td{border-top:2px solid var(--ink);font-weight:800;font-size:17px}
 <tbody></tbody></table></div>
 </div></section>
 
-<section class="band alt" id="flow"><div class="wrap">
+<section class="band alt" id="columns"><div class="wrap">
+<h2>المرحلة 1: أعمدة الجداول السبعة، وصفوف الأمثلة كما في الشيت</h2>
+<p><span class="pill new">اعتمدتَها <span class="nw">2026-12-18</span></span></p>
+<p>الجداول التي يحتاجها السعر السريع، عموداً عموداً: نوعه، وهل هو إلزامي، وقيمه المسموحة، والجدول الذي يشير إليه. وتحت كل جدول صفوف الأمثلة الخمسة كما ستُكتب في الشيت. حاسبة صغيرة في ملف البناء قرأت هذه الصفوف وحدها، فأعطت كل سعر سريع في الأمثلة رقماً رقماً.</p>
+<div class="tiles" id="ctiles"></div>
+<div class="controls gap"><div class="tabs" role="tablist" id="ctabs" aria-label="جداول المرحلة 1"></div></div>
+<div id="ctable" role="tabpanel"></div>
+<h3 class="gap">جداول أخرى يقرؤها السعر السريع: الصفوف التي تضيفها الأمثلة</h3>
+<div class="extra" id="cextra"></div>
+<div class="two gap">
+  <div class="box"><h3>المعادلات في <span class="code">QUANTITY_FORMULA</span></h3>
+    <ul>
+      <li>الكمية رقم في <span class="code">QUANTITY</span> أو معادلة في <span class="code">QUANTITY_FORMULA</span>، لا الاثنان.</li>
+      <li>المسموح: الأرقام، و<span class="code">+ - * /</span> والأقواس، وأكواد المعاملات من <span class="code">T_PARAMETERS</span>.</li>
+      <li><span class="code">QTY(code[, unit])</span>: الكمية الصافية لسطر سابق في التحليل نفسه، محولة إلى الوحدة إن ذُكرت.</li>
+      <li><span class="code">LINE(n)</span>: قيمة السطر رقم n في التحليل نفسه.</li>
+      <li>لا دوال غيرها ولا إشارة لخلية؛ المعادلة التي لا تُفهم تُرفض بصفها وتُكتب في السجل.</li>
+    </ul>
+    <p class="why">مثال، نقل الأسفلت: <span class="code" id="chaul"></span></p></div>
+  <div class="box"><h3>المعاملات التي يقرؤها الحساب باسمها</h3>
+    <div class="scroll"><table class="stack" id="cparams"><thead><tr><th>PARAMETER_CODE</th><th>الوحدة</th><th>عمله</th></tr></thead><tbody></tbody></table></div></div>
+</div>
+<h3 class="gap">التحقق: كل سعر سريع من الصفوف وحدها</h3>
+<div class="scroll"><table class="stack" id="cchecks"><thead><tr><th>المثال</th><th>الطريقة</th><th>من الصفوف: المباشرة · السعر</th><th>في الأمثلة: المباشرة · السعر</th><th>الجداول المقروءة</th></tr></thead><tbody></tbody></table></div>
+<p class="note" id="cbu"></p>
+<div class="two gap">
+  <div class="box"><h3>ما دقّقته عن النسخة 3، واعتمدتَه</h3>
+    <ul>
+      <li>العبوة على صف السعر كما اخترت في <span class="nw">2026-12-17</span>: <span class="code">PACK_UNIT</span> و<span class="code">PACK_SIZE</span>، ووحدة المحتوى هي <span class="code">UNIT_CODE</span> نفسه بدل عمود ثالث <span class="code">PACK_SIZE_UNIT</span>. وصُحّح ما بقي في الصفحة يضع العبوات في <span class="code">T_UNIT_CONVERSIONS</span>.</li>
+      <li>الحرفة <span class="code">TRADE</span> انتقلت من الموارد إلى التحاليل: معاملات الظروف تخص البند وطاقمه، والمورد الواحد كالمساعد يعمل في أكثر من حرفة.</li>
+      <li><span class="code">LOCATION_CODE</span> على التحاليل: تحليل الدولة يغلب التحليل العام فيها، كطاقم الحدادة في السعودية.</li>
+      <li><span class="code">LAYER</span> لا يُكتب في الشيت: RateX يعرف طبقة الصف من مصدره، فلا يناقض عمودٌ مصدرَه.</li>
+      <li>التقريب بخانات العملة من <span class="code">T_CURRENCIES</span>، فكل سعر يقرأ جدول العملات، وتحويل الدولار يقرأ <span class="code">T_EXCHANGE_RATES</span>؛ لذلك زاد عدد الجداول المقروءة في الأمثلة.</li>
+      <li>لغة المعادلات صارت محددة، ولكل عمود قيمه المسموحة.</li>
+    </ul></div>
+  <div class="box"><h3>الخطوة 2: تجهيز الشيت</h3>
+    <ul>
+      <li>تبويبات الجداول السبعة في RateX Data بهذه الأعمدة، وتسجيلها غير مفعّلة في <span class="code">1.TableDefinition</span> و<span class="code">2.SchemaRule</span>، مع قوائم منسدلة للقيم المسموحة.</li>
+      <li>الصفان الجديدان في <span class="code">T_UNIT_CONVERSIONS</span>، وملاحظة <span class="code">DAY</span> في <span class="code">T_UNITS</span> تشير إلى <span class="code">WORK_HOURS_PER_DAY</span>.</li>
+      <li>دور <span class="code">PRICE</span> على عمود السعر في <span class="code">T_DIESEL</span> و<span class="code">T_BITUMEN</span>، وقيم <span class="code">FEED_FILTER</span> على صفوفهما الفعلية.</li>
+      <li>عملة الدولة مكانها <span class="code">T_LOCATIONS</span> وحده: يُحذف <span class="code">COUNTRY_CODE</span> من <span class="code">T_CURRENCIES</span>، فاليورو والدولار عملتا دول كثيرة. و<span class="code">T_LOCATIONS</span> يحل محل الجدول المخفي <span class="code">mbiXaddin_COUNTRY_REFERENCE</span> بعد التأكد أن لا شيء آخر يقرؤه.</li>
+      <li>طبقة كل مصدر في config: المكتبة، أو ورقة شركتك.</li>
+    </ul></div>
+</div>
+<div class="box gap"><h3>قرارك يوم <span class="nw" id="cdate"></span></h3>
+  <p id="cans"></p>
+  <p id="cqintro"></p>
+  <ol class="opts" id="cq"></ol>
+  <p class="note">كانت التوصية رأي الجلسة: الأمثلة التي وافقت عليها مبدئياً تستخدم الجدول، وهو صغير: كود، مكان، شهر، قيمة.</p></div>
+</div></section>
+
+<section class="band" id="flow"><div class="wrap">
 <h2>مخطط الحساب: 12 خطوة</h2>
 <div class="flow" id="flowbox" aria-label="مخطط تدفق تحليل السعر"></div>
 </div></section>
 
-<section class="band" id="fixes"><div class="wrap">
+<section class="band alt" id="fixes"><div class="wrap">
 <h2>الإصلاحات: المشكلة، الحل، ومكانه</h2>
 <div class="scroll"><table class="stack" id="tfixes"><thead><tr><th>#</th><th>المشكلة</th><th>الحل</th><th>مكانه</th><th>الرتبة</th></tr></thead><tbody></tbody></table></div>
 <p class="note">قرار واحد معلّق: قناة البيانات المدفوعة (خادم يتحقق من الترخيص، موصى به). لا يوقف بناء السعر السريع، لكنه يسبق إدخال بيانات لها قيمة.</p>
 </div></section>
 
-<section class="band alt" id="buildups"><div class="wrap">
+<section class="band" id="buildups"><div class="wrap">
 <h2>التحاليل المعدلة: سعر العامل والمعدة من مكوناتهما</h2>
 <p>لا توجد أسعار عامة للعامل أو المعدة لكل دولة؛ لكن مكوناتهما معروفة. التحليل المعدل تحليل من نوع <span class="code">RATE</span>، وسعر المورد يشير إليه، فيتحدث كل سعر حين يتغير مكوّن.</p>
 <div class="bu" id="bu"></div>
 </div></section>
 
-<section class="band" id="workflows"><div class="wrap">
+<section class="band alt" id="workflows"><div class="wrap">
 <h2>سير العمل</h2>
 <div class="wf" id="wf"></div>
 <p class="note">سجل القرارات: Xadd-in #679.</p>
@@ -230,31 +296,31 @@ const FLOW=[
  ["سطر الطاقم: تكلفة اليوم ÷ إنتاجيته المكتوبة في سطر التحليل × معاملات الظروف (في المشروع فقط)",["T_ASSEMBLY_COMPONENTS","T_PARAMETERS"],0],
  ["اختر سعر المورد: الطبقة (مشروع › شركة › مكتبة)، ثم المكان (مدينة › منطقة › دولة)، ثم السريان، ثم الأولوية",["T_RESOURCE_PRICES","T_LOCATIONS"],0],
  ["لا يوجد سعر؟",["T_LOCATIONS"],1,"<em>نعم</em>: سعر المكان البديل مع تحويل العملة، ويُكتب في الافتراضات؛ فإن لم يوجد: «سعر ناقص»، ولا يُحسب صفراً. <em>لا</em>: تابع."],
- ["وحّد الوحدة والعبوة والكثافة",["T_UNITS","T_UNIT_CONVERSIONS"],0],
+ ["وحّد الوحدة: العبوة من صف السعر، والكثافة من التحويلات، واليوم والشهر بساعات وأيام الدولة",["T_UNITS","T_RESOURCE_PRICES","T_UNIT_CONVERSIONS","T_PARAMETERS"],0],
  ["السعر أقدم من التاريخ؟",["T_COST_INDICES"],1,"<em>نعم</em>: اضربه في نسبة مؤشر بلد السعر. <em>لا</em>: كما هو."],
  ["مورد «مشحون» وسعره في مكان غير الموقع؟",["T_RESOURCES","T_LANDED_COST_CHARGES"],1,"<em>نعم</em>: نقل داخلي، أو استيراد: شحن، تأمين، جمارك على CIF، ميناء وتخليص، ثم نقل داخلي. <em>لا</em>: تخطَّ."],
  ["حوّل إلى عملة التحليل بنوع السعر المختار (رسمي افتراضياً)",["T_EXCHANGE_RATES","T_PARAMETERS"],0],
- ["الكمية × السعر × (1 + الهالك)، كل سطر لخانتين؛ ثم المصاريف والمخاطر والربح، كل مبلغ لخانتين",["T_ASSEMBLY_COMPONENTS","T_PARAMETERS"],0],
+ ["الكمية × السعر × (1 + الهالك)، كل سطر بخانات العملة؛ ثم المصاريف والمخاطر والربح، كل مبلغ بخانات العملة",["T_ASSEMBLY_COMPONENTS","T_PARAMETERS","T_CURRENCIES"],0],
  ["اعرض السعر مع افتراضاته ومسار كل رقم؛ السريع موسوم «تقديري»",["T_PARAMETERS"],0]
 ];
 const ST={old:["موجود","old"],changed:["موجود ويتغير","changed"],new:["جديد","new"],later:["لاحقاً","later"]};
 const NAMES=[
  ["A — المرجع المشترك"],
  ["T_UNITS","الوحدات","كل كمية وسعر بوحدة معروفة؛ اليوم والشهر يتحولان بساعات وأيام الدولة","وحدة","المالك","old"],
- ["T_UNIT_CONVERSIONS","تحويلات الوحدات","الكثافة، العبوات، ونسب الانتفاش والدمك للتربة","تحويل لمادة","المالك","old"],
- ["T_CURRENCIES","العملات","قائمة العملات","عملة","المالك","old"],
+ ["T_UNIT_CONVERSIONS","تحويلات الوحدات","الكثافة، ونسب الانتفاش والدمك للتربة؛ أما العبوة فعلى صف السعر","تحويل لمادة","المالك","old"],
+ ["T_CURRENCIES","العملات","قائمة العملات وخاناتها العشرية، وبها يُقرَّب كل سطر","عملة","المالك","changed"],
  ["T_EXCHANGE_RATES","أسعار الصرف","تحويل العملة بتاريخ التحليل ونوع السعر: رسمي، موازٍ، موازنة. جدول التعديل السابق صار طبقتك فيه","سعر صرف في يوم، بنوعه وطبقته","mbi-lab + طبقتك","changed"],
  ["T_LOCATIONS","الأماكن","العالم › دولة › منطقة › مدينة؛ كل بحث يرجع للأب إن لم يجد","مكان: أبوه، عملته، مدينته المرجعية، مكانه البديل","المالك","new"],
  ["T_CLASSIFICATION_CODES","رموز التصنيف","رموز كل نظام تصنيف وشجرته؛ النظام نفسه صف جذر بترخيصه وإصداره","عقدة: نظام، كود، أب، اسم","الجداول الرسمية","new"],
  ["T_CLASSIFICATION_ASSIGNMENTS","إسناد التصنيف","كود كل تحليل ومورد في كل نظام، للتبديل بينها","إسناد: عنصر ← كود","المالك","new"],
  ["B — ما يُسعَّر"],
- ["T_RESOURCES","الموارد","كل ما له سعر: مادة، عامل، معدة، مقاول باطن","مورد: وحدته، حرفته، محلي أو مشحون، كود HS، استهلاك الوقود","المالك","new"],
+ ["T_RESOURCES","الموارد","كل ما له سعر: مادة، عامل، معدة، مقاول باطن","مورد: نوعه، وحدته، محلي أو مشحون، فئة المادة، كود HS، الوقود","المالك","new"],
  ["C — كم يكلّف"],
- ["T_RESOURCE_PRICES","أسعار الموارد","السعر بثلاثة أنواع: رقم، أو رابط لجدول mbi-lab، أو تحليل معدل","سعر: طبقة، مكان، منشأ، أساس، سريان، أولوية، مصدر","المالك + mbi-lab + طبقتك","new"],
+ ["T_RESOURCE_PRICES","أسعار الموارد","السعر بثلاثة أنواع: رقم، أو رابط لجدول mbi-lab، أو تحليل معدل","سعر: طبقة، مكان، عبوة، منشأ، أساس، سريان، أولوية، مصدر","المالك + mbi-lab + طبقتك","new"],
  ["T_LANDED_COST_CHARGES","تكاليف الوصول","كل ما يُدفع ليصل المورد المشحون إلى الموقع","رسم: نقل داخلي، شحن، تأمين، ميناء وتخليص، جمارك بكود HS، ضريبة استيراد مستردة أو لا","المالك أو mbi-lab","new"],
  ["T_COST_INDICES","مؤشرات التكلفة","تحديث سعر قديم إلى تاريخ التحليل","مكان، مكوّن، شهر، قيمة","mbi-lab","new"],
  ["D — كيف يُبنى العمل"],
- ["T_ASSEMBLIES","التحاليل","البند أو الطاقم أو الخلطة أو التحليل المعدل، بطريقته ونسخته وما يشمله","تحليل: نوعه، وحدته، طريقته، سريانه، يشمل ولا يشمل، قاعدة القياس","المالك + طبقتك","new"],
+ ["T_ASSEMBLIES","التحاليل","البند أو الطاقم أو الخلطة أو التحليل المعدل، بطريقته ونسخته وما يشمله","تحليل: نوعه، وحدته، طريقته، مكانه، حرفته، سريانه، يشمل ولا يشمل، قاعدة القياس","المالك + طبقتك","new"],
  ["T_ASSEMBLY_COMPONENTS","مكونات التحاليل","المكونات بكمياتها وهالكها، وإنتاجية الطاقم في البند","سطر: مكوّن، كمية أو معادلة، هالك، إنتاجية، مصدر الرقم","المالك + طبقتك","new"],
  ["E — المعاملات"],
  ["T_PARAMETERS","المعاملات","كل عامل له قيمة للدولة وقيمة للعالم؛ المشروع يستبدل ما يعرفه","معامل: نطاق (عالم، دولة، مدينة، مشروع)، مفتاح، ينطبق على، قيمة، سريان","المالك + المشروع","new"],
@@ -295,7 +361,7 @@ const FIXES=[
  ["10","الاستيراد ناقص","تأمين، جمارك على CIF، ميناء وتخليص، نقل داخلي، ضريبة استيراد مستردة؛ المثال 5 صُحّح","T_LANDED_COST_CHARGES","should"],
  ["11","ما يشمله البند","«يشمل» و«لا يشمل» وقاعدة القياس على كل تحليل، ظاهرة في كل مثال","T_ASSEMBLIES","should"],
  ["12","لا نسخ للمكتبة","تاريخ سريان على التحاليل ومكوناتها والمعاملات، كالأسعار","T_ASSEMBLIES · T_PARAMETERS","should"],
- ["13","لا سياسة تقريب","كل سطر لخانتين، والمباشرة مجموع الأسطر، وكل إضافة لخانتين على المجموع الجاري، والسعر مجموعها؛ المحارة صارت 125.58 بدل 125.57","T_PARAMETERS","should"],
+ ["13","لا سياسة تقريب","كل سطر بخانات عملته من T_CURRENCIES (خانتان للجنيه والريال)، والمباشرة مجموع الأسطر، وكل إضافة كذلك على المجموع الجاري، والسعر مجموعها؛ المحارة صارت 125.58 بدل 125.57","المحرك · T_CURRENCIES","should"],
  ["14","نوع سعر صرف واحد","رسمي، موازٍ، موازنة؛ والافتراضي لكل دولة","T_EXCHANGE_RATES · T_PARAMETERS","should"],
  ["15","ترخيص Uniclass","الرموز والعناوين الإنجليزية فقط؛ لا ترجمة عربية منشورة","T_CLASSIFICATION_CODES","should"],
  ["—","تحسينات","الاسم «تحاليل» بدل «وصفات»؛ عمود مصدر لكل رقم ثابت، والدهان صُحّح إلى 0.1 لتر/م² للوجه؛ قوائم منسدلة للإدخال؛ عروض الموردين صفوف في طبقة المشروع، والمحرك يعرض كل سعر مرشح وسبب اختيار الفائز","—","optional"]
@@ -312,7 +378,6 @@ const WF=[
  ["مراقبة التكلفة (لاحقاً)",["التحليل المجمّد هو الموازنة.","الفعلي والإنجاز يُكوّدان بنفس البنود والموارد.","المقارنة بنداً بنداً ومورداً مورداً."]]
 ];
 const KIND={MATERIAL:["مواد","var(--mat)"],LABOR:["عمالة","var(--lab)"],EQUIPMENT:["معدات","var(--eqp)"],SUBCONTRACT:["مقاولة باطن","var(--sub)"]};
-const BASE=["T_LOCATIONS","T_PARAMETERS","T_RESOURCES","T_RESOURCE_PRICES","T_ASSEMBLIES","T_ASSEMBLY_COMPONENTS","T_UNITS"];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -337,8 +402,7 @@ function draw(){
  const d=EX.find(x=>x.id===cur), m=d.modes[mode], v=m.variants[vi]||m.variants[0], sys=$("sys").value;
  for(const b of $("tabs").children)b.setAttribute("aria-selected",b.dataset.id===cur);
  for(const b of $("mode").children)b.setAttribute("aria-pressed",b.dataset.m===mode);
- const used=new Set(BASE);v.lines.forEach(l=>l.tables.forEach(t=>used.add(t)));
- if(used.has("T_EXCHANGE_RATES"))used.add("T_CURRENCIES");
+ const used=new Set(v.read);
  $("side").innerHTML=`<h3>${mode==="quick"?"الافتراضات المستخدمة":"ما غيّره المشروع"}</h3><ul>${m.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>
   <h3>الجداول التي قرأها: ${ALL.filter(t=>used.has(t)).length} من ${ALL.length}</h3><div class="chips">${ALL.map(t=>`<span class="code${used.has(t)?"":" off"}">${t}</span>`).join("")}</div>`;
  const code=d.codes[sys];
@@ -365,6 +429,43 @@ $("mode").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)
 $("result").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;vi=+b.dataset.v;draw()});
 $("sys").addEventListener("change",draw);
 draw();
+
+// step 1: the six tables' columns, and the examples' rows as they sit in the sheet
+const S=DATA.stage1;
+const col=i=>{let s="";for(i++;i>0;i=(i-1-(i-1)%26)/26)s=String.fromCharCode(65+(i-1)%26)+s;return s};
+const grid=(keys,list)=>`<div class="scroll" dir="ltr"><table class="sheet"><thead><tr class="abc"><th class="rn"></th>${keys.map((k,i)=>`<th>${col(i)}</th>`).join("")}</tr><tr><th class="rn">1</th>${keys.map(k=>`<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>${
+ list.map((r,j)=>`<tr><td class="rn">${j+2}</td>${r.map(v=>`<td dir="auto"${v.length>28?' class="w"':""}>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+$("ctiles").innerHTML=`<div class="tile"><b>${S.counts.columns}</b>عموداً في ${S.tables.length} جداول؛ ${S.counts.later} منها لا يقرؤها السعر السريع، ومكانها محجوز من الآن</div>
+ <div class="tile"><b>${S.counts.rows}</b>صفاً تكفي الأمثلة الخمسة</div>
+ <div class="tile"><b>${S.checks.length}</b>أسعار سريعة حسبتها الحاسبة من الصفوف وحدها، مطابقة للأمثلة</div>`;
+let ct=S.tables[0].name;
+try{const s=localStorage.getItem("rx-cols1");if(S.tables.some(t=>t.name===s))ct=s}catch(e){}
+$("ctabs").innerHTML=S.tables.map(t=>`<button role="tab" id="ctab-${t.name}" data-t="${t.name}"><small>${esc(t.ar)}</small><span class="code">${t.name}</span></button>`).join("");
+function drawT(){
+ const t=S.tables.find(x=>x.name===ct);
+ for(const b of $("ctabs").children)b.setAttribute("aria-selected",b.dataset.t===ct);
+ $("ctable").setAttribute("aria-labelledby","ctab-"+ct);
+ $("ctable").innerHTML=`<h3><span class="code">${t.name}</span> · ${esc(t.ar)}</h3><p class="why">${esc(t.role)}</p>
+ <ul class="cnotes">${t.notes.map(n=>`<li>${esc(n).replace(/\d{4}-\d{2}-\d{2}/g,'<span class="nw">$&</span>')}</li>`).join("")}</ul>
+ <div class="scroll"><table class="stack"><thead><tr><th>العمود وعنوانه في Excel</th><th>النوع</th><th>إلزامي</th><th>القيم المسموحة</th><th>يشير إلى</th><th>المعنى</th><th>يُقرأ</th></tr></thead><tbody>${
+  t.columns.map(c=>`<tr><td><span class="code">${esc(c[0])}</span><span class="calc">${esc(c[1])}</span></td><td><span class="code">${c[2]}</span></td><td>${esc(c[3])}</td><td>${esc(c[4])}</td><td>${c[5]?`<span class="code">${esc(c[5])}</span>`:""}</td><td>${esc(c[6])}</td><td>${c[7]?`<span class="pill later">${esc(c[7])}</span>`:""}</td></tr>`).join("")
+ }</tbody></table></div>
+ <h3 class="gap">الصفوف كما في الشيت: ${t.rows.length}</h3>${grid(t.keys,t.rows)}${
+  t.company.length?`<h3 class="gap">وفي ورقة شركتك: ${t.company.length}</h3><p class="why">بالأعمدة نفسها؛ وصفها يغلب صف المكتبة.</p>${grid(t.keys,t.company)}`:""}`;
+}
+$("ctabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;ct=b.dataset.t;try{localStorage.setItem("rx-cols1",ct)}catch(x){}drawT()});
+$("ctabs").addEventListener("keydown",e=>{if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;const i=S.tables.findIndex(x=>x.name===ct),s=e.key==="ArrowLeft"?1:-1;ct=S.tables[(i+s+S.tables.length)%S.tables.length].name;try{localStorage.setItem("rx-cols1",ct)}catch(x){}drawT();$("ctab-"+ct).focus()});
+drawT();
+$("cextra").innerHTML=S.extra.map(x=>`<div><h3><span class="code">${esc(x.name)}</span><span class="pill ${x.pill}">${esc(x.status)}</span></h3>${grid(x.keys,x.rows)}</div>`).join("");
+$("chaul").textContent=S.haul;
+rows("cparams",S.params,r=>`<tr><td><span class="code">${esc(r[0])}</span></td><td>${r[1]?`<span class="code">${r[1]}</span>`:""}</td><td>${esc(r[2])}</td></tr>`);
+rows("cchecks",S.checks,r=>`<tr><td>${esc(r[0])}</td><td>${r[1]==="—"?"":esc(r[1])}</td><td class="n">${fmt(r[2])} · ${fmt(r[3])}</td><td class="n">${fmt(r[4])} · ${fmt(r[5])}</td><td>${r[6]} من ${ALL.length}</td></tr>`);
+$("cbu").textContent=S.buildups_line;
+$("cqintro").textContent=S.question_intro;
+const D=S.decision;
+$("cdate").textContent=D.date;
+$("cans").innerHTML=D.answers.map(a=>`${esc(a[0])}: «<span class="code">${esc(a[1])}</span>»`).join("، و")+".";
+$("cq").innerHTML=D.options.map((q,i)=>`<li>${q}${i===D.chosen?' <span class="pill new">اخترته</span>':""}</li>`).join("");
 }
 </script>
 </body>

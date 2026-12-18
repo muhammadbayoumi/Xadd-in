@@ -26,3 +26,13 @@ The owner approved version 3 in principle («اوافق مبدائيا على ا
 - The rule: `T_` prefix, full English words, the plural of what one row is, the content not the source, at most 31 characters.
 - The renames: `T_CLASS_NODES` → `T_CLASSIFICATION_CODES`, `T_CLASS_LINKS` → `T_CLASSIFICATION_ASSIGNMENTS`, `T_LOGISTICS` → `T_LANDED_COST_CHARGES`, `T_ASSEMBLY_LINES` → `T_ASSEMBLY_COMPONENTS`, `T_PARAMS` → `T_PARAMETERS`.
 - The later layers' names follow the same rule and are proposals until those layers are built.
+
+## Step 1 (2026-12-18): the columns of the six quick-price tables
+
+After «Start step 1»: the columns of `T_LOCATIONS`, `T_PARAMETERS`, `T_RESOURCES`, `T_RESOURCE_PRICES`, `T_ASSEMBLIES` and `T_ASSEMBLY_COMPONENTS` (type, required, allowed values, the table each refers to, and which ones only a later stage reads), with the five examples' rows as they will sit in the sheet.
+- `build.py` holds the columns and the rows, and a small pricer that reads nothing else. Its asserts prove it gives every example's quick price line by line, reads exactly the tables each example's lines cite, and gives both rate build-ups.
+- The page's example chips now take each variant's tables from the builder, not from a second list in the template.
+- Refinements of version 3, for the owner's approval: the pack is on the price row as chosen on 2026-12-17, with `UNIT_CODE` as the unit inside the pack (no `PACK_SIZE_UNIT`), and the page no longer puts packs in `T_UNIT_CONVERSIONS`; `TRADE` moves from resources to assemblies; assemblies get `LOCATION_CODE`; `LAYER` is not written in a sheet, RateX fills it from the row's source; rounding uses each currency's decimals from `T_CURRENCIES` (fix 13); a defined formula language (`QTY`, `LINE`, parameter codes).
+- Step 2 work listed on the page: the new tabs and their config rows, two new conversion rows, the `DAY` note, the `PRICE` role on the feed tables, and one place for a country's currency (`T_LOCATIONS`; `COUNTRY_CODE` leaves `T_CURRENCIES`, and `T_LOCATIONS` replaces the hidden country list).
+- The question put with it: `T_COST_INDICES` in stage 1 (7 new tables; the asphalt and slab examples as shown) or stage 2 (6 tables; those two old prices stay as they are, so 39.23 and 843.13 SAR instead of 39.90 and 850.25).
+- The owner's answers, 2026-12-18: «Approve (Recommended)» for the columns, and «Stage 1 (Recommended)» for the indices. `T_COST_INDICES` is the seventh stage-1 table on the page, with its own columns (`PERIOD` is the first day of the month). Totals: 92 columns, 158 rows.
