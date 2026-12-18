@@ -39,7 +39,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// The piles the drawing sheet's key plan shows beside a type's cage (#736), in the piles table's order, each with
         /// whether it is one of the type's own, drawn filled, or another, drawn open; null when an Error blocks the key plan.
-        /// A pile without both its coordinates has no place on a plan, and is left off it.
+        /// A pile without both its coordinates, given and finite, has no place on a plan, and is left off it.
         /// </summary>
         /// <param name="type">One of <see cref="Types"/>.</param>
         public IReadOnlyList<KeyPlanPile> KeyPlan(PileTypeSchedule type)
@@ -49,7 +49,7 @@ namespace mbi.rebarx.core
             var plan = new List<KeyPlanPile>();
             foreach (SchedulePile pile in Piles)
             {
-                if (pile.Row.X == null || pile.Row.Y == null) continue;
+                if (!pile.Row.HasCoordinates) continue;
                 bool own = pile.TypeMark == type.Mark;
                 bool shown = KeyPlanPiles == mbi.rebarx.core.KeyPlanPiles.Project
                              || (KeyPlanPiles == mbi.rebarx.core.KeyPlanPiles.Type && own)

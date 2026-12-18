@@ -344,7 +344,7 @@ namespace mbi.rebarx.core
                 piles.Add(new SchedulePile(pile, known ? type.Mark : null));
                 if (known)
                 {
-                    if (HasCoordinates(pile)) type.Coordinates++;
+                    if (pile.HasCoordinates) type.Coordinates++;
                 }
                 else if (!unscheduled.Contains(typeMark))
                 {
@@ -364,14 +364,6 @@ namespace mbi.rebarx.core
                     new[] { IssueText.Pair("pile", mark), IssueText.Pair("count", (long)group.Count) });
             }
             return piles;
-        }
-
-        /// <summary>A pile has coordinates, for P-04, when its X and Y are both given and finite: one alone places no pile.</summary>
-        private static bool HasCoordinates(PileRow pile)
-        {
-            return pile.X.HasValue && pile.Y.HasValue
-                   && !double.IsNaN(pile.X.Value) && !double.IsInfinity(pile.X.Value)
-                   && !double.IsNaN(pile.Y.Value) && !double.IsInfinity(pile.Y.Value);
         }
 
         /// <summary>

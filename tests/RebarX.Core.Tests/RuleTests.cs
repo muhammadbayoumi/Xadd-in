@@ -2815,6 +2815,21 @@ namespace RebarX.Core.Tests
             Assert.Equal("A2*", Plan(input.Build(), "P1"));
         }
 
+        [Theory]
+        [InlineData(double.NaN, 2000.0)]
+        [InlineData(1003.6, double.NaN)]
+        [InlineData(double.PositiveInfinity, 2000.0)]
+        [InlineData(1003.6, double.NegativeInfinity)]
+        public void A_pile_whose_coordinate_is_no_number_is_left_off_the_key_plan_as_P04_counts_it(double x, double y)
+        {
+            // One rule decides whether a pile has coordinates, for P-04 and the key plan alike (PileRow.HasCoordinates):
+            // a cell that holds no number reaches the core as NaN.
+            Input input = TwoTypes(KeyPlanPiles.Project);
+            input.Piles[1] = new PileRow(1, "A2", "P1", x, y, -2.5, -14.5);
+
+            Assert.Equal("A1* B1", Plan(input.Build(), "P1"));
+        }
+
         [Fact]
         public void A_pile_of_no_scheduled_type_is_an_open_pile_on_the_whole_projects_plan()
         {

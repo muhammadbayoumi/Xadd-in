@@ -662,6 +662,20 @@ namespace mbi.rebarx.core
 
         /// <summary>Whether the pile is one of the chosen piles of a key plan of <see cref="KeyPlanPiles.ChosenPiles"/>.</summary>
         public OnKeyPlan OnKeyPlan { get; }
+
+        /// <summary>
+        /// The pile has a place on a plan, for P-04 and the key plan alike, when its X and Y are both given and finite: one
+        /// alone places no pile, and a cell that holds no number reaches the core as NaN.
+        /// </summary>
+        internal bool HasCoordinates
+        {
+            get
+            {
+                return X.HasValue && Y.HasValue
+                       && !double.IsNaN(X.Value) && !double.IsInfinity(X.Value)
+                       && !double.IsNaN(Y.Value) && !double.IsInfinity(Y.Value);
+            }
+        }
     }
 
     /// <summary>
