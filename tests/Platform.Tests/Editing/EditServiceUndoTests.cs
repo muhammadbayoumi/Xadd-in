@@ -9,13 +9,13 @@ namespace Platform.Tests.Editing
     /// <summary>SH-2 t5: undo and redo of the window's own edits (design 3.6.7), over the in-memory store.</summary>
     public partial class EditServiceTests
     {
-        /// <summary>The whole table as the store holds it: each row's sheet row and values, and the body's row count.</summary>
+        /// <summary>The whole table as the store holds it: each row's sheet row, each value with its kind, and the body's row count.</summary>
         private static string Picture(Rig rig, string tableId = "items")
         {
             TableSchema schema = tableId == "items" ? Items() : Parts();
             TableSnapshot table = rig.Store.Read(schema).Snapshot;
             return table.BodyRowCount + " rows: " +
-                   string.Join("; ", table.Rows.Select(r => r.SheetRow + "=" + string.Join("|", table.Headers.Select(h => r[h].ToString()))));
+                   string.Join("; ", table.Rows.Select(r => r.SheetRow + "=" + string.Join("|", table.Headers.Select(h => r[h].Kind + ":" + r[h]))));
         }
 
         private static Dictionary<string, CellValue> NewRow(double no, string name) =>
