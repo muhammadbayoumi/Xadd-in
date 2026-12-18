@@ -117,5 +117,45 @@ namespace Platform.Tests.Editing
 
             Assert.Equal(before, Picture(rig));
         }
+        // #770 gate round 2, correctness MUST-1, MUST-2, SHOULD-1.
+
+        [Fact]
+        public void A_blank_new_row_in_a_table_with_a_users_own_column_is_undone()
+        {
+            Rig rig = new Rig(new[] { "No", "Name", "Length", "Note" }, new[] { N(1), T("a"), N(10), T("x") }, new[] { N(2), T("b"), N(20), T("y") });
+
+            RoundTrip(rig, new EditBatch("New").InsertRow("items", 1, new Dictionary<string, CellValue>()));
+        }
+
+        [Fact]
+        public void A_partly_written_undo_that_waited_never_deletes_a_row_typed_in_meanwhile()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("Both").Set("items", rig.At(5), "Length", N(25)).InsertRow("items", 3, NewRow(7, "new")));
+            rig.Script.DeletesBusy = 1;
+            Assert.Equal(EditStatus.Waiting, rig.Service.Undo().Status);
+            Assert.Equal(N(20), rig.Cell(5, "Length"));
+            rig.Store.SetCell("items", 7, "Length", N(99));
+
+            rig.Service.RetryPending();
+
+            Assert.Equal(EditRefusal.Conflict, rig.Ended.Last().Refusal);
+            Assert.Equal(N(99), rig.Cell(7, "Length"));
+        }
+
+        [Fact]
+        public void An_undo_never_makes_a_repeated_key_the_table_did_not_hold_before_the_step()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("Renumber").Set("items", rig.At(4), "No", N(4)));
+            rig.Store.SetCell("items", 5, "No", N(1));
+            rig.Service.Reload();
+
+            EditTicket undo = rig.Service.Undo();
+
+            Assert.Equal(EditRefusal.DuplicateKey, undo.Refusal);
+            Assert.Equal(new[] { "4", "1", "3" }, rig.Table.Rows.Select(r => r.Key));
+            Assert.True(rig.Service.CanUndo);
+        }
     }
 }
