@@ -230,7 +230,7 @@ namespace RebarX.Core.Tests
                 Assert.True(rings.ContainsKey(ring.Mark), "Unknown mark " + ring.Mark + ".");
                 ScheduleBar scheduled = rings[ring.Mark];
                 Assert.Equal(scheduled.Bar, ring.Bar);
-                Assert.Equal(scheduled.Length, BarCutting.RoundUp(Math.PI * ring.Diameter + 40 * ring.Bar));
+                Assert.Equal(scheduled.Length, BarCutting.RoundUp(Math.PI * ring.Diameter + 40 * ring.Bar, 25));
                 counts[ring.Mark]++;
             }
             foreach (ScheduleBar scheduled in rings.Values)

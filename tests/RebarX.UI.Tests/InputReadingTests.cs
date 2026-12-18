@@ -111,7 +111,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(13, read);
+            Assert.Equal(15, read);
         }
 
         [Theory]

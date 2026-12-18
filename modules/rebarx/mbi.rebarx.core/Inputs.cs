@@ -23,7 +23,7 @@ namespace mbi.rebarx.core
         /// The project's values, Settings, the page's name the owner chose (#310 issuecomment-7761283160): stock length,
         /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three
         /// options for where the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the
-        /// rings are spread and the spiral's end turns (one row).
+        /// rings are spread, the spiral's end turns and how cut lengths are rounded (one row).
         /// </summary>
         public const string Settings = "Settings";
 
@@ -74,6 +74,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: the spiral's extra turns at its ends (<see cref="mbi.rebarx.core.SpiralEndTurns"/>).</summary>
         public const string SpiralEndTurns = "SpiralEndTurns";
+
+        /// <summary>Column: the step cut lengths are rounded up to (<see cref="mbi.rebarx.core.CutLengthRounding"/>).</summary>
+        public const string CutLengthRounding = "CutLengthRounding";
 
         /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
         public const string Type = "Type";
@@ -252,6 +255,21 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// The step every bar's cut length is rounded up to, on the schedule; a bar's count does not change with it (#670
+    /// issuecomment-7800459860: a RebarX setting, under options on the Settings page).
+    /// </summary>
+    public enum CutLengthRounding
+    {
+        /// <summary>
+        /// Up to a multiple of 25 mm, as BS 8666:2000 clause 7.1 asks: the default, the owner's choice for a new project.
+        /// </summary>
+        TwentyFiveMm = 0,
+
+        /// <summary>Up to a whole mm, as RebarX did before #670.</summary>
+        OneMm = 1,
+    }
+
+    /// <summary>
     /// The project's values for the piles calculation, the Settings page (#231: the least information, grown later).
     /// A value set here is written once for the project, and a pile type writes only what differs (#310
     /// issuecomment-7747486697).
@@ -288,6 +306,7 @@ namespace mbi.rebarx.core
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
+        /// <param name="cutLengthRounding">The step every bar's cut length is rounded up to.</param>
         /// <param name="cover">
         /// The clear cover to the spiral, mm, that a type which gives none takes; NaN when blank, refused only if a type
         /// takes it.
@@ -298,7 +317,8 @@ namespace mbi.rebarx.core
                                AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
-                               SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf, double cover = double.NaN)
+                               SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
+                               CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm, double cover = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -311,6 +331,7 @@ namespace mbi.rebarx.core
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
             SpiralEndTurns = spiralEndTurns;
+            CutLengthRounding = cutLengthRounding;
             Cover = cover;
         }
 
@@ -349,6 +370,15 @@ namespace mbi.rebarx.core
 
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
         public SpiralEndTurns SpiralEndTurns { get; }
+
+        /// <summary>The step every bar's cut length is rounded up to.</summary>
+        public CutLengthRounding CutLengthRounding { get; }
+
+        /// <summary>That step, mm (<see cref="BarCutting.Step"/>).</summary>
+        public int CutLengthStep
+        {
+            get { return BarCutting.Step(CutLengthRounding); }
+        }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>

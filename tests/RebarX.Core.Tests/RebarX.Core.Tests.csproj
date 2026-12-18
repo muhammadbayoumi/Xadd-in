@@ -31,7 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The model's vector file (schema rebarx-pile-vectors/4), committed unchanged. -->
+    <!-- The model's vector file (schema rebarx-pile-vectors/5), committed unchanged. -->
     <None Include="vectors\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
