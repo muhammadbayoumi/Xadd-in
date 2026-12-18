@@ -354,6 +354,32 @@ namespace Platform.Tests.Window
             }, contrast: true);
         }
 
+        private sealed class FakeThemeApi : IControlThemeApi
+        {
+            public readonly List<KeyValuePair<IntPtr, bool>> Calls = new List<KeyValuePair<IntPtr, bool>>();
+
+            public void SetDarkParts(IntPtr hwnd, bool dark) => Calls.Add(new KeyValuePair<IntPtr, bool>(hwnd, dark));
+        }
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        public void Windows_own_parts_go_dark_through_the_host_s_seam_in_a_dark_pack_only(bool darkPack, bool contrast, bool dark)
+        {
+            var api = new FakeThemeApi();
+            using (var form = new Form { ShowInTaskbar = false })
+            using (var editor = new TestEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight), contrast) { ThemeApi = api })
+            {
+                form.Controls.Add(editor);
+                IntPtr unused = form.Handle;
+                api.Calls.Clear();
+                editor.Colours = TableEditorColours.From(darkPack ? PackRegistry.ClayDark : PackRegistry.ClayLight);
+                Assert.Contains(new KeyValuePair<IntPtr, bool>(editor.Handle, dark), api.Calls);
+                Assert.All(api.Calls, c => Assert.Equal(dark, c.Value));
+            }
+        }
+
         [Fact]
         public void Rows_are_28_logical_pixels_high()
         {

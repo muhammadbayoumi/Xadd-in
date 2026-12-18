@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 using Microsoft.Win32;
@@ -142,6 +141,12 @@ namespace mbi.platform.window
                 Invalidate();
             }
         }
+
+        /// <summary>
+        /// The host's seam for the dark look of Windows' own parts of the grid (<c>NativeControlThemeApi</c>), or <c>null</c>
+        /// to leave them in Windows' default. Set it before the grid's handle is made, or the next theme change applies it.
+        /// </summary>
+        public IControlThemeApi ThemeApi { get; set; }
 
         /// <summary>Raised when the user asks to delete a row the table allows to be deleted.</summary>
         public event EventHandler<RowDeleteEventArgs> DeleteRequested;
@@ -573,22 +578,20 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Asks Windows for the theme's look of its own parts of the grid: in dark, Explorer's dark theme for the grid's
-        /// scrollbars and corner (<c>SetWindowTheme(hwnd, "DarkMode_Explorer", null)</c>, the class name Explorer's dark mode
-        /// uses, which Windows does not document: N); in light, Windows' default again.
+        /// Asks Windows for the theme's look of its own parts of the grid, through the host's <see cref="ThemeApi"/>: in a
+        /// dark pack, Explorer's dark theme for the grid's scrollbars and corner; otherwise Windows' default again. Without
+        /// a host's seam the parts keep Windows' default.
         /// </summary>
         private void AskForNativeParts()
         {
-            string theme = _colours.Dark && !HighContrast ? "DarkMode_Explorer" : null;
-            SetWindowTheme(Handle, theme, null);
+            if (ThemeApi == null || !IsHandleCreated) return;
+            bool dark = _colours.Dark && !HighContrast;
+            ThemeApi.SetDarkParts(Handle, dark);
             foreach (Control child in Controls)
             {
-                if (child is ScrollBar) SetWindowTheme(child.Handle, theme, null);
+                if (child is ScrollBar) ThemeApi.SetDarkParts(child.Handle, dark);
             }
         }
-
-        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
-        private static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
 
         /// <summary>
         /// The colours: the pack's, or, under a Windows contrast theme, Windows' own (#147 N4). Selection is Windows'
