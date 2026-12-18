@@ -11,8 +11,8 @@ namespace Platform.Tests
     /// </summary>
     public class TableEntitiesTests
     {
-        internal static KeyChange Rekey(string tableId, string oldKey, string newKey, int sheetRow = 5)
-            => new KeyChange(tableId, oldKey, newKey, sheetRow);
+        internal static KeyChange Rekey(string tableId, string oldKey, string newKey, int sheetRow = 5, int comparison = 1)
+            => new KeyChange(tableId, oldKey, newKey, sheetRow, comparison);
 
         internal static ModelChange Change(params KeyChange[] rekeyed)
             => new ModelChange(ChangeOrigin.Manual, new[] { "piles" }, rekeyed);
@@ -210,14 +210,14 @@ namespace Platform.Tests
         {
             // EditService.ReadAgain: the window's 2 to 9, then the user's 9 to 7 by hand, at the same sheet row
             // (EditServiceTests: "2>9@5", "9>7@5").
-            KeyChange[] chain = { Rekey("piles", "2", "9", 5), Rekey("piles", "9", "7", 5) };
+            KeyChange[] chain = { Rekey("piles", "2", "9", 5, comparison: 1), Rekey("piles", "9", "7", 5, comparison: 2) };
 
             Assert.Equal("piles/7", Repoint(TableEntities.Row("piles", "2"), chain).Key);
             Assert.Equal("piles/7/No", Repoint(TableEntities.Cell("piles", "2", "No"), chain).Key);
         }
 
         [Fact]
-        public void A_swap_of_two_keys_at_two_sheet_rows_swaps_them()
+        public void A_swap_of_two_keys_in_one_comparison_swaps_them()
         {
             KeyChange[] swap = { Rekey("piles", "A", "B", 5), Rekey("piles", "B", "A", 6) };
 
@@ -231,18 +231,50 @@ namespace Platform.Tests
         public void A_rekey_earlier_in_the_list_never_moves_a_ref_back()
         {
             // 9 to 7 comes first, so a row that reaches 9 later stays at 9.
-            KeyChange[] list = { Rekey("piles", "9", "7", 5), Rekey("piles", "2", "9", 5) };
+            KeyChange[] list = { Rekey("piles", "9", "7", 5, comparison: 1), Rekey("piles", "2", "9", 6, comparison: 2) };
 
             Assert.Equal("piles/9", Repoint(TableEntities.Row("piles", "2"), list).Key);
             Assert.Equal("piles/7", Repoint(TableEntities.Row("piles", "9"), list).Key);
         }
 
         [Fact]
-        public void A_long_chain_at_one_sheet_row_is_followed_to_its_end()
+        public void A_long_chain_of_comparisons_is_followed_to_its_end()
         {
-            KeyChange[] chain = { Rekey("piles", "a", "b"), Rekey("piles", "b", "c"), Rekey("piles", "c", "d"), Rekey("piles", "d", "e") };
+            // The sheet rows differ: a row inserted above between two writes moves the row, never its chain (#843 r2).
+            KeyChange[] chain = { Rekey("piles", "a", "b", 3, 1), Rekey("piles", "b", "c", 4, 2), Rekey("piles", "c", "d", 2, 3), Rekey("piles", "d", "e", 9, 4) };
 
             Assert.Equal("piles/e", Repoint(TableEntities.Row("piles", "a"), chain).Key);
+            Assert.Equal("piles/e/Length", Repoint(TableEntities.Cell("piles", "a", "Length"), chain).Key);
+        }
+
+        [Fact]
+        public void Rekeys_of_one_comparison_happen_together_never_one_after_another()
+        {
+            KeyChange[] together = { Rekey("piles", "2", "9", 5), Rekey("piles", "9", "7", 6) };
+
+            Assert.Equal("piles/9", Repoint(TableEntities.Row("piles", "2"), together).Key);
+            Assert.Equal("piles/9/No", Repoint(TableEntities.Cell("piles", "2", "No"), together).Key);
+        }
+
+        [Fact]
+        public void A_hand_rekey_after_a_window_swap_moves_only_the_swapped_row_it_names()
+        {
+            // #843 tests r2: the window swaps A and B, then the user renames A (once B) to C by hand.
+            KeyChange[] list = { Rekey("piles", "A", "B", 5, 1), Rekey("piles", "B", "A", 6, 1), Rekey("piles", "A", "C", 6, 2) };
+
+            Assert.Equal("piles/B", Repoint(TableEntities.Row("piles", "A"), list).Key);
+            Assert.Equal("piles/C", Repoint(TableEntities.Row("piles", "B"), list).Key);
+            Assert.Equal("piles/B/L", Repoint(TableEntities.Cell("piles", "A", "L"), list).Key);
+            Assert.Equal("piles/C/L", Repoint(TableEntities.Cell("piles", "B", "L"), list).Key);
+        }
+
+        [Fact]
+        public void When_one_comparison_names_an_old_key_twice_the_first_rekey_moves_it()
+        {
+            KeyChange[] twice = { Rekey("piles", "A", "B", 5), Rekey("piles", "a", "C", 6) };
+
+            Assert.Equal("piles/B", Repoint(TableEntities.Row("piles", "A"), twice).Key);
+            Assert.Equal("piles/B/L", Repoint(TableEntities.Cell("piles", "A", "L"), twice).Key);
         }
     }
 }

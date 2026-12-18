@@ -92,68 +92,69 @@ namespace mbi.platform
         }
 
         /// <summary>
-        /// The rekeys of one <see cref="ModelChange"/>, indexed by the reference each old key names, so following a subject
-        /// costs a lookup, not a scan (#843 performance). The list is a sequence: the window's rekeys, then the user's by
-        /// hand after them (EditService.ReadAgain), so a row renumbered 2 to 9 by the window and 9 to 7 by hand ends at 7.
-        /// Rekeys found in one comparison happen together instead, such as a swap of two keys; those name different sheet
-        /// rows, so a reference that already moved follows only a later rekey at the sheet row it moved with. A rekey that
-        /// gains or loses a key, or whose table id no reference can name, moves nothing. Never throws.
+        /// The rekeys of one <see cref="ModelChange"/>, followed comparison by comparison (<see cref="KeyChange.Comparison"/>):
+        /// the window's write, then the user's rekeys by hand found when the table is read (EditService.ReadAgain), so a row
+        /// renumbered 2 to 9 by the window and 9 to 7 by hand ends at 7. The rekeys of one comparison happen together, so a
+        /// swap of two keys swaps them; if one comparison names an old key twice, the first rekey moves it. Each comparison
+        /// is indexed by the reference each old key names, so following a subject costs a lookup per comparison, not a scan
+        /// (#843). A rekey that gains or loses a key, or whose table id no reference can name, moves nothing. Never throws.
         /// </summary>
         internal sealed class Rekeys
         {
-            private readonly IReadOnlyList<KeyChange> _changes;
-            private readonly Dictionary<EntityRef, List<int>> _rows = new Dictionary<EntityRef, List<int>>();
-            private readonly Dictionary<string, List<int>> _cells = new Dictionary<string, List<int>>(TableReading.KeyComparer);
+            private readonly List<Step> _steps = new List<Step>();
 
             internal Rekeys(IReadOnlyList<KeyChange> changes)
             {
-                _changes = changes;
-                for (int i = 0; i < changes.Count; i++)
+                Step step = null;
+                foreach (KeyChange change in changes)
                 {
-                    KeyChange change = changes[i];
                     if (!TableSchema.IsTableId(change.TableId) || string.IsNullOrEmpty(change.OldKey) || string.IsNullOrEmpty(change.NewKey))
                         continue;
-                    Add(_rows, Row(change.TableId, change.OldKey), i);
-                    Add(_cells, CellPrefix(change.TableId, change.OldKey), i);
+                    if (step == null || step.Comparison != change.Comparison) _steps.Add(step = new Step(change.Comparison));
+                    step.Add(change);
                 }
             }
 
             /// <summary>The reference under the key its row has after every rekey of the change.</summary>
             internal EntityRef Follow(EntityRef subject)
             {
-                if (_changes.Count == 0 || subject.IsEmpty) return subject;
+                if (_steps.Count == 0 || subject.IsEmpty) return subject;
                 bool isRow = string.Equals(subject.Kind, RowKind, StringComparison.Ordinal);
                 if (!isRow && !string.Equals(subject.Kind, CellKind, StringComparison.Ordinal)) return subject;
 
                 EntityRef current = subject;
-                int last = -1, at = 0;
-                while (true)
+                foreach (Step step in _steps)
                 {
-                    string prefix = isRow ? null : CellRowPrefix(current.Key);
-                    List<int> found = null;
-                    bool any = isRow ? _rows.TryGetValue(current, out found) : prefix != null && _cells.TryGetValue(prefix, out found);
-                    if (!any) return current;
-
-                    int next = -1;
-                    foreach (int i in found)
+                    if (isRow)
                     {
-                        if (i > last && (last < 0 || _changes[i].SheetRow == at)) { next = i; break; }
+                        if (step.Rows.TryGetValue(current, out KeyChange change)) current = Row(change.TableId, change.NewKey);
+                        continue;
                     }
-                    if (next < 0) return current;
-
-                    KeyChange change = _changes[next];
-                    current = isRow
-                        ? Row(change.TableId, change.NewKey)
-                        : new EntityRef(CellKind, CellPrefix(change.TableId, change.NewKey) + current.Key.Substring(prefix.Length));
-                    last = next;
-                    at = change.SheetRow;
+                    string prefix = CellRowPrefix(current.Key);
+                    if (prefix != null && step.Cells.TryGetValue(prefix, out KeyChange moved))
+                        current = new EntityRef(CellKind, CellPrefix(moved.TableId, moved.NewKey) + current.Key.Substring(prefix.Length));
                 }
+                return current;
             }
 
-            private static void Add<TKey>(Dictionary<TKey, List<int>> index, TKey key, int at)
+            /// <summary>One comparison's rekeys, by the row reference and the cell prefix each old key names; the first wins.</summary>
+            private sealed class Step
             {
-                if (!index.TryGetValue(key, out List<int> list)) index.Add(key, list = new List<int>());
-                list.Add(at);
+                internal Step(int comparison) => Comparison = comparison;
+
+                internal int Comparison { get; }
+
+                internal Dictionary<EntityRef, KeyChange> Rows { get; } = new Dictionary<EntityRef, KeyChange>();
+
+                internal Dictionary<string, KeyChange> Cells { get; } = new Dictionary<string, KeyChange>(TableReading.KeyComparer);
+
+                internal void Add(KeyChange change)
+                {
+                    EntityRef row = Row(change.TableId, change.OldKey);
+                    if (!Rows.ContainsKey(row)) Rows.Add(row, change);
+                    string prefix = CellPrefix(change.TableId, change.OldKey);
+                    if (!Cells.ContainsKey(prefix)) Cells.Add(prefix, change);
+                }
             }
         }
     }

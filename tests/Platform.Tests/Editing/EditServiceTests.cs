@@ -1040,6 +1040,8 @@ namespace Platform.Tests.Editing
             rig.Service.RetryPending();
 
             Assert.Equal(new[] { "2>9@5", "9>7@5" }, Keys(Assert.Single(rig.Changes)));
+            // Two comparisons, one after the other: a ref to row 2 follows both (#843).
+            Assert.Equal(mbi.platform.TableEntities.Row("items", "7"), mbi.platform.TableEntities.Repoint(mbi.platform.TableEntities.Row("items", "2"), rig.Changes[0]));
             Assert.Equal("7", rig.At(5).Key);
         }
 

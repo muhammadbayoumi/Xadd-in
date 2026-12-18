@@ -127,7 +127,7 @@ namespace Platform.Tests.Validation
             Finding before = F("S-01", TableEntities.Row("piles", "2")), after = F("S-01", TableEntities.Row("piles", "7"));
 
             FindingsChanged diff = FindingsDiff.Compare(Set(before), Set(after),
-                                                         new[] { Change(Rekey("piles", "2", "9", 5), Rekey("piles", "9", "7", 5)) });
+                                                         new[] { Change(Rekey("piles", "2", "9", 5, 1), Rekey("piles", "9", "7", 5, 2)) });
 
             Assert.Same(before, Assert.Single(diff.Kept).Previous);
         }
