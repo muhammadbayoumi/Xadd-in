@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using mbi.platform.hosting;
 
 namespace mbi.platform.window
 {
@@ -123,7 +124,7 @@ namespace mbi.platform.window
             return new Rectangle(((int)part - 1) * w, 0, w, Height);
         }
 
-        private int Scale(int logical) => (int)Math.Round(logical * _dpi / 96.0);
+        private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
 
         private bool Maximized
         {
@@ -158,7 +159,7 @@ namespace mbi.platform.window
             else if (down || _hover == part)
             {
                 using (var b = new SolidBrush(down ? _theme.Pressed : _theme.Hover)) g.FillRectangle(b, r);
-                if (_theme.IsContrast) fore = SystemColors.HighlightText;
+                fore = _theme.HoverForeground;
             }
             TextRenderer.DrawText(g, glyph, _glyphs, r, fore,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);

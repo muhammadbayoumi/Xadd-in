@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using mbi.platform.hosting;
 using mbi.window.core;
 
 namespace mbi.platform.window
@@ -51,7 +52,7 @@ namespace mbi.platform.window
         public void ApplyDpi(int dpi)
         {
             if (dpi <= 0) dpi = 96;
-            Height = (int)Math.Round(WindowSizes.StatusLineHeight * dpi / 96.0);
+            Height = DpiScale.ToPixels(WindowSizes.StatusLineHeight, dpi);
         }
 
         /// <summary>Shows E1: the line's words, or none.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.platform.window;
@@ -28,6 +29,7 @@ namespace Platform.Tests.Window
         [Theory]
         [InlineData(96, 46)]
         [InlineData(144, 69)]
+        [InlineData(168, 81)] // 80.5: half away from zero, as DpiScale rounds every other size of the shell
         public void Each_caption_button_is_46_logical_pixels_wide(int dpi, int pixels)
         {
             using (var caption = new CaptionButtons(Dark, new DrawnFrameTests.FakeApi()))
@@ -125,6 +127,7 @@ namespace Platform.Tests.Window
         [Theory]
         [InlineData(96)]
         [InlineData(144)]
+        [InlineData(240)] // 112.5: 113, half away from zero
         public void The_top_row_is_45_logical_pixels_high_and_its_caption_sits_at_its_end(int dpi)
         {
             using (var row = new TopRow(Dark, new DrawnFrameTests.FakeApi()))
@@ -132,7 +135,7 @@ namespace Platform.Tests.Window
                 row.ApplyDpi(dpi);
                 row.Width = 1000;
                 row.PerformLayout();
-                Assert.Equal((int)Math.Round(WindowSizes.TopRowHeight * dpi / 96.0), row.Height);
+                Assert.Equal(DpiScale.ToPixels(WindowSizes.TopRowHeight, dpi), row.Height);
                 Assert.Equal(1000, row.Caption.Right);
                 // The 1-pixel line under the row is the row's own, so the caption stops above it.
                 Assert.Equal(row.Height - 1, row.Caption.Height);
@@ -167,6 +170,8 @@ namespace Platform.Tests.Window
             {
                 line.ApplyDpi(144);
                 Assert.Equal(WindowSizes.StatusLineHeight * 144 / 96, line.Height);
+                line.ApplyDpi(150); // 62.5: 63, half away from zero
+                Assert.Equal(63, line.Height);
                 line.ShowLine(new LineMessage(LineState.Running, "Calculating"));
                 Assert.Equal("Calculating", line.LineText);
                 line.ShowLine(LineMessage.Ready);
@@ -178,9 +183,57 @@ namespace Platform.Tests.Window
         public void A_contrast_theme_takes_Windows_own_colours()
         {
             WindowTheme contrast = WindowTheme.Contrast();
-            Assert.True(contrast.IsContrast);
+            Assert.Equal("contrast", contrast.Name);
             Assert.Equal(SystemColors.Window, contrast.Background);
+            Assert.Equal(SystemColors.WindowText, contrast.Foreground);
+            Assert.Equal(SystemColors.WindowText, contrast.Glyph);
+            Assert.Equal(SystemColors.WindowText, contrast.MutedForeground);
+            Assert.Equal(SystemColors.GrayText, contrast.InactiveForeground);
+            Assert.Equal(SystemColors.WindowText, contrast.Border);
             Assert.Equal(SystemColors.Highlight, contrast.Hover);
+            Assert.Equal(SystemColors.Highlight, contrast.Pressed);
+            Assert.Equal(SystemColors.HighlightText, contrast.HoverForeground);
+            Assert.Equal(SystemColors.Highlight, contrast.CloseHover);
+            Assert.Equal(SystemColors.HighlightText, contrast.CloseHoverForeground);
+        }
+
+        // Each role is the Oxygen token the reference sheet names (#306), laid over the background as WindowTheme lays it.
+        [Theory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        public void Each_role_is_its_Oxygen_token(string id)
+        {
+            Pack pack = id == "clay.dark" ? PackRegistry.ClayDark : PackRegistry.ClayLight;
+            var t = new WinFormsColors(pack.Colors);
+            WindowTheme theme = WindowTheme.From(pack);
+            Color bg = t.Background;
+            Assert.Equal(id, theme.Name);
+            Assert.Equal(bg, theme.Background);
+            Assert.Equal(Over(bg, t.Foreground), theme.Foreground);
+            Assert.Equal(Over(bg, t.Foreground), theme.Glyph);
+            Assert.Equal(Over(bg, t.MutedForeground), theme.MutedForeground);
+            Assert.Equal(Over(bg, t.TertiaryForeground), theme.InactiveForeground);
+            Assert.Equal(Over(bg, t.Border), theme.Border);
+            Assert.Equal(Over(bg, t.Accent), theme.Hover);
+            Assert.Equal(Over(bg, t.Accent), theme.Pressed);
+            Assert.Equal(theme.Glyph, theme.HoverForeground);
+            Assert.Equal(Over(bg, t.Destructive), theme.CloseHover);
+            Assert.Equal(Over(Over(bg, t.Destructive), t.DestructiveForeground), theme.CloseHoverForeground);
+            // The roles that tell the parts apart are not one colour (a role that took another's token would match it).
+            Assert.NotEqual(theme.Foreground, theme.MutedForeground);
+            Assert.NotEqual(theme.Foreground, theme.InactiveForeground);
+            Assert.NotEqual(theme.Hover, theme.CloseHover);
+            Assert.NotEqual(theme.Glyph, theme.CloseHoverForeground);
+        }
+
+        private static Color Over(Color under, Color over)
+        {
+            if (over.A == 255) return over;
+            float a = over.A / 255f;
+            return Color.FromArgb(
+                (int)Math.Round(over.R * a + under.R * (1 - a)),
+                (int)Math.Round(over.G * a + under.G * (1 - a)),
+                (int)Math.Round(over.B * a + under.B * (1 - a)));
         }
 
         [Fact]
@@ -218,6 +271,29 @@ namespace Platform.Tests.Window
             protected override void ShowCore(IWin32Window owner)
             {
             }
+
+            public void Send(ref Message m) => WndProc(ref m);
+        }
+
+        private const int WM_DPICHANGED = 0x02E0;
+
+        // Windows' WM_DPICHANGED for this window: the new DPI in wParam's words, the suggested rectangle in lParam.
+        private static void ChangeDpi(TestWindow window, int dpi)
+        {
+            IntPtr rect = Marshal.AllocHGlobal(16);
+            try
+            {
+                Marshal.WriteInt32(rect, 0, 0);
+                Marshal.WriteInt32(rect, 4, 0);
+                Marshal.WriteInt32(rect, 8, 900);
+                Marshal.WriteInt32(rect, 12, 600);
+                var m = Message.Create(window.Handle, WM_DPICHANGED, new IntPtr((dpi << 16) | dpi), rect);
+                window.Send(ref m);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(rect);
+            }
         }
 
         private static WindowContent OnePage() => new WindowContent(new[]
@@ -244,6 +320,61 @@ namespace Platform.Tests.Window
                 // The frame is taken once the handle exists: Windows asks WM_NCCALCSIZE again and the edge takes the theme.
                 Assert.True(api.FrameChangedAsked >= 1);
                 Assert.Equal(Dark.Edge, api.Edges.Last());
+            }
+        }
+
+        [Fact]
+        public void In_ShellHost_s_order_Show_takes_the_frame_of_a_window_whose_handle_came_first()
+        {
+            // ShellHost makes the window's handle, then the view, sets Frame, then calls Show (ShellHost.cs, Open): the
+            // window's HandleCreated has passed before the view listens, so Show alone takes the frame.
+            var api = new DrawnFrameTests.FakeApi();
+            using (var window = new TestWindow())
+            {
+                IntPtr unused = window.Handle;
+                using (var view = new WindowView(window, Dark, api))
+                {
+                    window.Frame = view.Frame;
+                    Assert.Equal(0, api.FrameChangedAsked);
+                    view.Show(new WindowContent(new PageGroup[0]), new Bodies(), new ShellViewInfo("StationX", null, "Book1"));
+                    Assert.Equal(1, api.FrameChangedAsked);
+                    Assert.Equal(new[] { Dark.Edge }, api.Edges);
+                }
+            }
+        }
+
+        [Fact]
+        public void A_DPI_change_of_the_open_window_resizes_the_top_row_and_the_status_line()
+        {
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi()))
+            {
+                IntPtr unused = window.Handle;
+                view.Show(new WindowContent(new PageGroup[0]), new Bodies(), new ShellViewInfo("StationX", null, "Book1"));
+                ChangeDpi(window, 168);
+                Assert.Equal(DpiScale.ToPixels(WindowSizes.TopRowHeight, 168), view.Root.Controls.OfType<TopRow>().Single().Height);
+                Assert.Equal(DpiScale.ToPixels(WindowSizes.StatusLineHeight, 168), view.Root.Controls.OfType<StatusLine>().Single().Height);
+            }
+        }
+
+        [Fact]
+        public void A_disposed_view_no_longer_listens_to_the_window()
+        {
+            var api = new DrawnFrameTests.FakeApi();
+            using (var window = new TestWindow())
+            {
+                var view = new WindowView(window, Dark, api);
+                TopRow top = view.Root.Controls.OfType<TopRow>().Single();
+                int before = top.Height;
+                view.Dispose();
+                // The handle is made after the view went: HandleCreated takes no frame.
+                IntPtr unused = window.Handle;
+                Assert.Equal(0, api.FrameChangedAsked);
+                Assert.Empty(api.Edges);
+                // A DPI change and a resize reach nothing of the view's.
+                ChangeDpi(window, 192);
+                window.Size = new Size(800, 500);
+                Assert.Equal(before, top.Height);
             }
         }
 
@@ -356,7 +487,7 @@ namespace Platform.Tests.Window
         [InlineData(null)]
         public void A_contrast_theme_comes_before_Office_s(int? uiTheme)
         {
-            Assert.True(WindowTheme.ForStart(true, uiTheme, true).IsContrast);
+            Assert.Equal("contrast", WindowTheme.ForStart(true, uiTheme, true).Name);
         }
     }
 }

@@ -14,13 +14,12 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class WindowTheme
     {
-        private WindowTheme(string name, bool isDark, bool isContrast, Color background, Color foreground, Color glyph,
-            Color mutedForeground, Color inactiveForeground, Color border, Color hover, Color pressed, Color closeHover,
-            Color closeHoverForeground)
+        private WindowTheme(string name, bool isDark, Color background, Color foreground, Color glyph,
+            Color mutedForeground, Color inactiveForeground, Color border, Color hover, Color pressed, Color hoverForeground,
+            Color closeHover, Color closeHoverForeground)
         {
             Name = name;
             IsDark = isDark;
-            IsContrast = isContrast;
             Background = background;
             Foreground = foreground;
             Glyph = glyph;
@@ -29,6 +28,7 @@ namespace mbi.platform.window
             Border = border;
             Hover = hover;
             Pressed = pressed;
+            HoverForeground = hoverForeground;
             CloseHover = closeHover;
             CloseHoverForeground = closeHoverForeground;
         }
@@ -43,7 +43,6 @@ namespace mbi.platform.window
             return new WindowTheme(
                 pack.Id,
                 pack.Appearance == "dark",
-                false,
                 bg,
                 Over(bg, t.Foreground),
                 // A3's glyphs: Claude gives no caption, so Windows' own (owner's source rule, #306 -7800605080): the title
@@ -56,6 +55,9 @@ namespace mbi.platform.window
                 // Pressed takes accent too, as Supabase's toggle (toggle.tsx@86c813ec:10): the owner's answer to
                 // question 13 (#306 -7796198447).
                 Over(bg, t.Accent),
+                // The glyph over a hovered or pressed button: the active glyph colour, also in an inactive window, since
+                // the pack has no accent-foreground role (#678, gate round 1).
+                Over(bg, t.Foreground),
                 Over(bg, t.Destructive),
                 Over(Over(bg, t.Destructive), t.DestructiveForeground));
         }
@@ -66,7 +68,7 @@ namespace mbi.platform.window
         public static WindowTheme Contrast()
         {
             return new WindowTheme(
-                "contrast", false, true,
+                "contrast", false,
                 SystemColors.Window,
                 SystemColors.WindowText,
                 SystemColors.WindowText,
@@ -75,6 +77,7 @@ namespace mbi.platform.window
                 SystemColors.WindowText,
                 SystemColors.Highlight,
                 SystemColors.Highlight,
+                SystemColors.HighlightText,
                 SystemColors.Highlight,
                 SystemColors.HighlightText);
         }
@@ -112,9 +115,6 @@ namespace mbi.platform.window
         /// <summary>Whether the pack is a dark one.</summary>
         public bool IsDark { get; }
 
-        /// <summary>Whether these are Windows' contrast colours: hover and press then also swap the glyph to HighlightText.</summary>
-        public bool IsContrast { get; }
-
         /// <summary><c>background</c>: the top row's and the status line's fill.</summary>
         public Color Background { get; }
 
@@ -144,6 +144,12 @@ namespace mbi.platform.window
 
         /// <summary><c>accent</c> over the background: a button while it is pressed (question 13).</summary>
         public Color Pressed { get; }
+
+        /// <summary>
+        /// A3's minimise and maximise glyph over <see cref="Hover"/> or <see cref="Pressed"/>: the pack's glyph colour, or
+        /// HighlightText over Windows' Highlight in a contrast theme.
+        /// </summary>
+        public Color HoverForeground { get; }
 
         /// <summary><c>destructive</c>: Close's fill under the pointer (titlebar-design: Close turns red).</summary>
         public Color CloseHover { get; }
