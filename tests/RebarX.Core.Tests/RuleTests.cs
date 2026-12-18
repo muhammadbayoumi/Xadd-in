@@ -910,13 +910,30 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_stock_length_off_the_step_is_not_read_by_the_checks_that_read_the_stock()
+        {
+            // A T32 ring of 13011 mm is longer than any stock bar of 12010 (K-02), but a refused stock length is read by none
+            // of the stock's checks, as for one out of its range.
+            var input = new Input { Preferences = Input.With(stock: 12010) };
+            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal("25", Expect.Single(schedule, PileRules.ValueImpossible).Data["step"]);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        [Fact]
         public void A_stock_length_out_of_range_or_with_its_rounding_refused_is_not_also_held_to_the_step()
         {
             // One finding on the cell: the range's, and a refused rounding leaves no step to hold the stock length to.
             PileSchedule below = new Input { Preferences = Input.With(stock: 999.5) }.Build();
             Assert.False(Expect.Single(below, PileRules.ValueImpossible).Data.ContainsKey("step"));
 
-            PileSchedule roundingRefused = new Input { Preferences = Input.With(stock: 12010, rounding: (CutLengthRounding)2) }.Build();
+            // 12010.5 is off even the whole mm the refused rounding leaves the checks at, so only a step that is known is held.
+            PileSchedule roundingRefused = new Input { Preferences = Input.With(stock: 12010.5, rounding: (CutLengthRounding)2) }.Build();
             Assert.Equal(PileTables.CutLengthRounding, Expect.Single(roundingRefused, PileRules.ValueImpossible).Data["field"]);
         }
 
