@@ -482,6 +482,9 @@ namespace Platform.Tests.Window
             public string Asked;
             public WindowContent Content => throw new NotSupportedException();
             public Control CreateTabBody(string tabId) => null;
+
+            public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
+                System.Threading.CancellationToken cancellation) => System.Threading.Tasks.Task.FromResult(mbi.platform.validation.FindingSet.Empty);
             public Control CreatePageBody(string pageId)
             {
                 Asked = pageId;
