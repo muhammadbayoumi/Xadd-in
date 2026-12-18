@@ -188,6 +188,24 @@ namespace Platform.Tests
         }
 
         [Fact]
+        public void A_cell_whose_key_holds_a_slash_follows_its_rekey()
+        {
+            Assert.Equal(TableEntities.Cell("t", "z", "c"), Repoint(TableEntities.Cell("t", "a/b", "c"), Rekey("t", "a/b", "z")));
+            Assert.Equal(TableEntities.Cell("t", "z", "c"), Repoint(TableEntities.Cell("t", "a\\", "c"), Rekey("t", "a\\", "z")));
+        }
+
+        [Fact]
+        public void A_row_that_gains_a_key_never_moves_the_empty_keys_refs()
+        {
+            // The one row of a table of one row, or the rows without a key, are named by "": a key gained moves none.
+            EntityRef row = TableEntities.Row("piles", ""), cell = TableEntities.Cell("piles", "", "Length");
+            KeyChange gained = Rekey("piles", "", "P-10");
+
+            Assert.Equal(row.Key, Repoint(row, gained).Key);
+            Assert.Equal(cell.Key, Repoint(cell, gained).Key);
+        }
+
+        [Fact]
         public void Rekeys_of_one_row_one_after_another_end_at_the_last_key()
         {
             // EditService.ReadAgain: the window's 2 to 9, then the user's 9 to 7 by hand, at the same sheet row
