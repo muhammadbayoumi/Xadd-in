@@ -852,6 +852,58 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        // #677 for markers and the scale bar: a ring is a curve with a core in its role's colour, and a cross's arms and a
+        // scale bar's line are snapped whole pixels, at every scale (cold read MUST-1 on #789).
+        [Theory]
+        [InlineData(96, 1)]
+        [InlineData(144, 2)]
+        [InlineData(192, 2)]
+        public void Rings_crosses_and_scale_bars_keep_their_roles_colour_at_every_scale(int dpi, int whole)
+        {
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), dpi);
+            double r = 20 * dpi / 96.0;
+            using (Bitmap ring = Draw(Scene(new Marker(P1, new Point2(0, 0), MarkerKind.Ring, 40, SizeUnit.Device, "drawing.bar.1")), view))
+            using (Bitmap cross = Draw(Scene(new Marker(P1, new Point2(0, 0), MarkerKind.Cross, 40, SizeUnit.Device, "drawing.bar.1")), view))
+            using (Bitmap bar = Draw(Scene(new Symbol(P1, SymbolKind.ScaleBar, new Point2(-30, -20), 60)), view))
+            {
+                double core = 0;
+                for (int x = 50; x < 100; x++) core = Math.Max(core, Coverage(ring.GetPixel(x, 50), Bar));
+                Assert.True(core >= 0.85, "The ring peaks at " + core.ToString("0.00") + ".");
+                Assert.Equal((whole, 0), Crossing(cross, (int)(50 + r / 2), vertical: false, from: 40, to: 60));
+                Assert.Equal((whole, 0), Crossing(bar, (int)(20 + 30 * dpi / 96.0), vertical: false, from: 64, to: 77, colour: Ink));
+            }
+        }
+
+        // What is drawn and what is picked never part: a view that exaggerates y otherwise than its scene is refused, as
+        // the hit test refuses it (cold read SHOULD-1 on #789).
+        [Fact]
+        public void A_view_with_another_vertical_exaggeration_than_the_scene_is_refused()
+        {
+            var scene = new mbi.platform.drawing.Scene(new Point2(0, 0), new[] { new Layer("all", "drawing.bar.1", new Primitive[] { Line(-40, 0, 40, 0, "drawing.bar.1", 1) }, 0) }, 10, "v1");
+            using (var renderer = new SceneRenderer(Palette))
+            using (var picture = new Bitmap(100, 100))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                Assert.Throws<ArgumentException>(() => renderer.Draw(g, scene, View(100, 100, 0, 0, 1)));
+            }
+        }
+
+        // A highlight lies centred on the stroke it covers: at 150 % a 1 DIP line is 2 px and 2 DIP more is 3, so the
+        // highlight is 6 px, even as the line, never 5 px blended on the line's grid (the #789 review).
+        [Fact]
+        public void A_highlight_keeps_the_strokes_parity_so_it_lies_crisp_on_it()
+        {
+            Polyline line = Line(-40, 0, 40, 0, "drawing.bar.1", 1);
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 144);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(line), view, renderer))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                renderer.Highlight(g, view, new Primitive[] { line }, Selected, 2);
+                Assert.Equal((6, 0), Crossing(picture, 50, vertical: false, from: 40, to: 60, colour: Selected));
+            }
+        }
+
         private static Color Tint(Color role) => Color.FromArgb(Blend(role.R, Paper.R), Blend(role.G, Paper.G), Blend(role.B, Paper.B));
 
         private static int Count(Bitmap picture, int from, int to, int row, Func<Color, bool> test)
