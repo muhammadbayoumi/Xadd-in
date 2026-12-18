@@ -110,8 +110,9 @@ namespace mbi.rebarx.core
             _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _preferences.LapClearSpacing, Enumerable.Empty<OutputKey>());
             _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
             CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
-            CheckRounding(types);
+            bool roundingOk = CheckRounding(types);
             CheckShapeReference(types);
+            if (stockOk && roundingOk) stockOk = CheckStockOnStep(types);
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
             var schedules = new List<PileTypeSchedule>();
@@ -1169,10 +1170,33 @@ namespace mbi.rebarx.core
         /// The step every bar's cut length is rounded up to (#670): refused, it stops every bar type in every type with zones
         /// of it, and the checks left measure at the whole mm, the least a length can be.
         /// </summary>
-        private void CheckRounding(List<TypeState> types)
+        private bool CheckRounding(List<TypeState> types)
         {
-            if (CheckEveryBarOption(PileTables.CutLengthRounding, _preferences.CutLengthRounding, types))
-                _step = _preferences.CutLengthStep;
+            if (!CheckEveryBarOption(PileTables.CutLengthRounding, _preferences.CutLengthRounding, types)) return false;
+            _step = _preferences.CutLengthStep;
+            return true;
+        }
+
+        /// <summary>
+        /// V-01 on a stock length in its range: it must be a whole number of the rounding step (#697, the owner's answer
+        /// issuecomment-7833210681). Every cut length is rounded up to the step, the full stock bars' too, so a stock length off
+        /// the step would schedule a full bar longer than the stock bar it is cut from. Refused, it stops every bar of every
+        /// type, as a stock length out of its range does, and the checks that read it (K-01, K-02, S-01 at the stock laps) are
+        /// not made.
+        /// </summary>
+        private bool CheckStockOnStep(List<TypeState> types)
+        {
+            double stock = _preferences.StockLength;
+            double steps = stock / _step;
+            if (Math.Abs(steps - Math.Round(steps)) * _step <= BarCutting.Tolerance) return true;
+
+            Add(PileRules.ValueImpossible, IssueSeverity.Error, Cells(Cell(PileTables.Settings, 0, PileTables.StockLength)),
+                AllRoles.Select(r => new OutputKey(Kind(r), null)),
+                new[] { IssueText.Pair("field", PileTables.StockLength), IssueText.Pair("value", stock),
+                        IssueText.Pair("step", (long)_step) });
+            foreach (TypeState type in types)
+                type.Blocked.UnionWith(AllRoles);
+            return false;
         }
 
         /// <summary>

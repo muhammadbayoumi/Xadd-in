@@ -133,7 +133,11 @@ namespace mbi.rebarx.core
     /// </summary>
     public static class PileRules
     {
-        /// <summary>V-01, Error: a number is missing, not finite, or outside its range (data: field, value, must).</summary>
+        /// <summary>
+        /// V-01, Error: a number is missing, not finite, or outside its range (data: field, value, min, max, and above or whole
+        /// where they apply); or the stock length is not a whole number of the cut-length rounding's step (data: field, value,
+        /// step; #697).
+        /// </summary>
         public const string ValueImpossible = "V-01";
 
         /// <summary>V-02, Error: a pile type has no mark; the row is left out.</summary>
