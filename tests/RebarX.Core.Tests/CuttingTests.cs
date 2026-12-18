@@ -100,17 +100,25 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_step_takes_no_bar_away_nor_adds_one_and_rounds_only_the_last_bar()
         {
-            // BS 8666:2000 7.1 rounds the length on the schedule; the bars a run needs are cut at the whole mm (#670).
-            const double stock = 12000;
+            // BS 8666:2000 7.1 rounds the length on the schedule; the bars a run needs are cut at the whole mm (#670). A stock
+            // that is not a multiple of 25 (11990) tells a count at the whole mm from one at the step, just past where a run
+            // needs one more bar (#696's tests SHOULD-1).
+            double[] pasts = { 0, 1e-7, 5e-7, 1e-6, 1.5e-6, 2e-6, 5e-6, 1e-5, 1e-4, 0.5 };
             var wrong = new List<string>();
+            foreach (double stock in new[] { 12000.0, 11990.0 })
             foreach (double lap in new[] { 0.0, 1000.0, 1500.0 })
             {
+                var runs = new List<double>();
                 for (double run = 500; run < 40000; run += 137.3)
+                    runs.Add(run);
+                foreach (int n in new[] { 1, 2, 3, 5, 17 })
+                    runs.AddRange(pasts.Select(past => lap + n * (stock - lap) + past));
+                foreach (double run in runs)
                 {
                     BarRun mm = BarCutting.Cut(run, stock, lap, 1);
                     BarRun step = BarCutting.Cut(run, stock, lap, 25);
                     if (step.Bars != mm.Bars || step.LastLength != BarCutting.RoundUp(mm.LastLength, 25))
-                        wrong.Add(run.ToString("R", CultureInfo.InvariantCulture) + " with a lap of " + lap);
+                        wrong.Add(run.ToString("R", CultureInfo.InvariantCulture) + " from " + stock + " with a lap of " + lap);
                 }
             }
 

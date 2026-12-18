@@ -74,8 +74,9 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Cuts a run from stock bars lapped by <paramref name="lap"/>: a run no longer than a stock bar is one bar;
         /// a longer one takes as few bars as cover it, every bar but the last a full stock bar, and the last no longer
-        /// than <paramref name="stock"/>. The count is cut at the whole mm, and the last bar's length is then rounded up to
-        /// <paramref name="step"/>: the step changes no count (#670).
+        /// than <paramref name="stock"/> at the whole mm. The count is cut at the whole mm, and the last bar's length is then
+        /// rounded up to <paramref name="step"/>: the step changes no count (#670). Rounded up, the last bar can exceed a
+        /// stock that is not a multiple of the step; #697 refuses such a stock (the owner's answer, 2026-12-18).
         /// </summary>
         /// <param name="run">The run's length, mm.</param>
         /// <param name="stock">The stock bar's length, mm.</param>
