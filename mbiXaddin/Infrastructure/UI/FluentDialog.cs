@@ -312,7 +312,7 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // Redraws ONLY the outer border strips — not the full form content.
-        private void InvalidateBorderStrips()
+        internal void InvalidateBorderStrips()
         {
             const int bw = 3;
             Invalidate(new Rectangle(0, 0, ClientSize.Width, bw));

@@ -31,6 +31,19 @@ namespace Gallery.Tests
             Assert.Throws<ArgumentException>(() => ModernDialog.CheckConfirmLabel(label));
         }
 
+        /// <summary>
+        /// A label edged by a space would reach the native sentence as "Select OK to  apply." (quality review of #822,
+        /// round 2): the contract refuses it rather than trimming a module's words behind its back.
+        /// </summary>
+        [Theory]
+        [InlineData(" Apply")]
+        [InlineData("Apply ")]
+        [InlineData("Apply\t")]
+        public void A_label_edged_by_white_space_is_refused(string label)
+        {
+            Assert.Throws<ArgumentException>(() => ModernDialog.CheckConfirmLabel(label));
+        }
+
         [Fact]
         public void A_label_longer_than_32_characters_is_refused()
         {
@@ -166,6 +179,41 @@ namespace Gallery.Tests
                         Assert.Equal("left border right border bottom border", read);
                     }
                 });
+        }
+
+        /// <summary>
+        /// The buzz recolours the border by invalidating its strips; the button row now draws the border's lower part,
+        /// so the strips' invalidation must reach the row too, or the flash stops at the row (architecture and quality
+        /// reviews of #822, round 2). Read as the row's own pending update region, right after the strips are invalidated.
+        /// </summary>
+        [Fact]
+        public void The_buzz_repaints_the_border_the_button_row_draws()
+        {
+            Shown(() => new ModernDialog("Apply these settings?", "Apply settings", "Apply settings"), dialog =>
+            {
+                Panel row = (Panel)Buttons(dialog)[0].Parent;
+                dialog.Update();
+                Assert.False(GetUpdateRect(row.Handle, IntPtr.Zero, false), "the row had a paint pending before the buzz");
+                dialog.InvalidateBorderStrips();
+                Assert.True(GetUpdateRect(row.Handle, IntPtr.Zero, false), "the buzz left the row's part of the border unpainted");
+            });
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetUpdateRect(IntPtr hWnd, IntPtr lpRect, bool bErase);
+
+        /// <summary>
+        /// An Arabic block is set right AND reads right to left: without the RightToLeft flag the text still sits right,
+        /// so the ink test cannot see it, but «؟» lands at the wrong end (tests review of #822, round 2, SHOULD-1).
+        /// </summary>
+        [Theory]
+        [InlineData(false, false, TextFormatFlags.Left)]
+        [InlineData(false, true, TextFormatFlags.Right | TextFormatFlags.RightToLeft)]
+        [InlineData(true, false, TextFormatFlags.Right)]
+        [InlineData(true, true, TextFormatFlags.Right)]
+        public void Each_block_is_drawn_in_its_own_direction(bool mirrored, bool arabicBlock, TextFormatFlags expected)
+        {
+            Assert.Equal(expected, ModernDialog.Direction(mirrored, arabicBlock));
         }
 
         /// <summary>Whether a pixel of the picture is the border's, not the button row's fill.</summary>

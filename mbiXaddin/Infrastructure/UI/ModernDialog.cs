@@ -275,7 +275,7 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         /// <summary>A mirrored dialog sets its text right; a confirmation's Arabic block reads right to left and sits right.</summary>
-        private static TextFormatFlags Direction(bool mirrored, bool arabicBlock) =>
+        internal static TextFormatFlags Direction(bool mirrored, bool arabicBlock) =>
             mirrored ? TextFormatFlags.Right
             : arabicBlock ? TextFormatFlags.Right | TextFormatFlags.RightToLeft
             : TextFormatFlags.Left;
