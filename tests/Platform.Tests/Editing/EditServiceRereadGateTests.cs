@@ -150,5 +150,68 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { "items" }, change.Tables);
             Assert.Equal(3, rig.Table.Rows.Count);
         }
+            // #805 gate round 2, architecture MUST-1: no handler runs in the middle of a call (the reviewer's demonstrations).
+
+        [Fact]
+        public void An_edit_a_handler_submits_on_an_undos_marked_read_stays_undoable()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("A").Set("items", rig.At(4), "Length", N(11)));
+            rig.Store.SetCell("parts", 2, "Part", T("P9"));
+            rig.Service.MarkChanged(ChangeOrigin.Remote, "parts");
+            bool entered = false;
+            rig.Service.ModelChanged += (s, e) =>
+            {
+                if (entered) return;
+                entered = true;
+                rig.Service.Submit(new EditBatch("B").Set("items", rig.At(6), "Length", N(33)));
+            };
+
+            EditTicket undo = rig.Service.Undo();
+
+            Assert.Equal(EditStatus.Written, undo.Status);
+            Assert.Equal(N(10), rig.Cell(4, "Length"));
+            Assert.Equal(N(33), rig.Cell(6, "Length"));
+            Assert.Equal("B", rig.Service.UndoDescription);
+        }
+
+        [Fact]
+        public void An_undo_never_cancels_a_newer_edit_a_handler_left_waiting()
+        {
+            Rig rig = Three();
+            rig.Service.Submit(new EditBatch("A").Set("items", rig.At(4), "Length", N(11)));
+            rig.Store.SetCell("parts", 2, "Part", T("P9"));
+            rig.Service.MarkChanged(ChangeOrigin.Remote, "parts");
+            bool entered = false;
+            EditTicket inner = null;
+            rig.Service.ModelChanged += (s, e) =>
+            {
+                if (entered || e.Origin != ChangeOrigin.Remote) return;
+                entered = true;
+                rig.Store.FailNext(WriteOutcome.Busy);
+                inner = rig.Service.Submit(new EditBatch("B").Set("items", rig.At(4), "Length", N(12)));
+            };
+
+            rig.Service.Undo();
+
+            Assert.Equal(EditStatus.Waiting, inner.Status);
+            Assert.Single(rig.Service.Pending);
+            Assert.Equal(0, rig.Service.RetryPending());
+            Assert.Equal(N(12), rig.Cell(4, "Length"));
+        }
+
+        [Fact]
+        public void The_marked_reads_change_is_raised_before_the_windows_once_the_call_is_done()
+        {
+            Rig rig = Three();
+            rig.Store.SetCell("parts", 2, "Part", T("P9"));
+            rig.Service.MarkChanged(ChangeOrigin.Remote, "parts");
+            var seen = new System.Collections.Generic.List<CellValue>();
+            rig.Service.ModelChanged += (s, e) => seen.Add(rig.Store.Read(Items()).Snapshot.Rows.Single(r => r.SheetRow == 5)["Length"]);
+
+            rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(5), "Length", N(25)));
+
+            Assert.Equal(new[] { N(25), N(25) }, seen);
+        }
     }
 }
