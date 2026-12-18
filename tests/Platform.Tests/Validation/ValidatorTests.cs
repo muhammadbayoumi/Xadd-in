@@ -304,6 +304,26 @@ namespace Platform.Tests.Validation
         }
 
         [Fact]
+        public void A_comparison_follows_only_the_changes_since_the_set_before()
+        {
+            using (var rig = new Rig())
+            {
+                rig.Edits.Submit(new EditBatch("rename").Set("piles", rig.Row("P1"), "Mark", T("P9")));   // P1 becomes P9
+                rig.Clock.Elapse();
+                rig.Checks.Answer(0, Module("RX-01", TableEntities.Row("piles", "P1")));
+                rig.Ui.Drain();
+
+                rig.Edits.Submit(new EditBatch("length").Set("piles", rig.Row("P9"), "Length", N(12)));
+                rig.Clock.Elapse();
+                rig.Checks.Answer(1, Module("RX-01", TableEntities.Row("piles", "P1")));
+                rig.Ui.Drain();
+
+                // The rename was compared already; followed again, it would move P1 to P9 and call the finding new.
+                Assert.Contains(rig.Raised.Last().Kept, k => k.Current.RuleId == "RX-01");
+            }
+        }
+
+        [Fact]
         public void A_stage_two_finding_with_a_stage_one_key_is_the_same_finding_and_shown_once()
         {
             using (var rig = new Rig())
@@ -362,14 +382,22 @@ namespace Platform.Tests.Validation
         }
 
         [Fact]
-        public void After_dispose_no_change_is_heard_and_a_late_result_is_dropped()
+        public void Dispose_cancels_a_waiting_debounce()
         {
             var rig = new Rig();
-            rig.Validator.Start();
             rig.Edits.Submit(new EditBatch("fix").Set("piles", rig.Row("P2"), "Length", N(20)));
             rig.Validator.Dispose();
 
             Assert.Equal(0, rig.Clock.Live);
+        }
+
+        [Fact]
+        public void A_result_after_dispose_is_dropped_and_no_later_change_is_heard()
+        {
+            var rig = new Rig();
+            rig.Validator.Start();
+            rig.Validator.Dispose();
+
             Assert.True(rig.Checks.Calls[0].Token.IsCancellationRequested);
             rig.Edits.Submit(new EditBatch("more").Set("piles", rig.Row("P2"), "Length", N(21)));
             Assert.Equal(0, rig.Clock.Live);

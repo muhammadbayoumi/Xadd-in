@@ -66,7 +66,6 @@ namespace mbi.platform.validation
 
             private void Tick(object state)
             {
-                if (_disposed) return;
                 _dispatcher.Post(() =>
                 {
                     if (_disposed) return;

@@ -112,14 +112,13 @@ namespace mbi.platform.validation
 
         private void OnModelChanged(object sender, ModelChange change)
         {
-            if (_disposed) return;
             _changes.Add(change);
             CancelRun();
             CancelWait();
             _wait = _scheduler.After(_debounce, () =>
             {
                 _wait = null;
-                if (!_disposed) Run();
+                Run();
             });
         }
 
@@ -154,7 +153,7 @@ namespace mbi.platform.validation
         /// </summary>
         private void Finish(CancellationTokenSource run, WorkbookSnapshot snapshot, IReadOnlyList<Finding> stageOne, Task<FindingSet> done)
         {
-            if (_disposed || !ReferenceEquals(run, _run) || run.IsCancellationRequested) return;
+            if (!ReferenceEquals(run, _run) || run.IsCancellationRequested) return;   // Dispose and newer changes cancel it
             _run = null;
 
             FindingSet stageTwo = null;
