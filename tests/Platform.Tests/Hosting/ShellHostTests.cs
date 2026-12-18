@@ -195,6 +195,9 @@ namespace Platform.Tests.Hosting
 
             public Control CreateTabBody(string tabId) => null;
 
+            public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
+                System.Threading.CancellationToken cancellation) => System.Threading.Tasks.Task.FromResult(mbi.platform.validation.FindingSet.Empty);
+
             public void Dispose()
             {
                 Disposed++;
