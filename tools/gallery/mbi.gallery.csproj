@@ -56,6 +56,7 @@
     <!-- The module window (W-S6 part 1, #306): Windows' own calls behind the shell window and its drawn frame. -->
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Shipped\NativeShellWindowApi.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeWindowFrameApi.cs" Link="Shipped\NativeWindowFrameApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Shipped\NativeDpiApi.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -157,9 +157,7 @@ namespace mbi.platform.hosting
                     {
                         view = _createView(window);
                         if (view == null) throw new InvalidOperationException("The view factory made no view.");
-                        window.Frame = view.Frame;
-                        window.SetContent(view.Root);
-                        view.Show(drawn, content, InfoOf(productName, factory.Glyph, workbook));
+                        ShellViews.Mount(window, view, drawn, content, InfoOf(productName, factory.Glyph, workbook));
                     }
 
                     layoutKey = LayoutKey();

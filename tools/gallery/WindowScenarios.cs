@@ -12,16 +12,15 @@ namespace mbi.gallery
 {
     /// <summary>
     /// The module window as the add-in builds it (ModuleBridge.Shell, ShellHost.Open): a ShellWindow with the shipped
-    /// WindowView over it, the drawn frame and Windows' own calls, in Clay light and Clay dark (W-S6 part 1, #306).
+    /// WindowView over it, the drawn frame and Windows' own calls, made inside a Per Monitor v2 block and mounted by
+    /// <see cref="ShellViews.Mount"/> as ShellHost does, in Clay light and Clay dark (W-S6 part 1, #306).
     /// The window has no product content yet, so the page shows the view's empty state.
     /// </summary>
     public static class WindowScenarios
     {
         public const string Surface = "WindowView";
 
-        // ModuleBridge's minimum, and a size above it at 100 %.
-        private const int MinimumWidth = 600;
-        private const int MinimumHeight = 400;
+        // A size above the window's minimum (WindowSizes) at 100 %.
         private static readonly ScenarioSize Default = new ScenarioSize("960x640", new Size(960, 640));
 
         public static IEnumerable<Scenario> All()
@@ -50,12 +49,15 @@ namespace mbi.gallery
             WindowView view = null;
             try
             {
-                window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, MinimumWidth, MinimumHeight);
-                IntPtr unused = window.Handle;
-                view = new WindowView(window, WindowTheme.From(pack), NativeWindowFrameApi.Instance);
-                window.Frame = view.Frame;
-                window.SetContent(view.Root);
-                view.Show(new WindowContent(new PageGroup[0]), new NoBodies(), new ShellViewInfo("RebarX", null, "Piles.xlsx"));
+                // Everything is made inside the block, as ShellHost makes it: a handle made after it would be System aware (#545).
+                using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+                {
+                    window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
+                    IntPtr unused = window.Handle;
+                    view = new WindowView(window, WindowTheme.From(pack), NativeWindowFrameApi.Instance);
+                    ShellViews.Mount(window, view, new WindowContent(new PageGroup[0]), new NoBodies(),
+                        new ShellViewInfo("RebarX", null, "Piles.xlsx"));
+                }
                 WindowView shown = view;
                 window.Disposed += (s, e) =>
                 {
