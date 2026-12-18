@@ -30,6 +30,10 @@
  *                     a stale SQLite fallback). A stale Registry must never drive orphan deletion.
  * ======================================================================================================== */
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace mbiXaddin.Infrastructure.Services
 {
     /// <summary>
@@ -277,5 +281,95 @@ namespace mbiXaddin.Infrastructure.Services
 
             return MetadataOrigin.Live;
         }
+    }
+    /// <summary>
+    /// The config keys a live fetch left out for a Critical finding (ConfigRowRule, #729). Those rows are not
+    /// in the registry, but orphan cleanup must not treat them as removed: the owner's answer on #729
+    /// (2026-12-18, «Keep the data»), a typo in the sheet hides the row and keeps its downloaded data
+    /// until the sheet is fixed. Pure and dependency-free, like the policies above.
+    /// </summary>
+    public sealed class LeftOutConfigKeys
+    {
+        private readonly Dictionary<string, string> _entities = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _sourceEntities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Nothing left out (an offline load, a cache hit, or a clean sheet).</summary>
+        public static readonly LeftOutConfigKeys None = new LeftOutConfigKeys(null, null);
+
+        /// <param name="definitions">(ENTITY_KEY, DISPLAY_NAME) of each left-out SYS_DEFINITIONS row. Blank keys
+        /// are ignored: such a row never had a table.</param>
+        /// <param name="sources">(TARGET_ENTITY_KEY, SOURCE_KEY) of each left-out SYS_DATA_SOURCES row. A blank
+        /// target is ignored (the row was never linked to a table); a blank source key is kept as one.</param>
+        public LeftOutConfigKeys(IEnumerable<(string Key, string DisplayName)> definitions,
+            IEnumerable<(string Entity, string Source)> sources)
+        {
+            foreach (var (key, display) in definitions ?? Enumerable.Empty<(string, string)>())
+                if (!string.IsNullOrWhiteSpace(key)) _entities[key.Trim()] = display;
+            foreach (var (entity, source) in sources ?? Enumerable.Empty<(string, string)>())
+            {
+                if (string.IsNullOrWhiteSpace(entity)) continue;
+                _sources.Add(Pair(entity, source));
+                _sourceEntities.Add(entity.Trim());
+            }
+        }
+
+        public bool IsEmpty => _entities.Count == 0 && _sources.Count == 0;
+
+        /// <summary>The left-out definitions: their table name and display name (for library files).</summary>
+        public IEnumerable<KeyValuePair<string, string>> Definitions => _entities;
+
+        /// <summary>true when <paramref name="table"/> belongs to a definition left out this sync.</summary>
+        public bool KeepsTable(string table) => table != null && _entities.ContainsKey(table);
+
+        /// <summary>
+        /// true when a sync state (and the rows it wrote) belongs to a left-out definition or source.
+        /// </summary>
+        public bool KeepsState(string entityKey, string sourceKey) =>
+            entityKey != null && (_entities.ContainsKey(entityKey) || _sources.Contains(Pair(entityKey, sourceKey)));
+
+        /// <summary>
+        /// true when some source of <paramref name="entityKey"/> was left out: a table left with no source for
+        /// that reason keeps its rows instead of being emptied as "a table with no sources".
+        /// </summary>
+        public bool HasSourcesLeftOutFor(string entityKey) => entityKey != null && _sourceEntities.Contains(entityKey);
+
+        private static string Pair(string entity, string source) => entity.Trim() + "|" + (source ?? string.Empty).Trim();
+
+        // ── Kept beside the metadata cache (#749 gate r3): a cache boot or a restart within the 24h TTL must
+        //    know what the last live fetch left out, or ingestion empties the table and a downgrade misses it.
+        //    One record per line: "D<TAB>key<TAB>display" or "S<TAB>entity<TAB>source".
+
+        /// <summary>The keys as text, for the sync-state record beside the metadata cache.</summary>
+        public string Serialize()
+        {
+            var lines = new List<string>();
+            foreach (var d in _entities) lines.Add("D\t" + Clean(d.Key) + "\t" + Clean(d.Value));
+            foreach (var pair in _sources)
+            {
+                int bar = pair.IndexOf('|');
+                lines.Add("S\t" + Clean(pair.Substring(0, bar)) + "\t" + Clean(pair.Substring(bar + 1)));
+            }
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>Reads <see cref="Serialize"/>'s text. Null, empty or unreadable lines give nothing.</summary>
+        public static LeftOutConfigKeys Parse(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return None;
+            var defs = new List<(string, string)>();
+            var sources = new List<(string, string)>();
+            foreach (var line in text.Split('\n'))
+            {
+                var f = line.TrimEnd('\r').Split('\t');
+                if (f.Length != 3) continue;
+                if (f[0] == "D") defs.Add((f[1], f[2]));
+                else if (f[0] == "S") sources.Add((f[1], f[2]));
+            }
+            return defs.Count == 0 && sources.Count == 0 ? None : new LeftOutConfigKeys(defs, sources);
+        }
+
+        private static string Clean(string value) =>
+            (value ?? string.Empty).Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
     }
 }

@@ -304,7 +304,9 @@ namespace mbiXaddin.Infrastructure.Services
                         IngestionTrustPolicy.ShouldWithholdIngestion((int)_security.Verification);
 
                     scope.Update(SourceName, "Reconciling...");
-                    _reconciler.Reconcile(report, gate, tierNow, metaOutcome);
+                    // The left-out keys hold on every run: a live fetch sets them, a cache load reads them back
+                    // (#749). Orphan cleanup still runs only on a Fresh run; the purges run on any verified one.
+                    _reconciler.Reconcile(report, gate, tierNow, metaOutcome, _metaOrchestrator.LastLeftOut);
 
                     ct.ThrowIfCancellationRequested();
 
@@ -602,6 +604,22 @@ namespace mbiXaddin.Infrastructure.Services
 
             // ── Per-entity sync (diagnostics go to the developer log) ──
             {
+                // ── A table whose only sources were left out for a critical finding (#729) ──
+                // The owner's answer on #729 keeps a left-out row's data. Ingestion would empty a registered table
+                // with no sources, so such a table is left as it is until the sheet is fixed.
+                if (!context.HasActiveSources && _metaOrchestrator.LastLeftOut.HasSourcesLeftOutFor(context.EntityKey))
+                {
+                    _log.LogInfo(
+                        $"'{context.EntityKey}' not synced: its sources are left out for a critical finding this " +
+                        "sync, so its rows are kept as they are until the sheet is fixed.", SourceName);
+                    return new EntitySyncResult
+                    {
+                        EntityKey = context.EntityKey,
+                        Skipped = true,
+                        FailReason = "Its sources are left out for a critical finding."
+                    };
+                }
+
                 // ── Validation ──
                 // ValidateContext catches CROSS-entity issues that single-entity Validate() cannot
                 // (e.g. a column mapping referencing a missing data source). It logs each finding once,

@@ -65,8 +65,12 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        internal void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome)
+        /// <param name="leftOut">Config keys the live fetch left out for a Critical finding (#729): orphan cleanup keeps
+        /// their tables, states and rows. Null: none.</param>
+        internal void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome,
+            LeftOutConfigKeys leftOut = null)
         {
+            leftOut = leftOut ?? LeftOutConfigKeys.None;
             var sw = Stopwatch.StartNew();
             _log.LogInfo($"Reconciliation starting... {gate}", SourceName);
 
@@ -87,7 +91,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //           flag them as orphans, so we preserve everything on a non-fresh run.
                 if (gate.AllowOrphanCleanup)
                 {
-                    report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates);
+                    report.OrphansRemoved = CleanOrphanTables(leftOut) + CleanOrphanStates(allStates, leftOut);
                 }
                 else
                 {
@@ -105,7 +109,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //        safe-default that a failed/absent license check leaves behind.
                 if (gate.AllowLicenseEnforcement)
                 {
-                    report.LicensePurged = EnforceLicense(tierNow);
+                    report.LicensePurged = EnforceLicense(tierNow, leftOut);
                 }
                 else
                 {
@@ -118,7 +122,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //        from the verified user profile).
                 if (gate.AllowRegionEnforcement)
                 {
-                    report.RegionPurged = EnforceRegion(userRegion, allStates);
+                    report.RegionPurged = EnforceRegion(userRegion, allStates, leftOut);
                 }
                 else
                 {
@@ -157,7 +161,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3a: ORPHAN TABLES ─────────────────────────────────────
 
-        private int CleanOrphanTables()
+        private int CleanOrphanTables(LeftOutConfigKeys leftOut)
         {
             var registryKeys = new HashSet<string>(
                 _registry.GetAll().Select(c => c.EntityKey),
@@ -173,6 +177,14 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 if (!registryKeys.Contains(table))
                 {
+                    // Its definition is left out for a Critical finding, not removed: keep the data (#729).
+                    if (leftOut.KeepsTable(table))
+                    {
+                        _log.LogInfo($"Table '{table}' kept: its SYS_DEFINITIONS row is left out for a critical " +
+                                     "finding this sync, so its data stays until the sheet is fixed.", SourceName);
+                        continue;
+                    }
+
                     _db.DropTable(table);
                     _db.ClearSyncState(table);
                     _log.LogInfo($"Orphan table removed: '{table}'.", SourceName);
@@ -184,7 +196,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3b: ORPHAN SOURCE STATES ──────────────────────────────
 
-        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates)
+        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates, LeftOutConfigKeys leftOut)
         {
             // Build valid (entity, source) pairs from Registry
             var validPairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -221,6 +233,14 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                 {
+                    // Its definition or source is left out for a Critical finding, not removed: keep it (#729).
+                    if (leftOut.KeepsState(state.EntityKey, state.SourceKey))
+                    {
+                        _log.LogInfo($"Rows of '{state.EntityKey}' from source '{state.SourceKey}' kept: its config " +
+                                     "row is left out for a critical finding this sync.", SourceName);
+                        continue;
+                    }
+
                     _db.DeleteSyncState(state.EntityKey, state.SourceKey);
 
                     // Defect #8: a removed/deactivated source's ROWS must go too, not just its state.
@@ -251,7 +271,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3c: LICENSE ENFORCEMENT ───────────────────────────────
 
-        private int EnforceLicense(LicenseTier currentTier)
+        private int EnforceLicense(LicenseTier currentTier, LeftOutConfigKeys leftOut)
         {
             try
             {
@@ -290,6 +310,20 @@ namespace mbiXaddin.Infrastructure.Services
                             purged++;
                         }
                     }
+
+                    // A table kept because its definition is left out this sync (#729) has no tier to compare:
+                    // on a downgrade it goes, so no paid data outlives the licence. Fixing the row re-downloads it.
+                    foreach (var def in leftOut.Definitions)
+                    {
+                        if (!_db.TableExists(def.Key)) continue;
+                        _db.DropTable(def.Key);
+                        _db.ClearSyncState(def.Key);
+                        if (!string.IsNullOrWhiteSpace(def.Value)) _library.DeleteLibraryFiles(def.Value);
+                        _log.LogInfo(
+                            $"License purge: '{def.Key}' (its definition is left out this sync, so its tier is unknown).",
+                            SourceName);
+                        purged++;
+                    }
                     return purged;
                 }
 
@@ -323,7 +357,7 @@ namespace mbiXaddin.Infrastructure.Services
         // ── 3d: REGION ENFORCEMENT ────────────────────────────────
 
         private int EnforceRegion(string currentRegion,
-            Dictionary<string, SyncStateRecord> allStates)
+            Dictionary<string, SyncStateRecord> allStates, LeftOutConfigKeys leftOut)
         {
             try
             {
@@ -337,11 +371,16 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogInfo($"Region: {prevRegion} → {currentRegion}.", SourceName);
 
                 int purged = 0;
-                foreach (var ctx in _registry.GetAll())
+                // The registered tables, plus any kept because its definition is left out this sync (#729), so a
+                // left-out table's other-region rows go like everyone else's.
+                var tables = _registry.GetAll().Select(c => c.EntityKey)
+                    .Concat(leftOut.Definitions.Select(d => d.Key))
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+                foreach (var table in tables)
                 {
                     // Filter the pre-loaded snapshot instead of re-querying per entity.
                     var states = allStates.Values
-                        .Where(s => string.Equals(s.EntityKey, ctx.EntityKey,
+                        .Where(s => string.Equals(s.EntityKey, table,
                             StringComparison.OrdinalIgnoreCase))
                         .Where(s => s.SourceKey != "*" && s.SyncStatus == "SYNCED")
                         .ToList();
@@ -352,11 +391,11 @@ namespace mbiXaddin.Infrastructure.Services
                         !string.IsNullOrEmpty(s.SourceRegion) &&
                         !_security.IsRegionMatch(s.SourceRegion));
 
-                    if (hasStaleData && _db.TableExists(ctx.EntityKey))
+                    if (hasStaleData && _db.TableExists(table))
                     {
-                        _db.TruncateTable(ctx.EntityKey);
-                        _db.ClearSyncState(ctx.EntityKey);
-                        _log.LogInfo($"Region purge: '{ctx.EntityKey}'.", SourceName);
+                        _db.TruncateTable(table);
+                        _db.ClearSyncState(table);
+                        _log.LogInfo($"Region purge: '{table}'.", SourceName);
                         purged++;
                     }
                 }
