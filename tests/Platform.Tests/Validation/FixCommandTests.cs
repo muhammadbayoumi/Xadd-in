@@ -43,6 +43,7 @@ namespace Platform.Tests.Validation
             Assert.Equal("rebarx.renumber", fix.ActionId);
             Assert.Equal(2, fix.Arguments.Count);
             Assert.Equal("1", fix.Arguments["from"]);
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)fix.Arguments).Add("x", "y"));
             Assert.False(fix.Arguments.ContainsKey("FROM"));
             Assert.Null(fix.Build);
             Assert.True(fix.Target.IsEmpty);

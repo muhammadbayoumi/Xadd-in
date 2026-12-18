@@ -159,6 +159,49 @@ namespace Platform.Tests.Validation
         }
 
         [Fact]
+        public void The_key_ignores_the_order_of_two_subjects_of_one_kind()
+        {
+            Assert.Equal(Make(subjects: new[] { P01, P02 }).Key, Make(subjects: new[] { P02, P01 }).Key);
+        }
+
+        [Fact]
+        public void The_key_compares_the_rule_id_as_exact_text()
+        {
+            Assert.NotEqual(Make(ruleId: "S-01").Key, Make(ruleId: "s-01").Key);
+        }
+
+        [Fact]
+        public void Subjects_keep_the_modules_order_even_when_unsorted()
+        {
+            Finding finding = Make(subjects: new[] { Zone, P02, P01 });
+
+            Assert.Equal(new[] { Zone, P02, P01 }, finding.Subjects);
+        }
+
+        [Fact]
+        public void Every_list_of_a_finding_is_read_only()
+        {
+            Finding finding = Make(severity: Severity.Error, fixes: new[] { FixCommand.Navigate("Go", true, P01) }, blocks: new[] { "cages/P-01" });
+
+            Assert.Throws<NotSupportedException>(() => ((IList<EntityRef>)finding.Subjects).Add(P02));
+            Assert.Throws<NotSupportedException>(() => ((IList<FixCommand>)finding.Fixes).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList<string>)finding.Blocks).Add("cages/P-02"));
+        }
+
+        [Fact]
+        public void Keys_meet_exactly_when_the_subjects_are_equal_entity_references_even_outside_the_bmp()
+        {
+            // Deseret small and capital LONG I: OrdinalIgnoreCase on net48 keeps them apart, string.ToUpperInvariant
+            // folds them (#821 gate, code quality and architecture SHOULD-1). The key follows EntityRef.
+            var small = new EntityRef("row", "P-\U00010428");
+            var capital = new EntityRef("row", "P-\U00010400");
+            Assert.False(small.Equals(capital));
+
+            Assert.NotEqual(Make(subjects: new[] { small }).Key, Make(subjects: new[] { capital }).Key);
+            Assert.Equal(2, new FindingSet(new[] { Make(subjects: new[] { small }), Make(subjects: new[] { capital }) }, 0, null).Findings.Count);
+        }
+
+        [Fact]
         public void The_key_changes_with_the_rule_id_or_a_subject()
         {
             string key = Make().Key;
