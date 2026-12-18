@@ -39,13 +39,15 @@ namespace Gallery.Tests
         }
 
         /// <summary>
-        /// 32 characters of a glyph wider than «W» do not fit beside Cancel at any scale (round 3 of #778 measured it:
-        /// «—» is wider). The length rule alone would let them through.
+        /// The length rule alone would let 32 wide glyphs through; the measured row refuses them. «﷽» (U+FDFD, one
+        /// character drawn as a whole phrase) is several times wider than «W», so 32 of them overflow the row at any
+        /// scale. «—» is not used: it overflows at 100 % but fits, narrowly, at 150 % (the guard measures at the
+        /// process's DPI, round 4 of #778).
         /// </summary>
         [Fact]
         public void A_label_too_wide_for_the_row_is_refused_though_its_length_is_allowed()
         {
-            Assert.Throws<ArgumentException>(() => ModernDialog.CheckConfirmLabel(new string('—', 32)));
+            Sta.Run(() => Assert.Throws<ArgumentException>(() => ModernDialog.CheckConfirmLabel(new string('\uFDFD', 32))));
         }
 
         [Theory]

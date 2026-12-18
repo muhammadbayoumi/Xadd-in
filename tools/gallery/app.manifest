@@ -3,10 +3,18 @@
   What EXCEL.EXE declares (docs/stationx/facts-ui-build.md 3.1, read from Excel 16.0.20625.20142 on 2026-12-01):
   System DPI aware at process level, and the Windows 10 and 11 supportedOS id. A window the gallery creates on its
   main thread is therefore System aware, as an add-in window opened from a ribbon callback is in Excel
-  (harness-study 2.3). Nothing else: the WinForms DpiAwareness key changed nothing in such a process (2.3).
+  (harness-study 2.3). And Common Controls 6, which EXCEL.EXE declares too (6.0.1.0, read from the binary for #797):
+  without it TaskDialogIndirect is not exported to this process. Nothing else: the WinForms DpiAwareness key changed
+  nothing in such a process (2.3).
 -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="mbi.gallery.app" />
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*"
+        publicKeyToken="6595b64144ccf1df" language="*" />
+    </dependentAssembly>
+  </dependency>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
       <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
