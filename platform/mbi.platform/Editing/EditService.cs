@@ -144,6 +144,28 @@ namespace mbi.platform.editing
         /// <summary>Drops every waiting batch; what was already written stays.</summary>
         public void DiscardPending() => _queue.Clear();
 
+        /// <summary>Whether a written batch can be undone (design 3.6.7). Steps are kept in memory, never in the workbook.</summary>
+        public bool CanUndo => throw new NotImplementedException();
+
+        /// <summary>Whether an undone batch can be written again.</summary>
+        public bool CanRedo => throw new NotImplementedException();
+
+        /// <summary>The description of the batch <see cref="Undo"/> would undo; null when there is none.</summary>
+        public string UndoDescription => throw new NotImplementedException();
+
+        /// <summary>The description of the batch <see cref="Redo"/> would write again; null when there is none.</summary>
+        public string RedoDescription => throw new NotImplementedException();
+
+        /// <summary>
+        /// Undoes the last written batch, as a batch of its own that passes every check <see cref="Submit"/> makes. It is refused,
+        /// and the step kept, when a cell or row it wrote has been changed since, when the table has another number of rows, or
+        /// while an edit waits. Calling it when <see cref="CanUndo"/> is false is the caller's mistake and throws.
+        /// </summary>
+        public EditTicket Undo() => throw new NotImplementedException();
+
+        /// <summary>Writes again the batch undone last, by the same rules as <see cref="Undo"/>.</summary>
+        public EditTicket Redo() => throw new NotImplementedException();
+
         private void CheckNames(EditBatch batch)
         {
             foreach (CellSet set in batch.Sets)
