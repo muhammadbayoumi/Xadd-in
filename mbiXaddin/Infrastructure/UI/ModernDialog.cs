@@ -44,6 +44,8 @@ namespace mbiXaddin.Infrastructure.UI
         private readonly MessageBoxDefaultButton _defaultButton;
         private readonly bool _isRtl;
         private readonly Color _accent;
+        private readonly string _confirmLabel;   // SX-367 mock (#778): a confirm dialog whose button names the action
+        private readonly bool _showIcon = true;
 
         private Panel _buttonPanel;
         private DialogResult _result = DialogResult.None;
@@ -83,6 +85,34 @@ namespace mbiXaddin.Infrastructure.UI
             BuildUi();
             WireShown();
         }
+
+        /// <summary>
+        /// SX-367 study mock (#778), never merged: Cancel then the action named by <paramref name="confirmLabel"/>, at the
+        /// end of the row (Supabase's AlertDialogFooter), each button as wide as its label, Cancel focused (APG).
+        /// </summary>
+        public ModernDialog(string message, string title, string confirmLabel, bool isRtl, bool showIcon)
+            : this(message, title, MessageBoxIcon.Question, MessageBoxButtons.YesNo, MessageBoxDefaultButton.Button1, isRtl, confirmLabel, showIcon)
+        {
+        }
+
+        private ModernDialog(string message, string title, MessageBoxIcon icon, MessageBoxButtons buttons,
+            MessageBoxDefaultButton defaultButton, bool isRtl, string confirmLabel, bool showIcon)
+        {
+            _message = message ?? "";
+            _title = title ?? "";
+            _icon = icon;
+            _buttons = buttons;
+            _defaultButton = defaultButton;
+            _isRtl = isRtl;
+            _confirmLabel = confirmLabel;
+            _showIcon = showIcon;
+            _accent = DialogTheme.AccentFor(icon);
+            RightToLeft = _isRtl ? RightToLeft.Yes : RightToLeft.No;
+            BuildUi();
+            WireShown();
+        }
+
+        private int IconBlock => _showIcon ? IconAreaSize + GapIconText : 0;
 
         public DialogResult Result => _result;
 
@@ -125,7 +155,7 @@ namespace mbiXaddin.Infrastructure.UI
 
         private void BuildUi()
         {
-            int textAreaWidth = MaxFormWidth - ContentPad * 2 - IconAreaSize - GapIconText;
+            int textAreaWidth = MaxFormWidth - ContentPad * 2 - IconBlock;
 
             _layoutTitleFont = new Font("Segoe UI Semibold", 13f, FontStyle.Bold);
             _layoutBodyFont = new Font("Segoe UI", 9.5f);
@@ -141,13 +171,13 @@ namespace mbiXaddin.Infrastructure.UI
                 new Size(textAreaWidth, 0),
                 TextFormatFlags.WordBreak);
 
-            int textBlockWidth = Math.Max(titleSize.Width, bodySize.Width + IconAreaSize + GapIconText);
+            int textBlockWidth = Math.Max(Math.Max(titleSize.Width, bodySize.Width + IconBlock), ButtonRowWidth());
 
             _layoutTitleY = TitleTopPad;
             _layoutTitleHeight = titleSize.Height;
             _layoutTopY = _layoutTitleY + _layoutTitleHeight + DialogTheme.Scale(16);
 
-            int contentHeight = Math.Max(IconAreaSize, bodySize.Height);
+            int contentHeight = _showIcon ? Math.Max(IconAreaSize, bodySize.Height) : bodySize.Height;
             int formWidth = DialogTheme.Clamp(ContentPad + textBlockWidth + ContentPad, MinFormWidth, MaxFormWidth);
             // + SignatureHeight: the base class paints the product mark in a band at the very bottom.
             // Without reserving it the band fell inside the button panel — which is a CONTROL, and a
@@ -161,12 +191,12 @@ namespace mbiXaddin.Infrastructure.UI
             _layoutTitleWidth = titleSize.Width;
             _layoutIconX = _isRtl ? (formWidth - ContentPad - IconAreaSize) : ContentPad;
             _layoutTextX = _isRtl
-                ? (formWidth - ContentPad - IconAreaSize - GapIconText - textAreaWidth)
-                : (ContentPad + IconAreaSize + GapIconText);
+                ? (formWidth - ContentPad - IconBlock - textAreaWidth)
+                : (ContentPad + IconBlock);
             _layoutTextWidth = textAreaWidth;
 
             // Pre-render icon to bitmap once — blitted each frame instead of re-drawing vectors
-            _iconBitmap = RenderIconToBitmap(_icon, IconAreaSize);
+            _iconBitmap = _showIcon ? RenderIconToBitmap(_icon, IconAreaSize) : null;
 
             // Button panel
             _buttonPanel = new Panel { Dock = DockStyle.Bottom, Height = BtnPanelHeight, BackColor = DialogTheme.Surface };
@@ -237,7 +267,7 @@ namespace mbiXaddin.Infrastructure.UI
             for (int i = 0; i < defs.Length; i++)
             {
                 var def = defs[i];         // Local copy — important for closure capture
-                bool primary = (i == 0);
+                bool primary = _confirmLabel != null ? def.Result == DialogResult.Yes : (i == 0);
 
                 var btn = new FluentButton
                 {
@@ -265,20 +295,40 @@ namespace mbiXaddin.Infrastructure.UI
             int n = _buttonPanel.Controls.Count;
             if (n == 0) return;
 
-            int bw = DialogTheme.ButtonWidth, bh = DialogTheme.ButtonHeight, sp = DialogTheme.ButtonSpacing;
-            int total = n * bw + (n - 1) * sp;
-            int x0 = _isRtl ? ContentPad : (_buttonPanel.Width - ContentPad - total);
+            int bh = DialogTheme.ButtonHeight, sp = DialogTheme.ButtonSpacing;
+            int total = ButtonRowWidth();
+            int x = _isRtl ? ContentPad : (_buttonPanel.Width - ContentPad - total);
             int y = (_buttonPanel.Height - bh) / 2 - 4;
 
             for (int i = 0; i < n; i++)
             {
                 int idx = _isRtl ? (n - 1 - i) : i;
-                _buttonPanel.Controls[idx].SetBounds(x0 + i * (bw + sp), y, bw, bh);
+                Control button = _buttonPanel.Controls[idx];
+                int bw = ButtonWidthFor(button.Text);
+                button.SetBounds(x, y, bw, bh);
+                x += bw + sp;
             }
+        }
+
+        /// <summary>The fixed width, or for the confirm mock the label's width plus 16 px each side (Supabase px-4).</summary>
+        private int ButtonWidthFor(string text)
+        {
+            if (_confirmLabel == null) return DialogTheme.ButtonWidth;
+            using (var font = new Font("Segoe UI", 9.5f))
+                return Math.Max(DialogTheme.ButtonWidth, TextRenderer.MeasureText(text, font).Width + DialogTheme.Scale(32));
+        }
+
+        private int ButtonRowWidth()
+        {
+            var defs = GetButtonDefs();
+            int total = 0;
+            foreach (var def in defs) total += ButtonWidthFor(def.Text);
+            return total + (defs.Length - 1) * DialogTheme.ButtonSpacing;
         }
 
         private (string Text, DialogResult Result)[] GetButtonDefs()
         {
+            if (_confirmLabel != null) return new[] { ("Cancel", DialogResult.No), (_confirmLabel, DialogResult.Yes) };
             switch (_buttons)
             {
                 case MessageBoxButtons.OKCancel: return new[] { ("OK", DialogResult.OK), ("Cancel", DialogResult.Cancel) };

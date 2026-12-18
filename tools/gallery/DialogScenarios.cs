@@ -15,7 +15,35 @@ namespace mbi.gallery
     {
         public const string Surface = "ModernDialog";
 
-        public static IEnumerable<Scenario> All() => DialogCases.All.Select(Create);
+        public static IEnumerable<Scenario> All() => DialogCases.All.Select(Create).Concat(ConfirmMock());
+
+        // SX-367 study mock (#778), never merged. Real title and message from UpdateCommand.cs:368-370 and the Arabic
+        // case of RunVisualTest; each confirm label is ILLUSTRATIVE (no module produces one yet).
+        private const string UnsavedTitle = "Unsaved Work Detected";
+        private const string UnsavedMessage = "You have new unsaved workbooks that will be lost if you continue.\n\n" +
+                                              "Would you like to save them before restarting?";
+
+        private static IEnumerable<Scenario> ConfirmMock()
+        {
+            var cases = new[]
+            {
+                ("short label", UnsavedMessage, UnsavedTitle, "Restart", false),
+                ("long label", UnsavedMessage, UnsavedTitle, "Restart without saving", false),
+                ("Arabic RTL", "\u062a\u0645\u062a \u0645\u0632\u0627\u0645\u0646\u0629 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0628\u0646\u062c\u0627\u062d.\n\n\u062a\u0645 \u062a\u062d\u062f\u064a\u062b 42 \u062c\u062f\u0648\u0644.",
+                    "\u0627\u0643\u062a\u0645\u0644\u062a \u0627\u0644\u0645\u0632\u0627\u0645\u0646\u0629", "\u0645\u062a\u0627\u0628\u0639\u0629", true),
+            };
+            foreach (bool icon in new[] { false, true })
+            {
+                foreach (var c in cases)
+                {
+                    var (state, message, title, label, rtl) = c;
+                    string name = "Confirm mock, " + (icon ? "family icon" : "no icon") + ", " + state;
+                    yield return new Scenario(Surface, name, new[] { ScenarioSize.Content }, ShowMode.Modal,
+                        () => { var d = new ModernDialog(message, title, label, rtl, icon); TurnOffBuzz(d); return d; },
+                        form => form.Opacity >= 1.0, Markers);
+                }
+            }
+        }
 
         private static Scenario Create(DialogCase dialogCase)
         {
