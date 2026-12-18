@@ -113,6 +113,19 @@ namespace Platform.Tests.Validation
         }
 
         [Fact]
+        public void A_shared_key_s_title_shows_the_key_as_the_read_s_own_message_does()
+        {
+            TableSnapshot twoColumns = Piles.Read(Piles.Schema(null, "Mark", "Support"), Piles.Headers,
+                Row("P1", 1.0, null, null, "pier"), Row("P1", 2.0, null, null, "Pier"));
+            string longMark = new string('M', 45);
+            TableSnapshot longKey = Piles.Read(Row(longMark, 1.0), Row(longMark, 2.0));
+
+            Assert.Equal("The key 'P1 / Pier' is on rows 2, 3.", Assert.Single(TableFindings.Of(twoColumns, null)).Title);
+            Assert.Equal("The key '" + new string('M', 40) + "...' is on rows 2, 3.", Assert.Single(TableFindings.Of(longKey, null)).Title);
+            Assert.Contains("'P1 / Pier'", twoColumns.Problems[0].Message);   // the read's own message shows it the same way
+        }
+
+        [Fact]
         public void Rows_without_a_key_share_one_finding_per_rule_and_column_and_its_detail_names_the_other_rows()
         {
             TableSnapshot table = Piles.Read(Row(null, 1.0), Row("P2", 2.0), Row(null, "x"), Row(null, 3.0));
