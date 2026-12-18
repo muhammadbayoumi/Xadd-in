@@ -62,6 +62,20 @@ namespace Sync.Tests
             Assert.DoesNotContain("returnnewList<T>();}", body.Substring(0, body.IndexOf("catch", StringComparison.Ordinal)));
         }
 
+        [Theory]
+        [InlineData("rawDefs", "defsLeftOut")]
+        [InlineData("rawCols", "colsLeftOut")]
+        [InlineData("rawSources", "sourcesLeftOut")]
+        [InlineData("rawMaps", "mapsLeftOut")]
+        public void The_completeness_gate_counts_the_rows_left_out(string raw, string leftOut)
+        {
+            // #749 gate, arch-req SHOULD-2: a tab whose every row is Critical must not read "raw errors: 0" alone.
+            string meta = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            var calls = SourceTextGuard.CallArguments(meta, "CollectCriticalFailure(");
+            Assert.Contains(calls, c => c.EndsWith("," + raw + "," + leftOut + ".Count"));
+        }
+
         [Fact]
         public void The_keys_left_out_reach_the_orphan_cleanup_of_a_fresh_sync()
         {
