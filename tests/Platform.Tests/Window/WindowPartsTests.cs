@@ -372,15 +372,17 @@ namespace Platform.Tests.Window
                 IntPtr unused = window.Handle;
                 window.SetContent(view.Root);
                 view.Show(new WindowContent(new PageGroup[0]), new Bodies(), new ShellViewInfo("StationX", null, "Book1"));
-                window.ClientSize = new Size(1052, 600);
+                // 1,000 wide: within a CI runner's 1,024-pixel screen, which caps a window's width.
+                window.ClientSize = new Size(1000, 600);
                 int pixels = view.WidthRoot.ClientSize.Width;
-                Assert.Equal(1052, pixels);
-                Assert.Equal(1052, view.WidthRoot.LogicalWidth);
-                // 1,052 pixels hold 701 logical pixels at 150 %: the sidebar stays, 480 pixels wide.
-                ChangeDpi(window, 144);
+                Assert.Equal(1000, pixels);
+                Assert.Equal(1000, view.WidthRoot.LogicalWidth);
+                Assert.Equal(320, view.WidthRoot.Sidebar.Width);
+                // The same 1,000 pixels hold 800 logical pixels at 125 %: the sidebar stays, 400 pixels wide.
+                ChangeDpi(window, 120);
                 Assert.Equal(pixels, view.WidthRoot.ClientSize.Width);
-                Assert.Equal(701, view.WidthRoot.LogicalWidth);
-                Assert.Equal(480, view.WidthRoot.Sidebar.Width);
+                Assert.Equal(800, view.WidthRoot.LogicalWidth);
+                Assert.Equal(400, view.WidthRoot.Sidebar.Width);
             }
         }
 
