@@ -157,5 +157,59 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { "4", "1", "3" }, rig.Table.Rows.Select(r => r.Key));
             Assert.True(rig.Service.CanUndo);
         }
+
+        // #770 gate round 2, architecture MUST-1, MUST-2, SHOULD-1, SHOULD-2 (the reviewer's probes).
+
+
+        // N1: Replace sets E's Before to the undo's value before knowing the undo will be written.
+        [Fact] public void A_newer_edit_replacing_part_of_a_waiting_undo_that_is_then_refused_undoes_to_the_cells_value()
+        {   Rig rig = Three();
+            rig.Service.Submit(new EditBatch("S").Set("items", rig.At(5), "Length", N(25)).Set("items", rig.At(4), "Name", T("x")));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Undo().Status);
+            rig.Store.SetCell("items", 4, "Name", T("hand"));   // the undo's other cell, changed by hand: the undo is refused on retry
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("E").Set("items", rig.At(5), "Length", N(27))).Status);
+            Assert.Equal(EditRefusal.Conflict, rig.Ended.Last(t => t.Batch.Description == "S").Refusal);
+            Assert.Equal(N(27), rig.Cell(5, "Length"));
+            Assert.Equal("E", rig.Service.UndoDescription);
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            Assert.Equal(N(25), rig.Cell(5, "Length")); }   // the value before E
+
+        // N2: Apply's read refused, then RunTable's read succeeds on the first run: no re-check.
+        [Fact] public void An_undo_whose_first_read_is_refused_is_still_checked_before_it_writes()
+        {   Rig rig = Three();
+            rig.Service.Submit(new EditBatch("Insert").InsertRow("items", 1, NewRow(7, "new")));
+            rig.Store.SetCell("items", 5, "Length", N(99));
+            rig.Script.ReadsRefused = 2;   // Apply's fresh read and ReadStale
+            EditTicket ticket = rig.Service.Undo();
+            Assert.Equal(EditStatus.Refused, ticket.Status);
+            Assert.Equal(N(99), rig.Cell(5, "Length")); }
+
+        // N3: key rules skipped for undo: a key a hand change took meanwhile is written again.
+        [Fact] public void An_undo_of_a_rekey_never_writes_a_key_another_row_took_by_hand()
+        {   Rig rig = Three();
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Renumber").Set("items", rig.At(4), "No", N(9))).Status);
+            rig.Store.SetCell("items", 6, "No", N(1));   // by hand: key 1 is free, the user takes it
+            rig.Service.Reload();
+            EditTicket ticket = rig.Service.Undo();
+            TableSnapshot table = rig.Store.Read(Items()).Snapshot;
+            Assert.True(ticket.Status == EditStatus.Refused,
+                        ticket.Status + "; keys now " + string.Join(",", table.Rows.Select(r => r.SheetRow + "=" + r.Key))); }
+
+        // N4: ReadBackInserted reads at Finish, so a hand change read while the batch waited on another table becomes the step's own.
+        [Fact] public void A_hand_change_read_while_a_batch_waited_is_not_taken_as_the_steps_own()
+        {   Rig rig = Three();
+            rig.Script.DeletesBusy = 1;
+            EditTicket t = rig.Service.Submit(new EditBatch("Two tables").Set("items", rig.At(4), "Name", T("set")).InsertRow("items", 1, NewRow(7, "new"))
+                                                                          .DeleteRow("parts", new RowRef("P1", 2)));
+            Assert.Equal(EditStatus.Waiting, t.Status);
+            Assert.Equal(4, rig.Store.Read(Items()).Snapshot.BodyRowCount);
+            rig.Store.SetCell("items", 5, "Length", N(99));   // typed in the window's new row while the batch waits
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Written, rig.Ended.Last().Status);
+            EditTicket undo = rig.Service.Undo();
+            Assert.Equal(EditRefusal.Conflict, undo.Refusal);
+            Assert.Equal(N(99), rig.Cell(5, "Length")); }
     }
 }
