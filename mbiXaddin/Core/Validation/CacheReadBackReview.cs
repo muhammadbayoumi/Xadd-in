@@ -5,7 +5,8 @@
  * Decides what the cache read-back (MetadataOrchestrator.ReadEntities) does with one cached config row,
  * and logs its findings. Lifted out of the orchestrator so it can be tested (TESTING.md rule 2).
  *
- *   - A Critical finding drops the row from the cache load; anything else keeps it.
+ *   - A Critical finding drops the row from the cache load; anything else keeps it. The rule is ConfigRowRule's,
+ *     the same the online fetch follows (#729).
  *   - Each finding is logged at Warn: a config finding the owner fixes in the sheet ([GUIDE] Log.md §2.4,
  *     #706 answer A). It was Debug for kept rows (#700).
  *   - Each finding is logged ONCE per session. The cache is read back many times in one session (boot,
@@ -46,7 +47,7 @@ namespace mbiXaddin.Core.Validation
             if (findings.Count == 0) return true;
             hadFindings = true;
 
-            bool keep = !findings.Any(f => f.Severity == ValidationSeverity.Critical);
+            bool keep = ConfigRowRule.Keeps(findings);
             string key = ValidationOrchestrator.ExtractEntityKey(entity);
             string outcome = "read back from the cache, " +
                 (keep ? "the row is kept" : "the row is dropped from the cache load");

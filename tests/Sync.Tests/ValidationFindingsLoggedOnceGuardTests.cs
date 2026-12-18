@@ -38,18 +38,51 @@ namespace Sync.Tests
         }
 
         [Fact]
-        public void The_metadata_fetch_tells_the_validator_the_row_is_kept()
+        public void The_metadata_fetch_tells_the_validator_what_happens_to_the_row()
         {
             string dense = SourceTextGuard.Dense(
                 Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
-            string body = SourceTextGuard.Body(dense, "privatevoidValidateAndAlertBatch<T>(");
+            string body = SourceTextGuard.Body(dense, "privateintKeepRowsWithoutCriticalFindings<T>(");
 
             Assert.Contains("FailureOutcome=MetadataRowKeptOutcome", body);
+            Assert.Contains("CriticalOutcome=MetadataRowDroppedOutcome", body);
             Assert.Contains("SourceTable=sourceTable", body);
         }
 
         [Fact]
-        public void The_kept_outcome_does_not_claim_a_rejection()
+        public void The_metadata_fetch_leaves_out_the_rows_the_rule_drops()
+        {
+            // #729: the fetch keeps what ConfigRowRule keeps (Core.Tests' ConfigRowRuleTests run the rule) and
+            // replaces the fetched rows with them, so nothing dropped is saved or registered.
+            string dense = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            string body = SourceTextGuard.Body(dense, "privateintKeepRowsWithoutCriticalFindings<T>(");
+
+            Assert.Contains("varkept=ConfigRowRule.KeptRows(rows,summary.Reports);", body);
+            Assert.Contains("rows.Clear();rows.AddRange(kept);", body);
+        }
+
+        [Fact]
+        public void Every_tab_is_filtered_before_the_gate_the_save_and_the_registry()
+        {
+            string dense = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            string body = SourceTextGuard.Body(dense, "privateasyncTaskRunOnlinePipeline(");
+
+            int gate = body.IndexOf("CollectCriticalFailure(", StringComparison.Ordinal);
+            int save = body.IndexOf("PersistTier1ToSqlite(", StringComparison.Ordinal);
+            int build = body.IndexOf("BuildAndRegister(", StringComparison.Ordinal);
+            Assert.True(gate >= 0 && save > gate && build > save, "The pipeline's order changed - re-anchor this guard.");
+
+            foreach (var tab in new[] { "rawDefs", "rawCols", "rawSources", "rawMaps", "rawViews", "rawRibbonControls" })
+            {
+                int at = body.IndexOf("KeepRowsWithoutCriticalFindings(" + tab + ".Valid,", StringComparison.Ordinal);
+                Assert.True(at >= 0 && at < gate, tab + " must be filtered before the completeness gate.");
+            }
+        }
+
+        [Fact]
+        public void The_kept_outcome_does_not_claim_a_rejection_and_the_dropped_one_says_left_out()
         {
             // Read unscrubbed: the outcome is a string literal.
             string path = Path.Combine(SourceTextGuard.RepoRoot(),
@@ -61,6 +94,11 @@ namespace Sync.Tests
 
             Assert.Contains("kept", line, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("reject", line, StringComparison.OrdinalIgnoreCase);
+
+            int dropAt = source.IndexOf("MetadataRowDroppedOutcome =", StringComparison.Ordinal);
+            Assert.True(dropAt >= 0, "MetadataRowDroppedOutcome is gone - re-anchor this guard.");
+            string dropped = source.Substring(dropAt, source.IndexOf(';', dropAt) - dropAt);
+            Assert.Contains("left out", dropped, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]

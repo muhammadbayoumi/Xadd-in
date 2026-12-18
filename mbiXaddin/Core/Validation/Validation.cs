@@ -147,6 +147,12 @@ namespace mbiXaddin.Core.Validation
         /// </summary>
         public string FailureOutcome { get; set; }
 
+        /// <summary>
+        /// What the caller does with a row that has a Critical finding, when that differs from
+        /// <see cref="FailureOutcome"/> (the metadata fetch leaves such a row out, #729). Null: FailureOutcome.
+        /// </summary>
+        public string CriticalOutcome { get; set; }
+
         public static ValidationContext Default =>
             new ValidationContext();
 

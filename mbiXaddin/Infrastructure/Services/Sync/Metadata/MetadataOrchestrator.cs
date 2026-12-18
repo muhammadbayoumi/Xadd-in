@@ -289,6 +289,20 @@ namespace mbiXaddin.Infrastructure.Services
                 LogFetchErrors("SYS_EXPORT_VIEWS", rawViews);
                 LogFetchErrors("SYS_RIBBON_CONTROLS", rawRibbonControls);
 
+                // ═══════════ PHASE 1.05: ENTITY VALIDATION ═══════════
+                // Each entity's own Validate() runs here, and a row with a Critical finding is left out
+                // before anything is saved or registered — the rule the cache read-back follows too, so a
+                // sheet gives the same registry online and after a cache boot (ConfigRowRule, #729).
+                // It runs before the completeness gate: a tab whose every row is Critical then counts as
+                // a tab with no valid rows, and a good cache is not overwritten with nothing.
+                scope?.Update("Metadata", "Validating metadata...");
+                int defsLeftOut = KeepRowsWithoutCriticalFindings(rawDefs.Valid, "SYS_DEFINITIONS");
+                KeepRowsWithoutCriticalFindings(rawCols.Valid, "SYS_SCHEMA_RULES");
+                KeepRowsWithoutCriticalFindings(rawSources.Valid, "SYS_DATA_SOURCES");
+                KeepRowsWithoutCriticalFindings(rawMaps.Valid, "SYS_DATA_MAP");
+                KeepRowsWithoutCriticalFindings(rawViews.Valid, "SYS_EXPORT_VIEWS");
+                KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
+
                 // ═══════════ PHASE 1.1: COMPLETENESS GATE (D3/D6) ═══════════
                 // One coherent generation or none: the 4 REGISTRY-CRITICAL sheets must all be
                 // positively fresh before anything is persisted — a partial fetch must never
@@ -313,8 +327,8 @@ namespace mbiXaddin.Infrastructure.Services
                 if (rawDefs.Valid.Count == 0)
                     throw new MetadataFetchException(new[]
                     {
-                        rawDefs.Errors.Count > 0
-                            ? $"SYS_DEFINITIONS fetched OK but ALL {rawDefs.Errors.Count} row(s) were rejected by parsing/validation."
+                        rawDefs.Errors.Count + defsLeftOut > 0
+                            ? $"SYS_DEFINITIONS fetched OK but ALL {rawDefs.Errors.Count + defsLeftOut} row(s) were rejected by parsing/validation."
                             : "SYS_DEFINITIONS fetched OK but the published sheet contains 0 rows (server-side configuration)."
                     });
 
@@ -334,22 +348,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogWarning(
                         $"SYS_RIBBON_CONTROLS fetch failed ({rawRibbonControls.FailReason}) — cached ribbon controls preserved.",
                         SourceName);
-
-                // ═══════════ PHASE 1.25: ENTITY VALIDATION ═══════════
-                // Run each entity's own Validate() method (declared via
-                // IValidatableEntity) and surface failures as persistent
-                // alerts in the ETL Inspector. Without this phase, 55 of
-                // the 60 declared validation rules would never execute at
-                // sync time — only TableDefinitionEntity rules ran via
-                // SyncManager's per-entity validation, the other 6 entity
-                // types had their Validate() methods written but never called.
-                scope?.Update("Metadata", "Validating metadata...");
-                ValidateAndAlertBatch(rawDefs.Valid, "SYS_DEFINITIONS");
-                ValidateAndAlertBatch(rawCols.Valid, "SYS_SCHEMA_RULES");
-                ValidateAndAlertBatch(rawSources.Valid, "SYS_DATA_SOURCES");
-                ValidateAndAlertBatch(rawMaps.Valid, "SYS_DATA_MAP");
-                ValidateAndAlertBatch(rawViews.Valid, "SYS_EXPORT_VIEWS");
-                ValidateAndAlertBatch(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
 
                 // ═══════════ PHASE 1.5: PERSIST TO SQLite (transactional) ═══════════
                 // Optional sheets pass NULL on a failed fetch → their cached tables are left
@@ -824,40 +822,41 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ============================================================
-        // VALIDATION HELPER — bridges ValidationOrchestrator to alerts
+        // VALIDATION — one rule for what a finding does to its row (#729)
         // ============================================================
 
-        /// <summary>
-        /// Runs ValidateBatch on a collection of entities and converts every
-        /// failed result into a persistent alert visible in ETL Inspector.
-        /// </summary>
-        /// <typeparam name="T">Entity type implementing IValidatableEntity.</typeparam>
-        /// <param name="entities">Entities just read from TSV — unfiltered.</param>
-        /// <param name="sourceTable">Logical source table name (e.g. "SYS_DATA_SOURCES"),
-        /// embedded in the logged message so the developer can see which sheet a finding came from.</param>
-        /// <remarks>
-        /// SAFETY:
-        ///   - Never throws. Validation failures are non-fatal at this stage —
-        ///     they are logged for the developer, but the sync continues. Hard validation
-        ///     happens later in SyncManager (per-entity, with rejection).
-        ///
-        /// Each finding is logged ONCE, by the validator, at the finding's own level, naming the tab and the
-        /// key (#700, #706 answer A). The row is kept whatever the finding: fetch-time validation only reports.
-        /// </remarks>
-        /// <summary>What happens to a metadata row that fails validation at fetch time: nothing — it is kept.</summary>
+        /// <summary>What happens to a metadata row whose findings are not Critical: it is kept.</summary>
         internal const string MetadataRowKeptOutcome = "The row is kept, saved and registered; fix it in the sheet.";
 
-        private void ValidateAndAlertBatch<T>(IEnumerable<T> entities, string sourceTable)
+        /// <summary>What happens to a metadata row with a Critical finding: it is left out (ConfigRowRule, #729).</summary>
+        internal const string MetadataRowDroppedOutcome =
+            "The row is left out: not saved and not registered; fix it in the sheet.";
+
+        /// <summary>
+        /// Validates the rows just fetched from one config tab and removes, in place, each row with a Critical
+        /// finding (ConfigRowRule), so it is neither saved nor registered: the cache read-back drops the same
+        /// rows, so the registry is the same online and after a cache boot (#729, the owner's answer on #706).
+        /// </summary>
+        /// <param name="rows">The fetch's valid rows; rows with a Critical finding are removed from it.</param>
+        /// <param name="sourceTable">The tab (e.g. "SYS_DEFINITIONS"), named in each finding's line.</param>
+        /// <remarks>
+        /// Each finding is logged ONCE, by the validator, at the finding's own level, naming the tab and the
+        /// key (#700); its verdict says whether the row is kept or left out. Never throws: when validation
+        /// itself fails, the rows are kept as fetched and the failure is logged.
+        /// </remarks>
+        /// <returns>How many rows were left out.</returns>
+        private int KeepRowsWithoutCriticalFindings<T>(List<T> rows, string sourceTable)
             where T : IValidatableEntity
         {
-            if (entities == null) return;
+            if (rows == null || rows.Count == 0) return 0;
 
             try
             {
-                var summary = _validator.ValidateBatch(entities, new ValidationContext
+                var summary = _validator.ValidateBatch(rows, new ValidationContext
                 {
                     SourceTable = sourceTable,
                     FailureOutcome = MetadataRowKeptOutcome,
+                    CriticalOutcome = MetadataRowDroppedOutcome,
                 });
 
                 if (summary == null || summary.Failed == 0)
@@ -867,22 +866,30 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogInfo(
                         $"[VALIDATE/{sourceTable}] {summary?.Total ?? 0} entities validated, all passed.",
                         SourceName);
-                    return;
+                    return 0;
                 }
+
+                var kept = ConfigRowRule.KeptRows(rows, summary.Reports);
+                int dropped = rows.Count - kept.Count;
+                rows.Clear();
+                rows.AddRange(kept);
 
                 // A count only: each finding already has its one line, written by the validator above.
                 _log.LogWarning(
                     $"[VALIDATE/{sourceTable}] {summary.Failed}/{summary.Total} entities failed validation; " +
-                    "their findings are logged above. The rows are still saved and registered.",
+                    $"their findings are logged above. {dropped} with a critical finding left out, " +
+                    $"{kept.Count} saved and registered.",
                     SourceName);
+                return dropped;
             }
             catch (Exception ex)
             {
-                // Validation must never crash the sync. Log and swallow.
+                // Validation must never crash the sync. Log and keep the rows as fetched.
                 _log.LogWarning(
                     $"[VALIDATE/{sourceTable}] Batch validation failed unexpectedly: {ex.Message}. " +
-                    "Sync will continue without alerts for this batch.",
+                    "The rows are kept as fetched.",
                     SourceName);
+                return 0;
             }
         }
     }
