@@ -27,6 +27,19 @@ namespace mbi.platform.editing
         /// </summary>
         public static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
 
+        /// <summary>
+        /// A key in the one form <see cref="KeyComparer"/> treats as equal: each UTF-16 unit in the invariant upper case,
+        /// one at a time, which is how OrdinalIgnoreCase compares on .NET Framework. Never string.ToUpperInvariant, which
+        /// also folds letters outside the BMP that KeyComparer keeps apart (#821).
+        /// </summary>
+        /// <param name="key">A key; not null.</param>
+        public static string FoldKey(string key)
+        {
+            var folded = new char[key.Length];
+            for (int i = 0; i < key.Length; i++) folded[i] = char.ToUpperInvariant(key[i]);
+            return new string(folded);
+        }
+
         private const char KeySeparator = '\u001F';
         private const int QuotedLength = 40;
         private const int RowsNamed = 5;
