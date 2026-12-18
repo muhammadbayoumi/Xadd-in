@@ -158,6 +158,64 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void A_blank_row_that_moved_is_a_change_though_the_keys_keep_their_order()
+        {
+            CellValue[] blank = { CellValue.Empty, CellValue.Empty, CellValue.Empty };
+            Rig rig = new Rig(Row(1, "a", 10), blank, Row(2, "b", 20));
+            rig.Store.MoveRow("items", 5, 6);
+
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.ReadChanged();
+
+            Assert.Single(rig.Changes);
+            Assert.Equal(new[] { 4, 5 }, rig.Table.Rows.Select(r => r.SheetRow));
+        }
+
+        [Fact]
+        public void An_empty_table_moved_down_the_sheet_is_a_change()
+        {
+            Rig rig = new Rig();
+            rig.Store.Remove("items");
+            rig.Store.Add("items", "Demo_Items", HeaderRow + 2, Headers, new CellValue[0][]);
+
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.ReadChanged();
+
+            Assert.Single(rig.Changes);
+            Assert.Equal(HeaderRow + 2, rig.Table.HeaderRow);
+        }
+
+        [Fact]
+        public void A_value_turned_into_a_formula_giving_the_same_value_is_a_change()
+        {
+            Rig rig = Three();
+            Assert.False(rig.Table.HasFormulas);
+            rig.Script.Formulas = true;
+
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.ReadChanged();
+
+            Assert.Single(rig.Changes);
+            Assert.True(rig.Table.HasFormulas);
+        }
+
+        [Fact]
+        public void A_window_write_not_read_back_then_reverted_by_hand_lets_the_next_edit_through()
+        {
+            Rig rig = Three();
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(5), "Length", N(25))).Status);
+            rig.Store.SetCell("items", 5, "Length", N(20));
+
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.ReadChanged();
+            EditTicket ticket = rig.Service.Submit(new EditBatch("Name").Set("items", rig.At(6), "Name", T("z")));
+
+            Assert.Equal(EditStatus.Written, ticket.Status);
+            Assert.Equal(T("z"), rig.Cell(6, "Name"));
+        }
+
+        [Fact]
         public void A_hand_rekey_is_named_with_the_change()
         {
             Rig rig = Three();
