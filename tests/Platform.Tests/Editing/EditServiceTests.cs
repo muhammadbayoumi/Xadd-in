@@ -51,14 +51,28 @@ namespace Platform.Tests.Editing
             /// <summary>The next write, insert or delete throws.</summary>
             public bool ThrowNext;
 
+            /// <summary>How many reads reached the store, refused ones included.</summary>
+            public int Reads;
+
+            /// <summary>Runs inside the next write, as Excel raises <c>SheetChange</c> inside a <c>Value2</c> write (SP-E2, #130).</summary>
+            public Action DuringWrite;
+
             public ReadResult Read(TableSchema schema)
             {
+                Reads++;
                 if (ReadsRefused == 0) return _inner.Read(schema);
                 ReadsRefused--;
                 return ReadResult.Fail(ReadOutcome, "Read refused as asked.");
             }
 
-            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => After(() => _inner.Write(schema, writes));
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => After(() =>
+            {
+                WriteResult result = _inner.Write(schema, writes);
+                Action during = DuringWrite;
+                DuringWrite = null;
+                during?.Invoke();
+                return result;
+            });
 
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 After(() => _inner.InsertRows(schema, position, rows));
