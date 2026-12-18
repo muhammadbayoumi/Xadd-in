@@ -28,8 +28,28 @@ REPO = ARGS[0] if ARGS else os.path.abspath(os.path.join(os.path.dirname(os.path
 OUT = ARGS[1] if len(ARGS) > 1 else os.path.join(HERE, "index.html")
 SKEL = HERE  # mbi-ask's builder skeleton, copied beside this file: mbi_ask_builder.py and overlap.js
 
-sys.path.insert(0, os.path.join(REPO, "tools", "rebarx"))
-import pile_model as m  # noqa: E402
+# The model as the owner answered on (#774): the model moves on after each answer (#670 rounded the cut lengths up to
+# 25 mm, #669 gave the ring BS 8666's shape 75), and a page records what the owner saw. So the model is read from the
+# commit below, through git; the case is example-p1-whole-mm, the lengths to the whole mm as before #670.
+MODEL_AT = "03cb6caf406b209f89686ed5b00d0e4d3be6d54e"
+
+
+def _model_at(sha):
+    import subprocess
+    import tempfile
+    src = subprocess.run(["git", "-C", REPO, "show", f"{sha}:tools/rebarx/pile_model.py"],
+                         capture_output=True, check=True).stdout
+    path = os.path.join(tempfile.gettempdir(), f"pile_model-{sha[:12]}.py")
+    with open(path, "wb") as fh:
+        fh.write(src)
+    spec = importlib.util.spec_from_file_location("pile_model", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["pile_model"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+m = _model_at(MODEL_AT)
 
 _spec = importlib.util.spec_from_file_location("mbi_ask_builder", os.path.join(SKEL, "mbi_ask_builder.py"))
 sk = importlib.util.module_from_spec(_spec)
@@ -114,7 +134,7 @@ def check(page):
 
 # ---- the model, as the R2 page reads it ---------------------------------------------------------------------------
 
-EXAMPLE = next(c for c in m.cases() if c["id"] == "example-p1")["input"]
+EXAMPLE = next(c for c in m.cases() if c["id"] == "example-p1-whole-mm")["input"]
 
 
 def project(spiral_to=12000.0):
