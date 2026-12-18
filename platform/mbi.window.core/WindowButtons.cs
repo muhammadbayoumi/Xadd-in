@@ -22,10 +22,16 @@ namespace mbi.window.core
     /// </summary>
     public static class WindowButtons
     {
+        /// <summary>A1.1's id: the menu.</summary>
+        public const string MenuId = "a1.menu";
+
+        /// <summary>A1.2's id: the sidebar toggle.</summary>
+        public const string SidebarToggleId = "a1.sidebar-toggle";
+
         private static readonly ButtonRow[] List =
         {
-            Fixed("A1.1", decided: false, Button("a1.menu", "menu")),
-            Fixed("A1.2", decided: true, Button("a1.sidebar-toggle", "panel-left")),
+            Fixed("A1.1", decided: false, Button(MenuId, "menu")),
+            Fixed("A1.2", decided: true, Button(SidebarToggleId, "panel-left")),
             Fixed("A1.3", decided: true, Button(NavigationButtons.BackId, "chevron-left")),
             Fixed("A1.4", decided: true, Button(NavigationButtons.ForwardId, "chevron-right")),
             PerProduct("A1.5", decided: false, Button("a1.mode-switch")),

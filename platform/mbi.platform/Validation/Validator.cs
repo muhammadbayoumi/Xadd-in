@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
+using mbi.platform.hosting;
 using mbi.platform.modules;
 
 namespace mbi.platform.validation
@@ -14,7 +15,10 @@ namespace mbi.platform.validation
         /// <summary>The set the views show; <see cref="FindingSet.Empty"/> before the first run. Read on the UI thread.</summary>
         FindingSet Current { get; }
 
-        /// <summary>Raised on the UI thread when <see cref="Current"/> changes, with how it differs from the set before.</summary>
+        /// <summary>
+        /// Raised when <see cref="Current"/> changes, with how it differs from the set before, inside the window's dispatcher
+        /// (<see cref="IShellDispatcher"/>), so a handler may touch the shell's controls (design 3.3 rule 2).
+        /// </summary>
         event EventHandler<FindingsChanged> Changed;
     }
 
@@ -51,7 +55,7 @@ namespace mbi.platform.validation
         private readonly Func<WorkbookSnapshot, CancellationToken, Task<FindingSet>> _stageTwo;
         private readonly Func<string, string> _sectionOf;
         private readonly IValidationScheduler _scheduler;
-        private readonly IUiDispatcher _dispatcher;
+        private readonly IShellDispatcher _dispatcher;
         private readonly IModuleLog _log;
         private readonly TimeSpan _debounce;
         private readonly List<ModelChange> _changes = new List<ModelChange>();
@@ -64,13 +68,14 @@ namespace mbi.platform.validation
         /// <param name="stageTwo">The module's checks: <see cref="mbi.platform.hosting.IShellContent.ValidateAsync"/>. Pure, no COM, no UI.</param>
         /// <param name="sectionOf">The section a table's stage-1 findings count in, from its table id; null for none.</param>
         /// <param name="scheduler">The debounce's timer and the background thread.</param>
-        /// <param name="dispatcher">Excel's UI thread, where a run's result is published.</param>
+        /// <param name="dispatcher">The window's dispatcher, where a run's result is published: <see cref="Changed"/>'s
+        /// handlers are the shell's views (design 3.3 rule 2).</param>
         /// <param name="log">Where a run that fails is recorded.</param>
         /// <param name="debounce">How long the tables stay unchanged before a run starts; the host chooses it.</param>
         /// <exception cref="ArgumentNullException">An argument other than <paramref name="sectionOf"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="debounce"/> is below zero.</exception>
         public Validator(EditService edits, Func<WorkbookSnapshot, CancellationToken, Task<FindingSet>> stageTwo,
-                         Func<string, string> sectionOf, IValidationScheduler scheduler, IUiDispatcher dispatcher,
+                         Func<string, string> sectionOf, IValidationScheduler scheduler, IShellDispatcher dispatcher,
                          IModuleLog log, TimeSpan debounce)
         {
             _edits = edits ?? throw new ArgumentNullException(nameof(edits));
@@ -114,7 +119,7 @@ namespace mbi.platform.validation
 
         private void OnModelChanged(object sender, ModelChange change)
         {
-            _changes.Add(change);
+            if (change.Rekeyed.Count > 0) _changes.Add(change);   // the comparison reads a change only for its rekeys
             CancelRun();
             CancelWait();
             _wait = _scheduler.After(_debounce, () =>
@@ -176,14 +181,23 @@ namespace mbi.platform.validation
         }
 
         /// <summary>
-        /// Stage 1's findings first, then stage 2's; a stage-2 finding with the key of one already there is the same finding,
-        /// and is left out. The passed count is stage 2's; the fingerprint is the snapshot's, never the module's word.
+        /// Stage 1's findings first, then stage 2's. A stage-2 finding with the key of one of stage 1's is the same finding:
+        /// the module's copy takes its place, since it may add what stage 1 never does (what it blocks, its fixes). The passed
+        /// count is stage 2's; the fingerprint is the snapshot's, never the module's word.
         /// </summary>
         private static FindingSet Merge(IReadOnlyList<Finding> stageOne, FindingSet stageTwo, string fingerprint)
         {
-            var keys = new HashSet<string>(stageOne.Select(finding => finding.Key), StringComparer.Ordinal);
             var findings = new List<Finding>(stageOne);
-            if (stageTwo != null) findings.AddRange(stageTwo.Findings.Where(finding => keys.Add(finding.Key)));
+            if (stageTwo != null)
+            {
+                var at = new Dictionary<string, int>(StringComparer.Ordinal);
+                for (int i = 0; i < findings.Count; i++) at[findings[i].Key] = i;
+                foreach (Finding finding in stageTwo.Findings)
+                {
+                    if (at.TryGetValue(finding.Key, out int i)) findings[i] = finding;
+                    else findings.Add(finding);
+                }
+            }
             return new FindingSet(findings, stageTwo?.PassedCount ?? 0, fingerprint);
         }
 

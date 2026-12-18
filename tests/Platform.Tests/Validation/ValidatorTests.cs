@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform;
 using mbi.platform.editing;
+using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.validation;
 using Platform.Tests.Editing;
@@ -27,6 +28,10 @@ namespace Platform.Tests.Validation
             public readonly List<(TimeSpan Delay, Action Action, Box Handle)> Waits = new List<(TimeSpan, Action, Box)>();
             public int Started;
 
+            /// <summary>When set, stage 2 starts only on <see cref="RunBackground"/>, as on a thread that starts late.</summary>
+            public bool Defer;
+            public readonly Queue<Action> Late = new Queue<Action>();
+
             public IDisposable After(TimeSpan delay, Action action)
             {
                 var handle = new Box();
@@ -37,7 +42,15 @@ namespace Platform.Tests.Validation
             public Task<T> Background<T>(Func<Task<T>> work)
             {
                 Started++;
-                return work();
+                if (!Defer) return work();
+                var start = new TaskCompletionSource<bool>();
+                Late.Enqueue(() => start.SetResult(true));
+                return start.Task.ContinueWith(_ => work(), TaskContinuationOptions.ExecuteSynchronously).Unwrap();
+            }
+
+            public void RunBackground()
+            {
+                while (Late.Count > 0) Late.Dequeue()();
             }
 
             /// <summary>Runs every wait still live, as the timer would.</summary>
@@ -58,7 +71,7 @@ namespace Platform.Tests.Validation
             public void Dispose() => Disposed = true;
         }
 
-        private sealed class Ui : IUiDispatcher
+        private sealed class Ui : IShellDispatcher
         {
             public readonly Queue<Action> Posted = new Queue<Action>();
 
@@ -335,8 +348,57 @@ namespace Platform.Tests.Validation
                 rig.Ui.Drain();
 
                 Finding shown = Assert.Single(rig.Validator.Current.Findings);
-                Assert.NotSame(again, shown);   // stage 1's
-                Assert.Equal("inputs", shown.SectionId);
+                Assert.Same(again, shown);   // the module's copy, which may carry blocks and fixes stage 1 never has
+            }
+        }
+
+        [Fact]
+        public void A_stage_two_finding_with_a_stage_one_key_takes_its_place_and_keeps_its_blocks()
+        {
+            using (var rig = new Rig())
+            {
+                rig.Validator.Start();
+                Finding blocks = new Finding(TableRuleIds.WrongType, Severity.Error, "again", null, null,
+                    new[] { TableEntities.Row("piles", "P2"), TableEntities.Cell("piles", "P2", "Length") }, null, new[] { "draw" });
+                Finding later = Module("RX-02", TableEntities.Row("piles", "P1"));
+                rig.Checks.Answer(0, later, blocks);
+                rig.Ui.Drain();
+
+                Assert.Equal(new[] { blocks, later }, rig.Validator.Current.Findings);   // in stage 1's place, stage 2's own after
+                Assert.True(rig.Validator.Current.IsBlocked("draw"));
+            }
+        }
+
+        [Fact]
+        public void Stage_two_checks_the_snapshot_stage_one_read_even_when_its_thread_starts_after_a_change()
+        {
+            using (var rig = new Rig())
+            {
+                rig.Clock.Defer = true;
+                WorkbookSnapshot read = rig.Edits.Current;
+                rig.Validator.Start();
+                rig.Edits.Submit(new EditBatch("length").Set("piles", rig.Row("P2"), "Length", N(20)));
+                Assert.NotSame(read, rig.Edits.Current);
+
+                rig.Clock.RunBackground();
+                Assert.Same(read, rig.Checks.Calls[0].Snapshot);
+                Assert.True(rig.Checks.Calls[0].Token.IsCancellationRequested);
+            }
+        }
+
+        [Fact]
+        public void Current_holds_the_new_set_when_changed_is_raised()
+        {
+            using (var rig = new Rig())
+            {
+                FindingSet seen = null;
+                rig.Validator.Changed += (s, e) => seen = rig.Validator.Current;
+                rig.Validator.Start();
+                rig.Checks.Answer(0);
+                rig.Ui.Drain();
+
+                Assert.NotNull(seen);
+                Assert.Same(Assert.Single(rig.Raised).Current, seen);
             }
         }
 

@@ -635,5 +635,37 @@ namespace Window.Core.Tests
             Assert.False(new WidthShare(701, 320, 320).SidebarCompact);
             Assert.False(new WidthShare(700, 320, 320).SidebarCompact);
         }
+
+        // What the toggle's next press closes: the sidebar open at its full width, beside the page or over it. On and
+        // hidden at 700, or as icons, it is not open, and a press opens it (#824's gate, quality MUST-1).
+        [Fact]
+        public void The_sidebar_is_open_only_where_it_shows_at_its_full_width()
+        {
+            var share = new WidthShare(1000, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            Assert.True(share.SidebarOpen);
+            share.ToggleSidebar();
+            Assert.True(share.SidebarCompact);
+            Assert.False(share.SidebarOpen);
+            share.ToggleSidebar();
+            share.Resize(700);
+            Assert.True(share.SidebarOn);
+            Assert.Equal(0, share.SidebarWidth);
+            Assert.False(share.SidebarOpen);
+            share.ToggleSidebar();
+            Assert.True(share.SidebarOverPage);
+            Assert.True(share.SidebarOpen);
+            share.ToggleSidebar();
+            Assert.False(share.SidebarOpen);
+        }
+
+        [Fact]
+        public void A_sidebar_on_with_no_room_beside_a_side_pane_is_not_open()
+        {
+            var share = new WidthShare(701, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            share.OpenSidePane();
+            Assert.True(share.SidebarOn);
+            Assert.Equal(0, share.SidebarWidth);
+            Assert.False(share.SidebarOpen);
+        }
     }
 }
