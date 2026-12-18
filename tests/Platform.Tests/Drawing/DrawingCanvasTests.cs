@@ -803,7 +803,15 @@ namespace Platform.Tests.Drawing
             public Exception FailWith;
             public new bool? Focus;
 
-            protected override bool ShowsFocusCue => Focus ?? base.ShowsFocusCue;
+            public readonly List<KeyValuePair<AccessibleEvents, int>> Notified = new List<KeyValuePair<AccessibleEvents, int>>();
+
+            protected override bool HasKeyboardFocus => Focus ?? base.HasKeyboardFocus;
+
+            protected override void NotifyAccessible(AccessibleEvents change, int child)
+            {
+                Notified.Add(new KeyValuePair<AccessibleEvents, int>(change, child));
+                base.NotifyAccessible(change, child);
+            }
 
             protected override void PaintScene(Graphics graphics, Scene drawn, ViewTransform through)
             {
@@ -847,7 +855,7 @@ namespace Platform.Tests.Drawing
             public Bitmap Buffer => BackBuffer;
         }
 
-        private static TestCanvas Canvas(Scene scene, int dpi, int width, int height)
+        internal static TestCanvas Canvas(Scene scene, int dpi, int width, int height)
         {
             var canvas = new TestCanvas();
             canvas.ApplyDpi(dpi);
@@ -857,17 +865,17 @@ namespace Platform.Tests.Drawing
         }
 
         // Three piles in a row, each a closed square 1 m wide, 2 DIP outline, 1 m apart.
-        private static Scene Piles(string version = "v1")
+        internal static Scene Piles(string version = "v1")
             => Scene(version, Square(P1, -3), Square(P2, -0.5), Square(P3, 2));
 
-        private static Primitive Square(EntityRef entity, double left)
+        internal static Primitive Square(EntityRef entity, double left)
             => new Polygon(entity, new[] { new Point2(left, -0.5), new Point2(left + 1, -0.5), new Point2(left + 1, 0.5), new Point2(left, 0.5) },
                            new IReadOnlyList<Point2>[0], "drawing.concrete.area", new StrokeStyle("drawing.bar.1", LineKind.Solid, 6, SizeUnit.Device));
 
-        private static Scene Scene(string version, params Primitive[] primitives)
+        internal static Scene Scene(string version, params Primitive[] primitives)
             => new Scene(new Point2(0, 0), new[] { new Layer("all", "drawing.bar.1", primitives, 0) }, 1, version);
 
-        private static Polyline Line(EntityRef entity, double x1, double y1, double x2, double y2)
+        internal static Polyline Line(EntityRef entity, double x1, double y1, double x2, double y2)
             => new Polyline(entity, new[] { new Point2(x1, y1), new Point2(x2, y2) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 2, SizeUnit.Device));
 
         private static DrawingLabel Text(EntityRef entity, double x, double y, string text, LabelAlignment alignment)
