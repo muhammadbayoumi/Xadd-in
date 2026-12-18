@@ -256,7 +256,7 @@ namespace mbi.gallery
                 Palettes = () => new List<(string, DrawingPalette)>
                 {
                     ("light · 3.01 (today)", DrawingPalettes.Light()), ("light · 3.10 (#672)", DrawingPalettes.LightMargin()),
-                    ("dark · recess", DrawingPalettes.Dark()), ("dark · lift", DrawingPalettes.DarkLifted()),
+                    ("dark · recess", DrawingPalettes.Dark()), ("dark · lift: lines on it under 3:1", DrawingPalettes.DarkLifted()),
                 },
             };
             yield return new CanvasState
@@ -266,7 +266,7 @@ namespace mbi.gallery
                 Palettes = () => new List<(string, DrawingPalette)>
                 {
                     ("light · 3.01 (today)", DrawingPalettes.Light()), ("light · 3.10 (#672)", DrawingPalettes.LightMargin()),
-                    ("dark · recess", DrawingPalettes.Dark()), ("dark · lift", DrawingPalettes.DarkLifted()),
+                    ("dark · recess", DrawingPalettes.Dark()), ("dark · lift: lines on it under 3:1", DrawingPalettes.DarkLifted()),
                 },
             };
             yield return new CanvasState
