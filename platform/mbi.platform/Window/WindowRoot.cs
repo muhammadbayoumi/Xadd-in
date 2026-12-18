@@ -74,7 +74,7 @@ namespace mbi.platform.window
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == WM_PARENTNOTIFY && IsPress(LowWord(m.WParam)))
+            if (m.Msg == WM_PARENTNOTIFY && IsPressNotice(m.WParam))
             {
                 // A press's point comes in this window's client coordinates, in lParam's two words.
                 long l = m.LParam.ToInt64();
@@ -83,6 +83,12 @@ namespace mbi.platform.window
             }
             base.WndProc(ref m);
         }
+
+        /// <summary>
+        /// Whether a <c>WM_PARENTNOTIFY</c>'s wParam tells of a press: any mouse button down (left, right, middle, X), not
+        /// a child created or destroyed. The low word is the event; an X button's high word names which one.
+        /// </summary>
+        internal static bool IsPressNotice(IntPtr wParam) => IsPress(LowWord(wParam));
 
         private static int LowWord(IntPtr value) => (int)(value.ToInt64() & 0xFFFF);
 

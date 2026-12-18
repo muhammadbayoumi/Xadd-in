@@ -72,8 +72,14 @@ namespace mbi.platform.window
         /// <summary>The window's width in whole logical pixels, as the root last shared it.</summary>
         public int LogicalWidth => _share.Width;
 
-        /// <summary>The user's choice to show the sidebar open (<see cref="WidthShare.SidebarOn"/>), which A1's toggle names.</summary>
-        public bool SidebarOn => _share.SidebarOn;
+        /// <summary>Whether the sidebar shows open, beside the page or over it (<see cref="WidthShare.SidebarOpen"/>), which A1's toggle names.</summary>
+        public bool SidebarOpen => _share.SidebarOpen;
+
+        /// <summary>
+        /// Raised each time the width has been shared again and the parts laid out by it: after a change, a resize or a
+        /// DPI change, so what reads the share (the toggle's words) never lags it.
+        /// </summary>
+        public event EventHandler Shared;
 
         /// <summary>Whether the sidebar shows its icons only (<see cref="WidthShare.SidebarCompact"/>).</summary>
         public bool SidebarCompact => _share.SidebarCompact;
@@ -135,6 +141,7 @@ namespace mbi.platform.window
             {
                 ResumeLayout(false);
             }
+            Shared?.Invoke(this, EventArgs.Empty);
         }
 
         private int Pixels(int logical) => logical == 0 ? 0 : DpiScale.ToPixels(logical, _dpi);

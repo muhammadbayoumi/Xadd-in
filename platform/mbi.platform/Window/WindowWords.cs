@@ -18,14 +18,14 @@ namespace mbi.platform.window
 
         /// <summary>The window's name for one of its own buttons, by its id in the button list (#267).</summary>
         /// <param name="id">The button's id.</param>
-        /// <param name="on">For the sidebar toggle: whether the sidebar is open now.</param>
-        public static string Of(string id, bool on = false)
+        /// <param name="open">For the sidebar toggle: whether the sidebar shows open now, so a press closes it.</param>
+        public static string Of(string id, bool open = false)
         {
             switch (id)
             {
-                case "a1.menu": return "Menu";
+                case WindowButtons.MenuId: return "Menu";
                 // Fluent 2's Nav: "Collapse navigation" and "Expand navigation" (#181's map, row A1, [F-NAV]).
-                case "a1.sidebar-toggle": return on ? "Collapse navigation" : "Expand navigation";
+                case WindowButtons.SidebarToggleId: return open ? "Collapse navigation" : "Expand navigation";
                 case NavigationButtons.BackId: return "Back";
                 case NavigationButtons.ForwardId: return "Forward";
                 default: return id;

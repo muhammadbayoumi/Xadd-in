@@ -41,12 +41,13 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _api = api ?? throw new ArgumentNullException(nameof(api));
 
-            var a1 = new ButtonPart("A1", id => id == "a1.sidebar-toggle" ? new ButtonAction(ToggleSidebar) : null);
+            var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
             _status = new StatusLine(theme);
             _page = new Panel { BackColor = theme.Background };
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
             _root = new WindowRoot { Dock = DockStyle.Fill, BackColor = theme.Background };
+            _width.Shared += OnShared;
             _root.Pressed = OnPressed;
             _root.Escape = CloseSidebarOverPage;
             _root.MovePane = MovePane;
@@ -129,16 +130,17 @@ namespace mbi.platform.window
             _window.HandleCreated -= OnWindowHandleCreated;
             _window.WindowDpiChanged -= OnWindowDpiChanged;
             _window.Resize -= OnWindowResize;
+            _width.Shared -= OnShared;
             _body?.Dispose();
             _root.Dispose();
         }
 
-        // A1's toggle: the latest press decides (#281), and the toggle's words say what the next press does.
-        private void ToggleSidebar()
-        {
-            _width.Change(s => s.ToggleSidebar());
-            _top.SetSidebarOn(_width.SidebarOn);
-        }
+        // A1's toggle: the latest press decides (#281).
+        private void ToggleSidebar() => _width.Change(s => s.ToggleSidebar());
+
+        // The toggle's words say what its next press does, after every sharing of the width: a press, and a resize across
+        // 700 that hides or shows the sidebar (#824's gate, quality MUST-1).
+        private void OnShared(object sender, EventArgs e) => _top.SetSidebarOpen(_width.SidebarOpen);
 
         // NavigationView's light dismiss: a press outside the sidebar over the page closes it. A press on the toggle is the
         // toggle's own, which closes it by its click.
@@ -160,31 +162,41 @@ namespace mbi.platform.window
         // focus.
         private bool MovePane(bool forward)
         {
-            Control[] panes = { _top.A1, _width.Sidebar, _width.PageColumn, _width.SidePane, _width.ActivityPanel };
+            Control[] panes = Panes;
             int current = Array.FindIndex(panes, p => p.ContainsFocus);
             int next = WindowRoot.NextPane(panes.Length, current, forward, i => Takes(panes[i]));
             if (next < 0 || next == current) return next >= 0;
             Control pane = panes[next];
-            if (pane is ToolStrip) return pane.Focus();
-            return pane.SelectNextControl(null, true, true, true, false);
+            var strip = pane as ToolStrip;
+            if (strip == null) return pane.SelectNextControl(null, true, true, true, false);
+            // A strip takes the focus on its first item that acts, which then draws the focus ring (WindowRenderer).
+            if (!strip.Focus()) return false;
+            FirstActing(strip)?.Select();
+            return true;
         }
+
+        /// <summary>The panes F6 moves between, in reading order: A1, B, C, D and D5.</summary>
+        internal Control[] Panes => new Control[] { _top.A1, _width.Sidebar, _width.PageColumn, _width.SidePane, _width.ActivityPanel };
 
         // Whether a pane holds a control the focus can go to: a strip with an item that acts, or any control that is a tab
         // stop and can be selected.
-        private static bool Takes(Control pane)
+        internal static bool Takes(Control pane)
         {
             if (!pane.Visible || !pane.Enabled) return false;
+            // A ToolStrip is never CanSelect (WinForms turns its Selectable style off), yet Focus() takes it: what counts
+            // is an item that acts (#824's gate: the CanSelect test had kept F6 out of A1).
             var strip = pane as ToolStrip;
-            if (strip != null)
-            {
-                if (!strip.CanSelect) return false;
-                foreach (ToolStripItem item in strip.Items)
-                    if (item.Available && item.Enabled) return true;
-                return false;
-            }
+            if (strip != null) return FirstActing(strip) != null;
             foreach (Control child in pane.Controls)
                 if ((child.TabStop && child.CanSelect) || Takes(child)) return true;
             return false;
+        }
+
+        private static ToolStripItem FirstActing(ToolStrip strip)
+        {
+            foreach (ToolStripItem item in strip.Items)
+                if (item.Available && item.Enabled) return item;
+            return null;
         }
 
         private static string FirstPage(WindowContent content)

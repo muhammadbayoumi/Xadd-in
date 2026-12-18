@@ -76,9 +76,12 @@ namespace Platform.Tests.Window
             {
                 ToolStripItem toggle = Top(view).A1.Items["a1.sidebar-toggle"];
                 Assert.Equal(0, view.WidthRoot.Sidebar.Width);
+                // The sidebar is on but hidden: the next press opens it, and the toggle says so (#824's gate, MUST-1).
+                Assert.Equal("Expand navigation", toggle.AccessibleName);
 
                 toggle.PerformClick();
                 Assert.True(view.WidthRoot.SidebarOverPage);
+                Assert.Equal("Collapse navigation", toggle.AccessibleName);
                 Assert.Equal(new Rectangle(0, 0, 320, view.WidthRoot.Height), view.WidthRoot.Sidebar.Bounds);
 
                 // A press inside the sidebar keeps it open.
@@ -116,6 +119,71 @@ namespace Platform.Tests.Window
             }
         }
 
+        // WM_PARENTNOTIFY tells of a child created or destroyed as well as of a press: only a button down is a press, with
+        // any of the five buttons (#824's gate, tests SHOULD-1 and SHOULD-5).
+        [Theory]
+        [InlineData(0x0201, true)]          // WM_LBUTTONDOWN
+        [InlineData(0x0204, true)]          // WM_RBUTTONDOWN
+        [InlineData(0x0207, true)]          // WM_MBUTTONDOWN
+        [InlineData(0x0001020B, true)]      // WM_XBUTTONDOWN, XBUTTON1 in the high word
+        [InlineData(0x0002020B, true)]      // WM_XBUTTONDOWN, XBUTTON2
+        [InlineData(0x0001, false)]         // WM_CREATE
+        [InlineData(0x0002, false)]         // WM_DESTROY
+        [InlineData(0x0202, false)]         // WM_LBUTTONUP
+        [InlineData(0x0200, false)]         // WM_MOUSEMOVE
+        public void Only_a_button_down_is_a_press(int wParam, bool press)
+        {
+            Assert.Equal(press, WindowRoot.IsPressNotice(new IntPtr(wParam)));
+        }
+
+        // F6 walks the panes in reading order: A1, B, C, D, D5 (Microsoft's keyboard accelerators; #181 -7741202976).
+        [Fact]
+        public void F6_s_panes_are_A1_B_C_D_and_D5_in_reading_order()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1000))
+            {
+                Assert.Equal(new Control[] { Top(view).A1, view.WidthRoot.Sidebar, view.WidthRoot.PageColumn,
+                    view.WidthRoot.SidePane, view.WidthRoot.ActivityPanel }, view.Panes);
+            }
+        }
+
+        // A pane takes F6 only where it shows and holds something that acts: a strip with an enabled item, or a control that
+        // is a tab stop (#824's gate, tests SHOULD-2). The controls stand alone, so no window is shown.
+        [Fact]
+        public void A_pane_takes_F6_only_where_it_shows_something_that_acts()
+        {
+            using (var strip = new ToolStrip())
+            using (var empty = new Panel())
+            using (var page = new Panel())
+            using (var hidden = new Panel { Visible = false })
+            using (var off = new Panel { Enabled = false })
+            {
+                var item = new ToolStripButton("a") { Enabled = false };
+                strip.Items.Add(item);
+                Assert.False(WindowView.Takes(strip));
+                // A ToolStrip is never CanSelect, so this is the case that kept F6 out of A1.
+                Assert.False(strip.CanSelect);
+                item.Enabled = true;
+                Assert.True(WindowView.Takes(strip));
+                item.Available = false;
+                Assert.False(WindowView.Takes(strip));
+
+                Assert.False(WindowView.Takes(empty));
+                page.Controls.Add(new Label());
+                Assert.False(WindowView.Takes(page));
+                var inner = new Panel();
+                inner.Controls.Add(new TextBox());
+                page.Controls.Add(inner);
+                Assert.True(WindowView.Takes(page));
+
+                hidden.Controls.Add(new TextBox());
+                Assert.False(WindowView.Takes(hidden));
+                off.Controls.Add(new TextBox());
+                Assert.False(WindowView.Takes(off));
+            }
+        }
+
         [Fact]
         public void A_child_s_other_news_is_not_a_press()
         {
@@ -141,6 +209,25 @@ namespace Platform.Tests.Window
                 Assert.True(root.Key(Keys.Escape));
                 Assert.False(view.WidthRoot.SidebarOverPage);
                 Assert.False(root.Key(Keys.Escape | Keys.Shift));
+            }
+        }
+
+        // A window narrowed to 700 with the sidebar open hides it, so the toggle's next press opens it: its words follow
+        // the resize as well as a press (#824's gate, quality MUST-1).
+        [Fact]
+        public void A_window_narrowed_to_700_names_the_toggle_for_opening_and_widened_for_closing()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1000))
+            {
+                ToolStripItem toggle = Top(view).A1.Items["a1.sidebar-toggle"];
+                Assert.Equal("Collapse navigation", toggle.AccessibleName);
+                window.ClientSize = new Size(700, 600);
+                Assert.Equal(0, view.WidthRoot.Sidebar.Width);
+                Assert.Equal("Expand navigation", toggle.AccessibleName);
+                window.ClientSize = new Size(1000, 600);
+                Assert.Equal(320, view.WidthRoot.Sidebar.Width);
+                Assert.Equal("Collapse navigation", toggle.AccessibleName);
             }
         }
 

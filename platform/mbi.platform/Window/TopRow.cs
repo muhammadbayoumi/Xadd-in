@@ -27,15 +27,13 @@ namespace mbi.platform.window
         // Supabase's header starts 16 in: pl-4 (apps/studio/components/layouts/Navigation/LayoutHeader/LayoutHeader.tsx@86c813ec:118).
         private const int StartPad = 16;
 
-        private const string ToggleId = "a1.sidebar-toggle";
-
         private readonly CaptionButtons _caption;
         private readonly ToolStrip _a1;
         private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
         private readonly List<Image> _images = new List<Image>();
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
-        private bool _sidebarOn = true;
+        private bool _sidebarOpen = true;
 
         /// <param name="theme">The colours.</param>
         /// <param name="a1">The window's part A1, whose places the row draws.</param>
@@ -102,17 +100,18 @@ namespace mbi.platform.window
         public void SetWindowActive(bool active) => _caption.WindowActive = active;
 
         /// <summary>Names the sidebar toggle for what its press does: collapse the open sidebar, or expand it.</summary>
-        public void SetSidebarOn(bool on)
+        /// <param name="open">Whether the sidebar shows open (<see cref="WidthShare.SidebarOpen"/>).</param>
+        public void SetSidebarOpen(bool open)
         {
-            if (_sidebarOn == on) return;
-            _sidebarOn = on;
+            if (_sidebarOpen == open) return;
+            _sidebarOpen = open;
             DrawButtons();
         }
 
         /// <summary>Whether a point on the screen lies on the sidebar toggle: a press there is the toggle's, not outside the sidebar.</summary>
         public bool IsOnToggle(Point screen)
         {
-            ToolStripItem toggle = _a1.Items[ToggleId];
+            ToolStripItem toggle = _a1.Items[WindowButtons.SidebarToggleId];
             if (toggle == null || !_a1.IsHandleCreated || !toggle.Available) return false;
             return _a1.RectangleToScreen(toggle.Bounds).Contains(screen);
         }
@@ -122,7 +121,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             _a1.BackColor = theme.Background;
-            _a1.Renderer = new WindowRenderer(theme);
+            _a1.Renderer = new WindowRenderer(theme, () => _dpi);
             _caption.ApplyTheme(theme);
             DrawButtons();
         }
@@ -203,7 +202,7 @@ namespace mbi.platform.window
                 item.Enabled = active;
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
-                string words = WindowWords.Of(slot.Id, _sidebarOn);
+                string words = WindowWords.Of(slot.Id, _sidebarOpen);
                 string reason = slot.ReasonText ?? WindowWords.NotDecided;
                 item.ToolTipText = active ? words : words + ": " + reason;
                 item.AccessibleName = words;

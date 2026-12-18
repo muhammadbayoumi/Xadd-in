@@ -70,7 +70,7 @@ namespace mbi.gallery
             foreach (Control part in Descendants(form))
             {
                 var strip = part as ToolStrip;
-                ToolStripItem toggle = strip?.Items["a1.sidebar-toggle"];
+                ToolStripItem toggle = strip?.Items[WindowButtons.SidebarToggleId];
                 if (toggle == null) continue;
                 toggle.PerformClick();
                 return;

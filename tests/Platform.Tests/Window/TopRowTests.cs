@@ -87,10 +87,10 @@ namespace Platform.Tests.Window
             using (TopRow row = Row())
             {
                 ToolStripItem toggle = Item(row, "a1.sidebar-toggle");
-                row.SetSidebarOn(true);
+                row.SetSidebarOpen(true);
                 Assert.Equal("Collapse navigation", toggle.AccessibleName);
                 Assert.Equal("Collapse navigation", toggle.ToolTipText);
-                row.SetSidebarOn(false);
+                row.SetSidebarOpen(false);
                 Assert.Equal("Expand navigation", toggle.AccessibleName);
                 Assert.Equal("Expand navigation", toggle.ToolTipText);
             }
@@ -168,5 +168,39 @@ namespace Platform.Tests.Window
             Assert.Throws<ArgumentNullException>(() => new TopRow(Dark, A1(() => { }), null));
             Assert.Throws<ArgumentException>(() => new TopRow(Dark, new ButtonPart("A2", id => null), api));
         }
+
+        // An inactive button's icon is drawn in IconDisabled, the acting one's in IconForeground: the icon's most covered
+        // pixels take its colour, nearer it than the other role, within GDI+'s anti-aliasing (#824's gate, tests SHOULD-3).
+        [Theory]
+        [MemberData(nameof(Dpis))]
+        public void An_inactive_button_s_icon_takes_the_disabled_colour_and_the_toggle_s_the_rest_colour(int dpi)
+        {
+            using (TopRow row = Row(dpi: dpi))
+            {
+                AssertIconIn((Bitmap)Item(row, "a1.menu").Image, Dark.IconDisabled, Dark.IconForeground);
+                AssertIconIn((Bitmap)Item(row, NavigationButtons.BackId).Image, Dark.IconDisabled, Dark.IconForeground);
+                AssertIconIn((Bitmap)Item(row, "a1.sidebar-toggle").Image, Dark.IconForeground, Dark.IconDisabled);
+            }
+        }
+
+        private static void AssertIconIn(Bitmap icon, Color expected, Color other)
+        {
+            int most = 0;
+            for (int y = 0; y < icon.Height; y++)
+                for (int x = 0; x < icon.Width; x++)
+                    most = Math.Max(most, icon.GetPixel(x, y).A);
+            Assert.True(most > 0, "The icon is empty.");
+            for (int y = 0; y < icon.Height; y++)
+                for (int x = 0; x < icon.Width; x++)
+                {
+                    Color c = icon.GetPixel(x, y);
+                    if (c.A != most) continue;
+                    Assert.True(Distance(c, expected) <= 3, "A pixel of " + c + " is not " + expected + ".");
+                    Assert.True(Distance(c, expected) < Distance(c, other));
+                }
+        }
+
+        private static int Distance(Color a, Color b) =>
+            Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
     }
 }

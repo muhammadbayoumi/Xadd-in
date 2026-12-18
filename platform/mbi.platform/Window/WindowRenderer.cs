@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
+using mbi.platform.hosting;
 
 namespace mbi.platform.window
 {
@@ -17,11 +18,18 @@ namespace mbi.platform.window
     internal sealed class WindowRenderer : ToolStripProfessionalRenderer
     {
         private readonly WindowTheme _theme;
+        private readonly Func<int> _dpi;
 
-        /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
-        public WindowRenderer(WindowTheme theme) : base(new WindowColorTable(theme))
+        /// <param name="theme">The colours.</param>
+        /// <param name="dpi">
+        /// The strip's DPI now, as its owner holds it: a strip's own <c>DeviceDpi</c> stays 96 for a Per Monitor v2 form in
+        /// Excel (SP-S2, #131; IShellWindowApi), so the renderer never reads it.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="theme"/> or <paramref name="dpi"/> is null.</exception>
+        public WindowRenderer(WindowTheme theme, Func<int> dpi) : base(new WindowColorTable(theme))
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            _dpi = dpi ?? throw new ArgumentNullException(nameof(dpi));
             RoundedEdges = false;
         }
 
@@ -42,7 +50,7 @@ namespace mbi.platform.window
         private void DrawFocus(ToolStripItemRenderEventArgs e)
         {
             if (!e.Item.Selected || e.ToolStrip == null || !e.ToolStrip.Focused) return;
-            int width = Math.Max(1, (int)Math.Round(2 * e.ToolStrip.DeviceDpi / 96.0));
+            int width = Math.Max(1, DpiScale.ToPixels(2, _dpi()));
             using (var pen = new Pen(_theme.Focus, width) { Alignment = PenAlignment.Inset })
                 e.Graphics.DrawRectangle(pen, 0, 0, e.Item.Width, e.Item.Height);
         }

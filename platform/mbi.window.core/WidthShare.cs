@@ -108,6 +108,13 @@ namespace mbi.window.core
         /// </summary>
         public bool ShowsModeSwitch => SidebarOpenBeside();
 
+        /// <summary>
+        /// Whether the sidebar shows open at its full width, beside the page or over it: what A1's toggle's next press
+        /// closes. Otherwise (its icons, or hidden where it has no room) the next press opens it, so the toggle's words
+        /// follow this, not <see cref="SidebarOn"/>: at 700 the sidebar is on and hidden, and a press opens it.
+        /// </summary>
+        public bool SidebarOpen => _sidebarOverPage || SidebarOpenBeside();
+
         /// <summary>Takes the window's new width.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is under 0.</exception>
         public void Resize(int width)
