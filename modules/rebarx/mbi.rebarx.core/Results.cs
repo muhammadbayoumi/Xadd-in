@@ -61,17 +61,22 @@ namespace mbi.rebarx.core
         /// <param name="shape">The bar's shape.</param>
         public static string Code(BarShapeReference reference, BarShape shape)
         {
-            Name(reference);    // refuses a reference RebarX does not know
-            switch (shape)
+            switch (reference)
             {
-                case BarShape.Straight:
-                    return "00";
-                case BarShape.Helix:
-                    return "77";
-                case BarShape.Ring:
-                    return "75";
+                case BarShapeReference.Bs8666Of2005:
+                    switch (shape)
+                    {
+                        case BarShape.Straight:
+                            return "00";
+                        case BarShape.Helix:
+                            return "77";
+                        case BarShape.Ring:
+                            return "75";
+                        default:
+                            throw new ArgumentOutOfRangeException(nameof(shape), shape, "RebarX has no such bar shape.");
+                    }
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(shape), shape, "RebarX has no such bar shape.");
+                    throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
             }
         }
 
