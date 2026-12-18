@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using mbi.platform.hosting;
 
 namespace mbi.gallery
 {
@@ -56,7 +57,7 @@ namespace mbi.gallery
             return new Size(Holding(LogicalSize.Value.Width, dpi), Holding(LogicalSize.Value.Height, dpi));
         }
 
-        private static int Holding(int logical, int dpi) => (int)Math.Ceiling(logical * (double)dpi / 96);
+        private static int Holding(int logical, int dpi) => (int)Math.Ceiling(logical * (double)dpi / DpiScale.Default);
 
         /// <summary>
         /// Null for <see cref="Content"/> and for a <see cref="Logical"/> size; otherwise the client size the harness sets
