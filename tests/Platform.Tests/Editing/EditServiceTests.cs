@@ -7,7 +7,7 @@ using Xunit;
 namespace Platform.Tests.Editing
 {
     /// <summary>SH-2 t4 (#550): EditBatch and EditService.Submit over the in-memory store (design 3.6.4, 3.6.5).</summary>
-    public class EditServiceTests
+    public partial class EditServiceTests
     {
         private const int HeaderRow = 3;
 
@@ -104,9 +104,13 @@ namespace Platform.Tests.Editing
             public readonly List<ModelChange> Changes = new List<ModelChange>();
             public readonly List<EditTicket> Ended = new List<EditTicket>();
 
-            public Rig(params CellValue[][] rows)
+            public Rig(params CellValue[][] rows) : this(Headers, rows)
             {
-                Store.Add("items", "Demo_Items", HeaderRow, Headers, rows);
+            }
+
+            public Rig(string[] headers, params CellValue[][] rows)
+            {
+                Store.Add("items", "Demo_Items", HeaderRow, headers, rows);
                 Store.Add("parts", "Demo_Parts", 1, new[] { "Part" }, new[] { new[] { T("P1") } });
                 Script = new Script(Store);
                 Service = new EditService(new[] { Items(), Parts() }, Script, TextHasher.Instance);
