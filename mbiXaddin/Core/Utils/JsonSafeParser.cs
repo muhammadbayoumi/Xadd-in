@@ -117,6 +117,28 @@ namespace mbiXaddin.Core.Utils
             }
         }
 
+        /// <summary>
+        /// Same as <see cref="TryParse{T}(string, string, string, ILoggerService)"/>, but logs nothing: the
+        /// failure comes back in <paramref name="failure"/> (null on success) for a caller that reports it
+        /// itself — an entity, which has no logger, turns it into a validation finding (#700).
+        /// </summary>
+        public static T TryParse<T>(string rawJson, out string failure) where T : class, new()
+        {
+            failure = null;
+            if (string.IsNullOrWhiteSpace(rawJson))
+                return new T();
+
+            try
+            {
+                return JsonConvert.DeserializeObject<T>(rawJson) ?? new T();
+            }
+            catch (Exception ex)
+            {
+                failure = ex.Message;
+                return new T();
+            }
+        }
+
         // ─────────────────────────────────────────────────────────────────
         // SECTION 2: JObject → T (ConfigResolver)
         // ─────────────────────────────────────────────────────────────────

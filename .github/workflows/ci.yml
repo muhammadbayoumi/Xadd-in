@@ -28,10 +28,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to the same branch makes an in-flight run pointless.
+# On a pull request or a dispatch, a newer push to the same branch makes an in-flight run pointless, so it
+# cancels it. A push to main is never cancelled (#742): each merge commit needs its own finished run, the
+# guard mbi-review's step 7 waits on. One shared group cancelled main's run on the previous merge and, with
+# cancel-in-progress off, would still drop a pending run when a third push queued. So each push to main
+# gets a group of its own, keyed by its SHA, and the cancel flag is off for pushes as well.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -46,13 +50,99 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Two commits, for the scope step: a pull request's checkout is GitHub's merge of the PR into main,
+          # and its first parent is main as merged, so HEAD^1..HEAD is exactly what the PR changes.
+          fetch-depth: 2
+
+      # A PR whose every changed file is docs skips the code suite below, and this job still ends green,
+      # so the 'Test suite' check is green on the head SHA (the owner's decision on mbi-skills#183).
+      # The filter lives in this step, not in `paths-ignore`: a workflow that does not run leaves no check
+      # at all on the head, and a gate that reads the green by SHA would wait for it forever.
+      #
+      # WHAT COUNTS AS DOCS, and nothing else does. None of it is built, linked into a project or published:
+      #   docs/**                    the record and its pages (release.yml builds from mbiXaddin/, platform/,
+      #                              modules/; no test under tests/ reads a file under docs/)
+      #   BACKLOG.md, CLAUDE.md      at the root
+      #   .claude/*.md               the skills' profiles
+      #   tests/TESTING.md, tools/<folder>/README.md
+      # Not docs: RELEASE_NOTES.md (release.yml publishes its top section), the .md files under mbiXaddin/
+      # (the add-in's project lists them), and any other path. A file not on the list runs everything.
+      #
+      # THE DOCS' OWN TESTS: a folder under docs/ that holds test_*.py is tested whenever a file in it, or
+      # in a folder below it, changes, whatever else the PR changes. A push to main runs all of them.
+      #
+      # A push to main, a manual run, or a PR whose list cannot be read runs everything.
+      - name: Decide what this run tests
+        id: scope
+        shell: pwsh
+        run: |
+          $docs = @('^docs/', '^BACKLOG\.md$', '^CLAUDE\.md$', '^\.claude/[^/]+\.md$', '^tests/TESTING\.md$', '^tools/[^/]+/README\.md$')
+
+          # Paths as they are: git quotes a non-ASCII name ("docs/...\330...") unless core.quotePath is off, and
+          # a quoted path matches no pattern. Arabic file names are common here.
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $code = $true
+          $docTests = @()
+          if ('${{ github.event_name }}' -eq 'pull_request') {
+              $changed = @(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
+              if ($LASTEXITCODE -ne 0 -or $changed.Count -eq 0) {
+                  Write-Host '::warning::The PR''s changed files could not be read; everything runs.'
+              } else {
+                  $notDocs = @($changed | Where-Object { $f = $_; -not ($docs | Where-Object { $f -match $_ }) })
+                  $code = $notDocs.Count -gt 0
+                  Write-Host "$($changed.Count) changed file(s), $($notDocs.Count) of them not docs."
+                  foreach ($f in $changed | Where-Object { $_ -like 'docs/*' }) {
+                      $dir = $f.Substring(0, $f.LastIndexOf('/'))
+                      while ($dir) {
+                          if (Get-ChildItem -LiteralPath $dir -Filter 'test_*.py' -File -ErrorAction SilentlyContinue) { $docTests += $dir }
+                          $cut = $dir.LastIndexOf('/')
+                          $dir = if ($cut -gt 0) { $dir.Substring(0, $cut) } else { $null }
+                      }
+                  }
+              }
+          } else {
+              $docTests = @(git -c core.quotePath=false ls-files ':(glob)docs/**/test_*.py' | ForEach-Object { $_.Substring(0, $_.LastIndexOf('/')) })
+          }
+          $docTests = @($docTests | Sort-Object -Unique)
+
+          if (-not $code) {
+              Write-Host 'Every changed file is docs: the code test suite is skipped.'
+              "Every changed file is docs (mbi-skills#183): the code test suite was skipped." >> $env:GITHUB_STEP_SUMMARY
+          }
+          "code=$($code.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "doc_tests=$($docTests -join ';')" >> $env:GITHUB_OUTPUT
+
+      - name: Set up Python for the docs' own tests
+        if: steps.scope.outputs.doc_tests != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # --import-mode=importlib: two folders may each hold a test_check_state.py, and pytest's default mode
+      # refuses two test modules with one name. The folders come in through the environment, never spliced
+      # into the script, because they are file names a PR chose.
+      - name: Run the docs' own tests
+        if: steps.scope.outputs.doc_tests != ''
+        shell: pwsh
+        env:
+          DOC_TESTS: ${{ steps.scope.outputs.doc_tests }}
+        run: |
+          $folders = @($env:DOC_TESTS -split ';' | Where-Object { $_ })
+          Write-Host "Docs' own tests in: $($folders -join ', ')"
+          python -m pip install --quiet pytest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -m pytest -q --import-mode=importlib -p no:cacheprovider @folders
+          exit $LASTEXITCODE
 
       - name: Set up .NET 8
+        if: steps.scope.outputs.code == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
 
       - name: Cache NuGet packages
+        if: steps.scope.outputs.code == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
@@ -85,6 +175,7 @@ jobs:
       #   file, an import or a condition can set them, and a reader that misses one falls back to a
       #   single run whose second framework overwrites the first again (merge gate, #101).
       - name: Run tests
+        if: steps.scope.outputs.code == 'true'
         shell: pwsh
         run: |
           $projects = Get-ChildItem -Path tests -Filter *.csproj -Recurse | Sort-Object FullName
@@ -164,7 +255,7 @@ jobs:
 
       # Kept whatever the outcome: when a project reports zero tests the TRX is the only evidence of why.
       - name: Upload test results
-        if: always()
+        if: always() && steps.scope.outputs.code == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: test-results

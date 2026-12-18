@@ -35,7 +35,9 @@
  * remains — used by the Update-Table menu.
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Logging;   // ConfigCell — the one name of a config cell in a log line
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.UI;   // RibbonText.Clamp — enforce the ribbon 1024-char text limit
@@ -335,7 +337,7 @@ namespace mbiXaddin.UI.Commands
             {
                 bool isLarge = btn.ControlSize ==
                     Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-                ApplyButtonIcon(btn, fileIcon, iconService, isLarge);
+                ApplyButtonIcon(btn, fileIcon, iconService, item.Context.EntityKey, isLarge);
             }
 
             return btn;
@@ -351,7 +353,8 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = RibbonText.Clamp(view.SUPER_TIP);
             // Decision 2-A: canonical resolver — view.ICON now supports files AND Mso:/bare ids like
             // every other icon column, instead of the old raw-OfficeImageId-only behavior.
-            IconRef.Apply(btn, view.ICON, iconService, logger: null, context: "RibbonContentBuilder.ViewButton", isLarge: false);
+            IconRef.Apply(btn, view.ICON, iconService, logger: null,
+                context: ConfigCell.Name("SYS_EXPORT_VIEWS", entityKey + "." + view.VIEW_KEY, "ICON"), isLarge: false);
             btn.Tag = $"{entityKey}|{view.VIEW_KEY}";
             btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
             return btn;
@@ -512,8 +515,10 @@ namespace mbiXaddin.UI.Commands
         /// Office id; contains "." → file via IconService, falling back to a bare Office id on a
         /// miss. One precedence everywhere — see IconRef in Infrastructure/Icon.
         /// </summary>
-        private static void ApplyButtonIcon(RibbonButton btn, string icon, IIconService iconService, bool isLarge = false)
-            => IconRef.Apply(btn, icon, iconService, logger: null, context: "RibbonContentBuilder", isLarge: isLarge);
+        private static void ApplyButtonIcon(RibbonButton btn, string icon, IIconService iconService, string entityKey,
+            bool isLarge = false)
+            => IconRef.Apply(btn, icon, iconService, logger: null,
+                context: ConfigCell.Name(SystemConstants.Tables.Definitions, entityKey, "RIBBON_CONFIG.Icon"), isLarge: isLarge);
 
         /// <summary>
         /// Applies the entity's RIBBON_CONFIG icon to a sub-menu (used when an entity has
@@ -523,7 +528,9 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         private static void ApplySubMenuIcon(RibbonMenu subMenu, EntityItem item, IIconService iconService)
             => IconRef.Apply(subMenu, item?.Context?.Definition?.RIBBON_CONFIG?.Icon, iconService,
-                             logger: null, context: "RibbonContentBuilder.SubMenu", isLarge: false);
+                             logger: null,
+                             context: ConfigCell.Name(SystemConstants.Tables.Definitions, item?.Context?.EntityKey, "RIBBON_CONFIG.Icon"),
+                             isLarge: false);
 
         private static EntityState GetEntityState(
             LocalDbManager db,
