@@ -335,5 +335,41 @@ namespace mbiXaddin.Infrastructure.Services
         public bool HasSourcesLeftOutFor(string entityKey) => entityKey != null && _sourceEntities.Contains(entityKey);
 
         private static string Pair(string entity, string source) => entity.Trim() + "|" + (source ?? string.Empty).Trim();
+
+        // ── Kept beside the metadata cache (#749 gate r3): a cache boot or a restart within the 24h TTL must
+        //    know what the last live fetch left out, or ingestion empties the table and a downgrade misses it.
+        //    One record per line: "D<TAB>key<TAB>display" or "S<TAB>entity<TAB>source".
+
+        /// <summary>The keys as text, for the sync-state record beside the metadata cache.</summary>
+        public string Serialize()
+        {
+            var lines = new List<string>();
+            foreach (var d in _entities) lines.Add("D\t" + Clean(d.Key) + "\t" + Clean(d.Value));
+            foreach (var pair in _sources)
+            {
+                int bar = pair.IndexOf('|');
+                lines.Add("S\t" + Clean(pair.Substring(0, bar)) + "\t" + Clean(pair.Substring(bar + 1)));
+            }
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>Reads <see cref="Serialize"/>'s text. Null, empty or unreadable lines give nothing.</summary>
+        public static LeftOutConfigKeys Parse(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return None;
+            var defs = new List<(string, string)>();
+            var sources = new List<(string, string)>();
+            foreach (var line in text.Split('\n'))
+            {
+                var f = line.TrimEnd('\r').Split('\t');
+                if (f.Length != 3) continue;
+                if (f[0] == "D") defs.Add((f[1], f[2]));
+                else if (f[0] == "S") sources.Add((f[1], f[2]));
+            }
+            return defs.Count == 0 && sources.Count == 0 ? None : new LeftOutConfigKeys(defs, sources);
+        }
+
+        private static string Clean(string value) =>
+            (value ?? string.Empty).Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
     }
 }

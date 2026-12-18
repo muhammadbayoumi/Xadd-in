@@ -171,6 +171,35 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void LeftOutKeys_SurviveTheCacheRecord_RoundTrip()
+        {
+            // #749 gate r3: the keys are saved beside the metadata cache, so a cache boot or a restart knows them.
+            var keys = new LeftOutConfigKeys(
+                new[] { ("T_A", "Diesel\tprices"), ("T_C", null) },
+                new[] { ("T_B", "S1"), ("T_B", "") });
+
+            var back = LeftOutConfigKeys.Parse(keys.Serialize());
+
+            Assert.True(back.KeepsTable("T_A"));
+            Assert.True(back.KeepsTable("T_C"));
+            Assert.True(back.KeepsState("T_B", "S1"));
+            Assert.True(back.KeepsState("T_B", ""));
+            Assert.True(back.HasSourcesLeftOutFor("T_B"));
+            Assert.Contains(back.Definitions, d => d.Key == "T_A" && d.Value == "Diesel prices");
+            Assert.Equal(2, back.Definitions.Count());
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("garbage")]
+        [InlineData("X\ta\tb")]
+        public void LeftOutKeys_FromNoRecordOrAnUnreadableOne_AreNone(string text)
+        {
+            Assert.True(LeftOutConfigKeys.Parse(text).IsEmpty);
+        }
+
+        [Fact]
         public void VerifiedDowngrade_AlsoPurgesATableKeptBecauseItsDefinitionIsLeftOut()
         {
             // #749 gate r2 SHOULD-1: a left-out definition has no tier to compare, so a downgrade takes its table.

@@ -65,6 +65,12 @@ namespace mbiXaddin.Infrastructure.Services
     {
         private const string SourceName = "MetaOrch";
         private const string MetaSyncKey = "_METADATA_SYNC";
+
+        /// <summary>
+        /// The sync-state record that keeps the last live fetch's left-out keys beside the cache it wrote (#749).
+        /// A leading "_" keeps it out of orphan cleanup, like every bookkeeping record.
+        /// </summary>
+        internal const string LeftOutStateKey = "_CONFIG_LEFT_OUT";
         private static readonly TimeSpan MetaTtl = TimeSpan.FromHours(24);
 
         // Columns to EXCLUDE when storing DataSourceEntity (security). Sourced from SchemaGuardMap —
@@ -238,6 +244,7 @@ namespace mbiXaddin.Infrastructure.Services
                 var views = ReadEntities<ExportViewEntity>("_SYS_EXPORT_VIEWS");
 
                 BuildAndRegister(defs, cols, sources, maps, views);
+                LastLeftOut = ReadLeftOutKeys();
                 _log.LogInfo($"Offline load complete. Entities={defs.Count}", SourceName);
                 return true;
             }
@@ -307,7 +314,8 @@ namespace mbiXaddin.Infrastructure.Services
                 KeepRowsWithoutCriticalFindings(rawViews.Valid, "SYS_EXPORT_VIEWS");
                 KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
 
-                // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729).
+                // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). Saved beside
+                // the cache with the freshness marker below, and read back by LoadFromSqlite.
                 LastLeftOut = new LeftOutConfigKeys(
                     defsLeftOut.Select(d => (d.ENTITY_KEY, d.DISPLAY_NAME)),
                     sourcesLeftOut.Select(src => (src.TARGET_ENTITY_KEY, src.SOURCE_KEY)));
@@ -385,6 +393,16 @@ namespace mbiXaddin.Infrastructure.Services
                         SyncStatus = SyncStatus.Synced,
                         SyncedAt = DateTime.UtcNow,
                         DecisionHash = DateTime.UtcNow.ToString("O")
+                    });
+
+                    // What this generation left out goes with it, so a cache boot of it knows (#749).
+                    _db.SetSyncState(new SyncStateRecord
+                    {
+                        EntityKey = LeftOutStateKey,
+                        SourceKey = "*",
+                        SyncStatus = SyncStatus.Synced,
+                        SyncedAt = DateTime.UtcNow,
+                        SourceVersion = LastLeftOut.Serialize()
                     });
                 }
                 else
@@ -847,6 +865,26 @@ namespace mbiXaddin.Infrastructure.Services
         /// start of every online run; meaningful only when that run's metadata is Fresh.
         /// </summary>
         internal LeftOutConfigKeys LastLeftOut { get; private set; } = LeftOutConfigKeys.None;
+
+        /// <summary>
+        /// The left-out keys saved with the cache's generation (LeftOutStateKey). An unreadable record gives
+        /// none, with one Warn line: the cache itself still loads.
+        /// </summary>
+        private LeftOutConfigKeys ReadLeftOutKeys()
+        {
+            try
+            {
+                return LeftOutConfigKeys.Parse(_db.GetSyncState(LeftOutStateKey)?.SourceVersion);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(
+                    $"Could not read which config rows the last live fetch left out ({ex.Message}); " +
+                    "their tables are not protected this session" + FindingCodes.Suffix(FindingCodes.CfgCacheUnreadable),
+                    SourceName);
+                return LeftOutConfigKeys.None;
+            }
+        }
 
         /// <summary>
         /// Validates the rows just fetched from one config tab and removes, in place, each row with a Critical

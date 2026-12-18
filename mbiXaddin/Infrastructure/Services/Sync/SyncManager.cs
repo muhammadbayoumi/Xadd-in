@@ -304,8 +304,9 @@ namespace mbiXaddin.Infrastructure.Services
                         IngestionTrustPolicy.ShouldWithholdIngestion((int)_security.Verification);
 
                     scope.Update(SourceName, "Reconciling...");
-                    _reconciler.Reconcile(report, gate, tierNow, metaOutcome,
-                        metaOutcome == MetadataOutcome.Fresh ? _metaOrchestrator.LastLeftOut : LeftOutConfigKeys.None);
+                    // The left-out keys hold on every run: a live fetch sets them, a cache load reads them back
+                    // (#749). Orphan cleanup still runs only on a Fresh run; the purges run on any verified one.
+                    _reconciler.Reconcile(report, gate, tierNow, metaOutcome, _metaOrchestrator.LastLeftOut);
 
                     ct.ThrowIfCancellationRequested();
 

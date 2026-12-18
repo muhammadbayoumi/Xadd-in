@@ -95,9 +95,20 @@ namespace Sync.Tests
                 "LastLeftOut must be reset before this run's filter.");
 
             string sync = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"));
-            Assert.Contains(
-                "_reconciler.Reconcile(report,gate,tierNow,metaOutcome,metaOutcome==MetadataOutcome.Fresh?_metaOrchestrator.LastLeftOut:LeftOutConfigKeys.None);",
-                sync);
+            // On every run, not only a Fresh one: a cache load reads the keys back (#749 gate r3).
+            Assert.Contains("_reconciler.Reconcile(report,gate,tierNow,metaOutcome,_metaOrchestrator.LastLeftOut);", sync);
+
+            // Saved with the freshness marker of the generation that left them out, and read back on a cache load.
+            int marker = run.IndexOf("EntityKey=MetaSyncKey,", StringComparison.Ordinal);
+            Assert.True(marker >= 0, "The freshness marker is gone - re-anchor this guard.");
+            Assert.Contains("EntityKey=LeftOutStateKey,SourceKey=", run.Substring(marker));
+            Assert.Contains("SourceVersion=LastLeftOut.Serialize()", run.Substring(marker));
+            string load = SourceTextGuard.Body(meta, "publicboolLoadFromSqlite(");
+            Assert.True(load.IndexOf("LastLeftOut=ReadLeftOutKeys();", StringComparison.Ordinal)
+                        > load.IndexOf("BuildAndRegister(", StringComparison.Ordinal),
+                "LoadFromSqlite must read the left-out keys back after it registers the cache.");
+            Assert.Contains("LeftOutConfigKeys.Parse(_db.GetSyncState(LeftOutStateKey)?.SourceVersion)",
+                SourceTextGuard.Body(meta, "privateLeftOutConfigKeysReadLeftOutKeys("));
 
             // Ingestion would empty a registered table with no sources; one whose sources were left out keeps its rows.
             string ingest = SourceTextGuard.Body(sync, "privateasyncTask<EntitySyncResult>IngestEntitySafeAsync(");
