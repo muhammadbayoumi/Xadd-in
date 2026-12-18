@@ -385,6 +385,51 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void The_back_buffer_is_released_while_a_parent_or_a_grandparent_is_hidden()
+        {
+            // The window, or a pane's TabPage, is hidden: WinForms tells only children whose own Visible is still true (#850).
+            using (var outer = new Panel())
+            using (var inner = new Panel())
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                inner.Controls.Add(canvas);
+                outer.Controls.Add(inner);
+                canvas.PaintOnce();
+                Assert.True(canvas.HasBuffer);
+
+                inner.Visible = false;
+                Assert.False(canvas.HasBuffer);
+                inner.Visible = true;
+                canvas.PaintOnce();
+                Assert.True(canvas.HasBuffer);
+
+                outer.Visible = false;
+                Assert.False(canvas.HasBuffer);
+                outer.Visible = true;
+                canvas.PaintOnce();
+                Assert.True(canvas.HasBuffer);
+            }
+        }
+
+        [Fact]
+        public void After_a_move_the_new_parent_hiding_releases_the_buffer_and_the_old_one_no_longer_matters()
+        {
+            using (var old = new Panel())
+            using (var now = new Panel())
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                old.Controls.Add(canvas);
+                now.Controls.Add(canvas);
+                canvas.PaintOnce();
+
+                old.Visible = false;
+                Assert.True(canvas.HasBuffer);
+                now.Visible = false;
+                Assert.False(canvas.HasBuffer);
+            }
+        }
+
+        [Fact]
         public void The_buffer_shows_the_scene_and_the_selection_is_drawn_over_it()
         {
             using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
