@@ -136,6 +136,10 @@ namespace RebarX.Core.Tests
                 yield return new object[] { lap, 200.0, true };
                 yield return new object[] { lap, 200.5, false };
             }
+            yield return new object[] { PileTables.Projection, 0.0, true };
+            yield return new object[] { PileTables.Projection, -0.5, false };
+            yield return new object[] { PileTables.Projection, 200.0, true };
+            yield return new object[] { PileTables.Projection, 200.5, false };
             yield return new object[] { PileTables.StockLength, 1000.0, true };
             yield return new object[] { PileTables.StockLength, 999.5, false };
             yield return new object[] { PileTables.StockLength, 30000.0, true };
@@ -200,6 +204,7 @@ namespace RebarX.Core.Tests
                 case PileTables.LapSpiral: input.Preferences = Input.With(lapSpiral: value); break;
                 case PileTables.LapRing: input.Preferences = Input.With(lapRing: value); break;
                 case PileTables.MinClearSpacing: input.Preferences = Input.With(minimum: value); break;
+                case PileTables.Projection: input.Preferences = Input.With(projection: value); break;
                 case PileTables.Diameter: input.Types[0] = new PileTypeRow(0, "P1", value, 75, 12000, 2); break;
                 case PileTables.Cover: input.Types[0] = new PileTypeRow(0, "P1", 1000, value, 12000, 2); break;
                 case PileTables.CageLength: input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, value, 2); break;
@@ -2880,6 +2885,83 @@ namespace RebarX.Core.Tests
             Expect.Cell(issue.Cells.Single(), PileTables.Piles, 1, PileTables.OnKeyPlan);
             Assert.Empty(issue.Blocks);
             Assert.Equal("A1* A2*", Plan(schedule, "P1"));
+        }
+
+        // ---- The projection into the pile cap (#788) -------------------------------------------------------------
+
+        [Fact]
+        public void A_blank_projection_projects_nothing()
+        {
+            PileSchedule schedule = new Input().Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.All(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), bar => Assert.Equal(0.0, bar.From));
+        }
+
+        [Fact]
+        public void The_bars_that_reach_the_cut_off_start_the_projection_above_it_and_are_cut_again()
+        {
+            // 16T20 the whole 12 m cage, 40 bar diameters into the cap: each run, 12800 mm, is longer than a stock bar, so it
+            // is cut again into a stock bar and the rest with its lap (40 x 20): 12000 and 1600.
+            var input = new Input { Preferences = Input.With(projection: 40) };
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            List<ScheduleBar> bars = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal).ToList();
+            Assert.Equal(new[] { 12000, 1600 }, bars.Select(b => b.Length));
+            Assert.All(bars, bar => Assert.Equal(-800.0, bar.From));
+            Assert.All(bars, bar => Assert.Equal(16, bar.PerPile));
+        }
+
+        [Fact]
+        public void A_run_that_starts_below_the_cut_off_does_not_project()
+        {
+            // 16T25 to 6 m, then 16T20, the lower bars running up the smaller bar's lap (40 x 20 = 800): the T20 runs start at
+            // 5.2 m and keep their length; the T25 runs, 6 m, start 1000 mm above the cut-off.
+            var input = new Input
+            {
+                Preferences = Input.With(lapBar: SizeChangeLapBar.Smaller, lapPosition: SizeChangeLapPosition.LowerBarsRunUp,
+                                         projection: 40),
+            }.WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            List<ScheduleBar> bars = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal).ToList();
+            ScheduleBar upper = bars.Single(b => b.Bar == 25), lower = bars.Single(b => b.Bar == 20);
+            Assert.Equal(-1000.0, upper.From);
+            Assert.Equal(7000, upper.Length);
+            Assert.Equal(5200.0, lower.From);
+            Assert.Equal(6800, lower.Length);
+        }
+
+        [Fact]
+        public void An_impossible_projection_stops_the_longitudinal_bars_alone()
+        {
+            var input = new Input { Preferences = Input.With(projection: 250) };
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Projection);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, null));
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(new[] { BarRole.Longitudinal }, p1.Blocked);
+            Assert.NotEmpty(Expect.Bars(p1, BarRole.Spiral));
+            Assert.NotEmpty(Expect.Bars(p1, BarRole.Ring));
+        }
+
+        [Fact]
+        public void An_impossible_projection_stops_the_rings_where_the_bar_size_changes()
+        {
+            var input = new Input { Preferences = Input.With(projection: double.PositiveInfinity) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, null), (OutputKind.RingBars, "P1"));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked);
         }
     }
 }
