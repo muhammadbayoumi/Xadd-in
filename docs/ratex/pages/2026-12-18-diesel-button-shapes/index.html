@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>زر Diesel بشكلين</title>
+<meta name="claude:search" content="Two ribbon designs for a Diesel price button in an Excel add-in, drawn side by side: a split button whose click opens each country's latest price and whose menu opens the price history, and a single button that opens the history. A region switch and a new-sample button redraw the Excel sheets each design opens. Written in Arabic, with the Excel mock-ups in English.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e3);--mute:light-dark(#5b5650,#aaa39a);
+ --panel:light-dark(#ffffff,#211e1b);--line:light-dark(#cdc8c0,#3a3631);--brick:light-dark(#c8371e,#ef6a4f);
+ --xbg:light-dark(#ffffff,#1e1e1e);--xgrid:light-dark(#dcdcdc,#3b3b3b);--xhead:light-dark(#f2f2f2,#2a2a2a);
+ --xink:light-dark(#1f1f1f,#e8e8e8);--xmute:light-dark(#616161,#a6a6a6);--xth:light-dark(#4472c4,#3a62a8);
+ --xband:light-dark(#d9e1f2,#243046);--xgreen:light-dark(#107c41,#5fc28a);--rib:light-dark(#f7f7f7,#262626);
+ --ribline:light-dark(#d4d4d4,#454545);--hov:light-dark(#dedede,#3d3d3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.1;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(21px,2.4vw,26px);line-height:1.25;margin:0 0 8px}
+h3{font-size:18px;line-height:1.35;margin:0 0 4px}
+p{margin:0 0 10px;max-width:70ch}
+.lead{font-size:clamp(17px,1.8vw,20px);max-width:64ch}
+.lead b{color:var(--brick)}
+.mute{color:var(--mute)}
+.today{border-block:1px solid var(--line);padding-block:10px;margin-block:16px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;margin-top:18px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+button{font:inherit;min-height:44px;padding:0 14px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;border-radius:3px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+#again{border-color:var(--brick);color:var(--brick);margin-top:4px}
+main .band{padding-top:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:20px;align-items:start}
+.card{background:var(--panel);padding:18px clamp(14px,2vw,22px);border-radius:4px}
+.card.rec{outline:2px solid var(--brick);outline-offset:-2px}
+.badge{display:inline-block;background:var(--brick);color:#fff;font-size:13px;font-weight:700;padding:1px 10px;border-radius:999px;margin-inline-start:8px;vertical-align:middle}
+.cap{font-size:15px;color:var(--mute);margin:12px 0 0}
+.count{font-size:clamp(30px,3.6vw,42px);font-weight:700;line-height:1;margin:8px 0 6px}
+.count small{font-size:17px;font-weight:600;color:var(--mute)}
+.rec .count{color:var(--brick)}
+/* the ribbon, drawn as Excel shows it */
+.ribwrap{padding-top:10px}
+.ribwrap.open{padding-bottom:54px}
+.rib{direction:ltr;display:inline-block;max-width:100%;font:13px/1.3 "Segoe UI",system-ui,sans-serif;color:var(--xink);background:var(--rib);border:1px solid var(--ribline);border-radius:4px;padding-bottom:4px}
+.rt{display:flex;gap:2px;padding:4px 8px 0;border-bottom:1px solid var(--ribline)}
+.rt span{padding:4px 10px;color:var(--xmute)}
+.rt .on{color:var(--xgreen);font-weight:700;border-bottom:3px solid var(--xgreen)}
+.grp{display:flex;gap:4px;padding:8px 8px 2px}
+.c{position:relative;display:flex;flex-direction:column;align-items:center;width:84px;text-align:center;border:1px solid transparent;border-radius:3px;padding:4px 2px}
+.c svg{width:34px;height:34px;margin-bottom:4px}
+.car{font-style:normal;font-size:13px;display:block;line-height:1}
+.c.foc{border-color:var(--ribline);background:var(--xbg)}
+.sp{padding:0;border-color:var(--ribline);background:var(--xbg)}
+.sp .top{display:flex;justify-content:center;width:100%;padding:4px 0 2px;border-bottom:1px solid var(--ribline)}
+.sp .bot{width:100%;padding:3px 0 4px;background:var(--hov);border-radius:0 0 3px 3px}
+.gn{text-align:center;color:var(--xmute);border-top:1px solid var(--ribline);margin:4px 8px 0;padding-top:3px}
+.menu{position:absolute;top:100%;left:-1px;width:170px;text-align:left;background:var(--xbg);border:1px solid var(--ribline);box-shadow:0 6px 16px rgb(0 0 0 / .2);padding:4px;border-radius:0 4px 4px 4px;z-index:2}
+.mi{display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:3px;background:var(--hov)}
+.mi svg{width:18px;height:18px;margin:0}
+.ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* the sheet, drawn as the export writes it */
+.xl{direction:ltr;border:1px solid var(--xgrid);background:var(--xbg);color:var(--xink);font:13px/1.3 "Aptos","Segoe UI",Calibri,sans-serif;margin-top:8px}
+.xs{max-height:380px;overflow:auto}
+table.g{border-collapse:collapse;width:max-content;min-width:100%}
+.g th,.g td{border:1px solid var(--xgrid);padding:3px 8px;white-space:nowrap;height:24px;text-align:left}
+.g thead th{background:var(--xhead);font-weight:400;color:var(--xmute);text-align:center;position:sticky;top:0;z-index:1}
+.g tbody th{background:var(--xhead);font-weight:400;color:var(--xmute);text-align:center;min-width:36px}
+.g tr.hd td{background:var(--xth);color:#fff;font-weight:700}
+.g tr.b td{background:var(--xband)}
+.g td.n{text-align:right;font-variant-numeric:tabular-nums}
+.g td.s{font-style:italic;color:var(--xmute);text-decoration:underline dotted;text-underline-offset:3px}
+.g tr.lt th{box-shadow:inset -4px 0 0 var(--brick);color:var(--brick);font-weight:700}
+.g tr.lt td:first-of-type{font-weight:700}
+.tabs{display:flex;gap:2px;border-top:1px solid var(--xgrid);background:var(--xhead);padding:0 8px;color:var(--xmute)}
+.tabs span{padding:4px 12px}
+.tabs .on{background:var(--xbg);color:var(--xgreen);font-weight:700;border-bottom:2px solid var(--xgreen)}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:15px;color:var(--mute);margin-top:14px}
+.key i{text-decoration:underline dotted;text-underline-offset:3px}
+.key em{font-style:normal;color:var(--brick);font-weight:700}
+/* the bars */
+.bars{display:grid;gap:8px;margin-top:8px}
+.br{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 3em;gap:10px;align-items:center}
+.br .t{height:24px;background:var(--line);border-radius:2px;overflow:hidden}
+.br .f{height:100%;background:var(--ink)}
+.br.a .f{background:var(--brick)}
+.br b{font-variant-numeric:tabular-nums;text-align:end;font-size:18px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:6px 32px}
+.notes h3{margin-top:10px}
+a{color:var(--brick)}
+@media (prefers-reduced-motion:no-preference){button{transition:background .15s,color .15s}}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>زر Diesel بشكلين: ماذا تفتح الضغطة؟</h1>
+<p class="lead">في <b>(أ)</b> تفتح الضغطة أحدث سعر لكل دولة: <span id="la"></span>. في <b>(ب)</b> تفتح كل التاريخ: <span id="lb"></span> في هذه العينة، وأحدث سعر كل دولة هو أول صف في مجموعتها.</p>
+<p class="today">اليوم: زر عادي يصدّر جدول الديزل كله، 60 صفًا منها 54 بلا سعر، ولا يقرأ المنطقة المختارة في الأداة.</p>
+<div class="ctl">
+<div><div class="mute" id="rl">المنطقة المختارة في الأداة</div><div class="seg" role="group" aria-labelledby="rl"><button type="button" id="r-GLOBAL" data-r="GLOBAL" aria-pressed="false">Global</button><button type="button" id="r-EGY" data-r="EGY" aria-pressed="false">Egypt</button><button type="button" id="r-IRQ" data-r="IRQ" aria-pressed="false">Iraq</button><button type="button" id="r-LBY" data-r="LBY" aria-pressed="false">Libya</button><button type="button" id="r-SAU" data-r="SAU" aria-pressed="false">Saudi Arabia</button><button type="button" id="r-UAE" data-r="UAE" aria-pressed="false">United Arab Emirates</button></div></div>
+<div><div class="mute">صفوف History الأقدم</div><button type="button" id="again">عينة عشوائية جديدة</button> <span class="mute" id="sn"></span></div>
+</div>
+</div>
+</header>
+<main>
+<section class="band" id="form">
+<div class="wrap">
+<h2>الشكل في الشريط</h2>
+<p class="mute">تبويب RateX، مجموعة Hydrocarbon and Energy Hub. يبقى Liquid Bitumen وFuel كما هما اليوم.</p>
+<div class="two">
+<div class="card rec" id="a">
+<h3>(أ) Split button<span class="badge">موصى به</span></h3>
+<div class="ribwrap open"><div class="rib">
+<div class="rt"><span>…</span><span class="on">RateX</span></div>
+<div class="grp">
+<div class="c"><svg viewBox="0 0 34 34" class="ic" aria-hidden="true"><path d="M17 4c5 7 9 12 9 17a9 9 0 0 1-18 0c0-5 4-10 9-17z"/><path d="M12 22a5 5 0 0 0 5 5"/></svg><span>Liquid Bitumen</span></div>
+<div class="c sp"><div class="top"><svg viewBox="0 0 34 34" class="ic" aria-hidden="true"><rect x="6" y="5" width="14" height="24" rx="2"/><rect x="9" y="8" width="8" height="6" rx="1"/><path d="M4 29h18"/><path d="M20 12h3a2 2 0 0 1 2 2v9a2 2 0 0 0 4 0V11l-4-4"/></svg></div><div class="bot">Diesel<i class="car">▾</i></div>
+<div class="menu"><div class="mi"><svg viewBox="0 0 18 18" class="ic" aria-hidden="true"><circle cx="9" cy="9" r="7"/><path d="M9 5v4l3 2"/></svg>History</div></div></div>
+<div class="c"><svg viewBox="0 0 34 34" class="ic" aria-hidden="true"><path d="M9 8h12l5 5v15a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z"/><path d="M12 8V5h6v3"/><path d="M11 15l9 9M20 15l-9 9"/></svg><span>Fuel<i class="car">▾</i></span></div>
+</div>
+<div class="gn">Hydrocarbon and Energy Hub</div>
+</div></div>
+<p class="cap">النصف العلوي يفتح أحدث سعر. السهم يفتح القائمة: History أولًا، وكل زر يُضاف لاحقًا صف في config.</p>
+</div>
+<div class="card" id="b">
+<h3>(ب) زر واحد</h3>
+<div class="ribwrap"><div class="rib">
+<div class="rt"><span>…</span><span class="on">RateX</span></div>
+<div class="grp">
+<div class="c"><svg viewBox="0 0 34 34" class="ic" aria-hidden="true"><path d="M17 4c5 7 9 12 9 17a9 9 0 0 1-18 0c0-5 4-10 9-17z"/><path d="M12 22a5 5 0 0 0 5 5"/></svg><span>Liquid Bitumen</span></div>
+<div class="c foc"><svg viewBox="0 0 34 34" class="ic" aria-hidden="true"><rect x="6" y="5" width="14" height="24" rx="2"/><rect x="9" y="8" width="8" height="6" rx="1"/><path d="M4 29h18"/><path d="M20 12h3a2 2 0 0 1 2 2v9a2 2 0 0 0 4 0V11l-4-4"/></svg><span>Diesel</span></div>
+<div class="c"><svg viewBox="0 0 34 34" class="ic" aria-hidden="true"><path d="M9 8h12l5 5v15a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z"/><path d="M12 8V5h6v3"/><path d="M11 15l9 9M20 15l-9 9"/></svg><span>Fuel<i class="car">▾</i></span></div>
+</div>
+<div class="gn">Hydrocarbon and Energy Hub</div>
+</div></div>
+<p class="cap">ضغطة واحدة تفتح History. لا قائمة، فأي زر لاحق للديزل يحتاج مكانًا آخر في الشريط.</p>
+</div>
+</div>
+</div>
+</section>
+<section class="band" id="click">
+<div class="wrap">
+<h2>ما تفتحه ضغطة Diesel</h2>
+<div class="two">
+<div class="card rec"><h3>(أ) أحدث سعر</h3><p class="count" id="ca"></p><div id="sa"></div></div>
+<div class="card"><h3>(ب) History</h3><p class="count" id="cb"></p><div id="sb"></div></div>
+</div>
+<div class="key"><span><i>خلية مائلة باهتة</i>: عينة عشوائية</span><span><em>▸</em> أحدث سعر في مجموعة الدولة</span><span>الباقي من الجدول الحي كما قُرئ في 18 ديسمبر 2026</span></div>
+<p class="cap">History في (أ): من سهم Diesel ثم History، تفتح ورقة جديدة فيها ما تفتحه ضغطة (ب) نفسه.</p>
+</div>
+</section>
+<section class="band" id="rows">
+<div class="wrap">
+<h2>عدد الصفوف في ضغطة واحدة</h2>
+<p class="mute" id="bl"></p>
+<div class="two">
+<div><h3>الآن، في هذه العينة</h3><div class="bars" id="b1"></div></div>
+<div><h3>بعد سنة، إذا تغيّر كل سعر مرة في الشهر</h3><div class="bars" id="b2"></div></div>
+</div>
+</div>
+</section>
+<section class="band" id="notes">
+<div class="wrap">
+<h2>ما الحقيقي وما العينة</h2>
+<div class="notes">
+<div><h3>من الجدول الحي</h3><p>صفوف الدول 5 النشطة كما قُرئت في 18 ديسمبر 2026: السعر والعملة والوحدة، والسعر السابق ونسبة التغيّر والتاريخ لمصر والسعودية والإمارات. Kuwait (0.115 KWD, April 2026): لها سعر لكنها غير نشطة، فلا تظهر.</p></div>
+<div><h3>عينة عشوائية</h3><p>كل صف في History أقدم من أحدث صف للدولة، وتاريخ العراق وليبيا لأن الجدول بلا تاريخ لهما. لا يحفظ mbi-lab تاريخًا للديزل اليوم، فتتغير العينة مع كل «عينة عشوائية جديدة».</p></div>
+<div><h3>التواريخ</h3><p>يذكر الجدول الشهر فقط للسعودية والإمارات، فيظهر أول يوم فيه. في الشكلين يكتب mbi-lab التاريخ yyyy-mm-dd، وتعرضه الأداة dd mmm yyyy.</p></div>
+<div><h3>Premium</h3><p>مرسومة كما يراها مستخدم Premium. في Free تُقفل أعمدة Percentage Change وPrevious Price وEffective Date.</p></div>
+<div><h3>الموجود والجديد في الكود</h3><p>موجود: عدة عروض (Views) لجدول واحد، وقائمة تعرض عروض الجدول. جديد يبنيه GLM: فلتر المنطقة لكل عرض، وربط Split button من config. الشكل (ب) يحتاج فلتر المنطقة فقط.</p></div>
+<div><h3>السجل</h3><p><a href="https://github.com/muhammadbayoumi/Xadd-in/issues/836">Xadd-in #836</a>. الاختيار في سؤال المحادثة.</p></div>
+</div>
+</div>
+</section>
+</main>
+<script>
+{
+const D = {"readOn": "2026-12-18", "sheet": "Diesel", "rows": [{"key": "EGY", "country": "Egypt", "currency": "EGP", "unit": "Litre", "price": 20.5, "prev": 17.5, "change": 0.17, "date": "2026-03-09", "monthOnly": false}, {"key": "IRQ", "country": "Iraq", "currency": "IQD", "unit": "Litre", "price": 400.0, "prev": null, "change": null, "date": null, "monthOnly": false}, {"key": "LBY", "country": "Libya", "currency": "LYD", "unit": "Litre", "price": 0.15, "prev": null, "change": null, "date": null, "monthOnly": false}, {"key": "SAU", "country": "Saudi Arabia", "currency": "SAR", "unit": "Litre", "price": 1.79, "prev": 1.66, "change": 0.08, "date": "2026-03-01", "monthOnly": true}, {"key": "UAE", "country": "United Arab Emirates", "currency": "AED", "unit": "Litre", "price": 3.8, "prev": 3.6, "change": 0.06, "date": "2026-08-01", "monthOnly": true}], "cols": [{"key": "Country", "header": "Country", "type": "Text", "fmt": "", "tier": "Free"}, {"key": "unit_of_measure", "header": "Unit", "type": "Text", "fmt": "", "tier": "Free"}, {"key": "current_price", "header": "Current Price", "type": "Decimal", "fmt": "", "tier": "Free"}, {"key": "CurrencyCode", "header": "Currency", "type": "Text", "fmt": "", "tier": "Free"}, {"key": "percentage_change", "header": "Percentage Change", "type": "Decimal", "fmt": "0.00%", "tier": "Premium"}, {"key": "previous_price", "header": "Previous Price", "type": "Decimal", "fmt": "", "tier": "Premium"}, {"key": "effective_date", "header": "Effective Date", "type": "Date", "fmt": "dd mmm yyyy", "tier": "Premium"}], "regions": [{"key": "GLOBAL", "label": "Global"}, {"key": "EGY", "label": "Egypt"}, {"key": "IRQ", "label": "Iraq"}, {"key": "LBY", "label": "Libya"}, {"key": "SAU", "label": "Saudi Arabia"}, {"key": "UAE", "label": "United Arab Emirates"}], "total": 60, "active": 5, "unpriced": 54, "pricedInactive": [{"country": "Kuwait", "price": 0.115, "currency": "KWD", "date": "April 2026"}], "premium": ["Percentage Change", "Previous Price", "Effective Date"], "monthOnly": ["Saudi Arabia", "United Arab Emirates"], "undated": ["Iraq", "Libya"]};
+const $ = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const word = n => n === 1 ? "صف" : n === 2 ? "صفّان" : n <= 10 ? "صفوف" : "صفًا";
+const st = {r: "GLOBAL", s: 1};
+
+const rng = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const back = (iso, k, day) => { let [y, m] = iso.split("-").map(Number); m -= k; while (m < 1) { m += 12; y -= 1; } return y + "-" + String(m).padStart(2, "0") + "-" + String(day).padStart(2, "0"); };
+const round = v => Number(v.toFixed(v >= 100 ? 0 : v >= 1 ? 2 : 3));
+const cell = (v, s) => ({v, s});
+
+// Each country's rows, newest first. The newest is the live row; older rows are the sample.
+function history(seed) {
+  const r = rng(seed * 7919), out = {};
+  for (const c of D.rows) {
+    const n = 2 + Math.floor(r() * 4), old = [];
+    let q = c.prev != null ? c.prev : round(c.price / (1.02 + r() * 0.14));
+    old.push(cell(q, c.prev == null));
+    for (let i = 1; i < n; i++) { q = round(q / (0.96 + r() * 0.2)); old.push(cell(q, true)); }
+    let d = c.date, ds = false;
+    if (!d) { d = back(D.readOn, 1 + Math.floor(r() * 8), 1 + Math.floor(r() * 28)); ds = true; }
+    const list = [{price: cell(c.price, false), prev: old[0], date: cell(d, ds),
+      chg: c.change != null ? cell(c.change, false) : cell((c.price - old[0].v) / old[0].v, old[0].s)}];
+    for (let i = 0; i < n; i++) {
+      d = back(d, 1 + Math.floor(r() * 6), 1 + Math.floor(r() * 28));
+      const p = old[i], o = old[i + 1];
+      list.push({price: p, date: cell(d, true), prev: cell(o ? o.v : null, true),
+        chg: cell(o ? (p.v - o.v) / o.v : null, true)});
+    }
+    out[c.key] = list;
+  }
+  return out;
+}
+
+const show = (col, x) => {
+  if (x.v == null || x.v === "") return "";
+  if (col.fmt === "0.00%") return (x.v * 100).toFixed(2) + "%";
+  if (col.type === "Date") { const [y, m, d] = x.v.split("-").map(Number); return String(d).padStart(2, "0") + " " + MON[m - 1] + " " + y; }
+  if (col.type === "Decimal") return String(parseFloat(Number(x.v).toPrecision(10)));
+  return String(x.v);
+};
+const val = (k, c, e) => ({Country: cell(c.country, false), unit_of_measure: cell(c.unit, false),
+  CurrencyCode: cell(c.currency, false), current_price: e.price, previous_price: e.prev,
+  percentage_change: e.chg, effective_date: e.date})[k];
+
+function sheet(list, mark) {
+  const L = "ABCDEFGHIJ";
+  let h = '<div class="xl"><div class="xs"><table class="g"><thead><tr><th></th>' +
+    D.cols.map((_, i) => "<th>" + L[i] + "</th>").join("") + '</tr></thead><tbody><tr class="hd"><th>1</th>' +
+    D.cols.map(c => "<td>" + esc(c.header) + "</td>").join("") + "</tr>";
+  list.forEach((x, i) => {
+    h += '<tr class="' + (i % 2 ? "" : "b") + (mark && x.lt ? " lt" : "") + '"><th>' + (i + 2) + "</th>" +
+      D.cols.map(col => {
+        const v = val(col.key, x.c, x.e);
+        const cls = (col.type !== "Text" ? "n" : "") + (v.s && v.v != null ? " s" : "");
+        return '<td class="' + cls + '">' + esc(show(col, v)) + "</td>";
+      }).join("") + "</tr>";
+  });
+  return h + '</tbody></table></div><div class="tabs"><span>Sheet1</span><span class="on">' + esc(D.sheet) + "</span></div></div>";
+}
+
+const bars = (a, b) => [["(أ) أحدث سعر", a, "a"], ["(ب) History", b, ""]].map(([t, v, c]) =>
+  '<div class="br ' + c + '"><span>' + t + '</span><div class="t"><div class="f" style="width:' +
+  (100 * v / Math.max(a, b)).toFixed(1) + '%"></div></div><b>' + v + "</b></div>").join("");
+
+function draw() {
+  const H = history(st.s);
+  const pick = D.rows.filter(c => st.r === "GLOBAL" || c.key === st.r);
+  const A = pick.map(c => ({c, e: H[c.key][0], lt: true}));
+  const B = pick.flatMap(c => H[c.key].map((e, i) => ({c, e, lt: i === 0})));
+  const k = A.length, n = B.length;
+  $("sa").innerHTML = sheet(A, false);
+  $("sb").innerHTML = sheet(B, true);
+  $("ca").innerHTML = k + " <small>" + word(k) + "</small>";
+  $("cb").innerHTML = n + " <small>" + word(n) + "</small>";
+  $("la").textContent = k + " " + word(k);
+  $("lb").textContent = n + " " + word(n);
+  $("bl").textContent = "مع " + D.regions.find(x => x.key === st.r).label + " في المنطقة المختارة.";
+  $("b1").innerHTML = bars(k, n);
+  $("b2").innerHTML = bars(k, n + 12 * k);
+  $("sn").textContent = "العينة " + st.s;
+  document.querySelectorAll("[data-r]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.r === st.r)));
+}
+
+document.querySelectorAll("[data-r]").forEach(b => b.addEventListener("click", () => { st.r = b.dataset.r; draw(); }));
+$("again").addEventListener("click", () => { st.s += 1; draw(); });
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => st);
+const start = d => {
+  if (d && D.regions.some(x => x.key === d.r)) st.r = d.r;
+  if (d && d.s > 0) st.s = d.s | 0;
+  draw();
+};
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>
