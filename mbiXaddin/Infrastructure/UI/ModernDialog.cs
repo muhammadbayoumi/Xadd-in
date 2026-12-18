@@ -51,9 +51,9 @@ namespace mbiXaddin.Infrastructure.UI
 
         /// <summary>
         /// SX-367 mock r3: the most characters a confirm label may have. 32 of Segoe UI 9.5 pt's widest glyph ("W") measure
-        /// 384 px at 96 DPI (NoPadding), within the 390 px the row leaves the label at 100 %; text grows more slowly than
-        /// the layout at higher scales (x1.185 at 125 %, x1.433 at 150 %, x1.973 at 200 %), so the bound holds at every scale.
-        /// In the build it is IDialogs' contract, checked by the adapter before any fallback.
+        /// 384 px at 96 DPI (NoPadding), within the 390 px the row leaves the label at 100 %, and both grow linearly with
+        /// the DPI. Wider glyphs exist («—», «‰», «Щ», «中»), so CheckConfirmLabel also measures. In the build it is
+        /// IDialogs' contract, checked by the adapter before any fallback.
         /// </summary>
         public const int MaxConfirmLabelLength = 32;
 
@@ -99,7 +99,7 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>
         /// SX-367 study mock (#778), never merged: Cancel then the action named by <paramref name="confirmLabel"/>, at the
         /// end of the row (Supabase's AlertDialogFooter), each button as wide as its label, Cancel focused (APG).
-        /// An empty label, or one whose row does not fit the dialog's widest width, is refused: a module bug fails loudly.
+        /// The label must pass <see cref="CheckConfirmLabel"/>, which the adapter calls first, before any fallback.
         /// </summary>
         public ModernDialog(string message, string title, string confirmLabel, bool isRtl, bool showIcon, bool danger = false,
             bool rtlMessageOnly = false)
@@ -110,11 +110,25 @@ namespace mbiXaddin.Infrastructure.UI
 
         private static string RequireLabel(string confirmLabel)
         {
+            CheckConfirmLabel(confirmLabel);
+            return confirmLabel;
+        }
+
+        /// <summary>
+        /// SX-367 mock r4: the contract's check, run by the adapter before DialogHelper's fallback chain, so a module bug
+        /// fails loudly. A label is 1 to <see cref="MaxConfirmLabelLength"/> characters, and its row (Cancel, the spacing,
+        /// the action) fits the dialog's widest content. Both the measure and the room scale linearly with the process's
+        /// DPI, so the answer is the same at every scale; the measure catches glyphs wider than "W" («—», «中»).
+        /// </summary>
+        public static void CheckConfirmLabel(string confirmLabel)
+        {
             if (string.IsNullOrWhiteSpace(confirmLabel))
                 throw new ArgumentException("A confirmation names its action.", nameof(confirmLabel));
             if (confirmLabel.Length > MaxConfirmLabelLength)
                 throw new ArgumentException($"A confirm label has at most {MaxConfirmLabelLength} characters.", nameof(confirmLabel));
-            return confirmLabel;
+            int row = LabelButtonWidth("Cancel") + DialogTheme.ButtonSpacing + LabelButtonWidth(confirmLabel);
+            if (row > MaxFormWidth - ContentPad * 2)
+                throw new ArgumentException("The confirm label is too wide for the dialog beside Cancel.", nameof(confirmLabel));
         }
 
         private ModernDialog(string message, string title, MessageBoxIcon icon, MessageBoxButtons buttons,
@@ -340,9 +354,10 @@ namespace mbiXaddin.Infrastructure.UI
         /// size `tiny` (alert-dialog.tsx@86c813ec:338,377), `px-2.5` (packages/ui/src/lib/constants.ts@86c813ec:54,96),
         /// measured without GDI's own padding (NoPadding). Never narrower than the family's button (DialogTheme.ButtonWidth).
         /// </summary>
-        private int ButtonWidthFor(string text)
+        private int ButtonWidthFor(string text) => _confirmLabel == null ? DialogTheme.ButtonWidth : LabelButtonWidth(text);
+
+        private static int LabelButtonWidth(string text)
         {
-            if (_confirmLabel == null) return DialogTheme.ButtonWidth;
             // On .NET Framework, MeasureText honours NoPadding only with a device context: the screen's, at the process's DPI.
             using (Font font = DialogTheme.FontBody())
             using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
