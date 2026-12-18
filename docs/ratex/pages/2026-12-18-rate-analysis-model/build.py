@@ -337,7 +337,7 @@ COLUMNS = {
         ("SUPPLY_TYPE", "Supply", "TEXT", "✓ للمواد", "LOCAL · SHIPPED", "", "SHIPPED: سعره في المدينة المرجعية، ويُضاف نقله إلى مدينة أخرى", LATER),
         ("MATERIAL_CLASS", "Material class", "TEXT", "", "قيمة من عمود MATERIAL_CLASS", "T_UNIT_CONVERSIONS", "تحويلاته: الكثافة وغيرها", ""),
         ("HS_CODE", "HS code", "TEXT", "", "النظام المنسق، 6 أرقام على الأقل", "", "لرسوم الاستيراد", LATER),
-        ("COST_INDEX_CODE", "Cost index", "TEXT", "", "", "T_COST_INDICES", "المؤشر الذي يرفع سعره القديم", "مع T_COST_INDICES"),
+        ("COST_INDEX_CODE", "Cost index", "TEXT", "", "", "T_COST_INDICES (INDEX_CODE)", "المؤشر الذي يرفع سعره القديم", ""),
         ("FUEL_RESOURCE_CODE", "Fuel", "TEXT", "", "مورد من نوع MATERIAL", "T_RESOURCES", "وقود المعدة", ""),
         ("FUEL_PER_HOUR", "Fuel per hour", "DECIMAL", "مع FUEL_RESOURCE_CODE", "بوحدة الوقود", "", "الوقود = الاستهلاك × ساعات اليوم × سعر الوقود", ""),
         ("IS_ACTIVE", "Active", "BOOL", "", "TRUE · FALSE", "", "", ""),
@@ -396,9 +396,17 @@ COLUMNS = {
         ("CURRENCY_CODE", "Currency", "TEXT", "✓ لـ AMOUNT", "", "T_CURRENCIES", "", ""),
         ("SOURCE", "Source", "TEXT", "", "", "", "", ""),
         ("NOTE", "Note", "TEXT", "", "", "", "", "")],
+    "T_COST_INDICES": [
+        ("INDEX_KEY", "Key", "TEXT", "مفتاح، مخفي", "فريد", "", "مفتاح الصف", ""),
+        ("INDEX_CODE", "Index", "TEXT", "✓", "مثل CONSTRUCTION_MATERIALS", "", "أي مؤشر؛ تشير إليه الموارد", ""),
+        ("LOCATION_CODE", "Location", "TEXT", "✓", "دولة", "T_LOCATIONS", "بلد المؤشر", ""),
+        ("PERIOD", "Month", "DATE", "✓", "أول الشهر: yyyy-mm-01", "", "شهر القيمة", ""),
+        ("VALUE", "Value", "DECIMAL", "✓", "أكبر من صفر", "", "النسبة بين قيمتين هي ما يُضرب فيه السعر", ""),
+        ("SOURCE", "Source", "TEXT", "", "", "", "", ""),
+        ("NOTE", "Note", "TEXT", "", "", "", "", "")],
 }
-SIX = list(COLUMNS)
-assert len(SIX) == 6 and set(SIX) <= set(TABLES)
+STAGE1 = list(COLUMNS)
+assert len(STAGE1) == 7 and set(STAGE1) <= set(TABLES)
 
 
 def full(name, rows):
@@ -671,9 +679,9 @@ CONVERSIONS = [dict(zip(CONV_KEYS, (k, c, None, "M3", "T", f, None, None, False,
 RATE_KEYS = ["RATE_KEY", "RATE_DATE", "FROM_CCY", "TO_CCY", "RATE", "RATE_TYPE", "SOURCE", "NOTE"]
 RATES = [dict(RATE_KEY="USD-SAR-2026-12-18", RATE_DATE=TODAY, FROM_CCY="USD", TO_CCY="SAR", RATE=3.75,
               RATE_TYPE="OFFICIAL", SOURCE="mbi-lab", NOTE="Example row.")]
-INDEX_KEYS = ["INDEX_KEY", "INDEX_CODE", "LOCATION_CODE", "PERIOD", "VALUE", "SOURCE", "NOTE"]
-INDICES = [dict(INDEX_KEY=f"IDX-000{i + 1}", INDEX_CODE="CONSTRUCTION_MATERIALS", LOCATION_CODE="SA", PERIOD=p,
-                VALUE=v, SOURCE="مثال", NOTE=None) for i, (p, v) in enumerate((("2026-06", 100.0), ("2026-11", 102.0)))]
+INDICES = full("T_COST_INDICES", [
+    dict(INDEX_KEY=f"IDX-{i + 1:04d}", INDEX_CODE="CONSTRUCTION_MATERIALS", LOCATION_CODE="SA", PERIOD=p, VALUE=v,
+         SOURCE="مثال") for i, (p, v) in enumerate((("2026-06-01", 100.0), ("2026-11-01", 102.0)))])
 FEEDS = {("T_BITUMEN", "Country=SA; Category=Emulsion"): 2.00, ("T_DIESEL", "Country=SA"): 1.66}   # today's feed values
 
 LOC = {r["LOCATION_CODE"]: r for r in LOCATIONS}
@@ -806,8 +814,8 @@ class Pricer:
     def index(self, code, place, since):
         country = next((c for c in chain_of(place) if LOC[c]["LOCATION_TYPE"] == "COUNTRY"), None)
         rows = [i for i in self.indices if i["INDEX_CODE"] == code and i["LOCATION_CODE"] == country]
-        base = next((i["VALUE"] for i in rows if i["PERIOD"] == since[:7]), None)
-        now = max((i for i in rows if i["PERIOD"] <= TODAY[:7]), key=lambda i: i["PERIOD"], default=None)
+        base = next((i["VALUE"] for i in rows if i["PERIOD"][:7] == since[:7]), None)
+        now = max((i for i in rows if i["PERIOD"] <= TODAY), key=lambda i: i["PERIOD"], default=None)
         if base is None or now is None or now["VALUE"] == base:
             return 1
         self.used.add("T_COST_INDICES")
@@ -975,16 +983,17 @@ def written(table):
     return [c[0] for c in COLUMNS[table] if c[3] != FILLED]
 
 
-ROWS = dict(zip(SIX, (LOCATIONS, PARAMETERS, RESOURCES, PRICES, ASSEMBLIES, COMPONENTS)))
-AR = dict(zip(SIX, ("الأماكن", "المعاملات", "الموارد", "أسعار الموارد", "التحاليل", "مكونات التحاليل")))
-ROLES = dict(zip(SIX, (
+ROWS = dict(zip(STAGE1, (LOCATIONS, PARAMETERS, RESOURCES, PRICES, ASSEMBLIES, COMPONENTS, INDICES)))
+AR = dict(zip(STAGE1, ("الأماكن", "المعاملات", "الموارد", "أسعار الموارد", "التحاليل", "مكونات التحاليل", "مؤشرات التكلفة")))
+ROLES = dict(zip(STAGE1, (
     "شجرة الأماكن: العالم، ثم الدولة، ثم المنطقة، ثم المدينة. منها عملة الدولة ومدينتها المرجعية.",
     "كل رقم يُفترض: ساعات اليوم، أيام الشهر، المصاريف والربح، وقيم المعادلات؛ لكل منها نطاق مكان.",
     "قائمة الموارد: مواد وعمالة ومعدات ومقاولات، بوحدتها وخصائصها.",
     "سعر كل مورد في كل مكان وطبقة وتاريخ: رقم مكتوب، أو رابط جدول من mbi-lab، أو تحليل معدل.",
     "رأس كل تحليل: البند، والطاقم، والخلطة، وتحليل الأجر.",
-    "مكونات كل تحليل بكمياتها وهالكها وإنتاجيتها.")))
-NOTES = dict(zip(SIX, (
+    "مكونات كل تحليل بكمياتها وهالكها وإنتاجيتها.",
+    "مؤشر لكل دولة وشهر: يرفع السعر القديم إلى اليوم.")))
+NOTES = dict(zip(STAGE1, (
     ["يحل محل الجدول المخفي mbiXaddin_COUNTRY_REFERENCE: صفوف الدول هنا قائمة الدول الوحيدة.",
      "السعر السريع يُحسب في المدينة المرجعية للدولة: القاهرة لمصر، والرياض للسعودية.",
      "الكويت مثال لعمود FALLBACK_CODE: لا أسعار لها بعد."],
@@ -1007,19 +1016,20 @@ NOTES = dict(zip(SIX, (
     ["الكمية لكل وحدة من التحليل: لكل م² في البند، ولكل يوم في الطاقم، ولكل شهر في تحليل الأجر.",
      "OUTPUT يحوّل الكمية إلى وقت: الطاقم يدهن 60 م² في اليوم، فالمتر الواحد 1/60 من يوم الطاقم.",
      "الطاقم في البند يظهر بسطر لكل نوع: عمالة، ومعدات، ووقود المعدات.",
-     "حديد الأعمدة وحدادته: كمية الحدادة QTY(MAT-REBAR)، فلا تُكتب 0.15 مرتين."])))
+     "حديد الأعمدة وحدادته: كمية الحدادة QTY(MAT-REBAR)، فلا تُكتب 0.15 مرتين."],
+    ["أُضيف إلى المرحلة 1 بقرارك يوم 2026-12-18.",
+     "السعر القديم يُضرب في مؤشر آخر شهر متاح مقسوماً على مؤشر شهر السعر؛ وإن غاب أحدهما بقي السعر كما هو، معلَّماً بتاريخه.",
+     "حتى يأتي من mbi-lab يُكتب في RateX Data، حسب قاعدة مكان الجداول."])))
 stage1 = {
     "tables": [{"name": t, "ar": AR[t], "role": ROLES[t], "columns": [list(c) for c in COLUMNS[t]],
                 "keys": written(t), "notes": NOTES[t],
                 "rows": sheet(written(t), [r for r in ROWS[t] if r.get("LAYER", "SHARED") == "SHARED"]),
-                "company": sheet(written(t), [r for r in ROWS[t] if r.get("LAYER") == "COMPANY"])} for t in SIX],
+                "company": sheet(written(t), [r for r in ROWS[t] if r.get("LAYER") == "COMPANY"])} for t in STAGE1],
     "extra": [
         {"name": "T_UNIT_CONVERSIONS", "status": "موجود: صفان جديدان", "pill": "old", "keys": CONV_KEYS,
          "rows": sheet(CONV_KEYS, NEW_CONVERSIONS)},
         {"name": "T_EXCHANGE_RATES", "status": "موجود: الصف الذي يحوّل الريال إلى دولار", "pill": "old",
          "keys": RATE_KEYS, "rows": sheet(RATE_KEYS, RATES)},
-        {"name": "T_COST_INDICES", "status": "المرحلة 2، أو 1 حسب جوابك أدناه", "pill": "later", "keys": INDEX_KEYS,
-         "rows": sheet(INDEX_KEYS, INDICES)},
         {"name": "قيم الروابط اليوم", "status": "مثال", "pill": "later", "keys": ["FEED_TABLE", "FEED_FILTER", "PRICE"],
          "rows": [[t, f, cell(v)] for (t, f), v in FEEDS.items()]}],
     "params": [["WORK_HOURS_PER_DAY", "HR", "ساعات يوم العمل: تحوّل اليوم إلى ساعات"],
@@ -1037,14 +1047,16 @@ stage1 = {
                       f"{INDICES[0]['VALUE']:g})، والمؤشرات في ترتيب البناء من المرحلة 2.",
     "counts": {"columns": sum(len(c) for c in COLUMNS.values()), "later": sum(1 for t in COLUMNS.values() for c in t if c[7]),
                "rows": sum(len(r) for r in ROWS.values())},
-    "question": [f"<b>أضفه للمرحلة 1 (موصى به):</b> 7 جداول جديدة بدل 6. الأسفلت {39.90:,.2f} والسقف {850.25:,.2f} ريال، كما في الأمثلة؛ والسعر القديم يُرفع بالمؤشر.",
-                 f"<b>أبقه في المرحلة 2:</b> 6 جداول. حتى المرحلة 2 يظهر السعر القديم كما هو، بعلامة تاريخه: الأسفلت {noindex["road"]:,.2f} والسقف {noindex["slab"]:,.2f} ريال."],
+    "decision": {"date": TODAY, "chosen": 0,
+                 "answers": [["الأعمدة", "Approve (Recommended)"], ["المؤشرات", "Stage 1 (Recommended)"]],
+                 "options": [f"<b>أضفه للمرحلة 1 (موصى به):</b> 7 جداول جديدة بدل 6. الأسفلت {39.90:,.2f} والسقف {850.25:,.2f} ريال، كما في الأمثلة؛ والسعر القديم يُرفع بالمؤشر.",
+                             f"<b>أبقه في المرحلة 2:</b> 6 جداول. حتى المرحلة 2 يظهر السعر القديم كما هو، بعلامة تاريخه: الأسفلت {noindex['road']:,.2f} والسقف {noindex['slab']:,.2f} ريال."]},
 }
-assert stage1["counts"] == {"columns": 85, "later": 6, "rows": 156}, stage1["counts"]
+assert stage1["counts"] == {"columns": 92, "later": 5, "rows": 158}, stage1["counts"]
 
 shown = sum(len(t["rows"]) + len(t["company"]) for t in stage1["tables"])
 assert shown == stage1["counts"]["rows"] and all(len(r) == len(t["keys"]) for t in stage1["tables"] for r in t["rows"] + t["company"])
-assert [len(t["company"]) for t in stage1["tables"]] == [0, 0, 0, 1, 0, 0]
+assert [len(t["company"]) for t in stage1["tables"]] == [0, 0, 0, 1, 0, 0, 0]
 
 data = {"examples": examples, "buildups": buildups, "tables": TABLES, "stage1": stage1}
 html = (HERE / "template.html").read_text(encoding="utf-8")
