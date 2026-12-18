@@ -117,6 +117,53 @@ namespace Core.Tests
 
         // ── scenario ──
 
+        // ── #729: a config row left out for a Critical finding is hidden, not removed (owner: «Keep the data») ──
+
+        [Fact]
+        public void FreshRun_KeepsTheTableOfADefinitionLeftOutThisSync()
+        {
+            var (store, _, exec) = Build();
+            store.SeedState(SyncedState("ORPHAN_TBL", "SRC", "SA"));
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: false, metadataFresh: true),
+                LicenseTier.Free, MetadataOutcome.Fresh,
+                new LeftOutConfigKeys(new[] { "ORPHAN_TBL" }, null));
+
+            Assert.DoesNotContain("ORPHAN_TBL", store.Dropped);
+            Assert.DoesNotContain("ORPHAN_TBL", store.ClearedStates);
+            Assert.DoesNotContain("ORPHAN_TBL|SRC", store.DeletedStates);
+        }
+
+        [Fact]
+        public void FreshRun_KeepsTheRowsOfASourceLeftOutThisSync_AndStillCleansAnotherOrphanSource()
+        {
+            var (store, _, exec) = Build();
+            store.SeedState(SyncedState("KEEP", "BAD_URI_SRC", "SA"));   // its source row is left out
+            store.SeedState(SyncedState("KEEP", "GONE_SRC", "SA"));      // its source row was removed
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: false, metadataFresh: true),
+                LicenseTier.Free, MetadataOutcome.Fresh,
+                new LeftOutConfigKeys(null, new[] { ("KEEP", "BAD_URI_SRC") }));
+
+            Assert.DoesNotContain("KEEP|BAD_URI_SRC", store.DeletedStates);
+            Assert.Contains("KEEP|GONE_SRC", store.DeletedStates);
+            Assert.Contains("ORPHAN_TBL", store.Dropped);   // a truly removed table still goes
+        }
+
+        [Fact]
+        public void LeftOutKeys_IgnoreBlankKeys_AndMatchWithoutCase()
+        {
+            var keys = new LeftOutConfigKeys(new[] { "", "  ", null, "T_A" }, new[] { ("T_B", ""), ("T_B", "S1") });
+
+            Assert.True(keys.KeepsTable("t_a"));
+            Assert.False(keys.KeepsTable(""));
+            Assert.True(keys.KeepsState("T_A", "ANY"));
+            Assert.True(keys.KeepsState("t_b", "s1"));
+            Assert.False(keys.KeepsState("T_B", "S2"));
+            Assert.False(keys.KeepsState("T_B", ""));
+            Assert.True(LeftOutConfigKeys.None.IsEmpty);
+        }
+
         private static (RecordingReconcileStore store, RecordingLibraryCleaner lib, ReconciliationExecutor exec) Build()
         {
             var store = new RecordingReconcileStore();

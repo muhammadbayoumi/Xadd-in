@@ -9,8 +9,8 @@
  *
  * The owner chose this on #706 (issuecomment-7808121929): «يختفي دائماً (موصى به)». Before it, the cache
  * read-back dropped a Critical row and the online fetch kept it, so the same sheet gave a different registry
- * depending on how Excel started. Both paths now ask this class: the fetch through KeptRows, and the
- * read-back (CacheReadBackReview) through Keeps.
+ * depending on how Excel started. Both paths now ask this class: the fetch through LeaveOutCriticalRows, and
+ * the read-back (CacheReadBackReview) through Keeps.
  * ======================================================================================================== */
 
 using System;
@@ -50,6 +50,35 @@ namespace mbiXaddin.Core.Validation
             for (int i = 0; i < rows.Count; i++)
                 if (Keeps(reports[i].Results)) kept.Add(rows[i]);
             return kept;
+        }
+
+        /// <summary>
+        /// The fetch's step: validates <paramref name="rows"/> (each finding is logged once, by the validator)
+        /// and removes, in place, each row with a Critical finding. Returns the rows it removed.
+        /// </summary>
+        /// <param name="summary">The validator's summary; null when there were no rows.</param>
+        public static List<T> LeaveOutCriticalRows<T>(ValidationOrchestrator validator, List<T> rows,
+            ValidationContext context, out EntityBatchSummary summary) where T : IValidatableEntity
+        {
+            summary = null;
+            if (validator == null) throw new ArgumentNullException(nameof(validator));
+            if (rows == null || rows.Count == 0) return new List<T>();
+
+            summary = validator.ValidateBatch(rows, context);
+            if (summary == null || summary.Critical == 0) return new List<T>();
+
+            var reports = summary.Reports;
+            if (reports.Count != rows.Count)
+                throw new InvalidOperationException(
+                    $"{rows.Count} rows but {reports.Count} reports: each row needs its own report.");
+
+            var kept = new List<T>(rows.Count);
+            var leftOut = new List<T>();
+            for (int i = 0; i < rows.Count; i++)
+                (Keeps(reports[i].Results) ? kept : leftOut).Add(rows[i]);
+            rows.Clear();
+            rows.AddRange(kept);
+            return leftOut;
         }
     }
 }

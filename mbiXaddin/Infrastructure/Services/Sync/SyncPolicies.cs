@@ -30,6 +30,10 @@
  *                     a stale SQLite fallback). A stale Registry must never drive orphan deletion.
  * ======================================================================================================== */
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace mbiXaddin.Infrastructure.Services
 {
     /// <summary>
@@ -277,5 +281,44 @@ namespace mbiXaddin.Infrastructure.Services
 
             return MetadataOrigin.Live;
         }
+    }
+    /// <summary>
+    /// The config keys a live fetch left out for a Critical finding (ConfigRowRule, #729). Those rows are not
+    /// in the registry, but orphan cleanup must not treat them as removed: the owner's answer on #729
+    /// (2026-12-18, «Keep the data»), a typo in the sheet hides the row and keeps its downloaded data
+    /// until the sheet is fixed. Pure and dependency-free, like the policies above.
+    /// </summary>
+    public sealed class LeftOutConfigKeys
+    {
+        private readonly HashSet<string> _entities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Nothing left out (an offline load, a cache hit, or a clean sheet).</summary>
+        public static readonly LeftOutConfigKeys None = new LeftOutConfigKeys(null, null);
+
+        /// <param name="entityKeys">ENTITY_KEY of each left-out SYS_DEFINITIONS row. Blank keys are ignored.</param>
+        /// <param name="sources">(TARGET_ENTITY_KEY, SOURCE_KEY) of each left-out SYS_DATA_SOURCES row.</param>
+        public LeftOutConfigKeys(IEnumerable<string> entityKeys, IEnumerable<(string Entity, string Source)> sources)
+        {
+            foreach (var key in entityKeys ?? Enumerable.Empty<string>())
+                if (!string.IsNullOrWhiteSpace(key)) _entities.Add(key.Trim());
+            foreach (var (entity, source) in sources ?? Enumerable.Empty<(string, string)>())
+                if (!string.IsNullOrWhiteSpace(entity) && !string.IsNullOrWhiteSpace(source))
+                    _sources.Add(Pair(entity, source));
+        }
+
+        public bool IsEmpty => _entities.Count == 0 && _sources.Count == 0;
+
+        /// <summary>true when <paramref name="table"/> belongs to a definition left out this sync.</summary>
+        public bool KeepsTable(string table) => table != null && _entities.Contains(table);
+
+        /// <summary>
+        /// true when a sync state (and the rows it wrote) belongs to a left-out definition or source.
+        /// </summary>
+        public bool KeepsState(string entityKey, string sourceKey) =>
+            entityKey != null && (_entities.Contains(entityKey)
+                                  || (sourceKey != null && _sources.Contains(Pair(entityKey, sourceKey))));
+
+        private static string Pair(string entity, string source) => entity.Trim() + "|" + source.Trim();
     }
 }

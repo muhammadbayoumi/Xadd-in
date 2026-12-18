@@ -318,7 +318,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// (persisting that would silently destroy a good cache).
         /// </summary>
         private void CollectCriticalFailure<T>(
-            List<string> failures, string label, string cacheTable, FetchResult<T> result)
+            List<string> failures, string label, string cacheTable, FetchResult<T> result, int leftOut = 0)
         {
             if (result.FetchFailed)
             {
@@ -329,7 +329,8 @@ namespace mbiXaddin.Infrastructure.Services
             if (result.Valid.Count == 0 && CachedTableHasRows(cacheTable))
             {
                 failures.Add(
-                    $"{label}: fetch returned 0 valid rows (raw errors: {result.Errors.Count}) while the " +
+                    $"{label}: fetch returned 0 valid rows (raw errors: {result.Errors.Count}, left out for a " +
+                    $"critical finding: {leftOut}) while the " +
                     "local cache is non-empty — refusing to overwrite a good cache with nothing.");
             }
         }

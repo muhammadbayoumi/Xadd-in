@@ -65,8 +65,12 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        internal void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome)
+        /// <param name="leftOut">Config keys the live fetch left out for a Critical finding (#729): orphan cleanup keeps
+        /// their tables, states and rows. Null: none.</param>
+        internal void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome,
+            LeftOutConfigKeys leftOut = null)
         {
+            leftOut = leftOut ?? LeftOutConfigKeys.None;
             var sw = Stopwatch.StartNew();
             _log.LogInfo($"Reconciliation starting... {gate}", SourceName);
 
@@ -87,7 +91,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //           flag them as orphans, so we preserve everything on a non-fresh run.
                 if (gate.AllowOrphanCleanup)
                 {
-                    report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates);
+                    report.OrphansRemoved = CleanOrphanTables(leftOut) + CleanOrphanStates(allStates, leftOut);
                 }
                 else
                 {
@@ -157,7 +161,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3a: ORPHAN TABLES ─────────────────────────────────────
 
-        private int CleanOrphanTables()
+        private int CleanOrphanTables(LeftOutConfigKeys leftOut)
         {
             var registryKeys = new HashSet<string>(
                 _registry.GetAll().Select(c => c.EntityKey),
@@ -173,6 +177,14 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 if (!registryKeys.Contains(table))
                 {
+                    // Its definition is left out for a Critical finding, not removed: keep the data (#729).
+                    if (leftOut.KeepsTable(table))
+                    {
+                        _log.LogInfo($"Table '{table}' kept: its SYS_DEFINITIONS row is left out for a critical " +
+                                     "finding this sync, so its data stays until the sheet is fixed.", SourceName);
+                        continue;
+                    }
+
                     _db.DropTable(table);
                     _db.ClearSyncState(table);
                     _log.LogInfo($"Orphan table removed: '{table}'.", SourceName);
@@ -184,7 +196,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3b: ORPHAN SOURCE STATES ──────────────────────────────
 
-        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates)
+        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates, LeftOutConfigKeys leftOut)
         {
             // Build valid (entity, source) pairs from Registry
             var validPairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -221,6 +233,14 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                 {
+                    // Its definition or source is left out for a Critical finding, not removed: keep it (#729).
+                    if (leftOut.KeepsState(state.EntityKey, state.SourceKey))
+                    {
+                        _log.LogInfo($"Rows of '{state.EntityKey}' from source '{state.SourceKey}' kept: its config " +
+                                     "row is left out for a critical finding this sync.", SourceName);
+                        continue;
+                    }
+
                     _db.DeleteSyncState(state.EntityKey, state.SourceKey);
 
                     // Defect #8: a removed/deactivated source's ROWS must go too, not just its state.

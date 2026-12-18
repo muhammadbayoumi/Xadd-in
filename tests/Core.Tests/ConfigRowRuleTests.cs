@@ -12,10 +12,10 @@ namespace Core.Tests
     /// <summary>
     /// #729: a config row with a Critical finding is left out online too, as the cache boot already does, so
     /// one sheet gives one registry however Excel started (the owner's answer on #706, «يختفي دائماً»).
-    /// The online fetch keeps ConfigRowRule.KeptRows of ValidateBatch's reports; the cache read-back keeps
-    /// what CacheReadBackReview.Review keeps. These run both on the same rows and compare.
-    /// Sync.Tests' ValidationFindingsLoggedOnceGuardTests hold MetadataOrchestrator to calling KeptRows on
-    /// every tab before anything is saved or registered.
+    /// The online fetch runs ConfigRowRule.LeaveOutCriticalRows (MetadataOrchestrator's step, lifted into Core
+    /// so it runs here); the cache read-back keeps what CacheReadBackReview.Review keeps. These run both on the
+    /// same rows and compare. Sync.Tests' ValidationFindingsLoggedOnceGuardTests hold MetadataOrchestrator to
+    /// calling it on every tab before anything is saved or registered.
     /// </summary>
     public class ConfigRowRuleTests
     {
@@ -33,13 +33,14 @@ namespace Core.Tests
 
         private static List<TableDefinitionEntity> Online(IReadOnlyList<TableDefinitionEntity> rows, ILoggerService log)
         {
-            var summary = new ValidationOrchestrator(log).ValidateBatch(rows, new ValidationContext
+            var fetched = rows.ToList();
+            ConfigRowRule.LeaveOutCriticalRows(new ValidationOrchestrator(log), fetched, new ValidationContext
             {
                 SourceTable = "SYS_DEFINITIONS",
                 FailureOutcome = Kept,
                 CriticalOutcome = LeftOut,
-            });
-            return ConfigRowRule.KeptRows(rows, summary.Reports);
+            }, out _);
+            return fetched;
         }
 
         private static List<TableDefinitionEntity> CacheBoot(IEnumerable<TableDefinitionEntity> rows)
@@ -73,6 +74,35 @@ namespace Core.Tests
             Assert.DoesNotContain(log.Lines, l => l.Contains("'T_B'") && l.Contains(LeftOut));
             Assert.Contains(log.Lines, l => l.Contains(LeftOut));
             Assert.Single(log.Lines, l => l.Contains(LeftOut));
+        }
+
+        [Fact]
+        public void The_fetch_step_removes_the_critical_rows_in_place_and_returns_them()
+        {
+            var critical = WithCritical();
+            var error = WithError("T_B");
+            var rows = new List<TableDefinitionEntity> { Clean("T_A"), critical, error };
+
+            var leftOut = ConfigRowRule.LeaveOutCriticalRows(new ValidationOrchestrator(new Recorder()), rows,
+                new ValidationContext { SourceTable = "SYS_DEFINITIONS" }, out var summary);
+
+            Assert.Same(critical, Assert.Single(leftOut));
+            Assert.Equal(new[] { "T_A", "T_B" }, rows.Select(r => r.ENTITY_KEY));
+            Assert.Equal(3, summary.Total);
+        }
+
+        [Fact]
+        public void The_fetch_step_on_a_clean_or_empty_tab_leaves_nothing_out()
+        {
+            var validator = new ValidationOrchestrator(new Recorder());
+            var clean = new List<TableDefinitionEntity> { Clean("T_A"), WithError("T_B") };
+
+            Assert.Empty(ConfigRowRule.LeaveOutCriticalRows(validator, clean, null, out var summary));
+            Assert.Equal(2, clean.Count);
+            Assert.NotNull(summary);
+
+            Assert.Empty(ConfigRowRule.LeaveOutCriticalRows(validator, new List<TableDefinitionEntity>(), null, out var none));
+            Assert.Null(none);
         }
 
         [Fact]

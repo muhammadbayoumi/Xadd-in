@@ -42,7 +42,7 @@ namespace Sync.Tests
         {
             string dense = SourceTextGuard.Dense(
                 Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
-            string body = SourceTextGuard.Body(dense, "privateintKeepRowsWithoutCriticalFindings<T>(");
+            string body = SourceTextGuard.Body(dense, "privateList<T>KeepRowsWithoutCriticalFindings<T>(");
 
             Assert.Contains("FailureOutcome=MetadataRowKeptOutcome", body);
             Assert.Contains("CriticalOutcome=MetadataRowDroppedOutcome", body);
@@ -52,14 +52,34 @@ namespace Sync.Tests
         [Fact]
         public void The_metadata_fetch_leaves_out_the_rows_the_rule_drops()
         {
-            // #729: the fetch keeps what ConfigRowRule keeps (Core.Tests' ConfigRowRuleTests run the rule) and
-            // replaces the fetched rows with them, so nothing dropped is saved or registered.
+            // #729: the fetch runs ConfigRowRule.LeaveOutCriticalRows on the fetched list itself (Core.Tests'
+            // ConfigRowRuleTests run it), so nothing it leaves out is saved or registered.
             string dense = SourceTextGuard.Dense(
                 Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
-            string body = SourceTextGuard.Body(dense, "privateintKeepRowsWithoutCriticalFindings<T>(");
+            string body = SourceTextGuard.Body(dense, "privateList<T>KeepRowsWithoutCriticalFindings<T>(");
 
-            Assert.Contains("varkept=ConfigRowRule.KeptRows(rows,summary.Reports);", body);
-            Assert.Contains("rows.Clear();rows.AddRange(kept);", body);
+            Assert.Contains("varleftOut=ConfigRowRule.LeaveOutCriticalRows(_validator,rows,", body);
+            Assert.DoesNotContain("returnnewList<T>();}", body.Substring(0, body.IndexOf("catch", StringComparison.Ordinal)));
+        }
+
+        [Fact]
+        public void The_keys_left_out_reach_the_orphan_cleanup_of_a_fresh_sync()
+        {
+            // The owner's answer on #729: a left-out row's local data is kept. Core.Tests'
+            // ReconciliationExecutorGateTests run the cleanup with the keys; this holds the wiring.
+            string meta = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            string run = SourceTextGuard.Body(meta, "privateasyncTaskRunOnlinePipeline(");
+            Assert.Contains("LastLeftOut=LeftOutConfigKeys.None;", run);
+            Assert.Contains("LastLeftOut=newLeftOutConfigKeys(defsLeftOut.Select(d=>d.ENTITY_KEY),sourcesLeftOut.Select(src=>(src.TARGET_ENTITY_KEY,src.SOURCE_KEY)));", run);
+            Assert.True(run.IndexOf("LastLeftOut=LeftOutConfigKeys.None;", StringComparison.Ordinal)
+                        < run.IndexOf("KeepRowsWithoutCriticalFindings(", StringComparison.Ordinal),
+                "LastLeftOut must be reset before this run's filter.");
+
+            string sync = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"));
+            Assert.Contains(
+                "_reconciler.Reconcile(report,gate,tierNow,metaOutcome,metaOutcome==MetadataOutcome.Fresh?_metaOrchestrator.LastLeftOut:LeftOutConfigKeys.None);",
+                sync);
         }
 
         [Fact]

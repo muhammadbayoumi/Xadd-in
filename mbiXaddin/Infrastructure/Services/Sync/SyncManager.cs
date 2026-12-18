@@ -304,7 +304,8 @@ namespace mbiXaddin.Infrastructure.Services
                         IngestionTrustPolicy.ShouldWithholdIngestion((int)_security.Verification);
 
                     scope.Update(SourceName, "Reconciling...");
-                    _reconciler.Reconcile(report, gate, tierNow, metaOutcome);
+                    _reconciler.Reconcile(report, gate, tierNow, metaOutcome,
+                        metaOutcome == MetadataOutcome.Fresh ? _metaOrchestrator.LastLeftOut : LeftOutConfigKeys.None);
 
                     ct.ThrowIfCancellationRequested();
 
