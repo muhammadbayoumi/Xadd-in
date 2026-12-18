@@ -138,9 +138,14 @@ namespace mbiXaddin.Infrastructure.UI
                 throw new ArgumentException("The confirm label is too wide for the dialog beside Cancel.", nameof(confirmLabel));
         }
 
-        /// <summary>Whether a text carries Arabic letters: DialogHelper's own test (\p{IsArabic}).</summary>
-        internal static bool IsArabic(string text) =>
-            !string.IsNullOrWhiteSpace(text) && System.Text.RegularExpressions.Regex.IsMatch(text, @"\p{IsArabic}");
+        /// <summary>
+        /// Whether a text carries any Arabic letter: the one source of that rule. DialogHelper turns a whole dialog right
+        /// to left by it, a confirmation one block (#802), and the gallery routes its cases by it.
+        /// </summary>
+        internal static bool IsArabic(string text) => !string.IsNullOrWhiteSpace(text) && ArabicPattern.IsMatch(text);
+
+        private static readonly System.Text.RegularExpressions.Regex ArabicPattern =
+            new System.Text.RegularExpressions.Regex(@"\p{IsArabic}", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private int IconBlock => _showIcon ? IconAreaSize + GapIconText : 0;
 

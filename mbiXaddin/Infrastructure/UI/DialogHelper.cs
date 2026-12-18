@@ -23,7 +23,6 @@
 using mbiXaddin.Core.Logging;   // ILoggerService — so a dialog that cannot be shown says so
 using mbiXaddin.Core.UI;        // DialogCopy / DialogTone — the words Say() presents
 using System;
-using System.Text.RegularExpressions;
 using System.Threading;         // SynchronizationContext — the UI thread dialogs must show on
 using System.Windows.Forms;
 
@@ -88,10 +87,6 @@ namespace mbiXaddin.Infrastructure.UI
             _uiContext = uiContext;
             _logger = logger;
         }
-
-        // Pre-compiled Regex for Arabic detection
-        private static readonly Regex ArabicPattern =
-            new Regex(@"\p{IsArabic}", RegexOptions.Compiled);
 
         // ----------------------------------------------------------------
         // SHORTCUT METHODS
@@ -402,10 +397,10 @@ namespace mbiXaddin.Infrastructure.UI
         // PRIVATE HELPERS
         // ----------------------------------------------------------------
 
+        /// <summary>Whether a text carries Arabic letters, as ModernDialog decides it: the rule has one source.</summary>
         private static bool IsArabic(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return false;
-            return ArabicPattern.IsMatch(text);
+            return ModernDialog.IsArabic(text);
         }
 
         /// <summary>
