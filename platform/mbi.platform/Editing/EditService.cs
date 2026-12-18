@@ -583,7 +583,7 @@ namespace mbi.platform.editing
             if (_stale.Contains(tableId) || undone != null)
             {
                 // An earlier write here was not read back: the rows are found only on what the table holds now.
-                ReadResult read = ReadAgain(schema, OriginOf(tableId));
+                ReadResult read = ReadAgain(schema, ChangeOrigin.Reload);
                 if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
             }
             TableSnapshot table;
@@ -913,13 +913,6 @@ namespace mbi.platform.editing
             ReadMarked();
             if (_notes.Tables.Count > 0) Flush();
             foreach (string tableId in _stale.Where(id => !_marked.ContainsKey(id)).ToList()) ReadAgain(_schemaOf[tableId], ChangeOrigin.Reload);
-        }
-
-        /// <summary>The origin of a read of a table: the signal's, while one marks it, else a reload.</summary>
-        private ChangeOrigin OriginOf(string tableId)
-        {
-            ChangeOrigin origin;
-            return _marked.TryGetValue(tableId, out origin) ? origin : ChangeOrigin.Reload;
         }
 
         /// <summary>
