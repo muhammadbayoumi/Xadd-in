@@ -46,6 +46,7 @@ namespace mbiXaddin.Infrastructure.UI
         private readonly Color _accent;
         private readonly string _confirmLabel;   // SX-367 mock (#778): a confirm dialog whose button names the action
         private readonly bool _showIcon = true;
+        private readonly bool _danger;            // SX-367 mock, option C2: the action drawn as Supabase's danger button
 
         private Panel _buttonPanel;
         private DialogResult _result = DialogResult.None;
@@ -89,15 +90,27 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>
         /// SX-367 study mock (#778), never merged: Cancel then the action named by <paramref name="confirmLabel"/>, at the
         /// end of the row (Supabase's AlertDialogFooter), each button as wide as its label, Cancel focused (APG).
+        /// An empty label, or one whose row does not fit the dialog's widest width, is refused: a module bug fails loudly.
         /// </summary>
-        public ModernDialog(string message, string title, string confirmLabel, bool isRtl, bool showIcon)
-            : this(message, title, MessageBoxIcon.Question, MessageBoxButtons.YesNo, MessageBoxDefaultButton.Button1, isRtl, confirmLabel, showIcon)
+        public ModernDialog(string message, string title, string confirmLabel, bool isRtl, bool showIcon, bool danger = false)
+            : this(message, title, MessageBoxIcon.Question, MessageBoxButtons.YesNo, MessageBoxDefaultButton.Button1, isRtl,
+                RequireLabel(confirmLabel), showIcon, danger)
         {
+            if (ButtonRowWidth() > MaxFormWidth - ContentPad * 2)
+                throw new ArgumentException("The confirm label is wider than the dialog can show beside Cancel.", nameof(confirmLabel));
+        }
+
+        private static string RequireLabel(string confirmLabel)
+        {
+            if (string.IsNullOrWhiteSpace(confirmLabel))
+                throw new ArgumentException("A confirmation names its action.", nameof(confirmLabel));
+            return confirmLabel;
         }
 
         private ModernDialog(string message, string title, MessageBoxIcon icon, MessageBoxButtons buttons,
-            MessageBoxDefaultButton defaultButton, bool isRtl, string confirmLabel, bool showIcon)
+            MessageBoxDefaultButton defaultButton, bool isRtl, string confirmLabel, bool showIcon, bool danger)
         {
+            _danger = danger;
             _message = message ?? "";
             _title = title ?? "";
             _icon = icon;
@@ -273,6 +286,7 @@ namespace mbiXaddin.Infrastructure.UI
                 {
                     Text = def.Text,
                     IsPrimary = primary,
+                    IsDanger = primary && _danger,
                     AccentColor = _accent,
                     Cursor = Cursors.Hand
                 };
@@ -310,12 +324,16 @@ namespace mbiXaddin.Infrastructure.UI
             }
         }
 
-        /// <summary>The fixed width, or for the confirm mock the label's width plus 16 px each side (Supabase px-4).</summary>
+        /// <summary>
+        /// The fixed width, or for the confirm mock the label's width plus 10 px each side: the alert dialog's buttons are
+        /// size `tiny` (alert-dialog.tsx@86c813ec:338,377), `px-2.5` (packages/ui/src/lib/constants.ts@86c813ec:54,96).
+        /// Never narrower than the family's button (DialogTheme.ButtonWidth).
+        /// </summary>
         private int ButtonWidthFor(string text)
         {
             if (_confirmLabel == null) return DialogTheme.ButtonWidth;
-            using (var font = new Font("Segoe UI", 9.5f))
-                return Math.Max(DialogTheme.ButtonWidth, TextRenderer.MeasureText(text, font).Width + DialogTheme.Scale(32));
+            using (Font font = DialogTheme.FontBody())
+                return Math.Max(DialogTheme.ButtonWidth, TextRenderer.MeasureText(text, font).Width + DialogTheme.Scale(20));
         }
 
         private int ButtonRowWidth()

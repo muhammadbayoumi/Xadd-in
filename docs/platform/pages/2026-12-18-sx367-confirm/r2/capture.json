@@ -1,0 +1,256 @@
+{
+  "tool": "mbi.gallery",
+  "version": "1.0.1.86",
+  "capturedAtUtc": "2026-12-18T08:29:08Z",
+  "windows": "26300.10253 (26H2)",
+  "process": {
+    "bits": 64,
+    "dpiAwareness": "System",
+    "systemDpi": 144
+  },
+  "monitors": [
+    {
+      "device": "\\\\.\\DISPLAY1",
+      "primary": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "dpi": 144,
+      "scalePercent": 150
+    }
+  ],
+  "backdrop": "#DEDEDE",
+  "scenarios": [
+    {
+      "id": "ModernDialog / Confirm r2, today Yes-No",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, today Yes-No",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-today-Yes-No.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 674,
+        "y": 352,
+        "width": 572,
+        "height": 303
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, A1 no icon",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, A1 no icon",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-A1-no-icon.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 697,
+        "y": 370,
+        "width": 525,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, A2 family icon",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, A2 family icon",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-A2-family-icon.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 674,
+        "y": 352,
+        "width": 572,
+        "height": 303
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, A1 longest label",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, A1 longest label",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-A1-longest-label.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 577,
+        "y": 370,
+        "width": 766,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, A1 hover on action",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, A1 hover on action",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-A1-hover-on-action.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 697,
+        "y": 370,
+        "width": 525,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, A1 focus on action",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, A1 focus on action",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-A1-focus-on-action.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 697,
+        "y": 370,
+        "width": 525,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, A1 Arabic message",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, A1 Arabic message",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-A1-Arabic-message.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 697,
+        "y": 370,
+        "width": 525,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, C1 destructive primary",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, C1 destructive primary",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-C1-destructive-primary.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 585,
+        "y": 370,
+        "width": 750,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, C2 destructive danger",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, C2 destructive danger",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-C2-destructive-danger.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 585,
+        "y": 370,
+        "width": 750,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, C2 danger hover",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, C2 danger hover",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-C2-danger-hover.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 585,
+        "y": 370,
+        "width": 750,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "NativeConfirm / Confirm r2, B level 2, TaskDialog",
+      "surface": "NativeConfirm",
+      "state": "Confirm r2, B level 2, TaskDialog",
+      "size": "content",
+      "file": "NativeConfirm-Confirm-r2-B-level-2-TaskDialog.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 685,
+        "y": 384,
+        "width": 549,
+        "height": 239
+      },
+      "markers": 1
+    },
+    {
+      "id": "NativeConfirm / Confirm r2, B level 3, MessageBox",
+      "surface": "NativeConfirm",
+      "state": "Confirm r2, B level 3, MessageBox",
+      "size": "content",
+      "file": "NativeConfirm-Confirm-r2-B-level-3-MessageBox.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 733,
+        "y": 364,
+        "width": 454,
+        "height": 280
+      },
+      "markers": 1
+    }
+  ]
+}

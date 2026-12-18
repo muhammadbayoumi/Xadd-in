@@ -24,6 +24,17 @@ namespace mbiXaddin.Infrastructure.UI
         public bool IsPrimary { get; set; }
         public Color AccentColor { get; set; } = DialogTheme.AccentPrimary;
 
+        // SX-367 study mock (#778), never merged: option C2, Supabase's `danger` Button variant
+        // (packages/ui/src/components/Button/Button.tsx@86c813ec:80-87). Light theme, packages/ui/build/css/themes/light.css@86c813ec:
+        // fill destructive-300 hsl(7.1 100% 96.7%) (:58), hover destructive-400 hsl(7.1 91.3% 91%) (:57); border
+        // border-destructive = destructive at 30 % (source/semantic.css@86c813ec:247), approximated with destructive-default
+        // hsl(10.2 77.9% 53.9%) (:54) over the fill; hover border destructive. Text: the family's black (Supabase: text-foreground).
+        public bool IsDanger { get; set; }
+        private static readonly Color DangerFill = Color.FromArgb(255, 240, 238);
+        private static readonly Color DangerFillHover = Color.FromArgb(253, 216, 211);
+        private static readonly Color DangerBorder = Color.FromArgb(247, 191, 180);
+        private static readonly Color DangerBorderStrong = Color.FromArgb(229, 77, 46);
+
         private bool _isHovered;
         private bool _isPressed;
 
@@ -85,7 +96,20 @@ namespace mbiXaddin.Infrastructure.UI
 
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
 
-            if (IsPrimary)
+            if (IsDanger)
+            {
+                Color bg = (_isHovered || _isPressed) ? DangerFillHover : DangerFill;
+                Color border = (_isHovered || Focused) ? DangerBorderStrong : DangerBorder;
+                float bw = Focused ? 2f : 1f;
+
+                RefreshCache(rect, bg, border, bw);
+                g.FillPath(_fillBrush, _cachedPath);
+                g.DrawPath(_borderPen, _cachedPath);
+
+                TextRenderer.DrawText(g, Text, Font, rect, Color.Black,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            else if (IsPrimary)
             {
                 Color bg = _isPressed ? DialogTheme.Lighten(AccentColor, -0.1f)
                          : _isHovered ? DialogTheme.Lighten(AccentColor, 0.1f)

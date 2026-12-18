@@ -101,7 +101,8 @@ namespace mbi.gallery
 
         /// <summary>Whether a window class is the gallery's own: WinForms' windows and the shadow under their menus.</summary>
         internal static bool IsGalleryClass(string className) =>
-            className != null && (className.StartsWith("WindowsForms10.", StringComparison.Ordinal) || className == "SysShadow");
+            className != null && (className.StartsWith("WindowsForms10.", StringComparison.Ordinal) || className == "SysShadow"
+                                   || className == "#32770"); // SX-367 mock (#778): the native fallback dialogs
 
         /// <summary>
         /// Where a window goes in the picture of <paramref name="area"/>: <paramref name="source"/> is its visible

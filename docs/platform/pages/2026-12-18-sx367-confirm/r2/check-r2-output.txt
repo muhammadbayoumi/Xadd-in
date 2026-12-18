@@ -1,0 +1,86 @@
+ok    A1 no icon: captured and settled
+ok    A1 no icon: the action's fill is (0, 120, 212)
+ok    A1 no icon: the action ends the row, 36 px from the right edge (36)
+ok    A1 no icon: the action is inside the dialog's padding
+ok    A1 no icon: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    A1 no icon: Cancel holds the focus ((0, 120, 212))
+ok    A1 no icon: the label is clear of both edges by about 15 px ((20, 25))
+ok    A1 no icon: the action draws no focus ring
+ok    A2 family icon: captured and settled
+ok    A2 family icon: the action's fill is (0, 120, 212)
+ok    A2 family icon: the action ends the row, 36 px from the right edge (36)
+ok    A2 family icon: the action is inside the dialog's padding
+ok    A2 family icon: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    A2 family icon: Cancel holds the focus ((0, 120, 212))
+ok    A2 family icon: the label is clear of both edges by about 15 px ((20, 25))
+ok    A2 family icon: the action draws no focus ring
+ok    A1 longest label: captured and settled
+ok    A1 longest label: the action's fill is (0, 120, 212)
+ok    A1 longest label: the action ends the row, 36 px from the right edge (36)
+ok    A1 longest label: the action is inside the dialog's padding
+ok    A1 longest label: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    A1 longest label: Cancel holds the focus ((0, 120, 212))
+ok    A1 longest label: the label is clear of both edges by about 15 px ((20, 25))
+ok    A1 longest label: the action draws no focus ring
+ok    A1 hover on action: captured and settled
+ok    A1 hover on action: the action's fill is (25, 133, 216)
+ok    A1 hover on action: the action ends the row, 36 px from the right edge (36)
+ok    A1 hover on action: the action is inside the dialog's padding
+ok    A1 hover on action: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    A1 hover on action: Cancel holds the focus ((0, 120, 212))
+ok    A1 hover on action: the label is clear of both edges by about 15 px ((20, 25))
+ok    A1 hover on action: the action draws no focus ring
+ok    A1 focus on action: captured and settled
+ok    A1 focus on action: the action's fill is (0, 120, 212)
+ok    A1 focus on action: the action ends the row, 36 px from the right edge (36)
+ok    A1 focus on action: the action is inside the dialog's padding
+ok    A1 focus on action: Cancel's border sits 12 px beside the action (found (204, 204, 204) at 12 px)
+ok    A1 focus on action: Cancel gave up the focus ((204, 204, 204))
+ok    A1 focus on action: the label is clear of both edges by about 15 px ((20, 25))
+ok    A1 focus on action: the action draws focus ring
+ok    A1 Arabic message: captured and settled
+ok    A1 Arabic message: the action's fill is (0, 120, 212)
+ok    A1 Arabic message: the action starts the row, 36 px from the left edge (36)
+ok    A1 Arabic message: the action is inside the dialog's padding
+ok    A1 Arabic message: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    A1 Arabic message: Cancel holds the focus ((0, 120, 212))
+ok    A1 Arabic message: the label is clear of both edges by about 15 px ((20, 25))
+ok    A1 Arabic message: the action draws no focus ring
+ok    C1 destructive primary: captured and settled
+ok    C1 destructive primary: the action's fill is (0, 120, 212)
+ok    C1 destructive primary: the action ends the row, 36 px from the right edge (36)
+ok    C1 destructive primary: the action is inside the dialog's padding
+ok    C1 destructive primary: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    C1 destructive primary: Cancel holds the focus ((0, 120, 212))
+ok    C1 destructive primary: the label is clear of both edges by about 15 px ((21, 25))
+ok    C1 destructive primary: the action draws no focus ring
+ok    C2 destructive danger: captured and settled
+ok    C2 destructive danger: the action's fill is (255, 240, 238)
+ok    C2 destructive danger: the action ends the row, 36 px from the right edge (36)
+ok    C2 destructive danger: the action is inside the dialog's padding
+ok    C2 destructive danger: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    C2 destructive danger: Cancel holds the focus ((0, 120, 212))
+ok    C2 destructive danger: the label is clear of both edges by about 15 px ((21, 25))
+ok    C2 danger hover: captured and settled
+ok    C2 danger hover: the action's fill is (253, 216, 211)
+ok    C2 danger hover: the action ends the row, 36 px from the right edge (36)
+ok    C2 danger hover: the action is inside the dialog's padding
+ok    C2 danger hover: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    C2 danger hover: Cancel holds the focus ((0, 120, 212))
+ok    C2 danger hover: the label is clear of both edges by about 15 px ((21, 25))
+ok    B level 2, TaskDialog: captured and settled
+ok    B level 3, MessageBox: captured and settled
+ok    today Yes-No: captured and settled
+
+Contrast (WCAG 2.2: text 4.5:1, a control's boundary 3:1)
+pass   4.53:1  white label on the action at rest #0078D4
+FAIL   3.90:1  white label on the action, hover #1985D8 (#786)
+pass  21.00:1  black label on Cancel
+FAIL   1.61:1  Cancel's border at rest #CCCCCC on white (#786)
+pass   4.53:1  Cancel's focus border #0078D4 on white
+pass  18.95:1  C2: black label on destructive-300
+pass  15.94:1  C2: black label on destructive-400 (hover)
+FAIL   1.61:1  C2: border-destructive at rest #F7BFB4 on white
+pass   3.87:1  C2: destructive border on hover/focus #E54D2E on white
+
+every check passed
