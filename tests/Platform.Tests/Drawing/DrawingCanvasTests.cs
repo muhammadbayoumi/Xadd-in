@@ -762,6 +762,34 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        [Fact]
+        public void A_canvas_sized_to_nothing_releases_its_buffer()
+        {
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                Assert.True(canvas.HasBuffer);
+                canvas.Size = new Size(0, 0);
+                Assert.False(canvas.HasBuffer);
+            }
+        }
+
+        [Fact]
+        public void A_scene_with_another_exaggeration_opens_fitted_even_after_a_zoom()
+        {
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                canvas.Key(Keys.Oemplus);
+                Primitive[] squares = { Square(P1, -3), Square(P2, -0.5) };
+                canvas.Scene = new Scene(new Point2(0, 0), new[] { new Layer("all", "drawing.bar.1", squares, 0) }, 2, "v2");
+                canvas.PaintOnce();
+                Assert.Equal(2, canvas.View.VerticalExaggeration);
+                ViewTransform fresh = ViewTransform.Fit(canvas.Scene.Extents, new Size(400, 300), 96, DrawingCanvas.FitMarginDip, 2);
+                Assert.Equal(fresh.Scale, canvas.View.Scale, 6);
+            }
+        }
+
         // ---------- helpers ----------
 
         private sealed class FocusProbe : DrawingCanvas

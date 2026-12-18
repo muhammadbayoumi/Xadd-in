@@ -90,6 +90,24 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void Light_roles_are_the_test_palettes_of_457()
+        {
+            // Stage 3 (-7769594435): light keeps #457's test palette; concrete alone moved (stage 6, answer 1).
+            Assert.Equal(0x1F5FBF, Rgb(Light.Of("drawing.alignment")));
+            Assert.Equal(0x1F5FBF, Rgb(Light.Of("drawing.lap")));
+            Assert.Equal(0x2B2B2B, Rgb(Light.Of("drawing.annotation")));
+            Assert.Equal(0x2B2B2B, Rgb(Light.Of("drawing.structure")));
+            Assert.Equal(0xB4441B, Rgb(Light.Of("drawing.bar")));
+            Assert.Equal(0xB4441B, Rgb(Light.Of("drawing.bar.1")));
+            Assert.Equal(0x1F7A4D, Rgb(Light.Of("drawing.bar.2")));
+            Assert.Equal(0x6B3FA0, Rgb(Light.Of("drawing.bar.3")));
+            Assert.Equal(0x8A5A00, Rgb(Light.Of("drawing.bar.4")));
+            Assert.Equal(0x0E7C86, Rgb(Light.Of("drawing.ring")));
+            Assert.Equal(0x111820, Rgb(Light.Of("drawing.section-cut")));
+            Assert.Equal(0xC2185B, Rgb(Light.Of("drawing.spiral")));
+        }
+
+        [Fact]
         public void The_dark_concrete_area_is_recessed_to_191917_and_every_line_on_it_holds_3_60()
         {
             // Stage 6, answer 2: the area is drawn at Polygon.FillOpacity over the paper and comes out #191917.
