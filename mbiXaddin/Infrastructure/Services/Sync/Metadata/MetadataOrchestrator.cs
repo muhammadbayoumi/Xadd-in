@@ -95,6 +95,8 @@ namespace mbiXaddin.Infrastructure.Services
         // their Validate() methods invoked at sync time. Without this, 55 of
         // the 60 declared validation rules would remain dormant.
         private readonly ValidationOrchestrator _validator;
+        // Logs each cached finding once per session however often the cache is read back (#700, #723 gate).
+        private readonly CacheReadBackReview _readBackReview = new CacheReadBackReview();
 
         // --------------------------------------------------------
         // CONSTRUCTOR
@@ -180,10 +182,14 @@ namespace mbiXaddin.Infrastructure.Services
                 if (all == null || all.Count == 0) return true;
                 return all.All(ctx => ctx.Sources == null || ctx.Sources.Count == 0);
             }
-            catch
+            catch (Exception ex)
             {
                 // Defensive: if we can't determine state, don't force a network fetch —
                 // let the caller proceed as if the cache were valid.
+                _log.LogWarning(
+                    $"Could not check the cached registry for usable sources ({ex.Message}); " +
+                    "the cache is used as it is" + FindingCodes.Suffix(FindingCodes.CfgRegistryUnreadable),
+                    SourceName);
                 return false;
             }
         }
@@ -835,9 +841,12 @@ namespace mbiXaddin.Infrastructure.Services
         ///     they are logged for the developer, but the sync continues. Hard validation
         ///     happens later in SyncManager (per-entity, with rejection).
         ///
-        /// Each non-Info finding is written to the developer log via ValidationLogBridge
-        /// (Info is not surfaced — too noisy).
+        /// Each finding is logged ONCE, by the validator, at the finding's own level, naming the tab and the
+        /// key (#700, #706 answer A). The row is kept whatever the finding: fetch-time validation only reports.
         /// </remarks>
+        /// <summary>What happens to a metadata row that fails validation at fetch time: nothing — it is kept.</summary>
+        internal const string MetadataRowKeptOutcome = "The row is kept, saved and registered; fix it in the sheet.";
+
         private void ValidateAndAlertBatch<T>(IEnumerable<T> entities, string sourceTable)
             where T : IValidatableEntity
         {
@@ -845,7 +854,11 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
-                var summary = _validator.ValidateBatch(entities);
+                var summary = _validator.ValidateBatch(entities, new ValidationContext
+                {
+                    SourceTable = sourceTable,
+                    FailureOutcome = MetadataRowKeptOutcome,
+                });
 
                 if (summary == null || summary.Failed == 0)
                 {
@@ -857,26 +870,11 @@ namespace mbiXaddin.Infrastructure.Services
                     return;
                 }
 
+                // A count only: each finding already has its one line, written by the validator above.
                 _log.LogWarning(
-                    $"[VALIDATE/{sourceTable}] {summary.Failed}/{summary.Total} entities failed validation. " +
-                    $"See per-field findings below.",
+                    $"[VALIDATE/{sourceTable}] {summary.Failed}/{summary.Total} entities failed validation; " +
+                    "their findings are logged above. The rows are still saved and registered.",
                     SourceName);
-
-                foreach (var report in summary.FailedReports)
-                {
-                    if (report == null || report.Results == null) continue;
-
-                    // OperationName carries the entity key (set by
-                    // ValidationOrchestrator.ExtractEntityKey when the
-                    // report was created). Fallback if it's empty.
-                    string entityKey = string.IsNullOrWhiteSpace(report.OperationName)
-                        ? "UNKNOWN"
-                        : report.OperationName;
-
-                    // One mapping ValidationResult → developer log, shared with SyncManager's bridge.
-                    foreach (var result in report.Results)
-                        ValidationLogBridge.Raise(_log, entityKey, sourceTable, result, SourceName);
-                }
             }
             catch (Exception ex)
             {

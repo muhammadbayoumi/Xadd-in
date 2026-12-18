@@ -138,6 +138,15 @@ namespace mbiXaddin.Core.Validation
         /// <summary>Name of the current operation, for logging.</summary>
         public string OperationName { get; set; } = "Validation";
 
+        /// <summary>The config tab the entity came from (e.g. "SYS_DEFINITIONS"), named in each finding's log line.</summary>
+        public string SourceTable { get; set; }
+
+        /// <summary>
+        /// What the CALLER does with a row that fails, stated in the verdict line (e.g. "The row is still saved
+        /// and registered."). Null states no outcome: the validator never decides what happens to the row (#700).
+        /// </summary>
+        public string FailureOutcome { get; set; }
+
         public static ValidationContext Default =>
             new ValidationContext();
 

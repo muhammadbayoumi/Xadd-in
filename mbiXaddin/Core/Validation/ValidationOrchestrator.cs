@@ -124,20 +124,20 @@ namespace mbiXaddin.Core.Validation
             {
                 report.Add(result);
 
-                // Log each problem immediately in real time
+                // Log each problem immediately in real time — the ONE line for this finding (#700).
                 if (!result.IsValid)
-                    _reportLogger.LogSingleResult(entityKey, result);
+                    _reportLogger.LogSingleResult(entityKey, result, context.SourceTable);
 
                 if (context.StopOnCritical &&
                     result.Severity == ValidationSeverity.Critical)
                 {
-                    _logger.LogCritical(
+                    // Not a second line about the finding (it was just logged at Critical): only why the
+                    // remaining checks of this row did not run.
+                    _logger.LogDebug(
                         string.Format(
-                            "  ✗ CRITICAL field '{0}' in '{1}' — " +
-                            "stopping validation early per StopOnCritical policy.",
-                            result.FieldName, entityKey),
-                        ex: null,
-                        source: Source);
+                            "'{0}': stopped after the critical finding on {1}; the row's other checks were not run.",
+                            entityKey, result.FieldName),
+                        Source);
                     break;
                 }
             }
@@ -146,11 +146,11 @@ namespace mbiXaddin.Core.Validation
             report.Complete();
 
             LogEndMarker("ValidateEntity", entityKey, report,
-                "CRITICAL — BLOCKED", "FAILED", "PASSED WITH WARNINGS", "PASSED");
+                "CRITICAL", "FAILED", "PASSED WITH WARNINGS", "PASSED");
 
             // Final verdict lines (ERROR/CRITICAL level) via report logger.
             // skipDetails=true because each field was already logged above in real time.
-            _reportLogger.Log(report, skipDetails: true);
+            _reportLogger.Log(report, skipDetails: true, outcome: context.FailureOutcome, sourceTable: context.SourceTable);
             return report;
         }
 
@@ -260,7 +260,8 @@ namespace mbiXaddin.Core.Validation
             string entityKey,
             Dictionary<string, string> row,
             IEnumerable<SchemaRuleEntity> schema,
-            int? rowIndex = null)
+            int? rowIndex = null,
+            string failureOutcome = null)
         {
             if (row == null) throw new ArgumentNullException(nameof(row));
             if (schema == null) throw new ArgumentNullException(nameof(schema));
@@ -285,19 +286,18 @@ namespace mbiXaddin.Core.Validation
                 row.TryGetValue(col.ATTRIBUTE_KEY, out value);
                 bool hasValue = !string.IsNullOrWhiteSpace(value);
 
-                // ── Case 1: mandatory field is empty → row REJECTED ───────────
+                // ── Case 1: mandatory field is empty (the sample only reports) ─
                 if (col.IS_MANDATORY && !hasValue)
                 {
                     string msg = string.Format(
                         "[{0}] Column '{1}' is IS_MANDATORY=true but value is empty. " +
-                        "Row will be REJECTED and not inserted into the database. " +
-                        "Fix this cell in the Google Sheet and re-sync.",
+                        "Fix this cell in the source and re-sync.",
                         SystemConstants.ErrorCodes.NullOrEmpty, col.ATTRIBUTE_KEY);
 
                     _logger.LogTrace(
                         string.Format(
                             "  ✗ {0} (empty)  [{1}, IS_MANDATORY=true — ERR_NULL] " +
-                            "Required field missing — row REJECTED.",
+                            "Required field missing.",
                             fieldLabel, col.DATA_TYPE),
                         Source);
 
@@ -355,10 +355,11 @@ namespace mbiXaddin.Core.Validation
             report.Complete();
 
             LogEndMarker("ValidateRawRow", opName, report,
-                "CRITICAL — ROW BLOCKED", "FAILED — ROW REJECTED", "PASSED WITH WARNINGS", "PASSED");
+                "CRITICAL", "FAILED", "PASSED WITH WARNINGS", "PASSED");
 
-            // skipDetails=true — every field was already logged line-by-line above
-            _reportLogger.Log(report, skipDetails: true);
+            // skipDetails=true — every field was already logged line-by-line above (at Trace; the caller,
+            // DataIngestionService.ValidateRawSample, records each finding). The caller states the outcome.
+            _reportLogger.Log(report, skipDetails: true, outcome: failureOutcome);
             return report;
         }
 
@@ -378,7 +379,9 @@ namespace mbiXaddin.Core.Validation
         ///
         /// This lets the user confirm the system read the sheet correctly BEFORE sync starts.
         /// </summary>
-        public ValidationReport ValidateContext(TableMetadataContext context)
+        /// <param name="failureOutcome">What the caller does when the context fails (e.g. SyncManager skips
+        /// the table's data sync), stated in the verdict line. The validator decides nothing (#700).</param>
+        public ValidationReport ValidateContext(TableMetadataContext context, string failureOutcome = null)
         {
             // ── NULL guard ────────────────────────────────────────────────────
             if (context == null)
@@ -506,8 +509,15 @@ namespace mbiXaddin.Core.Validation
             LogEndMarker("ValidateContext", context.EntityKey, report,
                 "BLOCKED — DO NOT SYNC", "FAILED — CHECK ERRORS", "READY FOR SYNC (with warnings)", "READY FOR SYNC");
 
-            // skipDetails=false — ValidateCompleteness() results not yet logged
-            _reportLogger.Log(report, skipDetails: false);
+            // ValidateCompleteness() repeats Definition.Validate(); those findings already have their one
+            // line, from the fetch (ValidateBatch) or the cache read-back. Log only the cross-entity ones
+            // here, once each (#700; SyncManager does not log them again).
+            var definitionFindings = new HashSet<ValidationResult>(context.Definition.Validate());
+            foreach (var result in report.Results)
+                if (!result.IsValid && !definitionFindings.Contains(result))
+                    _reportLogger.LogSingleResult(report.OperationName, result);
+
+            _reportLogger.Log(report, skipDetails: true, outcome: failureOutcome);
             return report;
         }
 
@@ -730,7 +740,7 @@ namespace mbiXaddin.Core.Validation
         /// Used as the OperationName in ValidationReport and all log lines.
         /// Falls back to the CLR type name for unknown entity types.
         /// </summary>
-        private static string ExtractEntityKey(object entity)
+        internal static string ExtractEntityKey(object entity)
         {
             if (entity is TableDefinitionEntity)
                 return ((TableDefinitionEntity)entity).ENTITY_KEY
@@ -759,6 +769,9 @@ namespace mbiXaddin.Core.Validation
                     ev.ENTITY_KEY ?? "?",
                     ev.VIEW_KEY ?? "?");
             }
+
+            if (entity is RibbonControlEntity)
+                return ((RibbonControlEntity)entity).ITEM_KEY ?? "UNKNOWN_RIBBON_ITEM";
 
             return entity.GetType().Name;
         }
@@ -813,7 +826,11 @@ namespace mbiXaddin.Core.Validation
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public void Log(ValidationReport report, bool skipDetails = false)
+        /// <param name="outcome">What the caller does with a failing row (ValidationContext.FailureOutcome).
+        /// The validator itself never drops a row, so with no outcome the verdict claims none (#700).</param>
+        /// <param name="sourceTable">The config tab, named in every line.</param>
+        public void Log(ValidationReport report, bool skipDetails = false,
+            string outcome = null, string sourceTable = null)
         {
             if (report == null) return;
 
@@ -823,57 +840,65 @@ namespace mbiXaddin.Core.Validation
                 foreach (var result in report.Results)
                 {
                     if (result.IsValid) continue;
-                    LogSingleResult(report.OperationName, result);
+                    LogSingleResult(report.OperationName, result, sourceTable);
                 }
             }
 
             // ── Final verdict line ─────────────────────────────────────────────
+            if (report.IsValid && report.WarningCount == 0) return;   // clean pass: BEGIN/END already logged
+            string what = string.Format("{0}'{1}'", TabPrefix(sourceTable), report.OperationName);
+            string then = string.IsNullOrWhiteSpace(outcome) ? string.Empty : " " + outcome.Trim();
+
             if (report.HasCritical)
             {
                 _logger.LogCritical(
-                    string.Format(
-                        "[Validator] CRITICAL ▸ '{0}' — operation must be ABORTED. " +
-                        "Errors={1} Warnings={2}",
-                        report.OperationName,
-                        report.ErrorCount,
-                        report.WarningCount),
+                    string.Format("{0} failed validation with a critical finding: {1} error(s), {2} warning(s).{3}",
+                        what, report.ErrorCount, report.WarningCount, then),
                     source: Source);
             }
             else if (report.ErrorCount > 0)
             {
                 _logger.LogError(
-                    string.Format(
-                        "[Validator] FAILED ▸ '{0}' — {1} error(s), {2} warning(s). " +
-                        "Row was rejected and will NOT be inserted into the database.",
-                        report.OperationName,
-                        report.ErrorCount,
-                        report.WarningCount),
+                    string.Format("{0} failed validation: {1} error(s), {2} warning(s).{3}",
+                        what, report.ErrorCount, report.WarningCount, then),
                     source: Source);
             }
             else if (report.WarningCount > 0)
             {
                 _logger.LogWarning(
-                    string.Format(
-                        "[Validator] PASSED WITH WARNINGS ▸ '{0}' — {1} warning(s). " +
-                        "Data was accepted but review is recommended.",
-                        report.OperationName,
-                        report.WarningCount),
+                    string.Format("{0} passed validation with {1} warning(s); the data was accepted.",
+                        what, report.WarningCount),
                     Source);
             }
             // Clean pass — BEGIN/END already logged at INFO level by the orchestrator methods.
         }
 
         /// <summary>
+        /// The one shape of a finding's log line: the tab, the key, the field, the message, then the code
+        /// at the end ([GUIDE] Log.md §2.6). <paramref name="outcome"/>, when given, goes before the code.
+        /// Shared by the fetch (here) and the cache read-back (MetadataOrchestrator.ReadEntities), #700.
+        /// </summary>
+        public static string FormatFinding(string sourceTable, string key, ValidationResult result, string outcome = null) =>
+            string.Format("{0}{1}{2}{3}{4}",
+                ConfigCell.Name(sourceTable, key, result.FieldName),
+                ConfigCell.Arrow,
+                result.Message,
+                string.IsNullOrWhiteSpace(outcome) ? string.Empty : "; " + outcome.Trim(),
+                FindingCodes.Suffix(result.ErrorCode));
+
+        private static string TabPrefix(string sourceTable) =>
+            string.IsNullOrWhiteSpace(sourceTable) ? string.Empty : sourceTable + ": ";
+
+        /// <summary>
         /// Logs a single ValidationResult at the correct log level.
         /// Public — called directly by ValidateEntity() for real-time per-field logging.
         /// </summary>
-        public void LogSingleResult(string opName, ValidationResult result)
+        public void LogSingleResult(string opName, ValidationResult result, string sourceTable = null)
         {
             if (result.IsValid) return;
 
-            string msg = string.Format("{0} → {1}",
-                result.FieldName,
-                result.Message);
+            // The level is the finding's own (#706 answer A).
+            string msg = FormatFinding(sourceTable, opName, result);
 
             switch (result.Severity)
             {
