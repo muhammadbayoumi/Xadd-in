@@ -20,7 +20,9 @@ namespace mbi.platform.validation
 
     /// <summary>
     /// The pipeline's time and threads, injected so that a test runs it with no clock and no thread (#138 -7836306178, s4).
-    /// The host's implementation uses a UI-thread timer and the thread pool.
+    /// The host implements it, never the platform: guard G13 (design 2.6.3) keeps thread-pool work and threading timers out
+    /// of platform code, which leaves the UI thread only through the host's background runner. Its stage-2 work runs there,
+    /// with a fault observed and returned in the task, never thrown on a pool thread.
     /// </summary>
     public interface IValidationScheduler
     {
