@@ -864,6 +864,63 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
+        [InlineData(12010.0, CutLengthRounding.TwentyFiveMm, 25L)]     // the owner's example: a full bar of 12025 from 12010
+        [InlineData(11990.0, CutLengthRounding.TwentyFiveMm, 25L)]
+        [InlineData(12000.5, CutLengthRounding.OneMm, 1L)]
+        public void A_stock_length_that_is_not_a_multiple_of_the_step_stops_every_bar(double stock, CutLengthRounding rounding,
+                                                                                        long step)
+        {
+            // #697, the owner's answer -7833210681: «ادمج الآن، والرفض في #697 (موصى به)». Every cut length is rounded up to the
+            // step, so a stock length off the step would schedule a full bar longer than its stock bar.
+            var input = new Input { Preferences = Input.With(stock: stock, rounding: rounding) };
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Error, issue.Severity);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.StockLength);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, null), (OutputKind.SpiralBars, null), (OutputKind.RingBars, null));
+            Assert.Equal(PileTables.StockLength, issue.Data["field"]);
+            Assert.Equal(stock, Number(issue, "value"));
+            Assert.Equal(step, (long)Number(issue, "step"));
+            Assert.Equal(new[] { "field", "step", "value" }, issue.Data.Keys.OrderBy(k => k, StringComparer.Ordinal));
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Empty(p1.Bars);
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, p1.Blocked.OrderBy(r => r));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        [Theory]
+        [InlineData(12010.0, CutLengthRounding.OneMm)]
+        [InlineData(12025.0, CutLengthRounding.TwentyFiveMm)]
+        [InlineData(1000.0, CutLengthRounding.TwentyFiveMm)]
+        [InlineData(30000.0, CutLengthRounding.TwentyFiveMm)]
+        public void A_stock_length_on_the_step_is_taken_and_no_full_bar_is_longer(double stock, CutLengthRounding rounding)
+        {
+            var input = new Input { Preferences = Input.With(stock: stock, rounding: rounding) };
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 40000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 40000, 16, 20);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 40000, 10, 150);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 40000, 16, 2500);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.ValueImpossible);
+            Assert.All(Expect.Type(schedule, "P1").Bars, b => Assert.True(b.Length <= stock, b.Mark + " is " + b.Length));
+        }
+
+        [Fact]
+        public void A_stock_length_out_of_range_or_with_its_rounding_refused_is_not_also_held_to_the_step()
+        {
+            // One finding on the cell: the range's, and a refused rounding leaves no step to hold the stock length to.
+            PileSchedule below = new Input { Preferences = Input.With(stock: 999.5) }.Build();
+            Assert.False(Expect.Single(below, PileRules.ValueImpossible).Data.ContainsKey("step"));
+
+            PileSchedule roundingRefused = new Input { Preferences = Input.With(stock: 12010, rounding: (CutLengthRounding)2) }.Build();
+            Assert.Equal(PileTables.CutLengthRounding, Expect.Single(roundingRefused, PileRules.ValueImpossible).Data["field"]);
+        }
+
+        [Theory]
         [InlineData(2)]
         [InlineData(-1)]
         public void A_rounding_refused_stops_every_bar_of_every_type(int rounding)
