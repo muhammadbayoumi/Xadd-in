@@ -27,6 +27,9 @@ namespace mbi.platform.editing
         private readonly Dictionary<string, Unread> _unread = new Dictionary<string, Unread>(StringComparer.Ordinal);
         private readonly List<Work> _queue = new List<Work>();
         private Notes _notes = new Notes();
+
+        // What the reads of marked tables found in this call, published before _notes by the call's last Flush.
+        private readonly List<Notes> _signalled = new List<Notes>();
         private long _reads;
 
         // The window's own steps (design 3.6.7): the last one at the end. Not persisted.
@@ -904,14 +907,20 @@ namespace mbi.platform.editing
 
         /// <summary>Before an edit, an undo or a retry: reads the tables a signal marked, then those a read could not reach.</summary>
         /// <remarks>
-        /// What the marked reads find is published at once, as its own <see cref="ModelChanged"/> with the signal's origin,
-        /// so the window's write that follows never names it (#805 gate, architecture SHOULD-1). A marked table Excel
+        /// What the marked reads find is kept apart and published first, as its own <see cref="ModelChanged"/> with the
+        /// signal's origin, so the window's write that follows never names it (#805 gate, architecture SHOULD-1). It is
+        /// published by the call's last <see cref="Flush"/>, never in the middle of the call, so no handler runs between an
+        /// undo's checks and its write (#805 gate round 2, architecture MUST-1). A marked table Excel
         /// refused just now is not tried again in this call, so it keeps its mark and its origin.
         /// </remarks>
         private void ReadStale()
         {
             ReadMarked();
-            if (_notes.Tables.Count > 0) Flush();
+            if (_notes.Tables.Count > 0)
+            {
+                _signalled.Add(_notes);
+                _notes = new Notes();
+            }
             foreach (string tableId in _stale.Where(id => !_marked.ContainsKey(id)).ToList()) ReadAgain(_schemaOf[tableId], ChangeOrigin.Reload);
         }
 
@@ -969,16 +978,17 @@ namespace mbi.platform.editing
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>
         private void Flush()
         {
-            Notes notes = _notes;
+            List<Notes> all = new List<Notes>(_signalled) { _notes };
+            _signalled.Clear();
             _notes = new Notes();
-            if (notes.Tables.Count > 0)
+            if (all.Any(notes => notes.Tables.Count > 0))
             {
                 _reads++;
                 Current = new WorkbookSnapshot(_schemas.Where(s => _tables.ContainsKey(s.TableId)).Select(s => _tables[s.TableId]), _reads, _hasher);
-                ChangeOrigin origin = notes.Origin ?? ChangeOrigin.Reload;
-                ModelChanged?.Invoke(this, new ModelChange(origin, notes.Tables, notes.Rekeyed));
             }
-            foreach (EditTicket ticket in notes.Ended) PendingEnded?.Invoke(this, ticket);
+            foreach (Notes notes in all.Where(notes => notes.Tables.Count > 0))
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed));
+            foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
         /// <summary>The table to plan a batch on; a refusal when it was never read, or when a write of the window's is not read back.</summary>
