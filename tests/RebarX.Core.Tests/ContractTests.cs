@@ -40,6 +40,7 @@ namespace RebarX.Core.Tests
                 { "RingDistribution", "RingDistribution" },
                 { "SpiralEndTurns", "SpiralEndTurns" },
                 { "CutLengthRounding", "CutLengthRounding" },
+                { "BarShapeReference", "BarShapeReference" },
                 { "Type", "Type" },
                 { "Diameter", "Diameter" },
                 { "Cover", "Cover" },
@@ -108,6 +109,7 @@ namespace RebarX.Core.Tests
                 { "RingDistribution", "FromTopWithBottomRing=0, EvenWithBothEnds=1, FromTop=2" },
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
                 { "CutLengthRounding", "TwentyFiveMm=0, OneMm=1" },
+                { "BarShapeReference", "Bs8666Of2005=0" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

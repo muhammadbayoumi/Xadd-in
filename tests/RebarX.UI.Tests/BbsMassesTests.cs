@@ -43,7 +43,7 @@ namespace RebarX.UI.Tests
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
             Assert.Equal("RebarX_MassBySize", table.Name);
-            Assert.Equal(new[] { "T16", "T20" }, table.Rows.Select(r => r[0].Text));
+            Assert.Equal(new[] { "H16", "H20" }, table.Rows.Select(r => r[0].Text));
             Assert.Equal(new[] { kg16, kg20 }, table.Rows.Select(r => r[1].Number));
             Assert.Equal("Total", table.TotalRow[0].Text);
             Assert.Equal(BbsSchedule.Kg(kg16 + kg20), table.TotalRow[1].Number);
@@ -62,7 +62,7 @@ namespace RebarX.UI.Tests
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
-            Assert.Equal(new[] { "T16" }, table.Rows.Select(r => r[0].Text));
+            Assert.Equal(new[] { "H16" }, table.Rows.Select(r => r[0].Text));
             Assert.Equal(Printed(p1.Bars), table.Rows.Single()[1].Number);
             Assert.Equal("Total written", table.TotalRow[0].Text);
             Assert.Equal(Printed(p1.Bars), table.TotalRow[1].Number);
@@ -102,7 +102,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Two_diameters_that_print_alike_share_one_row_by_size()
         {
-            // P2's longitudinal bars are 16.000000000000004, which prints "T16" as P1's 16 does; every other bar is size 10.
+            // P2's longitudinal bars are 16.000000000000004, which prints "H16" as P1's 16 does; every other bar is size 10.
             PileSchedule schedule = Schedule(1,
                 new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 16.000000000000004) },
@@ -113,7 +113,7 @@ namespace RebarX.UI.Tests
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
 
-            Assert.Equal(new[] { "T10", "T16" }, table.Rows.Select(r => r[0].Text));
+            Assert.Equal(new[] { "H10", "H16" }, table.Rows.Select(r => r[0].Text));
             Assert.Equal(kg16, table.Rows[1][1].Number);
         }
 
@@ -239,7 +239,7 @@ namespace RebarX.UI.Tests
 
             decimal column = bbs.Table.Rows.Sum(r => (decimal)r[11].Number);
             Assert.Equal(41052.1m, column);
-            Assert.Equal(new[] { "T12 9844.8", "T20 2503.7", "T25 28703.6" },
+            Assert.Equal(new[] { "H12 9844.8", "H20 2503.7", "H25 28703.6" },
                          masses.BySize.Rows.Select(r => r[0].Text + " " + ((decimal)r[1].Number).ToString(CultureInfo.InvariantCulture)));
             Assert.Equal(41052.1, masses.BySize.TotalRow[1].Number);
             Assert.Equal(41052.1, masses.ByType.Rows.Single()[3].Number);

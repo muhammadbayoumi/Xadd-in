@@ -89,6 +89,7 @@ namespace mbiXaddin.Core.Entities
         /// Convention: "btn_" prefix for actionable items, "mnu_" prefix for menu containers.
         /// Examples: "btn_bitumen_eg", "mnu_boq", "btn_diesel", "mnu_materials"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("ITEM_KEY")]
         public string ITEM_KEY { get; set; } = string.Empty;
 

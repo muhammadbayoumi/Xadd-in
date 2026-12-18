@@ -117,6 +117,7 @@ namespace mbi.rebarx.ui
                 Option<RingDistribution>(PileTables.RingDistribution),
                 Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
                 Option<CutLengthRounding>(PileTables.CutLengthRounding),
+                Option<BarShapeReference>(PileTables.BarShapeReference, BarShapes.Name),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -267,12 +268,14 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the
         /// order of their numbers, and its starting value the choice numbered 0, the recommended one. A blank cell is not
-        /// a finding: it takes that choice too (#278 item 11).
+        /// a finding: it takes that choice too (#278 item 11). An option whose values are names people already write, such as
+        /// a standard's "BS 8666:2005" (#669), gives them in <paramref name="name"/> in place of the words.
         /// </summary>
-        private static Column Option<T>(string core) where T : struct, Enum
+        private static Column Option<T>(string core, Func<T, string> name = null) where T : struct, Enum
         {
+            Func<T, string> text = name ?? (v => Words(v.ToString()));
             var choices = Enum.GetValues(typeof(T)).Cast<T>()
-                              .ToDictionary(v => Words(v.ToString()), v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
+                              .ToDictionary(text, v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
             string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
             var spec = new ColumnSpec(Words(core), ColumnType.Choice, required: false, choices: words);
             return new Column(core, spec, CellValue.FromText(words.First(w => choices[w] == 0)), choices);

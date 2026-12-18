@@ -34,6 +34,29 @@ namespace mbiXaddin.Core.Logging
         /// <summary>A control type that cannot take an icon was given one.</summary>
         public const string CfgIconUnsupported = "CFG_ICON_UNSUPPORTED";
 
+        // ── The config sheet parser (TsvParser, part C1 of #706, #701) ──
+
+        /// <summary>A cell does not convert to its column's type (an enum written as a number included); the column's default is kept.</summary>
+        public const string CfgValueInvalid = "CFG_VALUE_INVALID";
+
+        /// <summary>A cell shows a sheet error (#REF!, #N/A, ...); it is read as empty.</summary>
+        public const string CfgCellError = "CFG_CELL_ERROR";
+
+        /// <summary>An expected column is not in the tab's header; every row takes that column's default.</summary>
+        public const string CfgColumnMissing = "CFG_COLUMN_MISSING";
+
+        /// <summary>A column that names or links a row (ENTITY_KEY, ...) is not in the header; the fetch fails and the cache is kept.</summary>
+        public const string CfgKeyColumnMissing = "CFG_KEY_COLUMN_MISSING";
+
+        /// <summary>The same column header appears twice; the first is read.</summary>
+        public const string CfgColumnDuplicate = "CFG_COLUMN_DUPLICATE";
+
+        /// <summary>A column header this version does not read; the column is ignored.</summary>
+        public const string CfgColumnUnknown = "CFG_COLUMN_UNKNOWN";
+
+        /// <summary>A row has more or fewer cells than the header, so its cells may be shifted.</summary>
+        public const string CfgRowShape = "CFG_ROW_SHAPE";
+
         /// <summary>"(CODE)", the suffix that ends a line.</summary>
         public static string Suffix(string code) => string.IsNullOrEmpty(code) ? string.Empty : " (" + code + ")";
     }

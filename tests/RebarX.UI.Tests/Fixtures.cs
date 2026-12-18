@@ -91,7 +91,7 @@ namespace RebarX.UI.Tests
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
-                                                          "Twenty five mm");
+                                                          "Twenty five mm", "BS 8666:2005");
 
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()
@@ -139,7 +139,7 @@ namespace RebarX.UI.Tests
         private static double Y(int i) => 2000 + 3.6 * (i / 6);
     }
 
-    /// <summary>The six options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
+    /// <summary>The eight options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
     internal static class Options
     {
         public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
@@ -151,6 +151,7 @@ namespace RebarX.UI.Tests
             [PileTables.RingDistribution] = typeof(RingDistribution),
             [PileTables.SpiralEndTurns] = typeof(SpiralEndTurns),
             [PileTables.CutLengthRounding] = typeof(CutLengthRounding),
+            [PileTables.BarShapeReference] = typeof(BarShapeReference),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>
@@ -170,7 +171,7 @@ namespace RebarX.UI.Tests
             foreach (PileTypeSchedule type in schedule.Types)
             {
                 lines.Add("type " + type.Mark + " piles " + type.Piles + " kg/pile " + G(type.KgPerPile) + " kg " + G(type.KgTotal));
-                lines.AddRange(type.Bars.Select(b => "  " + b.Mark + " " + b.ShapeCode + " T" + G(b.Bar) + " L" + b.Length + " x" + b.PerPile
+                lines.AddRange(type.Bars.Select(b => "  " + b.Mark + " " + b.ShapeCode + " " + BarShapes.SteelLetter(b.ShapeReference) + G(b.Bar) + " L" + b.Length + " x" + b.PerPile
                                                      + " from " + G(b.From) + " to " + G(b.To) + " kg " + G(b.KgTotal)));
             }
             lines.AddRange(schedule.Piles.Select(p => "pile " + p.Row.Row + " " + p.Row.Mark + " of " + p.TypeMark));

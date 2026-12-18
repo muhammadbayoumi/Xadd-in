@@ -312,12 +312,13 @@ namespace mbi.rebarx.ui.drawing
                 texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft));
             }
 
+            string steel = BarShapes.SteelLetter(type.ShapeReference);     // H in BS 8666:2005 (#669)
             foreach (LongitudinalZoneRow zone in type.LongitudinalZones)
                 texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
-                               Number(zone.Count) + "T" + Number(zone.Bar), LabelAlignment.MiddleLeft));
+                               Number(zone.Count) + steel + Number(zone.Bar), LabelAlignment.MiddleLeft));
             foreach (ScheduleBar stretch in stretches)
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
-                               "T" + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft));
+                               steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft));
 
             texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre));
             texts.Add(Text(pile, 0, length + 34 * down,
@@ -339,14 +340,14 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The title: the type's mark, then, where the type has rings, a middle dot, the word "rings" and each ring zone's
-        /// bar and spacing in metres, as the R2 drawing page writes it.
+        /// bar, with the reference's steel letter, and spacing in metres, as the R2 drawing page writes it.
         /// </summary>
         /// <param name="type">The pile type's schedule, for its mark and its ring zones.</param>
         private static string Title(PileTypeSchedule type)
         {
             if (type.RingZones.Count == 0) return type.Mark;
             return type.Mark + " \u00B7 rings " + string.Join(", ", type.RingZones.Select(zone =>
-                "T" + Number(zone.Bar) + " @ " + TwoDecimals(zone.Spacing / 1000) + " m"));
+                BarShapes.SteelLetter(type.ShapeReference) + Number(zone.Bar) + " @ " + TwoDecimals(zone.Spacing / 1000) + " m"));
         }
 
         /// <summary>

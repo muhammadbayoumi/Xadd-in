@@ -297,6 +297,7 @@
     <Compile Include="Core\Entities\DataMapEntity.cs" />
     <Compile Include="Core\Entities\DataSyncReport.cs" />
     <Compile Include="Core\Entities\DataSourceEntity.cs" />
+    <Compile Include="Core\Entities\ConfigKeyAttribute.cs" />
     <Compile Include="Core\Entities\DisplayModels.cs" />
     <Compile Include="Core\Entities\RibbonControlEntity.cs" />
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />

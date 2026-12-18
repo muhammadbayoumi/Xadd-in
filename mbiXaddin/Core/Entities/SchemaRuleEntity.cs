@@ -233,6 +233,7 @@ namespace mbiXaddin.Core.Entities
         /// Identifies which table this column belongs to.
         /// Example: "T_MATERIAL_PRICES"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("ENTITY_KEY")]
         public string ENTITY_KEY { get; set; } = string.Empty;
 
@@ -240,6 +241,7 @@ namespace mbiXaddin.Core.Entities
         /// Column identifier — unique within the table.
         /// Example: "UNIT_PRICE", "ITEM_CODE", "CURRENCY"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("ATTRIBUTE_KEY")]
         public string ATTRIBUTE_KEY { get; set; } = string.Empty;
 

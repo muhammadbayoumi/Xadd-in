@@ -97,6 +97,7 @@ namespace mbiXaddin.Core.Entities
         /// Convention: "{TARGET_ENTITY_KEY}_{PROFILE_KEY}"
         /// Example: "T_MATERIAL_PRICES_KSA_2025"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("SOURCE_KEY")]
         public string SOURCE_KEY { get; set; } = string.Empty;
 
@@ -105,6 +106,7 @@ namespace mbiXaddin.Core.Entities
         /// Identifies which table this source feeds data into.
         /// Example: "T_MATERIAL_PRICES"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("TARGET_ENTITY_KEY")]
         public string TARGET_ENTITY_KEY { get; set; } = string.Empty;
 

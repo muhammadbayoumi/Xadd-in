@@ -120,6 +120,7 @@ namespace mbiXaddin.Core.Entities
         /// All mappings with the same PROFILE_KEY are applied together as a set.
         /// Example: "KSA_2025" / "DEFAULT" / "UAE_2024"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("PROFILE_KEY")]
         public string PROFILE_KEY { get; set; } = string.Empty;
 
@@ -128,6 +129,7 @@ namespace mbiXaddin.Core.Entities
         /// This is where the mapped value will be stored.
         /// Example: "UNIT_PRICE" / "ITEM_CODE" / "CURRENCY"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("TARGET_ATTRIBUTE_KEY")]
         public string TARGET_ATTRIBUTE_KEY { get; set; } = string.Empty;
 

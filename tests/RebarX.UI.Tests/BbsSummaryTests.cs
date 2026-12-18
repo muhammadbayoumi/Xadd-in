@@ -15,10 +15,10 @@ namespace RebarX.UI.Tests
     public class BbsSummaryTests
     {
         [Fact]
-        public void A_complete_schedule_reads_the_counts_complete_and_rings_pending()
+        public void A_complete_schedule_reads_the_counts_and_complete()
         {
-            Assert.Equal(new[] { "Errors 0 \u00B7 Warnings 0 \u00B7 Info 0", "Every pile type is complete.", "The shape code of rings is pending." },
-                         Lines());
+            // A ring has its shape code, 75 in BS 8666:2005 (#669), so the summary adds no line for rings.
+            Assert.Equal(new[] { "Errors 0 \u00B7 Warnings 0 \u00B7 Info 0", "Every pile type is complete." }, Lines());
         }
 
         [Fact]
@@ -32,12 +32,11 @@ namespace RebarX.UI.Tests
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0",
                 "Every pile type is complete.",
                 "RebarX_PileTypes row 5, Pile count: P-06 Warning (type P1, count 3, piles 24)",
-                "The shape code of rings is pending.",
             }, Lines(types));
         }
 
         [Fact]
-        public void A_type_left_out_is_named_with_its_rule_ids_and_its_rings_are_not_pending()
+        public void A_type_left_out_is_named_with_its_rule_ids()
         {
             // P1's ring zone has no size (V-01), so P1, the only type, is left out.
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
@@ -72,20 +71,7 @@ namespace RebarX.UI.Tests
                 "Errors 0 \u00B7 Warnings 0 \u00B7 Info 1",
                 "Every pile type is complete.",
                 "RebarX_PileTypes row 5, Pile count: P-03 Info (type P1)",
-                "The shape code of rings is pending.",
             }, Lines(types, piles));
-        }
-
-        [Fact]
-        public void A_type_left_out_with_its_rings_whole_leaves_no_ring_line()
-        {
-            // P1's spiral zones cover 3000 of its 18000 mm cage (Z-01), so P1 is left out, though its rings are whole.
-            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100));
-
-            IReadOnlyList<string> lines = Lines(spiral);
-
-            Assert.Contains("P1 is not written: Z-01.", lines);
-            Assert.DoesNotContain("The shape code of rings is pending.", lines);
         }
 
         [Theory]
@@ -120,7 +106,6 @@ namespace RebarX.UI.Tests
                 "RebarX_PileTypes row 5, Pile count: P-06 Warning (type P1, count 24, piles 2)",
                 "RebarX_Piles row 5, Pile: The key 'A1' is also on row 6; P-01 Warning (pile A1, count 2) and 1 more cell",
                 "RebarX_Piles row 6, Pile: The key 'A1' is also on row 5",
-                "The shape code of rings is pending.",
             }, Lines(piles));
         }
 
@@ -148,7 +133,6 @@ namespace RebarX.UI.Tests
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0",
                 "Every pile type is complete.",
                 "RebarX_PileTypes, Pile count: The table has no column 'Pile count', so its cells are read as empty",
-                "The shape code of rings is pending.",
             }, Lines(types));
         }
 
@@ -205,7 +189,6 @@ namespace RebarX.UI.Tests
                 "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
                 "RebarX_LongitudinalZones row 5: The key 'P1 / 1' is also on row 6",
                 "RebarX_LongitudinalZones row 6: The key 'P1 / 1' is also on row 5",
-                "The shape code of rings is pending.",
             }, Lines(zones));
         }
 
@@ -219,7 +202,6 @@ namespace RebarX.UI.Tests
             {
                 "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
                 "RebarX_Settings: The table holds 2 rows; it must hold exactly one",
-                "The shape code of rings is pending.",
             }, Lines(settings));
         }
 
