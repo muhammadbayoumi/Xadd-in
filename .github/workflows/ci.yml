@@ -75,10 +75,13 @@ jobs:
         run: |
           $docs = @('^docs/', '^BACKLOG\.md$', '^CLAUDE\.md$', '^\.claude/[^/]+\.md$', '^tests/TESTING\.md$', '^tools/[^/]+/README\.md$')
 
+          # Paths as they are: git quotes a non-ASCII name ("docs/...\330...") unless core.quotePath is off, and
+          # a quoted path matches no pattern. Arabic file names are common here.
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           $code = $true
           $docTests = @()
           if ('${{ github.event_name }}' -eq 'pull_request') {
-              $changed = @(git diff --name-only --no-renames HEAD^1 HEAD)
+              $changed = @(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
               if ($LASTEXITCODE -ne 0 -or $changed.Count -eq 0) {
                   Write-Host '::warning::The PR''s changed files could not be read; everything runs.'
               } else {
@@ -95,7 +98,7 @@ jobs:
                   }
               }
           } else {
-              $docTests = @(git ls-files 'docs/**/test_*.py' | ForEach-Object { $_.Substring(0, $_.LastIndexOf('/')) })
+              $docTests = @(git -c core.quotePath=false ls-files 'docs/**/test_*.py' | ForEach-Object { $_.Substring(0, $_.LastIndexOf('/')) })
           }
           $docTests = @($docTests | Sort-Object -Unique)
 
