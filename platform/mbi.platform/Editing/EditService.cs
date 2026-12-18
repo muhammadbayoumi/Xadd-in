@@ -795,25 +795,52 @@ namespace mbi.platform.editing
         /// an undo or redo of a new row the user never filled in (a read leaves fully blank rows out, design 4.2.3).
         private RowSnapshot Find(TableSnapshot table, RowRef row, bool blank = false)
         {
-            RowSnapshot byKey = null;
-            int count = 0;
-            bool taken = false;
-            foreach (RowSnapshot candidate in table.Rows)
+            RowIndex index = RowIndex.Of(table);
+            RowSnapshot at;
+            bool taken = index.BySheetRow.TryGetValue(row.SheetRow, out at);
+            if (taken && TableReading.KeyComparer.Equals(at.Key, row.Key)) return at;
+            if (row.Key.Length > 0)
             {
-                taken |= candidate.SheetRow == row.SheetRow;
-                if (!TableReading.KeyComparer.Equals(candidate.Key, row.Key)) continue;
-                if (candidate.SheetRow == row.SheetRow) return candidate;
-                byKey = candidate;
-                count++;
+                List<RowSnapshot> same;
+                return index.ByKey.TryGetValue(row.Key, out same) && same.Count == 1 ? same[0] : null;
             }
-            if (row.Key.Length > 0) return count == 1 ? byKey : null;
             int position = row.SheetRow - table.HeaderRow - 1;
             return blank && !taken && position >= 0 && position < table.BodyRowCount ? Blank(table, row.SheetRow) : null;
         }
 
         /// <summary>The row read at this sheet row; a fully blank one when the read skipped it.</summary>
-        private RowSnapshot RowAt(TableSnapshot table, int sheetRow) =>
-            table.Rows.FirstOrDefault(r => r.SheetRow == sheetRow) ?? Blank(table, sheetRow);
+        private RowSnapshot RowAt(TableSnapshot table, int sheetRow)
+        {
+            RowSnapshot row;
+            return RowIndex.Of(table).BySheetRow.TryGetValue(sheetRow, out row) ? row : Blank(table, sheetRow);
+        }
+
+        /// <summary>
+        /// A read table's rows by sheet row and by key, built once per snapshot, so finding the rows of a paste of many
+        /// cells stays linear (#770 gate, performance SHOULD-1, SHOULD-2).
+        /// </summary>
+        private sealed class RowIndex
+        {
+            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableSnapshot, RowIndex> Built =
+                new System.Runtime.CompilerServices.ConditionalWeakTable<TableSnapshot, RowIndex>();
+
+            private RowIndex(TableSnapshot table)
+            {
+                foreach (RowSnapshot row in table.Rows)
+                {
+                    BySheetRow[row.SheetRow] = row;
+                    List<RowSnapshot> same;
+                    if (!ByKey.TryGetValue(row.Key, out same)) ByKey.Add(row.Key, same = new List<RowSnapshot>());
+                    same.Add(row);
+                }
+            }
+
+            public Dictionary<int, RowSnapshot> BySheetRow { get; } = new Dictionary<int, RowSnapshot>();
+
+            public Dictionary<string, List<RowSnapshot>> ByKey { get; } = new Dictionary<string, List<RowSnapshot>>(TableReading.KeyComparer);
+
+            public static RowIndex Of(TableSnapshot table) => Built.GetValue(table, t => new RowIndex(t));
+        }
 
         private RowSnapshot Blank(TableSnapshot table, int sheetRow) =>
             new RowSnapshot(string.Empty, sheetRow, new CellValue[0], new Dictionary<string, int>(), _schemaOf[table.TableId]);
