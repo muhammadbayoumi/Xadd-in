@@ -1,7 +1,7 @@
 {
   "tool": "mbi.gallery",
   "version": "1.0.1.86",
-  "capturedAtUtc": "2026-12-18T08:29:08Z",
+  "capturedAtUtc": "2026-12-18T08:42:51Z",
   "windows": "26300.10253 (26H2)",
   "process": {
     "bits": 64,
@@ -82,20 +82,39 @@
       "markers": 3
     },
     {
-      "id": "ModernDialog / Confirm r2, A1 longest label",
+      "id": "ModernDialog / Confirm r2, A1 32-character label",
       "surface": "ModernDialog",
-      "state": "Confirm r2, A1 longest label",
+      "state": "Confirm r2, A1 32-character label",
       "size": "content",
-      "file": "ModernDialog-Confirm-r2-A1-longest-label.png",
+      "file": "ModernDialog-Confirm-r2-A1-32-character-label.png",
       "result": "captured",
       "settled": true,
       "capturePath": "composed",
       "windowDpiAwareness": "System",
       "windowDpi": 144,
       "bounds": {
-        "x": 577,
+        "x": 697,
         "y": 370,
-        "width": 766,
+        "width": 525,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, bound, 32 widest glyphs",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, bound, 32 widest glyphs",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-bound-32-widest-glyphs.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 552,
+        "y": 370,
+        "width": 816,
         "height": 268
       },
       "markers": 3
@@ -139,11 +158,30 @@
       "markers": 3
     },
     {
-      "id": "ModernDialog / Confirm r2, A1 Arabic message",
+      "id": "ModernDialog / Confirm r2, A1 Arabic message, today's mirror",
       "surface": "ModernDialog",
-      "state": "Confirm r2, A1 Arabic message",
+      "state": "Confirm r2, A1 Arabic message, today's mirror",
       "size": "content",
-      "file": "ModernDialog-Confirm-r2-A1-Arabic-message.png",
+      "file": "ModernDialog-Confirm-r2-A1-Arabic-message-today-s-mirror.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "System",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 697,
+        "y": 370,
+        "width": 525,
+        "height": 268
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm r2, A1 Arabic message, proposed",
+      "surface": "ModernDialog",
+      "state": "Confirm r2, A1 Arabic message, proposed",
+      "size": "content",
+      "file": "ModernDialog-Confirm-r2-A1-Arabic-message-proposed.png",
       "result": "captured",
       "settled": true,
       "capturePath": "composed",

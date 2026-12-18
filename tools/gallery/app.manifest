@@ -3,7 +3,8 @@
   What EXCEL.EXE declares (docs/stationx/facts-ui-build.md 3.1, read from Excel 16.0.20625.20142 on 2026-12-01):
   System DPI aware at process level, and the Windows 10 and 11 supportedOS id. A window the gallery creates on its
   main thread is therefore System aware, as an add-in window opened from a ribbon callback is in Excel
-  (harness-study 2.3). Nothing else: the WinForms DpiAwareness key changed nothing in such a process (2.3).
+  (harness-study 2.3). The WinForms DpiAwareness key changed nothing in such a process (2.3). It also declares
+  Common Controls 6 (below; #797).
 -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="mbi.gallery.app" />

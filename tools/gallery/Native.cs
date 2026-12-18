@@ -93,7 +93,8 @@ namespace mbi.gallery
         }
 
         /// <summary>
-        /// Whether a window is one the gallery made: a WinForms window, or the shadow Windows draws under its menus.
+        /// Whether a window is one the gallery made: a WinForms window, the shadow Windows draws under its menus, or (SX-367
+        /// mock) a native dialog, #32770, which only the confirm mock's fallback scenarios open.
         /// The process also owns windows Windows makes for it, such as the input indicator's overlay
         /// (UAC_InputIndicatorOverlayWnd), which PrintWindow draws as a black square (round 2, should 9).
         /// </summary>

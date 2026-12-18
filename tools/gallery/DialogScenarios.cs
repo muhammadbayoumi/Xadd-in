@@ -24,7 +24,8 @@ namespace mbi.gallery
         private const string ApplyTitle = "Apply the new settings?";
         private const string ApplyMessage = "The new settings apply to every open workbook.";
         private const string ApplyLabel = "Apply settings";
-        private const string ApplyLongestLabel = "Apply the new settings to every open workbook and template";
+        private const string ApplyLongestLabel = "Apply settings to every workbook";            // 32 characters, the contract's most
+        private const string WidestLabel = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";                  // 32 of the widest glyph: the bound's proof
         private const string ApplyArabicMessage =
             "\u0633\u062a\u064f\u0637\u0628\u0651\u064e\u0642 \u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a " +
             "\u0627\u0644\u062c\u062f\u064a\u062f\u0629 \u0639\u0644\u0649 \u0643\u0644 \u0627\u0644\u0645\u0635\u0646\u0641\u0627\u062a " +
@@ -45,19 +46,22 @@ namespace mbi.gallery
 
             yield return Confirm("A1 no icon", ApplyMessage, ApplyTitle, ApplyLabel, false, false, false, Look.Rest);
             yield return Confirm("A2 family icon", ApplyMessage, ApplyTitle, ApplyLabel, false, true, false, Look.Rest);
-            yield return Confirm("A1 longest label", ApplyMessage, ApplyTitle, ApplyLongestLabel, false, false, false, Look.Rest);
+            yield return Confirm("A1 32-character label", ApplyMessage, ApplyTitle, ApplyLongestLabel, false, false, false, Look.Rest);
+            yield return Confirm("bound, 32 widest glyphs", ApplyMessage, ApplyTitle, WidestLabel, false, false, false, Look.Rest);
             yield return Confirm("A1 hover on action", ApplyMessage, ApplyTitle, ApplyLabel, false, false, false, Look.HoverAction);
             yield return Confirm("A1 focus on action", ApplyMessage, ApplyTitle, ApplyLabel, false, false, false, Look.FocusAction);
             // DialogHelper turns right to left on when the message or the title is Arabic (DialogHelper.cs:197).
-            yield return Confirm("A1 Arabic message", ApplyArabicMessage, ApplyTitle, ApplyLabel, true, false, false, Look.Rest);
+            yield return Confirm("A1 Arabic message, today's mirror", ApplyArabicMessage, ApplyTitle, ApplyLabel, true, false, false, Look.Rest);
+            yield return Confirm("A1 Arabic message, proposed", ApplyArabicMessage, ApplyTitle, ApplyLabel, false, false, false, Look.Rest, rtlMessageOnly: true);
             yield return Confirm("C1 destructive primary", DeleteMessage, DeleteTitle, DeleteLabel, false, false, false, Look.Rest);
             yield return Confirm("C2 destructive danger", DeleteMessage, DeleteTitle, DeleteLabel, false, false, true, Look.Rest);
             yield return Confirm("C2 danger hover", DeleteMessage, DeleteTitle, DeleteLabel, false, false, true, Look.HoverAction);
         }
 
-        private static Scenario Confirm(string state, string message, string title, string label, bool rtl, bool icon, bool danger, Look look) =>
+        private static Scenario Confirm(string state, string message, string title, string label, bool rtl, bool icon, bool danger, Look look,
+            bool rtlMessageOnly = false) =>
             new Scenario(Surface, "Confirm r2, " + state, new[] { ScenarioSize.Content }, ShowMode.Modal,
-                () => Buzzless(new ModernDialog(message, title, label, rtl, icon, danger)),
+                () => Buzzless(new ModernDialog(message, title, label, rtl, icon, danger, rtlMessageOnly)),
                 form =>
                 {
                     if (form.Opacity < 1.0) return false;

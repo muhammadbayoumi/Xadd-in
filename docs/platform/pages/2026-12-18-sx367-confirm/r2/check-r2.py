@@ -29,10 +29,12 @@ WHITE, BLACK = (255, 255, 255), (0, 0, 0)
 CASES = {
     "A1 no icon": (BLUE, "ltr", "cancel"),
     "A2 family icon": (BLUE, "ltr", "cancel"),
-    "A1 longest label": (BLUE, "ltr", "cancel"),
+    "A1 32-character label": (BLUE, "ltr", "cancel"),
+    "bound, 32 widest glyphs": (BLUE, "ltr", "cancel"),
     "A1 hover on action": (BLUE_HOVER, "ltr", "cancel"),
     "A1 focus on action": (BLUE, "ltr", "action"),
-    "A1 Arabic message": (BLUE, "rtl", "cancel"),
+    "A1 Arabic message, today's mirror": (BLUE, "rtl", "cancel"),
+    "A1 Arabic message, proposed": (BLUE, "ltr", "cancel"),
     "C1 destructive primary": (BLUE, "ltr", "cancel"),
     "C2 destructive danger": (DANGER, "ltr", "cancel"),
     "C2 danger hover": (DANGER_HOVER, "ltr", "cancel"),
@@ -118,9 +120,29 @@ def check(folder):
         mid = top + round(28 * SCALE) // 2
         ink = [x for x in range(ax0 + 6, ax1 - 6) for yy in range(mid - 5, mid + 6)
                if sum(abs(px[x, yy][i] - label[i]) for i in range(3)) < 60]
-        expect(bool(ink) and min(ink) - ax0 >= LABEL_PAD - 3 and ax1 - max(ink) >= LABEL_PAD - 3,
-               f"{name}: the label is clear of both edges by about {LABEL_PAD} px "
-               f"({(min(ink) - ax0, ax1 - max(ink)) if ink else 'no label'})")
+        # Two-sided: the measure has no GDI padding (NoPadding), so the ink sits LABEL_PAD from the edges on average, give
+        # or take the glyphs' side bearings (3 px), and is centred (the anti-aliased edge and the bearings skew it by up to
+        # 6 px). Round 2's measure with GDI's padding (22.5 px on average here) and round 1's 16 px a side both fail this.
+        wide = ax1 - ax0 > round(84 * SCALE) + 2      # a button at its 84 px floor centres a short label instead
+        clear = (min(ink) - ax0, ax1 - max(ink)) if ink else None
+        expect(bool(ink) and (not wide or abs(sum(clear) / 2 - LABEL_PAD) <= 3) and abs(clear[0] - clear[1]) <= 6,
+               f"{name}: the label is {LABEL_PAD} px (+/-3) from the edges on average, centred "
+               f"({clear}{'' if wide else ', at the 84 px floor'})")
+        if name.startswith("A1 Arabic message"):
+            # The title is the accent blue; the message is dark text. Both sit at the content padding, give or take GDI's
+            # own text margin and the glyphs' bearings (12 px at 150 %).
+            title = [x for yy in range(MARGIN + 30, MARGIN + 70) for x in range(left + 6, right - 6)
+                     if px[x, yy][2] > 150 and px[x, yy][0] < 120]
+            body = [x for yy in range(MARGIN + 90, MARGIN + 125) for x in range(left + 6, right - 6) if max(px[x, yy]) < 120]
+            proposed = name.endswith("proposed")
+            at_left = bool(title) and abs(min(title) - (left + PAD)) <= 12
+            at_right = bool(title) and abs(right - PAD - max(title)) <= 12
+            expect(at_left == proposed and at_right != proposed,
+                   f"{name}: the English title is set {'left' if proposed else 'right'} "
+                   f"({(min(title) - left, right - max(title)) if title else None} px from the left, right)")
+            expect(bool(body) and abs(right - PAD - max(body)) <= 12,
+                   f"{name}: the Arabic message is set right ({right - max(body) if body else None} px from the right)")
+
         if fill in (BLUE, BLUE_HOVER):
             # The primary's focus ring is a white dotted line 3 px inside its bottom edge: a row below `y` where the fill
             # is broken by dots (some fill, not most); rows past the button's edge have none. It must be there when the
@@ -133,6 +155,26 @@ def check(folder):
     for name in ("B level 2, TaskDialog", "B level 3, MessageBox", "today Yes-No"):
         s = rows[name]
         expect(s["result"] == "captured" and s["settled"], f"{name}: captured and settled")
+
+    # The native levels: Windows marks the default button with its accent border. Cancel must hold it, and the action's
+    # label must be to its left (Windows' own order, action then Cancel).
+    for name in ("B level 2, TaskDialog", "B level 3, MessageBox"):
+        s = rows[name]
+        img = Image.open(folder / s["file"]).convert("RGB")
+        px = img.load()
+        w, h = s["bounds"]["width"], s["bounds"]["height"]
+        band = range(MARGIN + h - round(45 * SCALE), MARGIN + h - 4)
+        accent = [x for y in band for x in range(MARGIN + 4, MARGIN + w - 4)
+                  if px[x, y][2] > 180 and px[x, y][0] < 60]       # Windows' accent blue; the marker magenta has red
+        dark = [x for y in band for x in range(MARGIN + 4, MARGIN + w - 4) if max(px[x, y]) < 90]
+        if not accent:
+            expect(False, f"{name}: a default button is marked")
+            continue
+        default_left, default_right = min(accent), max(accent)
+        inside = [x for x in dark if default_left < x < default_right]
+        before = [x for x in dark if x < default_left - 10]
+        expect(bool(inside), f"{name}: the default button holds a label (Cancel)")
+        expect(bool(before) and default_right > max(before), f"{name}: the other button's label is left of the default")
 
     print()
     print("Contrast (WCAG 2.2: text 4.5:1, a control's boundary 3:1)")
@@ -150,7 +192,9 @@ def check(folder):
         r = contrast(a, b)
         print(f"{'pass' if r >= need else 'FAIL'}  {r:5.2f}:1  {what}")
     print()
-    print("checks failed: " + str(len(failures)) if failures else "every check passed")
+    print("Contrast pairs are reported from the tokens, not pass/fail of the pictures (#786 holds the failures).")
+    print("Not checked here: the native title text, the refusals (empty, null, over 32 characters): the build's tests.")
+    print("picture checks failed: " + str(len(failures)) if failures else "every picture check passed")
     return 1 if failures else 0
 
 

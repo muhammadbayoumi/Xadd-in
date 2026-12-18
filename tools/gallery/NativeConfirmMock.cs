@@ -49,7 +49,7 @@ namespace mbi.gallery
                 var config = new TaskDialogConfig
                 {
                     Size = (uint)Marshal.SizeOf(typeof(TaskDialogConfig)),
-                    Flags = 0x0008,                 // TDF_ALLOW_DIALOG_CANCELLATION: Escape and the close button cancel
+                    Flags = 0x0008,                 // TDF_ALLOW_DIALOG_CANCELLATION (with a Cancel button, Escape cancels anyway)
                     CommonButtons = 0x0008,         // TDCBF_CANCEL_BUTTON
                     WindowTitle = Identity.Product, // the title bar names the program; the question is the main instruction
                     MainInstruction = "Apply the new settings?",
