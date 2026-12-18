@@ -16,7 +16,7 @@ namespace mbi.platform.window
     {
         private WindowTheme(string name, bool isDark, Color background, Color foreground, Color glyph,
             Color mutedForeground, Color inactiveForeground, Color border, Color hover, Color pressed, Color hoverForeground,
-            Color closeHover, Color closeHoverForeground)
+            Color closeHover, Color closeHoverForeground, Color focus)
         {
             Name = name;
             IsDark = isDark;
@@ -31,6 +31,7 @@ namespace mbi.platform.window
             HoverForeground = hoverForeground;
             CloseHover = closeHover;
             CloseHoverForeground = closeHoverForeground;
+            Focus = focus;
         }
 
         /// <summary>Makes the window's colours from one of Oxygen's packs.</summary>
@@ -59,7 +60,8 @@ namespace mbi.platform.window
                 // the pack has no accent-foreground role (#678, gate round 1).
                 Over(bg, t.Foreground),
                 Over(bg, t.Destructive),
-                Over(Over(bg, t.Destructive), t.DestructiveForeground));
+                Over(Over(bg, t.Destructive), t.DestructiveForeground),
+                Over(bg, t.Ring));
         }
 
         /// <summary>
@@ -79,7 +81,8 @@ namespace mbi.platform.window
                 SystemColors.Highlight,
                 SystemColors.HighlightText,
                 SystemColors.Highlight,
-                SystemColors.HighlightText);
+                SystemColors.HighlightText,
+                SystemColors.WindowText);
         }
 
         /// <summary>
@@ -114,6 +117,33 @@ namespace mbi.platform.window
 
         /// <summary>Whether the pack is a dark one.</summary>
         public bool IsDark { get; }
+
+        /// <summary>Whether these are Windows' contrast colours: hover and press then also swap the words to HighlightText.</summary>
+        public bool IsContrast => Name == "contrast";
+
+        /// <summary>
+        /// The icons in A and B at rest: Supabase's text-foreground-lighter (CollapseButton.tsx@86c813ec:37-48), which its
+        /// compat.css@86c813ec:17 maps to tertiary-foreground. In a contrast theme, WindowText.
+        /// </summary>
+        public Color IconForeground => IsContrast ? Foreground : InactiveForeground;
+
+        /// <summary>
+        /// The icons in A and B under the pointer or pressed: Supabase's hover:text-foreground-light, which
+        /// compat.css@86c813ec:16 maps to muted-foreground. In a contrast theme, HighlightText over Highlight.
+        /// </summary>
+        public Color IconHover => IsContrast ? SystemColors.HighlightText : MutedForeground;
+
+        /// <summary>
+        /// An inactive icon: the rest colour at half opacity, as Supabase's Button and toggle draw a disabled one
+        /// (disabled:opacity-50, Button.tsx@86c813ec:108, toggle.tsx@86c813ec:10). In a contrast theme, GrayText.
+        /// </summary>
+        public Color IconDisabled => IsContrast ? InactiveForeground : Over(Background, Color.FromArgb(128, InactiveForeground));
+
+        /// <summary>
+        /// <c>ring</c> over the background: the keyboard focus ring, 2 DIP inset at offset 0, the rule shared with the
+        /// canvas (#149 -7800403240). In a contrast theme, WindowText.
+        /// </summary>
+        public Color Focus { get; }
 
         /// <summary><c>background</c>: the top row's and the status line's fill.</summary>
         public Color Background { get; }

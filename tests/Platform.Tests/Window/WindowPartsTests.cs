@@ -195,6 +195,11 @@ namespace Platform.Tests.Window
             Assert.Equal(SystemColors.HighlightText, contrast.HoverForeground);
             Assert.Equal(SystemColors.Highlight, contrast.CloseHover);
             Assert.Equal(SystemColors.HighlightText, contrast.CloseHoverForeground);
+            Assert.True(contrast.IsContrast);
+            Assert.Equal(SystemColors.WindowText, contrast.Focus);
+            Assert.Equal(SystemColors.WindowText, contrast.IconForeground);
+            Assert.Equal(SystemColors.HighlightText, contrast.IconHover);
+            Assert.Equal(SystemColors.GrayText, contrast.IconDisabled);
         }
 
         // Each role is the Oxygen token the reference sheet names (#306), laid over the background as WindowTheme lays it.
@@ -219,6 +224,11 @@ namespace Platform.Tests.Window
             Assert.Equal(theme.Glyph, theme.HoverForeground);
             Assert.Equal(Over(bg, t.Destructive), theme.CloseHover);
             Assert.Equal(Over(Over(bg, t.Destructive), t.DestructiveForeground), theme.CloseHoverForeground);
+            Assert.False(theme.IsContrast);
+            Assert.Equal(Over(bg, t.Ring), theme.Focus);
+            Assert.Equal(theme.InactiveForeground, theme.IconForeground);
+            Assert.Equal(theme.MutedForeground, theme.IconHover);
+            Assert.Equal(Over(bg, Color.FromArgb(128, theme.InactiveForeground)), theme.IconDisabled);
             // The roles that tell the parts apart are not one colour (a role that took another's token would match it).
             Assert.NotEqual(theme.Foreground, theme.MutedForeground);
             Assert.NotEqual(theme.Foreground, theme.InactiveForeground);
