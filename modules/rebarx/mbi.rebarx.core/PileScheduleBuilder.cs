@@ -14,6 +14,9 @@ namespace mbi.rebarx.core
         // Ranges that catch typing mistakes and keep every count inside an int.
         private const double MinStock = 1000, MaxStock = 30000;
         private const double MaxLap = 200;
+
+        // The longest projection into the pile cap, in bar diameters: the laps' range, the session's own (#788).
+        private const double MaxProjection = MaxLap;
         private const double MaxMinSpacing = 1000;
         private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MinBar = 4, MaxBar = 60;
@@ -46,6 +49,7 @@ namespace mbi.rebarx.core
         private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while CutLengthRounding is refused
         private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
         private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
+        private double _projection;     // bar diameters the runs that reach the cut-off start above it; 0 blank or refused
 
         internal PileScheduleBuilder(PileProject project)
         {
@@ -88,18 +92,17 @@ namespace mbi.rebarx.core
             foreach (BarRole role in AllRoles)
             {
                 Lap lap = _laps[role];
-                bool longitudinal = role == BarRole.Longitudinal;
-                IEnumerable<OutputKey> keys = new[] { new OutputKey(Kind(role), null) };
-                if (longitudinal)
-                    keys = keys.Concat(types.Where(t => t.SizesVary).Select(t => new OutputKey(OutputKind.RingBars, t.Mark)));
-                lap.Ok = CheckPreference(lap.Column, lap.InBars, 0, MaxLap, keys);
+                if (role == BarRole.Longitudinal)
+                {
+                    lap.Ok = CheckArrangementPreference(lap.Column, lap.InBars, MaxLap, types);
+                    continue;
+                }
+                lap.Ok = CheckPreference(lap.Column, lap.InBars, 0, MaxLap, new[] { new OutputKey(Kind(role), null) });
                 if (lap.Ok) continue;
                 foreach (TypeState type in types)
-                {
-                    if (longitudinal) StopArrangement(type);
-                    else type.Blocked.Add(role);
-                }
+                    type.Blocked.Add(role);
             }
+            CheckProjection(types);
             bool minimumOk = CheckPreference(PileTables.MinClearSpacing, _preferences.MinClearSpacing, 0, MaxMinSpacing,
                                           Enumerable.Empty<OutputKey>());
             CheckArrangementOption(PileTables.SizeChangeLapBar, _preferences.SizeChangeLapBar, types.Where(t => t.SizesVary));
@@ -859,7 +862,8 @@ namespace mbi.rebarx.core
         /// it or at its top (<see cref="mbi.rebarx.core.AddedBarsStart"/>). Where the bar size changes, every bar line ends
         /// and goes on in the new size, lapped by the larger or the smaller bar's lap
         /// (<see cref="mbi.rebarx.core.SizeChangeLapBar"/>), the upper bars running down or the lower bars up
-        /// (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>). No run starts above the top or ends past the bottom; bar
+        /// (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>). No run starts above the top, save by the projection into the
+        /// pile cap of the runs that start there (<see cref="PilePreferences.Projection"/>), or ends past the bottom; bar
         /// lines of one run and size are one group (#231 issuecomment-7517656844). Each bar line keeps its runs, for S-01 at
         /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022).
         /// </summary>
@@ -887,7 +891,7 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(groups, last, Math.Min(cage, end + k * last.Bar));
+                        EndRun(groups, last, Math.Min(cage, end + k * last.Bar), _projection);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -895,7 +899,7 @@ namespace mbi.rebarx.core
                         double lap = k * (larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
                         foreach (Line line in lines)
                         {
-                            EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end);
+                            EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end, _projection);
                             line.Start = upperRunDown ? start : Math.Max(0, start - lap);
                             line.Bar = zone.Bar;
                         }
@@ -919,17 +923,22 @@ namespace mbi.rebarx.core
             }
             double bottom = zones[zones.Count - 1].To;
             foreach (Line line in lines)
-                EndRun(groups, line, bottom);
+                EndRun(groups, line, bottom, _projection);
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
             return new Arrangement(groups, every);
         }
 
-        /// <summary>A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it.</summary>
-        private static void EndRun(List<Group> groups, Line line, double end)
+        /// <summary>
+        /// A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it. A run that starts at
+        /// the top of the cage, the cut-off, starts <paramref name="projection"/> of its own bar's diameters above it, into
+        /// the pile cap (#788).
+        /// </summary>
+        private static void EndRun(List<Group> groups, Line line, double end, double projection)
         {
-            line.Groups.Add(AddRun(groups, line.Start, end, line.Bar));
-            line.Runs.Add(new Piece(line.Start, end, line.Bar));
+            double start = line.Start > Tol ? line.Start : 0.0 - projection * line.Bar;
+            line.Groups.Add(AddRun(groups, start, end, line.Bar));
+            line.Runs.Add(new Piece(start, end, line.Bar));
         }
 
         private static Group AddRun(List<Group> groups, double start, double end, double bar)
@@ -940,12 +949,15 @@ namespace mbi.rebarx.core
             return same;
         }
 
-        /// <summary>Each run cut from stock bars lapped by its own bar's lap; runs from the top first, the longest first.</summary>
+        /// <summary>
+        /// Each run cut from stock bars lapped by its own bar's lap; runs from the top first, the longest first. A run that
+        /// projects into the pile cap is ordered as starting at the top, so a projection renumbers no mark.
+        /// </summary>
         private IEnumerable<Pending> LongitudinalBars(List<Group> runs)
         {
             double stock = _preferences.StockLength;
             var bars = new List<Pending>();
-            foreach (Group group in runs.OrderBy(g => g.Start).ThenByDescending(g => g.End).ThenByDescending(g => g.Bar))
+            foreach (Group group in runs.OrderBy(g => Math.Max(0, g.Start)).ThenByDescending(g => g.End).ThenByDescending(g => g.Bar))
             {
                 BarRun cut = BarCutting.Cut(group.End - group.Start, stock, LapLength(BarRole.Longitudinal, group.Bar),
                                              _step);
@@ -1162,6 +1174,31 @@ namespace mbi.rebarx.core
 
         /// <summary>What a refused key plan setting, or a refused mark it reads, stops: the key plan of every type.</summary>
         private static readonly OutputKey[] KeyPlanKeys = { new OutputKey(OutputKind.KeyPlan, null) };
+
+        /// <summary>
+        /// V-01 on the projection into the pile cap (#788), when it is given: refused, it stops the longitudinal bars'
+        /// arrangement in every type, as a refused longitudinal lap does; blank, it projects nothing.
+        /// </summary>
+        private void CheckProjection(List<TypeState> types)
+        {
+            double projection = _preferences.Projection;
+            if (double.IsNaN(projection)) return;
+            if (CheckArrangementPreference(PileTables.Projection, projection, MaxProjection, types)) _projection = projection;
+        }
+
+        /// <summary>
+        /// V-01 on a preference the longitudinal bars' arrangement reads, 0 to <paramref name="max"/> (the longitudinal lap,
+        /// the projection): refused, it stops the arrangement in every type, and so the rings where the bar size changes.
+        /// </summary>
+        private bool CheckArrangementPreference(string column, double value, double max, List<TypeState> types)
+        {
+            IEnumerable<OutputKey> keys = new[] { new OutputKey(OutputKind.LongitudinalBars, null) }
+                .Concat(types.Where(t => t.SizesVary).Select(t => new OutputKey(OutputKind.RingBars, t.Mark)));
+            if (CheckPreference(column, value, 0, max, keys)) return true;
+            foreach (TypeState type in types)
+                StopArrangement(type);
+            return false;
+        }
 
         /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
         private void CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum

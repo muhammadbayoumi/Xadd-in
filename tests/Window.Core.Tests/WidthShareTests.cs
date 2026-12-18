@@ -601,6 +601,9 @@ namespace Window.Core.Tests
             share.DragSidePane(900);
             Assert.Equal(632, share.SidePaneWidth);
             Assert.Equal(320, share.PageWidth);
+            // What the drag stored, not only what is drawn: wider, the pane keeps the 632 it stopped at (gate SHOULD-1).
+            share.Resize(1280);
+            Assert.Equal(632, share.SidePaneWidth);
         }
 
         [Fact]

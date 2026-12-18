@@ -21,6 +21,19 @@ namespace mbi.platform.drawing
         /// <exception cref="ArgumentNullException"><paramref name="roles"/> is null.</exception>
         /// <exception cref="ArgumentException">A role's name is empty or white space.</exception>
         public DrawingPalette(Color background, Color ink, Color selection, IReadOnlyDictionary<string, Color> roles)
+            : this(background, ink, selection, Color.FromArgb(255, ink.R, ink.G, ink.B), roles)
+        {
+        }
+
+        /// <summary>Makes a palette with its own focus ring's colour.</summary>
+        /// <param name="background">The paper the drawing is painted on.</param>
+        /// <param name="ink">The colour of symbols, and of any role the palette does not name.</param>
+        /// <param name="selection">The colour the selected entity's shapes are drawn over in.</param>
+        /// <param name="ring">The colour of the canvas's keyboard focus ring (#149 -7800403240), opaque.</param>
+        /// <param name="roles">Each role's colour, by its name as the scene gives it.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="roles"/> is null.</exception>
+        /// <exception cref="ArgumentException">A role's name is empty or white space.</exception>
+        public DrawingPalette(Color background, Color ink, Color selection, Color ring, IReadOnlyDictionary<string, Color> roles)
         {
             if (roles == null) throw new ArgumentNullException(nameof(roles));
             this.roles = new Dictionary<string, Color>(StringComparer.Ordinal);
@@ -34,6 +47,7 @@ namespace mbi.platform.drawing
             Background = background;
             Ink = ink;
             Selection = selection;
+            Ring = ring;
         }
 
         /// <summary>The paper the drawing is painted on.</summary>
@@ -44,6 +58,12 @@ namespace mbi.platform.drawing
 
         /// <summary>The colour the selected entity's shapes are drawn over in.</summary>
         public Color Selection { get; }
+
+        /// <summary>The colour of the canvas's keyboard focus ring; the ink where the palette names none.</summary>
+        public Color Ring { get; }
+
+        /// <summary>Whether the palette names <paramref name="role"/> itself, rather than drawing it in <see cref="Ink"/>.</summary>
+        public bool Names(string role) => role != null && roles.ContainsKey(role);
 
         /// <summary>The role's colour, or <see cref="Ink"/> where the palette does not name the role (or it is null).</summary>
         public Color Of(string role) => role != null && roles.TryGetValue(role, out Color colour) ? colour : Ink;

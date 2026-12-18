@@ -130,8 +130,9 @@ namespace mbiXaddin.PlatformBridge
             public void Inform(string title, string message) => DialogHelper.ShowInfo(message, title);
             public void Warn(string title, string message) => DialogHelper.ShowWarning(message, title);
             public void Error(string title, string message) => DialogHelper.ShowError(message, title);
+            // The button names the action (SX-367, #778); a bad label throws ArgumentException before any dialog.
             public bool Confirm(string title, string message, string confirmLabel)
-                => DialogHelper.ShowConfirm(message, title) == DialogResult.Yes;
+                => DialogHelper.ShowConfirmAction(message, title, confirmLabel);
         }
 
         internal sealed class UiDispatcherAdapter : IUiDispatcher

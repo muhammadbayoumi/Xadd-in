@@ -52,6 +52,7 @@ namespace RebarX.Core.Tests
                 { "Count", "Count" },
                 { "Bar", "Bar" },
                 { "Pitch", "Pitch" },
+                { "Projection", "Projection" },
                 { "Spacing", "Spacing" },
                 { "Pile", "Pile" },
                 { "X", "X" },

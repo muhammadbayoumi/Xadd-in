@@ -23,8 +23,8 @@ The rules of v0.1, as this model and the core both apply them:
   bottom it runs one lap of its own bar further; where it starts below the top it starts one lap of its own bar
   above its zone, or at its top (the AddedBarsStart option); where the bar size changes it ends and goes on in the
   new size, lapped by the larger or the smaller bar's lap (SizeChangeLapBar), the upper bar running down past the
-  change or the lower bar up (SizeChangeLapPosition); no run starts above the top or ends past the bottom. The
-  options left blank take the first choice;
+  change or the lower bar up (SizeChangeLapPosition); no run starts above the top, but for the projection below, or
+  ends past the bottom. The options left blank take the first choice;
 - S-01 checks each zone's clear spacing with its own count and bar, and every lap, where a bar line's pieces overlap
   (a stock-length lap, or the lap where the bar size changes), with every bar there: each line's lapped bars as one
   bar as wide as they are together, or each bar alone (the LapClearSpacing option);
@@ -49,7 +49,11 @@ The rules of v0.1, as this model and the core both apply them:
 - each pile's levels hold its type's cage: a toe above the cut-off, or a cage longer than cut-off - toe (levels in m),
   is warned (P-05); a pile whose levels are not both given is not checked;
 - a type's piles are one length, cut-off - toe: piles of more than one length are warned once for the type, each length
-  with its number of piles, from the shortest (P-07, #592: «طول الخازوق (مُوصى به)»).
+  with its number of piles, from the shortest (P-07, #592: «طول الخازوق (مُوصى به)»);
+- the longitudinal bars project into the pile cap (#788 item 3, the owner's «اوافق على الموصى» on #660
+  issuecomment-7834487602): each run that starts at the top of the cage, the cut-off, starts the project's projection,
+  in its own bar's diameters, above it, and the longer run is cut from stock bars again (#344, "split that run into
+  stock pieces again"); a projection left blank projects nothing. The cage's top stays the zones' origin.
 """
 import json
 import math
@@ -60,7 +64,7 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/6"
+SCHEMA = "rebarx-pile-vectors/7"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -145,6 +149,7 @@ def runs(zones, cage, s):
     Also each bar line's runs, top down, one list for each line: a bar added where one stopped stands in its place, on
     its line (#231 issuecomment-7564656022)."""
     k = s["lapLongitudinal"]
+    projection = s.get("projection") or 0.0         # bar diameters above the cut-off; blank projects nothing (#788)
     counts = [int(z["count"]) for z in zones]
     found, chains = [], []
     for i in range(max(counts)):
@@ -178,6 +183,7 @@ def runs(zones, cage, s):
             last = zones[m - 1]
             end = last["to"] if m == len(zones) else min(cage, last["to"] + k * last["bar"])
             chain.append((start, end, last["bar"]))
+            chain = [(a if a > TOL else 0.0 - projection * d, b, d) for a, b, d in chain]
             found += chain
             line += chain
             j = m
@@ -252,7 +258,8 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
 
 def longitudinal_bars(groups, stock, lap_phi, step):
     bars = []
-    for start, end, d, lines in sorted(groups, key=lambda g: (g[0], -g[1], -g[2])):
+    # A run that projects into the cap is ordered as starting at the top: a projection renumbers no mark (#808).
+    for start, end, d, lines in sorted(groups, key=lambda g: (max(0.0, g[0]), -g[1], -g[2])):
         n, full, last = pieces(end - start, stock, lap_phi * d, step)
         if full:
             bars.append(dict(role="longitudinal", shape="straight", bar=d, length=ceil_mm(stock, step),
@@ -481,11 +488,11 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
-                rounding="TwentyFiveMm", shapes="Bs8666Of2005"):
+                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
-                cutLengthRounding=rounding, barShapeReference=shapes)
+                cutLengthRounding=rounding, barShapeReference=shapes, projection=projection)
 
 
 def cases():
@@ -551,6 +558,48 @@ def cases():
                            {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
                    ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
                    piles=grid("P", "P1", 24)))
+    yield dict(
+        id="example-p1-projection",
+        note="The study's example pile P1 with its bars projecting 40 bar diameters into the cap (#788 item 3, the owner's "
+             "«اوافق على الموصى» on #660 issuecomment-7834487602): every one of the 20 T25 lines reaches the cut-off and "
+             "starts 1000 mm above it. The 10 full-length lines go from 18000 to 19000, still a stock bar and 8500; the 10 "
+             "that stop at 11500 become 12500, longer than a stock bar, so they are cut again: 12000 and 2000.",
+        input=dict(preferences=preferences(projection=40.0), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                 {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                           {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=grid("P", "P1", 24)))
+    yield dict(
+        id="projection-reaches-the-cut-off",
+        note="Which runs reach the cut-off and project (#788): K1, 8T25 to 600 then 12T25: the 4 bars added start a lap "
+             "(1000) above 600, which is at the cut-off, so they project 40 x 25 = 1000 as the first 8 do. K2, 12T32 to "
+             "3 m then 12T25, the lower bars running up the smaller bar's lap: the T32 runs project 40 x 32 = 1280, the "
+             "T25 runs start 2 m down and do not; the T32 bars keep their marks ahead of the T25, as without a "
+             "projection. K3, 12T32 to 500 then 12T25: the T25 runs, a line's second run, start a lap (1000) above 500, at "
+             "the cut-off, so they project too (#808 gate). K4, 22T20 the whole 12 m: each run, 12800 with its projection, "
+             "is cut into a stock bar from -800 and the rest from 10400, so S-01 finds the stock lap from 10400 to 11200, "
+             "where it would find none without the projection (#808 gate).",
+        input=dict(preferences=preferences(40.0, 60.0, 40.0, lap_bar="Smaller", lap_position="LowerBarsRunUp", projection=40.0),
+                   types=[dict(mark="K1", diameter=1000.0, cover=75.0, cageLength=9000.0, piles=2),
+                          dict(mark="K2", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=3),
+                          dict(mark="K3", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=2),
+                          dict(mark="K4", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2)],
+                   longitudinal=[{"type": "K1", "from": 0.0, "to": 600.0, "count": 8, "bar": 25.0},
+                                 {"type": "K1", "from": 600.0, "to": 9000.0, "count": 12, "bar": 25.0},
+                                 {"type": "K2", "from": 0.0, "to": 3000.0, "count": 12, "bar": 32.0},
+                                 {"type": "K2", "from": 3000.0, "to": 12000.0, "count": 12, "bar": 25.0},
+                                 {"type": "K3", "from": 0.0, "to": 500.0, "count": 12, "bar": 32.0},
+                                 {"type": "K3", "from": 500.0, "to": 12000.0, "count": 12, "bar": 25.0},
+                                 {"type": "K4", "from": 0.0, "to": 12000.0, "count": 22, "bar": 20.0}],
+                   spiral=[{"type": "K1", "from": 0.0, "to": 9000.0, "bar": 10.0, "pitch": 150.0},
+                           {"type": "K2", "from": 0.0, "to": 12000.0, "bar": 12.0, "pitch": 150.0},
+                           {"type": "K3", "from": 0.0, "to": 12000.0, "bar": 12.0, "pitch": 150.0},
+                           {"type": "K4", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0}],
+                   ring=[{"type": "K1", "from": 0.0, "to": 9000.0, "bar": 16.0, "spacing": 2500.0},
+                         {"type": "K2", "from": 0.0, "to": 12000.0, "bar": 20.0, "spacing": 2500.0}],
+                   piles=grid("K", "K1", 2) + grid("J", "K2", 3) + grid("H", "K3", 2) + grid("G", "K4", 2)))
     yield dict(
         id="spiral-sizes-and-ring-zones",
         note="Two types, laps 40/48/30. Q1: two spiral sizes (the T16 sets the cage), rings at 2 m then 3 m sharing "

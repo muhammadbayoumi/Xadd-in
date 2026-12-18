@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/6): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/7): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/6";
+        private const string Schema = "rebarx-pile-vectors/7";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -64,6 +64,8 @@ namespace RebarX.Core.Tests
                 { "workbook-spiral", 60 },
                 { "example-p1", 140 },
                 { "example-p1-whole-mm", 140 },
+                { "example-p1-projection", 156 },
+                { "projection-reaches-the-cut-off", 345 },
                 { "stock-off-the-step", 13 },
                 { "stock-off-the-step-size-change", 14 },
                 { "stock-off-the-25-step-at-1-mm", 140 },
@@ -133,7 +135,8 @@ namespace RebarX.Core.Tests
                                             Option<SpiralEndTurns>(s, "spiralEndTurns"),
                                             Option<CutLengthRounding>(s, "cutLengthRounding"),
                                             Option<BarShapeReference>(s, "barShapeReference"),
-                                            cover: (double)s["cover"]);
+                                            cover: (double)s["cover"],
+                                            projection: s["projection"].Type == JTokenType.Null ? double.NaN : (double)s["projection"]);
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"]));

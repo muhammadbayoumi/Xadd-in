@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
+using Oxygen.Tokens;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -197,6 +199,50 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>The core's schedule of these types, with one pile of each type.</summary>
+        [Fact]
+        public void Every_role_the_drawings_use_is_named_by_the_canvas_palettes()
+        {
+            // A role the palette does not name is drawn in ink with no error (DrawingPalette.Of), so RebarX's role names and
+            // the canvas's palettes (#149, C2) are held together here. Two bar sizes, so bar.1 and bar.2 are both drawn.
+            PileSchedule schedule = Schedule(
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
+            PileDrawings drawings = PileDrawings.Draw(schedule, "v1");
+            var scenes = drawings.Types.SelectMany(t => new[] { t.Elevation }.Concat(t.Sections.Select(c => c.Scene))).ToList();
+            Assert.NotEmpty(scenes);
+            var roles = new HashSet<string>(typeof(PileRoles).GetFields()
+                .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()));
+            foreach (Scene scene in scenes)
+                foreach (Layer layer in scene.Layers)
+                {
+                    roles.Add(layer.Role);
+                    foreach (Primitive shape in layer.Primitives)
+                        foreach (string role in RolesOf(shape)) roles.Add(role);
+                }
+
+            Assert.Contains("drawing.bar.2", roles);
+            foreach (DrawingPalette palette in new[] { DrawingPalettes.From(PackRegistry.ClayLight), DrawingPalettes.From(PackRegistry.ClayDark), DrawingPalettes.Contrast() })
+                foreach (string role in roles)
+                    Assert.True(palette.Names(role), role);
+        }
+
+        private static IEnumerable<string> RolesOf(Primitive shape)
+        {
+            switch (shape)
+            {
+                case Polyline line: yield return line.Stroke.Role; break;
+                case Arc arc: yield return arc.Stroke.Role; break;
+                case Polygon area:
+                    if (area.FillRole != null) yield return area.FillRole;
+                    if (area.Stroke.HasValue) yield return area.Stroke.Value.Role;
+                    break;
+                case Marker marker: yield return marker.Role; break;
+                case Label label: yield return label.Role; break;
+            }
+        }
+
         private static PileSchedule Schedule(PileTypeRow[] types, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings)
         {

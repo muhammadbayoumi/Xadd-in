@@ -475,6 +475,27 @@ namespace RebarX.UI.Tests
             Assert.Equal(1076.0, schedule.Types.Single().SpiralInsideDiameter);
         }
 
+        /// <summary>
+        /// The bars' projection into the pile cap (#788): typed, it reaches the core as typed, and the example's bars that
+        /// reach the cut-off start 40 bar diameters above it; blank, it reaches the core as NaN, and none projects.
+        /// </summary>
+        [Fact]
+        public void The_projection_typed_in_settings_reaches_the_core_and_a_blank_one_projects_nothing()
+        {
+            int column = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Projection);
+            object[] typed = Example.SettingsRow();
+            typed[column] = 40;
+            PileInput projected = PileInput.Read(Example.Workbook(Example.Settings(typed)));
+            PileInput blank = PileInput.Read(Example.Workbook());
+
+            Assert.Equal(40, projected.Project.Preferences.Projection);
+            Assert.True(double.IsNaN(blank.Project.Preferences.Projection));
+            Assert.All(PileSchedule.Build(projected.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
+                       bar => Assert.Equal(-1000.0, bar.From));
+            Assert.All(PileSchedule.Build(blank.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
+                       bar => Assert.Equal(0.0, bar.From));
+        }
+
         /// <summary>A cover the type inherits is refused on its own cell, in Settings, not on the type's blank one.</summary>
         [Fact]
         public void An_inherited_cover_that_is_blank_is_refused_on_its_cell_in_settings()

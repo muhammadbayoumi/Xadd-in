@@ -95,16 +95,16 @@ namespace Gallery.Tests
         }
 
         /// <summary>
-        /// The gallery copies DialogHelper's direction rule because DialogHelper cannot be linked. This holds the
-        /// two copies to the same words in DialogHelper's code; it catches the rule changing there, never the rule
-        /// ceasing to apply.
+        /// What is Arabic is decided once, by ModernDialog.IsArabic, which the gallery compiles; DialogHelper cannot
+        /// be linked, so this holds its code to that one source and to the way Render combines it. It catches the
+        /// rule changing there, never the rule ceasing to apply.
         /// </summary>
         [Fact]
         public void DialogHelper_still_decides_direction_as_the_gallery_copies_it()
         {
             string source = VisualTestScanner.ReadDialogHelper();
 
-            Assert.True(PatternIsArabic(source), "DialogHelper's ArabicPattern is no longer new Regex(@\"\\p{IsArabic}\").");
+            Assert.True(PatternIsArabic(source), "DialogHelper's IsArabic no longer asks ModernDialog.IsArabic.");
             Assert.True(RenderTakesDirectionFromMessageAndTitle(source),
                 "DialogHelper's Render no longer sets isRtl = IsArabic(message) || IsArabic(title).");
         }
@@ -128,9 +128,11 @@ namespace Gallery.Tests
         }
 
         private const string ChangedWithTheOldLineKept = @"
-            private static readonly Regex ArabicPattern =
-                // was: new Regex(@""\p{IsArabic}"", RegexOptions.Compiled);
-                new Regex(@""\p{IsHebrew}"", RegexOptions.Compiled);
+            private static bool IsArabic(string text)
+            {
+                // was: return ModernDialog.IsArabic(text);
+                return HebrewPattern.IsMatch(text);
+            }
 
             public static void ShowInfo(string message, string title = ""Information"")
                 /* was: => ShowMessage(message, title, MessageBoxIcon.Information); */
@@ -156,9 +158,10 @@ namespace Gallery.Tests
                 ShowInfo(""The new words."", ""Info"");
             }";
 
-        /// <summary>DialogHelper's pattern for Arabic text is \p{IsArabic}, in its code: the literal counts, a comment does not.</summary>
+        /// <summary>DialogHelper's IsArabic is ModernDialog's, in its own code: the call counts, a comment does not.</summary>
         private static bool PatternIsArabic(string source) =>
-            Dense(VisualTestScanner.WithoutComments(source)).Contains("newRegex(@\"\\p{IsArabic}\"");
+            Dense(VisualTestScanner.CodeOnly(VisualTestScanner.MethodBody(source, "private static bool IsArabic(")))
+                .Contains("ModernDialog.IsArabic(text)");
 
         /// <summary>DialogHelper's Render, in its own code, takes the direction from the message and the title.</summary>
         private static bool RenderTakesDirectionFromMessageAndTitle(string source) =>

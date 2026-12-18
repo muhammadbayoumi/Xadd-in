@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using mbi.platform.hosting;
 
 namespace mbi.platform.window
 {
@@ -46,6 +47,7 @@ namespace mbi.platform.window
         /// <paramref name="colour"/>, on a transparent ground. The caller disposes it.
         /// </summary>
         /// <exception cref="ArgumentException">There is no icon by that name.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="dpi"/> is zero or less.</exception>
         public static Bitmap Draw(string name, Color colour, int dpi)
         {
             string[] elements;
@@ -53,6 +55,9 @@ namespace mbi.platform.window
                 throw new ArgumentException("The window has no icon '" + name + "'.", nameof(name));
             return DrawElements(elements, colour, dpi);
         }
+
+        /// <summary>The names of every icon the window can draw; for the tests, which go through them all.</summary>
+        internal static IEnumerable<string> Names => Shapes.Keys;
 
         /// <summary>How many elements (lines, paths, circles) an icon has; for the tests, which draw each one alone.</summary>
         internal static int ElementCount(string name) => Shapes[name].Length;
@@ -63,7 +68,7 @@ namespace mbi.platform.window
 
         private static Bitmap DrawElements(string[] elements, Color colour, int dpi)
         {
-            int px = Math.Max(1, (int)Math.Round(Size * dpi / 96.0));
+            int px = DpiScale.ToPixels(Size, dpi);
             var bitmap = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (Graphics g = Graphics.FromImage(bitmap))
             {
@@ -111,12 +116,45 @@ namespace mbi.platform.window
         internal static float Snap(float width) => ((int)Math.Ceiling(width - 0.5f)) % 2 == 1 ? 0.5f : 0f;
 
         /// <summary>
+        /// Where one element of an icon lies in Lucide's 24-unit box, its curves flattened: for the tests, which hold each
+        /// element to the bounds its SVG gives.
+        /// </summary>
+        internal static RectangleF Bounds(string name, int index)
+        {
+            using (GraphicsPath path = PathOf(Shapes[name][index]))
+            {
+                path.Flatten(null, 0.001f);
+                return path.GetBounds();
+            }
+        }
+
+        /// <summary>
+        /// One element's points at <paramref name="dpi"/> before and after the snap to the pixel grid, with their GDI+ point
+        /// types: for the tests, which check that a curve's control point moves with the end it meets.
+        /// </summary>
+        internal static void DevicePoints(string name, int index, int dpi, out PointF[] scaled, out PointF[] snapped,
+            out byte[] types)
+        {
+            float scale = DpiScale.ToPixels(Size, dpi) / 24f;
+            using (GraphicsPath path = PathOf(Shapes[name][index]))
+            using (var m = new Matrix())
+            {
+                m.Scale(scale, scale);
+                path.Transform(m);
+                scaled = path.PathPoints;
+                types = path.PathTypes;
+            }
+            using (GraphicsPath path = DevicePath(Shapes[name][index], scale, Snap(StrokeWidth * scale)))
+                snapped = path.PathPoints;
+        }
+
+        /// <summary>
         /// The straight horizontal and vertical segments of an icon as drawn at <paramref name="dpi"/>, in device pixels,
         /// each as its two ends; with the stroke's width in device pixels. For the tests, which measure each stroke.
         /// </summary>
         internal static List<PointF[]> StraightSegments(string name, int dpi, out float width)
         {
-            int px = Math.Max(1, (int)Math.Round(Size * dpi / 96.0));
+            int px = DpiScale.ToPixels(Size, dpi);
             float scale = px / 24f;
             width = StrokeWidth * scale;
             var segments = new List<PointF[]>();
@@ -212,6 +250,18 @@ namespace mbi.platform.window
                     y[s[0]] = a.Y + dy; y[s[1]] = b.Y + dy;
                 }
             }
+            // One place can be written several times in a row: SvgPath starts an arc on a copy of the line's end, and GDI+
+            // writes a rounded rectangle's corner of zero sweep as a curve of one point. Those copies are in no straight
+            // segment, so each takes the snap of its twin, along the whole run, or the join opens (#823's gate).
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                for (int i = 1; i < p.Length; i++)
+                {
+                    if ((t[i] & 0x07) == 0 || Math.Abs(p[i].X - p[i - 1].X) > Same || Math.Abs(p[i].Y - p[i - 1].Y) > Same) continue;
+                    changed |= Share(x, i - 1, i) | Share(y, i - 1, i);
+                }
+            }
             var moved = (PointF[])p.Clone();
             for (int i = 0; i < p.Length; i++)
             {
@@ -228,6 +278,17 @@ namespace mbi.platform.window
             path.Dispose();
             return snapped;
         }
+
+        // Gives either of two points the other's snapped coordinate when only one has it; says whether it gave one.
+        private static bool Share(float?[] c, int a, int b)
+        {
+            if (c[a].HasValue == c[b].HasValue) return false;
+            if (c[a].HasValue) c[b] = c[a]; else c[a] = c[b];
+            return true;
+        }
+
+        // Two points nearer than this, in device pixels, are one place written twice: float error, not a stroke.
+        private const float Same = 1e-3f;
 
         private static float OnGrid(float c, float snap) => (float)Math.Floor(c - snap + 0.5f) + snap;
 

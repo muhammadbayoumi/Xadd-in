@@ -23,7 +23,6 @@
 using mbiXaddin.Core.Logging;   // ILoggerService — so a dialog that cannot be shown says so
 using mbiXaddin.Core.UI;        // DialogCopy / DialogTone — the words Say() presents
 using System;
-using System.Text.RegularExpressions;
 using System.Threading;         // SynchronizationContext — the UI thread dialogs must show on
 using System.Windows.Forms;
 
@@ -88,10 +87,6 @@ namespace mbiXaddin.Infrastructure.UI
             _uiContext = uiContext;
             _logger = logger;
         }
-
-        // Pre-compiled Regex for Arabic detection
-        private static readonly Regex ArabicPattern =
-            new Regex(@"\p{IsArabic}", RegexOptions.Compiled);
 
         // ----------------------------------------------------------------
         // SHORTCUT METHODS
@@ -218,6 +213,58 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // ----------------------------------------------------------------
+        // CONFIRM ACTION (a button that names the action; SX-367, study #778)
+        // ----------------------------------------------------------------
+
+        /// <summary>
+        /// Asks the user to confirm an action on a button that names it (<paramref name="confirmLabel"/>), with Cancel
+        /// the default; true when the action was chosen. The label is checked first, before any dialog or fallback, so
+        /// a bad label throws <see cref="ArgumentException"/> to its caller instead of reaching a fallback. Then three
+        /// levels, each fall logged: ModernDialog (Modern mode), Windows' TaskDialog, MessageBox OK/Cancel.
+        /// </summary>
+        public static bool ShowConfirmAction(string message, string title, string confirmLabel)
+        {
+            ModernDialog.CheckConfirmLabel(confirmLabel);
+
+            // UI thread first, as ShowMessage does.
+            if (_uiContext != null && SynchronizationContext.Current != _uiContext)
+            {
+                bool marshalled = false;
+                _uiContext.Send(_ => marshalled = RenderConfirm(message ?? "", title ?? "", confirmLabel), null);
+                return marshalled;
+            }
+
+            return RenderConfirm(message ?? "", title ?? "", confirmLabel);
+        }
+
+        private static bool RenderConfirm(string message, string title, string confirmLabel)
+        {
+            var owner = GetExcelOwner();
+            IntPtr ownerHandle = owner?.Handle ?? IntPtr.Zero;
+
+            // The order of the levels is ConfirmChain's, which a test holds; only the showing is here.
+            Func<bool> modern = null;
+            if (Mode == DialogMode.Modern)
+            {
+                modern = () =>
+                {
+                    using (var dialog = new ModernDialog(message, title, confirmLabel))
+                    {
+                        if (owner != null) dialog.ShowDialog(owner);
+                        else dialog.ShowDialog();
+                        return dialog.Confirmed;
+                    }
+                };
+            }
+
+            return ConfirmChain.Run(
+                modern,
+                () => NativeConfirm.ShowTaskDialog(ownerHandle, title, message, confirmLabel),
+                () => NativeConfirm.ShowMessageBox(ownerHandle, title, message, confirmLabel),
+                warning => _logger?.LogWarning($"{warning} Title='{title}'.", TraceSource));
+        }
+
+        // ----------------------------------------------------------------
         // MODERN RENDERER
         // ----------------------------------------------------------------
 
@@ -340,10 +387,10 @@ namespace mbiXaddin.Infrastructure.UI
         // PRIVATE HELPERS
         // ----------------------------------------------------------------
 
+        /// <summary>Whether a text carries Arabic letters, as ModernDialog decides it: the rule has one source.</summary>
         private static bool IsArabic(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return false;
-            return ArabicPattern.IsMatch(text);
+            return ModernDialog.IsArabic(text);
         }
 
         /// <summary>
