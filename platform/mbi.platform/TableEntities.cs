@@ -12,7 +12,8 @@ namespace mbi.platform
     /// as <c>\\</c> and <c>\/</c>, so a key that holds a <c>/</c> never meets a header that holds one. Keys are the
     /// <see cref="RowSnapshot.Key"/> a read gives, never a cell's text as typed; they compare as row keys do
     /// (<see cref="EntityRef"/>). The key "" names the row of a table of one row; in a keyed table every row without a key
-    /// has it too, so there a reference with the key "" names no single row.
+    /// has it too, so there a reference with the key "" names no single row. A whole table is <c>table</c> / <c>tableId</c>
+    /// and a column <c>column</c> / <c>tableId/header</c> (#853); a rekey moves neither.
     /// </summary>
     public static class TableEntities
     {
@@ -21,6 +22,35 @@ namespace mbi.platform
 
         /// <summary>The kind of a reference to a cell.</summary>
         public const string CellKind = "cell";
+
+        /// <summary>The kind of a reference to a whole table.</summary>
+        public const string TableKind = "table";
+
+        /// <summary>The kind of a reference to a table's column.</summary>
+        public const string ColumnKind = "column";
+
+        /// <summary>A reference to a whole table: <c>table</c> / <c>tableId</c>. A rekey never moves it.</summary>
+        /// <param name="tableId">The schema's table id; it holds no <c>/</c>.</param>
+        /// <exception cref="ArgumentException">The table id is blank or holds a <c>/</c>.</exception>
+        public static EntityRef Table(string tableId)
+        {
+            CheckTable(tableId);
+            return new EntityRef(TableKind, tableId);
+        }
+
+        /// <summary>
+        /// A reference to a table's column: <c>column</c> / <c>tableId/header</c>, the header trimmed as headers are matched
+        /// and compared ignoring case. A rekey never moves it.
+        /// </summary>
+        /// <param name="tableId">The schema's table id; it holds no <c>/</c>.</param>
+        /// <param name="header">The column's header.</param>
+        /// <exception cref="ArgumentException">The table id is blank or holds a <c>/</c>, or the header is blank.</exception>
+        public static EntityRef Column(string tableId, string header)
+        {
+            CheckTable(tableId);
+            if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A column names its header.", nameof(header));
+            return new EntityRef(ColumnKind, tableId + "/" + TableHeaders.Normalize(header));
+        }
 
         /// <summary>A reference to a table's row.</summary>
         /// <param name="tableId">The schema's table id; it holds no <c>/</c>.</param>
