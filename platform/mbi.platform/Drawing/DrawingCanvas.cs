@@ -52,7 +52,10 @@ namespace mbi.platform.drawing
         /// </summary>
         public const double LeastFitShare = 0.5;
 
-        /// <summary>The focus ring's width, and its halo's width, in DIP: the window's ring (WindowRenderer.DrawFocus; #623).</summary>
+        /// <summary>
+        /// The focus ring's width, and its halo's width, in DIP: the window's 2 DIP ring over the #623 knockout, the owner's
+        /// answer «حلقة النافذة مع هالة (مُوصى به)» (#149 -7800403240).
+        /// </summary>
         public const float FocusRingDip = 2f, FocusHaloDip = 2f;
 
         /// <summary>The hover's widening and its halo, in DIP (stage 2 row 8; stage 5 item 11, seen at 100 %).</summary>
@@ -173,13 +176,19 @@ namespace mbi.platform.drawing
         /// <summary>Whether the message carries the link to the log.</summary>
         public bool ShowsLink => !linkBounds.IsEmpty;
 
+        /// <summary>The back buffer itself, for a test that the same bitmap is painted again; null when none is held.</summary>
+        protected Bitmap BackBuffer => buffer;
+
         /// <summary>Whether the back buffer is held: after a drawing is shown, until it is hidden, sized to nothing or fails.</summary>
         public bool HasBuffer => buffer != null;
 
         /// <summary>Where the link to the log is drawn; empty when none is.</summary>
         public Rectangle LinkBounds => linkBounds;
 
-        /// <summary>Takes the window's DPI; the same part of the scene stays shown, at the new scale.</summary>
+        /// <summary>
+        /// Takes the window's DPI; the same part of the scene stays shown, at the new scale. A DPI of zero or less is taken
+        /// as 96, as <c>WidthRoot.ApplyDpi</c> takes it.
+        /// </summary>
         public void ApplyDpi(int newDpi)
         {
             newDpi = newDpi <= 0 ? 96 : newDpi;
@@ -352,7 +361,7 @@ namespace mbi.platform.drawing
                 return;
             }
 
-            ViewTransform at = CurrentView();
+            ViewTransform at = Showing();
             if (at == null) return;
             float pan = (float)(KeyPanDip * dpi / 96);
             var centre = new PointF(ClientSize.Width / 2f, ClientSize.Height / 2f);
@@ -487,6 +496,8 @@ namespace mbi.platform.drawing
             base.Dispose(disposing);
         }
 
+        // Keeps a device coordinate within a million pixels, far past any screen and well inside GDI+'s range (the
+        // session's own value), before it is rounded into a Rectangle.
         private static float Clamp(float v) => Math.Max(-1e6f, Math.Min(1e6f, v));
 
         // The view a scene is shown through, fitted when there is none yet; null with no scene, no size, or nothing drawn.
@@ -513,8 +524,9 @@ namespace mbi.platform.drawing
         private void Zoom(ViewTransform at, PointF about, double factor)
         {
             double most = MostScaleDipPerMetre * dpi / 96.0;
-            if (at.Scale * factor > most) factor = most / at.Scale;
-            if (Math.Abs(factor - 1) < 1e-12) return;
+            // Zooming in stops at the cap and never turns into zooming out.
+            if (factor > 1 && at.Scale * factor > most) factor = Math.Max(1, most / at.Scale);
+            if (factor == 1) return;
             view = at.ZoomAt(about, factor);
             viewIsFit = false;
             Invalidate();
@@ -540,19 +552,16 @@ namespace mbi.platform.drawing
         {
             object[] key = { scene, scene.Version, at, palette, dpi, size };
             if (buffer != null && bufferKey != null && key.SequenceEqual(bufferKey)) return;
-            ReleaseBuffer();
-            var made = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-            try
+            // A buffer of the same size is painted again in place: a drag or a wheel notch never frees and allocates a
+            // window-sized bitmap per frame (the #819 gate, performance SHOULD-1). The renderer clears it first.
+            if (buffer == null || buffer.Size != size)
             {
-                using (Graphics g = Graphics.FromImage(made)) PaintScene(g, scene, at);
-            }
-            catch
-            {
-                made.Dispose();
-                throw;
+                ReleaseBuffer();
+                buffer = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
             }
 
-            buffer = made;
+            bufferKey = null;
+            using (Graphics g = Graphics.FromImage(buffer)) PaintScene(g, scene, at);
             bufferKey = key;
         }
 
@@ -643,10 +652,14 @@ namespace mbi.platform.drawing
         private ViewTransform FitWithLabels(Size size)
         {
             ViewTransform fit = ViewTransform.Fit(scene.Extents, size, dpi, FitMarginDip, scene.VerticalExaggeration);
+            double most = MostScaleDipPerMetre * dpi / 96.0;
+            if (fit.Scale > most)   // a scene smaller than the cap shows is fitted at the cap, centred
+                fit = new ViewTransform(most, fit.VerticalExaggeration, fit.WorldCentre, size, dpi);
             float margin = (float)(FitMarginDip * dpi / 96);
             float availW = size.Width - 2 * margin, availH = size.Height - 2 * margin;
             if (availW <= 1 || availH <= 1 || scene.Extents.IsEmpty) return fit;
             double first = fit.Scale;
+            // Four rounds: the session's own value, kept from the mock-up the owner approved at stage 6.
             for (int round = 0; round < 4; round++)
             {
                 RectangleF all = DrawnExtent(fit, true), shapes = DrawnExtent(fit, false);
@@ -708,6 +721,7 @@ namespace mbi.platform.drawing
             try
             {
                 float px = MessageDip * dpi / 96f;
+                // 8 DIP at the sides and between the lines: the session's own value, kept from the mock-up the owner approved.
                 int side = 8 * dpi / 96, gap = link == null ? 0 : 8 * dpi / 96;
                 float width = Math.Max(1, size.Width - 2 * side);
                 using (var font = new Font(SceneRenderer.LabelTypeface, px, FontStyle.Regular, GraphicsUnit.Pixel))

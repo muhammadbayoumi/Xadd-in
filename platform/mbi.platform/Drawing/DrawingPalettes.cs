@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using mbi.platform.designsystem;
 using Oxygen.Tokens;
 
 namespace mbi.platform.drawing
@@ -55,7 +56,6 @@ namespace mbi.platform.drawing
         private static readonly IReadOnlyDictionary<string, int> DarkRoles = new Dictionary<string, int>
         {
             ["drawing.alignment"] = 0x256EDC,
-            ["drawing.annotation"] = 0xFAF9F5,
             ["drawing.bar"] = 0xC34A1D,
             ["drawing.bar.1"] = 0xC34A1D,
             ["drawing.bar.2"] = 0x218151,
@@ -65,10 +65,11 @@ namespace mbi.platform.drawing
             [ConcreteArea] = 0x000000,
             ["drawing.lap"] = 0x256EDC,
             ["drawing.ring"] = 0x0E7D87,
-            ["drawing.section-cut"] = 0xFAF9F5,
             ["drawing.spiral"] = 0xD91B66,
-            ["drawing.structure"] = 0xFAF9F5,
         };
+
+        // The roles dark draws in the pack's foreground (stage 3: "#FAF9F5 for section-cut, annotation and structure").
+        private static readonly string[] DarkInkRoles = { "drawing.annotation", "drawing.section-cut", "drawing.structure" };
 
         /// <summary>The palette for one of Oxygen's packs: its light or dark roles by the pack's appearance.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
@@ -78,10 +79,17 @@ namespace mbi.platform.drawing
             var t = new WinFormsColors(pack.Colors);
             Color paper = t.Background;
             var roles = new Dictionary<string, Color>();
-            foreach (KeyValuePair<string, int> role in pack.Appearance == "dark" ? DarkRoles : LightRoles)
+            bool dark = pack.Appearance == "dark";
+            foreach (KeyValuePair<string, int> role in dark ? DarkRoles : LightRoles)
                 roles[role.Key] = Color.FromArgb(unchecked((int)0xFF000000) | role.Value);
-            roles[Link] = Over(paper, t.BrandLink);
-            return new DrawingPalette(paper, Over(paper, t.Foreground), Over(paper, t.BrandLink), Over(paper, t.Ring), roles);
+            if (dark)
+            {
+                // the dark inks are the paper's own ink (stage 3), so they follow the pack's foreground
+                Color ink = PackColours.Over(paper, t.Foreground);
+                foreach (string role in DarkInkRoles) roles[role] = ink;
+            }
+            roles[Link] = PackColours.Over(paper, t.BrandLink);
+            return new DrawingPalette(paper, PackColours.Over(paper, t.Foreground), PackColours.Over(paper, t.BrandLink), PackColours.Over(paper, t.Ring), roles);
         }
 
         /// <summary>
@@ -100,16 +108,5 @@ namespace mbi.platform.drawing
         }
 
         private static Color Opaque(Color c) => Color.FromArgb(255, c.R, c.G, c.B);
-
-        // A translucent role laid over the paper, as GDI+ fills opaque (WindowTheme.Over).
-        private static Color Over(Color under, Color over)
-        {
-            double a = over.A / 255.0;
-            return Color.FromArgb(
-                255,
-                (int)Math.Round(over.R * a + under.R * (1 - a)),
-                (int)Math.Round(over.G * a + under.G * (1 - a)),
-                (int)Math.Round(over.B * a + under.B * (1 - a)));
-        }
     }
 }

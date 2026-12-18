@@ -578,6 +578,190 @@ namespace Platform.Tests.Drawing
             Assert.False(SceneRenderer.LabelDrawn(SceneRenderer.LargestEm + 1, 96));
         }
 
+        // ---------- the #819 gate's fixes ----------
+
+        [Fact]
+        public void Keys_on_an_empty_scene_leave_the_next_scene_to_open_fitted()
+        {
+            using (TestCanvas canvas = Canvas(new Scene(new Point2(0, 0), new Layer[0], 1, "v1"), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                canvas.Key(Keys.Oemplus);
+                canvas.Key(Keys.Right | Keys.Control);
+                canvas.Scene = Piles("v2");
+                canvas.PaintOnce();
+                ViewTransform fresh = ViewTransform.Fit(canvas.Scene.Extents, new Size(400, 300), 96, DrawingCanvas.FitMarginDip, 1);
+                Assert.Equal(fresh.Scale, canvas.View.Scale, 6);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Dpis))]
+        public void A_scene_smaller_than_the_cap_shows_opens_at_the_cap_and_plus_never_zooms_out(int dpi)
+        {
+            // 5 mm across in a 600 px canvas would fit at over 100,000 px a metre, past the cap at every DPI here.
+            Scene tiny = Scene("v1", Line(P1, 0, 0, 0.005, 0), Line(P2, 0, 0.0025, 0.005, 0.0025));
+            using (TestCanvas canvas = Canvas(tiny, dpi, 600, 400))
+            {
+                canvas.PaintOnce();
+                double most = DrawingCanvas.MostScaleDipPerMetre * dpi / 96;
+                Assert.Equal(most, canvas.View.Scale, 6);
+                canvas.Key(Keys.Oemplus);
+                canvas.Wheel(new Point(100, 100), SystemInformation.MouseWheelScrollDelta);
+                Assert.Equal(most, canvas.View.Scale, 6);
+                canvas.Key(Keys.OemMinus);
+                Assert.Equal(most / DrawingCanvas.ZoomStep, canvas.View.Scale, 6);
+            }
+        }
+
+        [Fact]
+        public void A_zoom_or_a_pan_paints_the_same_back_buffer_again_and_a_resize_makes_a_new_one()
+        {
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                Bitmap first = canvas.Buffer;
+                canvas.Key(Keys.Oemplus);
+                canvas.PaintOnce();
+                canvas.Key(Keys.Left | Keys.Control);
+                canvas.PaintOnce();
+                Assert.Equal(3, canvas.ScenePaints);
+                Assert.Same(first, canvas.Buffer);
+                canvas.Size = new Size(420, 300);
+                canvas.PaintOnce();
+                Assert.NotSame(first, canvas.Buffer);
+                Assert.Equal(new Size(420, 300), canvas.Buffer.Size);
+            }
+        }
+
+        [Fact]
+        public void A_failure_in_a_reused_buffer_is_reported_and_the_next_scene_draws_whole()
+        {
+            using (TestCanvas canvas = Canvas(Piles(), 96, 300, 200))
+            {
+                canvas.PaintOnce();
+                canvas.FailWith = new InvalidOperationException("boom");
+                canvas.Scene = Piles("v2");
+                canvas.PaintOnce();
+                Assert.Equal(DrawingCanvas.FailureText, canvas.Message);
+                Assert.False(canvas.HasBuffer);
+                canvas.FailWith = null;
+                canvas.Scene = Piles("v3");
+                using (Bitmap picture = canvas.PaintOnce())
+                {
+                    Assert.Null(canvas.Message);
+                    Point at = Centre(canvas, P2);
+                    Assert.NotEqual(canvas.Palette.Background.ToArgb(), picture.GetPixel(at.X, at.Y).ToArgb());
+                }
+            }
+        }
+
+        [Fact]
+        public void The_owners_numbers_are_the_canvass_constants()
+        {
+            Assert.Equal(1.2, DrawingCanvas.ZoomStep);                 // stage 3 Q1
+            Assert.Equal(48, DrawingCanvas.KeyPanDip);                 // stage 3 Q3
+            Assert.Equal(20000, DrawingCanvas.MostScaleDipPerMetre);   // stage 5 item 12
+            Assert.Equal(16, DrawingCanvas.FitMarginDip);
+            Assert.Equal(0.5, DrawingCanvas.LeastFitShare);            // stage 5 round 2, must 2
+            Assert.Equal(2f, DrawingCanvas.FocusRingDip);              // -7800403240
+            Assert.Equal(2f, DrawingCanvas.FocusHaloDip);
+            Assert.Equal(2, DrawingCanvas.HoverWidenDip);              // row 8, stage 5 item 11
+            Assert.Equal(1, DrawingCanvas.HoverHaloDip);
+            Assert.Equal(2, DrawingCanvas.SelectionWidenDip);          // #623 Q1
+            Assert.Equal(2, DrawingCanvas.SelectionHaloDip);
+        }
+
+        [Theory]
+        [MemberData(nameof(Dpis))]
+        public void Ctrl_left_and_ctrl_down_pan_the_other_way(int dpi)
+        {
+            using (TestCanvas canvas = Canvas(Piles(), dpi, 400, 300))
+            {
+                canvas.PaintOnce();
+                ViewTransform before = canvas.View;
+                canvas.Key(Keys.Left | Keys.Control);
+                Assert.Equal(-DrawingCanvas.KeyPanDip * dpi / 96, (canvas.View.WorldCentre.X - before.WorldCentre.X) * before.Scale, 3);
+                canvas.Key(Keys.Down | Keys.Control);
+                Assert.Equal(-DrawingCanvas.KeyPanDip * dpi / 96, (canvas.View.WorldCentre.Y - before.WorldCentre.Y) * before.ScaleUp, 3);
+            }
+        }
+
+        [Fact]
+        public void Hover_draws_the_entity_wider_in_its_own_colour_over_a_halo()
+        {
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            using (Bitmap before = canvas.PaintOnce())
+            {
+                Color bar = canvas.Palette.Of("drawing.bar.1");
+                Rectangle box = canvas.DeviceBoundsOf(P2);
+                canvas.Move(Centre(canvas, P2), MouseButtons.None);
+                using (Bitmap after = canvas.PaintOnce())
+                {
+                    int was = AllPixels(before, Rectangle.Inflate(box, 4, 4)).Count(c => c.ToArgb() == bar.ToArgb());
+                    int now = AllPixels(after, Rectangle.Inflate(box, 4, 4)).Count(c => c.ToArgb() == bar.ToArgb());
+                    Assert.True(now > was, $"{was} -> {now}");
+                    // its own colour, never the selection's
+                    Assert.DoesNotContain(AllPixels(after, Rectangle.Inflate(box, 4, 4)), c => c.ToArgb() == canvas.Palette.Selection.ToArgb());
+                    // the other piles are untouched
+                    Rectangle other = canvas.DeviceBoundsOf(P1);
+                    Assert.Equal(AllPixels(before, other).Select(c => c.ToArgb()), AllPixels(after, other).Select(c => c.ToArgb()));
+                }
+            }
+        }
+
+        public static readonly TheoryData<int> RingDpis = new TheoryData<int> { 96, 120, 144, 168, 192 };
+
+        [Theory]
+        [MemberData(nameof(RingDpis))]
+        public void The_focus_ring_and_its_halo_are_whole_pixels_at_every_dpi(int dpi)
+        {
+            using (TestCanvas canvas = Canvas(Piles(), dpi, 400, 300))
+            {
+                canvas.Focus = true;
+                int ring = (int)Math.Round(DrawingCanvas.FocusRingDip * dpi / 96f), halo = (int)Math.Round(DrawingCanvas.FocusHaloDip * dpi / 96f);
+                using (Bitmap edge = canvas.PaintOnce())
+                {
+                    for (int x = 0; x < ring; x++) Assert.Equal(canvas.Palette.Ring.ToArgb(), edge.GetPixel(x, 150).ToArgb());
+                    for (int x = ring; x < ring + halo; x++) Assert.Equal(canvas.Palette.Background.ToArgb(), edge.GetPixel(x, 150).ToArgb());
+                    Assert.NotEqual(canvas.Palette.Ring.ToArgb(), edge.GetPixel(ring + halo, 150).ToArgb());
+                    for (int y = 0; y < ring; y++) Assert.Equal(canvas.Palette.Ring.ToArgb(), edge.GetPixel(200, 299 - y).ToArgb());
+                }
+
+                canvas.Select(P2);
+                using (Bitmap round = canvas.PaintOnce())
+                {
+                    Rectangle box = canvas.DeviceBoundsOf(P2);
+                    int y = box.Top + box.Height / 2;
+                    for (int x = box.Left - halo; x < box.Left; x++) Assert.Equal(canvas.Palette.Background.ToArgb(), round.GetPixel(x, y).ToArgb());
+                    for (int x = box.Left - halo - ring; x < box.Left - halo; x++) Assert.Equal(canvas.Palette.Ring.ToArgb(), round.GetPixel(x, y).ToArgb());
+                    Assert.NotEqual(canvas.Palette.Ring.ToArgb(), round.GetPixel(box.Left - halo - ring - 1, y).ToArgb());
+                }
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Dpis))]
+        public void The_fit_takes_turned_and_right_aligned_labels_in_on_every_side(int dpi)
+        {
+            // A label turned to run up from the top, and one hanging off the left by its right edge.
+            Scene scene = Scene("v1", Line(P1, 0, 0, 10, 0), Line(P1, 0, 0, 0, 5),
+                new DrawingLabel(P1, new Point2(5, 5), "UP LABEL", 14, SizeUnit.Device, LabelAlignment.MiddleLeft, Math.PI / 2, "drawing.annotation"),
+                new DrawingLabel(P2, new Point2(0, 2), "LEFT", 14, SizeUnit.Device, LabelAlignment.MiddleRight, 0, "drawing.annotation"));
+            int w = 400 * dpi / 96, h = 300 * dpi / 96;
+            using (TestCanvas canvas = Canvas(scene, dpi, w, h))
+            {
+                canvas.PaintOnce();
+                RectangleF drawn = canvas.DrawnBoundsForTest(canvas.View);
+                float margin = (float)(DrawingCanvas.FitMarginDip * dpi / 96);
+                Assert.True(drawn.Left >= margin - 1 && drawn.Top >= margin - 1, $"{drawn}");
+                Assert.True(drawn.Right <= w - margin + 1 && drawn.Bottom <= h - margin + 1, $"{drawn}");
+                RectangleF shapes = DeviceBox(canvas.View, new Bounds(0, 0, 10, 5));
+                Assert.True(drawn.Top < shapes.Top - 20 * dpi / 96f, "the turned label stands above the shapes");
+                Assert.True(drawn.Left < shapes.Left - 10 * dpi / 96f, "the right-aligned label hangs off the left");
+            }
+        }
+
         // ---------- helpers ----------
 
         private sealed class FocusProbe : DrawingCanvas
@@ -631,6 +815,8 @@ namespace Platform.Tests.Drawing
             public void Leave() => OnMouseLeave(EventArgs.Empty);
 
             public RectangleF DrawnBoundsForTest(ViewTransform at) => DrawnBounds(at);
+
+            public Bitmap Buffer => BackBuffer;
         }
 
         private static TestCanvas Canvas(Scene scene, int dpi, int width, int height)
