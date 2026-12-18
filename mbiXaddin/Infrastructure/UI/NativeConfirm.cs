@@ -66,9 +66,9 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>Level 3: MessageBox OK/Cancel, Cancel the default, the action named in the message.</summary>
         public static bool ShowMessageBox(IntPtr owner, string title, string message, string confirmLabel)
         {
-            int answer = MessageBoxW(owner, MessageBoxText(message, confirmLabel), title, MbOkCancel | MbDefButton2);
+            int answer = MessageBoxW(owner, MessageBoxText(title, message, confirmLabel), MessageBoxCaption, MessageBoxStyle);
             if (answer == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
-            return answer == IdOk;
+            return ConfirmedByMessageBox(answer);
         }
 
         /// <summary>What TaskDialog is given: everything but the button array, which the caller owns.</summary>
@@ -92,9 +92,27 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>TaskDialog's answer: only the action's own button confirms.</summary>
         internal static bool Confirmed(int pressed) => pressed == ActionButtonId;
 
-        /// <summary>Level 3's text: the message, then the action named after OK ("Select OK to apply settings.").</summary>
-        internal static string MessageBoxText(string message, string confirmLabel) =>
-            message + "\n\nSelect OK to " + char.ToLowerInvariant(confirmLabel[0]) + confirmLabel.Substring(1) + ".";
+        /// <summary>Level 3's buttons: OK and Cancel, Cancel the default.</summary>
+        internal const uint MessageBoxStyle = MbOkCancel | MbDefButton2;
+
+        /// <summary>Level 3's answer: only OK confirms; Cancel, Escape and the close button do not.</summary>
+        internal static bool ConfirmedByMessageBox(int answer) => answer == IdOk;
+
+        /// <summary>Level 3's caption names the program, as level 2's title bar does (#778, round 3's list for the build).</summary>
+        internal static string MessageBoxCaption => Identity.Product;
+
+        /// <summary>Level 3's text: the question, the message, then the action named after OK ("Select OK to apply settings.").</summary>
+        internal static string MessageBoxText(string title, string message, string confirmLabel) =>
+            title + "\n\n" + message + "\n\nSelect OK to " + InSentence(confirmLabel) + ".";
+
+        /// <summary>
+        /// The label inside a sentence: its first letter in lower case ("Apply settings" → "apply settings"), unless the
+        /// label opens with an acronym, whose second letter is a capital too ("OK", "PDF export").
+        /// </summary>
+        internal static string InSentence(string confirmLabel) =>
+            confirmLabel.Length > 1 && char.IsUpper(confirmLabel[1])
+                ? confirmLabel
+                : char.ToLowerInvariant(confirmLabel[0]) + confirmLabel.Substring(1);
 
         // ── Common Controls 6 ───────────────────────────────────────────────
 

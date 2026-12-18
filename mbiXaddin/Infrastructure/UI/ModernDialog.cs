@@ -151,6 +151,9 @@ namespace mbiXaddin.Infrastructure.UI
 
         public DialogResult Result => _result;
 
+        /// <summary>Whether the user chose the action (Yes); Cancel, Escape and the close button never confirm.</summary>
+        public bool Confirmed => _result == DialogResult.Yes;
+
         // ── Chrome overrides ─────────────────────────────────────────
 
         protected override Color BorderColor => _accent;
@@ -206,7 +209,8 @@ namespace mbiXaddin.Infrastructure.UI
                 new Size(textAreaWidth, 0),
                 TextFormatFlags.WordBreak);
 
-            int textBlockWidth = Math.Max(Math.Max(titleSize.Width, bodySize.Width + IconBlock), ButtonRowWidth());
+            // A title was measured in a box that leaves the close button out, so the dialog it sizes leaves room for it too.
+            int textBlockWidth = Math.Max(Math.Max(titleSize.Width + CloseBtnSize, bodySize.Width + IconBlock), ButtonRowWidth());
 
             _layoutTitleY = TitleTopPad;
             _layoutTitleHeight = titleSize.Height;
@@ -222,8 +226,8 @@ namespace mbiXaddin.Infrastructure.UI
 
             ClientSize = new Size(formWidth, formHeight);
 
-            // An Arabic title in a left-to-right confirmation is set right within the box it was measured in, which leaves
-            // room for the close button; a mirrored dialog moves the close button left, so its title takes the full width.
+            // An Arabic title in a left-to-right confirmation is set right within the box it was measured in, which ends
+            // before the close button (the dialog is sized for both, above); a mirrored dialog moves the close button left.
             _layoutTitleX = _isRtl ? (formWidth - ContentPad - titleSize.Width)
                           : _rtlTitle ? (formWidth - ContentPad - CloseBtnSize - titleSize.Width)
                           : ContentPad;
@@ -240,6 +244,8 @@ namespace mbiXaddin.Infrastructure.UI
 
             // Button panel
             _buttonPanel = new Panel { Dock = DockStyle.Bottom, Height = BtnPanelHeight, BackColor = DialogTheme.Surface };
+            // A docked child paints over the border the form draws: the row draws its own part of it.
+            _buttonPanel.Paint += (s, e) => DrawBorderUnder(_buttonPanel, e.Graphics);
             BuildButtons();
             Controls.Add(_buttonPanel);
         }
@@ -359,17 +365,21 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>The family's fixed width, or in confirm mode the label's own width (<see cref="LabelButtonWidth"/>).</summary>
         private int ButtonWidthFor(string text) => _confirmLabel == null ? DialogTheme.ButtonWidth : LabelButtonWidth(text);
 
-        private int ButtonRowWidth()
+        private int ButtonRowWidth() => RowWidth(GetButtonDefs(), ButtonWidthFor);
+
+        /// <summary>The row a confirmation draws for this label, the one source for the check and the layout: Cancel, then the action.</summary>
+        private static (string Text, DialogResult Result)[] ConfirmButtons(string confirmLabel) =>
+            new[] { (CancelText, DialogResult.No), (confirmLabel, DialogResult.Yes) };
+
+        /// <summary>The width of the row a confirmation draws for this label.</summary>
+        internal static int ConfirmRowWidth(string confirmLabel) => RowWidth(ConfirmButtons(confirmLabel), LabelButtonWidth);
+
+        private static int RowWidth((string Text, DialogResult Result)[] defs, Func<string, int> widthOf)
         {
-            var defs = GetButtonDefs();
             int total = 0;
-            foreach (var def in defs) total += ButtonWidthFor(def.Text);
+            foreach (var def in defs) total += widthOf(def.Text);
             return total + (defs.Length - 1) * DialogTheme.ButtonSpacing;
         }
-
-        /// <summary>Cancel, the spacing and the action: the row a confirmation draws for this label.</summary>
-        internal static int ConfirmRowWidth(string confirmLabel) =>
-            LabelButtonWidth(CancelText) + DialogTheme.ButtonSpacing + LabelButtonWidth(confirmLabel);
 
         /// <summary>
         /// A confirm button: its label plus 10 px each side, the alert dialog's size `tiny`
@@ -389,7 +399,7 @@ namespace mbiXaddin.Infrastructure.UI
 
         private (string Text, DialogResult Result)[] GetButtonDefs()
         {
-            if (_confirmLabel != null) return new[] { (CancelText, DialogResult.No), (_confirmLabel, DialogResult.Yes) };
+            if (_confirmLabel != null) return ConfirmButtons(_confirmLabel);
             switch (_buttons)
             {
                 case MessageBoxButtons.OKCancel: return new[] { ("OK", DialogResult.OK), ("Cancel", DialogResult.Cancel) };

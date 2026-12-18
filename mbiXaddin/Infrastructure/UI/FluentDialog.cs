@@ -188,6 +188,25 @@ namespace mbiXaddin.Infrastructure.UI
             }
         }
 
+        /// <summary>
+        /// Draws the part of the window's border that a docked child control covers, in that child's own paint: a child
+        /// paints over its parent, so a panel docked to an edge hides the border the form draws (#822).
+        /// </summary>
+        protected void DrawBorderUnder(Control child, Graphics g)
+        {
+            GraphicsState state = g.Save();
+            try
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TranslateTransform(-child.Left, -child.Top);
+                DrawBorder(g);
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
         private void DrawBorder(Graphics g)
         {
             Color color = _borderOverride ?? BorderColor;

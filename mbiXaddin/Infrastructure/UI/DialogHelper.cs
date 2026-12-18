@@ -240,38 +240,28 @@ namespace mbiXaddin.Infrastructure.UI
         private static bool RenderConfirm(string message, string title, string confirmLabel)
         {
             var owner = GetExcelOwner();
+            IntPtr ownerHandle = owner?.Handle ?? IntPtr.Zero;
 
+            // The order of the levels is ConfirmChain's, which a test holds; only the showing is here.
+            Func<bool> modern = null;
             if (Mode == DialogMode.Modern)
             {
-                try
+                modern = () =>
                 {
                     using (var dialog = new ModernDialog(message, title, confirmLabel))
                     {
                         if (owner != null) dialog.ShowDialog(owner);
                         else dialog.ShowDialog();
-                        return dialog.Result == DialogResult.Yes;
+                        return dialog.Confirmed;
                     }
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogWarning(
-                        $"Modern confirm failed ({ex.GetType().Name}: {ex.Message}) — fell back to TaskDialog. " +
-                        $"Title='{title}'.", TraceSource);
-                }
+                };
             }
 
-            IntPtr ownerHandle = owner?.Handle ?? IntPtr.Zero;
-            try
-            {
-                return NativeConfirm.ShowTaskDialog(ownerHandle, title, message, confirmLabel);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(
-                    $"TaskDialog confirm failed ({ex.GetType().Name}: {ex.Message}) — fell back to MessageBox. " +
-                    $"Title='{title}'.", TraceSource);
-                return NativeConfirm.ShowMessageBox(ownerHandle, title, message, confirmLabel);
-            }
+            return ConfirmChain.Run(
+                modern,
+                () => NativeConfirm.ShowTaskDialog(ownerHandle, title, message, confirmLabel),
+                () => NativeConfirm.ShowMessageBox(ownerHandle, title, message, confirmLabel),
+                warning => _logger?.LogWarning($"{warning} Title='{title}'.", TraceSource));
         }
 
         // ----------------------------------------------------------------
