@@ -109,9 +109,10 @@ namespace Gallery.Tests
             Assert.StartsWith("failed: InvalidOperationException: thrown in " + handlers[0], failed);
             foreach (string handler in handlers) Assert.Contains("thrown in " + handler, failed);
             Assert.DoesNotContain("thrown in", (string)records[1]["result"]);
-            // Which copy drew each picture (#648): the screen, or the composed windows on a desktop of its own. The failed
-            // surface threw while it closed, after its picture was copied, so its record names the copy too.
-            Assert.All(records, r => Assert.Contains((string)r["capturePath"], new[] { "screen", "composed" }));
+            // Which copy drew each picture (#648): none where no picture was saved, even one copied before its surface
+            // threw while it closed; the screen, or the composed windows on a desktop of its own, for a saved one.
+            Assert.Equal("none", (string)records[0]["capturePath"]);
+            Assert.Contains((string)records[1]["capturePath"], new[] { "screen", "composed" });
 
             Assert.False(File.Exists(Path.Combine(folder, CaptureRun.FileName(throwing, ScenarioSize.Content))),
                 "A failed scenario left a picture.");

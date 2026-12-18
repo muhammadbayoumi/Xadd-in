@@ -70,6 +70,40 @@ namespace Gallery.Tests
             });
         }
 
+        [Fact]
+        public void A_readable_screen_is_copied_and_named_screen()
+        {
+            string path;
+            using (Bitmap picture = CaptureRun.CopyArea(new Rectangle(0, 0, 4, 3), a => new Bitmap(a.Width, a.Height),
+                a => { throw new System.InvalidOperationException("composed"); }, out path))
+            {
+                Assert.Equal("screen", path);
+                Assert.Equal(new Size(4, 3), picture.Size);
+            }
+        }
+
+        [Fact]
+        public void A_screen_refused_with_access_denied_is_composed_and_named_composed()
+        {
+            string path;
+            using (Bitmap picture = CaptureRun.CopyArea(new Rectangle(0, 0, 4, 3), a => { throw new ScreenCopyException(5); },
+                a => new Bitmap(a.Width, a.Height), out path))
+            {
+                Assert.Equal("composed", path);
+            }
+        }
+
+        [Fact]
+        public void Any_other_refusal_of_the_screen_is_a_failure_and_nothing_is_composed()
+        {
+            bool composed = false;
+            string path = "unset";
+            var ex = Assert.Throws<ScreenCopyException>(() => CaptureRun.CopyArea(new Rectangle(0, 0, 4, 3),
+                a => { throw new ScreenCopyException(6); }, a => { composed = true; return new Bitmap(1, 1); }, out path));
+            Assert.Equal(6, ex.Error);
+            Assert.False(composed);
+        }
+
         // Only the refusal a desktop of its own gives (ERROR_ACCESS_DENIED) switches to composing; any other failure of the
         // screen copy stays a failure, so a picture on the user's desktop never loses its shadows unseen.
         [Theory]
