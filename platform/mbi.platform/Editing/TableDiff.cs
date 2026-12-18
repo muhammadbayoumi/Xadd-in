@@ -102,8 +102,55 @@ namespace mbi.platform.editing
 
             IReadOnlyList<RowSnapshot> old = before.Rows;
             IReadOnlyList<RowSnapshot> now = after.Rows;
-            var partnerOf = new int[now.Count];          // index into old, or -1
             var taken = new bool[old.Count];
+            var rekeyed = new List<Rekey>();
+            int[] partnerOf = Pair(KeyRows(old), KeyRows(now), taken, rekeyed);
+
+            // D and the cells.
+            var inserted = new List<RowSnapshot>();
+            var changed = new List<CellChange>();
+            for (int n = 0; n < now.Count; n++)
+            {
+                if (partnerOf[n] < 0)
+                {
+                    inserted.Add(now[n]);
+                    continue;
+                }
+                RowSnapshot was = old[partnerOf[n]];
+                foreach (ColumnSpec column in schema.Columns)
+                {
+                    CellValue a = was[column.Header], b = now[n][column.Header];
+                    if (a != b) changed.Add(new CellChange(now[n].Key, now[n].SheetRow, column.Header, a, b));
+                }
+            }
+
+            var deleted = new List<RowSnapshot>();
+            for (int o = 0; o < old.Count; o++)
+            {
+                if (!taken[o]) deleted.Add(old[o]);
+            }
+
+            return new TableDiff(inserted, deleted, changed, rekeyed);
+        }
+
+        /// <summary>
+        /// The re-keys between two lists of rows given only by key and sheet row, by the same steps as
+        /// <see cref="Compare"/>: the window's own expected table against the read, where the cells are not known.
+        /// </summary>
+        internal static IList<Rekey> Rekeys(IReadOnlyList<(string Key, int SheetRow)> before, IReadOnlyList<(string Key, int SheetRow)> after)
+        {
+            if (before == null) throw new ArgumentNullException(nameof(before));
+            if (after == null) throw new ArgumentNullException(nameof(after));
+            var rekeyed = new List<Rekey>();
+            Pair(before, after, new bool[before.Count], rekeyed);
+            return rekeyed;
+        }
+
+        /// <summary>Steps A to C: each later row's partner in the earlier list, or -1; the earlier rows taken; the re-keys.</summary>
+        private static int[] Pair(IReadOnlyList<(string Key, int SheetRow)> old, IReadOnlyList<(string Key, int SheetRow)> now, bool[] taken,
+                                  List<Rekey> rekeyed)
+        {
+            var partnerOf = new int[now.Count];          // index into old, or -1
             for (int i = 0; i < partnerOf.Length; i++) partnerOf[i] = -1;
 
             // A: a key that is not blank and appears once on each side.
@@ -143,7 +190,6 @@ namespace mbi.platform.editing
             }
 
             // C: a row left on each side at the same sheet row, both with a key, is a re-key.
-            var rekeyed = new List<Rekey>();
             for (int n = 0; n < now.Count; n++)
             {
                 int o;
@@ -153,38 +199,16 @@ namespace mbi.platform.editing
                 taken[o] = true;
                 rekeyed.Add(new Rekey(old[o].Key, now[n].Key, now[n].SheetRow));
             }
-
-            // D and the cells.
-            var inserted = new List<RowSnapshot>();
-            var changed = new List<CellChange>();
-            for (int n = 0; n < now.Count; n++)
-            {
-                if (partnerOf[n] < 0)
-                {
-                    inserted.Add(now[n]);
-                    continue;
-                }
-                RowSnapshot was = old[partnerOf[n]];
-                foreach (ColumnSpec column in schema.Columns)
-                {
-                    CellValue a = was[column.Header], b = now[n][column.Header];
-                    if (a != b) changed.Add(new CellChange(now[n].Key, now[n].SheetRow, column.Header, a, b));
-                }
-            }
-
-            var deleted = new List<RowSnapshot>();
-            for (int o = 0; o < old.Count; o++)
-            {
-                if (!taken[o]) deleted.Add(old[o]);
-            }
-
-            return new TableDiff(inserted, deleted, changed, rekeyed);
+            return partnerOf;
         }
 
-        private static Dictionary<string, int> CountKeys(IReadOnlyList<RowSnapshot> rows)
+        private static List<(string Key, int SheetRow)> KeyRows(IReadOnlyList<RowSnapshot> rows) =>
+            rows.Select(r => (r.Key, r.SheetRow)).ToList();
+
+        private static Dictionary<string, int> CountKeys(IReadOnlyList<(string Key, int SheetRow)> rows)
         {
             var count = new Dictionary<string, int>(TableReading.KeyComparer);
-            foreach (RowSnapshot row in rows)
+            foreach ((string Key, int SheetRow) row in rows)
             {
                 int seen;
                 count.TryGetValue(row.Key, out seen);

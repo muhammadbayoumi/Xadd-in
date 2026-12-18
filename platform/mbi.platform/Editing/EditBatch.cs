@@ -18,7 +18,7 @@ namespace mbi.platform.editing
         /// <summary>The schema's table id.</summary>
         public string TableId { get; }
 
-        /// <summary>The row, by its key and its sheet row in <c>EditService.Current</c>.</summary>
+        /// <summary>The row, by its key and its sheet row in <see cref="EditService.Current"/>.</summary>
         public RowRef Row { get; }
 
         /// <summary>The column's header, as the schema names it.</summary>
@@ -63,13 +63,13 @@ namespace mbi.platform.editing
         /// <summary>The schema's table id.</summary>
         public string TableId { get; }
 
-        /// <summary>The row, by its key and its sheet row in <c>EditService.Current</c>.</summary>
+        /// <summary>The row, by its key and its sheet row in <see cref="EditService.Current"/>.</summary>
         public RowRef Row { get; }
     }
 
     /// <summary>
     /// One user gesture (a cell, a paste, a fix, an insert, a delete): one undo step, written all at once (design 3.6.4).
-    /// Rows are addressed by key and sheet row together, as <c>EditService.Current</c> shows them, so rows that
+    /// Rows are addressed by key and sheet row together, as <see cref="EditService.Current"/> shows them, so rows that
     /// share a blank or repeated key are told apart (#542). Every row is addressed as it was before the batch: a batch that
     /// renumbers keys sets each row's new key on the row as it was.
     /// </summary>

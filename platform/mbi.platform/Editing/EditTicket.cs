@@ -8,7 +8,7 @@ namespace mbi.platform.editing
     public enum EditStatus
     {
         /// <summary>
-        /// Written to the tables; <c>EditService.Current</c> shows it, or, when Excel would not let the window read the
+        /// Written to the tables; <see cref="EditService.Current"/> shows it, or, when Excel would not let the window read the
         /// table back at once, shows it from the next read.
         /// </summary>
         Written,
@@ -61,7 +61,7 @@ namespace mbi.platform.editing
         Queued,
     }
 
-    /// <summary>The end of <c>EditService.Submit</c>, or of a waiting batch.</summary>
+    /// <summary>The end of <see cref="EditService.Submit"/>, or of a waiting batch.</summary>
     public sealed class EditTicket
     {
         private static readonly IReadOnlyList<TableProblem> None = new ReadOnlyCollection<TableProblem>(new TableProblem[0]);
@@ -118,7 +118,7 @@ namespace mbi.platform.editing
     /// <summary>Who changed the tables.</summary>
     public enum ChangeOrigin
     {
-        /// <summary>The window, through <c>EditService.Submit</c>.</summary>
+        /// <summary>The window, through <see cref="EditService.Submit"/>.</summary>
         Window,
 
         /// <summary>The user by hand in the sheet.</summary>
@@ -155,7 +155,7 @@ namespace mbi.platform.editing
         public int SheetRow { get; }
     }
 
-    /// <summary>The tables changed; <c>EditService.Current</c> already shows it.</summary>
+    /// <summary>The tables changed; <see cref="EditService.Current"/> already shows it.</summary>
     public sealed class ModelChange : EventArgs
     {
         internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed)
@@ -194,7 +194,7 @@ namespace mbi.platform.editing
         /// <summary>What it waits for.</summary>
         public WaitReason WaitingFor { get; }
 
-        /// <summary>The cells still to set, each addressed as <c>EditService.Current</c> shows its row now.</summary>
+        /// <summary>The cells still to set, each addressed as <see cref="EditService.Current"/> shows its row now.</summary>
         public IReadOnlyList<CellSet> Sets { get; }
 
         /// <summary>The rows still to insert.</summary>
