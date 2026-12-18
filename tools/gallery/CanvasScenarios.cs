@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using mbi.platform.drawing;
+using mbi.window.core;
 using Oxygen.Tokens;
 
 namespace mbi.gallery
@@ -11,7 +12,7 @@ namespace mbi.gallery
     /// The drawing canvas as a pane tab's body (#149, C4; design 3.7): the shipped <see cref="DrawingCanvas"/> filling a
     /// plain window, with RebarX's elevation and section, the fake piles on a grid, an empty scene and a failed draw, in
     /// Clay light and Clay dark. The side pane's chrome is W-S6 part 4's, so only the canvas is pictured. It is pictured
-    /// at the side pane's narrowest width (280 DIP, <c>WindowSizes.SidePaneNarrowest</c>) and at a wide one.
+    /// at the side pane's narrowest width (<see cref="WindowSizes.SidePaneNarrowest"/>, 280 DIP) and at a wide one.
     /// </summary>
     public static class CanvasScenarios
     {
@@ -20,7 +21,7 @@ namespace mbi.gallery
         /// <summary>The sizes, in logical pixels: the narrowest side pane, and a pane as wide as a half of a 1,280 DIP window.</summary>
         public static readonly ScenarioSize[] Sizes =
         {
-            ScenarioSize.Logical(280, 480),
+            ScenarioSize.Logical(WindowSizes.SidePaneNarrowest, 480),
             ScenarioSize.Logical(640, 480),
         };
 
