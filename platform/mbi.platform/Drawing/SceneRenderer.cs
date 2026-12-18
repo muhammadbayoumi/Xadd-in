@@ -42,7 +42,7 @@ namespace mbi.platform.drawing
 
         private const double Tolerance = 0.25;                 // device pixels a chord may stray from its arc
         private const int FillAlpha = 89;                      // 35 %, as the test pictures fill (SvgPicture)
-        private static readonly float[] Dash = { 6, 4 };       // device pixels, as the test pictures dash
+        private static readonly float[] Dash = { 6, 4 };       // DIP, as the test pictures dash
         private static readonly float[] DashDot = { 8, 3, 2, 3 };
         private static readonly float[] Phantom = { 12, 3, 3, 3, 3, 3 };   // MOCK (stage 5 round 2): ISO 128-2 type 05
 
@@ -77,7 +77,7 @@ namespace mbi.platform.drawing
 
             Prepare(graphics);
             graphics.Clear(palette.Background);
-            using (var pens = new PenCache())
+            using (var pens = new PenCache(view.Dpi / 96))
             {
                 Bounds window = view.VisibleWorld(Margin);
                 foreach (Layer layer in scene.Layers)
@@ -142,7 +142,7 @@ namespace mbi.platform.drawing
                 .Where(primitive => primitive != null
                     && Culling.Grown(primitive, view).Inflate(haloWiden / view.Scale, haloWiden / view.ScaleUp).Intersects(window))
                 .ToList();
-            using (var pens = new PenCache())
+            using (var pens = new PenCache(view.Dpi / 96))
             {
                 if (halo.HasValue)
                 {
@@ -207,7 +207,7 @@ namespace mbi.platform.drawing
                 case Polyline line:
                     foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line.Points, line.Closed, window))
                     {
-                        Piece(g, view, piece, line.Stroke, pens, over, widen);
+                        Piece(g, view, piece, line.Stroke, pens, over, widen, false);
                     }
 
                     return;
@@ -218,7 +218,7 @@ namespace mbi.platform.drawing
                     IReadOnlyList<Point2> chords = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, view, window, Tolerance);
                     foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(chords, false, window))
                     {
-                        Piece(g, view, piece, arc.Stroke, pens, over, widen);
+                        Piece(g, view, piece, arc.Stroke, pens, over, widen, true);
                     }
 
                     return;
@@ -239,12 +239,12 @@ namespace mbi.platform.drawing
             }
         }
 
-        private void Piece(Graphics g, ViewTransform view, IReadOnlyList<Point2> piece, StrokeStyle stroke, PenCache pens, Color? over, double widen)
+        private void Piece(Graphics g, ViewTransform view, IReadOnlyList<Point2> piece, StrokeStyle stroke, PenCache pens, Color? over, double widen, bool curved)
         {
             if (piece.Count < 2) return;
             bool closed = piece.Count > 2 && piece[0] == piece[piece.Count - 1];
             PointF[] points = Device(view, closed ? piece.Take(piece.Count - 1).ToList() : piece);
-            double width = Whole(view.DeviceLength(stroke.Width, stroke.Unit) + widen);
+            double width = Whole(view.DeviceLength(stroke.Width, stroke.Unit) + widen, view.Dpi, curved);
             Snap(points, closed, width);
             Pen pen = pens.Get(over ?? palette.Of(stroke.Role), width, stroke.Kind);
             if (closed)
@@ -261,7 +261,8 @@ namespace mbi.platform.drawing
 
             using (var path = new GraphicsPath(FillMode.Alternate))   // the even-odd rule, as the scene defines holes
             {
-                double edge = (area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 1) + widen;
+                bool curved = loops.Any(Leans);
+                double edge = Whole((area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 1) + widen, view.Dpi, curved);
                 foreach (IReadOnlyList<Point2> loop in loops)
                 {
                     PointF[] points = Device(view, loop);
@@ -273,7 +274,7 @@ namespace mbi.platform.drawing
                 {
                     // A highlight draws the area's edge only, so the drawing under a selected area still shows.
                     double width = area.Stroke.HasValue ? view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit) : 0;
-                    g.DrawPath(pens.Get(over.Value, Whole(width + widen), LineKind.Solid), path);
+                    g.DrawPath(pens.Get(over.Value, Whole(width + widen, view.Dpi, curved), LineKind.Solid), path);
                     return;
                 }
 
@@ -288,7 +289,7 @@ namespace mbi.platform.drawing
                 if (area.Stroke.HasValue)
                 {
                     StrokeStyle stroke = area.Stroke.Value;
-                    g.DrawPath(pens.Get(palette.Of(stroke.Role), Whole(view.DeviceLength(stroke.Width, stroke.Unit)), stroke.Kind), path);
+                    g.DrawPath(pens.Get(palette.Of(stroke.Role), Whole(view.DeviceLength(stroke.Width, stroke.Unit), view.Dpi, curved), stroke.Kind), path);
                 }
             }
         }
@@ -337,7 +338,7 @@ namespace mbi.platform.drawing
                 {
                     foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line, false, window))
                     {
-                        Piece(g, view, piece, outline, pens, over, widen);
+                        Piece(g, view, piece, outline, pens, over, widen, false);
                     }
                 }
 
@@ -349,7 +350,7 @@ namespace mbi.platform.drawing
             {
                 foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(circle, false, window))
                 {
-                    Piece(g, view, piece, outline, pens, over, widen);
+                    Piece(g, view, piece, outline, pens, over, widen, true);
                 }
 
                 return;
@@ -465,14 +466,23 @@ namespace mbi.platform.drawing
         /// pixel's middle, an even one on a pixel's edge. With <see cref="PixelOffsetMode.Half"/>, pixel n spans [n, n + 1).
         /// Slanted and curved segments are left as they are.
         /// </summary>
-        /// <summary>MOCK (#677): a stroke's width in whole device pixels, at least 1, so a snapped line has no half-covered edge.</summary>
-        internal static double Whole(double width) => Math.Max(1, Math.Round(width, MidpointRounding.AwayFromZero));
+        /// <summary>
+        /// A stroke's width in whole device pixels, so a snapped stroke has no half-inked edge (#677). The least is 1 DIP, so a
+        /// stroke weighs the same at every scale; a curve, which anti-aliasing always blends, gets at least 2 device pixels, so
+        /// its core keeps its role's full colour at 100 % (#149 stage 5, round 3).
+        /// </summary>
+        internal static double Whole(double width, double dpi, bool curved)
+        {
+            double least = Math.Max(1, Math.Round(dpi / 96, MidpointRounding.AwayFromZero));
+            if (curved) least = Math.Max(least, 2);
+            return Math.Max(least, Math.Round(width, MidpointRounding.AwayFromZero));
+        }
 
         internal static void Snap(PointF[] points, bool closed, double width)
         {
             int n = points.Length;
             if (n < 2) return;
-            int k = (int)Whole(width);
+            int k = (int)Math.Round(width);   // width is already whole
             bool odd = k % 2 == 1;
             float On(float c) => odd ? (float)Math.Floor(c) + 0.5f : (float)Math.Round(c, MidpointRounding.AwayFromZero);
             var snapX = new bool[n];
@@ -492,6 +502,18 @@ namespace mbi.platform.drawing
             }
         }
 
+        // Whether a loop has an edge that is not axis-aligned: its outline is then drawn as a curve.
+        private static bool Leans(IReadOnlyList<Point2> loop)
+        {
+            for (int i = 0; i < loop.Count; i++)
+            {
+                Point2 a = loop[i], b = loop[(i + 1) % loop.Count];
+                if (a.X != b.X && a.Y != b.Y) return true;
+            }
+
+            return false;
+        }
+
         private static PointF[] Device(ViewTransform view, IReadOnlyList<Point2> points)
         {
             var device = new PointF[points.Count];
@@ -507,6 +529,13 @@ namespace mbi.platform.drawing
         private sealed class PenCache : IDisposable
         {
             private readonly Dictionary<(int, int, LineKind), Pen> pens = new Dictionary<(int, int, LineKind), Pen>();
+            private readonly float scale;
+
+            // `scale` is device pixels per DIP: the dash patterns are in DIP, so they keep their length at every scale.
+            public PenCache(double scale)
+            {
+                this.scale = (float)scale;
+            }
 
             public Pen Get(Color colour, double width, LineKind kind)
             {
@@ -517,10 +546,10 @@ namespace mbi.platform.drawing
                 pen = new Pen(colour, w) { LineJoin = LineJoin.Round, StartCap = LineCap.Flat, EndCap = LineCap.Flat };
                 if (kind != LineKind.Solid)
                 {
-                    // GDI+ counts a dash in pen widths; the dashes are in device pixels, so divide by the width (at least 1).
+                    // GDI+ counts a dash in pen widths; the dashes are in DIP, so scale them and divide by the width (at least 1).
                     float unit = Math.Max(w, 1f);
                     float[] pattern = kind == LineKind.Dashed ? Dash : kind == LineKind.Phantom ? Phantom : DashDot;
-                    pen.DashPattern = pattern.Select(d => d / unit).ToArray();
+                    pen.DashPattern = pattern.Select(d => d * scale / unit).ToArray();
                 }
 
                 pens.Add(key, pen);

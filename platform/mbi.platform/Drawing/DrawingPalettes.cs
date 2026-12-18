@@ -12,7 +12,12 @@ namespace mbi.platform.drawing
     public static class DrawingPalettes
     {
         /// <summary>Light: Clay background #FAF9F5, ink #141413, selection brandLink #AE5630; roles of the test palette, concrete #969083.</summary>
-        public static DrawingPalette Light()
+        public static DrawingPalette Light() => Light("#969083");
+
+        /// <summary>MOCK, stage 6 choice (#672): light with concrete darkened, hue kept, to the smallest value at 3.10:1 on #FAF9F5.</summary>
+        public static DrawingPalette LightMargin() => Light("#938E81");
+
+        private static DrawingPalette Light(string concrete)
         {
             return new DrawingPalette(Hex("#FAF9F5"), Hex("#141413"), Hex("#AE5630"), new Dictionary<string, Color>
             {
@@ -23,8 +28,8 @@ namespace mbi.platform.drawing
                 ["drawing.bar.2"] = Hex("#1f7a4d"),
                 ["drawing.bar.3"] = Hex("#6b3fa0"),
                 ["drawing.bar.4"] = Hex("#8a5a00"),
-                ["drawing.concrete"] = Hex("#969083"),
-                ["drawing.concrete.area"] = Hex("#969083"),   // stage 5: 35 % of it over the paper, #D7D4CD
+                ["drawing.concrete"] = Hex(concrete),
+                ["drawing.concrete.area"] = Hex(concrete),   // stage 5: 35 % of it over the paper, #D7D4CD
                 ["drawing.link"] = Hex("#AE5630"),            // brandLink, as the selection
                 ["drawing.lap"] = Hex("#1f5fbf"),
                 ["drawing.ring"] = Hex("#0e7c86"),
@@ -39,7 +44,15 @@ namespace mbi.platform.drawing
         /// (#623 Q2, 2026-12-17): alignment/lap, bar.1/bar, bar.2, bar.3, bar.4, ring and spiral lightened, hue kept, to
         /// the smallest value at 3.10:1 on #262624. Concrete keeps the test palette's #a8a398.
         /// </summary>
-        public static DrawingPalette Dark()
+        public static DrawingPalette Dark() => Dark("#000000");
+
+        /// <summary>
+        /// MOCK, stage 6 choice (round 2): dark with the concrete lifted instead of recessed: a fill whose 35 % over #262624
+        /// is 12 % ink (#3F3F3D), the alternative to the recess.
+        /// </summary>
+        public static DrawingPalette DarkLifted() => Dark("#6D6D6B");
+
+        private static DrawingPalette Dark(string area)
         {
             return new DrawingPalette(Hex("#262624"), Hex("#FAF9F5"), Hex("#D97757"), new Dictionary<string, Color>
             {
@@ -51,7 +64,7 @@ namespace mbi.platform.drawing
                 ["drawing.bar.3"] = Hex("#885CBF"),
                 ["drawing.bar.4"] = Hex("#9C6600"),
                 ["drawing.concrete"] = Hex("#a8a398"),
-                ["drawing.concrete.area"] = Hex("#000000"),   // stage 5: dark recesses the area, 35 % black → #191918; a lighter tint fails every 3.10 role
+                ["drawing.concrete.area"] = Hex(area),   // stage 5: dark recesses the area, 35 % black → #191918; a lighter tint fails every 3.10 role
                 ["drawing.link"] = Hex("#D97757"),            // brand500, as the selection
                 ["drawing.lap"] = Hex("#256EDC"),
                 ["drawing.ring"] = Hex("#0E7D87"),

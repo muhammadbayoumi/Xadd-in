@@ -90,6 +90,7 @@ namespace mbi.gallery
         public bool Focus;
         public bool DpiChange;
         public bool Contrast;
+        public Func<List<(string, DrawingPalette)>> Palettes;   // stage 6: a choice sheet's own rows
     }
 
     internal static class CanvasRender
@@ -250,6 +251,26 @@ namespace mbi.gallery
             };
             yield return new CanvasState
             {
+                Id = "20-concrete-choices", Title = "Stage 6, concrete: light at 3.01 or 3.10 (#672); dark recessed or lifted. RebarX's section B, and the piles on the grid",
+                Scene = CanvasScenes.Section,
+                Palettes = () => new List<(string, DrawingPalette)>
+                {
+                    ("light · 3.01 (today)", DrawingPalettes.Light()), ("light · 3.10 (#672)", DrawingPalettes.LightMargin()),
+                    ("dark · recess", DrawingPalettes.Dark()), ("dark · lift", DrawingPalettes.DarkLifted()),
+                },
+            };
+            yield return new CanvasState
+            {
+                Id = "21-concrete-choices-piles", Title = "Stage 6, concrete on the piles: light at 3.01 or 3.10 (#672); dark recessed or lifted",
+                Scene = () => CanvasScenes.PilesOnGrid(false),
+                Palettes = () => new List<(string, DrawingPalette)>
+                {
+                    ("light · 3.01 (today)", DrawingPalettes.Light()), ("light · 3.10 (#672)", DrawingPalettes.LightMargin()),
+                    ("dark · recess", DrawingPalettes.Dark()), ("dark · lift", DrawingPalettes.DarkLifted()),
+                },
+            };
+            yield return new CanvasState
+            {
                 Id = "13-draw-failure", Title = "Draw failure: the placeholder, foreground on background, centred", Scene = elevation, Fail = true,
                 Markers = (c, s) => new[] { (12, new Point(c.ClientSize.Width / 2, c.ClientSize.Height / 2 - 34 * c.Dpi / 96)) },
             };
@@ -317,7 +338,7 @@ namespace mbi.gallery
 
         private static Bitmap Sheet(CanvasState state, List<string> notes, out ISet<int> rows)
         {
-            var palettes = new List<(string, DrawingPalette)> { ("light", DrawingPalettes.Light()), ("dark", DrawingPalettes.Dark()) };
+            var palettes = state.Palettes?.Invoke() ?? new List<(string, DrawingPalette)> { ("light", DrawingPalettes.Light()), ("dark", DrawingPalettes.Dark()) };
             if (state.Contrast) palettes.Add(("contrast (proposal)", DrawingPalettes.ContrastProposal()));
             var used = new HashSet<int>();
             var lines = new List<List<(string Caption, Bitmap Tile)>>();
