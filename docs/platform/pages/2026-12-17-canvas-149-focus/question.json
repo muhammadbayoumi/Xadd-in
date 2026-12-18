@@ -1,0 +1,17 @@
+[
+ {
+  "id": "focus",
+  "arabic": "التركيز بلوحة المفاتيح على لوحة الرسم: حلقة النافذة أم مؤشر ويندوز؟",
+  "question": "Keyboard focus on the canvas: the window's ring, or Windows' cue?",
+  "options": [
+   {
+    "label": "حلقة النافذة مع هالة (مُوصى به)",
+    "description": "A 2 DIP ring in Oxygen's ring (the window's own), over a 2 DIP background halo, drawn on keyboard focus with no Alt: 6.75:1 light, 7.81:1 dark against what lies under it; without the halo it would drop to 1.02:1 on drawing.section-cut. Round the selected bar, or the canvas's edge. Window and canvas share one rule. WCAG 2.4.7/2.4.11; Fluent's two-tone focus; #623's halo. Section A."
+   },
+   {
+    "label": "مؤشر ويندوز الأصلي",
+    "description": "ControlPaint.DrawFocusRectangle: a dotted line 1 device px (1.00–0.50 DIP), ink on background 17.50:1 / 14.39:1, shown only after Alt (ShowFocusCues). W-S6's agreement today. Section B."
+   }
+  ]
+ }
+]

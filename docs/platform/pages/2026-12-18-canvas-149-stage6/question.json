@@ -1,0 +1,58 @@
+[
+ {
+  "id": "q1",
+  "question": "Light concrete (#672): apply the 3.10 margin?",
+  "options": [
+   {
+    "label": "هامش 3.10 للخرسانة الفاتحة (مُوصى به)",
+    "description": "#938E81, 3.10:1 on the paper (smallest darkening, hue kept, to your #623 margin); weakest line on its tint 3.33:1. Section 1 A."
+   },
+   {
+    "label": "إبقاؤها كما هي",
+    "description": "#969083, 3.01:1, passing 3:1 by 0.01; the rounding risk stays. Section 1 B."
+   }
+  ]
+ },
+ {
+  "id": "q2",
+  "question": "Dark concrete: recessed or lifted?",
+  "options": [
+   {
+    "label": "تغميق المساحة (مُوصى به)",
+    "description": "Area #191917 (1.16:1 to the background), outline 6.03:1; every line on it ≥ 3.60:1. Section 2 A."
+   },
+   {
+    "label": "تفتيح المساحة",
+    "description": "Area #3F3F3D (12 % ink, 1.44:1), easier to see, but lines on it drop to 2.16:1 (drawing.spiral). Section 2 B."
+   }
+  ]
+ },
+ {
+  "id": "q3",
+  "question": "Partly blocked: which line pattern?",
+  "options": [
+   {
+    "label": "خط الشبح ISO (مُوصى به)",
+    "description": "Long dash, two short (12 3 3 3 3 3 px), ISO 128-2 type 05; no other line uses it. Section 3 A."
+   },
+   {
+    "label": "شرطة ونقطة",
+    "description": "8 3 2 3 px, the alignment lines' pattern: the two differ by colour alone (#616). Section 3 B."
+   }
+  ]
+ },
+ {
+  "id": "q4",
+  "question": "The canvas as drawn: confirm and build?",
+  "options": [
+   {
+    "label": "اعتماد وبدء البناء (مُوصى به)",
+    "description": "C1 renderer, then C2–C4, test-first, merged hidden until R4. Section 4."
+   },
+   {
+    "label": "تعديلات أولاً",
+    "description": "Name the change; the sheets are redrawn and shown again before any build."
+   }
+  ]
+ }
+]
