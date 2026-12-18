@@ -16,6 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- The add-in's message boxes now show their coloured border all the way round, including beside the buttons.
+
 - The Repository tab has a new AASHTO button beside Eurocodes, with the AASHTO LRFD Bridge Design Specifications: the 2024, 2020 and 2007 editions.
 - Every library menu now ends with a line saying how many documents and folders it holds, for example "3 documents in 1 folder". Small menus used to show nothing.
 - If a library download brings back a web page instead of the file, the add-in now says so and keeps nothing. A library file saved broken before this release is downloaded again the next time you open it.

@@ -9,13 +9,13 @@ namespace mbi.gallery
 {
     /// <summary>
     /// One scenario per case of DialogHelper.RunVisualTest(): the shipped ModernDialog, built with the
-    /// arguments DialogHelper would give it.
+    /// arguments DialogHelper would give it; then the confirmation's (ConfirmScenarios).
     /// </summary>
     public static class DialogScenarios
     {
         public const string Surface = "ModernDialog";
 
-        public static IEnumerable<Scenario> All() => DialogCases.All.Select(Create);
+        public static IEnumerable<Scenario> All() => DialogCases.All.Select(Create).Concat(ConfirmScenarios.All());
 
         private static Scenario Create(DialogCase dialogCase)
         {
@@ -33,8 +33,13 @@ namespace mbi.gallery
         private static Form Open(DialogCase dialogCase)
         {
             DialogRoute route = DialogRoute.For(dialogCase);
-            var dialog = new ModernDialog(dialogCase.Message, dialogCase.Title, route.Icon, route.Buttons,
-                route.DefaultButton, route.IsRtl);
+            return Buzzless(new ModernDialog(dialogCase.Message, dialogCase.Title, route.Icon, route.Buttons,
+                route.DefaultButton, route.IsRtl));
+        }
+
+        /// <summary>A built dialog with its buzz turned off (<see cref="TurnOffBuzz"/>).</summary>
+        internal static Form Buzzless(ModernDialog dialog)
+        {
             try
             {
                 TurnOffBuzz(dialog);
@@ -48,15 +53,18 @@ namespace mbi.gallery
         }
 
         /// <summary>The dialog, then each of its buttons in their order.</summary>
-        private static IEnumerable<Marker> Markers(Form form)
+        internal static IEnumerable<Marker> Markers(Form form)
         {
             yield return new Marker("The dialog", form);
-            foreach (FluentButton button in Descendants(form).OfType<FluentButton>())
+            foreach (FluentButton button in Buttons(form))
             {
                 string role = button == form.AcceptButton ? " (default)" : "";
                 yield return new Marker($"Button {button.Text}{role}", button);
             }
         }
+
+        /// <summary>The dialog's buttons, in the order they were added.</summary>
+        internal static IEnumerable<FluentButton> Buttons(Form form) => Descendants(form).OfType<FluentButton>();
 
         private static IEnumerable<Control> Descendants(Control parent)
         {
