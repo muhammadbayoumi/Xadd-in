@@ -1,6 +1,7 @@
 // ModuleCatalog.cs: what the host must know about each module without loading it (design 2.2.1; MS 1.2). PURE: it
-// names no Office, VSTO, WinForms or mbi.* type, so it is file-linked into Core.Tests and UI.Tests. A C# catalogue was
-// chosen over attributes read by reflection, which load the assembly, and over a manifest read at start-up (MS 1.1).
+// names no Office, VSTO, WinForms or mbi.* type, so it is file-linked into Core.Tests, UI.Tests and Modules.Tests (G6).
+// A C# catalogue was chosen over attributes read by reflection, which load the assembly, and over a manifest read at
+// start-up (MS 1.1).
 
 using System;
 using System.Collections.Generic;
