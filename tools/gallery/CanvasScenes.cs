@@ -94,7 +94,8 @@ namespace mbi.gallery
                     Point2 centre = Grid(2_700_100.125 + 3 * i, 1_234_050.250 + 3 * j);
                     piles.Add(new Polygon(pile, Disc(centre, 0.5), null, "drawing.concrete.area", null));   // stage 5 fix: an area, tinted (#674)
                     piles.Add(new Arc(pile, centre, 0.5, 0, 2 * Math.PI, outline));
-                    piles.Add(new Label(pile, centre, mark, 0.3, SizeUnit.World, LabelAlignment.Centre, 0, "drawing.annotation"));
+                    // round 2, should 4: the name sits in the pile's upper-right quarter, off the grid lines that cross its centre
+                    piles.Add(new Label(pile, new Point2(centre.X + 0.2, centre.Y + 0.2), mark, 0.26, SizeUnit.World, LabelAlignment.Centre, 0, "drawing.annotation"));
                 }
             }
 
@@ -127,13 +128,16 @@ namespace mbi.gallery
         /// The test pictures' pile elevation, "partly blocked": the part below 6.00 m drawn dashed (its outline and its T20
         /// bars), as a module draws what it cannot yet confirm. A fake scene; it carries no product sentence.
         /// </summary>
-        public static Scene PartlyBlocked()
+        public static Scene PartlyBlocked() => PartlyBlocked(LineKind.Phantom);
+
+        /// <summary>The same scene with blocked drawn in <paramref name="blocked"/>: the stage-6 choice's alternative is DashDot.</summary>
+        public static Scene PartlyBlocked(LineKind blocked)
         {
             var pile = new EntityRef("pile", "P1");
             var t25 = new StrokeStyle("drawing.bar", LineKind.Solid, 3, SizeUnit.Device);
-            var t20 = new StrokeStyle("drawing.bar", LineKind.DashDot, 2.4, SizeUnit.Device);
+            var t20 = new StrokeStyle("drawing.bar", blocked, 2.4, SizeUnit.Device);
             var hair = new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device);
-            var hairDashed = new StrokeStyle("drawing.structure", LineKind.DashDot, 1, SizeUnit.Device);   // stage 5 item 4: blocked = dash-dot, not the dashes of back turns
+            var hairDashed = new StrokeStyle("drawing.structure", blocked, 1, SizeUnit.Device);   // round 2 must 2: blocked = phantom (ISO 128-2 type 05), apart from back turns and alignments
             var cut = new StrokeStyle("drawing.structure", LineKind.Dashed, 1.2, SizeUnit.Device);
             var body = new Primitive[]
             {
@@ -154,7 +158,7 @@ namespace mbi.gallery
                 new Label(new EntityRef("section", "A"), P(-0.72, -3), "A", 15, SizeUnit.Device, LabelAlignment.MiddleRight, 0, "drawing.annotation"),
                 Note(P(0, -1.5), "20T25", LabelAlignment.Centre),
                 Note(P(0, -6.5), "20T20", LabelAlignment.Centre),
-                Note(P(0.62, -9), "Below 6.00: partly blocked, drawn as an outline", LabelAlignment.MiddleLeft),   // stage 5 item 4: say why
+                Note(P(0.62, -9), "Below 6.00:\npartly blocked,\ndrawn as an outline", LabelAlignment.MiddleLeft),   // round 2 must 2: three short lines fit a 280 DIP pane   // stage 5 item 4: say why
             };
             foreach (double depth in new[] { 0.0, 6, 7, 12 })
             {
@@ -167,7 +171,7 @@ namespace mbi.gallery
                 new Layer("body", "drawing.concrete", body, 0),
                 new Layer("bars", "drawing.bar", bars, 2),
                 new Layer("notes", "drawing.annotation", notes, 1),
-            }, 0.3, "picture:partly-blocked");
+            }, 0.3, "picture:partly-blocked:" + blocked);
         }
 
         private static Label Note(Point2 anchor, string text, LabelAlignment alignment) =>

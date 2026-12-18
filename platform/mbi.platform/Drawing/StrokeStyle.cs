@@ -27,6 +27,9 @@ namespace mbi.platform.drawing
 
         /// <summary>Dashes and dots in turn.</summary>
         DashDot,
+
+        /// <summary>MOCK (#149 stage 5 round 2, must 2): a long dash and two short dashes, ISO 128-2 type 05, for what is partly blocked.</summary>
+        Phantom,
     }
 
     /// <summary>

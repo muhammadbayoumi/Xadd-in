@@ -147,8 +147,11 @@ namespace mbi.platform.drawing
             return Rectangle.Intersect(Rectangle.Round(r), ClientRectangle);
         }
 
-        /// <summary>Whether the focus cue is drawn: the canvas has focus and Windows shows focus cues (native, row 9).</summary>
-        protected virtual bool ShowsFocusCue => Focused && ShowFocusCues;
+        /// <summary>
+        /// Whether the focus cue is drawn: the canvas has keyboard focus. Not gated by <see cref="Control.ShowFocusCues"/>:
+        /// the owner chose the window's ring, shown whenever the canvas has focus (#149 -7800403240).
+        /// </summary>
+        protected virtual bool ShowsFocusCue => Focused;
 
         /// <summary>Paints the scene through the renderer into the back buffer. A seam: the gallery makes it fail.</summary>
         protected virtual void PaintScene(Graphics graphics, Scene drawn, ViewTransform through)
@@ -197,7 +200,7 @@ namespace mbi.platform.drawing
             }
 
             if (view == null)
-                view = ViewTransform.Fit(scene.Extents, size, Dpi, FitMarginDip, scene.VerticalExaggeration);
+                view = FitWithLabels(size);
 
             if (failedVersion != scene.Version)
             {
@@ -468,27 +471,14 @@ namespace mbi.platform.drawing
             }
         }
 
-        /// <summary>
-        /// MOCK (#149 stage 5 item 3, the focus question): false draws Windows' own cue (W-S6's "native cues",
-        /// -7769712782); true draws the window's ring (WindowRenderer.DrawFocus: 2 DIP in Oxygen's `ring`, which is the
-        /// ink at 70 % opacity) over a 2 DIP background halo each side, the #623 knockout.
-        /// </summary>
-        public bool RingFocus { get; set; }
-
         /// <summary>The ring's width and its halo's width on each side, in DIP (WindowRenderer.DrawFocus; #623).</summary>
         public const float FocusRingDip = 2f, FocusHaloDip = 2f;
 
         private void FocusCue(Graphics g)
         {
             if (!ShowsFocusCue) return;
+            // The window's ring (#149 -7800403240): 2 DIP in Oxygen's `ring` (the ink at 70 %) over a 2 DIP halo, the #623 knockout.
             Rectangle around = selected.IsEmpty ? Rectangle.Empty : DeviceBoundsOf(selected);
-            if (!RingFocus)
-            {
-                around = around.IsEmpty ? new Rectangle(0, 0, ClientSize.Width, ClientSize.Height) : Rectangle.Inflate(around, 2, 2);
-                ControlPaint.DrawFocusRectangle(g, Rectangle.Intersect(around, ClientRectangle), palette.Ink, palette.Background);
-                return;
-            }
-
             float k = Dpi / 96f, ring = FocusRingDip * k, halo = FocusHaloDip * k;
             RectangleF r;
             if (around.IsEmpty)
@@ -529,6 +519,64 @@ namespace mbi.platform.drawing
 
         private void Placeholder(Graphics g, Size size) => Message(g, size, FailureText, FailureLink);
 
+        /// <summary>
+        /// MOCK (stage 5 round 2, must 2): the fitted view takes the labels in, not only the scene's extents. A label is
+        /// sized on the device, so the scale is found in a few rounds: fit, measure every label's box, shrink by what
+        /// overflows, centre the whole on the canvas.
+        /// </summary>
+        private ViewTransform FitWithLabels(Size size)
+        {
+            ViewTransform fit = ViewTransform.Fit(scene.Extents, size, Dpi, FitMarginDip, scene.VerticalExaggeration);
+            float margin = (float)(FitMarginDip * Dpi / 96);
+            float availW = size.Width - 2 * margin, availH = size.Height - 2 * margin;
+            if (availW <= 1 || availH <= 1) return fit;
+            double first = fit.Scale;
+            for (int round = 0; round < 4; round++)
+            {
+                RectangleF all = DrawnBounds(fit, true), shapes = DrawnBounds(fit, false);
+                if (all.IsEmpty || shapes.Width <= 0 || shapes.Height <= 0) return fit;
+                // the labels stand out of the shapes by a device length that does not scale: the shapes get what is left
+                double kw = (availW - (all.Width - shapes.Width)) / shapes.Width, kh = (availH - (all.Height - shapes.Height)) / shapes.Height;
+                double scale = Math.Max(LeastFitShare * first, Math.Min(first, fit.Scale * Math.Min(kw, kh)));
+                fit = new ViewTransform(scale, fit.VerticalExaggeration, fit.WorldCentre, size, Dpi);
+                all = DrawnBounds(fit, true);
+                Point2 middle = fit.ToWorld(new PointF(all.Left + all.Width / 2, all.Top + all.Height / 2));
+                fit = new ViewTransform(scale, fit.VerticalExaggeration, middle, size, Dpi);
+            }
+
+            return fit;
+        }
+
+        /// <summary>MOCK: the labels never shrink the shapes under half their extents-only fit; a scene whose labels need more lays them out shorter.</summary>
+        public const double LeastFitShare = 0.5;
+
+        // The device box of everything drawn at a view: the extents, and each label's measured box (turned labels by their corners).
+        private RectangleF DrawnBounds(ViewTransform at, bool labels)
+        {
+            PointF a = at.ToDevice(new Point2(scene.Extents.MinX, scene.Extents.MaxY)), b = at.ToDevice(new Point2(scene.Extents.MaxX, scene.Extents.MinY));
+            float l = Math.Min(a.X, b.X), t = Math.Min(a.Y, b.Y), r = Math.Max(a.X, b.X), btm = Math.Max(a.Y, b.Y);
+            foreach (Layer layer in labels ? scene.Layers : Enumerable.Empty<Layer>())
+                foreach (Label label in layer.Primitives.OfType<Label>())
+                {
+                    double em = at.DeviceLength(label.Size, label.Unit);
+                    if (em < SceneRenderer.LeastLabelDip * at.Dpi / 96 || em > SceneRenderer.LargestEm) continue;
+                    SizeF box = renderer.Measure(label, em);
+                    string column = label.Alignment.ToString();
+                    float dx = column.EndsWith("Left", StringComparison.Ordinal) ? 0 : column.EndsWith("Right", StringComparison.Ordinal) ? -box.Width : -box.Width / 2;
+                    float dy = column.StartsWith("Top", StringComparison.Ordinal) ? 0 : column.StartsWith("Bottom", StringComparison.Ordinal) ? -box.Height : -box.Height / 2;
+                    PointF p = at.ToDevice(label.Anchor);
+                    double turn = at.ToDeviceAngle(label.Angle);
+                    float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);
+                    foreach (PointF c in new[] { new PointF(dx, dy), new PointF(dx + box.Width, dy), new PointF(dx, dy + box.Height), new PointF(dx + box.Width, dy + box.Height) })
+                    {
+                        float x = p.X + c.X * cos - c.Y * sin, y = p.Y + c.X * sin + c.Y * cos;
+                        l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); btm = Math.Max(btm, y);
+                    }
+                }
+
+            return RectangleF.FromLTRB(l, t, r, btm);
+        }
+
         // MOCK (stage 5 items 6 and 10): a centred line in ink, Segoe UI 14 DIP (Fluent Body 1), and under it, when given,
         // a link in the selection's colour (brandLink in light, brand500 in dark), underlined. C2 makes the link a real
         // LinkLabel-like target with focus and Enter; the mock only draws it.
@@ -546,7 +594,7 @@ namespace mbi.platform.drawing
                 int top = (size.Height - first.Height - gap - second.Height) / 2;
                 TextRenderer.DrawText(g, text, font, new Rectangle(area.X, top, area.Width, first.Height), palette.Ink, palette.Background, centred);
                 if (link != null)
-                    TextRenderer.DrawText(g, link, under, new Rectangle(area.X, top + first.Height + gap, area.Width, second.Height), palette.Selection, palette.Background, centred);
+                    TextRenderer.DrawText(g, link, under, new Rectangle(area.X, top + first.Height + gap, area.Width, second.Height), palette.Of("drawing.link"), palette.Background, centred);
             }
         }
     }

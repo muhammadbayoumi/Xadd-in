@@ -90,7 +90,6 @@ namespace mbi.gallery
         public bool Focus;
         public bool DpiChange;
         public bool Contrast;
-        public bool FocusChoice;   // the focus question (#149 stage 5 item 3): rows = theme × A ring / B native
     }
 
     internal static class CanvasRender
@@ -110,7 +109,7 @@ namespace mbi.gallery
             [6] = ("Dark theme", "follows colorMode; lightened palette (Q2)", "S"),
             [7] = ("Selection", "stroke-brand / outline-brand (DefaultEdge.tsx:55, SchemaTableNode.tsx:75,92)", "S"),
             [8] = ("Hover", "row background on hover (SchemaTableNode.tsx:237); Fluent PointerOver", "G"),
-            [9] = ("Keyboard focus", "focus-visible ring; Windows' focus cue (ControlPaint.DrawFocusRectangle)", "T"),
+            [9] = ("Keyboard focus", "the window's ring, 2 DIP over a 2 DIP halo (owner, #149 -7800403240)", "S"),
             [10] = ("Keyboard", "SceneEntities.Next, Enter, Escape; Home, +/-, Ctrl+arrows (Q3)", "R"),
             [11] = ("Labels", "Graphics.DrawString, recorded exception to D9 (8.4)", "R"),
             [12] = ("A failed draw", "copywriting.mdx@86c813ec; placeholder copy", "S"),
@@ -124,7 +123,7 @@ namespace mbi.gallery
             var markers = new StringBuilder();
             markers.AppendLine("# #149 stage 4: DrawingCanvas mock-up, marker sheet");
             markers.AppendLine();
-            markers.AppendLine("Drawn off-screen by `mbi.gallery.exe --render`, branch `claude/canvas-149-stage4-mock` (never merges). Each sheet: rows = theme; columns = pane size (DIP) × scale (96/144/192 dpi). A marker's number is its row in #149's reference map (-7769047417).");
+            markers.AppendLine("Drawn off-screen by `mbi.gallery.exe --render`, branch `claude/canvas-149-stage4-mock-3` (never merges). Each sheet: rows = theme; columns = pane size (DIP) × scale (96/144/192 dpi). A marker's number is its row in #149's reference map (-7769047417).");
             markers.AppendLine();
             int failures = 0;
             foreach (CanvasState state in States())
@@ -230,16 +229,6 @@ namespace mbi.gallery
             };
             yield return new CanvasState
             {
-                Id = "18-focus-choice-selection", Title = "The focus question, a selection (Right arrow): A, the window's ring (2 DIP ring over a 2 DIP halo); B, Windows' cue",
-                Scene = elevation, Focus = true, FocusChoice = true, Act = (c, s) => c.Key(Keys.Right),
-            };
-            yield return new CanvasState
-            {
-                Id = "19-focus-choice-edge", Title = "The focus question, nothing selected: A, the window's ring at the canvas's edge; B, Windows' cue",
-                Scene = elevation, Focus = true, FocusChoice = true,
-            };
-            yield return new CanvasState
-            {
                 Id = "10-no-scene", Title = "No scene: background only (the window's C states wrap the body)", Scene = () => null,
                 Markers = (c, s) => new[] { (14, new Point(c.ClientSize.Width / 2, c.ClientSize.Height / 2)), (2, new Point(c.ClientSize.Width - 14, c.ClientSize.Height - 14)) },
             };
@@ -250,7 +239,13 @@ namespace mbi.gallery
             };
             yield return new CanvasState
             {
-                Id = "12-partly-blocked", Title = "Partly blocked (fake): the part below 6.00 m drawn dashed", Scene = CanvasScenes.PartlyBlocked,
+                Id = "12-partly-blocked", Title = "Partly blocked (fake), recommended: the part below 6.00 m as a phantom line (long dash, two short)", Scene = CanvasScenes.PartlyBlocked,
+                Markers = (c, s) => new[] { (5, c.Device(new Point2(0.5, -9))) },
+            };
+            yield return new CanvasState
+            {
+                Id = "12b-partly-blocked-dashdot", Title = "Partly blocked (fake), the alternative: the part below 6.00 m dash-dot, as the alignments",
+                Scene = () => CanvasScenes.PartlyBlocked(LineKind.DashDot),
                 Markers = (c, s) => new[] { (5, c.Device(new Point2(0.5, -9))) },
             };
             yield return new CanvasState
@@ -265,14 +260,14 @@ namespace mbi.gallery
             };
             yield return new CanvasState
             {
-                Id = "15-grid-deep-local", Title = "Grid near 2.7e6 m (local origin off), 60 notches (×56,000) about pile P1's edge, re-aimed every 10",
+                Id = "15-grid-deep-local", Title = "Grid near 2.7e6 m (local origin off), 60 notches about pile P1's edge, re-aimed every 10, held at the cap (20,000 DIP/m)",
                 Scene = () => CanvasScenes.PilesOnGrid(false),
                 Act = (c, s) => { for (int i = 0; i < 6; i++) c.Wheel(c.Device(CanvasScenes.FirstPileEdge(false)), 10); },   // re-aimed every 10 notches, as a hand would
                 Markers = (c, s) => new[] { (3, c.Device(CanvasScenes.FirstPileEdge(false))) },
             };
             yield return new CanvasState
             {
-                Id = "16-grid-deep-raw", Title = "Grid near 2.7e6 m kept in raw coordinates (no local origin), 60 notches (×56,000) about pile P1's edge, re-aimed every 10",
+                Id = "16-grid-deep-raw", Title = "The precision proof: sheet 15 in raw coordinates (no local origin), at the cap; it must match 15 pixel for pixel",
                 Scene = () => CanvasScenes.PilesOnGrid(true),
                 Act = (c, s) => { for (int i = 0; i < 6; i++) c.Wheel(c.Device(CanvasScenes.FirstPileEdge(true)), 10); },   // re-aimed every 10 notches, as a hand would
                 Markers = (c, s) => new[] { (3, c.Device(CanvasScenes.FirstPileEdge(true))) },
@@ -323,7 +318,6 @@ namespace mbi.gallery
         private static Bitmap Sheet(CanvasState state, List<string> notes, out ISet<int> rows)
         {
             var palettes = new List<(string, DrawingPalette)> { ("light", DrawingPalettes.Light()), ("dark", DrawingPalettes.Dark()) };
-            if (state.FocusChoice) return ChoiceSheet(state, palettes, notes, out rows);
             if (state.Contrast) palettes.Add(("contrast (proposal)", DrawingPalettes.ContrastProposal()));
             var used = new HashSet<int>();
             var lines = new List<List<(string Caption, Bitmap Tile)>>();
@@ -348,31 +342,9 @@ namespace mbi.gallery
             return Compose(state.Title, palettes.Select(p => p.Item1).ToList(), lines);
         }
 
-        private static Bitmap ChoiceSheet(CanvasState state, List<(string, DrawingPalette)> palettes, List<string> notes, out ISet<int> rows)
+        private static OffscreenCanvas Canvas(CanvasState state, Size dip, int dpi, DrawingPalette palette, out Scene scene)
         {
-            var used = new HashSet<int>();
-            var names = new List<string>();
-            var lines = new List<List<(string Caption, Bitmap Tile)>>();
-            foreach ((string name, DrawingPalette palette) in palettes)
-                foreach (bool ring in new[] { true, false })
-                {
-                    names.Add(name + (ring ? " · A ring" : " · B native"));
-                    var line = new List<(string, Bitmap)>();
-                    foreach (int dpi in Dpis)
-                        using (OffscreenCanvas c = Canvas(state, Sizes[1], dpi, palette, out Scene _, ring))
-                        {
-                            line.Add((Sizes[1].Width + "×" + Sizes[1].Height + " DIP · " + dpi * 100 / 96 + " %", c.Picture()));
-                            Note(c, notes);
-                        }
-                    lines.Add(line);
-                }
-            rows = used;
-            return Compose(state.Title, names, lines);
-        }
-
-        private static OffscreenCanvas Canvas(CanvasState state, Size dip, int dpi, DrawingPalette palette, out Scene scene, bool ring = false)
-        {
-            var c = new OffscreenCanvas { FocusCue = state.Focus, FailDraw = state.Fail, RingFocus = ring };
+            var c = new OffscreenCanvas { FocusCue = state.Focus, FailDraw = state.Fail };
             c.SetDpi(dpi);
             c.Size = new Size(dip.Width * dpi / 96, dip.Height * dpi / 96);
             c.Palette = palette;
@@ -497,7 +469,7 @@ namespace mbi.gallery
                     Row(text, role, palette.Of(role), palette.Background, role == "drawing.annotation" ? Contrast.MinimumForText : role == "drawing.concrete.area" ? 1.0 : Contrast.MinimumForGraphics);   // an area's fill: its 3:1 outline carries 1.4.11
                 Row(text, "selection", palette.Selection, palette.Background, Contrast.MinimumForGraphics);
                 Row(text, "placeholder text (ink)", palette.Ink, palette.Background, Contrast.MinimumForText);
-                Row(text, "placeholder link (selection)", palette.Selection, palette.Background, Contrast.MinimumForText);
+                Row(text, "placeholder link (drawing.link)", palette.Of("drawing.link"), palette.Background, Contrast.MinimumForText);
                 text.AppendLine();
 
                 // stage 5 item 1: what really lies under the bars of a section and the pile names is the concrete's tint
