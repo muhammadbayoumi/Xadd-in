@@ -552,5 +552,28 @@ namespace Platform.Tests.Editing
             Assert.Equal(N(20), rig.Cell(5, "Length"));
             Assert.Equal(T("a"), rig.Cell(4, "Name"));
         }
+        // #770 gate, correctness SHOULD-1: an undo brings back a repeated key the table held, as a finding, never refused.
+
+        [Fact]
+        public void An_undo_of_a_delete_of_a_repeated_key_brings_the_duplicate_back()
+        {
+            Rig rig = new Rig(Row(1, "a", 10), Row(1, "b", 20), Row(2, "c", 30));
+            rig.Service.Submit(new EditBatch("Length").Set("items", new RowRef("2", 6), "Length", N(31)));
+
+            RoundTrip(rig, new EditBatch("Delete duplicate").DeleteRow("items", new RowRef("1", 5)));
+
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            Assert.Equal(N(30), rig.Cell(6, "Length"));
+        }
+
+        [Fact]
+        public void An_undo_of_a_rekey_that_ended_a_duplicate_brings_the_duplicate_back()
+        {
+            Rig rig = new Rig(Row(1, "a", 10), Row(1, "b", 20), Row(2, "c", 30));
+
+            RoundTrip(rig, new EditBatch("Renumber").Set("items", new RowRef("1", 5), "No", N(3)));
+
+            Assert.Contains(rig.Table.Problems, p => p.RuleId == TableRuleIds.DuplicateKey);
+        }
     }
 }
