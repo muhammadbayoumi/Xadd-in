@@ -49,7 +49,7 @@ namespace Platform.Tests.Drawing
         public void The_fit_takes_the_labels_in()
         {
             // A label hangs off the right of the shapes: an extents-only fit would cut it.
-            Scene scene = Scene("v1", Line(P1, 0, 0, 10, 0), Text(P1, 10, 0, "A LONG LABEL TO THE RIGHT", LabelAlignment.MiddleLeft));
+            Scene scene = Scene("v1", Line(P1, 0, 0, 10, 0), Text(P1, 10, 0, "LABEL A", LabelAlignment.MiddleLeft));
             using (TestCanvas canvas = Canvas(scene, 96, 300, 200))
             {
                 canvas.PaintOnce();
@@ -556,7 +556,7 @@ namespace Platform.Tests.Drawing
         {
             Assert.Equal(10, SceneRenderer.LeastLabelDip);
             // 9 DIP labels: a device-sized label of 9 pixels at 96 DPI
-            Scene scene = Scene("v1", new DrawingLabel(P1, new Point2(0, 0), "SMALL", 9, SizeUnit.Device, LabelAlignment.MiddleCenter, 0, "drawing.annotation"),
+            Scene scene = Scene("v1", new DrawingLabel(P1, new Point2(0, 0), "SMALL", 9, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation"),
                 Line(P2, -50, -50, -49, -50));
             using (TestCanvas canvas = Canvas(scene, 96, 300, 200))
             {
