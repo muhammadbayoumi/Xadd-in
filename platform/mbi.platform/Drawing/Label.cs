@@ -44,8 +44,28 @@ namespace mbi.platform.drawing
     {
         private readonly double reach;
 
-        /// <summary>RED STUB.</summary>
-        public static (double Across, double Down) BoxOffset(LabelAlignment alignment) => (0, 0);
+        /// <summary>
+        /// Where a label's box sits from its anchor, as fractions of the box's width and height along the label's own
+        /// direction: 0, -0.5 or -1 across (from the left edge, the middle, or the right edge), and the same down (from the
+        /// top). Decided here once, for the renderer and the hit test (the #789 review).
+        /// </summary>
+        /// <exception cref="InvalidOperationException"><paramref name="alignment"/> is not a defined alignment.</exception>
+        public static (double Across, double Down) BoxOffset(LabelAlignment alignment)
+        {
+            switch (alignment)
+            {
+                case LabelAlignment.TopLeft: return (0, 0);
+                case LabelAlignment.TopCentre: return (-0.5, 0);
+                case LabelAlignment.TopRight: return (-1, 0);
+                case LabelAlignment.MiddleLeft: return (0, -0.5);
+                case LabelAlignment.Centre: return (-0.5, -0.5);
+                case LabelAlignment.MiddleRight: return (-1, -0.5);
+                case LabelAlignment.BottomLeft: return (0, -1);
+                case LabelAlignment.BottomCentre: return (-0.5, -1);
+                case LabelAlignment.BottomRight: return (-1, -1);
+                default: throw new InvalidOperationException("No box for a label aligned " + alignment + ".");
+            }
+        }
 
         /// <summary>Creates a label.</summary>
         /// <param name="entity">What the label stands for; empty for drawing only.</param>

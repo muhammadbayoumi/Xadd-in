@@ -152,7 +152,7 @@ namespace Platform.Tests.Drawing
                     svg.Append("\" fill-rule=\"evenodd\"");
                     svg.Append(area.FillRole == null
                         ? " fill=\"none\""
-                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"0.35\" data-fill-role=\"" + Escape(area.FillRole) + "\"");
+                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"" + N(Polygon.FillOpacity) + "\" data-fill-role=\"" + Escape(area.FillRole) + "\"");
                     if (area.Stroke.HasValue)
                     {
                         StrokeOf(svg, f.Length(area.Stroke.Value.Width, area.Stroke.Value.Unit), area.Stroke.Value);
@@ -295,13 +295,10 @@ namespace Platform.Tests.Drawing
         {
             svg.Append(" stroke=\"").Append(Colour(stroke.Role)).Append("\" stroke-width=\"").Append(N(width))
                .Append("\" stroke-linejoin=\"round\"");
-            if (stroke.Kind == LineKind.Dashed)
+            IReadOnlyList<double> dashes = LinePattern.Dip(stroke.Kind);
+            if (dashes.Count > 0)
             {
-                svg.Append(" stroke-dasharray=\"6 4\"");
-            }
-            else if (stroke.Kind == LineKind.DashDot)
-            {
-                svg.Append(" stroke-dasharray=\"8 3 2 3\"");
+                svg.Append(" stroke-dasharray=\"").Append(string.Join(" ", dashes.Select(N))).Append('"');
             }
 
             svg.Append(" data-role=\"").Append(Escape(stroke.Role)).Append('"');

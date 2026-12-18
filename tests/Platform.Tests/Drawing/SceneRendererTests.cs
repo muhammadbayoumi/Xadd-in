@@ -597,7 +597,15 @@ namespace Platform.Tests.Drawing
             using (Graphics g = Graphics.FromImage(picture))
             {
                 renderer.Highlight(g, view, new Primitive[] { square }, Selected, 2);
-                (int inked, int blended) = Crossing(picture, 50, vertical: true, from: 20, to: 40, colour: Selected);
+                Color fill = Color.FromArgb(Blend(Bar.R, Paper.R), Blend(Bar.G, Paper.G), Blend(Bar.B, Paper.B));
+                int inked = 0, blended = 0;
+                for (int x = 20; x < 40; x++)
+                {
+                    Color c = picture.GetPixel(x, 50);
+                    if (Near(c, Selected)) inked++;
+                    else if (!Near(c, Paper) && !Near(c, fill)) blended++;
+                }
+
                 Assert.Equal((2, 0), (inked, blended));
             }
         }
