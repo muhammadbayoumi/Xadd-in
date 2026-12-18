@@ -23,6 +23,8 @@ namespace mbi.gallery
         }
 
         /// <summary>
+        /// --budget &lt;minutes&gt; &lt;folder&gt;: SP-S7's measurement into budget.json, then 0, or 1 when a budget broke
+        /// (the reasons are in the file) or the run could not finish (on <paramref name="error"/>).
         /// --capture &lt;folder&gt;: every picture, then 0, or 1 when one is missing (the reason is in capture.json,
         /// or on <paramref name="error"/> when the run could not start, such as a folder it cannot write). Anything
         /// else: the usage on <paramref name="error"/>, then 2. A script reads the code and the reason, so nothing
@@ -30,6 +32,19 @@ namespace mbi.gallery
         /// </summary>
         internal static int RunCommand(GalleryArguments parsed, IReadOnlyList<Scenario> scenarios, TextWriter error)
         {
+            if (parsed.Command == GalleryCommand.Budget)
+            {
+                try
+                {
+                    return CanvasBudgetRun.Run(parsed.Folder, TimeSpan.FromMinutes(parsed.Minutes));
+                }
+                catch (Exception ex)
+                {
+                    error.WriteLine(ex);
+                    return 1;
+                }
+            }
+
             if (parsed.Command != GalleryCommand.Capture)
             {
                 error.WriteLine(GalleryArguments.Help);

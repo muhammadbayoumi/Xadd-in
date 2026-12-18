@@ -64,6 +64,8 @@
   <ItemGroup>
     <!-- The shipped window: ShellWindow, WindowView and its parts. -->
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <!-- RebarX's scene builders: the canvas's scenarios and SP-S7's budgets draw the module's own scenes (#149, C4). -->
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
   </ItemGroup>
 
 </Project>
