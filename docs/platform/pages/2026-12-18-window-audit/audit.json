@@ -1,0 +1,290 @@
+{
+  "repo": "muhammadbayoumi/Xadd-in",
+  "issue": 809,
+  "main": "d6e9b98",
+  "oxygen": "v0.1.0 (d6a085c, #626)",
+  "date": "2026-12-18",
+  "summary_ar": "كل نوافذ الأداة WinForms (لا WPF ولا TaskDialog). نافذة mbi-window وحدها تأخذ ألوانها من Oxygen (حزمة Clay، فاتح وداكن، وتقرأ ثيم Office عند الفتح) وتعمل Per-Monitor V2. باقي النوافذ — عائلة الحوارات (ModernDialog بـ 64 موضع استدعاء، الاشتراك، قائمة الملفات)، عارض السجل، ولوحات المهام — ترسم بألوانها الخاصة (أخضر Excel وأزرق Office على أبيض)، بلا داكن، ولا تتبع ثيم Office، وتتحجم بـ DPI النظام فقط. الفجوات جُمعت في 6 issues جديدة + 5 قائمة، بحيث يغطي إصلاح واحد عدة نوافذ.",
+  "references_ar": "Oxygen v0.1.0 المثبت (#626): يخرج للـ C# ألوانًا فقط (4 حزم: Clay و Supabase، فاتح وداكن)؛ الخط Segoe UI بقرار D9، ولا يخرج مسافات ولا أنصاف أقطار بعد. mbi-window (#306، دراسة W-S5 على #181 -7741202976 و -7741222062): Clay من Claude، و Mint من Supabase، و Fluent لما ينقص Claude على Windows (#306 -7800605080). إجابات SX-367 على #778 قائمة ولم يُعَد فتحها: بلا أيقونة، وزر الخطر عند أول تأكيد هدّام (-7836003157)، و Cancel أولًا والفعل آخر الصف.",
+  "captures_ar": "14 صورة من المعرض الحقيقي على سطح مكتب مخفي (hidden-run.ps1) عند 150٪: 8 حالات للحوارات و 6 للنافذة. check-captures.py يقرأها: كل الحوارات خلفيتها #FFFFFF ولونها المميز #217346 أو #0078D4 أو #F0A400 أو #DA3232، وصفر بكسل من لون Clay الأساسي (#D97757) أو Supabase (#45CD8E). النافذة تطابق Clay حرفيًا: #FAF9F5 فاتح و #262624 داكن. المعرض لا يملك حالات لعارض السجل ولوحات المهام بعد، فدليلها من الكود (السطر في كل خلية).",
+  "checks": [
+    {"id": "colours", "ar": "الألوان", "en": "Colours from Oxygen"},
+    {"id": "dark", "ar": "داكن", "en": "Light and dark"},
+    {"id": "office_theme", "ar": "ثيم Office", "en": "Office theme (#717)"},
+    {"id": "modality", "ar": "الملكية", "en": "Modal / owner"},
+    {"id": "keyboard", "ar": "لوحة المفاتيح", "en": "Esc, Enter, Tab"},
+    {"id": "dpi", "ar": "DPI", "en": "Per Monitor V2"},
+    {"id": "rtl", "ar": "RTL", "en": "Arabic text (#802)"},
+    {"id": "buttons", "ar": "الأزرار", "en": "Order, default, labels"},
+    {"id": "close", "ar": "الإغلاق", "en": "Close paths"},
+    {"id": "ui_thread", "ar": "خيط الواجهة", "en": "UI thread (#56)"}
+  ],
+  "windows": [
+    {
+      "id": "shell",
+      "name": "mbi-window (ShellWindow)",
+      "tech": "WinForms, drawn frame",
+      "path": "Module tab › StationX",
+      "opened_by": "ShellHost.OpenOrActivate (platform/mbi.platform/Hosting/ShellHost.cs:118-169)",
+      "cells": {
+        "colours": {"v": "pass", "ev": "WindowTheme.From(Pack) from OxygenTokens (WindowTheme.cs:38-63); captures paint Clay's #FAF9F5 / #262624 exactly"},
+        "dark": {"v": "pass", "ev": "clay-light and clay-dark captures; contrast theme takes SystemColors (WindowTheme.cs:68-82)"},
+        "office_theme": {"v": "gap", "issue": 717, "ev": "read at start only (ThemeSignalSource, ModuleBridge.cs:138-145); a change while open and Settings › Appearance are #717"},
+        "modality": {"v": "pass", "ev": "modeless, Show(owner) with the workbook window (ShellWindow.cs:185, 215-222), not in the taskbar"},
+        "keyboard": {"v": "pass", "ev": "a main window: Esc does not close it, as Claude's; F6 between panes arrives with W-S6 parts 2-5 (#181 -7741202976)"},
+        "dpi": {"v": "pass", "ev": "created inside DpiContext.Enter(PerMonitorV2) (ShellHost.cs:144, 257); WM_DPICHANGED handled (ShellWindow.cs:283-315)"},
+        "rtl": {"v": "n/a", "ev": "no content yet (StationXModule.cs:87-100)"},
+        "buttons": {"v": "pass", "ev": "caption buttons only, Windows' glyphs (CaptionButtons.cs; Oxygen rule 0028)"},
+        "close": {"v": "pass", "ev": "caption close, Alt+F4, the shell's Shutdown on add-in exit (ModuleBridge.ShutdownAll)"},
+        "ui_thread": {"v": "pass", "ev": "content empty; the dispatcher posts to the window (#145 rule 2)"}
+      }
+    },
+    {
+      "id": "modern",
+      "name": "ModernDialog (DialogHelper, 64 call sites)",
+      "tech": "WinForms FluentDialog",
+      "path": "every command's result, errors, offline, notifications",
+      "opened_by": "DialogHelper.ShowModern (mbiXaddin/Infrastructure/UI/DialogHelper.cs:228-240)",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "DialogTheme: White, #217346, #0078D4, #F0A400, #DA3232 (DialogTheme.cs:50-120); captures: 0 px of Clay or Supabase primary"},
+        "dark": {"v": "gap", "issue": 812, "ev": "no dark palette in DialogTheme"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "no read of Office's UI Theme outside the window"},
+        "modality": {"v": "gap", "issue": 815, "ev": "modal, owner = Excel (DialogHelper.cs:354-359); opens unowned with no log when Excel's handle is unreadable (:236-238)"},
+        "keyboard": {"v": "gap", "issue": 814, "ev": "no CancelButton; Esc returns Cancel even for Yes/No (FluentDialog.cs:59,64; ModernDialog.cs:96-100)"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "DialogTheme.Scale reads the system DPI once (DialogTheme.cs:35-43)"},
+        "rtl": {"v": "gap", "issue": 802, "ev": "an Arabic message mirrors the English chrome and the button row (DialogHelper.cs:193, ModernDialog.cs:270-276)"},
+        "buttons": {"v": "gap", "issue": 814, "ev": "primary always first (ModernDialog.cs:239-276); ShowConfirm's default is No while Yes is filled (DialogHelper.cs:139-144); fixed labels (:280-289)"},
+        "close": {"v": "gap", "issue": 814, "ev": "X and Esc cancel (kept by #778); a press outside shakes and beeps through a global WH_MOUSE_LL hook (FluentDialog.cs:335-347)"},
+        "ui_thread": {"v": "pass", "ev": "marshalled to the UI thread with Send (DialogHelper.cs:170-176); blocks until answered, as a modal dialog should"}
+      }
+    },
+    {
+      "id": "classic",
+      "name": "MessageBox fallback (Classic)",
+      "tech": "native MessageBox",
+      "path": "when ModernDialog throws",
+      "opened_by": "DialogHelper.cs:203-213, 262-264",
+      "cells": {
+        "colours": {"v": "native", "ev": "Windows draws it"},
+        "dark": {"v": "native", "ev": "Windows draws it"},
+        "office_theme": {"v": "native", "ev": "Windows draws it"},
+        "modality": {"v": "pass", "ev": "modal, Excel owner"},
+        "keyboard": {"v": "native", "ev": "Windows' keys"},
+        "dpi": {"v": "native", "ev": "Windows scales it"},
+        "rtl": {"v": "pass", "ev": "RtlReading | RightAlign for Arabic (DialogHelper.cs:258-259)"},
+        "buttons": {"v": "native", "ev": "cannot name an action; the confirm's TaskDialog fallback is #797"},
+        "close": {"v": "native", "ev": "Windows"},
+        "ui_thread": {"v": "pass", "ev": "same path as ModernDialog"}
+      }
+    },
+    {
+      "id": "license",
+      "name": "LicenseActivationDialog",
+      "tech": "WinForms FluentDialog",
+      "path": "ribbon Subscription, device not registered",
+      "opened_by": "SubscriptionCommand.ShowActivationDialog (mbiXaddin/UI/Commands/SubscriptionCommand.cs:403-406)",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "DialogTheme; website link font literal (LicenseActivationDialog.cs:267)"},
+        "dark": {"v": "gap", "issue": 812, "ev": "light only"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "no read of Office's theme"},
+        "modality": {"v": "gap", "issue": 815, "ev": "ShowDialog(GetExcelOwner()) or no owner (SubscriptionCommand.cs:405-406)"},
+        "keyboard": {"v": "pass", "ev": "AcceptButton = Send, CancelButton = Cancel (LicenseActivationDialog.cs:302-303)"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "DialogTheme.Scale"},
+        "rtl": {"v": "n/a", "ev": "English only"},
+        "buttons": {"v": "gap", "issue": 814, "ev": "Send | Cancel, the primary first (LicenseActivationDialog.cs:276-299)"},
+        "close": {"v": "gap", "issue": 814, "ev": "the family's buzz on a press outside"},
+        "ui_thread": {"v": "pass", "ev": "plans task awaited (LicenseActivationDialog.cs:95)"}
+      }
+    },
+    {
+      "id": "filelist",
+      "name": "FileListDialog",
+      "tech": "WinForms FluentDialog",
+      "path": "ribbon Get Assets",
+      "opened_by": "FileListDialog.Show (FileListDialog.cs:369-374) from AssetCommand.cs:328",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "DialogTheme (FieldFill, RowSeparator, TextMuted)"},
+        "dark": {"v": "gap", "issue": 812, "ev": "light only"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "no read of Office's theme"},
+        "modality": {"v": "gap", "issue": 815, "ev": "owner may be null (FileListDialog.cs:374)"},
+        "keyboard": {"v": "pass", "ev": "AcceptButton = OK (FileListDialog.cs:160); Esc closes"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "DialogTheme.Scale"},
+        "rtl": {"v": "n/a", "ev": "file names are Latin"},
+        "buttons": {"v": "pass", "ev": "OK only, default"},
+        "close": {"v": "gap", "issue": 814, "ev": "the family's buzz on a press outside"},
+        "ui_thread": {"v": "pass", "ev": "shown after the sync ends"}
+      }
+    },
+    {
+      "id": "modules",
+      "name": "Module dialogs (IDialogs)",
+      "tech": "ModernDialog through the adapter",
+      "path": "a module's Inform / Warn / Error / Confirm",
+      "opened_by": "ModuleHostAdapter.ModuleDialogsAdapter (mbiXaddin/PlatformBridge/ModuleHostAdapter.cs:128-135)",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "draws ModernDialog, DialogTheme"},
+        "dark": {"v": "gap", "issue": 812, "ev": "light only, while the window it belongs to can be dark"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "does not follow the window's theme"},
+        "modality": {"v": "gap", "issue": 573, "ev": "DialogsFor(owner) ignores the shell window and parents to Excel (ShellHostServices.cs:49-52)"},
+        "keyboard": {"v": "gap", "issue": 814, "ev": "ModernDialog's Esc"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "system DPI, while the window is Per-Monitor V2"},
+        "rtl": {"v": "gap", "issue": 802, "ev": "the family's mirroring"},
+        "buttons": {"v": "gap", "issue": 367, "ev": "Confirm drops confirmLabel and shows Yes | No (ModuleHostAdapter.cs:133-134); #778 settles it"},
+        "close": {"v": "gap", "issue": 814, "ev": "the family's buzz"},
+        "ui_thread": {"v": "pass", "ev": "the adapter marshals to the UI thread"}
+      }
+    },
+    {
+      "id": "logviewer",
+      "name": "Log Viewer window",
+      "tech": "WinForms Form (bare)",
+      "path": "ribbon Log",
+      "opened_by": "LogViewerPanel.ShowWindow (mbiXaddin/UI/TaskPane/Views/LogViewerPanel.cs:1603-1618)",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "private ViewerTheme palette (LogViewerPanel.cs:64-109): White, #217346, #DA3232"},
+        "dark": {"v": "gap", "issue": 812, "ev": "light only"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "no read of Office's theme"},
+        "modality": {"v": "gap", "issue": 815, "ev": "form.Show() with no owner, ShowInTaskbar = true, CenterScreen (LogViewerPanel.cs:1605-1617)"},
+        "keyboard": {"v": "gap", "issue": 815, "ev": "no Esc, no Accept/Cancel"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "fixed 1400 x 820 px (LogViewerPanel.cs:1608-1609)"},
+        "rtl": {"v": "n/a", "ev": "log lines are English"},
+        "buttons": {"v": "n/a", "ev": "a toolbar, no dialog row"},
+        "close": {"v": "pass", "ev": "Windows' frame, X and Alt+F4"},
+        "ui_thread": {"v": "gap", "issue": 817, "ev": "Export writes the file in the click handler (LogViewerPanel.cs:1388-1411)"}
+      }
+    },
+    {
+      "id": "logboxes",
+      "name": "Log Viewer's message boxes and Save dialog",
+      "tech": "native MessageBox, SaveFileDialog",
+      "path": "Log Viewer › Open folder / Export",
+      "opened_by": "MessageBox.Show (LogViewerPanel.cs:1338, 1379, 1417); SaveFileDialog (:1384-1388)",
+      "cells": {
+        "colours": {"v": "gap", "issue": 815, "ev": "raw MessageBox, not the family's dialog as everywhere else"},
+        "dark": {"v": "native", "ev": "Windows draws it"},
+        "office_theme": {"v": "native", "ev": "Windows draws it"},
+        "modality": {"v": "gap", "issue": 815, "ev": "the three boxes take no owner; the Save dialog is owned by the panel"},
+        "keyboard": {"v": "native", "ev": "Windows' keys"},
+        "dpi": {"v": "native", "ev": "Windows scales it"},
+        "rtl": {"v": "n/a", "ev": "English"},
+        "buttons": {"v": "native", "ev": "OK; Save | Cancel"},
+        "close": {"v": "native", "ev": "Windows"},
+        "ui_thread": {"v": "pass", "ev": "modal, answered by the user"}
+      }
+    },
+    {
+      "id": "update",
+      "name": "Required update pane (SimpleUpdateView)",
+      "tech": "UserControl in a CustomTaskPane",
+      "path": "startup, when a required update exists",
+      "opened_by": "UpdatePromptService.ShowRequiredUpdateView (mbiXaddin/Infrastructure/Update/UpdateService.cs:662-664)",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "DialogTheme (Surface, Body, FieldBorder)"},
+        "dark": {"v": "gap", "issue": 812, "ev": "light only, inside Excel's dark pane frame"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "no read of Office's theme"},
+        "modality": {"v": "pass", "ev": "a docked pane, Excel's frame (TaskPaneManager.cs:301-305)"},
+        "keyboard": {"v": "pass", "ev": "one native button (FlatStyle.System)"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "AutoScaleMode.Font (HostControl.Designer.cs:15) and DialogTheme.Scale"},
+        "rtl": {"v": "n/a", "ev": "English"},
+        "buttons": {"v": "pass", "ev": "one native Install button (UpdateRequiredView.cs:203-216)"},
+        "close": {"v": "native", "ev": "Excel's pane frame"},
+        "ui_thread": {"v": "pass", "ev": "await _onInstall (UpdateRequiredView.cs:233)"}
+      }
+    },
+    {
+      "id": "explorer",
+      "name": "Data Explorer pane",
+      "tech": "UserControl in a CustomTaskPane",
+      "path": "ribbon Data Explorer",
+      "opened_by": "TaskPaneManager Toggle(\"explorer\") (mbiXRibbon.cs:1287-1290)",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "SystemColors (Window, GrayText, Highlight), kept light by D16; not Oxygen"},
+        "dark": {"v": "gap", "issue": 812, "ev": "light only"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "no read of Office's theme"},
+        "modality": {"v": "pass", "ev": "a docked pane"},
+        "keyboard": {"v": "pass", "ev": "native DataGridView and buttons"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "AutoScaleMode.Font and pixel layout (#88 §23 risk 3)"},
+        "rtl": {"v": "n/a", "ev": "not checked: no Arabic in the synced tables in the sample"},
+        "buttons": {"v": "pass", "ev": "native Export to Sheet"},
+        "close": {"v": "native", "ev": "Excel's pane frame"},
+        "ui_thread": {"v": "pass", "ev": "DB read in Task.Run (DataExplorerPanel.cs:419); the COM write stays on Excel's thread, as rule 1 asks"}
+      }
+    },
+    {
+      "id": "etl",
+      "name": "ETL Inspector pane (Developer)",
+      "tech": "UserControl in a CustomTaskPane",
+      "path": "ribbon ETL inspector, Developer builds",
+      "opened_by": "mbiXRibbon.cs:1243-1246",
+      "cells": {
+        "colours": {"v": "gap", "issue": 812, "ev": "EtlStyles literals: #0078D4, #EDEDED, #606060"},
+        "dark": {"v": "gap", "issue": 812, "ev": "light only"},
+        "office_theme": {"v": "gap", "issue": 812, "ev": "no read of Office's theme"},
+        "modality": {"v": "pass", "ev": "a docked pane"},
+        "keyboard": {"v": "gap", "issue": 88, "ev": "its tabs have no keyboard access (#88 §16.1 item 10)"},
+        "dpi": {"v": "gap", "issue": 813, "ev": "AutoScaleMode.Font"},
+        "rtl": {"v": "n/a", "ev": "English"},
+        "buttons": {"v": "n/a", "ev": "tabs and a picker"},
+        "close": {"v": "native", "ev": "Excel's pane frame"},
+        "ui_thread": {"v": "pass", "ev": "not audited beyond the open path"}
+      }
+    },
+    {
+      "id": "guides",
+      "name": "User Guide and Schema Guide panes",
+      "tech": "UserControl in a CustomTaskPane",
+      "path": "none: unreachable",
+      "opened_by": "btnUserGuide_Click (mbiXRibbon.cs:1232), wired to no control",
+      "cells": {
+        "colours": {"v": "n/a", "ev": "SystemColors (D16); unreachable"},
+        "dark": {"v": "n/a", "ev": "unreachable"},
+        "office_theme": {"v": "n/a", "ev": "unreachable"},
+        "modality": {"v": "gap", "issue": 818, "ev": "no ribbon control opens it"},
+        "keyboard": {"v": "n/a", "ev": "unreachable"},
+        "dpi": {"v": "n/a", "ev": "unreachable"},
+        "rtl": {"v": "n/a", "ev": "unreachable"},
+        "buttons": {"v": "n/a", "ev": "unreachable"},
+        "close": {"v": "n/a", "ev": "unreachable"},
+        "ui_thread": {"v": "n/a", "ev": "unreachable"}
+      }
+    },
+    {
+      "id": "debugbox",
+      "name": "Startup error box (Debug builds)",
+      "tech": "native MessageBox",
+      "path": "a startup exception, DEBUG only",
+      "opened_by": "mbiXaddin/ThisAddIn.cs:272 (#if DEBUG)",
+      "cells": {
+        "colours": {"v": "native", "ev": "Windows"},
+        "dark": {"v": "native", "ev": "Windows"},
+        "office_theme": {"v": "native", "ev": "Windows"},
+        "modality": {"v": "n/a", "ev": "developer builds only"},
+        "keyboard": {"v": "native", "ev": "Windows"},
+        "dpi": {"v": "native", "ev": "Windows"},
+        "rtl": {"v": "n/a", "ev": "English"},
+        "buttons": {"v": "native", "ev": "OK"},
+        "close": {"v": "native", "ev": "Windows"},
+        "ui_thread": {"v": "n/a", "ev": "startup"}
+      }
+    }
+  ],
+  "issues": [
+    {"number": 812, "title": "كل سطح خارج النافذة يأخذ ألوانه من لوحة خاصة لا من Oxygen: بلا Clay ولا Supabase، بلا داكن، ولا يتبع Office", "windows": "الحوارات، عارض السجل، لوحات المهام، حوارات الوحدات (9)"},
+    {"number": 813, "title": "النافذة وحدها Per-Monitor V2؛ الحوارات بـ DPI النظام مرة واحدة، عارض السجل بكسلات ثابتة", "windows": "الحوارات، عارض السجل، لوحات المهام، حوارات الوحدات (8)"},
+    {"number": 814, "title": "صف أزرار عائلة الحوارات ومفاتيحها: الأساسي أولًا، الزر الملوّن ليس الافتراضي، Esc يرجع Cancel لـ Yes/No، الضغط خارجها يهز ويصفّر", "windows": "ModernDialog، الاشتراك، قائمة الملفات، حوارات الوحدات (4)"},
+    {"number": 815, "title": "عارض السجل بلا مالك وبزر في شريط المهام، رسائله الثلاث تتجاوز DialogHelper، والحوارات تفتح بلا مالك دون سجل", "windows": "عارض السجل، رسائله، ModernDialog، الاشتراك، قائمة الملفات (5)"},
+    {"number": 817, "title": "تصدير عارض السجل يكتب الملف كله على خيط واجهة Excel (#56)", "windows": "عارض السجل"},
+    {"number": 818, "title": "لوحتا دليل المستخدم ودليل المخطط لا يصل إليهما أحد", "windows": "الدليلان"},
+    {"number": 717, "title": "قائمة: النافذة تقرأ ثيم Office عند الفتح فقط؛ تغييره وهي مفتوحة و Settings › Appearance", "windows": "mbi-window"},
+    {"number": 802, "title": "قائمة: الحوار الإنجليزي كله ينعكس حين تكون الرسالة عربية", "windows": "ModernDialog، حوارات الوحدات"},
+    {"number": 573, "title": "قائمة: حوارات الوحدات يملكها Excel لا نافذة mbi", "windows": "حوارات الوحدات"},
+    {"number": 367, "title": "قائمة: Confirm يُسقط اسم الفعل (دراسة #778)", "windows": "حوارات الوحدات"},
+    {"number": 88, "title": "قائمة: تبويبات ETL Inspector بلا لوحة مفاتيح (§16.1 بند 10)", "windows": "ETL Inspector"}
+  ],
+  "options": [
+    {"recommended": true, "title": "1 · أساس مشترك الآن، ثم كل نافذة مع جزء وحدتها (مُوصى به)", "body": "يُبنى الآن ما يغطي كل النوافذ دفعة واحدة: خدمة ثيم من مصادر النافذة نفسها (#812)، و DPI بنفس كتلة الشل (#813)، وصف أزرار الحوارات ومفاتيحها بقاعدة SX-367 (#814)، وملكية عارض السجل (#815) و #817. هذه أربعة PRs تغيّر شكل 64 رسالة دفعة واحدة وتجعلها فاتحة/داكنة مع Office. أما إعادة بناء عارض السجل ولوحات المهام داخل نافذة mbi فتأتي مع جزء وحدتها. السبب: لا شيء مؤقت (كل قطعة دائمة)، والحوارات هي ما يراه كل مستخدم كل يوم."},
+    {"title": "2 · كل نافذة تنتقل مع جزء وحدتها فقط", "body": "لا عمل الآن؛ كل نافذة تُصلح حين يلمسها جزء مسارها. أرخص الآن، لكن الحوارات (64 موضعًا) تبقى بأخضر Excel على أبيض وبلا داكن حتى يلمسها أحد، بينما النافذة تفتح داكنة — تباين ظاهر للمستخدم."},
+    {"title": "3 · نقل كل النوافذ إلى نافذة mbi الآن", "body": "عارض السجل ولوحات المهام والحوارات كلها تُبنى داخل الشل الآن. الأكثر اتساقًا، لكنه ينتظر أجزاء W-S6 من 2 إلى 5 (الشريط الجانبي واللوحات والقوائم) التي لم تُبنَ بعد، فيتقدم على المسار الحرج."},
+    {"title": "4 · ترك بعضها كما هي", "body": "يُترك ما رسمه Windows (MessageBox، Save) ولوحة ETL للمطور فقط ودليلا المستخدم غير الموصولين (#818)، ويُصلح الباقي بالخيار 1 أو 2. يمكن جمعه مع أي خيار أعلاه."}
+  ]
+}
