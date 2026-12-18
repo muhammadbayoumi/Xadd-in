@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>جداول تحليل السعر في RateX</title>
+<meta name="claude:search" content="A page that explains how the RateX tables build a unit rate analysis, layer by layer. Pick an example item (plastering, reinforced concrete columns or an asphalt road layer) to see which rows of which tables feed it and how the price is computed, and switch the classification system shown. Below are the role of each table and a comparison of classification systems and their licences.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f4f4f4,#191919);--red:#e4002b;--mat:light-dark(#111,#f2f2f2);--lab:#e4002b;--eqp:light-dark(#8a8a8a,#8a8a8a);--sub:light-dark(#c9c9c9,#4a4a4a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Archivo","IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+h1,h2{font-family:"Archivo","IBM Plex Sans Arabic",sans-serif;font-weight:800;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);border-top:6px solid var(--ink);padding-top:14px}
+h2{font-size:clamp(24px,3vw,34px);border-top:3px solid var(--ink);padding-top:10px;margin-bottom:16px}
+p{max-width:70ch}
+.lead{font-size:18px;margin:12px 0 0}
+.note{color:var(--grey);font-size:14px}
+code,.code{font-family:"Archivo",monospace;direction:ltr;unicode-bidi:isolate;font-size:.92em}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 18px}
+.tabs{display:flex;flex-wrap:wrap;gap:0;border:2px solid var(--ink)}
+.tabs button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:0;background:var(--bg);color:var(--ink);cursor:pointer}
+.tabs button+button{border-inline-start:2px solid var(--ink)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+label.sys{display:flex;gap:8px;align-items:center;font-size:15px}
+select{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink)}
+.machine{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.machine{grid-template-columns:minmax(0,1fr)}}
+.layer{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.layer .k{font-family:"Archivo",sans-serif;font-weight:800;font-size:34px;line-height:1;color:var(--grey)}
+.layer h3{margin:0 0 6px;font-size:16px}
+.tbls{display:flex;flex-wrap:wrap;gap:6px}
+.t{border:1px solid var(--line);padding:4px 8px;font-size:13px;color:var(--grey)}
+.t.on{border-color:var(--ink);color:var(--ink);background:var(--soft)}
+.t.on b{color:var(--red)}
+.t small{display:block;color:var(--ink);font-size:13px}
+.card{border:2px solid var(--ink);padding:18px}
+.card h3{margin:0;font-size:19px}
+.codeline{margin:6px 0 0;font-size:14px;color:var(--grey)}
+.big{font-family:"Archivo",sans-serif;font-weight:800;font-size:clamp(40px,6vw,60px);line-height:1;margin:16px 0 4px;direction:ltr;text-align:end}
+.big span{font-size:20px;font-weight:600}
+.sub{font-size:14px;color:var(--grey);text-align:end}
+.bar{display:flex;height:18px;margin:16px 0 6px;border:1px solid var(--ink)}
+.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;margin-inline-end:5px;background:var(--c)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--grey);font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{direction:ltr;text-align:end;white-space:nowrap;font-weight:600}
+td .calc{display:block;color:var(--grey);font-size:13px}
+tr.sum td{border-top:2px solid var(--ink);font-weight:700}
+.notes{margin:14px 0 0;padding:0;list-style:none;font-size:14px}
+.notes li{border-inline-start:3px solid var(--red);padding-inline-start:10px;margin-top:8px}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;font-size:12px;padding:1px 7px;border:1px solid currentColor}
+.ok{color:#0a7a3e}.warn{color:var(--red)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:800px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.alt{background:var(--soft)}
+ol.steps{padding-inline-start:20px}ol.steps li{margin:6px 0}
+a{color:inherit}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.t,.bar i{transition:background .2s,width .3s}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+<h1>كل سعر بند = مواد + عمالة + معدات، تُقرأ من خمس طبقات جداول</h1>
+<p class="lead">اختر بنداً لترى أي صفوف من أي جداول يقرأها RateX، وكيف يخرج السعر. الأرقام أمثلة لتوضيح الشكل، ليست أسعار سوق.</p>
+
+<div class="controls">
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <label class="sys" for="sys">نظام التصنيف المعروض
+    <select id="sys">
+      <option value="OWNER">ترقيم المالك</option>
+      <option value="MASTERFORMAT">MasterFormat (بترخيص)</option>
+      <option value="UNICLASS">Uniclass 2015 (مجاني)</option>
+    </select>
+  </label>
+</div>
+
+<div class="machine">
+  <div id="layers" aria-label="طبقات الجداول"></div>
+  <div class="card" id="result" aria-live="polite"></div>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>دور كل جدول في تحليل السعر</h2>
+<p>القاعدة: دولة جديدة، مصدر جديد، نوع مورد جديد أو عامل جديد = صفوف جديدة في جداول موجودة، لا جدول جديد.</p>
+<div class="scroll"><table class="stack" id="roles">
+<thead><tr><th>الطبقة</th><th>الجدول</th><th>دوره في التحليل</th><th>الصف الواحد هو</th><th>من يكتبه</th></tr></thead>
+<tbody></tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>التصنيف من مصادر رسمية، والمستخدم يبدّل بينها</h2>
+<div class="grid2">
+<div>
+<p>بدل شجرة واحدة، ثلاثة جداول: <span class="code">T_CLASS_SYSTEMS</span> يسجل كل نظام وإصداره وترخيصه، <span class="code">T_CLASSIFICATION</span> يحمل شجرة كل نظام، و<span class="code">T_CLASS_MAP</span> يربط كل مورد وكل بند بكوده في كل نظام. المستخدم يختار النظام، والأداة تعرض الشجرة والأكواد به، والحساب لا يتغير.</p>
+<ol class="steps">
+<li>نبدأ بـ Uniclass 2015: مجاني، يغطي المباني والبنية التحتية، والترخيص يسمح بالاستخدام مع ذكر المصدر وبدون تعديل الجداول.</li>
+<li>ترقيم المالك دائماً موجود، لأن جداول الكميات المحلية لها ترقيمها.</li>
+<li>MasterFormat و OmniClass بعد قرار ترخيص من CSI.</li>
+</ol>
+</div>
+<div class="scroll"><table class="stack" id="systems">
+<thead><tr><th>النظام</th><th>الجهة</th><th>يغطي</th><th>الترخيص</th></tr></thead>
+<tbody></tbody></table>
+<p class="note">مصادر الترخيص: <a href="https://www.csiresources.org/standards/masterformat/terms-of-use">شروط MasterFormat</a>، <a href="https://www.csiresources.org/standards-omniclass-about">OmniClass</a>، <a href="https://www.thenbs.com/our-tools/uniclass-2015">Uniclass 2015</a>. اطّلعنا عليها 2026-12-18.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>ما يبقى للقرار</h2>
+<ol class="steps">
+<li>اعتماد الطبقات الخمس (12 جدولاً جديداً) بدل اقتراح الجداول الستة.</li>
+<li>هل نشتري ترخيص MasterFormat، أم نكتفي بـ Uniclass وترقيمك.</li>
+<li>مسح المصادر المحلية للتصنيف وطرق القياس في مصر والخليج.</li>
+</ol>
+<p class="note">سجل القرارات: Xadd-in #679.</p>
+</div></section>
+
+<script>
+{
+const DATA=/*DATA*/null;
+const KIND={MATERIAL:["مواد","var(--mat)"],LABOR:["عمالة","var(--lab)"],EQUIPMENT:["معدات","var(--eqp)"],SUBCONTRACT:["مقاولة باطن","var(--sub)"]};
+const LAYERS=[
+ ["A","المرجع المشترك (XTable)",["T_UNITS","T_UNIT_CONVERSIONS","T_CURRENCIES","T_EXCHANGE_RATES","T_CLASS_SYSTEMS","T_CLASSIFICATION","T_CLASS_MAP"]],
+ ["B","ما يُسعَّر",["T_RESOURCES"]],
+ ["C","كم يكلّف",["T_RESOURCE_PRICES","T_SOURCE_MAP","T_SOURCES"]],
+ ["D","كيف يُبنى العمل",["T_ASSEMBLIES","T_ASSEMBLY_LINES","T_PRODUCTIVITY"]],
+ ["E","التعديلات",["T_COST_INDICES","T_COUNTRY_PARAMS"]]
+];
+const ROLES=[
+ ["A","T_UNITS","كل كمية وكل سعر يُقرأ بوحدة معروفة، فلا يُجمع متر مع طن","وحدة: M2، M3، KG، DAY…","مشترك (موجود)"],
+ ["A","T_UNIT_CONVERSIONS","يحوّل بين أبعاد مختلفة: حجم إلى وزن بالكثافة","تحويل: أسفلت 2.35 طن/م³","مشترك (موجود)"],
+ ["A","T_CURRENCIES + T_EXCHANGE_RATES","يحوّل عملة السعر إلى عملة العطاء بتاريخه","سعر صرف عملتين في يوم","mbi-lab + تعديلاتك"],
+ ["A","T_CLASS_SYSTEMS / T_CLASSIFICATION / T_CLASS_MAP","يضع كل مورد وبند في شجرة نظام التصنيف المختار","نظام، أو عقدة في شجرته، أو ربط كود","المالك + الجداول الرسمية"],
+ ["B","T_RESOURCES","قائمة كل ما يُسعَّر، من كل الأنواع، بوحدته الأساسية","مورد: أسمنت، مبيض، فرادة، مقاول نقل","المالك"],
+ ["C","T_RESOURCE_PRICES","سعر المورد في دولة وتاريخ: الأساس الذي يُضرب في الكميات","سعر مورد في دولة وتاريخ، بوحدته وعبوته وأساسه","المالك"],
+ ["C","T_SOURCE_MAP","يدخل أسعار جداول mbi-lab (SIKA، البيتومين، الديزل…) دون لمسها","منتج في جدول mbi-lab ← مورد + معامل العبوة","المالك"],
+ ["C","T_SOURCES","يقول من أين جاء كل سعر ومدى الثقة فيه","مصدر: جهته، تكراره، موثوقيته","المالك"],
+ ["D","T_ASSEMBLIES","يعرّف الوصفة: طاقم، وصفة فرعية (خلطة)، أو بند جدول كميات","وصفة ووحدة ناتجها","المالك"],
+ ["D","T_ASSEMBLY_LINES","مكونات الوصفة وكمياتها وهالكها","مكوّن: مورد أو وصفة، كمية، هالك٪","المالك"],
+ ["D","T_PRODUCTIVITY","يحوّل تكلفة يوم الطاقم إلى تكلفة الوحدة","إنتاج طاقم في نشاط تحت شرط، لكل دولة","المالك"],
+ ["E","T_COST_INDICES","يحدّث سعراً قديماً إلى تاريخ العطاء","قيمة مؤشر: دولة، مكوّن، شهر","mbi-lab (مثل مؤشر الهيئة العامة للإحصاء)"],
+ ["E","T_COUNTRY_PARAMS","معاملات الدولة: ساعات اليوم، الضريبة، المصاريف، الربح","معامل واحد لدولة من تاريخ","المالك"]
+];
+const SYSTEMS=[
+ ["Uniclass 2015","NBS، المملكة المتحدة","المباني والبنية التحتية: أنظمة، منتجات، عناصر","<span class='pill ok'>مجاني</span> CC BY-ND 4.0: مع ذكر المصدر، بدون تعديل"],
+ ["MasterFormat","CSI، أمريكا","نتائج الأعمال، ومنها الأعمال المدنية","<span class='pill warn'>بترخيص</span> البرامج التجارية تحتاج ترخيصاً من CSI"],
+ ["OmniClass","CSI، أمريكا","15 جدولاً، منها نتائج الأعمال والمنتجات","<span class='pill warn'>بترخيص</span> من CSI"],
+ ["ترقيم المالك","أنت","جداول كمياتك المحلية","<span class='pill ok'>لك</span>"]
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+let cur=DATA[0].id;
+try{cur=localStorage.getItem("rx-ex")||cur}catch(e){}
+if(!DATA.some(d=>d.id===cur))cur=DATA[0].id;
+
+$("tabs").innerHTML=DATA.map(d=>`<button role="tab" id="tab-${d.id}" data-id="${d.id}">${esc(d.tab)}</button>`).join("");
+$("roles").tBodies[0].innerHTML=ROLES.map(r=>`<tr><td>${r[0]}</td><td><span class="code">${esc(r[1])}</span></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join("");
+$("systems").tBodies[0].innerHTML=SYSTEMS.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+
+function draw(){
+ const d=DATA.find(x=>x.id===cur), sys=$("sys").value;
+ for(const b of $("tabs").children)b.setAttribute("aria-selected",b.dataset.id===cur);
+ $("layers").innerHTML=LAYERS.map(([k,name,tbls])=>`<div class="layer"><div class="k">${k}</div><div><h3>${name}</h3><div class="tbls">${
+  tbls.map(t=>{const rows=d.rows[t];return `<div class="t${rows?" on":""}"><span class="code">${t}</span>${rows?rows.map(r=>`<small>${esc(r)}</small>`).join(""):""}</div>`}).join("")
+ }</div></div></div>`).join("");
+ const code=d.codes[sys];
+ const codeTxt=code?`<span class="code">${esc(code)}</span>`:"يُملأ عند استيراد الجدول الرسمي";
+ const tot=d.direct*(1+d.oh)*(1+d.profit);
+ const usd=d.usd?`<div class="sub">≈ ${fmt(Math.round(d.total*d.usd*100)/100)} USD بسعر الصرف من جدول العملات</div>`:"";
+ $("result").innerHTML=`<h3>${esc(d.title)}</h3>
+ <p class="codeline">${esc(d.country)} · الكود في النظام المختار: ${codeTxt}</p>
+ <div class="big">${fmt(d.total)} <span>${d.ccy}/${esc(d.unit)}</span></div>
+ <div class="sub">التكلفة المباشرة ${fmt(d.direct)} + مصاريف ${d.oh*100}٪ + ربح ${d.profit*100}٪</div>${usd}
+ <div class="bar">${Object.entries(d.shares).map(([k,v])=>`<i style="width:${v}%;background:${KIND[k][1]}" title="${KIND[k][0]} ${v}%"></i>`).join("")}</div>
+ <div class="legend">${Object.entries(d.shares).map(([k,v])=>`<span style="--c:${KIND[k][1]}">${KIND[k][0]} ${v}٪</span>`).join("")}</div>
+ <div class="scroll"><table><thead><tr><th>المكوّن</th><th>من الجداول</th><th>${d.ccy}</th></tr></thead><tbody>${
+  d.lines.map(l=>`<tr><td><b>${esc(l.label)}</b><span class="calc">${esc(l.calc)}</span></td><td>${l.tables.map(t=>`<span class="code">${esc(t)}</span>`).join("<br>")}</td><td class="n">${fmt(l.value)}</td></tr>`).join("")
+ }<tr class="sum"><td>التكلفة المباشرة</td><td></td><td class="n">${fmt(d.direct)}</td></tr></tbody></table></div>
+ <ul class="notes">${d.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>
+ <p class="note">أسعار وإنتاجيات أمثلة لتوضيح الحساب.</p>`;
+}
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.id;try{localStorage.setItem("rx-ex",cur)}catch(x){}draw()});
+$("tabs").addEventListener("keydown",e=>{if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;const i=DATA.findIndex(x=>x.id===cur),s=(e.key==="ArrowLeft")?1:-1;cur=DATA[(i+s+DATA.length)%DATA.length].id;draw();$("tab-"+cur).focus()});
+$("sys").addEventListener("change",draw);
+draw();
+}
+</script>
+</body>
+</html>
