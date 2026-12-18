@@ -24,6 +24,15 @@ namespace mbi.window.core
         public const int SidebarWidth = 320;
 
         /// <summary>
+        /// The sidebar's width with its icons only: 48, NavigationView's <c>CompactPaneLength</c>, which its menu button
+        /// closes the open pane to in <c>Left</c> mode
+        /// (https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.controls.navigationview.compactpanelength).
+        /// Fluent's value, not measured in Claude, and Supabase's too (<c>SIDEBAR_WIDTH_ICON</c>, <c>sidebar.tsx@86c813ec:22</c>):
+        /// the owner's answer, #181 -7741202976; Oxygen's mandate. Where it shows, <see cref="WidthShare"/> says (#807).
+        /// </summary>
+        public const int SidebarCompactWidth = 48;
+
+        /// <summary>
         /// The side pane's width when it opens: 320, SplitView's <c>OpenPaneLength</c> default
         /// (https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.controls.splitview.openpanelength).
         /// The owner answered "320 by default, no drag" (#181 -7741202976); Claude gives no default, as its pane is dragged,

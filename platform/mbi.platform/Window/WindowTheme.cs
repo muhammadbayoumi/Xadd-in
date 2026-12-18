@@ -15,12 +15,14 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class WindowTheme
     {
-        private WindowTheme(string name, bool isDark, Color background, Color foreground, Color glyph,
+        private WindowTheme(string name, bool isDark, bool isContrast, Color background, Color foreground, Color glyph,
             Color mutedForeground, Color inactiveForeground, Color border, Color hover, Color pressed, Color hoverForeground,
-            Color closeHover, Color closeHoverForeground)
+            Color closeHover, Color closeHoverForeground, Color focus, Color iconForeground, Color iconHover,
+            Color iconDisabled)
         {
             Name = name;
             IsDark = isDark;
+            IsContrast = isContrast;
             Background = background;
             Foreground = foreground;
             Glyph = glyph;
@@ -32,6 +34,10 @@ namespace mbi.platform.window
             HoverForeground = hoverForeground;
             CloseHover = closeHover;
             CloseHoverForeground = closeHoverForeground;
+            Focus = focus;
+            IconForeground = iconForeground;
+            IconHover = iconHover;
+            IconDisabled = iconDisabled;
         }
 
         /// <summary>Makes the window's colours from one of Oxygen's packs.</summary>
@@ -41,16 +47,18 @@ namespace mbi.platform.window
             if (pack == null) throw new ArgumentNullException(nameof(pack));
             var t = new WinFormsColors(pack.Colors);
             Color bg = t.Background;
+            Color tertiary = Over(bg, t.TertiaryForeground);
             return new WindowTheme(
                 pack.Id,
                 pack.Appearance == "dark",
+                false,
                 bg,
                 Over(bg, t.Foreground),
                 // A3's glyphs: Claude gives no caption, so Windows' own (owner's source rule, #306 -7800605080): the title
                 // bar guide draws them in the primary text colour, and in the tertiary one while the window is inactive.
                 Over(bg, t.Foreground),
                 Over(bg, t.MutedForeground),
-                Over(bg, t.TertiaryForeground),
+                tertiary,
                 Over(bg, t.Border),
                 Over(bg, t.Accent),
                 // Pressed takes accent too, as Supabase's toggle (toggle.tsx@86c813ec:10): the owner's answer to
@@ -60,7 +68,17 @@ namespace mbi.platform.window
                 // the pack has no accent-foreground role (#678, gate round 1).
                 Over(bg, t.Foreground),
                 Over(bg, t.Destructive),
-                Over(Over(bg, t.Destructive), t.DestructiveForeground));
+                Over(Over(bg, t.Destructive), t.DestructiveForeground),
+                Over(bg, t.Ring),
+                // The icons in A and B at rest: Supabase's text-foreground-lighter (CollapseButton.tsx@86c813ec:37-48),
+                // which its compat.css@86c813ec:17 maps to tertiary-foreground.
+                tertiary,
+                // Under the pointer or pressed: Supabase's hover:text-foreground-light, which compat.css@86c813ec:16 maps
+                // to muted-foreground.
+                Over(bg, t.MutedForeground),
+                // Inactive: the rest colour at half opacity, as Supabase's Button and toggle draw a disabled one
+                // (disabled:opacity-50, Button.tsx@86c813ec:108, toggle.tsx@86c813ec:10).
+                Over(bg, Color.FromArgb(128, tertiary)));
         }
 
         /// <summary>
@@ -69,7 +87,7 @@ namespace mbi.platform.window
         public static WindowTheme Contrast()
         {
             return new WindowTheme(
-                "contrast", false,
+                "contrast", false, true,
                 SystemColors.Window,
                 SystemColors.WindowText,
                 SystemColors.WindowText,
@@ -80,7 +98,12 @@ namespace mbi.platform.window
                 SystemColors.Highlight,
                 SystemColors.HighlightText,
                 SystemColors.Highlight,
-                SystemColors.HighlightText);
+                SystemColors.HighlightText,
+                SystemColors.WindowText,
+                // The icons: WindowText at rest, HighlightText over Highlight under the pointer, GrayText when inactive.
+                SystemColors.WindowText,
+                SystemColors.HighlightText,
+                SystemColors.GrayText);
         }
 
         /// <summary>
@@ -115,6 +138,32 @@ namespace mbi.platform.window
 
         /// <summary>Whether the pack is a dark one.</summary>
         public bool IsDark { get; }
+
+        /// <summary>Whether these are Windows' contrast colours: hover and press then also swap the words to HighlightText.</summary>
+        public bool IsContrast { get; }
+
+        /// <summary>
+        /// The icons in A and B at rest: <c>tertiary-foreground</c> over the background (the source is cited where
+        /// <see cref="From"/> sets it). In a contrast theme, WindowText.
+        /// </summary>
+        public Color IconForeground { get; }
+
+        /// <summary>
+        /// The icons in A and B under the pointer or pressed: <c>muted-foreground</c> over the background. In a contrast
+        /// theme, HighlightText over Highlight.
+        /// </summary>
+        public Color IconHover { get; }
+
+        /// <summary>
+        /// An inactive icon: the rest colour at half opacity. In a contrast theme, GrayText.
+        /// </summary>
+        public Color IconDisabled { get; }
+
+        /// <summary>
+        /// <c>ring</c> over the background: the keyboard focus ring, 2 DIP inset at offset 0, the rule shared with the
+        /// canvas (#149 -7800403240). In a contrast theme, WindowText.
+        /// </summary>
+        public Color Focus { get; }
 
         /// <summary><c>background</c>: the top row's and the status line's fill.</summary>
         public Color Background { get; }
