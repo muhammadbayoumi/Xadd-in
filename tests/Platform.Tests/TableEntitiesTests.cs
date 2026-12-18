@@ -14,6 +14,11 @@ namespace Platform.Tests
         internal static KeyChange Rekey(string tableId, string oldKey, string newKey, int sheetRow = 5)
             => new KeyChange(tableId, oldKey, newKey, sheetRow);
 
+        internal static ModelChange Change(params KeyChange[] rekeyed)
+            => new ModelChange(ChangeOrigin.Manual, new[] { "piles" }, rekeyed);
+
+        private static EntityRef Repoint(EntityRef subject, params KeyChange[] rekeyed) => TableEntities.Repoint(subject, Change(rekeyed));
+
         [Fact]
         public void A_row_is_named_by_its_table_and_key_as_design_76_writes_it()
         {
@@ -65,13 +70,20 @@ namespace Platform.Tests
             Assert.Throws<ArgumentException>(() => TableEntities.Cell(tableId, "A1", "Side"));
         }
 
-        [Theory]
-        [InlineData(null)]
-        [InlineData("")]
-        public void A_row_without_a_key_has_no_ref(string key)
+        [Fact]
+        public void A_tables_one_row_is_named_by_the_empty_key()
         {
-            Assert.Throws<ArgumentException>(() => TableEntities.Row("t", key));
-            Assert.Throws<ArgumentException>(() => TableEntities.Cell("t", key, "Side"));
+            // RowSnapshot.Key is "" always in a table of one row (Snapshots.cs), such as a table of settings.
+            Assert.Equal("settings/", TableEntities.Row("settings", "").Key);
+            Assert.Equal("settings//Unit", TableEntities.Cell("settings", "", "Unit").Key);
+            Assert.NotEqual(TableEntities.Row("settings", ""), TableEntities.Row("settings", "x"));
+        }
+
+        [Fact]
+        public void A_ref_names_its_rows_key()
+        {
+            Assert.Throws<ArgumentNullException>(() => TableEntities.Row("t", null));
+            Assert.Throws<ArgumentNullException>(() => TableEntities.Cell("t", null, "Side"));
         }
 
         [Theory]
@@ -86,7 +98,7 @@ namespace Platform.Tests
         [Fact]
         public void A_row_ref_follows_its_rows_new_key()
         {
-            EntityRef moved = TableEntities.Repoint(TableEntities.Row("piles", "p-01"), Rekey("piles", "P-01", "P-10"));
+            EntityRef moved = Repoint(TableEntities.Row("piles", "p-01"), Rekey("piles", "P-01", "P-10"));
 
             Assert.Equal(TableEntities.Row("piles", "P-10"), moved);
         }
@@ -94,7 +106,7 @@ namespace Platform.Tests
         [Fact]
         public void A_cell_ref_follows_its_rows_new_key_and_keeps_its_header()
         {
-            EntityRef moved = TableEntities.Repoint(TableEntities.Cell("piles", "P-01", "Length"), Rekey("piles", "p-01", "P/10"));
+            EntityRef moved = Repoint(TableEntities.Cell("piles", "P-01", "Length"), Rekey("piles", "p-01", "P/10"));
 
             Assert.Equal(TableEntities.Cell("piles", "P/10", "Length"), moved);
             Assert.Equal("piles/P\\/10/Length", moved.Key);
@@ -112,11 +124,23 @@ namespace Platform.Tests
                 TableEntities.Row("caps", "P-01"),
                 TableEntities.Cell("piles", "P-011", "Length"),
                 TableEntities.Cell("caps", "P-01", "Length"),
+                TableEntities.Row("xpiles", "P-01"),
+                TableEntities.Cell("xpiles", "P-01", "Length"),
                 new EntityRef("pile", "piles/P-01"),
+                new EntityRef("shape", "piles/P-01/Length"),
+                new EntityRef("Cell", "piles/P-01/Length"),
+                new EntityRef("Row", "piles/P-01"),
+                new EntityRef("cell", "no slash at all"),
+                new EntityRef("cell", "piles/unclosed\\/"),
                 new EntityRef("zone", "z-1"),
                 default(EntityRef),
             };
-            foreach (EntityRef subject in untouched) Assert.Equal(subject, TableEntities.Repoint(subject, change));
+            foreach (EntityRef subject in untouched)
+            {
+                EntityRef after = Repoint(subject, change);
+                Assert.Equal(subject.Kind, after.Kind);
+                Assert.Equal(subject.Key, after.Key);
+            }
         }
 
         [Fact]
@@ -125,8 +149,8 @@ namespace Platform.Tests
             // The key "a/b" escapes to "a\/b", so the cell (a/b, c) never starts with the old key "a"'s prefix "t/a/".
             EntityRef cell = TableEntities.Cell("t", "a/b", "c");
 
-            Assert.Equal(cell, TableEntities.Repoint(cell, Rekey("t", "a", "z")));
-            Assert.Equal(TableEntities.Cell("t", "z", "b/c"), TableEntities.Repoint(TableEntities.Cell("t", "a", "b/c"), Rekey("t", "a", "z")));
+            Assert.Equal(cell, Repoint(cell, Rekey("t", "a", "z")));
+            Assert.Equal(TableEntities.Cell("t", "z", "b/c"), Repoint(TableEntities.Cell("t", "a", "b/c"), Rekey("t", "a", "z")));
         }
 
         [Theory]
@@ -139,8 +163,8 @@ namespace Platform.Tests
             EntityRef row = TableEntities.Row("piles", "P-01"), cell = TableEntities.Cell("piles", "P-01", "Length");
             KeyChange change = Rekey(tableId, oldKey, newKey);
 
-            Assert.Equal(row.Key, TableEntities.Repoint(row, change).Key);
-            Assert.Equal(cell.Key, TableEntities.Repoint(cell, change).Key);
+            Assert.Equal(row.Key, Repoint(row, change).Key);
+            Assert.Equal(cell.Key, Repoint(cell, change).Key);
         }
 
         [Fact]
@@ -153,6 +177,54 @@ namespace Platform.Tests
         public void Repointing_needs_a_change()
         {
             Assert.Throws<ArgumentNullException>(() => TableEntities.Repoint(TableEntities.Row("t", "a"), null));
+        }
+
+        [Fact]
+        public void A_change_without_rekeys_moves_nothing()
+        {
+            EntityRef row = TableEntities.Row("piles", "P-01");
+
+            Assert.Equal(row.Key, Repoint(row).Key);
+        }
+
+        [Fact]
+        public void Rekeys_of_one_row_one_after_another_end_at_the_last_key()
+        {
+            // EditService.ReadAgain: the window's 2 to 9, then the user's 9 to 7 by hand, at the same sheet row
+            // (EditServiceTests: "2>9@5", "9>7@5").
+            KeyChange[] chain = { Rekey("piles", "2", "9", 5), Rekey("piles", "9", "7", 5) };
+
+            Assert.Equal("piles/7", Repoint(TableEntities.Row("piles", "2"), chain).Key);
+            Assert.Equal("piles/7/No", Repoint(TableEntities.Cell("piles", "2", "No"), chain).Key);
+        }
+
+        [Fact]
+        public void A_swap_of_two_keys_at_two_sheet_rows_swaps_them()
+        {
+            KeyChange[] swap = { Rekey("piles", "A", "B", 5), Rekey("piles", "B", "A", 6) };
+
+            Assert.Equal("piles/B", Repoint(TableEntities.Row("piles", "A"), swap).Key);
+            Assert.Equal("piles/A", Repoint(TableEntities.Row("piles", "B"), swap).Key);
+            Assert.Equal("piles/B/Length", Repoint(TableEntities.Cell("piles", "A", "Length"), swap).Key);
+            Assert.Equal("piles/A/Length", Repoint(TableEntities.Cell("piles", "B", "Length"), swap).Key);
+        }
+
+        [Fact]
+        public void A_rekey_earlier_in_the_list_never_moves_a_ref_back()
+        {
+            // 9 to 7 comes first, so a row that reaches 9 later stays at 9.
+            KeyChange[] list = { Rekey("piles", "9", "7", 5), Rekey("piles", "2", "9", 5) };
+
+            Assert.Equal("piles/9", Repoint(TableEntities.Row("piles", "2"), list).Key);
+            Assert.Equal("piles/7", Repoint(TableEntities.Row("piles", "9"), list).Key);
+        }
+
+        [Fact]
+        public void A_long_chain_at_one_sheet_row_is_followed_to_its_end()
+        {
+            KeyChange[] chain = { Rekey("piles", "a", "b"), Rekey("piles", "b", "c"), Rekey("piles", "c", "d"), Rekey("piles", "d", "e") };
+
+            Assert.Equal("piles/e", Repoint(TableEntities.Row("piles", "a"), chain).Key);
         }
     }
 }

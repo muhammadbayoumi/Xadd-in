@@ -42,14 +42,20 @@ namespace mbi.platform.editing
         private readonly Dictionary<string, ColumnSpec> _byHeader;
 
         /// <summary>
+        /// Whether a text can be a table id: not blank, and no '/', which ends the table id in a row's or a cell's reference
+        /// (<see cref="mbi.platform.TableEntities"/>, #842). The one place that says so.
+        /// </summary>
+        internal static bool IsTableId(string tableId) => !string.IsNullOrWhiteSpace(tableId) && tableId.IndexOf('/') < 0;
+
+        /// <summary>
         /// Creates a schema. Every key header names one of the columns. No key header at all means the table holds exactly
         /// one row, such as a table of settings (plan #303, accepted by the owner on 2026-12-09).
         /// </summary>
         public TableSchema(string tableId, string defaultName, IReadOnlyList<string> keyHeaders,
                            IReadOnlyList<ColumnSpec> columns, TableSheetLayout layout)
         {
-            if (string.IsNullOrWhiteSpace(tableId)) throw new ArgumentException("A table id is required.", nameof(tableId));
-            if (tableId.IndexOf('/') >= 0) throw new ArgumentException("A table id holds no '/': it opens a row's reference (TableEntities).", nameof(tableId));
+            if (!IsTableId(tableId))
+                throw new ArgumentException("A table id is named and holds no '/', which ends it in a row's reference (TableEntities).", nameof(tableId));
             ExcelNames.CheckTableName(defaultName, nameof(defaultName));
             if (columns == null || columns.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(columns));
             if (columns.Any(c => c == null)) throw new ArgumentException("A column is missing.", nameof(columns));

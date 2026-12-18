@@ -61,8 +61,8 @@ namespace mbi.platform.validation
     /// <summary>
     /// Compares the next run's set with the previous one by key (#842, SH-3 s2; design 3.6.8; design-shell.md 7.5). Each
     /// previous finding's subjects first follow their rows' new keys through every change since the previous run, in
-    /// order (<see cref="TableEntities.Repoint"/>); within one change every rekey applies at once, so a swap of two keys
-    /// swaps them. A previous finding then matches the current finding with its re-pointed key. When two previous
+    /// order, each change as <see cref="TableEntities.Repoint"/> follows it: a chain of rekeys ends at its last key, and a
+    /// swap of two keys swaps them. A previous finding then matches the current finding with its re-pointed key. When two previous
     /// findings meet on one key, the first is kept and the other is removed. Pure: it changes neither set.
     /// </summary>
     public static class FindingsDiff
@@ -80,12 +80,13 @@ namespace mbi.platform.validation
             List<ModelChange> steps = (changes ?? (IReadOnlyList<ModelChange>)new ModelChange[0]).ToList();
             if (steps.Any(step => step == null)) throw new ArgumentException("A change in the list is never null.", nameof(changes));
 
+            List<TableEntities.Rekeys> trail = steps.Select(step => new TableEntities.Rekeys(step.Rekeyed)).ToList();
             var matched = new Dictionary<string, Finding>(StringComparer.Ordinal); // current key -> the previous finding kept on it
             var removed = new List<Finding>();
             foreach (Finding finding in previous.Findings)
             {
                 IEnumerable<EntityRef> subjects = finding.Subjects;
-                foreach (ModelChange step in steps) subjects = Repoint(subjects, step.Rekeyed);
+                foreach (TableEntities.Rekeys rekeys in trail) subjects = subjects.Select(rekeys.Follow).ToList();
                 string key = Finding.KeyOf(finding.RuleId, subjects.ToList());
 
                 if (current.Find(key) != null && !matched.ContainsKey(key)) matched.Add(key, finding);
@@ -100,22 +101,6 @@ namespace mbi.platform.validation
                 else added.Add(finding);
             }
             return new FindingsChanged(previous, current, added, removed, kept);
-        }
-
-        /// <summary>The subjects after one change: each follows the first rekey that moves it; none moves twice.</summary>
-        private static IEnumerable<EntityRef> Repoint(IEnumerable<EntityRef> subjects, IReadOnlyList<KeyChange> rekeyed)
-        {
-            var result = new List<EntityRef>();
-            foreach (EntityRef subject in subjects)
-            {
-                EntityRef moved = subject;
-                foreach (KeyChange rekey in rekeyed)
-                {
-                    if (TableEntities.TryRepoint(subject, rekey, out moved)) break;
-                }
-                result.Add(moved);
-            }
-            return result;
         }
     }
 }

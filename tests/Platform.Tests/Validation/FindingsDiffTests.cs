@@ -101,7 +101,7 @@ namespace Platform.Tests.Validation
             Finding nowOnB = F("S-01", RowB), nowOnA = F("S-02", RowA);
 
             FindingsChanged diff = FindingsDiff.Compare(Set(onA, onB), Set(nowOnB, nowOnA),
-                                                         new[] { Change(Rekey("piles", "A", "B"), Rekey("piles", "B", "A")) });
+                                                         new[] { Change(Rekey("piles", "A", "B", 5), Rekey("piles", "B", "A", 6)) });
 
             Assert.Empty(diff.Added);
             Assert.Empty(diff.Removed);
@@ -116,6 +116,18 @@ namespace Platform.Tests.Validation
 
             FindingsChanged diff = FindingsDiff.Compare(Set(before), Set(after),
                                                          new[] { Change(Rekey("piles", "A", "B")), Change(Rekey("piles", "B", "C")) });
+
+            Assert.Same(before, Assert.Single(diff.Kept).Previous);
+        }
+
+        [Fact]
+        public void A_window_rekey_then_a_hand_rekey_in_one_change_end_at_the_last_key()
+        {
+            // EditService.ReadAgain puts the window's 2 to 9 and the user's 9 to 7 in one change (#843 MUST-1).
+            Finding before = F("S-01", TableEntities.Row("piles", "2")), after = F("S-01", TableEntities.Row("piles", "7"));
+
+            FindingsChanged diff = FindingsDiff.Compare(Set(before), Set(after),
+                                                         new[] { Change(Rekey("piles", "2", "9", 5), Rekey("piles", "9", "7", 5)) });
 
             Assert.Same(before, Assert.Single(diff.Kept).Previous);
         }
