@@ -77,6 +77,21 @@ namespace mbiXaddin.PlatformBridge
             TrackMouseEvent(ref track);
         }
 
+        /// <inheritdoc/>
+        public void SetExplorerLook(IntPtr hwnd, bool on, bool dark)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            // No name gives the control its class's own look back.
+            if (!on)
+            {
+                SetWindowTheme(hwnd, null, null);
+                return;
+            }
+            // An unknown name leaves the control as it was, so the light look goes first and the dark one over it.
+            SetWindowTheme(hwnd, "Explorer", null);
+            if (dark) SetWindowTheme(hwnd, "DarkMode_Explorer", null);
+        }
+
         private static int Metric(int index, IntPtr hwnd)
         {
             // Both calls came with Windows 10 1607; before it, the metric at the system DPI, as NativeShellWindowApi.DpiOf
@@ -115,6 +130,9 @@ namespace mbiXaddin.PlatformBridge
 
         [DllImport("user32.dll")]
         private static extern bool TrackMouseEvent(ref TrackMouseEventInfo track);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);
 
         [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
         private static extern IntPtr DefWindowProcW(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);

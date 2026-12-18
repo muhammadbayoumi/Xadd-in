@@ -14,7 +14,9 @@ namespace mbi.gallery
     /// The module window as the add-in builds it (ModuleBridge.Shell, ShellHost.Open): a ShellWindow with the shipped
     /// WindowView over it, the drawn frame and Windows' own calls, made inside a Per Monitor v2 block and mounted by
     /// <see cref="ShellViews.Mount"/> as ShellHost does, in Clay light and Clay dark (W-S6 part 1, #306).
-    /// The window has no product content yet, so the page shows the view's empty state. It is pictured at the root's
+    /// The sidebar holds B1a's top block and RebarX's pages as the core's tests hold its first version (W-S6 part 2b, #807):
+    /// RebarX > Piles > Bar schedule, with its 3 issues as the row's sign, and Inputs. No page has a body yet, so the page
+    /// shows the view's empty state. It is pictured at the root's
     /// sidebar breakpoint, one logical pixel either side (<see cref="WindowSizes.SidebarHiddenUpTo"/>, #754), and wide;
     /// then with A1's toggle pressed once it has its size, as a user presses it (W-S6 part 2a, #807): with the sidebar's
     /// icons wider than 700, and with the sidebar over the page at 700.
@@ -92,7 +94,7 @@ namespace mbi.gallery
                     window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, WindowTheme.From(pack), NativeWindowFrameApi.Instance);
-                    ShellViews.Mount(window, view, new WindowContent(new PageGroup[0]), new NoBodies(),
+                    ShellViews.Mount(window, view, RebarX(), new NoBodies(),
                         new ShellViewInfo("RebarX", null, "Piles.xlsx"));
                 }
                 WindowView shown = view;
@@ -112,6 +114,15 @@ namespace mbi.gallery
             }
         }
 
+        /// <summary>RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body.</summary>
+        private static WindowContent RebarX()
+        {
+            var schedule = new WindowPage("rebarx.schedule", "Bar schedule") { Count = 3 };
+            var inputs = new WindowPage("rebarx.inputs", "Inputs");
+            var piles = new PageElement("rebarx.piles", "Piles", new[] { schedule, inputs });
+            return new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) });
+        }
+
         /// <summary>The window, then each part of the view by its type.</summary>
         private static IEnumerable<Marker> Markers(Form form)
         {
@@ -121,6 +132,9 @@ namespace mbi.gallery
                 string type = part.GetType().Name;
                 if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot")
                     yield return new Marker(type, part);
+                // B1a and B1b, while they show.
+                else if ((part.Name == "B1a" || type == "PageTree") && part.Visible && part.Width > 0)
+                    yield return new Marker(part.Name == "B1a" ? "B1a" : "B1b", part);
                 // B, D and D5's places, by the names they are read by, while they take a width.
                 else if (part.AccessibleName == "Sidebar" && part.Width > 0) yield return new Marker("Sidebar", part);
             }

@@ -28,6 +28,24 @@ namespace mbi.window.core
         /// <summary>A1.2's id: the sidebar toggle.</summary>
         public const string SidebarToggleId = "a1.sidebar-toggle";
 
+        /// <summary>B1a.1's id: New.</summary>
+        public const string NewId = "b1a.new";
+
+        /// <summary>B1a.2's id: Search.</summary>
+        public const string SearchId = "b1a.search";
+
+        /// <summary>B1a.3's id: Projects.</summary>
+        public const string ProjectsId = "b1a.projects";
+
+        /// <summary>B1a.4's id: Artifacts.</summary>
+        public const string ArtifactsId = "b1a.artifacts";
+
+        /// <summary>B1a.5's id: Plugins.</summary>
+        public const string PluginsId = "b1a.plugins";
+
+        /// <summary>B1a.6's id: the sidebar's More, which shows the top block's items that do not fit.</summary>
+        public const string SidebarMoreId = "b1a.more";
+
         private static readonly ButtonRow[] List =
         {
             Fixed("A1.1", decided: false, Button(MenuId, "menu")),
@@ -43,12 +61,12 @@ namespace mbi.window.core
             PerProduct("A2.5", decided: true, Button("a2.more", "ellipsis")),
             // Minimize, maximize or restore, close: three buttons, and Windows' own.
             Fixed("A3.1", decided: true),
-            PerProduct("B1a.1", decided: false, Button("b1a.new", "plus")),
-            PerProduct("B1a.2", decided: false, Button("b1a.search", "search")),
-            PerProduct("B1a.3", decided: false, Button("b1a.projects", "archive")),
-            PerProduct("B1a.4", decided: false, Button("b1a.artifacts", "layers-2")),
-            PerProduct("B1a.5", decided: false, Button("b1a.plugins", "unplug")),
-            Fixed("B1a.6", decided: true, Button("b1a.more", "ellipsis")),
+            PerProduct("B1a.1", decided: false, Button(NewId, "plus")),
+            PerProduct("B1a.2", decided: false, Button(SearchId, "search")),
+            PerProduct("B1a.3", decided: false, Button(ProjectsId, "archive")),
+            PerProduct("B1a.4", decided: false, Button(ArtifactsId, "layers-2")),
+            PerProduct("B1a.5", decided: false, Button(PluginsId, "unplug")),
+            Fixed("B1a.6", decided: true, Button(SidebarMoreId, "ellipsis")),
             // One fold button for each group, then the groups and their items' children and signs.
             Fixed("B1b.1", decided: true),
             PerProduct("B1b.2", decided: true),

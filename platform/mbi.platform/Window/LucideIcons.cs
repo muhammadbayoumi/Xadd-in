@@ -34,6 +34,12 @@ namespace mbi.platform.window
             { "list", new[] { "line 8 6 21 6", "line 8 12 21 12", "line 8 18 21 18", "line 3 6 3.01 6", "line 3 12 3.01 12", "line 3 18 3.01 18" } },
             { "ellipsis", new[] { "circle 12 12 1", "circle 19 12 1", "circle 5 12 1" } },
             { "rotate-cw", new[] { "path M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "path M21 3v5h-5" } },
+            // B1a's top block (W-S6 part 2b, #807): New, Search, Projects, Artifacts and Plugins.
+            { "plus", new[] { "path M5 12h14", "path M12 5v14" } },
+            { "search", new[] { "circle 11 11 8", "path m21 21-4.3-4.3" } },
+            { "archive", new[] { "rect 2 3 20 5 1", "path M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "path M10 12h4" } },
+            { "layers-2", new[] { "path m16.02 12 5.48 3.13a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74L7.98 12", "path M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74Z" } },
+            { "unplug", new[] { "path m19 5 3-3", "path m2 22 3-3", "path M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z", "path M7.5 13.5 10 11", "path M10.5 16.5 13 14", "path m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" } },
         };
 
         // Supabase draws its top-bar icons at strokeWidth 1.5 in Lucide's 24-unit box (CollapseButton.tsx@86c813ec:37-48).

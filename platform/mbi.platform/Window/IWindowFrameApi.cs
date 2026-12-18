@@ -54,5 +54,13 @@ namespace mbi.platform.window
         /// (<c>TrackMouseEvent</c> with <c>TME_LEAVE | TME_NONCLIENT</c>), so the drawn maximise button loses its hover.
         /// </summary>
         void TrackNonClientLeave(IntPtr hwnd);
+
+        /// <summary>
+        /// Gives a common control Windows' Explorer look (<c>SetWindowTheme</c>): a tree's chevrons in place of the classic
+        /// boxed plus and minus, as File Explorer's navigation pane draws them. In a dark pack it takes the dark variant File
+        /// Explorer uses, <c>DarkMode_Explorer</c>, which Windows ships without documenting; where Windows lacks it, the
+        /// light one stays. Off, the control takes Windows' own look again, as a contrast theme needs.
+        /// </summary>
+        void SetExplorerLook(IntPtr hwnd, bool on, bool dark);
     }
 }
