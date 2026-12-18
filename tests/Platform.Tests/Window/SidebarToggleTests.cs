@@ -166,6 +166,9 @@ namespace Platform.Tests.Window
                 Assert.False(strip.CanSelect);
                 item.Enabled = true;
                 Assert.True(WindowView.Takes(strip));
+                strip.Visible = false;
+                Assert.False(WindowView.Takes(strip));
+                strip.Visible = true;
                 item.Available = false;
                 Assert.False(WindowView.Takes(strip));
 
