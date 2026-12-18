@@ -68,6 +68,69 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        // #677: an axis-aligned stroke covers whole device pixels, so its role keeps its full contrast on screen. A 1 DIP
+        // line is 1 px at 100 % and 2 px at 150 % and 200 %; wherever its coordinate falls, every pixel across it is either
+        // the role's colour or the paper, never a blend of the two.
+        [Theory]
+        [InlineData(96, 0.0, 1)]
+        [InlineData(96, 0.3, 1)]
+        [InlineData(96, 0.5, 1)]
+        [InlineData(144, 0.0, 2)]
+        [InlineData(144, 0.25, 2)]
+        [InlineData(192, 0.0, 2)]
+        [InlineData(192, 0.7, 2)]
+        public void An_axis_aligned_stroke_covers_whole_device_pixels(int dpi, double at, int pixels)
+        {
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), dpi);
+            using (Bitmap across = Draw(Scene(Line(-40, at, 40, at, "drawing.bar.1", 1)), view))
+            using (Bitmap down = Draw(Scene(Line(at, -40, at, 40, "drawing.bar.1", 1)), view))
+            {
+                Assert.Equal((pixels, 0), Crossing(across, 50, vertical: false));
+                Assert.Equal((pixels, 0), Crossing(down, 50, vertical: true));
+            }
+        }
+
+        [Fact]
+        public void A_stroke_thinner_than_a_device_pixel_still_covers_one()
+        {
+            using (Bitmap picture = Draw(Scene(Line(-40, 0, 40, 0, "drawing.bar.1", 0.4)), View(100, 100, 0, 0, 1)))
+            {
+                Assert.Equal((1, 0), Crossing(picture, 50, vertical: false));
+            }
+        }
+
+        [Fact]
+        public void A_rectangles_outline_and_fill_share_one_snapped_edge()
+        {
+            // An area whose edges fall between pixels: its 1 DIP outline is crisp on every side.
+            var outline = new StrokeStyle("drawing.concrete", LineKind.Solid, 1, SizeUnit.Device);
+            var square = new Polygon(P1, new[] { new Point2(-20.4, -20.4), new Point2(20.4, -20.4), new Point2(20.4, 20.4), new Point2(-20.4, 20.4) },
+                null, null, outline);
+            using (Bitmap picture = Draw(Scene(square), View(100, 100, 0, 0, 1)))
+            {
+                (int left, int leftBlend) = Crossing(picture, 50, vertical: true, from: 20, to: 40, colour: Concrete);
+                (int top, int topBlend) = Crossing(picture, 50, vertical: false, from: 20, to: 40, colour: Concrete);
+                Assert.Equal((1, 0), (left, leftBlend));
+                Assert.Equal((1, 0), (top, topBlend));
+            }
+        }
+
+        // Walks across a stroke through `through` (a row for a vertical stroke, a column for a horizontal one) and counts
+        // the pixels in the stroke's colour and those that are neither it nor the paper.
+        private static (int Inked, int Blended) Crossing(Bitmap picture, int through, bool vertical, int from = 30, int to = 70, Color? colour = null)
+        {
+            Color stroke = colour ?? Bar;
+            int inked = 0, blended = 0;
+            for (int i = from; i < to; i++)
+            {
+                Color c = vertical ? picture.GetPixel(i, through) : picture.GetPixel(through, i);
+                if (Near(c, stroke)) inked++;
+                else if (!Near(c, Paper)) blended++;
+            }
+
+            return (inked, blended);
+        }
+
         [Fact]
         public void A_role_the_palette_does_not_know_is_drawn_in_ink()
         {
