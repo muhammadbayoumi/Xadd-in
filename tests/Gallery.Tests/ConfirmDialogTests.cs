@@ -177,6 +177,22 @@ namespace Gallery.Tests
             });
         }
 
+        /// <summary>
+        /// The close button stays on the right of a left-to-right dialog, so a title set against the right edge must
+        /// end before it: the gallery's first capture of the build drew «؟» 5 px from the ×.
+        /// </summary>
+        [Fact]
+        public void An_arabic_title_ends_before_the_close_button()
+        {
+            Shown(() => new ModernDialog("Apply these settings?", "تطبيق الإعدادات الجديدة؟", "Apply settings"), dialog =>
+            {
+                var close = (Rectangle)typeof(FluentDialog)
+                    .GetProperty("CloseButtonRect", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(dialog);
+                int titleRight = Field<int>(dialog, "_layoutTitleX") + Field<int>(dialog, "_layoutTitleWidth");
+                Assert.True(titleRight <= close.Left, $"The title ends at {titleRight}; the close button starts at {close.Left}.");
+            });
+        }
+
         [Fact]
         public void The_family_dialog_is_unchanged_it_keeps_its_icon_and_fixed_buttons()
         {

@@ -217,7 +217,11 @@ namespace mbiXaddin.Infrastructure.UI
 
             ClientSize = new Size(formWidth, formHeight);
 
-            _layoutTitleX = _isRtl || _rtlTitle ? (formWidth - ContentPad - titleSize.Width) : ContentPad;
+            // An Arabic title in a left-to-right confirmation is set right within the box it was measured in, which leaves
+            // room for the close button; a mirrored dialog moves the close button left, so its title takes the full width.
+            _layoutTitleX = _isRtl ? (formWidth - ContentPad - titleSize.Width)
+                          : _rtlTitle ? (formWidth - ContentPad - CloseBtnSize - titleSize.Width)
+                          : ContentPad;
             _layoutTitleWidth = titleSize.Width;
             _layoutIconX = _isRtl ? (formWidth - ContentPad - IconAreaSize) : ContentPad;
             _layoutTextX = _isRtl

@@ -1,0 +1,69 @@
+ok    rest: captured and settled
+ok    rest: the action's fill is (0, 120, 212)
+ok    rest: the action ends the row, 36 px from the right edge (36)
+ok    rest: the action is inside the dialog's padding
+ok    rest: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    rest: Cancel holds the focus ((0, 120, 212))
+ok    rest: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
+ok    rest: the action draws no focus ring
+ok    32-character label: captured and settled
+ok    32-character label: the action's fill is (0, 120, 212)
+ok    32-character label: the action ends the row, 36 px from the right edge (36)
+ok    32-character label: the action is inside the dialog's padding
+ok    32-character label: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    32-character label: Cancel holds the focus ((0, 120, 212))
+ok    32-character label: the label is 15 px (+/-3) from the edges on average, centred ((14, 18))
+ok    32-character label: the action draws no focus ring
+ok    hover on the action: captured and settled
+ok    hover on the action: the action's fill is (25, 133, 216)
+ok    hover on the action: the action ends the row, 36 px from the right edge (36)
+ok    hover on the action: the action is inside the dialog's padding
+ok    hover on the action: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    hover on the action: Cancel holds the focus ((0, 120, 212))
+ok    hover on the action: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
+ok    hover on the action: the action draws no focus ring
+ok    focus on the action: captured and settled
+ok    focus on the action: the action's fill is (0, 120, 212)
+ok    focus on the action: the action ends the row, 36 px from the right edge (36)
+ok    focus on the action: the action is inside the dialog's padding
+ok    focus on the action: Cancel's border sits 12 px beside the action (found (204, 204, 204) at 12 px)
+ok    focus on the action: Cancel gave up the focus ((204, 204, 204))
+ok    focus on the action: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
+ok    focus on the action: the action draws focus ring
+ok    Arabic message: captured and settled
+ok    Arabic message: the action's fill is (0, 120, 212)
+ok    Arabic message: the action ends the row, 36 px from the right edge (36)
+ok    Arabic message: the action is inside the dialog's padding
+ok    Arabic message: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    Arabic message: Cancel holds the focus ((0, 120, 212))
+ok    Arabic message: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
+ok    Arabic message: the title is set left ((43, 204) px from the left, right)
+ok    Arabic message: the message is set right ((60, 46) px from the left, right)
+ok    Arabic message: the action draws no focus ring
+ok    Arabic title: captured and settled
+ok    Arabic title: the action's fill is (0, 120, 212)
+ok    Arabic title: the action ends the row, 36 px from the right edge (36)
+ok    Arabic title: the action is inside the dialog's padding
+ok    Arabic title: Cancel's border sits 12 px beside the action (found (0, 120, 212) at 12 px)
+ok    Arabic title: Cancel holds the focus ((0, 120, 212))
+ok    Arabic title: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
+ok    Arabic title: the title is set right ((163, 88) px from the left, right)
+ok    Arabic title: the message is set left ((42, 85) px from the left, right)
+ok    Arabic title: the action draws no focus ring
+ok    level 2, TaskDialog: captured and settled
+ok    level 3, MessageBox: captured and settled
+ok    level 2, TaskDialog: the default button holds a label (Cancel)
+ok    level 2, TaskDialog: the other button's label is left of the default
+ok    level 3, MessageBox: the default button holds a label (Cancel)
+ok    level 3, MessageBox: the other button's label is left of the default
+
+Contrast (WCAG 2.2: text 4.5:1, a control's boundary 3:1)
+pass   4.53:1  white label on the action at rest #0078D4
+FAIL   3.90:1  white label on the action, hover #1985D8 (#786)
+pass  21.00:1  black label on Cancel
+FAIL   1.61:1  Cancel's border at rest #CCCCCC on white (#786)
+pass   4.53:1  Cancel's focus border #0078D4 on white
+
+Contrast pairs are reported from the tokens, not pass/fail of the pictures (#786 holds the failures).
+Not checked here: the native title text, the refusals (empty, null, over 32 characters): the build's tests.
+every picture check passed
