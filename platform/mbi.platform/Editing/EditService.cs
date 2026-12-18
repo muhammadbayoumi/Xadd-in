@@ -144,6 +144,24 @@ namespace mbi.platform.editing
         /// <summary>Drops every waiting batch; what was already written stays.</summary>
         public void DiscardPending() => _queue.Clear();
 
+        /// <summary>Whether a step of the window's own can be undone.</summary>
+        public bool CanUndo => throw new NotImplementedException();
+
+        /// <summary>Whether an undone step can be redone.</summary>
+        public bool CanRedo => throw new NotImplementedException();
+
+        /// <summary>The gesture <see cref="Undo"/> would undo; <c>null</c> when none.</summary>
+        public string UndoDescription => throw new NotImplementedException();
+
+        /// <summary>The gesture <see cref="Redo"/> would redo; <c>null</c> when none.</summary>
+        public string RedoDescription => throw new NotImplementedException();
+
+        /// <summary>Undoes the window's last step.</summary>
+        public EditTicket Undo() => throw new NotImplementedException();
+
+        /// <summary>Redoes the last step undone.</summary>
+        public EditTicket Redo() => throw new NotImplementedException();
+
         private void CheckNames(EditBatch batch)
         {
             foreach (CellSet set in batch.Sets)

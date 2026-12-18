@@ -43,6 +43,12 @@ namespace mbi.platform.editing
 
         /// <summary>Excel failed for another reason; <see cref="EditTicket.Detail"/> says what.</summary>
         Failed,
+
+        /// <summary>
+        /// An undo or redo while an edit still waits for Excel: it would be written before the waiting edit, out of order
+        /// (design 3.6.4 step 6, 3.6.7). The step stays where it was.
+        /// </summary>
+        Waiting,
     }
 
     /// <summary>What a waiting batch waits for.</summary>
