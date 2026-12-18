@@ -98,7 +98,7 @@ jobs:
                   }
               }
           } else {
-              $docTests = @(git -c core.quotePath=false ls-files 'docs/**/test_*.py' | ForEach-Object { $_.Substring(0, $_.LastIndexOf('/')) })
+              $docTests = @(git -c core.quotePath=false ls-files ':(glob)docs/**/test_*.py' | ForEach-Object { $_.Substring(0, $_.LastIndexOf('/')) })
           }
           $docTests = @($docTests | Sort-Object -Unique)
 
