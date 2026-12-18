@@ -195,12 +195,41 @@ namespace Gallery.Tests
                 dialog.Update();
                 Assert.False(GetUpdateRect(row.Handle, IntPtr.Zero, false), "the row had a paint pending before the buzz");
                 dialog.InvalidateBorderStrips();
-                Assert.True(GetUpdateRect(row.Handle, IntPtr.Zero, false), "the buzz left the row's part of the border unpainted");
+                int y = row.Height / 2;
+                string read = string.Join(" ",
+                    $"left {Pending(row, 0, y)}",
+                    $"right {Pending(row, row.ClientSize.Width - 1, y)}",
+                    $"bottom {Pending(row, row.ClientSize.Width / 2, row.ClientSize.Height - 1)}");
+                Assert.Equal("left repaints right repaints bottom repaints", read);
             });
+        }
+
+        /// <summary>Whether a point of a control is inside its pending update region.</summary>
+        private static string Pending(Control control, int x, int y)
+        {
+            IntPtr region = CreateRectRgn(0, 0, 0, 0);
+            try
+            {
+                GetUpdateRgn(control.Handle, region, false);
+                return PtInRegion(region, x, y) ? "repaints" : "stays";
+            }
+            finally { DeleteObject(region); }
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool GetUpdateRect(IntPtr hWnd, IntPtr lpRect, bool bErase);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int GetUpdateRgn(IntPtr hWnd, IntPtr hRgn, bool bErase);
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        private static extern bool PtInRegion(IntPtr hRgn, int x, int y);
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
 
         /// <summary>
         /// An Arabic block is set right AND reads right to left: without the RightToLeft flag the text still sits right,
