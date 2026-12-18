@@ -106,7 +106,8 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditRefusal.Conflict, ticket.Refusal);
             Assert.Contains("changed by hand", ticket.Detail);
         }
-            [Fact]
+
+        [Fact]
         public void A_deleted_row_comes_back_with_each_values_kind()
         {
             Rig rig = Three();
@@ -180,10 +181,13 @@ namespace Platform.Tests.Editing
         {   Rig rig = Three();
             rig.Service.Submit(new EditBatch("Insert").InsertRow("items", 1, NewRow(7, "new")));
             rig.Store.SetCell("items", 5, "Length", N(99));
-            rig.Script.ReadsRefused = 2;   // Apply's fresh read and ReadStale
+            rig.Script.ReadsRefused = 1;   // the undo's read before its write is refused: it waits, and is checked on retry
             EditTicket ticket = rig.Service.Undo();
-            Assert.Equal(EditStatus.Refused, ticket.Status);
-            Assert.Equal(N(99), rig.Cell(5, "Length")); }
+            Assert.Equal(EditStatus.Waiting, ticket.Status);
+            rig.Service.RetryPending();
+            Assert.Equal(EditRefusal.Conflict, rig.Ended.Last().Refusal);
+            Assert.Equal(N(99), rig.Cell(5, "Length"));
+            Assert.True(rig.Service.CanUndo); }
 
         // N3: key rules skipped for undo: a key a hand change took meanwhile is written again.
         [Fact] public void An_undo_of_a_rekey_never_writes_a_key_another_row_took_by_hand()

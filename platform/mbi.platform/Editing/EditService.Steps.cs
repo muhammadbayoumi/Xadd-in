@@ -43,7 +43,7 @@ namespace mbi.platform.editing
                 foreach (TableStep table in Tables)
                 {
                     foreach (StepSet set in table.Sets) batch.Set(table.TableId, set.Row.Row, set.Header, set.Before);
-                    foreach ((RowRef row, IReadOnlyDictionary<string, CellValue> _) in table.InsertedRows()) batch.DeleteRow(table.TableId, row);
+                    foreach ((RowRef row, StepGroup _, int __) in table.InsertedRows()) batch.DeleteRow(table.TableId, row);
 
                     // A deleted row k (by its position p in the table before the deletes) went before the row now at p - k
                     // once the deletes ran; that row sits below every inserted group at or above it, so the row goes back
@@ -91,16 +91,22 @@ namespace mbi.platform.editing
             /// Each inserted row where it sits after the batch: groups ran lowest first, so a group sits below every row of
             /// the groups above it.
             /// </summary>
-            public IEnumerable<(RowRef Row, IReadOnlyDictionary<string, CellValue> Values)> InsertedRows()
+            public IEnumerable<(RowRef Row, StepGroup Group, int Index)> InsertedRows()
             {
                 int above = 0;
                 foreach (StepGroup group in Inserted.OrderBy(g => g.Position))
                 {
                     for (int i = 0; i < group.Keys.Count; i++)
-                        yield return (new RowRef(group.Keys[i], HeaderRow + 1 + group.Position + above + i), group.Values[i]);
+                        yield return (new RowRef(group.Keys[i], HeaderRow + 1 + group.Position + above + i), group, i);
                     above += group.Keys.Count;
                 }
             }
+
+            /// <summary>
+            /// Keys the table held on another row too when the step re-keyed or deleted a row that had them: an undo may bring
+            /// such a key back repeated, as the table held it.
+            /// </summary>
+            public HashSet<string> SharedKeys { get; } = new HashSet<string>(TableReading.KeyComparer);
         }
 
         /// <summary>One cell a step set.</summary>
