@@ -50,6 +50,7 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\FluentDialog.cs" Link="Shipped\FluentDialog.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\FluentButton.cs" Link="Shipped\FluentButton.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\ModernDialog.cs" Link="Shipped\ModernDialog.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\NativeConfirm.cs" Link="Shipped\NativeConfirm.cs" />
     <!-- What FluentDialog itself compiles against: the buzz decision and the product name it signs with. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\BuzzPolicy.cs" Link="Shipped\BuzzPolicy.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Shipped\Identity.cs" />

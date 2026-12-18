@@ -322,6 +322,7 @@
     <Compile Include="Core\Licensing\LicensePlan.cs" />
     <Compile Include="Infrastructure\UI\FileListDialog.cs" />
     <Compile Include="Infrastructure\UI\DialogHelper.cs" />
+    <Compile Include="Infrastructure\UI\NativeConfirm.cs" />
     <Compile Include="Infrastructure\UI\DialogTheme.cs" />
     <Compile Include="Infrastructure\UI\FluentButton.cs">
       <SubType>Component</SubType>

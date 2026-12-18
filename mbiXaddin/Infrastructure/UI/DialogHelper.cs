@@ -218,6 +218,68 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // ----------------------------------------------------------------
+        // CONFIRM ACTION (a button that names the action; SX-367, study #778)
+        // ----------------------------------------------------------------
+
+        /// <summary>
+        /// Asks the user to confirm an action on a button that names it (<paramref name="confirmLabel"/>), with Cancel
+        /// the default; true when the action was chosen. The label is checked first, before any dialog or fallback, so
+        /// a bad label throws <see cref="ArgumentException"/> to its caller instead of reaching a fallback. Then three
+        /// levels, each fall logged: ModernDialog (Modern mode), Windows' TaskDialog, MessageBox OK/Cancel.
+        /// </summary>
+        public static bool ShowConfirmAction(string message, string title, string confirmLabel)
+        {
+            ModernDialog.CheckConfirmLabel(confirmLabel);
+
+            // UI thread first, as ShowMessage does.
+            if (_uiContext != null && SynchronizationContext.Current != _uiContext)
+            {
+                bool marshalled = false;
+                _uiContext.Send(_ => marshalled = RenderConfirm(message ?? "", title ?? "", confirmLabel), null);
+                return marshalled;
+            }
+
+            return RenderConfirm(message ?? "", title ?? "", confirmLabel);
+        }
+
+        private static bool RenderConfirm(string message, string title, string confirmLabel)
+        {
+            var owner = GetExcelOwner();
+
+            if (Mode == DialogMode.Modern)
+            {
+                try
+                {
+                    using (var dialog = new ModernDialog(message, title, confirmLabel))
+                    {
+                        if (owner != null) dialog.ShowDialog(owner);
+                        else dialog.ShowDialog();
+                        return dialog.Result == DialogResult.Yes;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(
+                        $"Modern confirm failed ({ex.GetType().Name}: {ex.Message}) — fell back to TaskDialog. " +
+                        $"Title='{title}'.", TraceSource);
+                }
+            }
+
+            IntPtr ownerHandle = owner?.Handle ?? IntPtr.Zero;
+            try
+            {
+                return NativeConfirm.ShowTaskDialog(ownerHandle, title, message, confirmLabel);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(
+                    $"TaskDialog confirm failed ({ex.GetType().Name}: {ex.Message}) — fell back to MessageBox. " +
+                    $"Title='{title}'.", TraceSource);
+                return NativeConfirm.ShowMessageBox(ownerHandle, title, message, confirmLabel);
+            }
+        }
+
+        // ----------------------------------------------------------------
         // MODERN RENDERER
         // ----------------------------------------------------------------
 

@@ -45,6 +45,19 @@ namespace mbiXaddin.Infrastructure.UI
         private readonly bool _isRtl;
         private readonly Color _accent;
 
+        // ── Confirm mode (SX-367, study #778): the button names the action ──
+        private readonly string _confirmLabel;    // null outside confirm mode
+        private readonly bool _showIcon = true;   // a confirmation draws no icon (#778, the owner's A1)
+        private readonly bool _rtlTitle;          // confirm mode: an Arabic title reads right to left on its own
+        private readonly bool _rtlMessage;        // confirm mode: an Arabic message reads right to left on its own
+
+        /// <summary>
+        /// The most characters a confirm label may have. 32 of Segoe UI 9.5 pt's widest Latin glyph ("W") measure 384 px
+        /// at 96 DPI without GDI's padding, within the 390 px the row leaves the label at 100 % (#778). Wider glyphs exist
+        /// («—», «中»), so <see cref="CheckConfirmLabel"/> also measures.
+        /// </summary>
+        public const int MaxConfirmLabelLength = 32;
+
         private Panel _buttonPanel;
         private DialogResult _result = DialogResult.None;
         private FluentButton _defaultBtn;
@@ -58,7 +71,7 @@ namespace mbiXaddin.Infrastructure.UI
         private Bitmap _iconBitmap;   // Rendered once, blitted every frame
 
         // ════════════════════════════════════════════════════════════
-        // CONSTRUCTOR
+        // CONSTRUCTORS
         // ════════════════════════════════════════════════════════════
 
         public ModernDialog(
@@ -83,6 +96,53 @@ namespace mbiXaddin.Infrastructure.UI
             BuildUi();
             WireShown();
         }
+
+        /// <summary>
+        /// A confirmation whose button names the action (SX-367, study #778): Cancel, then the action, at the end of the
+        /// row (Supabase's AlertDialogFooter); each button as wide as its label; Cancel the default and first focus (APG);
+        /// no icon. The window stays left to right, because its words are the interface's: an Arabic title or message
+        /// reads right to left on its own (#802). The label must pass <see cref="CheckConfirmLabel"/>.
+        /// </summary>
+        public ModernDialog(string message, string title, string confirmLabel)
+        {
+            CheckConfirmLabel(confirmLabel);
+            _message = message ?? "";
+            _title = title ?? "";
+            _icon = MessageBoxIcon.Question;
+            _buttons = MessageBoxButtons.YesNo;
+            _defaultButton = MessageBoxDefaultButton.Button1;   // the first button in confirm mode is Cancel
+            _isRtl = false;
+            _confirmLabel = confirmLabel;
+            _showIcon = false;
+            _rtlTitle = IsArabic(_title);
+            _rtlMessage = IsArabic(_message);
+            _accent = DialogTheme.AccentFor(_icon);
+            RightToLeft = RightToLeft.No;
+
+            BuildUi();
+            WireShown();
+        }
+
+        /// <summary>
+        /// The contract's check of a confirm label, run before any dialog is built so that a module bug fails loudly
+        /// and never reaches a fallback: 1 to <see cref="MaxConfirmLabelLength"/> characters, and a row (Cancel, the
+        /// spacing, the action) that fits the dialog's widest content at the process's DPI.
+        /// </summary>
+        public static void CheckConfirmLabel(string confirmLabel)
+        {
+            if (string.IsNullOrWhiteSpace(confirmLabel))
+                throw new ArgumentException("A confirmation names its action.", nameof(confirmLabel));
+            if (confirmLabel.Length > MaxConfirmLabelLength)
+                throw new ArgumentException($"A confirm label has at most {MaxConfirmLabelLength} characters.", nameof(confirmLabel));
+            if (ConfirmRowWidth(confirmLabel) > MaxFormWidth - ContentPad * 2)
+                throw new ArgumentException("The confirm label is too wide for the dialog beside Cancel.", nameof(confirmLabel));
+        }
+
+        /// <summary>Whether a text carries Arabic letters: DialogHelper's own test (\p{IsArabic}).</summary>
+        internal static bool IsArabic(string text) =>
+            !string.IsNullOrWhiteSpace(text) && System.Text.RegularExpressions.Regex.IsMatch(text, @"\p{IsArabic}");
+
+        private int IconBlock => _showIcon ? IconAreaSize + GapIconText : 0;
 
         public DialogResult Result => _result;
 
@@ -125,7 +185,7 @@ namespace mbiXaddin.Infrastructure.UI
 
         private void BuildUi()
         {
-            int textAreaWidth = MaxFormWidth - ContentPad * 2 - IconAreaSize - GapIconText;
+            int textAreaWidth = MaxFormWidth - ContentPad * 2 - IconBlock;
 
             _layoutTitleFont = new Font("Segoe UI Semibold", 13f, FontStyle.Bold);
             _layoutBodyFont = new Font("Segoe UI", 9.5f);
@@ -141,13 +201,13 @@ namespace mbiXaddin.Infrastructure.UI
                 new Size(textAreaWidth, 0),
                 TextFormatFlags.WordBreak);
 
-            int textBlockWidth = Math.Max(titleSize.Width, bodySize.Width + IconAreaSize + GapIconText);
+            int textBlockWidth = Math.Max(Math.Max(titleSize.Width, bodySize.Width + IconBlock), ButtonRowWidth());
 
             _layoutTitleY = TitleTopPad;
             _layoutTitleHeight = titleSize.Height;
             _layoutTopY = _layoutTitleY + _layoutTitleHeight + DialogTheme.Scale(16);
 
-            int contentHeight = Math.Max(IconAreaSize, bodySize.Height);
+            int contentHeight = _showIcon ? Math.Max(IconAreaSize, bodySize.Height) : bodySize.Height;
             int formWidth = DialogTheme.Clamp(ContentPad + textBlockWidth + ContentPad, MinFormWidth, MaxFormWidth);
             // + SignatureHeight: the base class paints the product mark in a band at the very bottom.
             // Without reserving it the band fell inside the button panel — which is a CONTROL, and a
@@ -157,16 +217,17 @@ namespace mbiXaddin.Infrastructure.UI
 
             ClientSize = new Size(formWidth, formHeight);
 
-            _layoutTitleX = _isRtl ? (formWidth - ContentPad - titleSize.Width) : ContentPad;
+            _layoutTitleX = _isRtl || _rtlTitle ? (formWidth - ContentPad - titleSize.Width) : ContentPad;
             _layoutTitleWidth = titleSize.Width;
             _layoutIconX = _isRtl ? (formWidth - ContentPad - IconAreaSize) : ContentPad;
             _layoutTextX = _isRtl
-                ? (formWidth - ContentPad - IconAreaSize - GapIconText - textAreaWidth)
-                : (ContentPad + IconAreaSize + GapIconText);
-            _layoutTextWidth = textAreaWidth;
+                ? (formWidth - ContentPad - IconBlock - textAreaWidth)
+                : (ContentPad + IconBlock);
+            // An Arabic message in a left-to-right confirmation is set right within the content, not the widest area.
+            _layoutTextWidth = _rtlMessage ? formWidth - ContentPad * 2 - IconBlock : textAreaWidth;
 
             // Pre-render icon to bitmap once — blitted each frame instead of re-drawing vectors
-            _iconBitmap = RenderIconToBitmap(_icon, IconAreaSize);
+            _iconBitmap = _showIcon ? RenderIconToBitmap(_icon, IconAreaSize) : null;
 
             // Button panel
             _buttonPanel = new Panel { Dock = DockStyle.Bottom, Height = BtnPanelHeight, BackColor = DialogTheme.Surface };
@@ -184,7 +245,7 @@ namespace mbiXaddin.Infrastructure.UI
             TextRenderer.DrawText(g, _title, _layoutTitleFont,
                 new Rectangle(_layoutTitleX, _layoutTitleY, _layoutTitleWidth, _layoutTitleHeight),
                 _accent,
-                TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left));
+                TextFormatFlags.WordBreak | Direction(_isRtl, _rtlTitle));
 
             // Icon — blit pre-rendered bitmap (fast, no vector math per frame)
             if (_iconBitmap != null)
@@ -195,8 +256,14 @@ namespace mbiXaddin.Infrastructure.UI
                 new Rectangle(_layoutTextX, _layoutTopY + 2, _layoutTextWidth,
                     ClientSize.Height - _layoutTopY - BtnPanelHeight),
                 DialogTheme.Body,
-                TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left));
+                TextFormatFlags.WordBreak | Direction(_isRtl, _rtlMessage));
         }
+
+        /// <summary>A mirrored dialog sets its text right; a confirmation's Arabic block reads right to left and sits right.</summary>
+        private static TextFormatFlags Direction(bool mirrored, bool arabicBlock) =>
+            mirrored ? TextFormatFlags.Right
+            : arabicBlock ? TextFormatFlags.Right | TextFormatFlags.RightToLeft
+            : TextFormatFlags.Left;
 
         // ════════════════════════════════════════════════════════════
         // ICON BITMAP (Rendered ONCE, reused every paint call)
@@ -237,7 +304,8 @@ namespace mbiXaddin.Infrastructure.UI
             for (int i = 0; i < defs.Length; i++)
             {
                 var def = defs[i];         // Local copy — important for closure capture
-                bool primary = (i == 0);
+                // In confirm mode the action is the primary, though Cancel comes first.
+                bool primary = _confirmLabel != null ? def.Result == DialogResult.Yes : (i == 0);
 
                 var btn = new FluentButton
                 {
@@ -265,20 +333,54 @@ namespace mbiXaddin.Infrastructure.UI
             int n = _buttonPanel.Controls.Count;
             if (n == 0) return;
 
-            int bw = DialogTheme.ButtonWidth, bh = DialogTheme.ButtonHeight, sp = DialogTheme.ButtonSpacing;
-            int total = n * bw + (n - 1) * sp;
-            int x0 = _isRtl ? ContentPad : (_buttonPanel.Width - ContentPad - total);
+            int bh = DialogTheme.ButtonHeight, sp = DialogTheme.ButtonSpacing;
+            int x = _isRtl ? ContentPad : (_buttonPanel.Width - ContentPad - ButtonRowWidth());
             int y = (_buttonPanel.Height - bh) / 2 - 4;
 
             for (int i = 0; i < n; i++)
             {
                 int idx = _isRtl ? (n - 1 - i) : i;
-                _buttonPanel.Controls[idx].SetBounds(x0 + i * (bw + sp), y, bw, bh);
+                Control button = _buttonPanel.Controls[idx];
+                int bw = ButtonWidthFor(button.Text);
+                button.SetBounds(x, y, bw, bh);
+                x += bw + sp;
             }
         }
 
+        /// <summary>The family's fixed width, or in confirm mode the label's own width (<see cref="LabelButtonWidth"/>).</summary>
+        private int ButtonWidthFor(string text) => _confirmLabel == null ? DialogTheme.ButtonWidth : LabelButtonWidth(text);
+
+        private int ButtonRowWidth()
+        {
+            var defs = GetButtonDefs();
+            int total = 0;
+            foreach (var def in defs) total += ButtonWidthFor(def.Text);
+            return total + (defs.Length - 1) * DialogTheme.ButtonSpacing;
+        }
+
+        /// <summary>Cancel, the spacing and the action: the row a confirmation draws for this label.</summary>
+        internal static int ConfirmRowWidth(string confirmLabel) =>
+            LabelButtonWidth(CancelText) + DialogTheme.ButtonSpacing + LabelButtonWidth(confirmLabel);
+
+        /// <summary>
+        /// A confirm button: its label plus 10 px each side, the alert dialog's size `tiny`
+        /// (alert-dialog.tsx@86c813ec:338,377; `px-2.5`, packages/ui/src/lib/constants.ts@86c813ec:54,96), measured without
+        /// GDI's own padding; never narrower than the family's button. On .NET Framework, MeasureText honours NoPadding only
+        /// with a device context, so the screen's is given, at the process's DPI, the DPI the button draws at.
+        /// </summary>
+        internal static int LabelButtonWidth(string text)
+        {
+            using (Font font = DialogTheme.FontBody())
+            using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
+                return Math.Max(DialogTheme.ButtonWidth,
+                    TextRenderer.MeasureText(screen, text, font, Size.Empty, TextFormatFlags.NoPadding).Width + DialogTheme.Scale(20));
+        }
+
+        internal const string CancelText = "Cancel";
+
         private (string Text, DialogResult Result)[] GetButtonDefs()
         {
+            if (_confirmLabel != null) return new[] { (CancelText, DialogResult.No), (_confirmLabel, DialogResult.Yes) };
             switch (_buttons)
             {
                 case MessageBoxButtons.OKCancel: return new[] { ("OK", DialogResult.OK), ("Cancel", DialogResult.Cancel) };
