@@ -405,13 +405,14 @@ namespace Platform.Tests.Editing
         {
             Rig rig = Three();
             rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(5), "Length", N(25)));
-            rig.Service.Submit(new EditBatch("Both").Set("items", rig.At(4), "Name", T("x")).Set("parts", new RowRef("P1", 2), "Part", T("P2")));
-            rig.Store.Remove("parts");
+            rig.Service.Submit(new EditBatch("Both").Set("items", rig.At(4), "Name", T("x"))
+                                                    .InsertRow("parts", 1, new Dictionary<string, CellValue> { { "Part", T("P2") } }));
+            // The undo sets the items cell back, then Excel fails the parts table's delete.
+            rig.Script.BeforeDelete = () => rig.Store.FailNext(WriteOutcome.Failed);
 
-            // The window has not read the parts table since, so the undo writes the items table, then finds parts gone.
             EditTicket ticket = rig.Service.Undo();
 
-            Assert.Equal(EditRefusal.Missing, ticket.Refusal);
+            Assert.Equal(EditRefusal.Failed, ticket.Refusal);
             Assert.True(ticket.PartlyWritten);
             Assert.Equal(T("a"), rig.Cell(4, "Name"));
             Assert.False(rig.Service.CanUndo);
@@ -559,9 +560,11 @@ namespace Platform.Tests.Editing
         {
             Rig rig = new Rig(Row(1, "a", 10), Row(1, "b", 20), Row(2, "c", 30));
             rig.Service.Submit(new EditBatch("Length").Set("items", new RowRef("2", 6), "Length", N(31)));
+            string before = Picture(rig);
+            rig.Service.Submit(new EditBatch("Delete duplicate").DeleteRow("items", new RowRef("1", 5)));
 
-            RoundTrip(rig, new EditBatch("Delete duplicate").DeleteRow("items", new RowRef("1", 5)));
-
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            Assert.Equal(before, Picture(rig));
             Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
             Assert.Equal(N(30), rig.Cell(6, "Length"));
         }
