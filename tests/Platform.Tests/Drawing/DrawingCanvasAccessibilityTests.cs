@@ -307,6 +307,170 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        [Fact]
+        public void An_announcement_reaches_windows_as_a_win_event_for_the_child()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                IntPtr window = canvas.Handle;   // the canvas's window, never shown: the form is never shown
+                var heard = new List<Tuple<IntPtr, int, int>>();
+                WinEventProc proc = (hook, change, hwnd, objectId, childId, thread, time) =>
+                {
+                    if (hwnd == window) heard.Add(Tuple.Create(hwnd, objectId, childId));
+                };
+                IntPtr handle = SetWinEventHook(EventObjectSelection, EventObjectSelection, IntPtr.Zero, proc,
+                    (uint)System.Diagnostics.Process.GetCurrentProcess().Id, 0, 0);
+                Assert.NotEqual(IntPtr.Zero, handle);
+                try
+                {
+                    canvas.Select(P2);
+                    for (int i = 0; i < 50 && heard.Count == 0; i++)
+                    {
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(10);
+                    }
+                }
+                finally
+                {
+                    UnhookWinEvent(handle);
+                    GC.KeepAlive(proc);
+                }
+
+                // MSAA's child id is the place in SceneEntities.Order plus one; the object is the canvas's client.
+                Assert.Equal(new[] { Tuple.Create(window, ObjIdClient, 2) }, heard);
+            }
+        }
+
+        [Fact]
+        public void Without_a_window_nothing_is_told_and_no_window_is_made()
+        {
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.Notified.Clear();
+                canvas.Select(P1);
+                Assert.Equal(new[] { Pair(AccessibleEvents.Selection, 0) }, canvas.Notified);
+                Assert.False(canvas.IsHandleCreated);
+            }
+        }
+
+        [Fact]
+        public void A_failed_draw_tells_that_the_children_and_the_description_changed()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                canvas.FailWith = new InvalidOperationException("boom");
+                canvas.PaintOnce().Dispose();
+                Assert.Equal(new[] { Pair(AccessibleEvents.Reorder, -1), Pair(AccessibleEvents.DescriptionChange, -1) }, canvas.Notified);
+            }
+        }
+
+        [Fact]
+        public void While_the_draw_has_failed_the_selection_is_not_a_child_and_the_link_is_the_only_one()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                canvas.Select(P2);
+                canvas.Focus = true;
+                canvas.FailWith = new InvalidOperationException("boom");
+                canvas.PaintOnce().Dispose();
+
+                AccessibleObject diagram = canvas.AccessibilityObject;
+                Assert.Equal(P2, canvas.Selected);
+                Assert.Null(diagram.GetSelected());
+                Assert.Null(diagram.GetFocused());
+                Assert.Null(diagram.GetChild(1));
+                Assert.Same(diagram, diagram.GetChild(0).Parent);
+                Assert.Equal(AccessibleStates.Linked | AccessibleStates.Focusable, diagram.GetChild(0).State);
+            }
+        }
+
+        [Fact]
+        public void Escape_without_focus_tells_only_that_the_selection_went()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                canvas.Select(P3);
+                canvas.Focus = false;
+                canvas.Notified.Clear();
+                canvas.Key(Keys.Escape);
+                Assert.Equal(new[] { Pair(AccessibleEvents.SelectionRemove, 2) }, canvas.Notified);
+            }
+        }
+
+        [Fact]
+        public void A_new_scene_that_drops_the_selection_tells_it_went_from_its_old_place()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                canvas.Select(P3);
+                canvas.Focus = true;
+                canvas.Notified.Clear();
+                canvas.Scene = Scene("v2", Square(P1, -3), Square(P2, -0.5));
+                Assert.True(canvas.Selected.IsEmpty);
+                Assert.Equal(new[] { Pair(AccessibleEvents.SelectionRemove, 2), Pair(AccessibleEvents.Focus, -1), Pair(AccessibleEvents.Reorder, -1) },
+                    canvas.Notified);
+            }
+        }
+
+        [Fact]
+        public void A_child_held_past_a_new_scene_that_lacks_its_entity_does_nothing()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                var asked = new List<EntityRef>();
+                canvas.GoToRow += (s, e) => asked.Add(e);
+                AccessibleObject p3 = canvas.AccessibilityObject.GetChild(2);
+                canvas.Scene = Scene("v2", Square(P1, -3), Square(P2, -0.5));
+                canvas.Select(P1);
+
+                p3.DoDefaultAction();
+                p3.Select(AccessibleSelection.TakeSelection);
+                Assert.Equal(P1, canvas.Selected);
+                Assert.Empty(asked);
+                Assert.Null(p3.Navigate(AccessibleNavigation.Previous));
+            }
+        }
+
+        [Fact]
+        public void A_child_held_past_a_failed_draw_does_nothing()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                var asked = new List<EntityRef>();
+                canvas.GoToRow += (s, e) => asked.Add(e);
+                AccessibleObject p2 = canvas.AccessibilityObject.GetChild(1);
+                canvas.FailWith = new InvalidOperationException("boom");
+                canvas.PaintOnce().Dispose();
+
+                p2.DoDefaultAction();
+                p2.Select(AccessibleSelection.TakeSelection);
+                Assert.True(canvas.Selected.IsEmpty);
+                Assert.Empty(asked);
+            }
+        }
+
+        [Fact]
+        public void A_child_held_past_a_new_scene_that_keeps_its_entity_acts_on_its_new_place()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, Piles()))
+            {
+                AccessibleObject p2 = canvas.AccessibilityObject.GetChild(1);
+                canvas.Scene = Scene("v2", Square(P2, -3), Square(P3, -0.5), Square(P1, 2));
+                Assert.Equal("pile P3", p2.Navigate(AccessibleNavigation.Next).Name);
+                Assert.Null(p2.Navigate(AccessibleNavigation.Previous));
+                p2.Select(AccessibleSelection.TakeSelection);
+                Assert.Equal(P2, canvas.Selected);
+            }
+        }
+
         // ---------- helpers ----------
 
         private static TestCanvas InForm(Form form, Scene scene)
@@ -322,5 +486,16 @@ namespace Platform.Tests.Drawing
 
         private static KeyValuePair<AccessibleEvents, int> Pair(AccessibleEvents change, int child)
             => new KeyValuePair<AccessibleEvents, int>(change, child);
+
+        private const uint EventObjectSelection = 0x8006;
+        private const int ObjIdClient = -4;
+
+        private delegate void WinEventProc(IntPtr hook, uint change, IntPtr hwnd, int objectId, int childId, uint thread, uint time);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool UnhookWinEvent(IntPtr hook);
     }
 }

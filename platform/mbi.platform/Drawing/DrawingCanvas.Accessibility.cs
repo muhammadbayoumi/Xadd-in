@@ -9,6 +9,9 @@ namespace mbi.platform.drawing
     // action "Go to row". Keyboard selection moves through the same children and announces the selected one. While a
     // message shows in place of the drawing, the diagram's description is that message, and a failed draw's only child
     // is the link to the log.
+    // Three choices the design leaves open are this session's own: a child's role is Graphic (an entity is a drawn
+    // shape; MSAA's Diagram names no child role), a name the module leaves blank falls back to kind and key, and the
+    // link's default action is "Open", the verb of its words "Open the Log Viewer".
     public partial class DrawingCanvas
     {
         /// <summary>The default action of the failed draw's link to the log.</summary>
@@ -37,20 +40,11 @@ namespace mbi.platform.drawing
                 return;
             }
 
-            if (was >= 0) NotifyAccessible(AccessibleEvents.SelectionRemove, was);
+            NotifyAccessible(AccessibleEvents.SelectionRemove, was);
             if (HasKeyboardFocus) NotifyAccessible(AccessibleEvents.Focus, -1);
         }
 
-        private int IndexOf(EntityRef entity)
-        {
-            if (entities == null || entity.IsEmpty) return -1;
-            for (int i = 0; i < entities.Order.Count; i++)
-            {
-                if (entities.Order[i] == entity) return i;
-            }
-
-            return -1;
-        }
+        private int IndexOf(EntityRef entity) => entities == null ? -1 : entities.PlaceOf(entity);
 
         private string NameOf(EntityRef entity)
         {
@@ -61,7 +55,11 @@ namespace mbi.platform.drawing
         // The entities a screen reader can reach: none while a message shows in place of the drawing.
         private int AccessibleEntityCount => Showing() == null ? 0 : entities.Order.Count;
 
-        private bool ShowsFailure => scene != null && failedVersion == scene.Version;
+        private bool ShowsFailure => What() == Shown.Failed;
+
+        // Whether a child a screen reader still holds stands for an entity drawn now: a scene that replaced it, or a
+        // failed draw, leaves the child's actions doing nothing, as the keys do then.
+        private bool Live(EntityRef entity) => Showing() != null && IndexOf(entity) >= 0;
 
         private sealed class DiagramAccessible : ControlAccessibleObject
         {
@@ -78,9 +76,12 @@ namespace mbi.platform.drawing
             {
                 get
                 {
-                    if (canvas.ShowsFailure) return FailureText;
-                    if (canvas.scene != null && canvas.Showing() == null && canvas.CurrentView() != null) return EmptyText;
-                    return base.Description;
+                    switch (canvas.What())
+                    {
+                        case Shown.Empty: return EmptyText;
+                        case Shown.Failed: return FailureText;
+                        default: return base.Description;
+                    }
                 }
             }
 
@@ -109,25 +110,16 @@ namespace mbi.platform.drawing
                 return i >= 0 ? GetChild(i) : this;
             }
 
-            public override AccessibleObject Navigate(AccessibleNavigation direction)
-            {
-                int count = GetChildCount();
-                if (direction == AccessibleNavigation.FirstChild) return count > 0 ? GetChild(0) : null;
-                if (direction == AccessibleNavigation.LastChild) return count > 0 ? GetChild(count - 1) : null;
-                return base.Navigate(direction);
-            }
         }
 
         private sealed class EntityAccessible : AccessibleObject
         {
             private readonly DrawingCanvas canvas;
-            private readonly int index;
             private readonly EntityRef entity;
 
             public EntityAccessible(DrawingCanvas canvas, int index)
             {
                 this.canvas = canvas;
-                this.index = index;
                 entity = canvas.entities.Order[index];
             }
 
@@ -166,12 +158,14 @@ namespace mbi.platform.drawing
 
             public override void DoDefaultAction()
             {
+                if (!canvas.Live(entity)) return;
                 canvas.Select(entity);
-                canvas.GoToRow?.Invoke(canvas, entity);
+                if (canvas.selected == entity) canvas.GoToRow?.Invoke(canvas, entity);
             }
 
             public override void Select(AccessibleSelection flags)
             {
+                if (!canvas.Live(entity)) return;
                 if ((flags & AccessibleSelection.TakeFocus) != 0 && canvas.CanFocus) canvas.Focus();
                 if ((flags & (AccessibleSelection.TakeSelection | AccessibleSelection.AddSelection)) != 0) canvas.Select(entity);
                 else if ((flags & AccessibleSelection.RemoveSelection) != 0 && canvas.selected == entity) canvas.Select(default(EntityRef));
@@ -179,6 +173,8 @@ namespace mbi.platform.drawing
 
             public override AccessibleObject Navigate(AccessibleNavigation direction)
             {
+                int index = canvas.Live(entity) ? canvas.IndexOf(entity) : -1;
+                if (index < 0) return null;
                 switch (direction)
                 {
                     case AccessibleNavigation.Next:
