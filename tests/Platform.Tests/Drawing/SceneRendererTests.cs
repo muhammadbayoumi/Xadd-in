@@ -698,6 +698,169 @@ namespace Platform.Tests.Drawing
             Assert.Throws<InvalidOperationException>(() => DrawingLabel.BoxOffset((LabelAlignment)99));
         }
 
+        // #677: the fill and its outline share one snapped edge at every scale: the outline in whole pixels of its own
+        // colour, the fill's tint straight inside it, and no blended pixel or paper sliver between (tests MUST-1 on #789).
+        [Theory]
+        [InlineData(96, 1)]
+        [InlineData(144, 2)]
+        [InlineData(192, 2)]
+        public void A_filled_area_and_its_outline_share_one_snapped_edge_at_every_scale(int dpi, int outline)
+        {
+            var square = new Polygon(P1, new[] { new Point2(-20.4, -20.4), new Point2(20.4, -20.4), new Point2(20.4, 20.4), new Point2(-20.4, 20.4) },
+                null, "drawing.bar.1", new StrokeStyle("drawing.concrete", LineKind.Solid, 1, SizeUnit.Device));
+            using (Bitmap picture = Draw(Scene(square), new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), dpi)))
+            {
+                Color fill = Tint(Bar);
+                int inked = 0, other = 0, last = -1;
+                for (int x = 20; x < 40; x++)
+                {
+                    Color c = picture.GetPixel(x, 50);
+                    if (Near(c, Concrete)) { inked++; last = x; }
+                    else if (!Near(c, Paper) && !Near(c, fill)) other++;
+                }
+
+                Assert.Equal((outline, 0), (inked, other));
+                AssertColour(fill, picture.GetPixel(last + 1, 50));
+            }
+        }
+
+        // Round 3: an area's slanted outline is a curve, so a 1 DIP outline at 100 % gets 2 px and keeps its core.
+        [Fact]
+        public void A_slanted_area_outline_keeps_a_core_in_its_roles_colour_at_100_percent()
+        {
+            var diamond = new Polygon(P1, new[] { new Point2(0, -30.3), new Point2(30.3, 0), new Point2(0, 30.3), new Point2(-30.3, 0) },
+                null, null, new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+            using (Bitmap picture = Draw(Scene(diamond), View(100, 100, 0, 0, 1)))
+            {
+                for (int y = 35; y <= 45; y += 5)
+                {
+                    double core = 0;
+                    for (int x = 10; x < 50; x++) core = Math.Max(core, Coverage(picture.GetPixel(x, y), Bar));
+                    Assert.True(core >= 0.85, "Row " + y + " peaks at " + core.ToString("0.00") + ".");
+                }
+            }
+        }
+
+        // The least width of a slanted stroke is 1 DIP, not 1 device pixel (tests SHOULD-1 on #789).
+        [Fact]
+        public void A_slanted_hairline_is_at_least_one_DIP_wide()
+        {
+            var hair = new Polyline(P1, new[] { new Point2(-40, -4), new Point2(40, 4) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 0.001, SizeUnit.World));
+            using (Bitmap picture = Draw(Scene(hair), new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 192)))
+            {
+                double ink = 0;
+                for (int y = 0; y < picture.Height; y++) ink += Math.Max(0, Coverage(picture.GetPixel(50, y), Bar));
+                Assert.InRange(ink, 1.75, 2.3);
+            }
+        }
+
+        // A ring is drawn round its point and left empty; a cross is two arms (tests SHOULD-2 on #789).
+        [Theory]
+        [InlineData(SizeUnit.Device)]
+        [InlineData(SizeUnit.World)]
+        public void A_ring_is_hollow_and_a_cross_is_two_arms(SizeUnit unit)
+        {
+            var ring = new Marker(P1, new Point2(0, 0), MarkerKind.Ring, 40, unit, "drawing.bar.1");
+            var cross = new Marker(P1, new Point2(0, 0), MarkerKind.Cross, 40, unit, "drawing.bar.1");
+            using (Bitmap r = Draw(Scene(ring), View(100, 100, 0, 0, 1)))
+            using (Bitmap c = Draw(Scene(cross), View(100, 100, 0, 0, 1)))
+            {
+                AssertColour(Paper, r.GetPixel(50, 50));
+                AssertColour(Paper, r.GetPixel(60, 50));
+                Assert.True(Coverage(r.GetPixel(70, 50), Bar) > 0.4 || Coverage(r.GetPixel(69, 50), Bar) > 0.4, "The ring is drawn at its radius.");
+                Assert.True(Coverage(c.GetPixel(60, 50), Bar) > 0.4 || Coverage(c.GetPixel(60, 49), Bar) > 0.4, "The cross's arm across.");
+                Assert.True(Coverage(c.GetPixel(50, 60), Bar) > 0.4 || Coverage(c.GetPixel(49, 60), Bar) > 0.4, "The cross's arm up and down.");
+                AssertColour(Paper, c.GetPixel(60, 60));
+            }
+        }
+
+        // Every alignment puts the drawn text inside the box the hit test picks (tests SHOULD-3 on #789).
+        [Theory]
+        [InlineData(LabelAlignment.TopLeft)]
+        [InlineData(LabelAlignment.TopCentre)]
+        [InlineData(LabelAlignment.TopRight)]
+        [InlineData(LabelAlignment.MiddleLeft)]
+        [InlineData(LabelAlignment.Centre)]
+        [InlineData(LabelAlignment.MiddleRight)]
+        [InlineData(LabelAlignment.BottomLeft)]
+        [InlineData(LabelAlignment.BottomCentre)]
+        [InlineData(LabelAlignment.BottomRight)]
+        public void A_label_is_drawn_inside_its_box_for_every_alignment(LabelAlignment alignment)
+        {
+            var label = new DrawingLabel(P1, new Point2(0, 0), "P1 toe", 14, SizeUnit.Device, alignment, 0, "drawing.bar.1");
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(label), View(100, 100, 0, 0, 1), renderer))
+            {
+                SizeF box = renderer.Measure(label, 14);
+                (double across, double down) = DrawingLabel.BoxOffset(alignment);
+                double left = 50 + across * box.Width, top = 50 + down * box.Height;
+                Rectangle inked = InkedArea(picture);
+                Assert.False(inked.IsEmpty, "The label is drawn.");
+                Assert.True(inked.Left >= left - 1 && inked.Right <= left + box.Width + 1, "Inked " + inked + "; box from x " + left + ", " + box.Width + " wide.");
+                Assert.True(inked.Top >= top - 1 && inked.Bottom <= top + box.Height + 1, "Inked " + inked + "; box from y " + top + ", " + box.Height + " tall.");
+            }
+        }
+
+        // A turned label leaves no transform behind for the shapes after it (tests SHOULD-4 on #789).
+        [Fact]
+        public void A_shape_after_a_turned_label_is_drawn_where_the_view_puts_it()
+        {
+            var label = new DrawingLabel(P1, new Point2(-30, 30), "P1", 14, SizeUnit.Device, LabelAlignment.TopLeft, Math.PI / 3, "drawing.concrete");
+            using (Bitmap picture = Draw(Scene(label, Line(-40, -30, 40, -30, "drawing.bar.1", 3)), View(100, 100, 0, 0, 1)))
+            {
+                AssertColour(Bar, picture.GetPixel(50, 80));
+                AssertColour(Bar, picture.GetPixel(20, 80));
+            }
+        }
+
+        // A north arrow points up, wider at its base; a scale bar is a level line with end ticks and says its length in
+        // metres (tests SHOULD-5 on #789).
+        [Fact]
+        public void A_north_arrow_points_up_and_a_scale_bar_lies_level()
+        {
+            var arrow = new Symbol(P1, SymbolKind.NorthArrow, new Point2(0, 0), 40);
+            var bar = new Symbol(P1, SymbolKind.ScaleBar, new Point2(-30, -20), 60);
+            using (Bitmap a = Draw(Scene(arrow), View(100, 100, 0, 0, 1)))
+            using (Bitmap b = Draw(Scene(bar), View(100, 100, 0, 0, 1)))
+            {
+                Func<Bitmap, int, int> row = (p, y) => Count(p, 0, 100, y, c => Coverage(c, Ink) > 0.5);
+                Assert.True(row(a, 58) > row(a, 38) + 6, "Near the base " + row(a, 58) + ", near the tip " + row(a, 38) + ".");
+                Assert.Equal(0, row(a, 28));
+                Assert.True(Coverage(b.GetPixel(50, 70), Ink) > 0.5, "The bar's middle.");
+                Assert.True(row(b, 70) >= 56, "The bar runs its length: " + row(b, 70) + ".");
+                AssertColour(Paper, b.GetPixel(50, 80));
+            }
+
+            Assert.Equal("60 m", SceneRenderer.ScaleBarText(View(100, 100, 0, 0, 1), 60));
+            Assert.Equal("0.6 m", SceneRenderer.ScaleBarText(View(100, 100, 0, 0, 100), 60));
+        }
+
+        // A highlighted area shows its edge in the selection's colour and keeps its own fill (tests SHOULD-6 on #789).
+        [Fact]
+        public void A_highlighted_area_keeps_its_fill_and_shows_its_edge_selected()
+        {
+            var square = new Polygon(P1, new[] { new Point2(-20, -20), new Point2(20, -20), new Point2(20, 20), new Point2(-20, 20) },
+                null, "drawing.bar.1", new StrokeStyle("drawing.concrete", LineKind.Solid, 1, SizeUnit.Device));
+            ViewTransform view = View(100, 100, 0, 0, 1);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = Draw(Scene(square), view, renderer))
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                renderer.Highlight(g, view, new Primitive[] { square }, Selected, 2);
+                AssertColour(Tint(Bar), picture.GetPixel(50, 50));
+                AssertColour(Selected, picture.GetPixel(30, 50));
+            }
+        }
+
+        private static Color Tint(Color role) => Color.FromArgb(Blend(role.R, Paper.R), Blend(role.G, Paper.G), Blend(role.B, Paper.B));
+
+        private static int Count(Bitmap picture, int from, int to, int row, Func<Color, bool> test)
+        {
+            int n = 0;
+            for (int x = from; x < to; x++) if (test(picture.GetPixel(x, row))) n++;
+            return n;
+        }
+
         private static ViewTransform View(int width, int height, double centreX, double centreY, double scale)
             => new ViewTransform(scale, 1, new Point2(centreX, centreY), new Size(width, height), 96);
 

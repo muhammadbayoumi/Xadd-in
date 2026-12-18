@@ -459,11 +459,14 @@ namespace mbi.platform.drawing
                 g.DrawLine(line, x + pen / 2, y, x + s - pen / 2, y);
                 g.DrawLine(line, x + pen / 2, y - tick, x + pen / 2, y + tick);
                 g.DrawLine(line, x + s - pen / 2, y - tick, x + s - pen / 2, y + tick);
-                double metres = Math.Round(view.DeviceToWorldLength(s), 3, MidpointRounding.AwayFromZero);
                 if (s / 3 >= SmallestEm)
-                    g.DrawString(metres.ToString("0.###", CultureInfo.InvariantCulture) + " m", FontOf(s / 3), brush, new PointF(x + s / 2, y - s / 6), format);
+                    g.DrawString(ScaleBarText(view, s), FontOf(s / 3), brush, new PointF(x + s / 2, y - s / 6), format);
             }
         }
+
+        // What a scale bar `pixels` long says: its length in metres, to the millimetre.
+        internal static string ScaleBarText(ViewTransform view, double pixels)
+            => Math.Round(view.DeviceToWorldLength(pixels), 3, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture) + " m";
 
         private static StringFormat Format(LabelAlignment alignment)
         {
