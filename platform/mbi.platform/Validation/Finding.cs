@@ -118,7 +118,7 @@ namespace mbi.platform.validation
 
         /// <summary>
         /// The key: each part prefixed by its length, so no rule id, kind or key can make two keys meet; each subject's key
-        /// in the invariant upper case, which is how <see cref="TableReading.KeyComparer"/> compares it; the subjects
+        /// in <see cref="TableReading.FoldKey"/>'s form, the one <see cref="TableReading.KeyComparer"/> compares by; the subjects
         /// sorted, so their order does not matter.
         /// </summary>
         private static string KeyOf(string ruleId, IEnumerable<EntityRef> subjects)
@@ -126,7 +126,7 @@ namespace mbi.platform.validation
             var key = new StringBuilder();
             Part(key, ruleId);
             IEnumerable<string[]> sorted = subjects
-                .Select(subject => new[] { subject.Kind, subject.Key.ToUpperInvariant() })
+                .Select(subject => new[] { subject.Kind, TableReading.FoldKey(subject.Key) })
                 .OrderBy(pair => pair[0], StringComparer.Ordinal)
                 .ThenBy(pair => pair[1], StringComparer.Ordinal);
             foreach (string[] pair in sorted)
