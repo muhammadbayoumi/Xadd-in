@@ -167,6 +167,15 @@ namespace Platform.Tests.Validation
         }
 
         [Fact]
+        public void A_value_Excel_never_gives_under_a_blank_header_names_its_row()
+        {
+            Finding odd = Assert.Single(TableFindings.Of(Piles.Read(Piles.Schema(), new object[] { "Mark", "Length", null },
+                Row("P1", 1.0, 1.5m)), null), f => f.RuleId == TableRuleIds.UnsupportedValue);
+
+            Assert.Equal(new[] { PileRow("P1") }, odd.Subjects);
+        }
+
+        [Fact]
         public void The_table_s_own_problems_come_first_then_the_rows_in_sheet_order()
         {
             TableSnapshot table = Piles.Read(Piles.Schema(), new object[] { "Mark", "Length", "Active" },

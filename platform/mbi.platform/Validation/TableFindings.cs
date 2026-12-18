@@ -82,7 +82,7 @@ namespace mbi.platform.validation
                 string detail = null;
                 if (group.Count > 1)
                 {
-                    List<int> rows = group.Select(problem => problem.SheetRow).Where(row => row > 0).Distinct().ToList();
+                    List<int> rows = group.Select(problem => problem.SheetRow).Distinct().ToList();   // all on the sheet: a problem off it is never gathered
                     if (first.Kind == TableProblemKind.DuplicateKey)
                         title = "The key '" + TableReading.Quote(TableReading.DisplayKey(first.Key)) + "' is on " + TableReading.NameRows(rows) + ".";
                     else
@@ -120,6 +120,6 @@ namespace mbi.platform.validation
         private static string Also(IReadOnlyList<int> otherRows, int others)
             => otherRows.Count > 0
                 ? "Also on " + TableReading.NameRows(otherRows) + "."
-                : (others == 1 ? "1 more like it." : others.ToString(CultureInfo.InvariantCulture) + " more like it.");
+                : others.ToString(CultureInfo.InvariantCulture) + " more like it.";
     }
 }
