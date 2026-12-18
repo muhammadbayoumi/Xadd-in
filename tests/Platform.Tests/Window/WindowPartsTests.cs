@@ -15,7 +15,7 @@ namespace Platform.Tests.Window
     /// A3's caption buttons, the top row's and the status line's skeleton, and the view that puts them on the shell window
     /// (W-S6 part 1, #306). No window is shown: a handle is made where a test needs one, and nothing is drawn on screen.
     /// </summary>
-    public class WindowPartsTests
+    public partial class WindowPartsTests
     {
         private const int SC_MINIMIZE = 0xF020;
         private const int SC_MAXIMIZE = 0xF030;
@@ -130,7 +130,7 @@ namespace Platform.Tests.Window
         [InlineData(240)] // 112.5: 113, half away from zero
         public void The_top_row_is_45_logical_pixels_high_and_its_caption_sits_at_its_end(int dpi)
         {
-            using (var row = new TopRow(Dark, new DrawnFrameTests.FakeApi()))
+            using (var row = new TopRow(Dark, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
             {
                 row.ApplyDpi(dpi);
                 row.Width = 1000;
@@ -146,7 +146,7 @@ namespace Platform.Tests.Window
         public void The_top_row_answers_maximise_there_the_caption_s_other_buttons_as_client_and_the_rest_as_caption()
         {
             using (var form = new Form { StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 1000, 600) })
-            using (var row = new TopRow(Dark, new DrawnFrameTests.FakeApi()) { Dock = DockStyle.Top })
+            using (var row = new TopRow(Dark, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()) { Dock = DockStyle.Top })
             {
                 form.Controls.Add(row);
                 IntPtr unused = form.Handle;

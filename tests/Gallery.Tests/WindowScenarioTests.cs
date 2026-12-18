@@ -17,16 +17,18 @@ namespace Gallery.Tests
     public class WindowScenarioTests
     {
         [Fact]
-        public void The_window_is_captured_in_Clay_light_and_Clay_dark()
+        public void The_window_is_captured_in_Clay_light_and_Clay_dark_open_with_its_icons_and_over_the_page()
         {
             Assert.Equal(
-                new[] { "clay-light", "clay-dark" },
+                new[] { "clay-light", "clay-dark", "clay-light-icons", "clay-dark-icons", "clay-light-over-page", "clay-dark-over-page" },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
 
         [Theory]
         [InlineData("clay-light")]
         [InlineData("clay-dark")]
+        [InlineData("clay-light-icons")]
+        [InlineData("clay-dark-over-page")]
         public void Each_scenario_builds_a_shell_window_with_the_view_s_parts_and_its_drawn_frame(string state)
         {
             Scenario scenario = Scenario(state);
@@ -35,8 +37,11 @@ namespace Gallery.Tests
                 var window = Assert.IsType<ShellWindow>(form);
                 Assert.NotNull(window.Frame);
                 Assert.False(window.Visible);
+                // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at 701.
+                string[] parts = { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" };
+                if (state.EndsWith("-over-page") || state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar" }).ToArray();
                 Assert.Equal(
-                    new[] { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" },
+                    parts.OrderBy(e => e, StringComparer.Ordinal).ToArray(),
                     scenario.Markers(form).Select(m => m.Element).OrderBy(e => e, StringComparer.Ordinal).ToArray());
             }
         }
@@ -126,6 +131,54 @@ namespace Gallery.Tests
                         Assert.Equal(shown ? 1 : 0, sidebar.Length);
                         if (shown) Assert.Equal(DpiScale.ToPixels(320, dpi), sidebar[0].Control.Width);
                     }
+                }
+            });
+        }
+
+        // A1's toggle pressed once the window has its size, as a user presses it (#807): wider than 700 the sidebar turns to
+        // its icons, 48 wide; at 700 it opens over the page, 320 wide, and the page keeps its width under it.
+        [Theory]
+        [InlineData("clay-light-icons")]
+        [InlineData("clay-dark-icons")]
+        public void The_icons_state_is_pictured_wider_than_700_with_the_sidebar_48_wide(string state)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                Assert.Equal(new[] { "701x480", "1100x600" }, scenario.Sizes.Select(z => z.Name).ToArray());
+                foreach (ScenarioSize size in scenario.Sizes)
+                {
+                    using (Form form = ScenarioHost.Build(scenario, size))
+                    {
+                        int dpi = ((ShellWindow)form).Dpi;
+                        Control sidebar = scenario.Markers(form).Single(m => m.Element == "Sidebar").Control;
+                        Assert.Equal(DpiScale.ToPixels(48, dpi), sidebar.Width);
+                        Control root = scenario.Markers(form).Single(m => m.Element == "WidthRoot").Control;
+                        // The page starts where the icons end.
+                        Assert.Contains(root.Controls.Cast<Control>(), c => c != sidebar && c.Left == sidebar.Right && c.Width > 0);
+                    }
+                }
+            });
+        }
+
+        [Theory]
+        [InlineData("clay-light-over-page")]
+        [InlineData("clay-dark-over-page")]
+        public void The_over_page_state_is_pictured_at_700_with_the_sidebar_over_the_page(string state)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                Assert.Equal(new[] { "700x480" }, scenario.Sizes.Select(z => z.Name).ToArray());
+                using (Form form = ScenarioHost.Build(scenario, scenario.Sizes[0]))
+                {
+                    int dpi = ((ShellWindow)form).Dpi;
+                    Control sidebar = scenario.Markers(form).Single(m => m.Element == "Sidebar").Control;
+                    Control root = scenario.Markers(form).Single(m => m.Element == "WidthRoot").Control;
+                    Assert.Equal(new Rectangle(0, 0, DpiScale.ToPixels(320, dpi), root.Height), sidebar.Bounds);
+                    // Drawn on top, and the page under it keeps the whole width.
+                    Assert.Equal(0, root.Controls.GetChildIndex(sidebar));
+                    Assert.Contains(root.Controls.Cast<Control>(), c => c != sidebar && c.Left == 0 && c.Width == root.Width);
                 }
             });
         }
