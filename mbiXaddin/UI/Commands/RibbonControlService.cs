@@ -50,6 +50,7 @@
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Services;
 using Microsoft.Office.Tools.Ribbon;
@@ -66,6 +67,9 @@ namespace mbiXaddin.UI.Commands
     public sealed class RibbonControlService
     {
         private const string SourceName = "RibbonCtrl";
+
+        /// <summary>The config tab this service draws from, as named in log lines.</summary>
+        private const string RibbonControlsTab = "SYS_RIBBON_CONTROLS";
 
         // A menu build slower than this is reported. ~150 ms is roughly where a dropdown stops feeling
         // instant. Warning (not Debug) on purpose: Debug is dropped from the file log in shipped builds,
@@ -701,7 +705,7 @@ namespace mbiXaddin.UI.Commands
             sub.Label = display.Label ?? menuItem.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
             if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
-            ApplyIcon(sub, display.Icon);
+            ApplyIcon(sub, display.Icon, display.IconCell);
 
             // An AUTHORED menu takes its shape from the same column a data-driven one does. Round one
             // covered only Library and ExportTree, on the reasoning that those own their own renderers —
@@ -918,7 +922,7 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.Clamp(display.SuperTip);
             // In a Large menu the parent forces big tiles; the item's own ControlSize stays
             // Regular, so the icon size must be passed explicitly instead of derived.
-            ApplyIcon(btn, display.Icon, largeIcon);
+            ApplyIcon(btn, display.Icon, display.IconCell, largeIcon);
 
             string actionClass = item.ACTION_CLASS ?? "Export";
             string actionTag = item.ACTION_TAG ?? "";
@@ -978,7 +982,7 @@ namespace mbiXaddin.UI.Commands
             sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(views)";
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
             if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
-            ApplyIcon(sub, display.Icon);
+            ApplyIcon(sub, display.Icon, display.IconCell);
 
             FillViewListInto(sub, item, registry);
             return sub;
@@ -992,7 +996,7 @@ namespace mbiXaddin.UI.Commands
             var display = ResolveDisplay(item, registry);
             sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(export tree)";
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            ApplyIcon(sub, display.Icon);
+            ApplyIcon(sub, display.Icon, display.IconCell);
             FillExportTreeInto(sub, item, registry);
             return sub;
         }
@@ -1118,7 +1122,7 @@ namespace mbiXaddin.UI.Commands
             sub.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
             if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
-            ApplyIcon(sub, display.Icon ?? "Mso:Folder");
+            ApplyIcon(sub, display.Icon ?? "Mso:Folder", display.IconCell);
 
             FillLibraryInto(sub, item, registry);
             return sub;
@@ -1193,7 +1197,7 @@ namespace mbiXaddin.UI.Commands
                 button.Label = display.Label ?? pick.ITEM_KEY;
                 button.ScreenTip = display.ScreenTip ?? button.ScreenTip;
                 button.SuperTip = RibbonText.Clamp(display.SuperTip ?? button.SuperTip);
-                ApplyOwnedIcon(button, display.Icon);
+                ApplyOwnedIcon(button, display);
 
                 // Action via Tag (reuse OnDynamicButtonClick)
                 string actionClass = pick.ACTION_CLASS ?? "Export";
@@ -1270,7 +1274,9 @@ namespace mbiXaddin.UI.Commands
                 Label = item.LABEL,
                 ScreenTip = item.SCREEN_TIP,
                 SuperTip = item.SUPER_TIP,
-                Icon = item.ICON
+                Icon = item.ICON,
+                // The row's own cell, until a later layer is the one that gives the icon.
+                IconCell = ConfigCell.Name(RibbonControlsTab, item.ITEM_KEY, "ICON"),
             };
 
             if (result.IsComplete) return result;
@@ -1290,7 +1296,11 @@ namespace mbiXaddin.UI.Commands
                     result.Label = result.Label ?? view.LABEL;
                     result.ScreenTip = result.ScreenTip ?? view.SCREEN_TIP;
                     result.SuperTip = result.SuperTip ?? view.SUPER_TIP;
-                    result.Icon = result.Icon ?? view.ICON;
+                    if (result.Icon == null && view.ICON != null)
+                    {
+                        result.Icon = view.ICON;
+                        result.IconCell = ConfigCell.Name("SYS_EXPORT_VIEWS", entityKey + "." + view.VIEW_KEY, "ICON");
+                    }
                 }
 
                 if (result.IsComplete) return result;
@@ -1306,7 +1316,11 @@ namespace mbiXaddin.UI.Commands
                     result.Label = result.Label ?? rb?.Label ?? ctx.DisplayName;
                     result.ScreenTip = result.ScreenTip ?? rb?.ScreenTip;
                     result.SuperTip = result.SuperTip ?? rb?.SuperTip;
-                    result.Icon = result.Icon ?? rb?.Icon;
+                    if (result.Icon == null && rb?.Icon != null)
+                    {
+                        result.Icon = rb.Icon;
+                        result.IconCell = ConfigCell.Name(SystemConstants.Tables.Definitions, entityKey, "RIBBON_CONFIG.Icon");
+                    }
                 }
             }
 
@@ -1336,8 +1350,9 @@ namespace mbiXaddin.UI.Commands
         /// a local implementation with INVERTED precedence (dot-check first, no fallback) plus three
         /// hand-rolled type-switches now covered by the RibbonControlAccessor registry.
         /// </summary>
-        private void ApplyIcon(object control, string icon, bool? isLarge = null)
-            => IconRef.Apply(control, icon, _iconService, _log, SourceName, isLarge);
+        /// <param name="cell">The config cell the icon came from (DisplayInfo.IconCell), named in a failure's line.</param>
+        private void ApplyIcon(object control, string icon, string cell, bool? isLarge = null)
+            => IconRef.Apply(control, icon, _iconService, _log, cell, isLarge);
 
         /// <summary>
         /// Applies a data-row icon to a NAMED ribbon control and claims ownership of it, so the icon
@@ -1346,10 +1361,11 @@ namespace mbiXaddin.UI.Commands
         /// Ownership is released when the row carries no icon, because then the manifest default IS the
         /// right answer and the audit should keep maintaining it.
         /// </summary>
-        private void ApplyOwnedIcon(RibbonButton button, string icon)
+        private void ApplyOwnedIcon(RibbonButton button, DisplayInfo display)
         {
-            ApplyIcon(button, icon);
-            _iconService?.SetIconOwnedByData(button.Name, !string.IsNullOrWhiteSpace(icon));
+            // The line names the picked row's cell; ownership is by the control's name.
+            ApplyIcon(button, display.Icon, display.IconCell);
+            _iconService?.SetIconOwnedByData(button.Name, !string.IsNullOrWhiteSpace(display.Icon));
         }
 
         private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
@@ -1425,6 +1441,9 @@ namespace mbiXaddin.UI.Commands
             public string ScreenTip;
             public string SuperTip;
             public string Icon;
+
+            /// <summary>The config cell <see cref="Icon"/> came from (ConfigCell.Name), for a failure's line.</summary>
+            public string IconCell;
 
             public bool IsComplete =>
                 Label != null && ScreenTip != null &&
