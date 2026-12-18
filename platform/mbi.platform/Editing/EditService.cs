@@ -352,6 +352,7 @@ namespace mbi.platform.editing
             var rekeyed = new List<(string OldKey, PlannedRow Row)>();
             // The table the window expects once its writes here are in, by key and sheet row (#555 re-review 2, R1 S1).
             List<(string Key, int SheetRow)> expected = null;
+            TableSnapshot basis = null;
             bool wrote = false;
             EditTicket end = null;
 
@@ -366,7 +367,7 @@ namespace mbi.platform.editing
                     work.Sets.RemoveAll(s => s.TableId == tableId);
                     wrote = work.PartlyWritten = true;
                     ILookup<int, PlannedSet> setsByRow = sets.ToLookup(s => s.Row.SheetRow);
-                    expected = Expected(expected, tableId);
+                    expected = Expected(expected, ref basis, tableId);
                     foreach (RowSnapshot row in _tables[tableId].Rows.Where(r => setsByRow.Contains(r.SheetRow)))
                     {
                         string key = KeyAfter(schema, row, setsByRow[row.SheetRow]);
@@ -391,7 +392,7 @@ namespace mbi.platform.editing
                     work.Deletes.RemoveAll(d => d.TableId == tableId);
                     wrote = work.PartlyWritten = true;
                     int[] sheetRows = deletes.Select(d => d.Row.SheetRow).OrderBy(r => r).ToArray();
-                    expected = Expected(expected, tableId).Where(e => Array.BinarySearch(sheetRows, e.SheetRow) < 0)
+                    expected = Expected(expected, ref basis, tableId).Where(e => Array.BinarySearch(sheetRows, e.SheetRow) < 0)
                                                           .Select(e => (e.Key, e.SheetRow - ~Array.BinarySearch(sheetRows, e.SheetRow)))
                                                           .ToList();
                     Deleted(work, tableId, table.HeaderRow, sheetRows, tracked);
@@ -411,7 +412,7 @@ namespace mbi.platform.editing
                     work.Inserts.RemoveAll(group.Contains);
                     wrote = work.PartlyWritten = true;
                     int first = table.HeaderRow + 1 + group.Key, count = group.Count();
-                    expected = Expected(expected, tableId).Select(e => (e.Key, e.SheetRow >= first ? e.SheetRow + count : e.SheetRow))
+                    expected = Expected(expected, ref basis, tableId).Select(e => (e.Key, e.SheetRow >= first ? e.SheetRow + count : e.SheetRow))
                                                           .Concat(group.Select((i, n) => (TableReading.KeyOf(schema, i.Source.Values), first + n)))
                                                           .OrderBy(e => e.Item2).ToList();
                     Inserted(work, tableId, table.HeaderRow, group.Key, count, tracked);
@@ -435,9 +436,18 @@ namespace mbi.platform.editing
             return end;
         }
 
-        /// <summary>The table as the window last read it, by key and sheet row, unless the window already expects it changed.</summary>
-        private List<(string Key, int SheetRow)> Expected(List<(string Key, int SheetRow)> expected, string tableId) =>
-            expected ?? _tables[tableId].Rows.Select(r => (r.Key, r.SheetRow)).ToList();
+        /// <summary>
+        /// The table the window expects, by key and sheet row: the one kept, while the table read last is the one it was
+        /// built on; otherwise the last read, which holds every step written before it, as a sort's read again does
+        /// (#555 re-review 3).
+        /// </summary>
+        private List<(string Key, int SheetRow)> Expected(List<(string Key, int SheetRow)> expected, ref TableSnapshot basis, string tableId)
+        {
+            TableSnapshot read = _tables[tableId];
+            if (expected != null && ReferenceEquals(basis, read)) return expected;
+            basis = read;
+            return read.Rows.Select(r => (r.Key, r.SheetRow)).ToList();
+        }
 
         /// <summary>A row a sort moved: read the table again once, find each row by its key, and try once more (3.6.4 step 3).</summary>
         private WriteResult WithRetry(Work work, TableSchema schema, Func<WriteResult> call)
