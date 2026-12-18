@@ -339,6 +339,11 @@ Platform rules a modeless StationX window will meet (facts; the choice is the de
   Office then calls `SetThreadDpiAwarenessContext` with `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE` for its main thread
   (Office DPI page, "Top-level window management"), and the same page warns "You can't rely on the Process DPI
   Awareness" (3.3).
+- The same manifest also declares Common Controls 6 (`Microsoft.Windows.Common-Controls`, 6.0.1.0, read from the binary
+  on 2026-12-18 with `grep -a`, #797), so every window in Excel's process draws with visual styles and comctl32 v6
+  exports `TaskDialogIndirect`. A host without that line (a test runner) loads comctl32 5.82, which has no
+  TaskDialog: `NativeConfirm` (SX-367) therefore activates a Common Controls 6 context of its own around the call,
+  and the gallery's `app.manifest` declares the dependency as Excel does.
 
 ### 3.2 How the add-in's windows scale today
 

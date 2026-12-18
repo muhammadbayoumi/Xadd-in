@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using mbi.platform.designsystem;
 using Oxygen.Tokens;
 
 namespace mbi.platform.window
@@ -206,14 +207,6 @@ namespace mbi.platform.window
         /// <summary><c>destructive-foreground</c>: Close's glyph under the pointer.</summary>
         public Color CloseHoverForeground { get; }
 
-        private static Color Over(Color under, Color over)
-        {
-            if (over.A == 255) return over;
-            float a = over.A / 255f;
-            return Color.FromArgb(
-                (int)Math.Round(over.R * a + under.R * (1 - a)),
-                (int)Math.Round(over.G * a + under.G * (1 - a)),
-                (int)Math.Round(over.B * a + under.B * (1 - a)));
-        }
+        private static Color Over(Color under, Color over) => PackColours.Over(under, over);
     }
 }

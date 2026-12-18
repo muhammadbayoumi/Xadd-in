@@ -188,6 +188,25 @@ namespace mbiXaddin.Infrastructure.UI
             }
         }
 
+        /// <summary>
+        /// Draws the part of the window's border that a docked child control covers, in that child's own paint: a child
+        /// paints over its parent, so a panel docked to an edge hides the border the form draws (#822).
+        /// </summary>
+        protected void DrawBorderUnder(Control child, Graphics g)
+        {
+            GraphicsState state = g.Save();
+            try
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TranslateTransform(-child.Left, -child.Top);
+                DrawBorder(g);
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
         private void DrawBorder(Graphics g)
         {
             Color color = _borderOverride ?? BorderColor;
@@ -292,14 +311,15 @@ namespace mbiXaddin.Infrastructure.UI
             catch { /* teardown race — the timer is unreachable now either way */ }
         }
 
-        // Redraws ONLY the outer border strips — not the full form content.
-        private void InvalidateBorderStrips()
+        // Redraws ONLY the outer border strips — not the full form content. The children under a strip are
+        // invalidated too: a docked child that draws its part of the border (DrawBorderUnder) must recolour with it.
+        internal void InvalidateBorderStrips()
         {
             const int bw = 3;
-            Invalidate(new Rectangle(0, 0, ClientSize.Width, bw));
-            Invalidate(new Rectangle(0, ClientSize.Height - bw, ClientSize.Width, bw));
-            Invalidate(new Rectangle(0, 0, bw, ClientSize.Height));
-            Invalidate(new Rectangle(ClientSize.Width - bw, 0, bw, ClientSize.Height));
+            Invalidate(new Rectangle(0, 0, ClientSize.Width, bw), true);
+            Invalidate(new Rectangle(0, ClientSize.Height - bw, ClientSize.Width, bw), true);
+            Invalidate(new Rectangle(0, 0, bw, ClientSize.Height), true);
+            Invalidate(new Rectangle(ClientSize.Width - bw, 0, bw, ClientSize.Height), true);
         }
 
         // ── Outside-click detection ──────────────────────────────────

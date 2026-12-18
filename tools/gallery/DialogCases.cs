@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using mbiXaddin.Infrastructure.UI;
 
 namespace mbi.gallery
 {
@@ -102,9 +102,6 @@ namespace mbi.gallery
     /// </summary>
     public sealed class DialogRoute
     {
-        // DialogHelper's own pattern: a message or title with any Arabic letter is shown right to left.
-        private static readonly Regex Arabic = new Regex(@"\p{IsArabic}");
-
         public DialogRoute(MessageBoxIcon icon, MessageBoxButtons buttons, MessageBoxDefaultButton defaultButton, bool isRtl)
         {
             Icon = icon;
@@ -155,10 +152,9 @@ namespace mbi.gallery
 
             if (dialogCase.Buttons.HasValue) buttons = dialogCase.Buttons.Value;
 
-            bool isRtl = IsArabic(dialogCase.Message) || IsArabic(dialogCase.Title);
+            // As DialogHelper's Render: a message or title with any Arabic letter is shown right to left.
+            bool isRtl = ModernDialog.IsArabic(dialogCase.Message) || ModernDialog.IsArabic(dialogCase.Title);
             return new DialogRoute(icon, buttons, defaultButton, isRtl);
         }
-
-        private static bool IsArabic(string text) => !string.IsNullOrWhiteSpace(text) && Arabic.IsMatch(text);
     }
 }
