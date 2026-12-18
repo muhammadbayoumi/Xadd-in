@@ -50,7 +50,7 @@ namespace mbi.platform.validation
                     throw new ArgumentException("Two findings of rule " + finding.RuleId + " name the same subjects: a key names one finding.", nameof(findings));
                 _byKey.Add(finding.Key, finding);
                 _counts[(int)finding.Severity]++;
-                if (finding.Severity == Severity.Error) _blocked.UnionWith(finding.Blocks);
+                _blocked.UnionWith(finding.Blocks); // only an Error has any: Finding refuses the rest (ruling R4)
                 if (finding.SectionId == null) noSection.Add(finding);
                 else Add(bySection, finding.SectionId, finding);
                 foreach (EntityRef subject in finding.Subjects) Add(bySubject, subject, finding);
@@ -59,9 +59,9 @@ namespace mbi.platform.validation
             Findings = new ReadOnlyCollection<Finding>(list);
             PassedCount = passedCount;
             InputFingerprint = inputFingerprint;
-            _bySection = bySection.ToDictionary(pair => pair.Key, pair => new ReadOnlyCollection<Finding>(pair.Value), StringComparer.Ordinal);
+            _bySection = bySection.ToDictionary(pair => pair.Key, pair => new ReadOnlyCollection<Finding>(pair.Value), bySection.Comparer);
             _noSection = new ReadOnlyCollection<Finding>(noSection);
-            _bySubject = bySubject.ToDictionary(pair => pair.Key, pair => new ReadOnlyCollection<Finding>(pair.Value));
+            _bySubject = bySubject.ToDictionary(pair => pair.Key, pair => new ReadOnlyCollection<Finding>(pair.Value), bySubject.Comparer);
         }
 
         /// <summary>The findings, in the order the views show them.</summary>
@@ -77,7 +77,7 @@ namespace mbi.platform.validation
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="severity"/> is not one of the three.</exception>
         public int Count(Severity severity)
         {
-            if (severity != Severity.Info && severity != Severity.Warning && severity != Severity.Error)
+            if (!Finding.IsKnown(severity))
                 throw new ArgumentOutOfRangeException(nameof(severity), severity, "A finding is an Error, a Warning or an Info.");
             return _counts[(int)severity];
         }

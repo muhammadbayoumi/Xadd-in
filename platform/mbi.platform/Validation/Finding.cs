@@ -53,7 +53,7 @@ namespace mbi.platform.validation
                        IReadOnlyList<EntityRef> subjects, IReadOnlyList<FixCommand> fixes, IReadOnlyList<string> blocks)
         {
             if (string.IsNullOrWhiteSpace(ruleId)) throw new ArgumentException("A finding names its rule.", nameof(ruleId));
-            if (severity != Severity.Info && severity != Severity.Warning && severity != Severity.Error)
+            if (!IsKnown(severity))
                 throw new ArgumentOutOfRangeException(nameof(severity), severity, "A finding is an Error, a Warning or an Info.");
             if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("A finding says what is wrong.", nameof(title));
 
@@ -137,6 +137,10 @@ namespace mbi.platform.validation
             }
             return key.ToString();
         }
+
+        /// <summary>Whether a severity is one of the three; the one place that says so.</summary>
+        internal static bool IsKnown(Severity severity)
+            => severity == Severity.Info || severity == Severity.Warning || severity == Severity.Error;
 
         private static void Part(StringBuilder key, string text)
             => key.Append(text.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(text);

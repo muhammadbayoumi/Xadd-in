@@ -190,6 +190,15 @@ namespace Platform.Tests.Validation
         }
 
         [Fact]
+        public void A_rule_id_never_reads_as_a_shorter_rule_id_and_a_subject()
+        {
+            Finding none = Make(ruleId: "S|:row:A", subjects: new EntityRef[0]);
+            Finding one = Make(ruleId: "S", subjects: new[] { new EntityRef("row", "A") });
+
+            Assert.NotEqual(none.Key, one.Key);
+        }
+
+        [Fact]
         public void Two_subjects_never_read_as_one_whose_key_holds_the_other()
         {
             Finding two = Make(subjects: new[] { new EntityRef("row", "A"), new EntityRef("row", "B") });
@@ -201,9 +210,9 @@ namespace Platform.Tests.Validation
         [Fact]
         public void The_key_does_not_depend_on_the_culture()
         {
-            string key = Make(ruleId: "i-01", subjects: new[] { new EntityRef("row", "piles/i-1") }).Key;
+            string key = Make(ruleId: "i-01", subjects: new[] { new EntityRef("row", "PILES/I-1") }).Key;
 
-            string turkish = Editing.Under.Culture("tr-TR", () => Make(ruleId: "i-01", subjects: new[] { new EntityRef("row", "PILES/I-1") }).Key);
+            string turkish = Editing.Under.Culture("tr-TR", () => Make(ruleId: "i-01", subjects: new[] { new EntityRef("row", "piles/i-1") }).Key);
 
             Assert.Equal(key, turkish);
         }
