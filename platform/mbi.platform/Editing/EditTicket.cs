@@ -67,6 +67,19 @@ namespace mbi.platform.editing
         Queued,
     }
 
+    /// <summary>What the window tells the user about a batch that was written.</summary>
+    public enum EditNotice
+    {
+        /// <summary>Nothing to tell.</summary>
+        None,
+
+        /// <summary>
+        /// An undo or redo brought rows back into a table that had formulas: the rows hold their values, not their
+        /// formulas (the owner's answer on #793, option 1).
+        /// </summary>
+        RowsBackWithoutFormulas,
+    }
+
     /// <summary>The end of <see cref="EditService.Submit"/>, or of a waiting batch.</summary>
     public sealed class EditTicket
     {
@@ -86,6 +99,9 @@ namespace mbi.platform.editing
 
         /// <summary>The batch this ticket is for.</summary>
         public EditBatch Batch { get; }
+
+        /// <summary>What the window tells the user about a written batch; <see cref="EditNotice.None"/> otherwise.</summary>
+        public EditNotice Notice { get; private set; }
 
         /// <summary>Written, waiting or refused.</summary>
         public EditStatus Status { get; }
