@@ -83,7 +83,8 @@ namespace mbi.gallery
                 var placed = markers.Select(m => ScreenBounds(m.Control)).ToList();
                 record.Markers.AddRange(markers.Select(m => new MarkerRow(m.Element, m.Type)));
 
-                using (Bitmap picture = Native.CopyScreen(area))
+                string path;
+                using (Bitmap picture = CopyArea(area, Native.CopyScreen, a => Native.ComposeWindows(a, BackdropColour), out path))
                 {
                     PaintMarkers(picture, area.Location, placed);
 
@@ -94,6 +95,8 @@ namespace mbi.gallery
                     ScenarioHost.Close(shown);
 
                     picture.Save(Path.Combine(folder, record.File), ImageFormat.Png);
+                    // Named only once the picture is saved: a surface that threw while it closed has none ("none").
+                    record.CapturePath = path;
                 }
                 record.Result = record.Settled ? "captured" : "captured before it settled";
             }
@@ -120,6 +123,31 @@ namespace mbi.gallery
             }
             return record;
         }
+
+        // The screen when it can be read ("screen"); on a desktop of its own (no window on the user's screen), where only
+        // the input desktop is composed and BitBlt is refused, the gallery's windows composed ("composed", no shadows; #648).
+        internal static Bitmap CopyArea(Rectangle area, Func<Rectangle, Bitmap> copyScreen, Func<Rectangle, Bitmap> compose, out string path)
+        {
+            try
+            {
+                Bitmap screen = copyScreen(area);
+                path = "screen";
+                return screen;
+            }
+            catch (ScreenCopyException ex) when (ComposesInstead(ex))
+            {
+                path = "composed";
+                return compose(area);
+            }
+        }
+
+        /// <summary>
+        /// Whether a refused screen copy is the one a desktop of its own gives (ERROR_ACCESS_DENIED), so the windows are
+        /// composed instead. Any other failure stays a failure: a picture on the user's desktop never loses its shadows unseen.
+        /// </summary>
+        internal static bool ComposesInstead(ScreenCopyException ex) => ex != null && ex.Error == ErrorAccessDenied;
+
+        private const int ErrorAccessDenied = 5;
 
         private static string Describe(Exception ex) => ex.GetType().Name + ": " + ex.Message;
 
@@ -229,6 +257,7 @@ namespace mbi.gallery
                     file = r.File,
                     result = r.Result,
                     settled = r.Settled,
+                    capturePath = r.CapturePath,
                     windowDpiAwareness = r.WindowAwareness,
                     windowDpi = r.WindowDpi,
                     bounds = new { x = r.Bounds.X, y = r.Bounds.Y, width = r.Bounds.Width, height = r.Bounds.Height },
@@ -315,6 +344,9 @@ namespace mbi.gallery
             public bool Settled { get; set; }
 
             public string WindowAwareness { get; set; } = "Unknown";
+
+            /// <summary>Which copy drew the picture: "screen", "composed", or "none" when there is no picture.</summary>
+            public string CapturePath { get; set; } = "none";
 
             public int WindowDpi { get; set; }
 

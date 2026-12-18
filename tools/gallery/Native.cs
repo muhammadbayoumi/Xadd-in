@@ -30,7 +30,7 @@ namespace mbi.gallery
                     try
                     {
                         if (!BitBlt(target, 0, 0, area.Width, area.Height, screen, area.X, area.Y, SrcCopy | CaptureBlt))
-                            throw new InvalidOperationException($"BitBlt from the screen failed (error {Marshal.GetLastWin32Error()}).");
+                            throw new ScreenCopyException(Marshal.GetLastWin32Error());
                     }
                     finally
                     {
@@ -46,6 +46,94 @@ namespace mbi.gallery
                 throw;
             }
         }
+
+        /// <summary>
+        /// On a desktop the screen cannot be read from (a capture run on its own desktop, so no window shows on the user's
+        /// screen): composes this process's visible top-level windows that meet the area, bottom first, each as Windows
+        /// renders it (PrintWindow, PW_RENDERFULLCONTENT), cut to the frame it draws. Shadows are not drawn.
+        /// </summary>
+        public static Bitmap ComposeWindows(Rectangle area, Color backdrop)
+        {
+            var windows = new List<IntPtr>();
+            uint self = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            EnumWindows((h, _) =>
+            {
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (pid == self && IsWindowVisible(h) && IsOurs(h)) windows.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            windows.Reverse();
+            var bitmap = new Bitmap(area.Width, area.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.Clear(backdrop);
+                foreach (IntPtr h in windows)
+                {
+                    RECT r;
+                    if (!GetWindowRect(h, out r)) continue;
+                    var whole = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+                    Rectangle source, target;
+                    if (!TryPlace(whole, VisibleFrame(h, whole), area, out source, out target)) continue;
+                    using (var one = new Bitmap(whole.Width, whole.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                    {
+                        bool printed;
+                        using (Graphics wg = Graphics.FromImage(one))
+                        {
+                            IntPtr dc = wg.GetHdc();
+                            try { printed = PrintWindow(h, dc, PwRenderFullContent); }
+                            finally { wg.ReleaseHdc(dc); }
+                        }
+                        if (!printed) throw new InvalidOperationException($"PrintWindow drew nothing for a window of the gallery ({ClassOf(h)}).");
+                        g.DrawImage(one, target, source, GraphicsUnit.Pixel);
+                    }
+                }
+            }
+            return bitmap;
+        }
+
+        /// <summary>
+        /// Whether a window is one the gallery made: a WinForms window, or the shadow Windows draws under its menus.
+        /// The process also owns windows Windows makes for it, such as the input indicator's overlay
+        /// (UAC_InputIndicatorOverlayWnd), which PrintWindow draws as a black square (round 2, should 9).
+        /// </summary>
+        private static bool IsOurs(IntPtr window) => IsGalleryClass(ClassOf(window));
+
+        /// <summary>Whether a window class is the gallery's own: WinForms' windows and the shadow under their menus.</summary>
+        internal static bool IsGalleryClass(string className) =>
+            className != null && (className.StartsWith("WindowsForms10.", StringComparison.Ordinal) || className == "SysShadow");
+
+        /// <summary>
+        /// Where a window goes in the picture of <paramref name="area"/>: <paramref name="source"/> is its visible
+        /// <paramref name="frame"/> within its window rectangle <paramref name="whole"/>, <paramref name="target"/> the same
+        /// frame within the area. False when it is not drawn: off the area, of no size, or the backdrop (the area itself,
+        /// whose fill is the cleared colour).
+        /// </summary>
+        internal static bool TryPlace(Rectangle whole, Rectangle frame, Rectangle area, out Rectangle source, out Rectangle target)
+        {
+            source = target = Rectangle.Empty;
+            if (whole.Width <= 0 || whole.Height <= 0 || whole == area || !frame.IntersectsWith(area)) return false;
+            source = new Rectangle(frame.X - whole.X, frame.Y - whole.Y, frame.Width, frame.Height);
+            target = new Rectangle(frame.X - area.X, frame.Y - area.Y, frame.Width, frame.Height);
+            return true;
+        }
+
+        private static string ClassOf(IntPtr window)
+        {
+            var name = new System.Text.StringBuilder(256);
+            GetClassName(window, name, name.Capacity);
+            return name.ToString();
+        }
+
+        private const uint PwRenderFullContent = 2;
+
+        private delegate bool EnumWindowsProc(IntPtr window, IntPtr data);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr data);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+        [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
 
         /// <summary>The frame Windows draws, without the invisible resize borders; the window rectangle if unknown.</summary>
         public static Rectangle VisibleFrame(IntPtr window, Rectangle fallback)
@@ -160,5 +248,17 @@ namespace mbi.gallery
 
         /// <summary>The display scale in percent: 100, 150, 200.</summary>
         public int ScalePercent => Dpi == 0 ? 0 : (int)Math.Round(Dpi * 100.0 / 96.0);
+    }
+
+    /// <summary>The screen could not be copied (BitBlt failed); <see cref="Error"/> is Windows' error code.</summary>
+    internal sealed class ScreenCopyException : InvalidOperationException
+    {
+        public ScreenCopyException(int error) : base($"BitBlt from the screen failed (error {error}).")
+        {
+            Error = error;
+        }
+
+        /// <summary>Windows' error code from BitBlt: 5 (access denied) on a desktop that is not the input desktop.</summary>
+        public int Error { get; }
     }
 }

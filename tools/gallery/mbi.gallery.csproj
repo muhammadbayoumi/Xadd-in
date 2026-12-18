@@ -53,6 +53,15 @@
     <!-- What FluentDialog itself compiles against: the buzz decision and the product name it signs with. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\BuzzPolicy.cs" Link="Shipped\BuzzPolicy.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Shipped\Identity.cs" />
+    <!-- The module window (W-S6 part 1, #306): Windows' own calls behind the shell window and its drawn frame. -->
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Shipped\NativeShellWindowApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeWindowFrameApi.cs" Link="Shipped\NativeWindowFrameApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Shipped\NativeDpiApi.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The shipped window: ShellWindow, WindowView and its parts. -->
+    <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
   </ItemGroup>
 
 </Project>
