@@ -65,7 +65,7 @@ namespace RebarX.Core.Tests
                 { "example-p1", 140 },
                 { "example-p1-whole-mm", 140 },
                 { "example-p1-projection", 156 },
-                { "projection-reaches-the-cut-off", 181 },
+                { "projection-reaches-the-cut-off", 345 },
                 { "stock-off-the-step", 13 },
                 { "stock-off-the-step-size-change", 14 },
                 { "stock-off-the-25-step-at-1-mm", 140 },

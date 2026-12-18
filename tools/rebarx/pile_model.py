@@ -258,7 +258,8 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
 
 def longitudinal_bars(groups, stock, lap_phi, step):
     bars = []
-    for start, end, d, lines in sorted(groups, key=lambda g: (g[0], -g[1], -g[2])):
+    # A run that projects into the cap is ordered as starting at the top: a projection renumbers no mark (#808).
+    for start, end, d, lines in sorted(groups, key=lambda g: (max(0.0, g[0]), -g[1], -g[2])):
         n, full, last = pieces(end - start, stock, lap_phi * d, step)
         if full:
             bars.append(dict(role="longitudinal", shape="straight", bar=d, length=ceil_mm(stock, step),
@@ -575,19 +576,30 @@ def cases():
         note="Which runs reach the cut-off and project (#788): K1, 8T25 to 600 then 12T25: the 4 bars added start a lap "
              "(1000) above 600, which is at the cut-off, so they project 40 x 25 = 1000 as the first 8 do. K2, 12T32 to "
              "3 m then 12T25, the lower bars running up the smaller bar's lap: the T32 runs project 40 x 32 = 1280, the "
-             "T25 runs start 2 m down and do not.",
+             "T25 runs start 2 m down and do not; the T32 bars keep their marks ahead of the T25, as without a "
+             "projection. K3, 12T32 to 500 then 12T25: the T25 runs, a line's second run, start a lap (1000) above 500, at "
+             "the cut-off, so they project too (#808 gate). K4, 22T20 the whole 12 m: each run, 12800 with its projection, "
+             "is cut into a stock bar from -800 and the rest from 10400, so S-01 finds the stock lap from 10400 to 11200, "
+             "where it would find none without the projection (#808 gate).",
         input=dict(preferences=preferences(40.0, 60.0, 40.0, lap_bar="Smaller", lap_position="LowerBarsRunUp", projection=40.0),
                    types=[dict(mark="K1", diameter=1000.0, cover=75.0, cageLength=9000.0, piles=2),
-                          dict(mark="K2", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=3)],
+                          dict(mark="K2", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=3),
+                          dict(mark="K3", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=2),
+                          dict(mark="K4", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2)],
                    longitudinal=[{"type": "K1", "from": 0.0, "to": 600.0, "count": 8, "bar": 25.0},
                                  {"type": "K1", "from": 600.0, "to": 9000.0, "count": 12, "bar": 25.0},
                                  {"type": "K2", "from": 0.0, "to": 3000.0, "count": 12, "bar": 32.0},
-                                 {"type": "K2", "from": 3000.0, "to": 12000.0, "count": 12, "bar": 25.0}],
+                                 {"type": "K2", "from": 3000.0, "to": 12000.0, "count": 12, "bar": 25.0},
+                                 {"type": "K3", "from": 0.0, "to": 500.0, "count": 12, "bar": 32.0},
+                                 {"type": "K3", "from": 500.0, "to": 12000.0, "count": 12, "bar": 25.0},
+                                 {"type": "K4", "from": 0.0, "to": 12000.0, "count": 22, "bar": 20.0}],
                    spiral=[{"type": "K1", "from": 0.0, "to": 9000.0, "bar": 10.0, "pitch": 150.0},
-                           {"type": "K2", "from": 0.0, "to": 12000.0, "bar": 12.0, "pitch": 150.0}],
+                           {"type": "K2", "from": 0.0, "to": 12000.0, "bar": 12.0, "pitch": 150.0},
+                           {"type": "K3", "from": 0.0, "to": 12000.0, "bar": 12.0, "pitch": 150.0},
+                           {"type": "K4", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0}],
                    ring=[{"type": "K1", "from": 0.0, "to": 9000.0, "bar": 16.0, "spacing": 2500.0},
                          {"type": "K2", "from": 0.0, "to": 12000.0, "bar": 20.0, "spacing": 2500.0}],
-                   piles=grid("K", "K1", 2) + grid("J", "K2", 3)))
+                   piles=grid("K", "K1", 2) + grid("J", "K2", 3) + grid("H", "K3", 2) + grid("G", "K4", 2)))
     yield dict(
         id="spiral-sizes-and-ring-zones",
         note="Two types, laps 40/48/30. Q1: two spiral sizes (the T16 sets the cage), rings at 2 m then 3 m sharing "
