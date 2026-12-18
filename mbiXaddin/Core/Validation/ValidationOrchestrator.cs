@@ -150,7 +150,10 @@ namespace mbiXaddin.Core.Validation
 
             // Final verdict lines (ERROR/CRITICAL level) via report logger.
             // skipDetails=true because each field was already logged above in real time.
-            _reportLogger.Log(report, skipDetails: true, outcome: context.FailureOutcome, sourceTable: context.SourceTable);
+            string outcome = context.CriticalOutcome != null && !ConfigRowRule.Keeps(report.Results, context.DropIgnoresFields)
+                ? context.CriticalOutcome
+                : context.FailureOutcome;
+            _reportLogger.Log(report, skipDetails: true, outcome: outcome, sourceTable: context.SourceTable);
             return report;
         }
 

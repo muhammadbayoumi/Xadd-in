@@ -41,6 +41,7 @@
     <!-- ValidationOrchestrator: each config finding logged once, at its own level (#700, L2 of #706). -->
     <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationOrchestrator.cs" Link="ValidationOrchestrator.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\CacheReadBackReview.cs" Link="CacheReadBackReview.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\ConfigRowRule.cs" Link="ConfigRowRule.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Logging\FindingCodes.cs" Link="FindingCodes.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Logging\ConfigCell.cs" Link="ConfigCell.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationLogBridge.cs" Link="ValidationLogBridge.cs" />

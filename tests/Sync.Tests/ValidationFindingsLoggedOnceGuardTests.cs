@@ -38,18 +38,107 @@ namespace Sync.Tests
         }
 
         [Fact]
-        public void The_metadata_fetch_tells_the_validator_the_row_is_kept()
+        public void The_metadata_fetch_tells_the_validator_what_happens_to_the_row()
         {
             string dense = SourceTextGuard.Dense(
                 Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
-            string body = SourceTextGuard.Body(dense, "privatevoidValidateAndAlertBatch<T>(");
+            string body = SourceTextGuard.Body(dense, "privateList<T>KeepRowsWithoutCriticalFindings<T>(");
 
             Assert.Contains("FailureOutcome=MetadataRowKeptOutcome", body);
+            Assert.Contains("CriticalOutcome=MetadataRowDroppedOutcome", body);
             Assert.Contains("SourceTable=sourceTable", body);
         }
 
         [Fact]
-        public void The_kept_outcome_does_not_claim_a_rejection()
+        public void The_metadata_fetch_leaves_out_the_rows_the_rule_drops()
+        {
+            // #729: the fetch runs ConfigRowRule.LeaveOutCriticalRows on the fetched list itself (Core.Tests'
+            // ConfigRowRuleTests run it), so nothing it leaves out is saved or registered.
+            string dense = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            string body = SourceTextGuard.Body(dense, "privateList<T>KeepRowsWithoutCriticalFindings<T>(");
+
+            Assert.Contains("varleftOut=ConfigRowRule.LeaveOutCriticalRows(_validator,rows,", body);
+            Assert.DoesNotContain("returnnewList<T>();}", body.Substring(0, body.IndexOf("catch", StringComparison.Ordinal)));
+        }
+
+        [Theory]
+        [InlineData("rawDefs", "defsLeftOut")]
+        [InlineData("rawCols", "colsLeftOut")]
+        [InlineData("rawSources", "sourcesLeftOut")]
+        [InlineData("rawMaps", "mapsLeftOut")]
+        public void The_completeness_gate_counts_the_rows_left_out(string raw, string leftOut)
+        {
+            // #749 gate, arch-req SHOULD-2: a tab whose every row is Critical must not read "raw errors: 0" alone.
+            string meta = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            var calls = SourceTextGuard.CallArguments(meta, "CollectCriticalFailure(");
+            Assert.Contains(calls, c => c.EndsWith("," + raw + "," + leftOut + ".Count"));
+        }
+
+        [Fact]
+        public void The_keys_left_out_reach_the_orphan_cleanup_of_a_fresh_sync()
+        {
+            // The owner's answer on #729: a left-out row's local data is kept. Core.Tests'
+            // ReconciliationExecutorGateTests run the cleanup with the keys; this holds the wiring.
+            string meta = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            string run = SourceTextGuard.Body(meta, "privateasyncTaskRunOnlinePipeline(");
+            Assert.Contains("LastLeftOut=LeftOutConfigKeys.None;", run);
+            Assert.Contains("LastLeftOut=newLeftOutConfigKeys(defsLeftOut.Select(d=>(d.ENTITY_KEY,d.DISPLAY_NAME)),sourcesLeftOut.Select(src=>(src.TARGET_ENTITY_KEY,src.SOURCE_KEY)));", run);
+            // A blank link is not a reason to leave a source out: the read-back cannot see it (r2 MUST-1).
+            Assert.Contains("KeepRowsWithoutCriticalFindings(rawSources.Valid,", run);
+            Assert.Contains(",SourceSkipValidationFields);", run.Substring(run.IndexOf("KeepRowsWithoutCriticalFindings(rawSources.Valid,", StringComparison.Ordinal)));
+            Assert.Contains("DropIgnoresFields=dropIgnoresFields", SourceTextGuard.Body(meta, "privateList<T>KeepRowsWithoutCriticalFindings<T>("));
+            Assert.True(run.IndexOf("LastLeftOut=LeftOutConfigKeys.None;", StringComparison.Ordinal)
+                        < run.IndexOf("KeepRowsWithoutCriticalFindings(", StringComparison.Ordinal),
+                "LastLeftOut must be reset before this run's filter.");
+
+            string sync = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"));
+            // On every run, not only a Fresh one: a cache load reads the keys back (#749 gate r3).
+            Assert.Contains("_reconciler.Reconcile(report,gate,tierNow,metaOutcome,_metaOrchestrator.LastLeftOut);", sync);
+
+            // Saved with the freshness marker of the generation that left them out, and read back on a cache load.
+            int marker = run.IndexOf("EntityKey=MetaSyncKey,", StringComparison.Ordinal);
+            Assert.True(marker >= 0, "The freshness marker is gone - re-anchor this guard.");
+            Assert.Contains("EntityKey=LeftOutStateKey,SourceKey=", run.Substring(marker));
+            Assert.Contains("SourceVersion=LastLeftOut.Serialize()", run.Substring(marker));
+            string load = SourceTextGuard.Body(meta, "publicboolLoadFromSqlite(");
+            Assert.True(load.IndexOf("LastLeftOut=ReadLeftOutKeys();", StringComparison.Ordinal)
+                        > load.IndexOf("BuildAndRegister(", StringComparison.Ordinal),
+                "LoadFromSqlite must read the left-out keys back after it registers the cache.");
+            Assert.Contains("LeftOutConfigKeys.Parse(_db.GetSyncState(LeftOutStateKey)?.SourceVersion)",
+                SourceTextGuard.Body(meta, "privateLeftOutConfigKeysReadLeftOutKeys("));
+
+            // Ingestion would empty a registered table with no sources; one whose sources were left out keeps its rows.
+            string ingest = SourceTextGuard.Body(sync, "privateasyncTask<EntitySyncResult>IngestEntitySafeAsync(");
+            int guard = ingest.IndexOf("if(!context.HasActiveSources&&_metaOrchestrator.LastLeftOut.HasSourcesLeftOutFor(context.EntityKey))", StringComparison.Ordinal);
+            Assert.True(guard >= 0, "The left-out-sources guard is gone.");
+            Assert.True(guard < ingest.IndexOf("_ingestion.IngestEntityAsync(", StringComparison.Ordinal), "The guard must come before ingestion.");
+            Assert.Contains("Skipped=true", ingest.Substring(guard, 400));
+        }
+
+        [Fact]
+        public void Every_tab_is_filtered_before_the_gate_the_save_and_the_registry()
+        {
+            string dense = SourceTextGuard.Dense(
+                Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
+            string body = SourceTextGuard.Body(dense, "privateasyncTaskRunOnlinePipeline(");
+
+            int gate = body.IndexOf("CollectCriticalFailure(", StringComparison.Ordinal);
+            int save = body.IndexOf("PersistTier1ToSqlite(", StringComparison.Ordinal);
+            int build = body.IndexOf("BuildAndRegister(", StringComparison.Ordinal);
+            Assert.True(gate >= 0 && save > gate && build > save, "The pipeline's order changed - re-anchor this guard.");
+
+            foreach (var tab in new[] { "rawDefs", "rawCols", "rawSources", "rawMaps", "rawViews", "rawRibbonControls" })
+            {
+                int at = body.IndexOf("KeepRowsWithoutCriticalFindings(" + tab + ".Valid,", StringComparison.Ordinal);
+                Assert.True(at >= 0 && at < gate, tab + " must be filtered before the completeness gate.");
+            }
+        }
+
+        [Fact]
+        public void The_kept_outcome_does_not_claim_a_rejection_and_the_dropped_one_says_left_out()
         {
             // Read unscrubbed: the outcome is a string literal.
             string path = Path.Combine(SourceTextGuard.RepoRoot(),
@@ -61,6 +150,11 @@ namespace Sync.Tests
 
             Assert.Contains("kept", line, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("reject", line, StringComparison.OrdinalIgnoreCase);
+
+            int dropAt = source.IndexOf("MetadataRowDroppedOutcome =", StringComparison.Ordinal);
+            Assert.True(dropAt >= 0, "MetadataRowDroppedOutcome is gone - re-anchor this guard.");
+            string dropped = source.Substring(dropAt, source.IndexOf(';', dropAt) - dropAt);
+            Assert.Contains("left out", dropped, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]

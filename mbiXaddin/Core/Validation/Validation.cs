@@ -147,6 +147,19 @@ namespace mbiXaddin.Core.Validation
         /// </summary>
         public string FailureOutcome { get; set; }
 
+        /// <summary>
+        /// What the caller does with a row that has a Critical finding, when that differs from
+        /// <see cref="FailureOutcome"/> (the metadata fetch leaves such a row out, #729). Null: FailureOutcome.
+        /// </summary>
+        public string CriticalOutcome { get; set; }
+
+        /// <summary>
+        /// Fields whose Critical findings do not leave a row out (ConfigRowRule.Keeps): SOURCE_URI, which is never
+        /// cached, so the read-back cannot check it and the fetch must not drop on it either (#729). The finding
+        /// is still logged. Null: every field counts.
+        /// </summary>
+        public ICollection<string> DropIgnoresFields { get; set; }
+
         public static ValidationContext Default =>
             new ValidationContext();
 

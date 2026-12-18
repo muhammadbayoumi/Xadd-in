@@ -117,6 +117,115 @@ namespace Core.Tests
 
         // ── scenario ──
 
+        // ── #729: a config row left out for a Critical finding is hidden, not removed (owner: «Keep the data») ──
+
+        [Fact]
+        public void FreshRun_KeepsTheTableOfADefinitionLeftOutThisSync()
+        {
+            var (store, _, exec) = Build();
+            store.SeedState(SyncedState("ORPHAN_TBL", "SRC", "SA"));
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: false, metadataFresh: true),
+                LicenseTier.Free, MetadataOutcome.Fresh,
+                new LeftOutConfigKeys(new[] { ("ORPHAN_TBL", "Orphan") }, null));
+
+            Assert.DoesNotContain("ORPHAN_TBL", store.Dropped);
+            Assert.DoesNotContain("ORPHAN_TBL", store.ClearedStates);
+            Assert.DoesNotContain("ORPHAN_TBL|SRC", store.DeletedStates);
+        }
+
+        [Fact]
+        public void FreshRun_KeepsTheRowsOfASourceLeftOutThisSync_AndStillCleansAnotherOrphanSource()
+        {
+            var (store, _, exec) = Build();
+            store.SeedState(SyncedState("KEEP", "BAD_URI_SRC", "SA"));   // its source row is left out
+            store.SeedState(SyncedState("KEEP", "GONE_SRC", "SA"));      // its source row was removed
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: false, metadataFresh: true),
+                LicenseTier.Free, MetadataOutcome.Fresh,
+                new LeftOutConfigKeys(null, new[] { ("KEEP", "BAD_URI_SRC") }));
+
+            Assert.DoesNotContain("KEEP|BAD_URI_SRC", store.DeletedStates);
+            Assert.Contains("KEEP|GONE_SRC", store.DeletedStates);
+            Assert.Contains("ORPHAN_TBL", store.Dropped);   // a truly removed table still goes
+        }
+
+        [Fact]
+        public void LeftOutKeys_IgnoreBlankKeys_AndMatchWithoutCase()
+        {
+            var keys = new LeftOutConfigKeys(
+                new[] { ("", "x"), ("  ", "x"), ((string)null, "x"), ("T_A", "A") },
+                new[] { ("T_B", ""), ("T_B", "S1"), ("", "S9") });
+
+            Assert.True(keys.KeepsTable("t_a"));
+            Assert.False(keys.KeepsTable(""));
+            Assert.True(keys.KeepsState("T_A", "ANY"));
+            Assert.True(keys.KeepsState("t_b", "s1"));
+            Assert.False(keys.KeepsState("T_B", "S2"));
+            Assert.True(keys.KeepsState("T_B", ""));          // a left-out source with a blank key is still one
+            Assert.False(keys.KeepsState("", "S9"));          // a source linked to no table protects nothing
+            Assert.True(keys.HasSourcesLeftOutFor("t_b"));
+            Assert.False(keys.HasSourcesLeftOutFor("T_A"));
+            Assert.Single(keys.Definitions);
+            Assert.True(LeftOutConfigKeys.None.IsEmpty);
+        }
+
+        [Fact]
+        public void LeftOutKeys_SurviveTheCacheRecord_RoundTrip()
+        {
+            // #749 gate r3: the keys are saved beside the metadata cache, so a cache boot or a restart knows them.
+            var keys = new LeftOutConfigKeys(
+                new[] { ("T_A", "Diesel\tprices"), ("T_C", null) },
+                new[] { ("T_B", "S1"), ("T_B", "") });
+
+            var back = LeftOutConfigKeys.Parse(keys.Serialize());
+
+            Assert.True(back.KeepsTable("T_A"));
+            Assert.True(back.KeepsTable("T_C"));
+            Assert.True(back.KeepsState("T_B", "S1"));
+            Assert.True(back.KeepsState("T_B", ""));
+            Assert.True(back.HasSourcesLeftOutFor("T_B"));
+            Assert.Contains(back.Definitions, d => d.Key == "T_A" && d.Value == "Diesel prices");
+            Assert.Equal(2, back.Definitions.Count());
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("garbage")]
+        [InlineData("X\ta\tb")]
+        public void LeftOutKeys_FromNoRecordOrAnUnreadableOne_AreNone(string text)
+        {
+            Assert.True(LeftOutConfigKeys.Parse(text).IsEmpty);
+        }
+
+        [Fact]
+        public void VerifiedDowngrade_AlsoPurgesATableKeptBecauseItsDefinitionIsLeftOut()
+        {
+            // #749 gate r2 SHOULD-1: a left-out definition has no tier to compare, so a downgrade takes its table.
+            var (store, lib, exec) = Build();
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: true, metadataFresh: false),
+                LicenseTier.Free, MetadataOutcome.Stale,
+                new LeftOutConfigKeys(new[] { ("ORPHAN_TBL", "Orphan Library") }, null));
+
+            Assert.Contains("ORPHAN_TBL", store.Dropped);
+            Assert.Contains("Orphan Library", lib.Cleaned);
+        }
+
+        [Fact]
+        public void RegionChange_AlsoTruncatesATableKeptBecauseItsDefinitionIsLeftOut()
+        {
+            var (store, _, exec) = Build();
+            store.SeedState(SyncedState("ORPHAN_TBL", "SRC", "EG"));   // other-region rows under SA
+
+            exec.Reconcile(new SyncReport(), new ReconciliationGate(licenseVerified: true, metadataFresh: false),
+                LicenseTier.Premium, MetadataOutcome.Stale,
+                new LeftOutConfigKeys(new[] { ("ORPHAN_TBL", "Orphan") }, null));
+
+            Assert.Contains("ORPHAN_TBL", store.Truncated);
+        }
+
         private static (RecordingReconcileStore store, RecordingLibraryCleaner lib, ReconciliationExecutor exec) Build()
         {
             var store = new RecordingReconcileStore();

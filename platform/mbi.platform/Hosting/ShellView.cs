@@ -34,6 +34,30 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
+    /// The one order a view goes on its window, which ShellHost and the gallery both follow so the gallery pictures the
+    /// window the add-in builds (#738): the frame on the window, the parts in it, then the content shown.
+    /// </summary>
+    public static class ShellViews
+    {
+        /// <summary>
+        /// Puts <paramref name="view"/>'s frame on <paramref name="window"/>, fills the window with its root, and shows
+        /// <paramref name="content"/>. Call it inside the window's DPI context, once the window's handle exists.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+        public static void Mount(ShellWindow window, IShellView view, WindowContent content, IShellContent bodies, ShellViewInfo info)
+        {
+            if (window == null) throw new ArgumentNullException(nameof(window));
+            if (view == null) throw new ArgumentNullException(nameof(view));
+            if (content == null) throw new ArgumentNullException(nameof(content));
+            if (bodies == null) throw new ArgumentNullException(nameof(bodies));
+            if (info == null) throw new ArgumentNullException(nameof(info));
+            window.Frame = view.Frame;
+            window.SetContent(view.Root);
+            view.Show(content, bodies, info);
+        }
+    }
+
+    /// <summary>
     /// What the window shows of a module's content that part 6's data does not hold: the product's name and glyph and the
     /// workbook's name, for the Form's text (Alt+Tab, screen readers) and wherever W-S6 draws them.
     /// </summary>

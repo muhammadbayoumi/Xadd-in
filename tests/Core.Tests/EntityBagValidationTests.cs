@@ -7,7 +7,7 @@ namespace Core.Tests
 {
     /// <summary>
     /// D4b/D2: every entity's Validate() must cover its JSON config bags via ConfigValidator, so the
-    /// fetch-time ValidateAndAlertBatch surfaces malformed bags, silent key typos and out-of-range
+    /// fetch-time KeepRowsWithoutCriticalFindings surfaces malformed bags, silent key typos and out-of-range
     /// values as persistent alerts. These tests drive Validate() end-to-end per entity.
     /// </summary>
     public class EntityBagValidationTests
