@@ -311,14 +311,15 @@ namespace mbiXaddin.Infrastructure.UI
             catch { /* teardown race — the timer is unreachable now either way */ }
         }
 
-        // Redraws ONLY the outer border strips — not the full form content.
+        // Redraws ONLY the outer border strips — not the full form content. The children under a strip are
+        // invalidated too: a docked child that draws its part of the border (DrawBorderUnder) must recolour with it.
         internal void InvalidateBorderStrips()
         {
             const int bw = 3;
-            Invalidate(new Rectangle(0, 0, ClientSize.Width, bw));
-            Invalidate(new Rectangle(0, ClientSize.Height - bw, ClientSize.Width, bw));
-            Invalidate(new Rectangle(0, 0, bw, ClientSize.Height));
-            Invalidate(new Rectangle(ClientSize.Width - bw, 0, bw, ClientSize.Height));
+            Invalidate(new Rectangle(0, 0, ClientSize.Width, bw), true);
+            Invalidate(new Rectangle(0, ClientSize.Height - bw, ClientSize.Width, bw), true);
+            Invalidate(new Rectangle(0, 0, bw, ClientSize.Height), true);
+            Invalidate(new Rectangle(ClientSize.Width - bw, 0, bw, ClientSize.Height), true);
         }
 
         // ── Outside-click detection ──────────────────────────────────

@@ -125,13 +125,15 @@ namespace mbiXaddin.Infrastructure.UI
 
         /// <summary>
         /// The contract's check of a confirm label, run before any dialog is built so that a module bug fails loudly
-        /// and never reaches a fallback: 1 to <see cref="MaxConfirmLabelLength"/> characters, and a row (Cancel, the
-        /// spacing, the action) that fits the dialog's widest content at the process's DPI.
+        /// and never reaches a fallback: 1 to <see cref="MaxConfirmLabelLength"/> characters with no white space at either
+        /// end, and a row (Cancel, the spacing, the action) that fits the dialog's widest content at the process's DPI.
         /// </summary>
         public static void CheckConfirmLabel(string confirmLabel)
         {
             if (string.IsNullOrWhiteSpace(confirmLabel))
                 throw new ArgumentException("A confirmation names its action.", nameof(confirmLabel));
+            if (confirmLabel.Trim() != confirmLabel)
+                throw new ArgumentException("A confirm label has no white space at either end.", nameof(confirmLabel));
             if (confirmLabel.Length > MaxConfirmLabelLength)
                 throw new ArgumentException($"A confirm label has at most {MaxConfirmLabelLength} characters.", nameof(confirmLabel));
             if (ConfirmRowWidth(confirmLabel) > MaxFormWidth - ContentPad * 2)
