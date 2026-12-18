@@ -141,11 +141,14 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// A bar size as the sheet writes it: "T" and the diameter in mm, as the BBS page the owner answered drew it. The
-        /// steel's letter is checked against the owner's copy of BS 8666:2005 when it is read (#310 issuecomment-7651189388,
-        /// answer 3).
+        /// A bar size as the sheet writes it: the reference's steel letter and the diameter in mm, as the BBS page the owner
+        /// answered drew it (#310 issuecomment-7651189388, answer 3). In BS 8666:2005 the letter is H (Table 1, grade B500A,
+        /// B500B or B500C), so a 25 mm bar reads H25 (#669 issuecomment-7799899845).
         /// </summary>
-        public static string Size(double bar) => "T" + bar.ToString(CultureInfo.InvariantCulture);
+        /// <param name="bar">The bar diameter, mm.</param>
+        /// <param name="reference">The project's bar-shapes reference.</param>
+        public static string Size(double bar, BarShapeReference reference) =>
+            BarShapes.SteelLetter(reference) + bar.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
         /// A mass as the sheet prints it, in kg to 0.1, half up as Excel shows it: the value goes through decimal, which keeps
@@ -170,12 +173,12 @@ namespace mbi.rebarx.ui.results
             {
                 CellValue.FromText(type.Mark),
                 CellValue.FromText(bar.Mark),
-                CellValue.FromText(Size(bar.Bar)),
+                CellValue.FromText(Size(bar.Bar, bar.ShapeReference)),
                 CellValue.FromNumber(bar.Piles),
                 CellValue.FromNumber(bar.PerPile),
                 CellValue.FromNumber(bar.Total),
                 CellValue.FromNumber(bar.Length),
-                bar.ShapeCode == null ? CellValue.Empty : CellValue.FromText(bar.ShapeCode),
+                CellValue.FromText(bar.ShapeCode),
                 Optional(bar.A),
                 Optional(bar.B),
                 Optional(bar.C),

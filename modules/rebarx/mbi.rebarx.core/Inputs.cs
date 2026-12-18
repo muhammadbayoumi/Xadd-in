@@ -23,7 +23,7 @@ namespace mbi.rebarx.core
         /// The project's values, Settings, the page's name the owner chose (#310 issuecomment-7761283160): stock length,
         /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three
         /// options for where the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the
-        /// rings are spread, the spiral's end turns and how cut lengths are rounded (one row).
+        /// rings are spread, the spiral's end turns, how cut lengths are rounded and the bar-shapes reference (one row).
         /// </summary>
         public const string Settings = "Settings";
 
@@ -77,6 +77,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: the step cut lengths are rounded up to (<see cref="mbi.rebarx.core.CutLengthRounding"/>).</summary>
         public const string CutLengthRounding = "CutLengthRounding";
+
+        /// <summary>Column: the standard the bar shapes are read from (<see cref="mbi.rebarx.core.BarShapeReference"/>).</summary>
+        public const string BarShapeReference = "BarShapeReference";
 
         /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
         public const string Type = "Type";
@@ -270,6 +273,18 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// The standard every bar's shape code, its dimension letters and the steel's letter are read from (#669: a RebarX
+    /// setting, BS 8666 its first value, and other references may follow). <see cref="BarShapes"/> holds what each gives.
+    /// </summary>
+    public enum BarShapeReference
+    {
+        /// <summary>
+        /// BS 8666:2005, the owner's choice for the first reference (#669 issuecomment-7799899845): the default.
+        /// </summary>
+        Bs8666Of2005 = 0,
+    }
+
+    /// <summary>
     /// The project's values for the piles calculation, the Settings page (#231: the least information, grown later).
     /// A value set here is written once for the project, and a pile type writes only what differs (#310
     /// issuecomment-7747486697).
@@ -307,6 +322,7 @@ namespace mbi.rebarx.core
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
         /// <param name="cutLengthRounding">The step every bar's cut length is rounded up to.</param>
+        /// <param name="barShapeReference">The standard the bar shapes are read from.</param>
         /// <param name="cover">
         /// The clear cover to the spiral, mm, that a type which gives none takes; NaN when blank, refused only if a type
         /// takes it.
@@ -318,7 +334,8 @@ namespace mbi.rebarx.core
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
-                               CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm, double cover = double.NaN)
+                               CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
+                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005, double cover = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -332,6 +349,7 @@ namespace mbi.rebarx.core
             RingDistribution = ringDistribution;
             SpiralEndTurns = spiralEndTurns;
             CutLengthRounding = cutLengthRounding;
+            BarShapeReference = barShapeReference;
             Cover = cover;
         }
 
@@ -379,6 +397,9 @@ namespace mbi.rebarx.core
         {
             get { return BarCutting.Step(CutLengthRounding); }
         }
+
+        /// <summary>The standard the bar shapes are read from; a value outside the enum is refused.</summary>
+        public BarShapeReference BarShapeReference { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>

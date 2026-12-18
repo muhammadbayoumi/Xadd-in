@@ -78,7 +78,7 @@ namespace mbi.rebarx.ui.results
             var bySize = new Dictionary<string, Size>(StringComparer.Ordinal);
             foreach (ScheduleBar bar in bbs.Written.SelectMany(t => t.Bars))
             {
-                string text = BbsSchedule.Size(bar.Bar);
+                string text = BbsSchedule.Size(bar.Bar, bar.ShapeReference);
                 Size size;
                 if (!bySize.TryGetValue(text, out size)) bySize.Add(text, size = new Size(text, bar.Bar));
                 size.Diameter = Math.Min(size.Diameter, bar.Bar);

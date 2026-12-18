@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="440" height="1161" viewBox="0 0 440 1161" font-family="monospace">
-<title>P1&apos;s elevation: 20T25, ten of them stopping at 12.000 m</title>
+<title>P1&apos;s elevation: 20H25, ten of them stopping at 12.000 m</title>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <g data-layer="concrete" data-role="drawing.concrete" data-hit-priority="0">
 <path d="M65.09,28 305.09,28 305.09,988 65.09,988Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
@@ -312,11 +312,11 @@
 <text x="337.82" y="401.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="337.82" dy="0.35em">B</tspan></text>
 <text x="32.36" y="801.33" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="32.36" dy="0.35em">C</tspan></text>
 <text x="337.82" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="337.82" dy="0.35em">C</tspan></text>
-<text x="370.55" y="321.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">20T25</tspan></text>
-<text x="370.55" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">10T25</tspan></text>
-<text x="370.55" y="138.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">T12@100</tspan></text>
-<text x="370.55" y="618.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">T12@150</tspan></text>
-<text x="185.09" y="1027.27" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="185.09" dy="0.35em">P1 · rings T16 @ 2.00 m</tspan></text>
+<text x="370.55" y="321.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">20H25</tspan></text>
+<text x="370.55" y="801.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">10H25</tspan></text>
+<text x="370.55" y="138.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">H12@100</tspan></text>
+<text x="370.55" y="618.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="370.55" dy="0.35em">H12@150</tspan></text>
+<text x="185.09" y="1027.27" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="185.09" dy="0.35em">P1 · rings H16 @ 2.00 m</tspan></text>
 <text x="185.09" y="1062.18" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="185.09" dy="0.35em">drawn 4× as tall as wide · vertical 0.27</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
@@ -609,7 +609,7 @@
 <rect x="34.55" y="614.67" width="30.55" height="0"/>
 <rect x="34.55" y="988" width="30.55" height="0"/>
 </g>
-<text x="28" y="1096.18" font-size="12" fill="#2b2b2b">P1&apos;s elevation: 20T25, ten of them stopping at 12.000</text>
+<text x="28" y="1096.18" font-size="12" fill="#2b2b2b">P1&apos;s elevation: 20H25, ten of them stopping at 12.000</text>
 <text x="28" y="1112.18" font-size="12" fill="#2b2b2b">m</text>
 <text x="28" y="1128.18" font-size="11" fill="#6b6b6b">extents [-0.785, -19.391 .. 0.927, 0] m; local origin</text>
 <text x="28" y="1144.18" font-size="11" fill="#6b6b6b">(0, 0); vertical exaggeration 0.267; bounds dashed</text>

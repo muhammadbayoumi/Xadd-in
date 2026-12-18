@@ -53,9 +53,9 @@ namespace RebarX.UI.Tests
                 ScheduleBar bar = bars[i].Bar;
                 Assert.Equal(new[]
                 {
-                    CellValue.FromText(bars[i].Type), CellValue.FromText(bar.Mark), CellValue.FromText(BbsSchedule.Size(bar.Bar)),
+                    CellValue.FromText(bars[i].Type), CellValue.FromText(bar.Mark), CellValue.FromText(BbsSchedule.Size(bar.Bar, bar.ShapeReference)),
                     CellValue.FromNumber(2), CellValue.FromNumber(bar.PerPile), CellValue.FromNumber(bar.Total),
-                    CellValue.FromNumber(bar.Length), bar.ShapeCode == null ? CellValue.Empty : CellValue.FromText(bar.ShapeCode),
+                    CellValue.FromNumber(bar.Length), CellValue.FromText(bar.ShapeCode),
                     Cell(bar.A), Cell(bar.B), Cell(bar.C), CellValue.FromNumber(BbsSchedule.Kg(bar.KgTotal)),
                 }, bbs.Table.Rows[i]);
             }

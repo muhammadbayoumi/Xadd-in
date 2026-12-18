@@ -111,6 +111,7 @@ namespace mbi.rebarx.core
             _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
             CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
             CheckRounding(types);
+            CheckShapeReference(types);
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
             var schedules = new List<PileTypeSchedule>();
@@ -608,7 +609,8 @@ namespace mbi.rebarx.core
             {
                 Pending p = bars[i];
                 string mark = PileMarks.BarMark(type.Mark, i + 1);
-                schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, p.Bar, p.Length, p.PerPile, type.Piles,
+                schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, _preferences.BarShapeReference, p.Bar, p.Length,
+                                             p.PerPile, type.Piles,
                                              p.A, p.B, p.C, p.From, p.To));
             }
             List<CageLine> cageLines = type.IsBlocked(BarRole.Longitudinal)
@@ -624,7 +626,7 @@ namespace mbi.rebarx.core
                 foreach (double at in bars[i].Levels)
                     cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
             }
-            return new PileTypeSchedule(row, type.Mark, type.Piles, schedule, type.Blocked,
+            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>());
@@ -1094,8 +1096,10 @@ namespace mbi.rebarx.core
             {
                 foreach (Stretch piece in sizes.Pieces(zone, positions[zone]))
                 {
+                    // BS 8666:2005 Table 3, shape 75: A the outside diameter, the centre line and one bar; B the lap (#669).
                     bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
-                                         null, null, null, piece.From, piece.To)
+                                         RingCentre(inner, piece.Bar, zone.Bar) + zone.Bar, LapLength(BarRole.Ring, zone.Bar), null,
+                                         piece.From, piece.To)
                     {
                         Levels = piece.Levels,
                         Centre = RingCentre(inner, piece.Bar, zone.Bar),
@@ -1167,15 +1171,27 @@ namespace mbi.rebarx.core
         /// </summary>
         private void CheckRounding(List<TypeState> types)
         {
-            var fed = types.SelectMany(t => AllRoles.Where(r => t.Zones(r).Count > 0).Select(r => (Type: t, Role: r))).ToList();
-            if (CheckOption(PileTables.CutLengthRounding, _preferences.CutLengthRounding,
-                            fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark))))
-            {
+            if (CheckEveryBarOption(PileTables.CutLengthRounding, _preferences.CutLengthRounding, types))
                 _step = _preferences.CutLengthStep;
-                return;
-            }
+        }
+
+        /// <summary>
+        /// The bar-shapes reference every bar's shape code is read from (#669): refused, it stops every bar type in every type
+        /// with zones of it, as a refused rounding does.
+        /// </summary>
+        private void CheckShapeReference(List<TypeState> types)
+        {
+            CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types);
+        }
+
+        /// <summary>An option every bar is made by: refused, it stops every bar type in every type with zones of it.</summary>
+        private bool CheckEveryBarOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
+        {
+            var fed = types.SelectMany(t => AllRoles.Where(r => t.Zones(r).Count > 0).Select(r => (Type: t, Role: r))).ToList();
+            if (CheckOption(column, value, fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark)))) return true;
             foreach (var f in fed)
                 f.Type.Blocked.Add(f.Role);
+            return false;
         }
 
         /// <summary>

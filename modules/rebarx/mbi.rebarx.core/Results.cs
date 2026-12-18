@@ -18,20 +18,78 @@ namespace mbi.rebarx.core
         Ring = 2,
     }
 
-    /// <summary>The shape a bar is bent to.</summary>
+    /// <summary>The shape a bar is bent to; its code and letters are the project's reference's (<see cref="BarShapes"/>).</summary>
     public enum BarShape
     {
-        /// <summary>Straight: BS 8666 shape code 00, its length A.</summary>
+        /// <summary>Straight: BS 8666:2005 shape code 00, its length A.</summary>
         Straight = 0,
 
-        /// <summary>A helix: BS 8666 shape code 77, with A the outside diameter, B the pitch and C the turns.</summary>
+        /// <summary>A helix: BS 8666:2005 shape code 77, with A the outside diameter, B the pitch and C the turns.</summary>
         Helix = 1,
 
-        /// <summary>
-        /// A lapped ring. Its BS 8666 code is set when the owner's copy of the standard is read (#231); until then it
-        /// has none.
-        /// </summary>
+        /// <summary>A lapped ring: BS 8666:2005 shape code 75, with A the outside diameter and B the lap (#669).</summary>
         Ring = 2,
+    }
+
+    /// <summary>
+    /// What each bar-shapes reference gives (#669): its name, each shape's code, and the steel's letter. The values of
+    /// BS 8666:2005 are read from the owner's copy of its tables (CADS's guide, which reproduces BSI's Tables 1 and 3;
+    /// #669 issuecomment-7799884573, #231 issuecomment-7799884021); the copy is BSI's copyright, so it is kept outside the
+    /// repository.
+    /// </summary>
+    public static class BarShapes
+    {
+        /// <summary>The reference's name as a person writes it, such as "BS 8666:2005".</summary>
+        /// <param name="reference">The project's reference.</param>
+        public static string Name(BarShapeReference reference)
+        {
+            switch (reference)
+            {
+                case BarShapeReference.Bs8666Of2005:
+                    return "BS 8666:2005";
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
+            }
+        }
+
+        /// <summary>
+        /// A shape's code in the reference. BS 8666:2005 Table 3: 00 straight (L = A); 77 a helix (A the outside diameter,
+        /// B the pitch, C the turns; for B &gt; A/5, L = C·√((π(A − d))² + B²), the model's exact helix); 75 a circle
+        /// lapped (A the outside diameter, B the lap; L = π(A − d) + B).
+        /// </summary>
+        /// <param name="reference">The project's reference.</param>
+        /// <param name="shape">The bar's shape.</param>
+        public static string Code(BarShapeReference reference, BarShape shape)
+        {
+            Name(reference);    // refuses a reference RebarX does not know
+            switch (shape)
+            {
+                case BarShape.Straight:
+                    return "00";
+                case BarShape.Helix:
+                    return "77";
+                case BarShape.Ring:
+                    return "75";
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(shape), shape, "RebarX has no such bar shape.");
+            }
+        }
+
+        /// <summary>
+        /// The letter a bar size is written with, before its diameter: BS 8666:2005 Table 1 writes H for grade B500A, B500B
+        /// or B500C, the steel RebarX schedules (#669 issuecomment-7799899845), so a 25 mm bar reads H25.
+        /// </summary>
+        /// <param name="reference">The project's reference.</param>
+        public static string SteelLetter(BarShapeReference reference)
+        {
+            switch (reference)
+            {
+                case BarShapeReference.Bs8666Of2005:
+                    return "H";
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
+            }
+        }
     }
 
     /// <summary>The cutting rules of RebarX v0.1, alone so that each can be tested.</summary>
@@ -147,13 +205,15 @@ namespace mbi.rebarx.core
     /// <summary>One line of the bar schedule: one bar mark of one pile type.</summary>
     public sealed class ScheduleBar
     {
-        internal ScheduleBar(string mark, string type, BarRole role, BarShape shape, double bar, int length,
-                             int perPile, int piles, double? a, double? b, double? c, double from, double to)
+        internal ScheduleBar(string mark, string type, BarRole role, BarShape shape, BarShapeReference reference, double bar,
+                             int length, int perPile, int piles, double? a, double? b, double? c, double from, double to)
         {
             Mark = mark;
             Type = type;
             Role = role;
             Shape = shape;
+            ShapeReference = reference;
+            ShapeCode = BarShapes.Code(reference, shape);
             Bar = bar;
             Length = length;
             PerPile = perPile;
@@ -181,16 +241,11 @@ namespace mbi.rebarx.core
         /// <summary>The bar's shape.</summary>
         public BarShape Shape { get; }
 
-        /// <summary>The BS 8666 shape code, "00" or "77"; null for a ring until its code is set.</summary>
-        public string ShapeCode
-        {
-            get
-            {
-                if (Shape == BarShape.Straight) return "00";
-                if (Shape == BarShape.Helix) return "77";
-                return null;
-            }
-        }
+        /// <summary>The standard the bar's shape code and steel letter are read from: the project's.</summary>
+        public BarShapeReference ShapeReference { get; }
+
+        /// <summary>The shape code in the project's reference (<see cref="BarShapes.Code"/>): in BS 8666:2005, "00", "77" or "75".</summary>
+        public string ShapeCode { get; }
 
         /// <summary>The bar diameter, mm.</summary>
         public double Bar { get; }
@@ -207,10 +262,10 @@ namespace mbi.rebarx.core
         /// <summary>How many of this bar the project takes: <see cref="PerPile"/> × <see cref="Piles"/>.</summary>
         public long Total { get; }
 
-        /// <summary>BS 8666 dimension A, mm: the length for shape 00, the outside diameter for 77; null for a ring.</summary>
+        /// <summary>BS 8666 dimension A, mm: the length for shape 00, the outside diameter for 77 and for 75.</summary>
         public double? A { get; }
 
-        /// <summary>BS 8666 dimension B, mm: the pitch for shape 77; null otherwise.</summary>
+        /// <summary>BS 8666 dimension B, mm: the pitch for shape 77, the lap for 75; null for 00.</summary>
         public double? B { get; }
 
         /// <summary>BS 8666 dimension C: the number of turns for shape 77; null otherwise.</summary>
@@ -314,7 +369,7 @@ namespace mbi.rebarx.core
     /// <summary>One pile type's bars, or what stopped them.</summary>
     public sealed class PileTypeSchedule
     {
-        internal PileTypeSchedule(PileTypeRow row, string mark, int piles, IEnumerable<ScheduleBar> bars,
+        internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, IEnumerable<ScheduleBar> bars,
                                   IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
@@ -322,6 +377,7 @@ namespace mbi.rebarx.core
         {
             Row = row;
             Mark = mark;
+            ShapeReference = shapeReference;
             Piles = piles;
             Bars = new ReadOnlyCollection<ScheduleBar>(bars.ToList());
             Blocked = new ReadOnlyCollection<BarRole>(blocked.Distinct().OrderBy(r => r).ToList());
@@ -347,6 +403,11 @@ namespace mbi.rebarx.core
 
         /// <summary>The type's mark, trimmed.</summary>
         public string Mark { get; }
+
+        /// <summary>
+        /// The project's bar-shapes reference, which its drawings write the steel's letter from (<see cref="BarShapes.SteelLetter"/>).
+        /// </summary>
+        public BarShapeReference ShapeReference { get; }
 
         /// <summary>
         /// The type's number of piles: its rows in the piles table, or, with none, the number typed; 0 when V-01 refused

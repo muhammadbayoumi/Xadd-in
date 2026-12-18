@@ -95,7 +95,10 @@ namespace RebarX.UI.Tests
             Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Preferences, option)));
         }
 
-        /// <summary>Each option's choices read as the core's values of the same names, the words without their spaces.</summary>
+        /// <summary>
+        /// Each option's choices read as the core's values of the same names, the words without their spaces; a reference
+        /// reads as the value whose name a person writes, such as "BS 8666:2005" (<see cref="BarShapes.Name"/>, #669).
+        /// </summary>
         [Fact]
         public void Each_choice_reads_as_the_cores_value_of_its_name()
         {
@@ -107,11 +110,12 @@ namespace RebarX.UI.Tests
                 {
                     PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(option.Key, choice))));
                     object value = Enum.ToObject(option.Value, Options.Of(input.Project.Preferences, option.Key));
-                    Assert.Equal(choice.Replace(" ", ""), value.ToString(), ignoreCase: true);
+                    string name = value is BarShapeReference reference ? BarShapes.Name(reference) : value.ToString();
+                    Assert.Equal(choice.Replace(" ", ""), name.Replace(" ", ""), ignoreCase: true);
                     read++;
                 }
             }
-            Assert.Equal(15, read);
+            Assert.Equal(16, read);
         }
 
         [Theory]
