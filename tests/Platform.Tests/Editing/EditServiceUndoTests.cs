@@ -141,8 +141,8 @@ namespace Platform.Tests.Editing
         {
             Rig rig = Three();
             rig.Service.Submit(new EditBatch("delete").DeleteRow("items", rig.At(6)));
-            rig.Store.SetCell("items", 6, "No", N(8));
-            rig.Store.SetCell("items", 6, "Name", T("h"));
+            // The user adds a row by hand at the end of the table.
+            rig.Store.InsertRows(Items(), 2, new[] { Values(8, "h") });
             rig.Service.Reload();
 
             Assert.Equal(EditRefusal.Conflict, rig.Service.Undo().Refusal);
