@@ -81,6 +81,9 @@ namespace mbi.rebarx.core
         /// <summary>Column: the standard the bar shapes are read from (<see cref="mbi.rebarx.core.BarShapeReference"/>).</summary>
         public const string BarShapeReference = "BarShapeReference";
 
+        /// <summary>Column: which piles the drawing sheet's key plan shows (<see cref="mbi.rebarx.core.KeyPlanPiles"/>).</summary>
+        public const string KeyPlanPiles = "KeyPlanPiles";
+
         /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
         public const string Type = "Type";
 
@@ -134,6 +137,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: a pile's toe level, m.</summary>
         public const string Toe = "Toe";
+
+        /// <summary>Column: whether a pile is one the key plan shows when it shows the chosen piles (<see cref="mbi.rebarx.core.OnKeyPlan"/>).</summary>
+        public const string OnKeyPlan = "OnKeyPlan";
     }
 
     /// <summary>
@@ -273,6 +279,33 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// Which piles the drawing sheet's key plan shows, beside each type's cage (#736, the owner's answer «اجعله اختيار بحيث
+    /// يمكن اختيار الخوازيق بعينها او النوع او المشروع او او» on #610 issuecomment-7809234872): the type's own piles are
+    /// drawn filled, any other open. Other values may follow.
+    /// </summary>
+    public enum KeyPlanPiles
+    {
+        /// <summary>The piles of the type the sheet is for: the default, the owner's «النوع (مُوصى به)» (#736).</summary>
+        Type = 0,
+
+        /// <summary>Every pile of the project.</summary>
+        Project = 1,
+
+        /// <summary>The piles marked <see cref="OnKeyPlan.Yes"/> in the piles table, whatever their type (#736 issuecomment-7834837007).</summary>
+        ChosenPiles = 2,
+    }
+
+    /// <summary>Whether a pile is one of the chosen piles a key plan of <see cref="KeyPlanPiles.ChosenPiles"/> shows.</summary>
+    public enum OnKeyPlan
+    {
+        /// <summary>Not chosen: the default, which a blank cell takes.</summary>
+        No = 0,
+
+        /// <summary>Chosen.</summary>
+        Yes = 1,
+    }
+
+    /// <summary>
     /// The standard every bar's shape code, its dimension letters and the steel's letter are read from (#669: a RebarX
     /// setting, BS 8666 its first value, and other references may follow). <see cref="BarShapes"/> holds what each gives.
     /// </summary>
@@ -323,6 +356,7 @@ namespace mbi.rebarx.core
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
         /// <param name="cutLengthRounding">The step every bar's cut length is rounded up to.</param>
         /// <param name="barShapeReference">The standard the bar shapes are read from.</param>
+        /// <param name="keyPlanPiles">Which piles the drawing sheet's key plan shows.</param>
         /// <param name="cover">
         /// The clear cover to the spiral, mm, that a type which gives none takes; NaN when blank, refused only if a type
         /// takes it.
@@ -335,7 +369,8 @@ namespace mbi.rebarx.core
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
-                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005, double cover = double.NaN)
+                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
+                               KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -350,6 +385,7 @@ namespace mbi.rebarx.core
             SpiralEndTurns = spiralEndTurns;
             CutLengthRounding = cutLengthRounding;
             BarShapeReference = barShapeReference;
+            KeyPlanPiles = keyPlanPiles;
             Cover = cover;
         }
 
@@ -400,6 +436,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The standard the bar shapes are read from; a value outside the enum is refused.</summary>
         public BarShapeReference BarShapeReference { get; }
+
+        /// <summary>Which piles the drawing sheet's key plan shows; a value outside the enum is refused.</summary>
+        public KeyPlanPiles KeyPlanPiles { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -586,8 +625,11 @@ namespace mbi.rebarx.core
         /// <param name="y">The northing, m; null when not given.</param>
         /// <param name="cutOff">The cut-off level, m; null when not given.</param>
         /// <param name="toe">The toe level, m; null when not given.</param>
-        public PileRow(int row, string mark, string type, double? x, double? y, double? cutOff, double? toe)
+        /// <param name="onKeyPlan">Whether the pile is one of the chosen piles of a key plan; a value outside the enum is refused.</param>
+        public PileRow(int row, string mark, string type, double? x, double? y, double? cutOff, double? toe,
+                       OnKeyPlan onKeyPlan = OnKeyPlan.No)
         {
+            OnKeyPlan = onKeyPlan;
             Row = row;
             Mark = mark;
             Type = type;
@@ -617,6 +659,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The toe level, m; null when not given.</summary>
         public double? Toe { get; }
+
+        /// <summary>Whether the pile is one of the chosen piles of a key plan of <see cref="KeyPlanPiles.ChosenPiles"/>.</summary>
+        public OnKeyPlan OnKeyPlan { get; }
     }
 
     /// <summary>

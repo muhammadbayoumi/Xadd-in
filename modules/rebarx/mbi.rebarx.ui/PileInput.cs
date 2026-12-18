@@ -98,6 +98,7 @@ namespace mbi.rebarx.ui
                     Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting),
                     Option<CutLengthRounding>(PileTables.CutLengthRounding, setting),
                     Option<BarShapeReference>(PileTables.BarShapeReference, setting),
+                    Option<KeyPlanPiles>(PileTables.KeyPlanPiles, setting),
                     Number(setting(PileTables.Cover))),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)))),
@@ -108,7 +109,8 @@ namespace mbi.rebarx.ui
                 Zones(tables, PileTables.Rings, before, (i, from, to, cell) => new RingZoneRow(i, Mark(cell(PileTables.Type)),
                     from, to, Number(cell(PileTables.Bar)), Number(cell(PileTables.Spacing)))),
                 Map(tables, PileTables.Piles, (i, cell) => new PileRow(i, Mark(cell(PileTables.Pile)), Mark(cell(PileTables.Type)),
-                    Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)))));
+                    Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)),
+                    Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell))));
 
             return new PileInput(project, tables, before);
         }
@@ -252,10 +254,14 @@ namespace mbi.rebarx.ui
         private static string Mark(CellValue cell) => cell.Kind == CellKind.Error ? string.Empty : cell.ToString();
 
         private static T Option<T>(string column, Func<string, CellValue> setting) where T : struct, Enum
+            => Option<T>(PileTables.Settings, column, setting);
+
+        /// <summary>An option cell of a row: blank takes the choice numbered 0, and a text none of its choices is refused by the core (V-01).</summary>
+        private static T Option<T>(string table, string column, Func<string, CellValue> cells) where T : struct, Enum
         {
-            CellValue cell = setting(column);
+            CellValue cell = cells(column);
             if (cell.IsBlank) return default(T);
-            int? number = RebarXTables.ChoiceNumber(column, cell);
+            int? number = RebarXTables.ChoiceNumber(table, column, cell);
             return (T)Enum.ToObject(typeof(T), number ?? NotAChoice);
         }
     }

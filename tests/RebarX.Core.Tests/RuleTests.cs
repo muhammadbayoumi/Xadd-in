@@ -2748,5 +2748,123 @@ namespace RebarX.Core.Tests
             Assert.Empty(schedule.Issues);
             Assert.Equal(0.0, schedule.KgTotal);
         }
+
+        // ---- The key plan's piles (#736) -------------------------------------------------------------------------
+
+        /// <summary>P1's two piles and a P2 with one pile, B1, each pile with its coordinates.</summary>
+        private static Input TwoTypes(KeyPlanPiles keyPlan, OnKeyPlan a1 = OnKeyPlan.No, OnKeyPlan a2 = OnKeyPlan.No,
+                                      OnKeyPlan b1 = OnKeyPlan.No)
+        {
+            var input = new Input { Preferences = Input.With(keyPlan: keyPlan) };
+            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, null));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
+            input.Piles.Clear();
+            input.Piles.Add(new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.5, a1));
+            input.Piles.Add(new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5, a2));
+            input.Piles.Add(new PileRow(2, "B1", "P2", 1010.0, 2005.0, -2.5, -14.5, b1));
+            return input;
+        }
+
+        private static string Plan(PileSchedule schedule, string type)
+        {
+            IReadOnlyList<KeyPlanPile> plan = schedule.KeyPlan(Expect.Type(schedule, type));
+            return plan == null ? null : string.Join(" ", plan.Select(p => p.Pile.Row.Mark + (p.OwnType ? "*" : "")));
+        }
+
+        [Fact]
+        public void A_new_projects_key_plan_shows_the_types_own_piles()
+        {
+            // The owner's answer «النوع (مُوصى به)» (#736): a new project starts with the type the sheet is for.
+            Assert.Equal(KeyPlanPiles.Type, new PilePreferences(12000, 40, 60, 40, 100).KeyPlanPiles);
+            PileSchedule schedule = TwoTypes(KeyPlanPiles.Type, b1: OnKeyPlan.Yes).Build();
+
+            Assert.Equal(KeyPlanPiles.Type, schedule.KeyPlanPiles);
+            Assert.Equal("A1* A2*", Plan(schedule, "P1"));
+            Assert.Equal("B1*", Plan(schedule, "P2"));
+            Assert.Empty(schedule.Issues);
+        }
+
+        [Fact]
+        public void The_whole_projects_key_plan_fills_the_types_piles_and_leaves_the_others_open()
+        {
+            PileSchedule schedule = TwoTypes(KeyPlanPiles.Project).Build();
+
+            Assert.Equal("A1* A2* B1", Plan(schedule, "P1"));
+            Assert.Equal("A1 A2 B1*", Plan(schedule, "P2"));
+        }
+
+        [Fact]
+        public void A_key_plan_of_chosen_piles_shows_the_piles_marked_on_it_whatever_their_type()
+        {
+            // The owner's answer (#736 issuecomment-7834837007): the piles chosen are the Piles rows marked Yes.
+            PileSchedule schedule = TwoTypes(KeyPlanPiles.ChosenPiles, a2: OnKeyPlan.Yes, b1: OnKeyPlan.Yes).Build();
+
+            Assert.Equal("A2* B1", Plan(schedule, "P1"));
+            Assert.Equal("A2 B1*", Plan(schedule, "P2"));
+            Assert.Equal("", Plan(TwoTypes(KeyPlanPiles.ChosenPiles).Build(), "P1"));
+        }
+
+        [Fact]
+        public void A_pile_without_both_coordinates_is_left_off_the_key_plan()
+        {
+            Input input = TwoTypes(KeyPlanPiles.Project);
+            input.Piles[0] = new PileRow(0, "A1", "P1", null, 2000.0, -2.5, -14.5);
+            input.Piles[2] = new PileRow(2, "B1", "P2", 1010.0, null, -2.5, -14.5);
+
+            Assert.Equal("A2*", Plan(input.Build(), "P1"));
+        }
+
+        [Fact]
+        public void A_pile_of_no_scheduled_type_is_an_open_pile_on_the_whole_projects_plan()
+        {
+            Input input = TwoTypes(KeyPlanPiles.Project);
+            input.Piles.Add(new PileRow(3, "C1", "P9", 1020.0, 2000.0, -2.5, -14.5));
+
+            Assert.Equal("A1* A2* B1 C1", Plan(input.Build(), "P1"));
+        }
+
+        [Theory]
+        [InlineData(3)]
+        [InlineData(-1)]
+        public void A_key_plan_setting_refused_stops_the_key_plan_alone(int keyPlan)
+        {
+            PileSchedule schedule = TwoTypes((KeyPlanPiles)keyPlan).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.KeyPlanPiles);
+            Assert.Equal("2", issue.Data["max"]);
+            Expect.Blocks(issue, (OutputKind.KeyPlan, null));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.Null(Plan(schedule, "P1"));
+            Assert.Null(Plan(schedule, "P2"));
+            Assert.Empty(Expect.Type(schedule, "P1").Blocked);
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(-1)]
+        public void A_pile_marked_neither_yes_nor_no_is_refused_on_its_cell_and_stops_a_plan_of_chosen_piles(int mark)
+        {
+            PileSchedule schedule = TwoTypes(KeyPlanPiles.ChosenPiles, a1: OnKeyPlan.Yes, a2: (OnKeyPlan)mark).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Piles, 1, PileTables.OnKeyPlan);
+            Assert.Equal("1", issue.Data["max"]);
+            Expect.Blocks(issue, (OutputKind.KeyPlan, null));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.Null(Plan(schedule, "P1"));
+        }
+
+        [Fact]
+        public void A_pile_marked_neither_yes_nor_no_stops_no_plan_that_does_not_read_the_marks()
+        {
+            PileSchedule schedule = TwoTypes(KeyPlanPiles.Type, a2: (OnKeyPlan)2).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Piles, 1, PileTables.OnKeyPlan);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal("A1* A2*", Plan(schedule, "P1"));
+        }
     }
 }

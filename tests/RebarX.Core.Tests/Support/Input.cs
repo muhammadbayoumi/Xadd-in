@@ -49,10 +49,11 @@ namespace RebarX.Core.Tests.Support
                                         RingDistribution rings = RingDistribution.FromTopWithBottomRing,
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
                                         CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm,
-                                        BarShapeReference shapes = BarShapeReference.Bs8666Of2005)
+                                        BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
+                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
-                                    rings, endTurns, rounding, shapes);
+                                    rings, endTurns, rounding, shapes, keyPlan);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>
@@ -85,7 +86,7 @@ namespace RebarX.Core.Tests.Support
         /// <summary>
         /// The schedule obeys its Errors: each type stops exactly the bar types its Errors block, by its mark or for
         /// every type; a stopped bar type has no bars; every bar carries its type's number of piles; and each pile belongs
-        /// to the scheduled type it names, or to none.
+        /// to the scheduled type it names, or to none. The key plan is drawn for every type unless an Error blocks it.
         /// </summary>
         public static void Consistent(PileSchedule schedule)
         {
@@ -94,6 +95,7 @@ namespace RebarX.Core.Tests.Support
                 var stopped = schedule.Issues.Where(i => i.Severity == IssueSeverity.Error)
                                              .SelectMany(i => i.Blocks)
                                              .Where(k => k.Subject == null || k.Subject == type.Mark)
+                                             .Where(k => k.Kind != OutputKind.KeyPlan)
                                              .Select(k => Role(k.Kind))
                                              .Distinct().OrderBy(r => r).ToList();
                 Assert.True(stopped.SequenceEqual(type.Blocked),
@@ -103,6 +105,11 @@ namespace RebarX.Core.Tests.Support
                     Assert.True(type.Bars.All(b => b.Role != role), type.Mark + ": the stopped " + role + " bars are listed.");
                 Assert.True(type.Bars.All(b => b.Piles == type.Piles && b.Total == (long)b.PerPile * type.Piles),
                             type.Mark + ": a bar does not carry the type's " + type.Piles + " piles.");
+                bool planBlocked = schedule.Issues.Any(i => i.Severity == IssueSeverity.Error
+                                                            && i.Blocks.Any(k => k.Kind == OutputKind.KeyPlan
+                                                                                 && (k.Subject == null || k.Subject == type.Mark)));
+                Assert.True(planBlocked == (schedule.KeyPlan(type) == null),
+                            type.Mark + ": the key plan is " + (planBlocked ? "blocked but drawn." : "not blocked but not drawn."));
             }
             foreach (SchedulePile pile in schedule.Piles)
             {

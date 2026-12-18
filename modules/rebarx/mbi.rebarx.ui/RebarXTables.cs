@@ -118,6 +118,7 @@ namespace mbi.rebarx.ui
                 Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
                 Option<CutLengthRounding>(PileTables.CutLengthRounding),
                 Option<BarShapeReference>(PileTables.BarShapeReference, BarShapes.Name),
+                Option<KeyPlanPiles>(PileTables.KeyPlanPiles),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -141,7 +142,9 @@ namespace mbi.rebarx.ui
                             ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, Zone);
 
             Piles = Add(PileTables.Piles, "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its "
-                                          + Header(PileTables.PileCount) + ".", new[]
+                                          + Header(PileTables.PileCount) + ". Its " + Words(PileTables.OnKeyPlan)
+                                          + " is Yes for each pile the key plan shows when Settings' " + Words(PileTables.KeyPlanPiles)
+                                          + " is " + Words(nameof(KeyPlanPiles.ChosenPiles)) + ".", new[]
             {
                 Mark(PileTables.Pile),
                 Mark(PileTables.Type),
@@ -149,6 +152,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Y, required: false, format: Coordinate),
                 Number(PileTables.CutOff, required: false, format: Level),
                 Number(PileTables.Toe, required: false, format: Level),
+                Option<OnKeyPlan>(PileTables.OnKeyPlan),
             }, PileTables.Pile);
 
             All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
@@ -204,9 +208,9 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>The core's number of the choice an option cell holds, or null when the cell holds none of its choices.</summary>
-        internal static int? ChoiceNumber(string column, CellValue cell)
+        internal static int? ChoiceNumber(string table, string column, CellValue cell)
         {
-            Column option = Get(PileTables.Settings).Find(column);
+            Column option = Get(table).Find(column);
             string choice = option.Spec.FindChoice(cell);
             return choice == null ? (int?)null : option.Choices[choice];
         }
