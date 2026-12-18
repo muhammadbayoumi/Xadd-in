@@ -236,24 +236,27 @@ namespace Platform.Tests.Window
                     for (int i = 1; i < types.Length; i++)
                         if ((types[i] & 0x07) != 0 && Near(scaled[i], scaled[i - 1]))
                             Assert.True(Near(snapped[i], snapped[i - 1]), icon + "#" + e + " points " + (i - 1) + " and " + i + " part at " + dpi + " DPI.");
+                    // GDI+ marks a Bezier's two control points and its end alike (type 3), in threes after the point it
+                    // starts from: the first control sits beside that start, the second beside the end.
+                    int run = 0;
                     for (int i = 0; i < types.Length; i++)
                     {
-                        if ((types[i] & 0x07) != 3) continue;
-                        foreach (int end in new[] { i - 1, i + 1 })
+                        if ((types[i] & 0x07) != 3) { run = 0; continue; }
+                        int place = run++ % 3;
+                        if (place == 2) continue;
+                        int end = place == 0 ? i - 1 : i + 1;
+                        if (end < 0 || end >= types.Length) continue;
+                        bool moved = snapped[end] != scaled[end];
+                        if (!moved) continue;
+                        if (Math.Abs(scaled[i].X - scaled[end].X) < 1e-3f)
                         {
-                            if (end < 0 || end >= types.Length || (types[end] & 0x07) == 3) continue;
-                            bool moved = snapped[end] != scaled[end];
-                            if (!moved) continue;
-                            if (Math.Abs(scaled[i].X - scaled[end].X) < 1e-3f)
-                            {
-                                checkedJoins++;
-                                Assert.True(Math.Abs(snapped[i].X - snapped[end].X) < 1e-3f, icon + "#" + e + " point " + i + " at " + dpi + " DPI leaves its end's x.");
-                            }
-                            if (Math.Abs(scaled[i].Y - scaled[end].Y) < 1e-3f)
-                            {
-                                checkedJoins++;
-                                Assert.True(Math.Abs(snapped[i].Y - snapped[end].Y) < 1e-3f, icon + "#" + e + " point " + i + " at " + dpi + " DPI leaves its end's y.");
-                            }
+                            checkedJoins++;
+                            Assert.True(Math.Abs(snapped[i].X - snapped[end].X) < 1e-3f, icon + "#" + e + " point " + i + " at " + dpi + " DPI leaves its end's x.");
+                        }
+                        if (Math.Abs(scaled[i].Y - scaled[end].Y) < 1e-3f)
+                        {
+                            checkedJoins++;
+                            Assert.True(Math.Abs(snapped[i].Y - snapped[end].Y) < 1e-3f, icon + "#" + e + " point " + i + " at " + dpi + " DPI leaves its end's y.");
                         }
                     }
                 }
