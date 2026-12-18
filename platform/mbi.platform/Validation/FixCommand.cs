@@ -58,7 +58,8 @@ namespace mbi.platform.validation
         /// <exception cref="ArgumentNullException"><paramref name="build"/> is null.</exception>
         public static FixCommand Edit(string label, bool isPrimary, Func<WorkbookSnapshot, EditBatch> build)
         {
-            throw new NotImplementedException();
+            if (build == null) throw new ArgumentNullException(nameof(build));
+            return new FixCommand(FixKind.Edit, label, isPrimary, build, null, NoArguments, default(EntityRef));
         }
 
         /// <summary>A fix that runs one of the module's actions.</summary>
@@ -70,7 +71,14 @@ namespace mbi.platform.validation
         public static FixCommand Action(string label, bool isPrimary, string actionId,
                                         IReadOnlyDictionary<string, string> arguments)
         {
-            throw new NotImplementedException();
+            if (string.IsNullOrWhiteSpace(actionId)) throw new ArgumentException("An action fix names its action.", nameof(actionId));
+            var copy = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (arguments != null)
+            {
+                foreach (KeyValuePair<string, string> pair in arguments) copy.Add(pair.Key, pair.Value);
+            }
+            return new FixCommand(FixKind.Action, label, isPrimary, null, actionId,
+                                  new ReadOnlyDictionary<string, string>(copy), default(EntityRef));
         }
 
         /// <summary>A fix that goes to a cell or a field, and changes nothing.</summary>
@@ -80,7 +88,8 @@ namespace mbi.platform.validation
         /// <exception cref="ArgumentException">The label is null, empty or white space, or the target is empty.</exception>
         public static FixCommand Navigate(string label, bool isPrimary, EntityRef target)
         {
-            throw new NotImplementedException();
+            if (target.IsEmpty) throw new ArgumentException("A navigate fix names where it goes.", nameof(target));
+            return new FixCommand(FixKind.Navigate, label, isPrimary, null, null, NoArguments, target);
         }
 
         /// <summary>What the fix does.</summary>
