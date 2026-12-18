@@ -86,7 +86,9 @@ namespace mbi.platform.window
                 TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, _theme.InactiveForeground, e.TextFormat);
                 return;
             }
-            e.TextColor = _theme.IsContrast && (e.Item.Selected || e.Item.Pressed) ? SystemColors.HighlightText : _theme.Foreground;
+            // Over a hovered or pressed fill the words take the theme's hover foreground: the pack's foreground, or HighlightText
+            // over Highlight in a contrast theme, decided once in WindowTheme (#823's gate, architecture round 1).
+            e.TextColor = e.Item.Selected || e.Item.Pressed ? _theme.HoverForeground : _theme.Foreground;
             base.OnRenderItemText(e);
         }
     }
