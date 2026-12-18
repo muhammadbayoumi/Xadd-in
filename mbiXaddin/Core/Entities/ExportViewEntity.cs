@@ -59,6 +59,7 @@ namespace mbiXaddin.Core.Entities
         /// Primary key — unique view identifier.
         /// Example: "GARB_2021", "MATERIALS_KSA", "RATES_COMPARE"
         /// </summary>
+        [ConfigKey]
         [JsonProperty("VIEW_KEY")]
         public string VIEW_KEY { get; set; }
 
@@ -66,6 +67,7 @@ namespace mbiXaddin.Core.Entities
         /// Parent entity key — references SYS_DEFINITIONS.ENTITY_KEY.
         /// Determines which table's data this view displays.
         /// </summary>
+        [ConfigKey]
         [JsonProperty("ENTITY_KEY")]
         public string ENTITY_KEY { get; set; }
 

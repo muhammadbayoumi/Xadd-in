@@ -34,6 +34,7 @@
     <!-- Config validation engine (pure) + the display models it references. -->
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigVocabulary.cs" Link="ConfigVocabulary.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigValidator.cs" Link="ConfigValidator.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Entities\ConfigKeyAttribute.cs" Link="ConfigKeyAttribute.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\DisplayModels.cs" Link="DisplayModels.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\Validation.cs" Link="Validation.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\SourceUriValidator.cs" Link="SourceUriValidator.cs" />
