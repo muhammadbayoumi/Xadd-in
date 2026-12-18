@@ -60,6 +60,9 @@ namespace mbi.rebarx.core
 
         /// <summary>A pile type's rings (subject: the type's mark, or null for every type).</summary>
         RingBars = 2,
+
+        /// <summary>The drawing sheet's key plan of the piles (subject: the type's mark, or null for every type) (#736).</summary>
+        KeyPlan = 3,
     }
 
     /// <summary>One output an Error blocks.</summary>

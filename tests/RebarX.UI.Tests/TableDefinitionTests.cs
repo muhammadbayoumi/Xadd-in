@@ -69,6 +69,7 @@ namespace RebarX.UI.Tests
                     "Spiral end turns | Choice | optional |  | One and a half; None",
                     "Cut length rounding | Choice | optional |  | Twenty five mm; One mm",
                     "Bar shape reference | Choice | optional |  | BS 8666:2005",
+                    "Key plan piles | Choice | optional |  | Type; Project; Chosen piles",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -97,6 +98,7 @@ namespace RebarX.UI.Tests
                 {
                     "Pile | Text | required | ", "Type | Text | required | ", "Easting | Number | optional | m",
                     "Northing | Number | optional | m", "Cut-off | Number | optional | m", "Toe | Number | optional | m",
+                    "On key plan | Choice | optional |  | No; Yes",
                 },
             };
 
@@ -143,7 +145,9 @@ namespace RebarX.UI.Tests
                 Zones(PileTables.Spiral, "spiral"),
                 Zones(PileTables.Rings, "rings"),
                 "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one "
-                    + "with none takes its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount) + ". Units: metres.",
+                    + "with none takes its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount) + ". Its "
+                    + RebarXTables.HeaderOf(PileTables.Piles, PileTables.OnKeyPlan) + " is Yes for each pile the key plan shows when Settings' "
+                    + RebarXTables.HeaderOf(PileTables.Settings, PileTables.KeyPlanPiles) + " is Chosen piles. Units: metres.",
             };
 
             Assert.Equal(expected, RebarXTables.All.Select(t => t.Layout.Description));
@@ -231,6 +235,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("One and a half"),
                 CellValue.FromText("Twenty five mm"),     // a new project rounds cut lengths up to 25 mm (#670)
                 CellValue.FromText("BS 8666:2005"),       // the bar-shapes reference, BS 8666:2005 first (#669)
+                CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

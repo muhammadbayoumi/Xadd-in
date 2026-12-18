@@ -91,7 +91,7 @@ namespace RebarX.UI.Tests
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
-                                                          "Twenty five mm", "BS 8666:2005");
+                                                          "Twenty five mm", "BS 8666:2005", "Type");
 
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()
@@ -130,7 +130,7 @@ namespace RebarX.UI.Tests
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, Mark(i), "P1", X(i), Y(i), -2.5, -20.5)));
         }
 
-        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5));
+        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5, null));
 
         private static string Mark(int i) => "P" + (i + 1).ToString(CultureInfo.InvariantCulture);
 
@@ -152,6 +152,7 @@ namespace RebarX.UI.Tests
             [PileTables.SpiralEndTurns] = typeof(SpiralEndTurns),
             [PileTables.CutLengthRounding] = typeof(CutLengthRounding),
             [PileTables.BarShapeReference] = typeof(BarShapeReference),
+            [PileTables.KeyPlanPiles] = typeof(KeyPlanPiles),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>

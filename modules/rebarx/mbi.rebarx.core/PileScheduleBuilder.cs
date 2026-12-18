@@ -45,6 +45,7 @@ namespace mbi.rebarx.core
         private bool _ringsOk;          // the RingDistribution option passed V-01: the rings have places
         private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while CutLengthRounding is refused
         private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
+        private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
 
         internal PileScheduleBuilder(PileProject project)
         {
@@ -113,12 +114,14 @@ namespace mbi.rebarx.core
             bool roundingOk = CheckRounding(types);
             CheckShapeReference(types);
             if (stockOk && roundingOk) stockOk = CheckStockOnStep(types);
+            bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
+            if (keyPlanOk && _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles) keyPlanOk = _marksOk;
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type, stockOk, minimumOk));
-            return new PileSchedule(schedules, piles, _issues);
+            return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null);
         }
 
         // ---- Reading -------------------------------------------------------------------------------------------
@@ -318,6 +321,7 @@ namespace mbi.rebarx.core
             {
                 string mark = Trim(pile.Mark);
                 string typeMark = Trim(pile.Type);
+                CheckOnKeyPlan(pile);
                 if (mark.Length == 0)
                 {
                     Add(PileRules.PileWithoutMark, IssueSeverity.Warning, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Pile)),
@@ -340,7 +344,7 @@ namespace mbi.rebarx.core
                 piles.Add(new SchedulePile(pile, known ? type.Mark : null));
                 if (known)
                 {
-                    if (HasCoordinates(pile)) type.Coordinates++;
+                    if (pile.HasCoordinates) type.Coordinates++;
                 }
                 else if (!unscheduled.Contains(typeMark))
                 {
@@ -360,14 +364,6 @@ namespace mbi.rebarx.core
                     new[] { IssueText.Pair("pile", mark), IssueText.Pair("count", (long)group.Count) });
             }
             return piles;
-        }
-
-        /// <summary>A pile has coordinates, for P-04, when its X and Y are both given and finite: one alone places no pile.</summary>
-        private static bool HasCoordinates(PileRow pile)
-        {
-            return pile.X.HasValue && pile.Y.HasValue
-                   && !double.IsNaN(pile.X.Value) && !double.IsInfinity(pile.X.Value)
-                   && !double.IsNaN(pile.Y.Value) && !double.IsInfinity(pile.Y.Value);
         }
 
         /// <summary>
@@ -1142,10 +1138,30 @@ namespace mbi.rebarx.core
         /// </summary>
         private bool CheckOption<T>(string column, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
         {
-            int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
-            return Check(Cell(PileTables.Settings, 0, column), null, Convert.ToInt32(value, CultureInfo.InvariantCulture),
-                         0, false, last, true, blocks.ToArray());
+            return CheckChoice(Cell(PileTables.Settings, 0, column), value, blocks);
         }
+
+        /// <summary>V-01 on a cell that holds one of an enum's choices, 0 to its last.</summary>
+        private bool CheckChoice<T>(SourceRef cell, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
+        {
+            int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
+            return Check(cell, null, Convert.ToInt32(value, CultureInfo.InvariantCulture), 0, false, last, true, blocks.ToArray());
+        }
+
+        /// <summary>
+        /// V-01 on a pile's OnKeyPlan (#736): neither Yes nor No is refused on its cell. It stops the key plan only when the
+        /// plan shows the chosen piles, the one plan that reads the marks.
+        /// </summary>
+        private void CheckOnKeyPlan(PileRow pile)
+        {
+            bool read = _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles;
+            if (!CheckChoice(Cell(PileTables.Piles, pile.Row, PileTables.OnKeyPlan), pile.OnKeyPlan,
+                             read ? KeyPlanKeys : Enumerable.Empty<OutputKey>()))
+                _marksOk = false;
+        }
+
+        /// <summary>What a refused key plan setting, or a refused mark it reads, stops: the key plan of every type.</summary>
+        private static readonly OutputKey[] KeyPlanKeys = { new OutputKey(OutputKind.KeyPlan, null) };
 
         /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
         private void CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum

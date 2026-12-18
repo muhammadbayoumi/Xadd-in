@@ -8,8 +8,10 @@ namespace mbi.rebarx.core
     /// <summary>The bar schedule of every pile type, and the issues found on the way.</summary>
     public sealed class PileSchedule
     {
-        internal PileSchedule(IEnumerable<PileTypeSchedule> types, IEnumerable<SchedulePile> piles, IEnumerable<Issue> issues)
+        internal PileSchedule(IEnumerable<PileTypeSchedule> types, IEnumerable<SchedulePile> piles, IEnumerable<Issue> issues,
+                              KeyPlanPiles? keyPlanPiles)
         {
+            KeyPlanPiles = keyPlanPiles;
             Types = new ReadOnlyCollection<PileTypeSchedule>(types.ToList());
             Piles = new ReadOnlyCollection<SchedulePile>(piles.ToList());
             Issues = new ReadOnlyCollection<Issue>(issues.ToList());
@@ -31,6 +33,32 @@ namespace mbi.rebarx.core
         /// <summary>The steel in every pile, kg, from the bars computed.</summary>
         public double KgTotal { get; }
 
+        /// <summary>Which piles the key plans show; null when an Error blocks the key plan (<see cref="OutputKind.KeyPlan"/>).</summary>
+        public KeyPlanPiles? KeyPlanPiles { get; }
+
+        /// <summary>
+        /// The piles the drawing sheet's key plan shows beside a type's cage (#736), in the piles table's order, each with
+        /// whether it is one of the type's own, drawn filled, or another, drawn open; null when an Error blocks the key plan.
+        /// A pile without both its coordinates, given and finite, has no place on a plan, and is left off it.
+        /// </summary>
+        /// <param name="type">One of <see cref="Types"/>.</param>
+        public IReadOnlyList<KeyPlanPile> KeyPlan(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            if (KeyPlanPiles == null) return null;
+            var plan = new List<KeyPlanPile>();
+            foreach (SchedulePile pile in Piles)
+            {
+                if (!pile.Row.HasCoordinates) continue;
+                bool own = pile.TypeMark == type.Mark;
+                bool shown = KeyPlanPiles == mbi.rebarx.core.KeyPlanPiles.Project
+                             || (KeyPlanPiles == mbi.rebarx.core.KeyPlanPiles.Type && own)
+                             || (KeyPlanPiles == mbi.rebarx.core.KeyPlanPiles.ChosenPiles && pile.Row.OnKeyPlan == OnKeyPlan.Yes);
+                if (shown) plan.Add(new KeyPlanPile(pile, own));
+            }
+            return new ReadOnlyCollection<KeyPlanPile>(plan);
+        }
+
         /// <summary>
         /// True when no Error was found: every row was read, every check was made, and every bar of every pile type is
         /// in the schedule.
@@ -47,6 +75,22 @@ namespace mbi.rebarx.core
             if (project == null) throw new ArgumentNullException(nameof(project));
             return new PileScheduleBuilder(project).Build();
         }
+    }
+
+    /// <summary>One pile on a type's key plan (<see cref="PileSchedule.KeyPlan"/>).</summary>
+    public sealed class KeyPlanPile
+    {
+        internal KeyPlanPile(SchedulePile pile, bool ownType)
+        {
+            Pile = pile;
+            OwnType = ownType;
+        }
+
+        /// <summary>The pile, with its coordinates.</summary>
+        public SchedulePile Pile { get; }
+
+        /// <summary>True when the pile is one of the plan's type, drawn filled; false for another type's, drawn open.</summary>
+        public bool OwnType { get; }
     }
 
     /// <summary>One pile as read, for the shop drawing, and the pile type it belongs to.</summary>

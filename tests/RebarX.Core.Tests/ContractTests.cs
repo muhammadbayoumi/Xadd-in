@@ -41,6 +41,7 @@ namespace RebarX.Core.Tests
                 { "SpiralEndTurns", "SpiralEndTurns" },
                 { "CutLengthRounding", "CutLengthRounding" },
                 { "BarShapeReference", "BarShapeReference" },
+                { "KeyPlanPiles", "KeyPlanPiles" },
                 { "Type", "Type" },
                 { "Diameter", "Diameter" },
                 { "Cover", "Cover" },
@@ -57,6 +58,7 @@ namespace RebarX.Core.Tests
                 { "Y", "Y" },
                 { "CutOff", "CutOff" },
                 { "Toe", "Toe" },
+                { "OnKeyPlan", "OnKeyPlan" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileTables))));
@@ -110,6 +112,7 @@ namespace RebarX.Core.Tests
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
                 { "CutLengthRounding", "TwentyFiveMm=0, OneMm=1" },
                 { "BarShapeReference", "Bs8666Of2005=0" },
+                { "KeyPlanPiles", "Type=0, Project=1, ChosenPiles=2" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

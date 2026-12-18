@@ -115,7 +115,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(16, read);
+            Assert.Equal(19, read);
         }
 
         [Theory]
@@ -167,6 +167,26 @@ namespace RebarX.UI.Tests
                 Assert.Contains(PileSchedule.Build(input.Project).Issues, i => i.RuleId == PileRules.ValueImpossible
                                                                              && i.Cells.Any(c => c.Column == option.Key));
             }
+        }
+
+        /// <summary>
+        /// A pile's On key plan (#736 issuecomment-7834837007): Yes and No read trimmed and ignoring case, a blank cell is No,
+        /// and any other text reaches the core as no choice, which it refuses on the pile's own cell.
+        /// </summary>
+        [Fact]
+        public void A_piles_on_key_plan_reads_yes_no_or_blank_and_anything_else_is_refused_on_its_cell()
+        {
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, " yes "), Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, "NO"),
+                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null), Sheet.Row("A4", "P1", 1010.8, 2000, -2.5, -20.5, "maybe"));
+            PileInput input = PileInput.Read(Example.Workbook(piles));
+
+            Assert.Equal(new[] { OnKeyPlan.Yes, OnKeyPlan.No, OnKeyPlan.No }, input.Project.Piles.Take(3).Select(p => p.OnKeyPlan));
+            Assert.False(Enum.IsDefined(typeof(OnKeyPlan), input.Project.Piles[3].OnKeyPlan));
+            Issue refused = Assert.Single(PileSchedule.Build(input.Project).Issues, i => i.RuleId == PileRules.ValueImpossible);
+            InputCell cell = input.Find(refused.Cells.Single());
+            Assert.Equal(RebarXTables.HeaderOf(PileTables.Piles, PileTables.OnKeyPlan), cell.Header);
+            Assert.Equal("A4", cell.Key);
         }
 
         [Fact]
