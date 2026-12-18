@@ -10,7 +10,8 @@ namespace mbi.platform.window
     /// (#306): the drawn frame, A (the top row) with A3's caption buttons, the page, and E (the status line) under it.
     /// The page shows the first page's body, or nothing where the content has no page or the page no body. The host makes
     /// it with the window, puts <see cref="Root"/> and <see cref="Frame"/> on it, and calls <see cref="Show"/> once. UI
-    /// thread only.
+    /// thread only. The root docks A, the page and E for now: it gives way to the root that shares the width by
+    /// <c>WidthShare</c> (B, C with E under it, D, D5) when B or D lands, #754.
     /// </summary>
     public sealed class WindowView : IShellView
     {

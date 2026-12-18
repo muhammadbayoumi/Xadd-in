@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using mbi.platform.hosting;
 using mbi.window.core;
 
 namespace mbi.platform.window
@@ -90,6 +91,6 @@ namespace mbi.platform.window
             using (var line = new SolidBrush(_theme.Border)) e.Graphics.FillRectangle(line, 0, Height - 1, Width, 1);
         }
 
-        private int Scale(int logical) => (int)Math.Round(logical * _dpi / 96.0);
+        private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
     }
 }

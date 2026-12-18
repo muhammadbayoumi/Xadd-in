@@ -370,7 +370,8 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(node.ScreenTip)) btn.ScreenTip = node.ScreenTip;
             if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.Clamp(node.SuperTip);
 
-            IconRef.Apply(btn, node.Icon, icons, logger: null, context: SourceName, isLarge: isLarge);
+            IconRef.Apply(btn, node.Icon, icons, logger: null,
+                context: $"library '{entityKey}': node '{node.Key}' icon", isLarge: isLarge);
 
             // No MENU_ACTION means the row was never told what to DO. Rendering it live would fire the
             // router with an empty action and pop "No action configured" at the user - so it is shown

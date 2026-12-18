@@ -125,59 +125,30 @@ namespace mbiXaddin.PlatformBridge
             // W-S6 part 1's parts over the content: the drawn frame, A and E (#306).
             _shell = new ShellHost(
                 services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
-                createView: window => new WindowView(window, WindowThemeFor(), NativeWindowFrameApi.Instance));
+                createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
             return _shell;
         }
 
         /// <summary>
         /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
-        /// #306 -7806971430): <see cref="WindowTheme.ForStart"/> holds the rule and its sources. A change of Office's
-        /// theme while the window is open, and the user's own choice in Settings › Appearance, are #717.
+        /// #306 -7806971430): <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForStart"/> hold the rules and
+        /// their sources; this gives them the read of the user's hive, read only, and the log. A change of Office's theme
+        /// while the window is open, and the user's own choice in Settings › Appearance, are #717.
         /// </summary>
-        private static WindowTheme WindowThemeFor()
+        private static WindowTheme WindowThemeFor(ILoggerService logger)
         {
-            return WindowTheme.ForStart(System.Windows.Forms.SystemInformation.HighContrast, OfficeUiTheme(), AppsUseLightTheme());
+            var signals = new ThemeSignalSource(
+                ReadUserValue,
+                () => System.Windows.Forms.SystemInformation.HighContrast,
+                (message, ex) => logger?.LogWarning(message, SourceName));
+            return signals.StartTheme();
         }
 
-        // Office's UI Theme DWORD, read only: an administrator's policy key first, then the user's own key.
-        // Null when neither holds one or the key cannot be read.
-        private static int? OfficeUiTheme()
+        private static object ReadUserValue(string keyPath, string valueName)
         {
-            foreach (string path in new[]
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath, false))
             {
-                @"Software\Policies\Microsoft\Office\16.0\Common",
-                @"Software\Microsoft\Office\16.0\Common",
-            })
-            {
-                try
-                {
-                    using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path, false))
-                    {
-                        if (key?.GetValue("UI Theme") is int value) return value;
-                    }
-                }
-                catch (System.Security.SecurityException)
-                {
-                }
-            }
-
-            return null;
-        }
-
-        // HKCU\...\Themes\Personalize AppsUseLightTheme, read only: 0 is dark; missing or unreadable is light, Windows' default.
-        private static bool AppsUseLightTheme()
-        {
-            try
-            {
-                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false))
-                {
-                    return !(key?.GetValue("AppsUseLightTheme") is int value) || value != 0;
-                }
-            }
-            catch (System.Security.SecurityException)
-            {
-                return true;
+                return key?.GetValue(valueName);
             }
         }
 
