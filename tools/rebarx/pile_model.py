@@ -36,7 +36,9 @@ The rules of v0.1, as this model and the core both apply them:
 - a run longer than a stock bar is cut into stock bars lapped by one lap, full stock bars from the run's top and the
   last bar, taking the rest, at its bottom;
 - cut lengths are rounded up to a multiple of the project's step, 25 mm as BS 8666:2000 clause 7.1 asks, or 1 mm (the
-  CutLengthRounding option, #670 issuecomment-7800459860); a bar's count is cut at the whole mm, whatever the step;
+  CutLengthRounding option, #670 issuecomment-7800459860); a bar's count is cut at the whole mm, whatever the step; a
+  stock length that is not a whole number of steps is refused (V-01, with the step; #697 issuecomment-7833210681): it
+  stops every bar of every type, and S-01 at the laps then finds only the laps where the bar size changes;
   weight is d^2 / 162 kg per metre (the owner's workbook);
 - the inputs sit on levels, the project's preferences first (#310 issuecomment-7747486697): a type whose cover is left
   out takes the preferences' cover; a type with rows in the piles table has as many piles as it has rows there, with or
@@ -197,11 +199,15 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
     stopped), they are lapped. Over
     every stretch with a lap, each bar there is counted: each line's pieces there as one bar as wide as they are
     together (PairAsOneBar), or each piece alone (EachBarAlone), on the circle Di - the largest bar there. Neighbouring
-    stretches with a lap are one lap, warned once, at its smallest clear spacing."""
+    stretches with a lap are one lap, warned once, at its smallest clear spacing. A stock of None cuts no run: the stock
+    length was refused (#697), so only the laps where the bar size changes or a bar is added remain."""
     lines = []
     for chain in chains:
         parts = []
         for a, b, d in chain:
+            if stock is None:
+                parts.append((a, b, d))
+                continue
             n = pieces(b - a, stock, lap_phi * d)[0]
             step = stock - lap_phi * d
             for j in range(n):
@@ -348,6 +354,9 @@ def schedule(case):
     codes = SHAPE_CODES[s.get("barShapeReference") or "Bs8666Of2005"]
     laps = {"longitudinal": s["lapLongitudinal"], "spiral": s["lapSpiral"], "ring": s["lapRing"]}
     issues, types_out, kg_all = [], [], 0.0
+    stock_on_step = abs(stock / step - round(stock / step)) * step <= TOL
+    if not stock_on_step:
+        issues.append(issue("V-01", "Error", field="StockLength", value=stock, step=step))
 
     by_key = {key(t["mark"]): t for t in case["types"]}
     rows, coordinates, lengths = {}, {}, {}
@@ -428,9 +437,14 @@ def schedule(case):
 
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
+        # A refused stock length cuts no run, so only the laps where the bar size changes are found, and no bar is made.
         groups, chains = runs(zones["longitudinal"], cage, s) if "longitudinal" not in blocked else (None, None)
         if Di is not None and chains is not None:
-            issues += lap_spacing(chains, Di, stock, laps["longitudinal"], minimum, s["lapClearSpacing"], mark)
+            issues += lap_spacing(chains, Di, stock if stock_on_step else None, laps["longitudinal"], minimum,
+                                  s["lapClearSpacing"], mark)
+        if not stock_on_step:
+            blocked |= set(ROLES)
+            groups = None
         if groups is not None:
             bars += longitudinal_bars(groups, stock, laps["longitudinal"], step)
         if "spiral" not in blocked:
@@ -490,6 +504,36 @@ def cases():
         note="The study's example pile P1 (#231 issuecomment-7493440403): 24 piles, 20T25 to 10 m then 10T25, "
              "T12 at 100 to 3 m then at 150, T20 rings at 2 m.",
         input=dict(preferences=preferences(), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                 {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                           {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=grid("P", "P1", 24)))
+    yield dict(
+        id="stock-off-the-step",
+        note="The study's example pile P1 with a stock length of 12010 at 25 mm rounding (#697): a full bar would be 12025, "
+             "longer than its stock bar, so the stock length is refused (V-01, step 25) and no bar is scheduled.",
+        input=dict(preferences=preferences(stock=12010.0), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                 {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                           {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=grid("P", "P1", 24)))
+    yield dict(
+        id="stock-off-the-step-size-change",
+        note="A stock length of 12010 at 25 mm (#697) on a cage whose bars change from T25 to T20 at 6.3 m: the stock "
+             "length is refused and no bar is scheduled, and S-01 still checks the lap where the bar size changes.",
+        input=dict(preferences=preferences(stock=12010.0, minimum=120.0), types=[dict(mark="P1", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 6300.0, "count": 16, "bar": 25.0},
+                                 {"type": "P1", "from": 6300.0, "to": 12000.0, "count": 16, "bar": 20.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0}],
+                   ring=[], piles=grid("P", "P1", 2)))
+    yield dict(
+        id="stock-off-the-25-step-at-1-mm",
+        note="A stock length of 12010 is on the 1 mm step (#697): taken, and the full bars are 12010 long.",
+        input=dict(preferences=preferences(stock=12010.0, rounding="OneMm"), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
                    longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
                                  {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
                    spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
