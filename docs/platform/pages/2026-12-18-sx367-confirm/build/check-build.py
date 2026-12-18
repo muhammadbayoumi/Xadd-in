@@ -67,6 +67,17 @@ def check(folder):
         w, h = s["bounds"]["width"], s["bounds"]["height"]
         left, right, bottom = MARGIN, MARGIN + w, MARGIN + h
 
+        # The window's 1-px accent border runs unbroken down the left and right edges and along the bottom, beside the
+        # button row too: the row is a docked child that once painted over it (#822). Magenta is the marker outline.
+        def edge(c):
+            return (c[2] > 150 and c[0] < 120) or (c[0] > 150 and c[2] > 100 and c[1] < 100)
+        for side, xs, ys in (("left", [left], range(MARGIN + 24, bottom - 12)),
+                             ("right", [right - 1], range(MARGIN + 12, bottom - 12)),
+                             ("bottom", range(left + 12, right - 12), [bottom - 1])):
+            gaps = [(x, yy) for x in xs for yy in ys if not edge(px[x, yy])]
+            expect(not gaps, f"{name}: the border runs unbroken along the {side} edge "
+                             f"({len(gaps)} gap pixels{', first at ' + str((gaps[0][0] - left, gaps[0][1] - MARGIN)) if gaps else ''})")
+
         # The action is the longest run of its fill on a row near the bottom of the button, below the label and above the
         # focus ring. (The pictures carry the gallery's magenta marker outlines and numbered discs, which sit on each
         # control's top-left corner, and Cancel's focus border is the same blue as the primary's fill, so the button is
@@ -80,7 +91,8 @@ def check(folder):
                     out.append((start, x)); start = None
             return out
 
-        filled = [y for y in range(bottom - round(70 * SCALE), bottom) if any(e - b0 > 60 for b0, e in runs(y))]
+        filled = [y for y in range(bottom - round(70 * SCALE), bottom - 4) if  # above the window's bottom border
+                  any(e - b0 > 60 for b0, e in runs(y))]
         expect(bool(filled), f"{name}: the action's fill is {fill}")
         if not filled:
             continue

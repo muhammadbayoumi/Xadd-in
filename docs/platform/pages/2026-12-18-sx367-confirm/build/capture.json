@@ -1,7 +1,7 @@
 {
   "tool": "mbi.gallery",
   "version": "1.0.1.86",
-  "capturedAtUtc": "2026-12-18T09:37:39Z",
+  "capturedAtUtc": "2026-12-18T10:13:15Z",
   "windows": "26300.10253 (26H2)",
   "process": {
     "bits": 64,
@@ -170,9 +170,9 @@
       "windowDpi": 144,
       "bounds": {
         "x": 733,
-        "y": 364,
+        "y": 341,
         "width": 454,
-        "height": 280
+        "height": 326
       },
       "markers": 1
     }

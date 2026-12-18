@@ -1,4 +1,7 @@
 ok    rest: captured and settled
+ok    rest: the border runs unbroken along the left edge (0 gap pixels)
+ok    rest: the border runs unbroken along the right edge (0 gap pixels)
+ok    rest: the border runs unbroken along the bottom edge (0 gap pixels)
 ok    rest: the action's fill is (0, 120, 212)
 ok    rest: the action ends the row, 36 px from the right edge (36)
 ok    rest: the action is inside the dialog's padding
@@ -7,6 +10,9 @@ ok    rest: Cancel holds the focus ((0, 120, 212))
 ok    rest: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
 ok    rest: the action draws no focus ring
 ok    32-character label: captured and settled
+ok    32-character label: the border runs unbroken along the left edge (0 gap pixels)
+ok    32-character label: the border runs unbroken along the right edge (0 gap pixels)
+ok    32-character label: the border runs unbroken along the bottom edge (0 gap pixels)
 ok    32-character label: the action's fill is (0, 120, 212)
 ok    32-character label: the action ends the row, 36 px from the right edge (36)
 ok    32-character label: the action is inside the dialog's padding
@@ -15,6 +21,9 @@ ok    32-character label: Cancel holds the focus ((0, 120, 212))
 ok    32-character label: the label is 15 px (+/-3) from the edges on average, centred ((14, 18))
 ok    32-character label: the action draws no focus ring
 ok    hover on the action: captured and settled
+ok    hover on the action: the border runs unbroken along the left edge (0 gap pixels)
+ok    hover on the action: the border runs unbroken along the right edge (0 gap pixels)
+ok    hover on the action: the border runs unbroken along the bottom edge (0 gap pixels)
 ok    hover on the action: the action's fill is (25, 133, 216)
 ok    hover on the action: the action ends the row, 36 px from the right edge (36)
 ok    hover on the action: the action is inside the dialog's padding
@@ -23,6 +32,9 @@ ok    hover on the action: Cancel holds the focus ((0, 120, 212))
 ok    hover on the action: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
 ok    hover on the action: the action draws no focus ring
 ok    focus on the action: captured and settled
+ok    focus on the action: the border runs unbroken along the left edge (0 gap pixels)
+ok    focus on the action: the border runs unbroken along the right edge (0 gap pixels)
+ok    focus on the action: the border runs unbroken along the bottom edge (0 gap pixels)
 ok    focus on the action: the action's fill is (0, 120, 212)
 ok    focus on the action: the action ends the row, 36 px from the right edge (36)
 ok    focus on the action: the action is inside the dialog's padding
@@ -31,6 +43,9 @@ ok    focus on the action: Cancel gave up the focus ((204, 204, 204))
 ok    focus on the action: the label is 15 px (+/-3) from the edges on average, centred ((14, 19))
 ok    focus on the action: the action draws focus ring
 ok    Arabic message: captured and settled
+ok    Arabic message: the border runs unbroken along the left edge (0 gap pixels)
+ok    Arabic message: the border runs unbroken along the right edge (0 gap pixels)
+ok    Arabic message: the border runs unbroken along the bottom edge (0 gap pixels)
 ok    Arabic message: the action's fill is (0, 120, 212)
 ok    Arabic message: the action ends the row, 36 px from the right edge (36)
 ok    Arabic message: the action is inside the dialog's padding
@@ -41,6 +56,9 @@ ok    Arabic message: the title is set left ((43, 204) px from the left, right)
 ok    Arabic message: the message is set right ((60, 46) px from the left, right)
 ok    Arabic message: the action draws no focus ring
 ok    Arabic title: captured and settled
+ok    Arabic title: the border runs unbroken along the left edge (0 gap pixels)
+ok    Arabic title: the border runs unbroken along the right edge (0 gap pixels)
+ok    Arabic title: the border runs unbroken along the bottom edge (0 gap pixels)
 ok    Arabic title: the action's fill is (0, 120, 212)
 ok    Arabic title: the action ends the row, 36 px from the right edge (36)
 ok    Arabic title: the action is inside the dialog's padding
