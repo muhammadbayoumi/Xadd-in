@@ -1,6 +1,7 @@
 using System.Linq;
 using Newtonsoft.Json;
 using Xunit;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Services;
 
 namespace Core.Tests
@@ -75,19 +76,21 @@ namespace Core.Tests
         }
 
         [Fact]
-        public void Parse_UnknownHeader_IsIgnored()
+        public void Parse_UnknownHeader_IsIgnored_AndReported()
         {
             var r = TsvParser.Parse<Row>("id\tnope\n3\tjunk");
             var row = r.Valid.Single();
-            Assert.Equal(3, row.Id);   // known header bound, unknown "nope" ignored, no error
-            Assert.Empty(r.Errors);
+            Assert.Equal(3, row.Id);   // known header bound, unknown "nope" ignored
+            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgColumnUnknown && e.RawValue == "nope");
+            Assert.DoesNotContain(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid);
         }
 
         [Fact]
-        public void Parse_UnrecognizedBool_KeepsDefaultTrue()
+        public void Parse_UnrecognizedBool_KeepsDefaultTrue_AndIsRecorded()
         {
-            var r = TsvParser.Parse<Row>("active\nmaybe");   // not a bool → null → default true
+            var r = TsvParser.Parse<Row>("active\nmaybe");   // not a bool → default true, and said so (#701)
             Assert.True(r.Valid.Single().Active);
+            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == "maybe");
         }
 
         [Theory]
@@ -149,7 +152,8 @@ namespace Core.Tests
                 "ENTITY_KEY\tBUSINESS_DOMAIN\nT_UNITS\t" + raw);
 
             Assert.Equal(expected, r.Valid.Single().BUSINESS_DOMAIN);
-            Assert.Empty(r.Errors);
+            // The two-column header misses the tab's other columns (reported); no cell is refused.
+            Assert.DoesNotContain(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid);
         }
 
         [Fact]

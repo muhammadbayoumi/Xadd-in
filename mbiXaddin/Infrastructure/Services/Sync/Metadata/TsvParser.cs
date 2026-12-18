@@ -9,21 +9,63 @@
  * is recorded as an error and the property is left at its declared default — NEVER silently coerced to enum
  * value 0 (which for STORAGE_STRATEGY would mean ReplaceAll = delete-all). Self-contained, so it is
  * unit-testable in isolation — see Core.Tests.
+ *
+ * Config mistakes it reports (part C1 of #706, #701). Each is one FetchRowError whose Message ends with its
+ * FindingCodes code; MetadataOrchestrator.LogFetchErrors logs it at Warn with the tab's name in front
+ * ([GUIDE] Log.md §2.4: a config mistake the owner fixes in the sheet is Warn).
+ *   • A cell that does not convert (CFG_VALUE_INVALID): the column keeps its default. An enum written as a
+ *     number ("0") is refused, because .NET would read it as enum value 0 (STORAGE_STRATEGY 0 = ReplaceAll).
+ *     Yes/no words are SmartConverter's: true = 1, true, yes, y, on, نعم, صح, صحيح; false = 0, false, no, n,
+ *     off, لا, خطأ, غلط (case ignored). Anything else in a yes/no column is refused.
+ *   • A sheet error shown in a cell (CFG_CELL_ERROR): #REF!, #N/A, #VALUE!, ... is read as empty.
+ *   • Header: an expected column missing (CFG_COLUMN_MISSING), a column twice (CFG_COLUMN_DUPLICATE; the
+ *     first is read), a column this version does not read (CFG_COLUMN_UNKNOWN). Blank headers are not reported.
+ *   • A missing KEY column (CFG_KEY_COLUMN_MISSING) is not a finding but a failed fetch (FailReason), so the
+ *     orchestrator keeps the cache and does not mark it fresh: without it no row can be named or linked.
+ *   • A row with more or fewer cells than the header (CFG_ROW_SHAPE). The published TSV is not quoted, and
+ *     Google writes a line break inside a cell as a space (checked 2026-12-18: '2.SchemaRule'!M35 holds
+ *     "{\n    ..." and the TSV holds "{     ..."), so a row never splits on one. A row of the wrong width
+ *     therefore means a damaged response; its cells are still read by position, and it is reported.
  * ======================================================================================================== */
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Utils;
 
 namespace mbiXaddin.Infrastructure.Services
 {
     public static class TsvParser
     {
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,
-            Dictionary<int, System.Reflection.PropertyInfo>>
-            _mapCache = new System.Collections.Concurrent.ConcurrentDictionary<string,
-                Dictionary<int, System.Reflection.PropertyInfo>>();
+        /// <summary>
+        /// The columns that name a row or link it to its table. A tab whose entity declares one of these and
+        /// whose header lacks it cannot be read at all, so the fetch fails. PARENT_KEY and CONTROL_KEY are
+        /// optional by design and are not here. Session's choice (C1, #706), from each entity's Validate().
+        /// </summary>
+        private static readonly HashSet<string> KeyColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ENTITY_KEY", "ATTRIBUTE_KEY", "SOURCE_KEY", "TARGET_ENTITY_KEY",
+            "PROFILE_KEY", "TARGET_ATTRIBUTE_KEY", "VIEW_KEY", "ITEM_KEY"
+        };
+
+        /// <summary>The error values Google Sheets shows in a cell.</summary>
+        private static readonly HashSet<string> SheetErrors = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "#REF!", "#N/A", "#VALUE!", "#DIV/0!", "#NAME?", "#NUM!", "#NULL!", "#ERROR!"
+        };
+
+        private sealed class Layout
+        {
+            public readonly Dictionary<int, System.Reflection.PropertyInfo> Map =
+                new Dictionary<int, System.Reflection.PropertyInfo>();
+            public readonly List<int> KeyIndexes = new List<int>();
+            public readonly List<string> MissingKeys = new List<string>();
+            public readonly List<FetchRowError> HeaderFindings = new List<FetchRowError>();
+        }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Layout>
+            _layoutCache = new System.Collections.Concurrent.ConcurrentDictionary<string, Layout>();
 
         public static FetchResult<T> Parse<T>(string tsv) where T : class, new()
         {
@@ -38,7 +80,8 @@ namespace mbiXaddin.Infrastructure.Services
             for (int i = 0; i < rawHeaders.Length; i++)
                 headers[i] = rawHeaders[i]?.Trim() ?? string.Empty;
             string cacheKey = typeof(T).FullName + "|" + string.Join("\t", headers);
-            var propMap = _mapCache.GetOrAdd(cacheKey, _ => BuildPropertyMap<T>(headers));
+            var layout = _layoutCache.GetOrAdd(cacheKey, _ => BuildLayout<T>(headers));
+            var propMap = layout.Map;
 
             // A header row that matches NOTHING is not a sheet with unfamiliar columns — it is not this
             // sheet at all. Without this the loop below still runs: every cell is skipped by the
@@ -52,22 +95,42 @@ namespace mbiXaddin.Infrastructure.Services
             // TIER-1 with them and stamp a 24-hour freshness marker over the result.
             //
             // Keyed on "nothing matched", never on "something didn't match": a sheet that GAINS a column
-            // this build does not know about is normal and must keep working.
+            // this build does not know about is normal and must keep working (it is reported, not refused).
             if (propMap.Count == 0)
                 return FetchResult<T>.Empty(
                     $"The response does not look like {typeof(T).Name} data — none of its " +
                     $"{headers.Length} column(s) is recognised. First column: '{Preview(headers)}'. " +
                     "A captive portal or sign-in page answering with 200 OK looks exactly like this.");
 
+            // A renamed or deleted key column gives every row an empty key: the tab would load as nothing
+            // and still be stamped fresh. Fail instead, so the cache stays last-known-good.
+            if (layout.MissingKeys.Count > 0)
+                return FetchResult<T>.Empty(
+                    $"The {typeof(T).Name} sheet has no {string.Join(", ", layout.MissingKeys)} column " +
+                    "(renamed or deleted?), so no row can be named; the cached copy is kept" +
+                    FindingCodes.Suffix(FindingCodes.CfgKeyColumnMissing));
+
+            // Copies: the layout is cached and shared, a result's errors are its own.
+            foreach (var f in layout.HeaderFindings)
+                result.Errors.Add(new FetchRowError
+                { RowIndex = f.RowIndex, Code = f.Code, RawValue = f.RawValue, Message = f.Message });
+
             for (int i = 1; i < lines.Length; i++)
             {
                 string line = lines[i];
                 if (string.IsNullOrWhiteSpace(line)) continue;
+                int sheetRow = i + 1;
 
                 try
                 {
                     var cells = line.Split('\t');
                     var obj = new T();
+                    string key = RowKey(cells, layout.KeyIndexes);
+
+                    if (cells.Length != headers.Length)
+                        result.Errors.Add(Finding(sheetRow, FindingCodes.CfgRowShape, line,
+                            $"key '{key}': the row has {cells.Length} cell(s) but the header has " +
+                            $"{headers.Length}; its cells are read by position and may be shifted"));
 
                     for (int j = 0; j < headers.Length && j < cells.Length; j++)
                     {
@@ -77,19 +140,25 @@ namespace mbiXaddin.Infrastructure.Services
                         string raw = cells[j]?.Trim();
                         if (string.IsNullOrEmpty(raw)) continue;
 
-                        try
+                        if (SheetErrors.Contains(raw))
                         {
-                            object converted = ConvertValue(raw, prop.PropertyType);
+                            result.Errors.Add(Finding(sheetRow, FindingCodes.CfgCellError, raw,
+                                $"key '{key}', column {headers[j]}: the cell shows the sheet error {raw}; " +
+                                "it is read as empty"));
+                            continue;
+                        }
+
+                        object converted;
+                        string expected;
+                        if (TryConvert(raw, prop.PropertyType, out converted, out expected))
+                        {
                             if (converted != null) prop.SetValue(obj, converted);
                         }
-                        catch
+                        else
                         {
-                            result.Errors.Add(new FetchRowError
-                            {
-                                RowIndex = i,
-                                Message = $"Cannot convert '{raw}' to {prop.PropertyType.Name} for {prop.Name}",
-                                RawValue = raw
-                            });
+                            result.Errors.Add(Finding(sheetRow, FindingCodes.CfgValueInvalid, raw,
+                                $"key '{key}', column {headers[j]}: '{raw}' is not {expected}; " +
+                                "the column's default is kept"));
                         }
                     }
 
@@ -98,11 +167,32 @@ namespace mbiXaddin.Infrastructure.Services
                 catch (Exception ex)
                 {
                     result.Errors.Add(new FetchRowError
-                    { RowIndex = i, Message = ex.Message, RawValue = line });
+                    { RowIndex = sheetRow, Message = ex.Message, RawValue = line });
                 }
             }
 
             return result;
+        }
+
+        private static FetchRowError Finding(int sheetRow, string code, string raw, string message) =>
+            new FetchRowError
+            {
+                RowIndex = sheetRow,
+                Code = code,
+                RawValue = raw,
+                Message = message + FindingCodes.Suffix(code)
+            };
+
+        /// <summary>The row's key cells joined with '/', for naming the row in a finding.</summary>
+        private static string RowKey(string[] cells, List<int> keyIndexes)
+        {
+            var parts = new List<string>();
+            foreach (int k in keyIndexes)
+            {
+                string v = k < cells.Length ? cells[k]?.Trim() : null;
+                if (!string.IsNullOrEmpty(v) && !SheetErrors.Contains(v)) parts.Add(v);
+            }
+            return parts.Count > 0 ? string.Join("/", parts) : "(none)";
         }
 
         /// <summary>
@@ -115,7 +205,7 @@ namespace mbiXaddin.Infrastructure.Services
             return first.Length <= 40 ? first : first.Substring(0, 40) + "…";
         }
 
-        private static Dictionary<int, System.Reflection.PropertyInfo> BuildPropertyMap<T>(string[] headers)
+        private static Layout BuildLayout<T>(string[] headers)
         {
             var props = typeof(T).GetProperties(
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
@@ -137,41 +227,86 @@ namespace mbiXaddin.Infrastructure.Services
                 byName[name] = prop;
             }
 
-            var map = new Dictionary<int, System.Reflection.PropertyInfo>();
+            var layout = new Layout();
+            var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < headers.Length; i++)
             {
                 string header = headers[i]?.Trim();
-                if (!string.IsNullOrWhiteSpace(header) && byName.TryGetValue(header, out var p))
-                    map[i] = p;
+                if (string.IsNullOrWhiteSpace(header)) continue;
+
+                int first;
+                if (seen.TryGetValue(header, out first))
+                {
+                    layout.HeaderFindings.Add(Finding(1, FindingCodes.CfgColumnDuplicate, header,
+                        $"column {header} appears twice (columns {first + 1} and {i + 1}); " +
+                        $"column {first + 1} is read and column {i + 1} is ignored"));
+                    continue;
+                }
+                seen[header] = i;
+
+                if (byName.TryGetValue(header, out var p))
+                {
+                    layout.Map[i] = p;
+                    if (KeyColumns.Contains(header)) layout.KeyIndexes.Add(i);
+                }
+                else
+                {
+                    layout.HeaderFindings.Add(Finding(1, FindingCodes.CfgColumnUnknown, header,
+                        $"column {header} is not one this version reads; it is ignored"));
+                }
             }
 
-            return map;
+            foreach (var name in byName.Keys.Where(n => !seen.ContainsKey(n)))
+            {
+                if (KeyColumns.Contains(name))
+                    layout.MissingKeys.Add(name);
+                else
+                    layout.HeaderFindings.Add(Finding(1, FindingCodes.CfgColumnMissing, name,
+                        $"column {name} is missing (renamed or deleted?); every row takes its default"));
+            }
+
+            return layout;
         }
 
-        private static object ConvertValue(string raw, Type targetType)
+        /// <summary>
+        /// Converts one non-empty cell. False when the text is not a value of the type; `expected` then
+        /// says what was wanted. A config bag (a non-string class) converts to null: ConfigResolver reads it.
+        /// </summary>
+        private static bool TryConvert(string raw, Type targetType, out object value, out string expected)
         {
-            if (string.IsNullOrWhiteSpace(raw)) return null;
-
+            value = null;
             Type underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
 
             // ── ENUM: metadata-specific handling, deliberately NOT delegated (DRY exception) ──
-            // Unlike SmartConverter.ChangeType (which silently returns null on an invalid enum for the data
-            // path), the metadata path (a) normalizes user-typed aliases (e.g. "Boolean" → "BOOL") and
-            // (b) lets Enum.Parse THROW on a genuinely invalid value, so Parse<T>'s per-cell catch records
-            // it in FetchResult.Errors. The property is then left at its safe declared DEFAULT rather than
-            // enum value 0 — which for STORAGE_STRATEGY (0=ReplaceAll) would mean delete-all. The bad
-            // data-entry value stays observable instead of vanishing.
+            // Unlike SmartConverter.ChangeType, the metadata path normalizes user-typed aliases (e.g.
+            // "Boolean" → "BOOL") and accepts only a NAME. Enum.Parse also takes a number ("0") or a
+            // comma list ("A, B"); both are refused here, because the number would quietly select enum value
+            // 0 (STORAGE_STRATEGY 0 = ReplaceAll = delete-all). A refused cell keeps the property's declared
+            // default, and the bad value stays observable instead of vanishing.
             if (underlying.IsEnum)
-                return Enum.Parse(underlying, NormalizeEnumAlias(raw), ignoreCase: true);
+            {
+                expected = "one of " + string.Join(", ", Enum.GetNames(underlying));
+                string name = NormalizeEnumAlias(raw);
+                if (name.IndexOf(',') >= 0 || char.IsDigit(name[0]) || name[0] == '-' || name[0] == '+')
+                    return false;
+                try { value = Enum.Parse(underlying, name, ignoreCase: true); }
+                catch (ArgumentException) { return false; }
+                return Enum.IsDefined(underlying, value);
+            }
+
+            expected = underlying == typeof(bool) ? "a yes/no value (true/false, yes/no, 1/0, نعم/لا)"
+                     : "a " + underlying.Name + " value";
 
             // Non-string class types (config bags) are resolved later by ConfigResolver — never parsed here.
             if (underlying.IsClass && underlying != typeof(string))
-                return null;
+                return true;
 
             // ── PRIMITIVES: shared with the data path via SmartConverter.ChangeType (DRY) ──
             // One string→type converter for string/bool/int/decimal/DateTime/Guid + the Convert.ChangeType
             // fallback, incl. its lenient numeric normalization (thousands separators, currency symbols).
-            return SmartConverter.ChangeType(raw, underlying);
+            // It returns null for text that is not a value of the type; that null is a refusal here.
+            value = SmartConverter.ChangeType(raw, underlying);
+            return value != null;
         }
 
         /// <summary>

@@ -56,7 +56,12 @@ namespace mbiXaddin.Infrastructure.Services
 
     public sealed class FetchRowError
     {
+        /// <summary>The sheet row, counted from 1; the header is row 1 (a header finding carries 1).</summary>
         public int RowIndex { get; set; }
+
+        /// <summary>The finding's code from FindingCodes; the Message already ends with it.</summary>
+        public string Code { get; set; }
+
         public string Message { get; set; }
         public string RawValue { get; set; }
     }
