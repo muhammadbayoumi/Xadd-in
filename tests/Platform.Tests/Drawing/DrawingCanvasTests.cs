@@ -430,6 +430,26 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void Moves_and_regrouping_leave_each_ancestor_watched_once()
+        {
+            using (var top = new Panel())
+            using (var a = new Panel())
+            using (var b = new Panel())
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    (i % 2 == 0 ? a : b).Controls.Add(canvas);
+                    top.Controls.Add(i % 2 == 0 ? a : b);
+                }
+
+                Assert.Equal(2, canvas.WatchedAncestors);   // b, then top
+                b.Controls.Remove(canvas);
+                Assert.Equal(0, canvas.WatchedAncestors);
+            }
+        }
+
+        [Fact]
         public void The_buffer_shows_the_scene_and_the_selection_is_drawn_over_it()
         {
             using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))

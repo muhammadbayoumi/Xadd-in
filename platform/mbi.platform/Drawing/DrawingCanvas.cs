@@ -632,6 +632,9 @@ namespace mbi.platform.drawing
 
         private void AncestorParentChanged(object sender, EventArgs e) => WatchAncestors();
 
+        /// <summary>How many ancestors the canvas watches, each once: its parent and every control above it (#850).</summary>
+        internal int WatchedAncestors => watched.Count;
+
         private void ReleaseBuffer()
         {
             buffer?.Dispose();
