@@ -156,6 +156,26 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void A_set_on_a_repeated_key_is_undone_on_its_own_row_after_the_batchs_insert_moved_it()
+        {
+            // Two rows hold key 1, so only the sheet row tells them apart: the step must follow the set row to row 6.
+            Rig rig = new Rig(Row(1, "a", 10), Row(1, "b", 20), Row(2, "c", 30));
+
+            RoundTrip(rig, new EditBatch("Mixed")
+                .Set("items", new RowRef("1", 5), "Length", N(25))
+                .InsertRow("items", 0, NewRow(7, "top")));
+        }
+
+        [Fact]
+        public void A_new_row_with_empty_text_is_undone()
+        {
+            Rig rig = Three();
+
+            RoundTrip(rig, new EditBatch("New row").InsertRow("items", 1,
+                new Dictionary<string, CellValue> { { "No", N(7) }, { "Name", T("") }, { "Length", CellValue.Empty } }));
+        }
+
+        [Fact]
         public void A_batch_over_two_tables_is_undone_in_both()
         {
             Rig rig = Three();
