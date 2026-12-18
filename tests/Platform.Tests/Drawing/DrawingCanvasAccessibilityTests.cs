@@ -470,6 +470,7 @@ namespace Platform.Tests.Drawing
                 p2.Select(AccessibleSelection.TakeSelection);
                 Assert.True(canvas.Selected.IsEmpty);
                 Assert.Empty(asked);
+                Assert.Null(p2.Navigate(AccessibleNavigation.Previous));   // not the link to the log
             }
         }
 
