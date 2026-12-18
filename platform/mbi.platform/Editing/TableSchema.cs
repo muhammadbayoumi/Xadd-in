@@ -49,6 +49,7 @@ namespace mbi.platform.editing
                            IReadOnlyList<ColumnSpec> columns, TableSheetLayout layout)
         {
             if (string.IsNullOrWhiteSpace(tableId)) throw new ArgumentException("A table id is required.", nameof(tableId));
+            if (tableId.IndexOf('/') >= 0) throw new ArgumentException("A table id holds no '/': it opens a row's reference (TableEntities).", nameof(tableId));
             ExcelNames.CheckTableName(defaultName, nameof(defaultName));
             if (columns == null || columns.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(columns));
             if (columns.Any(c => c == null)) throw new ArgumentException("A column is missing.", nameof(columns));

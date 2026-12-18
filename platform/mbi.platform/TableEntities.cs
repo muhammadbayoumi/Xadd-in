@@ -37,7 +37,7 @@ namespace mbi.platform
         public static EntityRef Cell(string tableId, string key, string header)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A cell names its column's header.", nameof(header));
-            return new EntityRef(CellKind, CellPrefix(tableId, key) + header.Trim());
+            return new EntityRef(CellKind, CellPrefix(tableId, key) + TableHeaders.Normalize(header));
         }
 
         /// <summary>
@@ -51,11 +51,14 @@ namespace mbi.platform
             return TryRepoint(subject, change, out EntityRef moved) ? moved : subject;
         }
 
-        /// <summary>Whether the change names the row a reference is about, and if so the reference under the new key.</summary>
+        /// <summary>
+        /// Whether the change names the row a reference is about, and if so the reference under the new key. Never throws:
+        /// a change no reference can name (a key gained or lost, a table id with a <c>/</c>) moves nothing.
+        /// </summary>
         internal static bool TryRepoint(EntityRef subject, KeyChange change, out EntityRef moved)
         {
             moved = subject;
-            if (subject.IsEmpty) return false;
+            if (subject.IsEmpty || !CanName(change.TableId, change.OldKey) || !CanName(change.TableId, change.NewKey)) return false;
 
             if (string.Equals(subject.Kind, RowKind, StringComparison.Ordinal))
             {
@@ -68,8 +71,7 @@ namespace mbi.platform
             {
                 // The escaped key holds no bare '/', so the old prefix ends exactly where the cell's key ends, or not at all.
                 string oldPrefix = CellPrefix(change.TableId, change.OldKey);
-                if (subject.Key.Length <= oldPrefix.Length || !subject.Key.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
-                    return false;
+                if (!subject.Key.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)) return false;
                 moved = new EntityRef(CellKind, CellPrefix(change.TableId, change.NewKey) + subject.Key.Substring(oldPrefix.Length));
                 return true;
             }
@@ -89,6 +91,9 @@ namespace mbi.platform
             CheckKey(key);
             return tableId + "/" + key.Replace("\\", "\\\\").Replace("/", "\\/") + "/";
         }
+
+        private static bool CanName(string tableId, string key)
+            => !string.IsNullOrWhiteSpace(tableId) && tableId.IndexOf('/') < 0 && !string.IsNullOrEmpty(key);
 
         private static void CheckTable(string tableId)
         {

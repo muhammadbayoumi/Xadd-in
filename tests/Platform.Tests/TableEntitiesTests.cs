@@ -129,6 +129,26 @@ namespace Platform.Tests
             Assert.Equal(TableEntities.Cell("t", "z", "b/c"), TableEntities.Repoint(TableEntities.Cell("t", "a", "b/c"), Rekey("t", "a", "z")));
         }
 
+        [Theory]
+        [InlineData("piles", "", "P-10")]
+        [InlineData("piles", "P-01", "")]
+        [InlineData("pi/les", "P-01", "P-10")]
+        [InlineData(" ", "P-01", "P-10")]
+        public void A_change_no_ref_can_name_moves_nothing_and_never_throws(string tableId, string oldKey, string newKey)
+        {
+            EntityRef row = TableEntities.Row("piles", "P-01"), cell = TableEntities.Cell("piles", "P-01", "Length");
+            KeyChange change = Rekey(tableId, oldKey, newKey);
+
+            Assert.Equal(row.Key, TableEntities.Repoint(row, change).Key);
+            Assert.Equal(cell.Key, TableEntities.Repoint(cell, change).Key);
+        }
+
+        [Fact]
+        public void A_header_is_trimmed_as_headers_are_matched()
+        {
+            Assert.Equal(TableHeaders.Normalize(" \tLength \t"), TableEntities.Cell("t", "a", " \tLength \t").Key.Substring("t/a/".Length));
+        }
+
         [Fact]
         public void Repointing_needs_a_change()
         {
