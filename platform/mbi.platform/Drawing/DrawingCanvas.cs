@@ -26,7 +26,7 @@ namespace mbi.platform.drawing
     /// </para>
     /// <para>The window gives the canvas its DPI (<see cref="ApplyDpi"/>), as it gives every part of it; widths and sizes come from it, never from <c>Graphics.DpiX</c> (design 3.3, rule 8).</para>
     /// </summary>
-    public class DrawingCanvas : Control
+    public partial class DrawingCanvas : Control
     {
         /// <summary>The margin, in DIP, a fit leaves on every side. This session's own value, kept from the mock-up the owner approved (#149 stage 6).</summary>
         public const double FitMarginDip = 16;
@@ -75,6 +75,9 @@ namespace mbi.platform.drawing
 
         /// <summary>What an empty scene says (stage 5 item 6).</summary>
         public const string EmptyText = "Nothing to draw yet.";
+
+        /// <summary>The default action of an entity's accessible child (design-shell.md 10, "The canvas"): Enter's action.</summary>
+        public const string GoToRowAction = "Go to row";
 
         private Scene scene;
         private SceneEntities entities;
@@ -126,6 +129,7 @@ namespace mbi.platform.drawing
             get => scene;
             set
             {
+                int was = IndexOf(selected);
                 scene = value;
                 entities = value == null ? null : new SceneEntities(value);
                 hovered = default(EntityRef);
@@ -136,7 +140,8 @@ namespace mbi.platform.drawing
                 }
 
                 if (!selected.IsEmpty && (entities == null || entities.ShapesOf(selected).Count == 0))
-                    SetSelected(default(EntityRef));
+                    SetSelected(default(EntityRef), was);
+                NotifyAccessible(AccessibleEvents.Reorder, -1);
                 Invalidate();
             }
         }
@@ -238,7 +243,16 @@ namespace mbi.platform.drawing
         /// Whether the focus ring is drawn: whenever the canvas has keyboard focus. It is not gated by
         /// <see cref="Control.ShowFocusCues"/>: the owner chose the window's ring, shown on focus (#149 -7800403240).
         /// </summary>
-        protected virtual bool ShowsFocusCue => Focused;
+        protected virtual bool ShowsFocusCue => HasKeyboardFocus;
+
+        /// <summary>Whether the canvas has keyboard focus: the focus ring, and the accessible child that reports focus.</summary>
+        protected virtual bool HasKeyboardFocus => Focused;
+
+        /// <summary>
+        /// Names an entity for assistive technology, as the module words it ("Pile P-01, 900 mm"); null, or a name that is
+        /// null or blank, falls back to the entity's kind and key.
+        /// </summary>
+        public Func<EntityRef, string> EntityNames { get; set; }
 
         /// <summary>Paints the scene through the renderer into the back buffer. A seam: a test makes it fail or counts it.</summary>
         protected virtual void PaintScene(Graphics graphics, Scene drawn, ViewTransform through)
@@ -259,14 +273,15 @@ namespace mbi.platform.drawing
             Size size = ClientSize;
             message = null;
             linkBounds = Rectangle.Empty;
-            if (scene == null || size.Width <= 0 || size.Height <= 0)
+            Shown shown = What();
+            if (shown == Shown.Nothing || size.Width <= 0 || size.Height <= 0)
             {
                 g.Clear(palette.Background);
                 FocusRing(g, size);
                 return;
             }
 
-            if (scene.Layers.All(l => l.Primitives.Count == 0))
+            if (shown == Shown.Empty)
             {
                 Say(g, size, EmptyText, null);
                 FocusRing(g, size);
@@ -274,7 +289,7 @@ namespace mbi.platform.drawing
             }
 
             ViewTransform at = CurrentView();
-            if (failedVersion != scene.Version)
+            if (shown == Shown.Drawing)
             {
                 try
                 {
@@ -288,6 +303,8 @@ namespace mbi.platform.drawing
                 {
                     failedVersion = scene.Version;
                     ReleaseBuffer();
+                    NotifyAccessible(AccessibleEvents.Reorder, -1);   // the entities give way to the link to the log
+                    NotifyAccessible(AccessibleEvents.DescriptionChange, -1);
                     DrawFailed?.Invoke(this, ex);
                 }
             }
@@ -352,7 +369,7 @@ namespace mbi.platform.drawing
         {
             base.OnKeyDown(e);
             if (scene == null) return;
-            if (failedVersion == scene.Version)
+            if (What() == Shown.Failed)
             {
                 // the placeholder: Enter follows its link; nothing is drawn to move about in
                 if (e.KeyCode != Keys.Enter) return;
@@ -508,12 +525,18 @@ namespace mbi.platform.drawing
             return view;
         }
 
-        // The view, when a drawing (not a message) is shown.
-        private ViewTransform Showing()
+        // What the canvas shows: the one place that decides it, for the paint, the keys, the pointer and the accessible object.
+        private enum Shown { Nothing, Empty, Failed, Drawing }
+
+        private Shown What()
         {
-            if (scene == null || failedVersion == scene.Version || scene.Layers.All(l => l.Primitives.Count == 0)) return null;
-            return CurrentView();
+            if (scene == null) return Shown.Nothing;
+            if (scene.Layers.All(l => l.Primitives.Count == 0)) return Shown.Empty;
+            return failedVersion == scene.Version ? Shown.Failed : Shown.Drawing;
         }
+
+        // The view, when a drawing (not a message) is shown.
+        private ViewTransform Showing() => What() == Shown.Drawing ? CurrentView() : null;
 
         private EntityRef PickAt(ViewTransform at, Point point)
         {
@@ -539,11 +562,15 @@ namespace mbi.platform.drawing
             Invalidate();
         }
 
-        private void SetSelected(EntityRef entity)
+        private void SetSelected(EntityRef entity) => SetSelected(entity, IndexOf(selected));
+
+        // was: the old selection's place in the scene it was chosen in, for the announcement.
+        private void SetSelected(EntityRef entity, int was)
         {
             if (entity == selected) return;
             selected = entity;
             Invalidate();
+            AnnounceSelection(was);
             SelectionChanged?.Invoke(this, entity);
         }
 
