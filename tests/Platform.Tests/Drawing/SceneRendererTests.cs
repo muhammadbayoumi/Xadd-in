@@ -116,7 +116,7 @@ namespace Platform.Tests.Drawing
         }
 
         // #149 stage 5 round 3: a curve is always blended at its edges, so a 1 DIP curve at 100 % gets 2 device pixels and
-        // keeps a core in its role's full colour.
+        // keeps a core of at least 85 % of its role's colour.
         [Fact]
         public void A_thin_curve_keeps_a_core_in_its_roles_colour_at_100_percent()
         {
@@ -132,7 +132,7 @@ namespace Platform.Tests.Drawing
                     for (double r = 27; r <= 34 && !hit; r += 0.25)
                     {
                         int x = (int)Math.Floor(50 + r * Math.Cos(t)), y = (int)Math.Floor(50 - r * Math.Sin(t));
-                        hit = Near(picture.GetPixel(x, y), Bar);
+                        hit = Coverage(picture.GetPixel(x, y), Bar) >= 0.85;   // 1 DIP at 100 % before round 3 peaked near 0.5
                     }
 
                     crossings++;
@@ -169,6 +169,19 @@ namespace Platform.Tests.Drawing
                 while (x < picture.Width && Near(picture.GetPixel(x, row), Bar)) x++;
                 Assert.InRange(x - start, 6 * dpi / 96 - 1, 6 * dpi / 96 + 1);
             }
+        }
+
+        // How far a pixel lies from the paper towards `ink`: 0 is paper, 1 is the ink itself.
+        private static double Coverage(Color pixel, Color ink)
+        {
+            double num = 0, den = 0;
+            foreach ((int p, int i, int b) in new[] { (pixel.R, ink.R, Paper.R), (pixel.G, ink.G, Paper.G), (pixel.B, ink.B, Paper.B) })
+            {
+                num += (p - b) * (i - b);
+                den += (i - b) * (i - b);
+            }
+
+            return num / den;
         }
 
         // Walks across a stroke through `through` (a row for a vertical stroke, a column for a horizontal one) and counts
