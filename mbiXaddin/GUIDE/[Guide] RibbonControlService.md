@@ -397,6 +397,9 @@ Regions tab, a code the asset does not know shows as its code, and a warning nam
 asset is downloaded and read, the Regions tab's countries cannot be named, so the list offers Global
 alone. The asset (about 2 MB) is read off the UI thread; when the read ends, `CountryCatalogSource.Changed`
 refreshes the dynamic ribbon the way a registry rebuild does, and the list gains its countries.
+An asset download does not rebuild the registry, so the ribbon tells the source each asset-sync
+state (`CountryCatalogSource.AssetsSynced`); one that downloaded files reads the file again, and the
+reload writes the kept region back to the shared `ExportRegion` with its new name and key.
 
 ### Duplicate Fix (v2)
 

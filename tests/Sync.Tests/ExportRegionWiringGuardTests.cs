@@ -63,7 +63,28 @@ namespace Sync.Tests
             int changed = subscribe.IndexOf("_countries.Changed+=HandleRegistryRebuilt;", StringComparison.Ordinal);
             Assert.True(context >= 0 && changed > context,
                 "The countries asset's Changed is subscribed before the UI context is captured.");
-            Assert.Equal(1, Count(code, "if(_countries!=null)_countries.Changed-=HandleRegistryRebuilt;"));
+            Assert.Equal(1, Count(SourceTextGuard.Body(code, "publicvoidShutdown()"),
+                "if(_countries!=null)_countries.Changed-=HandleRegistryRebuilt;"));
+            Assert.Equal(1, Count(code, "_countries.Changed-=HandleRegistryRebuilt;"));
+        }
+
+        [Fact]
+        public void An_asset_download_reaches_the_countries_source()
+        {
+            // A download does not rebuild the registry, so without this the Region list would keep Global
+            // alone after the first install's asset download until the next data sync (#854).
+            string code = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "mbiXRibbon.cs"));
+            Assert.Equal(1, Count(SourceTextGuard.Body(code, "privatevoidHandleStateChange(AddinSnapshotsnap)"),
+                "_countries?.AssetsSynced(snap.AssetSync);"));
+        }
+
+        [Fact]
+        public void The_service_is_handed_the_countries()
+        {
+            // Unassigned, the field gives Empty forever and the list never names a country.
+            string code = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "UI", "Commands", "RibbonControlService.cs"));
+            Assert.Contains("_getCountries=getCountries;",
+                SourceTextGuard.Body(code, "publicRibbonControlService(Func<LocalDbManager>getDb,"), StringComparison.Ordinal);
         }
 
         [Fact]
@@ -81,6 +102,7 @@ namespace Sync.Tests
             string raw = System.IO.File.ReadAllText(System.IO.Path.Combine(
                 SourceTextGuard.RepoRoot(), "mbiXaddin", "UI", "Commands", "RibbonControlService.cs"));
             Assert.Contains("\"SELECT CountryKey, [ORDER], IS_ACTIVE FROM [_SYS_REGIONS] ORDER BY rowid;\"", raw, StringComparison.Ordinal);
+            Assert.Contains("db.TableExists(\"_SYS_REGIONS\")", raw, StringComparison.Ordinal);
             Assert.DoesNotContain("Country_Reference", raw, StringComparison.Ordinal);
         }
 
@@ -99,8 +121,21 @@ namespace Sync.Tests
         public void Setting_the_region_writes_the_shared_region_with_its_key()
         {
             string code = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "UI", "Commands", "RibbonControlService.cs"));
-            Assert.Contains("varchoice=RegionChoiceFor(_currentRegion);_exportRegion?.Set(_currentRegion,choice?.Label,choice?.Key);",
+            Assert.Contains("_currentRegion=value??;ShareCurrentRegion();",   // "ALL" is scrubbed
                 SourceTextGuard.Body(code, "publicstringCurrentRegion"), StringComparison.Ordinal);
+            Assert.Equal("{varchoice=RegionChoiceFor(_currentRegion);_exportRegion?.Set(_currentRegion,choice?.Label,choice?.Key);}",
+                SourceTextGuard.Body(code, "privatevoidShareCurrentRegion()"));
+        }
+
+        [Fact]
+        public void A_reload_shares_the_kept_region_again_with_its_new_name()
+        {
+            // A region picked before the countries were read has no key; the reload names it, and the code
+            // being unchanged, the setter would not write it (#854).
+            string code = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "UI", "Commands", "RibbonControlService.cs"));
+            Assert.Contains("dropdown.SelectedItemIndex=i;ShareCurrentRegion();return;",
+                SourceTextGuard.Body(code, "publicvoidPopulateRegionDropdown(RibbonDropDowndropdown,RibbonFactoryfactory)"),
+                StringComparison.Ordinal);
         }
     }
 }

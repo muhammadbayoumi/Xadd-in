@@ -653,6 +653,11 @@ namespace mbiXaddin
                 // longer driven from DataSync.Succeeded here, because that transition never
                 // occurs offline and left the ribbon empty on cached-only ("frozen") data.
 
+                // #854: an asset download does not rebuild the registry, so the countries file it brings
+                // (first install; the asset lane's first download) is read here, and the read's Changed
+                // refreshes the Region list.
+                _countries?.AssetsSynced(snap.AssetSync);
+
                 _staleNotifier?.OnStateChanged(snap);
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))

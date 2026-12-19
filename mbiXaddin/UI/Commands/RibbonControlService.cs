@@ -181,10 +181,19 @@ namespace mbiXaddin.UI.Commands
                 if (string.Equals(_currentRegion, value, StringComparison.OrdinalIgnoreCase))
                     return;
                 _currentRegion = value ?? "ALL";
-                var choice = RegionChoiceFor(_currentRegion);
-                _exportRegion?.Set(_currentRegion, choice?.Label, choice?.Key);
+                ShareCurrentRegion();
                 _log?.LogDebug($"Region changed to: {_currentRegion}", SourceName);
             }
+        }
+
+        /// <summary>
+        /// Writes the current region, with the label and key the loaded list gives it, to the region the
+        /// export shares (#836, #854).
+        /// </summary>
+        private void ShareCurrentRegion()
+        {
+            var choice = RegionChoiceFor(_currentRegion);
+            _exportRegion?.Set(_currentRegion, choice?.Label, choice?.Key);
         }
 
         /// <summary>
@@ -527,6 +536,9 @@ namespace mbiXaddin.UI.Commands
                     _currentRegion, StringComparison.OrdinalIgnoreCase))
                 {
                     dropdown.SelectedItemIndex = i;
+                    // The code is unchanged, but the reload may have named it: a region picked before the
+                    // countries were read had no key, so the export would not filter on it (#854).
+                    ShareCurrentRegion();
                     return;
                 }
             }

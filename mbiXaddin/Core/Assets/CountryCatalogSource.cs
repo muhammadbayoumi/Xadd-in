@@ -14,6 +14,11 @@
  * list again. Before the asset has been downloaded, or when it cannot be read, nothing is kept, so the
  * next ask (the ribbon reloads after every sync) tries again. Never throws.
  *
+ * A download does not reach the ribbon through the registry, so nothing would ask again after the asset
+ * arrives (first install; the asset lane's first download). AssetsSynced is told every state the asset
+ * sync publishes; one that downloaded files marks the kept catalog stale, so the file is read again, even
+ * at the same path, and Changed refreshes the list.
+ *
  * What still runs on the caller's thread: the manifest lookup, IAssetService.TryGetAssetPath, which is a
  * search of the manifest's few entries and one File.Exists.
  * ======================================================================================================== */
@@ -44,6 +49,8 @@ namespace mbiXaddin.Core.Assets
 
         private volatile Done _done;   // null until a read succeeds
         private string _reading;       // the file being read now, or null; changed only through Interlocked
+        private volatile bool _stale;  // a download may have replaced the file: read it again
+        private AssetSyncState _lastSync;   // the last asset-sync state AssetsSynced was told; caller's thread only
 
         /// <summary>
         /// Raised when a read has finished and Get() now gives a different catalog. Raised on the thread
@@ -84,12 +91,16 @@ namespace mbiXaddin.Core.Assets
                 }
 
                 Done done = _done;
-                if (done != null && string.Equals(path, done.Path, StringComparison.OrdinalIgnoreCase))
+                if (done != null && !_stale && string.Equals(path, done.Path, StringComparison.OrdinalIgnoreCase))
                     return done.Catalog;
 
-                // One read at a time: a second ask while the file is being read waits for Changed.
+                // One read at a time: a second ask while the file is being read waits for Changed. The
+                // stale mark is cleared as the read starts, so a download that lands during it marks again.
                 if (Interlocked.CompareExchange(ref _reading, path, null) == null)
+                {
+                    _stale = false;
                     _runInBackground(() => ReadInBackground(path));
+                }
 
                 // A runner that ran the read at once has filled _done already. Otherwise the last catalog
                 // read stands in until Changed: names from the older file beat no names at all.
@@ -104,6 +115,21 @@ namespace mbiXaddin.Core.Assets
                     SourceName);
                 return CountryCatalog.Empty;
             }
+        }
+
+        /// <summary>
+        /// Told each asset-sync state the add-in publishes (AddinSnapshot.AssetSync), on the caller's thread.
+        /// A new state that downloaded files marks the kept catalog stale and starts the read at once, so
+        /// Changed refreshes the Region list without waiting for the next sync. Never throws.
+        /// </summary>
+        public void AssetsSynced(AssetSyncState sync)
+        {
+            if (sync == null || ReferenceEquals(sync, _lastSync)) return;
+            _lastSync = sync;
+            if (sync.Status != AssetSyncStatus.Succeeded || sync.Downloaded <= 0) return;
+
+            _stale = true;
+            Get();
         }
 
         private void ReadInBackground(string path)
