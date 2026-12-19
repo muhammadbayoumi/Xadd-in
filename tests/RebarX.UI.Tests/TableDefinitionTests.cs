@@ -21,7 +21,7 @@ namespace RebarX.UI.Tests
     public class TableDefinitionTests
     {
         [Fact]
-        public void The_six_tables_have_the_owners_names_sheets_and_keys()
+        public void The_seven_tables_have_the_owners_names_sheets_and_keys()
         {
             string[] expected =
             {
@@ -31,6 +31,7 @@ namespace RebarX.UI.Tests
                 "SpiralZones | RebarX_SpiralZones | RebarX Spiral zones | Type, No.",
                 "RingZones | RebarX_RingZones | RebarX Ring zones | Type, No.",
                 "Piles | RebarX_Piles | RebarX Piles | Pile",
+                "PileCaps | RebarX_PileCaps | RebarX Pile caps | Cap",
             };
 
             Assert.Equal(expected, RebarXTables.All.Select(t => t.TableId + " | " + t.DefaultName + " | " + t.Layout.SheetName + " | "
@@ -71,6 +72,7 @@ namespace RebarX.UI.Tests
                     "Bar shape reference | Choice | optional |  | BS 8666:2005",
                     "Key plan piles | Choice | optional |  | Type; Project; Chosen piles",
                     "Bar projection | Number | optional | Ø",
+                    "Embedment | Number | optional | mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -99,8 +101,9 @@ namespace RebarX.UI.Tests
                 {
                     "Pile | Text | required | ", "Type | Text | required | ", "Easting | Number | optional | m",
                     "Northing | Number | optional | m", "Cut-off | Number | optional | m", "Toe | Number | optional | m",
-                    "On key plan | Choice | optional |  | No; Yes",
+                    "On key plan | Choice | optional |  | No; Yes", "Cap | Text | optional | ",
                 },
+                [PileTables.Caps] = new[] { "Cap | Text | required | ", "Thickness | Number | required | mm" },
             };
 
             foreach (TableSchema table in RebarXTables.All)
@@ -139,7 +142,9 @@ namespace RebarX.UI.Tests
                 "The project's values, one row. A pile type takes its " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)
                     + " unless it gives its own. The longitudinal bars that reach the cut-off run "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection)
-                    + " above it, into the pile cap; a blank one runs none. Units: millimetres; laps and the projection in bar diameters (Ø).",
+                    + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
+                    + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Embedment)
+                    + "; a blank one by none. Units: millimetres; laps and the projection in bar diameters (Ø).",
                 "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
                     + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
@@ -150,7 +155,11 @@ namespace RebarX.UI.Tests
                 "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one "
                     + "with none takes its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount) + ". Its "
                     + RebarXTables.HeaderOf(PileTables.Piles, PileTables.OnKeyPlan) + " is Yes for each pile the key plan shows when Settings' "
-                    + RebarXTables.HeaderOf(PileTables.Settings, PileTables.KeyPlanPiles) + " is Chosen piles. Units: metres.",
+                    + RebarXTables.HeaderOf(PileTables.Settings, PileTables.KeyPlanPiles) + " is Chosen piles. Its "
+                    + RebarXTables.HeaderOf(PileTables.Piles, PileTables.Cap) + " names the pile cap it stands under, one of RebarX Pile caps'; "
+                    + "a blank one, none. Units: metres.",
+                "One row for each pile cap: its " + RebarXTables.HeaderOf(PileTables.Caps, PileTables.Cap) + ", which Piles names, and its "
+                    + RebarXTables.HeaderOf(PileTables.Caps, PileTables.Thickness) + ", typed once for every pile under it. Units: millimetres.",
             };
 
             Assert.Equal(expected, RebarXTables.All.Select(t => t.Layout.Description));
@@ -170,7 +179,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Every_table_and_column_is_named_from_the_cores_names()
         {
-            string[] tables = { PileTables.Settings, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles };
+            string[] tables = { PileTables.Settings, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles,
+                                PileTables.Caps };
             Assert.Equal(tables, RebarXTables.All.Select(t => t.TableId));
 
             var used = new HashSet<string>(StringComparer.Ordinal);
@@ -224,7 +234,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Creation_writes_the_preferences_row_with_its_laps_blank_the_projection_at_40_and_the_cover_at_75()
+        public void Creation_writes_the_preferences_row_with_its_laps_blank_the_projection_at_40_the_cover_and_the_embedment_at_75()
         {
             IReadOnlyDictionary<string, CellValue> row = RebarXTables.StartingSettingsRow();
 
@@ -240,11 +250,13 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("BS 8666:2005"),       // the bar-shapes reference, BS 8666:2005 first (#669)
                 CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
                 CellValue.FromNumber(PilePreferences.DefaultProjection),     // 40 bar diameters into the cap (#788, #660)
+                CellValue.FromNumber(PilePreferences.DefaultEmbedment),      // 75 mm into the cap (#788, #344, #660)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
             Assert.Equal(75, PilePreferences.DefaultCover);
             Assert.Equal(40, PilePreferences.DefaultProjection);
+            Assert.Equal(75, PilePreferences.DefaultEmbedment);
         }
 
         /// <summary>

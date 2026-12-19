@@ -24,6 +24,10 @@ namespace mbi.rebarx.core
         private const double MaxCount = 1000;
         private const double MaxPiles = 100000;
         private const double MinLevel = -1000, MaxLevel = 10000;     // m
+
+        // The pile caps' ranges, mm, the session's own (#788): an embedment up to 1 m, and a cap up to 10 m thick, catch
+        // typing mistakes, as the other ranges do.
+        private const double MaxEmbedment = 1000, MaxThickness = 10000;
         private const double Tol = BarCutting.Tolerance;
 
         // K-03: the shortest lap, mm, the owner's minimum (#231 issuecomment-7550283817): 300 mm (12 in) is ACI 318-19's
@@ -50,6 +54,10 @@ namespace mbi.rebarx.core
         private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
         private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
         private double _projection;     // bar diameters the runs that reach the cut-off start above it; 0 blank or refused
+        private double? _embedment;     // mm the piles' heads enter their caps; 0 blank, null refused: no type has a cap
+
+        // Each pile cap by its name, trimmed and ignoring case: its thickness, mm, or null when V-01 refused it (#788).
+        private readonly Dictionary<string, double?> _caps = new Dictionary<string, double?>(PileMarks.Comparer);
 
         internal PileScheduleBuilder(PileProject project)
         {
@@ -118,6 +126,8 @@ namespace mbi.rebarx.core
             CheckShapeReference(types);
             if (stockOk && roundingOk) stockOk = CheckStockOnStep(types);
             bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
+            CheckEmbedment();
+            ReadCaps();
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
             if (keyPlanOk && _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles) keyPlanOk = _marksOk;
@@ -356,6 +366,7 @@ namespace mbi.rebarx.core
                         new[] { IssueText.Pair("pile", mark), IssueText.Pair("type", typeMark) });
                 }
                 Levels(pile, mark, typeMark, known ? type : null);
+                CapOf(pile, mark, known ? type : null);
             }
 
             foreach (string mark in order)
@@ -403,6 +414,114 @@ namespace mbi.rebarx.core
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", mark), IssueText.Pair("problem", "cage"),
                         IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe),
                         IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("length", length) });
+        }
+
+        // ---- Pile caps (#788) -------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// V-01 on the embedment, when it is given: refused, it stops no bar, and no type has a cap, since no soffit is
+        /// known; blank, it is none.
+        /// </summary>
+        private void CheckEmbedment()
+        {
+            double embedment = _preferences.Embedment;
+            if (double.IsNaN(embedment))
+            {
+                _embedment = 0;
+                return;
+            }
+            if (CheckPreference(PileTables.Embedment, embedment, 0, MaxEmbedment, Enumerable.Empty<OutputKey>())) _embedment = embedment;
+        }
+
+        /// <summary>
+        /// The pile caps table: a row with no name is left out (C-01); rows that share a name are warned once (C-02), and
+        /// the first counts. Each named row's thickness is checked (V-01), stopping nothing; a refused one gives its cap none.
+        /// </summary>
+        private void ReadCaps()
+        {
+            var groups = new Dictionary<string, List<PileCapRow>>(PileMarks.Comparer);
+            var order = new List<string>();
+            foreach (PileCapRow row in _project.Caps)
+            {
+                string name = Trim(row.Cap);
+                if (name.Length == 0)
+                {
+                    Add(PileRules.CapWithoutName, IssueSeverity.Warning, Cells(Cell(PileTables.Caps, row.Row, PileTables.Cap)), null, null);
+                    continue;
+                }
+                bool thicknessOk = Check(Cell(PileTables.Caps, row.Row, PileTables.Thickness), null, row.Thickness,
+                                         0, true, MaxThickness, false, new OutputKey[0]);
+                List<PileCapRow> group;
+                if (!groups.TryGetValue(name, out group))
+                {
+                    group = new List<PileCapRow>();
+                    groups.Add(name, group);
+                    order.Add(name);
+                    _caps.Add(name, thicknessOk ? row.Thickness : (double?)null);
+                }
+                group.Add(row);
+            }
+
+            foreach (string name in order)
+            {
+                List<PileCapRow> group = groups[name];
+                if (group.Count < 2) continue;
+                Add(PileRules.CapNameRepeated, IssueSeverity.Warning, group.Select(r => Cell(PileTables.Caps, r.Row, PileTables.Cap)),
+                    null, new[] { IssueText.Pair("cap", name), IssueText.Pair("count", (long)group.Count) });
+            }
+        }
+
+        /// <summary>
+        /// The cap a pile stands under: none when its Cap is blank; a name the table lacks is warned (C-03). A pile of a known
+        /// type under a cap with a thickness gives that type the thickness, for C-04 and its cap.
+        /// </summary>
+        private void CapOf(PileRow pile, string mark, TypeState type)
+        {
+            string name = Trim(pile.Cap);
+            if (name.Length == 0) return;
+            double? thickness;
+            if (!_caps.TryGetValue(name, out thickness))
+            {
+                Add(PileRules.UnknownCap, IssueSeverity.Warning, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Cap)), null,
+                    new[] { IssueText.Pair("pile", mark), IssueText.Pair("cap", name) });
+                return;
+            }
+            if (type != null && thickness.HasValue) type.Caps.Add(new PileThickness(pile.Row, thickness.Value));
+        }
+
+        /// <summary>
+        /// The type's cap (#788): its piles' thicknesses grouped as P-07 groups lengths, from the thinnest, each kind the
+        /// thinnest of it; more than one kind is warned (C-04). The cap drawn is the kind with the most piles, and of two as
+        /// common the one whose first pile comes first. None when no pile has a thickness, or the embedment was refused.
+        /// </summary>
+        private PileTypeCap Cap(TypeState type)
+        {
+            var kinds = new List<List<PileThickness>>();
+            foreach (PileThickness pile in type.Caps.OrderBy(c => c.Thickness))
+            {
+                if (kinds.Count > 0 && pile.Thickness - kinds[kinds.Count - 1][0].Thickness <= Tol) kinds[kinds.Count - 1].Add(pile);
+                else kinds.Add(new List<PileThickness> { pile });
+            }
+            if (kinds.Count == 0) return null;
+
+            if (kinds.Count > 1)
+            {
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("thicknesses", (long)kinds.Count),
+                };
+                for (int i = 0; i < kinds.Count; i++)
+                {
+                    data.Add(IssueText.Pair("thickness" + IssueText.Integer(i + 1), kinds[i][0].Thickness));
+                    data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
+                }
+                Add(PileRules.CapThicknessesDiffer, IssueSeverity.Warning,
+                    kinds.SelectMany(k => k.OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Cap))), null, data);
+            }
+
+            if (!_embedment.HasValue) return null;
+            List<PileThickness> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
+            return new PileTypeCap(drawn[0].Thickness, _embedment.Value);
         }
 
         /// <summary>
@@ -463,6 +582,7 @@ namespace mbi.rebarx.core
                                   IssueText.Pair("piles", (long)type.Piles) });
             }
             LengthsDiffer(type);
+            PileTypeCap cap = Cap(type);
 
             // Each bar type's zones, sorted. Z-01 reads only where each zone starts and ends, so it is checked unless a From or
             // a To was refused.
@@ -629,7 +749,7 @@ namespace mbi.rebarx.core
             return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
-                                        ringZones.Cast<RingZoneRow>());
+                                        ringZones.Cast<RingZoneRow>(), cap);
         }
 
         /// <summary>
@@ -1375,6 +1495,20 @@ namespace mbi.rebarx.core
 
         private static string Trim(string text) => PileMarks.Normalize(text);
 
+        /// <summary>A pile's row and the thickness of the cap it stands under, mm (C-04).</summary>
+        private struct PileThickness
+        {
+            internal PileThickness(int row, double thickness)
+            {
+                Row = row;
+                Thickness = thickness;
+            }
+
+            internal int Row { get; }
+
+            internal double Thickness { get; }
+        }
+
         /// <summary>A pile's row and its length, cut-off − toe, mm (P-07).</summary>
         private struct PileLength
         {
@@ -1412,6 +1546,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The lengths of the type's piles, in the order of their rows (P-07).</summary>
             internal List<PileLength> Lengths { get; } = new List<PileLength>();
+
+            /// <summary>The thicknesses of the caps the type's piles stand under, in the order of their rows (C-04).</summary>
+            internal List<PileThickness> Caps { get; } = new List<PileThickness>();
 
             /// <summary>The pile's diameter and the cover it takes are valid.</summary>
             internal bool SectionOk { get; set; }
