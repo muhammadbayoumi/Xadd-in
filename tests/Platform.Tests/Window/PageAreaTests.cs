@@ -190,6 +190,30 @@ namespace Platform.Tests.Window
             }
         }
 
+        // The order behind «the one before» is the order on screen: pinned first. Closing the last banner that scrolls
+        // gives the focus to the one above it, never to a pinned banner the product showed later.
+        [Fact]
+        public void Closing_the_last_banner_gives_the_focus_to_the_one_above_it_on_screen()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.a", "Fixture: banner a.", BannerKind.Info));
+            page.Show(new PageBanner("fixture.b", "Fixture: banner b.", BannerKind.Info));
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork,
+                new[] { new PageAction("fixture.retry", "Retry", null, new ButtonAction(() => { })) }));
+
+            using (PageArea area = NewPage())
+            {
+                Control focused = null;
+                area.TakeFocus = c => { focused = c; return true; };
+                area.Show(page, null);
+
+                area.CloseBanner(page, "fixture.b", true);
+
+                Assert.Equal("C1.close", focused.Name);
+                Assert.Equal("fixture.a", ((BannerBar)focused.Parent).Id);
+            }
+        }
+
         // #938 gate, tests SHOULD-2: only Info and Warning have a × (Fluent IsClosable); it is named «Close», and Enter,
         // Space and UI Automation's Invoke press it.
         [Fact]
