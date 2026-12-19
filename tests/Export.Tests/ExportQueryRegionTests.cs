@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Microsoft.Data.Sqlite;
 using mbiXaddin.Infrastructure.Database;
@@ -8,17 +7,15 @@ namespace Export.Tests
 {
     /// <summary>
     /// Exercises <see cref="ExportQuerySql.WithRegion"/>: the clause that keeps only the chosen region's rows
-    /// (#836, #859). String shape first, then a real in-memory SQLite.
+    /// (#836, #859): the country column must hold the chosen country's key, ISO alpha-3 from the countries
+    /// asset (#854). String shape first, then a real in-memory SQLite.
     /// </summary>
     public class ExportQueryRegionTests
     {
-        private const string C =
-            "[CountryKey] IN (SELECT [CountryKey] FROM [mbiXaddin_Country_Reference] " +
-            "WHERE [CountryCode] = @region AND [IsActive] = 1)";
+        private const string C = "[CountryKey] = @region";
 
         private static string Region(string filter, string countryColumn = "CountryKey")
-            => ExportQuerySql.WithRegion(filter, countryColumn, "mbiXaddin_Country_Reference",
-                "CountryCode", "CountryKey", "IsActive");
+            => ExportQuerySql.WithRegion(filter, countryColumn);
 
         // ════════════════════════════════════════════════════════════
         // String shape
@@ -57,28 +54,7 @@ namespace Export.Tests
 
         [Fact]
         public void Names_are_bracket_quoted()
-            => Assert.StartsWith("[Country] IN (", Region(null, "Coun]try"), StringComparison.Ordinal);
-
-        [Theory]
-        [InlineData("regionTable", null)]
-        [InlineData("regionTable", "")]
-        [InlineData("codeColumn", null)]
-        [InlineData("codeColumn", "")]
-        [InlineData("keyColumn", null)]
-        [InlineData("keyColumn", "")]
-        [InlineData("activeColumn", null)]
-        [InlineData("activeColumn", "")]
-        public void A_blank_region_list_name_is_refused(string parameter, string value)
-        {
-            string table = parameter == "regionTable" ? value : "R";
-            string code = parameter == "codeColumn" ? value : "CountryCode";
-            string key = parameter == "keyColumn" ? value : "CountryKey";
-            string active = parameter == "activeColumn" ? value : "IsActive";
-
-            var ex = Assert.Throws<ArgumentException>(
-                () => ExportQuerySql.WithRegion(null, "CountryKey", table, code, key, active));
-            Assert.Equal(parameter, ex.ParamName);
-        }
+            => Assert.Equal("[Country] = @region", Region(null, "Coun]try"));
 
         [Fact]
         public void The_region_parameter_is_at_region()
@@ -94,8 +70,6 @@ namespace Export.Tests
             c.Open();
             Exec(c, "CREATE TABLE T (CountryKey TEXT, IsActive INTEGER, Price REAL)");
             Exec(c, "INSERT INTO T VALUES ('SAU',1,1.79),('SAU',0,1.50),('UAE',1,2.90),('ARE',1,9.99),('KWT',0,0.115)");
-            Exec(c, "CREATE TABLE R (CountryKey TEXT, CountryCode TEXT, IsActive INTEGER)");
-            Exec(c, "INSERT INTO R VALUES ('SAU','SA',1),('UAE','AE',1),('ARE','AE',0),('KWT','KW',0)");
             return c;
         }
 
@@ -115,7 +89,7 @@ namespace Export.Tests
             using (var cmd = c.CreateCommand())
             {
                 cmd.CommandText = ExportQuerySql.BuildSelect("T",
-                    ExportQuerySql.WithRegion(filter, "CountryKey", "R", "CountryCode", "CountryKey", "IsActive"));
+                    ExportQuerySql.WithRegion(filter, "CountryKey"));
                 cmd.Parameters.AddWithValue(ExportQuerySql.RegionParameter, region);
                 foreach (var p in extra) cmd.Parameters.AddWithValue(p.Name, p.Value);
                 using (var r = cmd.ExecuteReader())
@@ -129,33 +103,33 @@ namespace Export.Tests
         {
             using (var c = NewDb())
             {
-                var rows = Read(c, null, "SA");
+                var rows = Read(c, null, "SAU");
                 Assert.Equal(2, rows.Count);
                 Assert.All(rows, r => Assert.Equal("SAU", r.Key));
             }
         }
 
         [Fact]
-        public void The_active_region_row_wins_over_its_inactive_twin()
+        public void The_ISO_key_keeps_ARE_and_not_the_old_UAE_row()
         {
             using (var c = NewDb())
             {
-                var rows = Read(c, null, "AE");
+                var rows = Read(c, null, "ARE");
                 Assert.Single(rows);
-                Assert.Equal("UAE", rows[0].Key);
+                Assert.Equal(9.99, rows[0].Price, 3);
             }
         }
 
         [Fact]
-        public void A_code_with_only_an_inactive_key_keeps_nothing()
+        public void A_two_letter_code_keeps_nothing()
         {
-            using (var c = NewDb()) Assert.Empty(Read(c, null, "KW"));
+            using (var c = NewDb()) Assert.Empty(Read(c, null, "SA"));
         }
 
         [Fact]
-        public void An_unknown_code_keeps_nothing()
+        public void An_unknown_key_keeps_nothing()
         {
-            using (var c = NewDb()) Assert.Empty(Read(c, null, "XX"));
+            using (var c = NewDb()) Assert.Empty(Read(c, null, "XXX"));
         }
 
         [Fact]
@@ -163,7 +137,7 @@ namespace Export.Tests
         {
             using (var c = NewDb())
             {
-                var rows = Read(c, "IsActive = 1", "SA");
+                var rows = Read(c, "IsActive = 1", "SAU");
                 Assert.Single(rows);
                 Assert.Equal(1.79, rows[0].Price, 3);
             }
@@ -174,7 +148,7 @@ namespace Export.Tests
         {
             using (var c = NewDb())
             {
-                Assert.Single(Read(c, "IsActive = 1; DROP TABLE T", "SA"));
+                Assert.Single(Read(c, "IsActive = 1; DROP TABLE T", "SAU"));
                 using (var cmd = c.CreateCommand())
                 {
                     cmd.CommandText = "SELECT COUNT(*) FROM T";
@@ -188,9 +162,9 @@ namespace Export.Tests
         {
             using (var c = NewDb())
             {
-                var rows = Read(c, "[IsActive] = @g0_0", "AE", ("@g0_0", 1));
+                var rows = Read(c, "[IsActive] = @g0_0", "KWT", ("@g0_0", 0));
                 Assert.Single(rows);
-                Assert.Equal("UAE", rows[0].Key);
+                Assert.Equal("KWT", rows[0].Key);
             }
         }
     }

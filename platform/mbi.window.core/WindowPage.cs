@@ -49,7 +49,9 @@ namespace mbi.window.core
         /// <paramref name="emptyText"/> is empty or only white space, or <paramref name="actions"/> holds a null
         /// entry, two entries with one id, or two main actions, or <paramref name="emptyAction"/> is not one of
         /// <paramref name="actions"/> and has the id of one of them, or <paramref name="emptyChoice"/> has the id of one
-        /// of <paramref name="actions"/> or of <paramref name="emptyAction"/>.
+        /// of <paramref name="actions"/> or of <paramref name="emptyAction"/>, or <paramref name="emptyAction"/> or an item
+        /// of <paramref name="emptyChoice"/> asks first (<see cref="ButtonAction.ConfirmText"/>): the empty state runs
+        /// them at once (W-S6 part 3, #903).
         /// </exception>
         public WindowPage(
             string id,
@@ -113,6 +115,17 @@ namespace mbi.window.core
                     "The empty state's choice '" + emptyChoice.Id
                         + "' has the id of its action: give it its own.",
                     nameof(emptyChoice));
+            }
+            // The empty state runs its action and its choice's items at once (W-S6 part 3, #903).
+            if (emptyAction != null && emptyAction.AsksFirst)
+                throw PageAction.AsksFirstIn("A page's empty state", emptyAction, nameof(emptyAction));
+            if (emptyChoice != null)
+            {
+                foreach (PageAction item in emptyChoice.Items)
+                {
+                    if (item.AsksFirst)
+                        throw PageAction.AsksFirstIn("A page's empty state", item, nameof(emptyChoice));
+                }
             }
             if (opensWithTab != null && string.IsNullOrWhiteSpace(opensWithTab))
             {

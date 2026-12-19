@@ -154,6 +154,64 @@ namespace Core.Tests
             Assert.Null(nothingBuilt.SuperTip);
         }
 
+        // ── The name (#707, owner 2026-12-19: «Row, then view, then code») ──
+
+        private static RibbonControlEntity Labelled(string label, string region = "Global")
+        {
+            var row = Row(region: region);
+            row.LABEL = label;
+            return row;
+        }
+
+        private static string Label(RibbonControlEntity[] rows, string viewLabel, string built = "Eurocodes")
+            => MenuRootTips.ResolveLabel(rows, "mnuAashto", "SA", _ => viewLabel, built);
+
+        [Fact]
+        public void The_name_is_the_rows_LABEL_first()
+        {
+            Assert.Equal("EUROCODE", Label(new[] { Labelled("  EUROCODE ") }, "Eurocodes view"));
+        }
+
+        [Fact]
+        public void A_blank_LABEL_gives_way_to_the_views_LABEL()
+        {
+            Assert.Equal("Codes view", Label(new[] { Labelled(" ") }, " Codes view "));
+            Assert.Equal("Codes view", Label(new[] { Labelled(null) }, "Codes view"));
+        }
+
+        [Fact]
+        public void With_neither_the_name_is_the_one_typed_in_the_designer()
+        {
+            Assert.Equal("Eurocodes", Label(new[] { Labelled("") }, null));
+            Assert.Equal("Eurocodes", Label(new[] { Labelled("") }, "  "));
+        }
+
+        [Fact]
+        public void No_row_for_the_region_or_no_root_row_puts_the_designer_name_back()
+        {
+            // A region with no row must not keep the last region's name.
+            Assert.Equal("Eurocodes", Label(new[] { Labelled("EUROCODE", region: "EG") }, "view"));
+
+            // Two top-level rows: none stands for the control, so neither names it.
+            var second = Labelled("Other");
+            second.ITEM_KEY = "btn_second";
+            Assert.Equal("Eurocodes", Label(new[] { Labelled("EUROCODE"), second }, "view"));
+
+            Assert.Equal("Eurocodes", Label(null, "view"));
+        }
+
+        [Fact]
+        public void The_view_lookup_is_given_the_root_row()
+        {
+            RibbonControlEntity asked = null;
+            var row = Labelled(null);
+            MenuRootTips.ResolveLabel(new[] { row }, "mnuAashto", "SA", r => { asked = r; return null; }, "Built");
+            Assert.Same(row, asked);
+
+            // No lookup at all is the same as a view without a name.
+            Assert.Equal("Built", MenuRootTips.ResolveLabel(new[] { row }, "mnuAashto", "SA", null, "Built"));
+        }
+
         [Fact]
         public void Resolve_falls_back_one_tip_at_a_time()
         {

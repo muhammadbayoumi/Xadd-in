@@ -282,8 +282,8 @@ private void InitializeCommands()
 {
     // ... other commands ...
 
-    _ribbon = new RibbonControlService(GetDb, GetRegistry, _logger);
-    _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+    _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
+        AddinServices.Get<ExportRegion>(), _countries.Get);   // _countries: a CountryCatalogSource
     _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
 
     // Bind buttons to SYS_RIBBON_CONTROLS rows
@@ -378,24 +378,28 @@ _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
 
 ### Where Regions Come From
 
-Regions are extracted from **two sources** automatically:
+`RegionList.Build` decides the list (#854). **Global** (`ALL`) is always first.
 
-1. **SYS_RIBBON_CONTROLS**: unique REGION values from all rows
-2. **SYS_DATA_SOURCES**: unique SOURCE_REGION values
-
-Plus a hardcoded **"ALL"** entry always at the top.
+1. **The Regions tab**: the config sheet's `Regions` tab, saved to `_SYS_REGIONS` by every metadata
+   sync. One row per country: `CountryKey` (ISO three-letter key, `SAU`, `ARE`), `ORDER`, `IS_ACTIVE`.
+   When the tab has any row, its active rows alone make the list, by `ORDER` (rows with one `ORDER`
+   keep their place in the tab). A key the countries asset does not know is left out, and a warning
+   names it. A tab whose rows are all inactive offers Global alone.
+2. **Without rows in that tab**, the list is every ribbon row's `REGION` codes plus the active data
+   sources' `SOURCE_REGION`, A to Z, as before #854.
 
 ### Display Labels
 
-Region codes (EG, SA, AE) are resolved to display names via:
-
-1. **Priority 1**: Configurable DB table (via `UseRegionTable()`)
-2. **Priority 2**: Built-in fallback labels (EG→Egypt, SA→Saudi Arabia, etc.)
-
-```csharp
-// Configure region labels from your own table
-_ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
-```
+Names come from the countries asset (`countries` in `Assets/assets_map.json`), read by
+`CountryCatalogSource`: the English name is the label, the Arabic name the item's tip, and the ISO
+three-letter key (`ARE`) goes to the export with the chosen Region. In the list built without the
+Regions tab, a code the asset does not know shows as its code, and a warning names it. Before the
+asset is downloaded and read, the Regions tab's countries cannot be named, so the list offers Global
+alone. The asset (about 2 MB) is read off the UI thread; when the read ends, `CountryCatalogSource.Changed`
+refreshes the dynamic ribbon the way a registry rebuild does, and the list gains its countries.
+An asset download does not rebuild the registry, so the ribbon tells the source each asset-sync
+state (`CountryCatalogSource.AssetsSynced`); one that downloaded files reads the file again, and the
+reload writes the kept region back to the shared `ExportRegion` with its new name and key.
 
 ### Duplicate Fix (v2)
 
@@ -496,9 +500,11 @@ public partial class mbiXRibbon
     {
         // ... ActivatorUtilities commands ...
 
-        // Create service
-        _ribbon = new RibbonControlService(GetDb, GetRegistry, _logger);
-        _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+        // Create service (names and keys from the countries asset, #854)
+        _countries = new CountryCatalogSource(AddinServices.Get<IAssetService>(), _logger);
+        _countries.Changed += HandleRegistryRebuilt;   // the asset is read off the UI thread
+        _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
+            AddinServices.Get<ExportRegion>(), _countries.Get);
 
         // Populate region dropdown
         try { _ribbon.PopulateRegionDropdown(ddRegion, this.Factory); } catch { }

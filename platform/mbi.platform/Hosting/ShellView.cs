@@ -58,17 +58,52 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
+    /// Who is signed in, as the window's account button (B2, W-S6 part 2c, #807) shows them: the name and the plan the
+    /// host's licence holds. The host gives none where nobody is signed in, and the button then shows the product's mark
+    /// and name (the window study's B2 row, oxygen#7 buttons.md).
+    /// </summary>
+    public sealed class ShellAccount
+    {
+        /// <summary>Makes an account.</summary>
+        /// <param name="name">The signed-in user's name.</param>
+        /// <param name="plan">The plan, as the host words it, or null where it has none to show.</param>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="name"/> is null, empty or only white space, or <paramref name="plan"/> is empty or only white space.
+        /// </exception>
+        public ShellAccount(string name, string plan)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("An account has a name.", nameof(name));
+            if (plan != null && string.IsNullOrWhiteSpace(plan))
+                throw new ArgumentException("A plan is words, or null for none.", nameof(plan));
+            Name = name.Trim();
+            Plan = plan?.Trim();
+        }
+
+        /// <summary>The signed-in user's name, trimmed.</summary>
+        public string Name { get; }
+
+        /// <summary>The plan, trimmed, or null.</summary>
+        public string Plan { get; }
+    }
+
+    /// <summary>
     /// What the window shows of a module's content that part 6's data does not hold: the product's name and glyph and the
-    /// workbook's name, for the Form's text (Alt+Tab, screen readers) and wherever W-S6 draws them.
+    /// workbook's name, for the Form's text (Alt+Tab, screen readers) and wherever W-S6 draws them, and the account the
+    /// sidebar's account button shows (B2).
     /// </summary>
     public sealed class ShellViewInfo
     {
         /// <summary>Makes the window's names for one module's window.</summary>
+        /// <param name="productName">The product's display name.</param>
+        /// <param name="glyph">The product's glyph, or null for none.</param>
+        /// <param name="workbookName">The workbook's display name.</param>
+        /// <param name="account">Who is signed in, or null where nobody is.</param>
         /// <exception cref="ArgumentException">
         /// <paramref name="productName"/> or <paramref name="workbookName"/> is null, empty or only white space, or
         /// <paramref name="glyph"/> is empty or only white space.
         /// </exception>
-        public ShellViewInfo(string productName, string glyph, string workbookName)
+        public ShellViewInfo(string productName, string glyph, string workbookName, ShellAccount account = null)
         {
             if (string.IsNullOrWhiteSpace(productName))
                 throw new ArgumentException("A product has a name.", nameof(productName));
@@ -79,6 +114,7 @@ namespace mbi.platform.hosting
             ProductName = productName;
             Glyph = glyph;
             WorkbookName = workbookName;
+            Account = account;
         }
 
         /// <summary>The product's display name, from the host's catalogue.</summary>
@@ -89,5 +125,8 @@ namespace mbi.platform.hosting
 
         /// <summary>The workbook's display name, as it was when the window opened (#595).</summary>
         public string WorkbookName { get; }
+
+        /// <summary>Who is signed in, as the host read it at the open or the redraw, or null where nobody is.</summary>
+        public ShellAccount Account { get; }
     }
 }

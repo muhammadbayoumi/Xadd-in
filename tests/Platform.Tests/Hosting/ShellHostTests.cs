@@ -104,6 +104,18 @@ namespace Platform.Tests.Hosting
                 DialogOwners.Add(owner);
                 return Dialogs;
             }
+            public ShellAccount AccountNow;
+            public bool AccountThrows;
+            public int AccountReads;
+            public ShellAccount Account
+            {
+                get
+                {
+                    AccountReads++;
+                    if (AccountThrows) throw new InvalidOperationException("licence");
+                    return AccountNow;
+                }
+            }
 
             // IAnchorSource
             public AnchorResult Resolve(WorkbookRef workbook)
@@ -143,9 +155,12 @@ namespace Platform.Tests.Hosting
             }
 
             // IUiDispatcher
-            public bool IsUiThread => true;
+            public bool OnUiThread = true;
+            public bool IsUiThread => OnUiThread;
+            public bool PostThrows;
             public void Post(Action action)
             {
+                if (PostThrows) throw new InvalidOperationException("dispatcher gone");
                 if (PostInline) action();
                 else Posted.Add(action);
             }
@@ -294,8 +309,11 @@ namespace Platform.Tests.Hosting
                 ShownInfo = info;
             }
 
+            public bool RedrawThrows;
+
             public void Redraw(ShellViewInfo info)
             {
+                if (RedrawThrows) throw new InvalidOperationException("redraw");
                 _trail.Add("view-redraw");
                 Redraws.Add(info);
             }
@@ -841,6 +859,225 @@ namespace Platform.Tests.Hosting
             Assert.Single(_views[0].Redraws);
             b.Context.Redraw();
             Assert.Single(_views[1].Redraws);
+        }
+
+        [Fact]
+        public void The_account_is_read_from_the_host_at_the_open_and_again_at_each_redraw()
+        {
+            // B2 (#807): the open shows who is signed in then, and a redraw shows who is signed in now.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            var factory = OpenOn(host);
+
+            var shown = _views.Single().ShownInfo.Account;
+            Assert.Equal("Fixture User", shown.Name);
+            Assert.Equal("Premium", shown.Plan);
+
+            // A different account, so a redraw that read the host but dropped what it read would show (tests SHOULD-3).
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium (Grace)");
+            factory.Context.Redraw();
+
+            Assert.Equal("Premium (Grace)", Assert.Single(_views.Single().Redraws).Account.Plan);
+            Assert.Equal(2, _f.AccountReads);
+
+            _f.AccountNow = null;
+            factory.Context.Redraw();
+            Assert.Null(_views.Single().Redraws.Last().Account);
+        }
+
+        [Fact]
+        public void An_account_read_that_throws_is_logged_and_the_window_opens_with_nobody_signed_in()
+        {
+            var host = HostWithViews();
+            _f.AccountThrows = true;
+
+            OpenOn(host);
+
+            Assert.Null(_views.Single().ShownInfo.Account);
+            Assert.Equal(1, host.Count);
+            Assert.Contains(_f.Errors, e => e.Contains("signed in"));
+        }
+
+        [Fact]
+        public void A_changed_account_redraws_every_open_window_with_it()
+        {
+            // The #922 gate: B2 follows the licence as the ribbon does, not only the account read at the open.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Checking\u2026");
+            OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Equal(2, _views.Count);
+            Assert.All(_views, v => Assert.Equal("Premium", Assert.Single(v.Redraws).Account.Plan));
+        }
+
+        [Fact]
+        public void A_window_redrawn_since_the_change_does_not_hide_it_from_the_others()
+        {
+            // The #922 gate, round 2: the shown account is each window's, so one window drawn after the licence moved
+            // leaves the others still to be redrawn.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Checking\u2026");
+            var first = OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            first.Context.Redraw();
+
+            host.AccountChanged();
+
+            Assert.Single(_views[0].Redraws);
+            Assert.Equal("Premium", Assert.Single(_views[1].Redraws).Account.Plan);
+        }
+
+        [Fact]
+        public void Another_name_on_the_same_plan_is_a_change()
+        {
+            // Tests round 2, SHOULD-3: another user signing in on the same plan is redrawn, not taken for the same account.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = new ShellAccount("Second Fixture", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Equal("Second Fixture", Assert.Single(_views.Single().Redraws).Account.Name);
+        }
+
+        [Fact]
+        public void A_window_whose_redraw_throws_is_logged_and_the_others_are_still_redrawn()
+        {
+            // Tests round 2, SHOULD-2: AccountChanged never throws, and one failing window does not stop the rest.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Checking\u2026");
+            OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+            _views[0].RedrawThrows = true;
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Empty(_views[0].Redraws);
+            Assert.Equal("Premium", Assert.Single(_views[1].Redraws).Account.Plan);
+            Assert.Contains(_f.Errors, e => e.Contains("'stationx'") && e.Contains("new account"));
+
+            // It kept its old account, so the next change tries it again.
+            _views[0].RedrawThrows = false;
+            host.AccountChanged();
+            Assert.Equal("Premium", Assert.Single(_views[0].Redraws).Account.Plan);
+        }
+
+        [Fact]
+        public void An_account_change_whose_post_fails_is_logged_and_never_throws()
+        {
+            var host = HostWithViews();
+            OpenOn(host);
+            _f.OnUiThread = false;
+            _f.PostThrows = true;
+
+            host.AccountChanged();
+
+            Assert.Contains(_f.Errors, e => e.Contains("Following a new account failed"));
+        }
+
+        [Fact]
+        public void An_account_that_has_not_changed_redraws_nothing()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Empty(_views.Single().Redraws);
+        }
+
+        [Fact]
+        public void A_signed_out_account_redraws_the_window_with_nobody()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = null;
+
+            host.AccountChanged();
+
+            Assert.Null(Assert.Single(_views.Single().Redraws).Account);
+        }
+
+        [Fact]
+        public void An_account_change_off_the_UI_thread_is_posted_there_first()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = new ShellAccount("Fixture User", "Offline");
+            _f.PostInline = false;
+            _f.Posted.Clear();
+            _f.OnUiThread = false;
+
+            host.AccountChanged();
+
+            Assert.Empty(_views.Single().Redraws);
+            Assert.Single(_f.Posted);
+            _f.OnUiThread = true;
+            _f.Posted.Single()();
+            Assert.Equal("Offline", Assert.Single(_views.Single().Redraws).Account.Plan);
+        }
+
+        [Fact]
+        public void An_account_change_with_no_window_open_or_after_the_shutdown_reads_nothing()
+        {
+            var host = HostWithViews();
+            host.AccountChanged();
+            Assert.Equal(0, _f.AccountReads);
+
+            OpenOn(host);
+            host.Shutdown();
+            int reads = _f.AccountReads;
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            host.AccountChanged();
+            Assert.Equal(reads, _f.AccountReads);
+        }
+
+        [Fact]
+        public void An_account_change_whose_read_throws_never_throws_and_shows_nobody()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountThrows = true;
+
+            host.AccountChanged();
+
+            Assert.Null(Assert.Single(_views.Single().Redraws).Account);
+            Assert.Contains(_f.Errors, e => e.Contains("signed in"));
+        }
+
+        [Theory]
+        [InlineData(null, "Premium")]
+        [InlineData("", "Premium")]
+        [InlineData(" ", "Premium")]
+        [InlineData("Fixture User", "")]
+        [InlineData("Fixture User", " ")]
+        public void An_account_refuses_an_empty_name_or_plan(string name, string plan)
+        {
+            Assert.Throws<ArgumentException>(() => new ShellAccount(name, plan));
+        }
+
+        [Fact]
+        public void An_account_keeps_its_words_trimmed_and_a_plan_may_be_null()
+        {
+            var account = new ShellAccount("  Fixture User ", " Premium (Grace) ");
+
+            Assert.Equal("Fixture User", account.Name);
+            Assert.Equal("Premium (Grace)", account.Plan);
+            Assert.Null(new ShellAccount("Fixture User", null).Plan);
+            Assert.Null(new ShellViewInfo("StationX", null, "Book1.xlsx").Account);
+            Assert.Same(account, new ShellViewInfo("StationX", null, "Book1.xlsx", account).Account);
         }
     }
 }

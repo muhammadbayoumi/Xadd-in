@@ -78,7 +78,14 @@ namespace mbi.platform.window
                 Over(bg, t.MutedForeground),
                 // Inactive: the rest colour at half opacity, as Supabase's Button and toggle draw a disabled one
                 // (disabled:opacity-50, Button.tsx@86c813ec:108, toggle.tsx@86c813ec:10).
-                Over(bg, Color.FromArgb(128, tertiary)));
+                Over(bg, Color.FromArgb(128, tertiary)))
+            {
+                // B2's avatar: Supabase's AvatarFallback fill, bg-surface-100 (avatar.tsx@86c813ec:36-41), which
+                // compat.css@86c813ec:29 maps to card (#807, 2c).
+                AvatarFill = Over(bg, t.Card),
+                // C's banners, empty state and skeleton (W-S6 part 3, #903).
+                Page = PageColours.From(pack),
+            };
         }
 
         /// <summary>
@@ -103,7 +110,12 @@ namespace mbi.platform.window
                 // The icons: WindowText at rest, HighlightText over Highlight under the pointer, GrayText when inactive.
                 SystemColors.WindowText,
                 SystemColors.HighlightText,
-                SystemColors.GrayText);
+                SystemColors.GrayText)
+            {
+                // B2's avatar: Windows' own window colour, ringed in WindowText.
+                AvatarFill = SystemColors.Window,
+                Page = PageColours.Contrast(),
+            };
         }
 
         /// <summary>
@@ -141,6 +153,9 @@ namespace mbi.platform.window
 
         /// <summary>Whether these are Windows' contrast colours: hover and press then also swap the words to HighlightText.</summary>
         public bool IsContrast { get; }
+
+        /// <summary>C's colours: its banners, empty state and skeleton (W-S6 part 3, #903).</summary>
+        public PageColours Page { get; private set; }
 
         /// <summary>
         /// The icons in A and B at rest: <c>tertiary-foreground</c> over the background (the source is cited where
@@ -200,6 +215,12 @@ namespace mbi.platform.window
         /// HighlightText over Windows' Highlight in a contrast theme.
         /// </summary>
         public Color HoverForeground { get; }
+
+        /// <summary>
+        /// <c>card</c> over the background: the fill of B2's avatar, Supabase's <c>bg-surface-100</c>. In a contrast theme,
+        /// Window.
+        /// </summary>
+        public Color AvatarFill { get; private set; }
 
         /// <summary><c>destructive</c>: Close's fill under the pointer (titlebar-design: Close turns red).</summary>
         public Color CloseHover { get; }

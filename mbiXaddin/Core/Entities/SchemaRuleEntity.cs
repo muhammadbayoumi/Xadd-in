@@ -159,7 +159,30 @@ namespace mbiXaddin.Core.Entities
         /// than drawing an empty block.
         /// </para>
         /// </summary>
-        MENU_FACET
+        MENU_FACET,
+
+        /// <summary>
+        /// The edition year of a library row (e.g. CodeLibrary's EditionYear). A library menu takes the
+        /// newest year among its rows and compares it with the LATEST_YEAR cell on its button's
+        /// _SYS_RIBBON_CONTROLS row: when the latest edition is newer, its footer line adds
+        /// " · not in this library" (#707, owner 2026-12-19). Untagged: no mark is ever shown.
+        /// <para>
+        /// Ship the reader first, tag the column second: a build that does not know this name refuses the
+        /// cell. Tag it only once a release carries this value.
+        /// </para>
+        /// </summary>
+        MENU_EDITION_YEAR,
+
+        /// <summary>
+        /// The column whose values are the ISO three-letter key of the countries asset (for example SAU, ARE; #854). When a country is
+        /// chosen in the Region list of the RateX tab, an export of the table keeps only that country's rows;
+        /// Global keeps every row (#836). One column per table.
+        /// <para>
+        /// Ship the reader first, tag the column second: a build that does not know this name refuses the
+        /// cell. Tag it only once a release carries this value.
+        /// </para>
+        /// </summary>
+        COUNTRY
 
         // ── FUTURE VALUES (add when needed — zero impact on existing data) ──
         // WEIGHT,           // Item weight — used by LogisticsCalculator for shipping cost

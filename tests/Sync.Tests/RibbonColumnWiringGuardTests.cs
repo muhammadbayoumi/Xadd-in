@@ -27,6 +27,8 @@ namespace Sync.Tests
             "ITEM_KEY", "CONTROL_KEY", "PARENT_KEY", "ORDER", "REGION",
             "ACTION_CLASS", "MENU_LAYOUT", "ACTION_TAG", "LABEL",
             "SCREEN_TIP", "SUPER_TIP", "ICON", "IS_ACTIVE",
+            // A library menu's footer (#707).
+            "SOURCE", "LATEST_EDITION", "LATEST_YEAR",
         };
 
         /// <summary>
@@ -42,10 +44,26 @@ namespace Sync.Tests
         private static string Ddl() => Raw("mbiXaddin", "Infrastructure", "Database", "SqlBuilderService.cs");
         private static string Reader() => Raw("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
 
+        /// <summary>The body of ParseRow, from its signature to its closing brace at the method's indent.</summary>
+        private static string ParseRowBody()
+        {
+            string reader = Reader().Replace("\r", string.Empty);
+            const string signature = "private static RibbonControlEntity ParseRow(DataRow row)";
+            int start = reader.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(start >= 0, signature + " is gone.");
+            int end = reader.IndexOf("\n        }\n", start, StringComparison.Ordinal);
+            Assert.True(end > start, "ParseRow has no closing brace at its own indent.");
+            return reader.Substring(start, end - start);
+        }
+
         [Fact]
         public void EveryColumnReachesTheEntityTheDdlAndTheReader()
         {
-            string entity = Entity(), ddl = Ddl(), reader = Reader();
+            string entity = Entity(), ddl = Ddl();
+
+            // Bounded to ParseRow, and the name matched in quotes: a loose match over the whole file passed
+            // on unrelated text (SOURCE inside SOURCE_REGION, item.LATEST_YEAR at a call site) (#939 review).
+            string reader = ParseRowBody();
 
             foreach (string col in Columns)
             {
@@ -56,9 +74,10 @@ namespace Sync.Tests
                     $"{col} is missing from the _SYS_RIBBON_CONTROLS DDL. SchemaIntegrityCheck will fail the " +
                     "next sync with MISSING_COLUMN.");
 
-                // ORDER is bracketed in SQL and read with SafeInt, so it is matched loosely; the rest
-                // must appear as a quoted column name inside ParseRow's SafeStr calls.
-                Assert.True(reader.IndexOf(col, StringComparison.Ordinal) >= 0,
+                // IS_ACTIVE is filtered in the SQL and set, not read; every other column must appear as a
+                // quoted column name inside ParseRow (row["ITEM_KEY"], SafeInt(row, "ORDER"), SafeStr(...)).
+                string expected = col == "IS_ACTIVE" ? "IS_ACTIVE = true" : $"\"{col}\"";
+                Assert.True(reader.IndexOf(expected, StringComparison.Ordinal) >= 0,
                     $"{col} is not read by RibbonControlService.ParseRow. SELECT * loads it and ParseRow " +
                     "drops it silently — the value exists everywhere except where it is used.");
             }

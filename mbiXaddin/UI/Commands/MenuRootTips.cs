@@ -14,6 +14,10 @@
  * row is a Library, ExportTree or ViewList node. Only the row's own cells count. A menu of several
  * top-level rows, or of one ordinary item, has no such row, and keeps the tips it was built with.
  *
+ * The same row names the button (#707, owner 2026-12-19, «Row, then view, then code»): its LABEL, else
+ * its view's LABEL in SYS_EXPORT_VIEWS, else the label typed in mbiXRibbon.Designer.cs. The order single
+ * buttons follow in RibbonControlService.ResolveDisplay.
+ *
  * Pure (System, System.Linq and RibbonControlEntity) so it is unit-tested directly.
  * ======================================================================================================== */
 
@@ -46,9 +50,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         internal static Tips For(IEnumerable<RibbonControlEntity> rows, string controlKey, string region)
         {
-            if (rows == null || string.IsNullOrWhiteSpace(controlKey)) return null;
-
-            var row = RootRow(TopLevel(VisibleIn(ForControl(rows, controlKey), region)));
+            var row = Root(rows, controlKey, region);
             if (row == null) return null;
 
             string screenTip = Blank(row.SCREEN_TIP) ? null : row.SCREEN_TIP.Trim();
@@ -68,6 +70,33 @@ namespace mbiXaddin.UI.Commands
         {
             var tips = For(rows, controlKey, region);
             return new Tips(tips?.ScreenTip ?? builtScreenTip, tips?.SuperTip ?? builtSuperTip);
+        }
+
+        /// <summary>
+        /// The name a bound menu's button shows (#707): the LABEL of the row that stands for the control,
+        /// else that row's view LABEL (<paramref name="viewLabel"/>; null when the row names no view),
+        /// else <paramref name="builtLabel"/>, the label the menu was built with. A blank cell does not count.
+        /// </summary>
+        internal static string ResolveLabel(IEnumerable<RibbonControlEntity> rows, string controlKey, string region,
+                                            Func<RibbonControlEntity, string> viewLabel, string builtLabel)
+        {
+            var row = Root(rows, controlKey, region);
+            if (row == null) return builtLabel;
+
+            if (!Blank(row.LABEL)) return row.LABEL.Trim();
+
+            string fromView = viewLabel?.Invoke(row);
+            return Blank(fromView) ? builtLabel : fromView.Trim();
+        }
+
+        /// <summary>
+        /// The row that stands for <paramref name="controlKey"/> in <paramref name="region"/> (see
+        /// <see cref="RootRow"/>), or null.
+        /// </summary>
+        internal static RibbonControlEntity Root(IEnumerable<RibbonControlEntity> rows, string controlKey, string region)
+        {
+            if (rows == null || string.IsNullOrWhiteSpace(controlKey)) return null;
+            return RootRow(TopLevel(VisibleIn(ForControl(rows, controlKey), region)));
         }
 
         // ── The rows of one control, in the steps FillMenu takes them. FillMenu and For both use these, so the

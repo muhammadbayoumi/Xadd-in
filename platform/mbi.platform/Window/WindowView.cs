@@ -26,7 +26,7 @@ namespace mbi.platform.window
         private readonly WindowRoot _root;
         private readonly TopRow _top;
         private readonly WidthRoot _width;
-        private readonly Panel _page;
+        private readonly PageArea _page;
         private readonly StatusLine _status;
         private readonly Sidebar _sidebar;
         private readonly DrawnFrame _frame;
@@ -34,6 +34,8 @@ namespace mbi.platform.window
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         private WindowTheme _theme;
         private IShellContent _content;
+        // The content the window shows: Show's, then the product's own at each Redraw.
+        private WindowContent _shown;
         private string _openPage;
         private bool _disposed;
 
@@ -51,10 +53,11 @@ namespace mbi.platform.window
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
             _status = new StatusLine(theme);
-            _page = new Panel { BackColor = theme.Background };
+            _page = new PageArea(theme, theme.Page, api);
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
-            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit.
-            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null)) { Dock = DockStyle.Fill };
+            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2's
+            // waits on the account menu G4, which part 5 builds (#807, 2c).
+            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)) { Dock = DockStyle.Fill };
             _width.Sidebar.Controls.Add(_sidebar);
             _sidebar.Pages.PageChosen += OnPageChosen;
             _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
@@ -80,8 +83,11 @@ namespace mbi.platform.window
         /// <inheritdoc/>
         public IWindowFrame Frame => _frame;
 
-        /// <summary>The page, which holds the open page's body.</summary>
+        /// <summary>C, the open page: its banners, then its body, empty state or skeleton (W-S6 part 3, #903).</summary>
         public Control Page => _page;
+
+        /// <summary>The part of C under its banners: the open page's body, empty state or skeleton.</summary>
+        internal Control PageContent => _page.Content;
 
         /// <summary>The root that shares the width under the top row.</summary>
         internal WidthRoot WidthRoot => _width;
@@ -96,9 +102,11 @@ namespace mbi.platform.window
             if (bodies == null) throw new ArgumentNullException(nameof(bodies));
             if (info == null) throw new ArgumentNullException(nameof(info));
             _content = bodies;
+            _shown = content;
             _sidebar.Pages.Fill(content);
             OpenPage(FirstPage(content));
             Name(info);
+            _sidebar.ShowAccount(info);
             // The host sets Frame after it makes the view and before Show, on a window whose handle exists: the frame is
             // taken here, once Windows can ask it.
             if (_window.IsHandleCreated) TakeFrame();
@@ -116,29 +124,33 @@ namespace mbi.platform.window
             if (_content != null)
             {
                 WindowContent content = _content.Content;
+                _shown = content;
                 var held = new HashSet<string>(PagesOf(content));
                 foreach (string gone in _bodies.Keys.Where(id => !held.Contains(id)).ToList())
                 {
                     Control body = _bodies[gone];
                     _bodies.Remove(gone);
-                    if (body == null) continue;
-                    _page.Controls.Remove(body);
-                    body.Dispose();
+                    body?.Dispose();
                 }
                 _sidebar.Pages.Fill(content);
                 if (_openPage != null && held.Contains(_openPage))
                 {
                     _sidebar.Pages.ShowOpen(_openPage);
+                    // The open page's banners and state may have changed: C shows them again (W-S6 part 3, #903).
+                    Control body;
+                    _bodies.TryGetValue(_openPage, out body);
+                    _page.Show(content.Page(_openPage), body);
                 }
                 else
                 {
                     _openPage = null;
-                    _page.Controls.Clear();
+                    _page.Show(null, null);
                     _sidebar.Pages.ShowOpen(null);
                     OpenPage(FirstPage(content));
                 }
             }
             Name(info);
+            _sidebar.ShowAccount(info);
         }
 
         /// <summary>Shows E1, the line's words.</summary>
@@ -150,7 +162,7 @@ namespace mbi.platform.window
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _root.BackColor = theme.Background;
-            _page.BackColor = theme.Background;
+            _page.ApplyTheme(theme);
             _top.ApplyTheme(theme);
             _width.ApplyTheme(theme);
             _sidebar.ApplyTheme(theme);
@@ -218,11 +230,10 @@ namespace mbi.platform.window
                 {
                     body = _content.CreatePageBody(pageId);
                     _bodies[pageId] = body;
-                    if (body != null) body.Dock = DockStyle.Fill;
                 }
-                // Only the open page's body is on the page; the others wait, made, until their page opens again.
-                _page.Controls.Clear();
-                if (body != null) _page.Controls.Add(body);
+                // Only the open page is in C: its banners, then its body, empty state or skeleton (W-S6 part 3, #903).
+                // The other bodies wait, made, until their page opens again.
+                _page.Show(_shown?.Page(pageId), body);
                 _openPage = pageId;
             }
             _sidebar.Pages.ShowOpen(pageId);
@@ -330,6 +341,7 @@ namespace mbi.platform.window
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);
             _width.ApplyDpi(dpi);
+            _page.ApplyDpi(dpi);
         }
 
         private void TakeFrame()

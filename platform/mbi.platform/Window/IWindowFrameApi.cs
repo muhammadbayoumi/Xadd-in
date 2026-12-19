@@ -62,5 +62,11 @@ namespace mbi.platform.window
         /// Windows lacks it, the control falls back to its plain look. Off, the control takes Windows' own look again, as a contrast theme needs.
         /// </summary>
         void SetExplorerLook(IntPtr hwnd, bool on, bool dark);
+
+        /// <summary>
+        /// Whether Windows animates inside windows: Settings' «Animation effects» (<c>SPI_GETCLIENTAREAANIMATION</c>). Off, C's
+        /// skeleton stays still (W-S6 part 3, #903 -7863016354, point 6). True where Windows cannot say, as Windows' default.
+        /// </summary>
+        bool AnimatesClientArea();
     }
 }

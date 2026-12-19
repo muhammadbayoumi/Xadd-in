@@ -210,7 +210,7 @@ namespace mbiXaddin.UI.Commands
             btn.Label = v.DisplayLabel;
 
             if (!string.IsNullOrEmpty(v.ScreenTip)) btn.ScreenTip = v.ScreenTip;
-            if (!string.IsNullOrEmpty(v.SuperTip)) btn.SuperTip = RibbonText.Clamp(v.SuperTip);
+            if (!string.IsNullOrEmpty(v.SuperTip)) btn.SuperTip = RibbonText.SheetTip(v.SuperTip);
             if (!string.IsNullOrEmpty(v.Icon))
                 IconRef.Apply(btn, v.Icon, icons, logger: null,
                     context: ConfigCell.Name("SYS_EXPORT_VIEWS", entityKey + "." + v.ViewKey, "ICON"), isLarge: isLarge);

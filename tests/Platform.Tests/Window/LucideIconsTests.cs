@@ -211,6 +211,20 @@ namespace Platform.Tests.Window
             yield return new object[] { "unplug", 3, 7.5f, 11f, 10f, 13.5f };
             yield return new object[] { "unplug", 4, 10.5f, 14f, 13f, 16.5f };
             yield return new object[] { "unplug", 5, 12f, 2.994f, 21.006f, 12f };
+            // C's banners (W-S6 part 3, #903).
+            yield return new object[] { "info", 0, 2f, 2f, 22f, 22f };
+            yield return new object[] { "info", 1, 12f, 12f, 12f, 16f };
+            yield return new object[] { "info", 2, 12f, 8f, 12.01f, 8f };
+            // r 2 over the 3.47 chord from (2.25, 18) to (4, 21): its centre 0.995 off it, at (3.985, 18.998), so 1.985 at
+            // its left; the top corner's r 2 over a 3.48 chord, centre 0.985 below it, so 2.985 at its top.
+            yield return new object[] { "triangle-alert", 0, 1.982f, 2.986f, 21.998f, 21f };
+            yield return new object[] { "triangle-alert", 1, 12f, 9f, 12f, 13f };
+            yield return new object[] { "triangle-alert", 2, 12f, 17f, 12.01f, 17f };
+            yield return new object[] { "circle-x", 0, 2f, 2f, 22f, 22f };
+            yield return new object[] { "circle-x", 1, 9f, 9f, 15f, 15f };
+            yield return new object[] { "circle-x", 2, 9f, 9f, 15f, 15f };
+            yield return new object[] { "x", 0, 6f, 6f, 18f, 18f };
+            yield return new object[] { "x", 1, 6f, 6f, 18f, 18f };
         }
 
         [Theory]

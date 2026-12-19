@@ -10,6 +10,7 @@ namespace UI.Tests
     /// The AASHTO button (#705, #708): a large dynamic menu beside Eurocodes in the Repository tab's
     /// "Codes Library" group, filled by the shared handler from its <c>6.RibbonControls</c> row, its image from
     /// <c>Icons/icons_map.json</c>. Shown to every build since the owner checked its files in Excel (#705).
+    /// The SBC button (#705, #707) follows AASHTO the same way, with the Saudi flag (owner, 2026-12-19).
     /// </summary>
     public class CodesLibraryDesignerTests
     {
@@ -66,6 +67,7 @@ namespace UI.Tests
         [Theory]
         [InlineData("mnuEurocode")]
         [InlineData("mnuAashto")]
+        [InlineData("mnuSbc")]
         public void Codes_Library_menus_take_their_tooltip_from_their_row_at_load(string menu)
         {
             string init = MethodBody(Read("mbiXaddin", "mbiXRibbon.cs"), "private void InitializeCommands()");
@@ -84,7 +86,7 @@ namespace UI.Tests
         }
 
         [Fact]
-        public void A_bound_menu_shows_the_resolved_tips_clamped_and_falls_back_to_the_tips_it_was_built_with()
+        public void A_bound_menu_shows_the_resolved_tips_clamped_split_and_falls_back_to_the_tips_it_was_built_with()
         {
             // MenuRootTips.Resolve decides the tips (tested in Core.Tests); these lines are the wiring no test
             // can run, because they write to a VSTO RibbonMenu.
@@ -96,14 +98,54 @@ namespace UI.Tests
                             "                                            bound.BuiltScreenTip, bound.BuiltSuperTip);\n",
                             apply, StringComparison.Ordinal);
             Assert.Contains(Line(In, "bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);"), apply, StringComparison.Ordinal);
-            Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);"), apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.SheetTip(tips.SuperTip);"), apply, StringComparison.Ordinal);
+
+            // The name (#707): the row's LABEL, else its view's, else the Designer's (MenuRootTips.ResolveLabel).
+            Assert.Contains(Line(In, "string label = MenuRootTips.ResolveLabel(_items, bound.Menu.Name, _currentRegion,") +
+                            "                                                     row => FindView(row, registry)?.LABEL, bound.BuiltLabel);\n",
+                            apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "    ", "bound.Menu.Label = label;"), apply, StringComparison.Ordinal);
 
             // The built tips are the ones the menu had before its first bind; a second bind must not replace
             // them with tips a row already wrote.
             string bind = MethodBody(service, "public void BindMenu(RibbonMenu menu)");
             Assert.Contains(Line(In, "if (!_boundMenus.ContainsKey(menu.Name))"), bind, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "        ", "BuiltLabel = menu.Label,"), bind, StringComparison.Ordinal);
             Assert.Contains(Line(In + "        ", "BuiltScreenTip = menu.ScreenTip,"), bind, StringComparison.Ordinal);
             Assert.Contains(Line(In + "        ", "BuiltSuperTip = menu.SuperTip,"), bind, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_library_menu_draws_its_footer_from_its_row_and_its_newest_edition()
+        {
+            // LibraryMenuFooter decides the lines (tested in LibraryMenuFooterTests); these are the lines that
+            // feed it, in files no test can run because they build VSTO menus (#707, #939 review).
+            string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
+            string fillInto = MethodBody(service, "private void FillLibraryInto(");
+            Assert.Contains(Line("                ", "footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));"),
+                            fillInto, StringComparison.Ordinal);
+
+            string builder = Read("mbiXaddin", "UI", "Commands", "LibraryMenuBuilder.cs");
+
+            // The newest year over every row read (`rows`), never the facet-filtered `facets.Rows`.
+            string fill = MethodBody(builder, "public static void Fill(");
+            // The whole statement: the row's cells reach Lines (not null), and its result reaches AddFooter.
+            Assert.Contains(Line("                    ", "AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,") +
+                            "                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));\n",
+                            fill, StringComparison.Ordinal);
+
+            // Every line is drawn, not only the count (#939 review, round 2).
+            string addFooter = MethodBody(builder,
+                "private static void AddFooter(RibbonMenu menu, RibbonFactory factory, IReadOnlyList<string> lines)");
+            Assert.Contains(Line("            ", "foreach (var line in lines)") + "                AddDisabled(menu, factory, line);\n",
+                            addFooter, StringComparison.Ordinal);
+
+            // The year column is resolved by its role and SELECTed with the rest.
+            string roles = MethodBody(builder, "private static LibraryRoleMap ResolveRoles(TableMetadataContext ctx)");
+            Assert.Contains(Line("                ", "EditionYearCol = ByRole(SemanticRole.MENU_EDITION_YEAR),"),
+                            roles, StringComparison.Ordinal);
+            string read = MethodBody(builder, "private static List<IReadOnlyDictionary<string, string>> ReadRows(");
+            Assert.Contains("roles.OrderCol, roles.EditionYearCol\n", read, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -153,6 +195,75 @@ namespace UI.Tests
             Assert.Single(entries);
             Assert.Equal("mnuAashto/aashto-seal.png", (string)entries[0]["FileName"]);
             Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuAashto", "aashto-seal.png")));
+        }
+
+        // ── SBC (#705, #707): the third Codes Library menu, after AASHTO ──
+
+        [Fact]
+        public void Sbc_is_declared_as_a_RibbonMenu()
+            => Assert.Contains("internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSbc;", Designer(), StringComparison.Ordinal);
+
+        [Fact]
+        public void Codes_Library_holds_Eurocode_then_AASHTO_then_SBC_and_nothing_else()
+        {
+            string designer = Designer();
+            Assert.Contains(
+                "this.grpCodesLibrary.Items.Add(this.mnuEurocode);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuAashto);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuSbc);\n" +
+                "            this.grpCodesLibrary.Label = \"Codes Library\";",
+                designer, StringComparison.Ordinal);
+            Assert.Equal(3, designer.Split(new[] { "this.grpCodesLibrary.Items.Add(" }, StringSplitOptions.None).Length - 1);
+        }
+
+        [Fact]
+        public void Sbc_is_created_once_and_is_a_large_dynamic_menu_on_the_shared_handler()
+        {
+            string designer = Designer();
+            Assert.Contains(Line("            ", "this.mnuSbc = this.Factory.CreateRibbonMenu();"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.Dynamic = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.Name = \"mnuSbc\";"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.ShowImage = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(
+                Line("            ", "this.mnuSbc.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);"),
+                designer, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Sbc_is_labelled_SBC_until_its_row_names_it()
+            => Assert.Contains(Line("            ", "this.mnuSbc.Label = \"SBC\";"), Designer(), StringComparison.Ordinal);
+
+        [Fact]
+        public void Sbc_is_shown_to_every_build_like_the_other_codes()
+        {
+            // The owner turned the SBC rows on before this button (2026-12-19), so nothing hides it.
+            Assert.DoesNotContain("mnuSbc.Visible", Designer(), StringComparison.Ordinal);
+            Assert.DoesNotContain("mnuSbc.Visible", Read("mbiXaddin", "mbiXRibbon.cs"), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Sbc_has_no_designer_tag_or_image()
+        {
+            string designer = Designer();
+            Assert.DoesNotContain("this.mnuSbc.Tag", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this.mnuSbc.Image", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this.mnuSbc.OfficeImageId", designer, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Sbc_icon_is_the_Saudi_flag_mapped_once_and_fetched()
+        {
+            var map = JObject.Parse(Read("Icons", "icons_map.json"));
+            var entries = map["Icons"].Children<JObject>()
+                .Where(o => (string)o["ControlName"] == "mnuSbc")
+                .ToList();
+            Assert.Single(entries);
+            Assert.Equal("mnuSbc/saudi-flag.png", (string)entries[0]["FileName"]);
+            // A new file under an unchanged manifest Version reaches clients only through ForceRefresh
+            // (docs/RELEASE-AUTOMATION.md, "Change or add an icon").
+            Assert.True((bool?)entries[0]["ForceRefresh"] == true);
+            Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuSbc", "saudi-flag.png")));
         }
     }
 }

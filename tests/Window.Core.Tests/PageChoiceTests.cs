@@ -162,5 +162,33 @@ namespace Window.Core.Tests
 
             Assert.NotNull(page.EmptyChoice);
         }
+
+        // The empty state runs a choice's items at once: the window asks a confirm text only for A2 and ⋯ More's
+        // actions (W-S6 part 3, #903).
+        [Fact]
+        public void A_page_refuses_a_choice_with_an_item_that_asks_first()
+        {
+            var choose = new PageChoice("rebarx.choose-element", "Choose element", null, new[]
+            {
+                Item("rebarx.element.pile", "Pile"),
+                new PageAction("rebarx.element.raft", "Raft", null, new ButtonAction(() => { }, confirmText: "Replace the raft?")),
+            });
+
+            var error = Assert.Throws<ArgumentException>(() => new WindowPage("rebarx.piles", "Piles", emptyChoice: choose));
+
+            Assert.Equal("emptyChoice", error.ParamName);
+            Assert.StartsWith("A page's empty state runs its actions at once, and 'rebarx.element.raft' asks first", error.Message);
+        }
+
+        [Fact]
+        public void A_choice_alone_keeps_an_item_that_asks_first()
+        {
+            // The choice is data until a page's empty state takes it: the refusal is the page's.
+            var raft = new PageAction("rebarx.element.raft", "Raft", null, new ButtonAction(() => { }, confirmText: "Replace the raft?"));
+
+            var choice = new PageChoice("rebarx.choose-element", "Choose element", null, new[] { raft });
+
+            Assert.Same(raft, choice.Items[0]);
+        }
     }
 }

@@ -26,6 +26,7 @@ $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
 $budgets = @(
     @{ Row = 'stationx'; Assemblies = @('mbi.stationx.ui', 'mbi.stationx.core'); Bytes = 1500000 }
+    @{ Row = 'rebarx'; Assemblies = @('mbi.rebarx.ui', 'mbi.rebarx.core'); Bytes = 1500000 }
     # The platform's row holds the window core too: mbi.platform references it, so it ships with the platform (H2, #588).
     @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core'); Bytes = 750000 }
 )
