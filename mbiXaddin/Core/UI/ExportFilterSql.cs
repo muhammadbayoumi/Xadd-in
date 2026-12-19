@@ -101,12 +101,6 @@ namespace mbiXaddin.Core.UI
         /// <summary>The Region list's code for Global, which keeps every row.</summary>
         public const string GlobalCode = "ALL";
 
-        // The table the Region list still takes its names from, until the countries asset replaces it
-        // (#854, T4 removes these three).
-        public const string ListTable = "mbiXaddin_Country_Reference";
-        public const string CodeColumn = "CountryCode";
-        public const string NameColumn = "CountryName";
-
         /// <summary>The Region list's two-letter code (ISO alpha-2, "AE"), or GlobalCode.</summary>
         public string Code { get; private set; } = GlobalCode;
         public string Label { get; private set; } = "";

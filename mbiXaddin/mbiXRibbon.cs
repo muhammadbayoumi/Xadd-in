@@ -250,9 +250,11 @@ namespace mbiXaddin
             if (_iconCommand != null) _iconCommand.RefreshRequested += OnIconRefreshRequested;
 
             // Dynamic Ribbon control service (menus + buttons)
+            // The Region list's names and keys come from the countries asset (#854), not a database table.
+            var countries = new mbiXaddin.Core.Assets.CountryCatalogSource(
+                AddinServices.Get<mbiXaddin.Core.Assets.IAssetService>(), _logger);
             _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
-                AddinServices.Get<ExportRegion>());
-            _ribbon.UseRegionTable(ExportRegion.ListTable, ExportRegion.CodeColumn, ExportRegion.NameColumn);
+                AddinServices.Get<ExportRegion>(), countries.Get);
 
             // ── Populate region dropdown immediately ──
             try
