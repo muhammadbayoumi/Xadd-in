@@ -2,27 +2,33 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.drawing;
 using mbi.platform.hosting;
 using mbi.window.core;
 using Oxygen.Tokens;
+using ButtonState = mbi.window.core.ButtonState;
 
 namespace mbi.platform.window
 {
     /// <summary>
     /// The colours C draws its banners, empty state and skeleton in (W-S6 part 3, #903): Clay's own roles, which are
     /// Claude's (Oxygen 0034, #306 -7800605080). Warning and StopsWork take the pack's 200 tint and 600 words; Info takes
-    /// the card with its icon in info, since the pack has no info tint (#903 -7863016354, point 1).
+    /// the card with its icon in info, since the pack has no info tint (#903 -7863016354, point 1). Each kind's edge is the
+    /// pack's border of that kind, as Supabase's Admonition draws it (stage 5 round 1, S1).
     /// </summary>
     public sealed class PageColours
     {
-        private PageColours(Color card, Color foreground, Color border, Color skeleton, Color info,
-            Color warningFill, Color warningText, Color stopFill, Color stopText)
+        private PageColours(Color card, Color foreground, Color skeleton, Color info, Color infoEdge,
+            Color warningFill, Color warningText, Color warningEdge, Color stopFill, Color stopText, Color stopEdge,
+            Color popover, Color popoverEdge, bool dark)
         {
-            Card = card; Foreground = foreground; Border = border; Skeleton = skeleton; Info = info;
-            WarningFill = warningFill; WarningText = warningText; StopFill = stopFill; StopText = stopText;
+            Card = card; Foreground = foreground; Skeleton = skeleton; Info = info; InfoEdge = infoEdge;
+            WarningFill = warningFill; WarningText = warningText; WarningEdge = warningEdge;
+            StopFill = stopFill; StopText = stopText; StopEdge = stopEdge;
+            Popover = popover; PopoverEdge = popoverEdge; IsDark = dark;
         }
 
         /// <summary>Makes C's colours from one of Oxygen's packs.</summary>
@@ -32,42 +38,63 @@ namespace mbi.platform.window
             var t = new WinFormsColors(pack.Colors);
             Color bg = t.Background;
             Color card = PackColours.Over(bg, t.Card);
+            Color warningFill = PackColours.Over(bg, t.Warning200);
+            Color stopFill = PackColours.Over(bg, t.Destructive200);
             return new PageColours(
                 card,
                 PackColours.Over(bg, t.Foreground),
-                PackColours.Over(bg, t.Border),
                 // The skeleton is bg-muted (skeleton.tsx@86c813ec:4), as W-S7's (TableEditorColours.Skeleton).
                 PackColours.Over(bg, t.Muted),
                 PackColours.Over(card, t.Info),
-                PackColours.Over(bg, t.Warning200),
+                // Admonition's edges: border-info, border-warning, border-destructive over the banner's own fill.
+                PackColours.Over(card, t.BorderInfo),
+                warningFill,
                 PackColours.Over(bg, t.Warning600),
-                PackColours.Over(bg, t.Destructive200),
-                PackColours.Over(bg, t.Destructive600));
+                PackColours.Over(warningFill, t.BorderWarning),
+                stopFill,
+                PackColours.Over(bg, t.Destructive600),
+                PackColours.Over(stopFill, t.BorderDestructive),
+                // The choice's menu: Supabase's DropdownMenu content, bg-overlay with border-overlay; the pack's popover.
+                PackColours.Over(bg, t.Popover),
+                PackColours.Over(bg, t.Border),
+                PackColours.IsDark(pack));
         }
 
         /// <summary>Windows' own colours, for a contrast theme.</summary>
         public static PageColours Contrast() => new PageColours(
-            SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText, SystemColors.GrayText, SystemColors.WindowText,
-            SystemColors.Window, SystemColors.WindowText, SystemColors.Window, SystemColors.WindowText);
+            SystemColors.Window, SystemColors.WindowText, SystemColors.GrayText, SystemColors.WindowText, SystemColors.WindowText,
+            SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
+            SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
+            SystemColors.Window, SystemColors.WindowText, false);
 
         /// <summary>The card: an Info banner's fill.</summary>
         public Color Card { get; }
         /// <summary>An Info banner's words.</summary>
         public Color Foreground { get; }
-        /// <summary>A banner's edge.</summary>
-        public Color Border { get; }
         /// <summary>The skeleton's bars: muted.</summary>
         public Color Skeleton { get; }
         /// <summary>An Info banner's icon.</summary>
         public Color Info { get; }
+        /// <summary>An Info banner's edge: border-info.</summary>
+        public Color InfoEdge { get; }
         /// <summary>A Warning banner's fill: warning-200.</summary>
         public Color WarningFill { get; }
         /// <summary>A Warning banner's words and icon: warning-600.</summary>
         public Color WarningText { get; }
+        /// <summary>A Warning banner's edge: border-warning.</summary>
+        public Color WarningEdge { get; }
         /// <summary>A StopsWork banner's fill: destructive-200.</summary>
         public Color StopFill { get; }
         /// <summary>A StopsWork banner's words and icon: destructive-600.</summary>
         public Color StopText { get; }
+        /// <summary>A StopsWork banner's edge: border-destructive.</summary>
+        public Color StopEdge { get; }
+        /// <summary>The choice's menu: popover.</summary>
+        public Color Popover { get; }
+        /// <summary>The choice's menu edge: border.</summary>
+        public Color PopoverEdge { get; }
+        /// <summary>Whether the pack is dark: the ×'s subtle fills are white, else black (Fluent).</summary>
+        public bool IsDark { get; }
 
         internal Color Fill(BannerKind kind) =>
             kind == BannerKind.Warning ? WarningFill : kind == BannerKind.StopsWork ? StopFill : Card;
@@ -77,21 +104,26 @@ namespace mbi.platform.window
 
         internal Color Icon(BannerKind kind) =>
             kind == BannerKind.Warning ? WarningText : kind == BannerKind.StopsWork ? StopText : Info;
+
+        internal Color Edge(BannerKind kind) =>
+            kind == BannerKind.Warning ? WarningEdge : kind == BannerKind.StopsWork ? StopEdge : InfoEdge;
     }
 
     /// <summary>
     /// C, the open page (W-S6 part 3, #903): the page's banners at its top, in the order the product showed them, and under
     /// them its body, its empty state or its skeleton (#181 -7741051762, section C). A page shows its banners in every state.
-    /// UI thread only.
+    /// Each show keeps what has not changed: a banner the product shows again unchanged keeps its control and its focus, and
+    /// only the buttons' states are read again from their slots (stage 5 round 1, S3 and M2). UI thread only.
     /// </summary>
     internal sealed class PageArea : Panel
     {
         private WindowTheme _theme;
         private PageColours _colours;
-        private readonly TableLayoutPanel _banners;
+        private readonly BannerStack _banners;
         private readonly Panel _content;
         private WindowPage _page;
         private Control _body;
+        private Control _state;
         private Font _font;
         private int _dpi = DpiScale.Default;
 
@@ -101,53 +133,55 @@ namespace mbi.platform.window
             _colours = colours;
             BackColor = theme.Background;
             _content = new Panel { Dock = DockStyle.Fill, BackColor = theme.Background };
-            _banners = new TableLayoutPanel
-            {
-                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1,
-                BackColor = theme.Background,
-            };
-            _banners.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            // Tab reaches the banners before the page under them.
+            _content.TabIndex = 1;
+            _banners = new BannerStack(this) { Dock = DockStyle.Top, BackColor = theme.Background, TabIndex = 0 };
             Controls.Add(_content);
             Controls.Add(_banners);
         }
 
+        internal int Dpi => _dpi;
+
         /// <summary>Shows <paramref name="page"/>: its banners, then its body, empty state or skeleton.</summary>
-        internal void Show(WindowPage page, Control body)
+        internal void Show(WindowPage page, Control body) => Show(page, body, false);
+
+        private void Show(WindowPage page, Control body, bool remake)
         {
+            bool samePage = !remake && page != null && _page != null && string.Equals(page.Id, _page.Id, StringComparison.Ordinal);
             _page = page;
             _body = body;
             SuspendLayout();
-            foreach (Control old in _banners.Controls) old.Dispose();
-            _banners.Controls.Clear();
-            _banners.RowStyles.Clear();
-            if (page != null)
-            {
-                int padding = DpiScale.ToPixels(Gap, _dpi);
-                _banners.Padding = page.Banners.Count > 0 ? new Padding(padding, padding, padding, 0) : Padding.Empty;
-                foreach (PageBanner banner in page.Banners)
-                {
-                    var bar = new BannerBar(_theme, _colours, banner, CloseBanner, _dpi) { Dock = DockStyle.Top };
-                    bar.Margin = new Padding(0, 0, 0, DpiScale.ToPixels(8, _dpi));
-                    _banners.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                    _banners.Controls.Add(bar);
-                }
-            }
+            _banners.Show(page?.Banners ?? new PageBanner[0], samePage, _theme, _colours, _dpi);
+            ShowState(page, body, samePage);
+            ResumeLayout(true);
+        }
+
+        private void ShowState(WindowPage page, Control body, bool samePage)
+        {
+            PageState state = page?.State ?? PageState.Content;
+            Control wanted;
+            if (page == null) wanted = body;
+            else if (state == PageState.Loading)
+                wanted = samePage && _state is Skeleton ? _state : new Skeleton(_colours, _dpi, page.Title);
+            else if (state == PageState.Empty || body == null)
+                wanted = samePage && _state is EmptyState ? _state : new EmptyState(_theme, _colours, page, _font, _dpi);
+            else wanted = body;
+
+            ((wanted as Skeleton))?.SetTop(_banners.HasBanners);
             for (int i = _content.Controls.Count - 1; i >= 0; i--)
             {
                 Control c = _content.Controls[i];
+                if (ReferenceEquals(c, wanted)) continue;
                 _content.Controls.RemoveAt(i);
                 if (c is EmptyState || c is Skeleton) c.Dispose();
             }
-            PageState state = page?.State ?? PageState.Content;
-            if (page != null && state == PageState.Loading) _content.Controls.Add(new Skeleton(_colours, _dpi) { Dock = DockStyle.Fill });
-            else if (page != null && (state == PageState.Empty || body == null))
-                _content.Controls.Add(new EmptyState(_theme, page, _dpi) { Dock = DockStyle.Fill });
-            else if (body != null)
+            if (wanted != null && wanted.Parent != _content)
             {
-                body.Dock = DockStyle.Fill;
-                _content.Controls.Add(body);
+                wanted.Dock = DockStyle.Fill;
+                _content.Controls.Add(wanted);
             }
-            ResumeLayout(true);
+            _state = wanted;
+            (wanted as EmptyState)?.Refresh(_page);
         }
 
         // C's words are Supabase's text-sm, 14 (admonition.mdx@86c813ec; Fluent InfoBar's message is 14 too), in the profile's
@@ -159,8 +193,8 @@ namespace mbi.platform.window
             Font old = _font;
             _font = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, _dpi), FontStyle.Regular, GraphicsUnit.Pixel);
             Font = _font;
+            Show(_page, _body, true);
             old?.Dispose();
-            Show(_page, _body);
         }
 
         /// <summary>The DPI C draws at: the window's, from the nearest C a control is in.</summary>
@@ -183,78 +217,211 @@ namespace mbi.platform.window
             _theme = theme;
             _colours = theme.Page;
             BackColor = _content.BackColor = _banners.BackColor = theme.Background;
-            Show(_page, _body);
-        }
-
-        // A press runs the action through a slot, as every place of the window does (#267): a slot asks the action whether
-        // it can run and keeps its run.
-        internal static void Press(PageAction action)
-        {
-            if (action?.Action == null) return;
-            new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action).Press();
+            Show(_page, _body, true);
         }
 
         // The page's padding: Supabase PageContainer's px-6 (layout.mdx@86c813ec), 24.
         internal const int Gap = 24;
 
-        // A user's × closes an Info or Warning banner (Fluent InfoBar's IsClosable); the product shows it again by its id.
-        private void CloseBanner(string id)
+        // A user's × closes an Info or Warning banner (Fluent InfoBar's IsClosable); the product shows it again by its id. The
+        // × calls this after its click has returned (BeginInvoke), so no control is freed inside its own handler; the focus
+        // it held goes to the next banner, else the one before, else the page (stage 5 round 1, S3).
+        internal void CloseBanner(string id, bool hadFocus)
         {
-            if (_page == null || !_page.Close(id)) return;
+            if (_page == null) return;
+            int place = _banners.IndexOf(id);
+            if (!_page.Close(id)) return;
             Show(_page, _body);
+            if (!hadFocus) return;
+            if (_banners.FocusNear(place)) return;
+            if (_content.SelectNextControl(null, true, true, true, false)) return;
+            FindForm()?.SelectNextControl(this, true, true, true, true);
+        }
+    }
+
+    /// <summary>
+    /// A button for a product's action, bound to a place that lives as long as the button (#267): the place asks the action
+    /// whether it can run, and the button is pressable only while the place is active; its reason is its accessible
+    /// description (#262). Read again at each show of C (stage 5 round 1, M2).
+    /// </summary>
+    internal sealed class ActionButton : Button
+    {
+        private readonly ButtonSlot _slot;
+
+        internal ActionButton(PageAction action)
+        {
+            _slot = new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action);
+            Name = action.Id;
+            Text = action.Label;
+            AccessibleName = action.Label;
+            FlatStyle = FlatStyle.System;
+            AutoSize = true;
+            UseVisualStyleBackColor = true;
+            if (Bidi.IsRightToLeft(action.Label)) RightToLeft = RightToLeft.Yes;
+            Click += (s, e) =>
+            {
+                _slot.Press();
+                Read();
+            };
+            Read();
+        }
+
+        /// <summary>Reads the place's state again: pressable while active, else with its reason.</summary>
+        internal void Read()
+        {
+            bool active = _slot.State == ButtonState.Active;
+            Enabled = active;
+            AccessibleDescription = active ? null
+                : _slot.ReasonText ?? (_slot.Reason == InactiveReason.NotDecided ? WindowWords.NotDecided : null);
+        }
+
+        internal static bool CanRun(PageAction action)
+        {
+            var slot = new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action);
+            return slot.State == ButtonState.Active;
+        }
+    }
+
+    /// <summary>
+    /// The banners, top to bottom in the order the product showed them, 8 apart, inset by the page's padding (C1.4). It
+    /// keeps the control of every banner shown again unchanged (stage 5 round 1, S3).
+    /// </summary>
+    internal sealed class BannerStack : Panel
+    {
+        private readonly PageArea _area;
+        private readonly List<BannerBar> _bars = new List<BannerBar>();
+
+        internal BannerStack(PageArea area)
+        {
+            _area = area;
+        }
+
+        internal bool HasBanners => _bars.Count > 0;
+
+        internal int IndexOf(string id) => _bars.FindIndex(b => string.Equals(b.Id, id, StringComparison.Ordinal));
+
+        internal void Show(IReadOnlyList<PageBanner> banners, bool keep, WindowTheme theme, PageColours colours, int dpi)
+        {
+            var next = new List<BannerBar>();
+            foreach (PageBanner banner in banners)
+            {
+                BannerBar bar = keep ? _bars.FirstOrDefault(b => b.Shows(banner)) : null;
+                if (bar == null)
+                {
+                    bar = new BannerBar(theme, colours, banner, _area.CloseBanner, dpi);
+                    Controls.Add(bar);
+                }
+                else bar.ReadActions();
+                next.Add(bar);
+            }
+            foreach (BannerBar gone in _bars.Where(b => !next.Contains(b)).ToList())
+            {
+                Controls.Remove(gone);
+                gone.Dispose();
+            }
+            _bars.Clear();
+            _bars.AddRange(next);
+            // Tab follows the order on screen.
+            for (int i = 0; i < _bars.Count; i++) _bars[i].TabIndex = i;
+            PerformLayout();
+        }
+
+        internal bool FocusNear(int place)
+        {
+            if (_bars.Count == 0) return false;
+            int at = Math.Min(Math.Max(0, place), _bars.Count - 1);
+            return _bars[at].FocusFirst();
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            int dpi = _area.Dpi;
+            int pad = DpiScale.ToPixels(PageArea.Gap, dpi), gap = DpiScale.ToPixels(8, dpi);
+            int width = Math.Max(1, Width - 2 * pad), y = pad;
+            foreach (BannerBar bar in _bars)
+            {
+                int h = bar.HeightFor(width);
+                bar.SetBounds(pad, y, width, h);
+                y += h + gap;
+            }
+            int height = _bars.Count == 0 ? 0 : y - gap;
+            if (Height != height) Height = height;
         }
     }
 
     /// <summary>
     /// One banner (C1, #181 -7741051762): its kind's icon, the product's words, its one or two buttons and, unless it stops
     /// the work, a ×. The buttons sit beside the words while they fit, else under them (Fluent InfoBar's orientations:
-    /// InfoBar_themeresources.xaml@1e1fac1a:62-93).
+    /// InfoBar_themeresources.xaml@1e1fac1a:62-93). Words whose first strong letter is right to left lay out mirrored
+    /// (stage 5 round 1, S6).
     /// </summary>
     internal sealed class BannerBar : Control
     {
         private readonly int _dpi;
         private readonly PageColours _colours;
         private readonly PageBanner _banner;
-        private readonly List<Button> _buttons = new List<Button>();
-        private readonly ToolStrip _close;
+        private readonly List<ActionButton> _buttons = new List<ActionButton>();
+        private readonly BannerClose _close;
+        private readonly bool _rtl;
         private Bitmap _icon;
         private Rectangle _textBox;
+        private Rectangle _iconBox;
 
-        internal BannerBar(WindowTheme theme, PageColours colours, PageBanner banner, Action<string> close, int dpi)
+        internal BannerBar(WindowTheme theme, PageColours colours, PageBanner banner, Action<string, bool> close, int dpi)
         {
             _dpi = dpi;
             _colours = colours;
             _banner = banner;
+            _rtl = Bidi.IsRightToLeft(banner.Text);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
             BackColor = colours.Fill(banner.Kind);
             AccessibleRole = AccessibleRole.Alert;
             AccessibleName = banner.Text;
+            int tab = 0;
             foreach (PageAction action in banner.Actions)
             {
-                var button = new Button { Text = action.Label, FlatStyle = FlatStyle.System, AutoSize = true, UseVisualStyleBackColor = true };
-                PageAction pressed = action;
-                button.Click += (s, e) => PageArea.Press(pressed);
+                var button = new ActionButton(action) { TabIndex = tab++ };
                 _buttons.Add(button);
                 Controls.Add(button);
             }
+            // The × comes after the actions in Tab's order (stage 5 round 1, M1).
             if (banner.Kind != BannerKind.StopsWork)
             {
-                _close = new ToolStrip
-                {
-                    GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.None, AutoSize = true, BackColor = BackColor,
-                    Renderer = new WindowRenderer(theme, () => _dpi), Padding = Padding.Empty,
-                };
-                var x = new ToolStripButton
-                {
-                    DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = "Close", AccessibleName = "Close",
-                    Image = LucideIcons.Draw("x", colours.Text(banner.Kind), _dpi), ImageScaling = ToolStripItemImageScaling.None,
-                };
                 string id = banner.Id;
-                x.Click += (s, e) => close(id);
-                _close.Items.Add(x);
+                _close = new BannerClose(theme, colours, banner.Kind, dpi) { TabIndex = tab };
+                _close.Click += (s, e) =>
+                {
+                    bool focused = _close.Focused;
+                    BeginInvoke((Action)(() => close(id, focused)));
+                };
                 Controls.Add(_close);
             }
+        }
+
+        internal string Id => _banner.Id;
+
+        /// <summary>Whether this bar draws <paramref name="banner"/> as it is: the same id, words, kind and actions.</summary>
+        internal bool Shows(PageBanner banner)
+        {
+            if (ReferenceEquals(banner, _banner)) return true;
+            return string.Equals(banner.Id, _banner.Id, StringComparison.Ordinal)
+                && string.Equals(banner.Text, _banner.Text, StringComparison.Ordinal)
+                && banner.Kind == _banner.Kind
+                && banner.Actions.SequenceEqual(_banner.Actions);
+        }
+
+        internal void ReadActions()
+        {
+            foreach (ActionButton b in _buttons) b.Read();
+        }
+
+        internal bool FocusFirst()
+        {
+            Control first = _buttons.Cast<Control>().Concat(_close != null ? new Control[] { _close } : new Control[0])
+                .FirstOrDefault(c => c.Enabled && c.CanSelect);
+            return first != null && first.Focus();
         }
 
         private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
@@ -262,47 +429,90 @@ namespace mbi.platform.window
         private string IconName => _banner.Kind == BannerKind.Info ? "info"
             : _banner.Kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
 
+        private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
+
+        private TextFormatFlags TextFlags => _rtl ? Wrap | TextFormatFlags.RightToLeft | TextFormatFlags.Right : Wrap;
+
+        // Fluent InfoBar: padding 16, icon 16 then 14 to the words, the close 38 square, minimum height 48
+        // (InfoBar_themeresources.xaml@1e1fac1a:62-93).
+        private struct Plan
+        {
+            public Rectangle Icon, Text, Close;
+            public Rectangle[] Buttons;
+            public int Height;
+        }
+
+        private Plan Lay(int width)
+        {
+            var plan = new Plan { Buttons = new Rectangle[_buttons.Count] };
+            int pad = Px(16), icon = Px(16), closeSize = _close != null ? Px(38) : 0;
+            int left = pad + icon + Px(14), right = width - pad - (closeSize > 0 ? closeSize - Px(8) : 0);
+            int buttonsW = 0, buttonH = 0;
+            foreach (Button b in _buttons) { buttonsW += b.PreferredSize.Width + Px(8); buttonH = Math.Max(buttonH, b.PreferredSize.Height); }
+            int lineH = TextRenderer.MeasureText("Ag", Font, new Size(int.MaxValue, 0), Wrap).Height;
+            Size oneLine = TextRenderer.MeasureText(_banner.Text, Font, new Size(int.MaxValue, 0), Wrap);
+            bool beside = _buttons.Count == 0 || left + oneLine.Width + Px(16) + buttonsW <= right;
+            int textW = Math.Max(Px(40), right - left - (beside && buttonsW > 0 ? buttonsW + Px(8) : 0));
+            Size text = TextRenderer.MeasureText(_banner.Text, Font, new Size(textW, 0), TextFlags);
+            int top = Px(14);
+            int rowH = Math.Max(Math.Max(text.Height, lineH), beside ? buttonH : 0);
+            int textTop = top + (beside ? (rowH - Math.Max(text.Height, lineH)) / 2 : 0);
+            plan.Text = new Rectangle(left, textTop, textW, Math.Max(text.Height, lineH));
+            // The icon and the × centre on the first line of the words (stage 5 round 1, S5).
+            int firstLine = textTop + lineH / 2;
+            plan.Icon = new Rectangle(pad, firstLine - icon / 2, icon, icon);
+            int bx = beside ? right - buttonsW + Px(8) : left;
+            int by = beside ? top + (rowH - buttonH) / 2 : top + plan.Text.Height + Px(12);
+            // Under the words, buttons that do not fit on one row go on to the next, 8 below.
+            int rowRight = beside ? int.MaxValue : width - pad;
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                Size s = _buttons[i].PreferredSize;
+                if (bx > left && bx + s.Width > rowRight)
+                {
+                    bx = left;
+                    by += buttonH + Px(8);
+                }
+                plan.Buttons[i] = new Rectangle(bx, by, s.Width, s.Height);
+                bx += s.Width + Px(8);
+            }
+            if (_close != null)
+                plan.Close = new Rectangle(width - Px(8) - closeSize, Math.Max(Px(5), firstLine - closeSize / 2), closeSize, closeSize);
+            int height = beside ? top + rowH + Px(14) : by + buttonH + Px(16);
+            plan.Height = Math.Max(height, Px(48));
+            if (_rtl)
+            {
+                plan.Icon = Mirror(plan.Icon, width);
+                plan.Text = Mirror(plan.Text, width);
+                plan.Close = Mirror(plan.Close, width);
+                for (int i = 0; i < plan.Buttons.Length; i++) plan.Buttons[i] = Mirror(plan.Buttons[i], width);
+            }
+            return plan;
+        }
+
+        private static Rectangle Mirror(Rectangle r, int width) => r.IsEmpty ? r : new Rectangle(width - r.Right, r.Top, r.Width, r.Height);
+
+        internal int HeightFor(int width) => Lay(width).Height;
+
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
             if (Width <= 0) return;
-            int pad = Px(16), iconRight = Px(16 + 14), closeW = _close != null ? Px(38) : 0;
-            int left = pad + iconRight, right = Width - pad - closeW;
-            int buttonsW = 0, buttonH = 0;
-            foreach (Button b in _buttons) { buttonsW += b.PreferredSize.Width + Px(8); buttonH = Math.Max(buttonH, b.PreferredSize.Height); }
-            var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
-            int lineH = TextRenderer.MeasureText("Ag", Font, new Size(int.MaxValue, 0), flags).Height;
-            Size oneLine = TextRenderer.MeasureText(_banner.Text, Font, new Size(int.MaxValue, 0), flags);
-            bool beside = _buttons.Count == 0 || left + oneLine.Width + Px(16) + buttonsW <= right;
-            int textW = beside ? Math.Max(Px(40), right - left - (buttonsW > 0 ? buttonsW + Px(16) : 0)) : Math.Max(Px(40), right - left);
-            Size text = TextRenderer.MeasureText(_banner.Text, Font, new Size(textW, 0), flags);
-            int top = Px(14);
-            int rowH = Math.Max(Math.Max(text.Height, lineH), beside ? buttonH : 0);
-            _textBox = new Rectangle(left, top + (beside ? (rowH - text.Height) / 2 : 0), textW, text.Height);
-            int bx = beside ? right - buttonsW + Px(8) : left;
-            int by = beside ? top + (rowH - buttonH) / 2 : top + text.Height + Px(12);
-            foreach (Button b in _buttons)
-            {
-                b.Size = b.PreferredSize;
-                b.Location = new Point(bx, by);
-                bx += b.Width + Px(8);
-            }
-            int height = beside ? top + rowH + Px(14) : by + buttonH + Px(16);
-            height = Math.Max(height, Px(48));
-            if (_close != null) _close.Location = new Point(Width - pad / 2 - _close.Width, Px(5));
-            if (Height != height) Height = height;
+            Plan plan = Lay(Width);
+            _textBox = plan.Text;
+            _iconBox = plan.Icon;
+            for (int i = 0; i < _buttons.Count; i++) _buttons[i].Bounds = plan.Buttons[i];
+            if (_close != null) _close.Bounds = plan.Close;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            using (var pen = new Pen(_colours.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            using (var pen = new Pen(_colours.Edge(_banner.Kind))) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
             if (_icon == null) _icon = LucideIcons.Draw(IconName, _colours.Icon(_banner.Kind), _dpi);
-            int iconTop = _textBox.Top + Math.Max(0, (TextRenderer.MeasureText("Ag", Font).Height - _icon.Height) / 2);
-            g.DrawImageUnscaled(_icon, Px(16), iconTop);
-            TextRenderer.DrawText(g, _banner.Text, Font, _textBox, _colours.Text(_banner.Kind),
-                TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            g.DrawImageUnscaled(_icon, _iconBox.Left + (_iconBox.Width - _icon.Width) / 2, _iconBox.Top + (_iconBox.Height - _icon.Height) / 2);
+            TextRenderer.DrawText(g, _banner.Text, Font, _textBox, _colours.Text(_banner.Kind), TextFlags);
         }
 
         protected override void Dispose(bool disposing)
@@ -313,45 +523,179 @@ namespace mbi.platform.window
     }
 
     /// <summary>
+    /// A banner's ×: a button Tab reaches after the banner's actions, pressed by Enter or Space (stage 5 round 1, M1). Fluent
+    /// InfoBar's close: 38 square, its glyph 16, a subtle fill under the pointer and a stronger one pressed
+    /// (SubtleFillColorSecondary and Tertiary, Common_themeresources_any.xaml@1e1fac1a), since Clay has no hover role over a
+    /// tint; the window's 2 DIP focus ring (WindowRenderer).
+    /// </summary>
+    internal sealed class BannerClose : Control
+    {
+        private readonly WindowTheme _theme;
+        private readonly PageColours _colours;
+        private readonly BannerKind _kind;
+        private readonly int _dpi;
+        private Bitmap _glyph;
+        private bool _hot;
+        private bool _down;
+
+        internal BannerClose(WindowTheme theme, PageColours colours, BannerKind kind, int dpi)
+        {
+            _theme = theme;
+            _colours = colours;
+            _kind = kind;
+            _dpi = dpi;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
+                | ControlStyles.Selectable | ControlStyles.StandardClick | ControlStyles.ResizeRedraw, true);
+            TabStop = true;
+            Name = "C1.close";
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = "Close";
+            BackColor = colours.Fill(kind);
+        }
+
+        /// <summary>Draws the × as under the pointer: for the gallery's picture of it, where no pointer moves.</summary>
+        internal bool Hot
+        {
+            get { return _hot; }
+            set { _hot = value; Invalidate(); }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Hot = true; }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _down = false; Hot = false; }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { _down = true; Invalidate(); } }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); _down = false; Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
+            {
+                e.Handled = true;
+                OnClick(EventArgs.Empty);
+            }
+        }
+
+        protected override bool IsInputKey(Keys keyData) =>
+            keyData == Keys.Enter || keyData == Keys.Space || base.IsInputKey(keyData);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            Color fill = _colours.Fill(_kind);
+            Color glyph = _colours.Text(_kind);
+            if (_theme.IsContrast && (_hot || _down))
+            {
+                fill = SystemColors.Highlight;
+                glyph = SystemColors.HighlightText;
+            }
+            else if (_hot || _down)
+            {
+                // Fluent's subtle fills: light #09000000 and #06000000, dark #0FFFFFFF and #0AFFFFFF.
+                int alpha = _colours.IsDark ? (_down ? 0x0A : 0x0F) : (_down ? 0x06 : 0x09);
+                fill = PackColours.Over(fill, Color.FromArgb(alpha, _colours.IsDark ? Color.White : Color.Black));
+            }
+            g.Clear(fill);
+            _glyph?.Dispose();
+            _glyph = LucideIcons.Draw("x", glyph, _dpi);
+            g.DrawImageUnscaled(_glyph, (Width - _glyph.Width) / 2, (Height - _glyph.Height) / 2);
+            if (Focused)
+            {
+                int width = Math.Max(1, DpiScale.ToPixels(2, _dpi));
+                using (var pen = new Pen(_theme.Focus, width) { Alignment = PenAlignment.Inset })
+                    g.DrawRectangle(pen, 0, 0, Width, Height);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _glyph?.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
     /// A page with nothing to show yet (C1, #181 -7741051762): its words, then its choice as a drop-down button and its
     /// action (6e2's shape, #306 -7747888077), centred in the page as Supabase's presentational empty state
-    /// (empty-states.mdx@86c813ec:6-58). The layout waits on the owner's answer (#903).
+    /// (empty-states.mdx@86c813ec:6-58), the owner's answer «في المنتصف (مُوصى به)» (#903 -7863303737).
     /// </summary>
     internal sealed class EmptyState : Panel
     {
         private readonly int _dpi;
         private readonly System.Windows.Forms.Label _words;
         private readonly FlowLayoutPanel _row;
+        private readonly List<ActionButton> _actions = new List<ActionButton>();
+        private readonly List<KeyValuePair<ToolStripItem, PageAction>> _items = new List<KeyValuePair<ToolStripItem, PageAction>>();
 
-        internal EmptyState(WindowTheme theme, WindowPage page, int dpi)
+        internal EmptyState(WindowTheme theme, PageColours colours, WindowPage page, Font font, int dpi)
         {
             _dpi = dpi;
             BackColor = theme.Background;
             _row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = theme.Background };
             if (page.EmptyChoice != null)
             {
-                var menu = new ContextMenuStrip();
+                // The menu takes the window's renderer and C's words (stage 5 round 1, S2): popover fill, border edge, the
+                // pack's hover, no image margin.
+                var menu = new ContextMenuStrip
+                {
+                    Renderer = new WindowRenderer(theme, () => _dpi, new MenuColours(theme, colours)),
+                    ShowImageMargin = false,
+                    Font = font,
+                };
                 foreach (PageAction item in page.EmptyChoice.Items)
                 {
                     PageAction chosen = item;
-                    menu.Items.Add(item.Label, null, (s, e) => PageArea.Press(chosen));
+                    var slot = new ButtonSlot(ButtonScope.PerProduct, item.Id, item.Glyph, item.Action);
+                    ToolStripItem entry = menu.Items.Add(item.Label, null, (s, e) => slot.Press());
+                    entry.Name = item.Id;
+                    _items.Add(new KeyValuePair<ToolStripItem, PageAction>(entry, chosen));
                 }
-                var choice = new Button { Text = page.EmptyChoice.Label + "  ▾", FlatStyle = FlatStyle.System, AutoSize = true, Name = "C1.choice" };
-                choice.Click += (s, e) => menu.Show(choice, new Point(0, choice.Height));
+                menu.Opening += (s, e) =>
+                {
+                    foreach (var pair in _items) pair.Key.Enabled = ActionButton.CanRun(pair.Value);
+                };
+                // «▾» is drawn, not named: the button's name is the choice's label, its role a drop-down, and Alt+Down or
+                // F4 opens it as a combo box does (stage 5 round 1, S7).
+                var choice = new Button
+                {
+                    Text = page.EmptyChoice.Label + "  ▾", FlatStyle = FlatStyle.System, AutoSize = true, Name = "C1.choice",
+                    AccessibleName = page.EmptyChoice.Label, AccessibleRole = AccessibleRole.ButtonDropDown,
+                };
+                if (Bidi.IsRightToLeft(page.EmptyChoice.Label)) choice.RightToLeft = RightToLeft.Yes;
+                Action open = () => menu.Show(choice, new Point(0, choice.Height));
+                choice.Click += (s, e) => open();
+                choice.KeyDown += (s, e) =>
+                {
+                    if ((e.Alt && e.KeyCode == Keys.Down) || e.KeyCode == Keys.F4) { e.Handled = true; open(); }
+                };
                 choice.Disposed += (s, e) => menu.Dispose();
                 _row.Controls.Add(choice);
             }
             if (page.EmptyAction != null)
             {
-                var action = new Button { Text = page.EmptyAction.Label, FlatStyle = FlatStyle.System, AutoSize = true, Name = "C1.action" };
-                PageAction pressed = page.EmptyAction;
-                action.Click += (s, e) => PageArea.Press(pressed);
+                var action = new ActionButton(page.EmptyAction) { Name = "C1.action" };
+                _actions.Add(action);
                 _row.Controls.Add(action);
             }
             if (page.EmptyText != null)
-                _words = new System.Windows.Forms.Label { Text = page.EmptyText, AutoSize = true, ForeColor = theme.MutedForeground, BackColor = theme.Background };
-            if (_words != null) Controls.Add(_words);
+            {
+                bool rtl = Bidi.IsRightToLeft(page.EmptyText);
+                // Wrapped words centre each line (stage 5 round 1, O4).
+                _words = new System.Windows.Forms.Label
+                {
+                    Text = page.EmptyText, AutoSize = true, ForeColor = theme.MutedForeground, BackColor = theme.Background,
+                    TextAlign = ContentAlignment.TopCenter, RightToLeft = rtl ? RightToLeft.Yes : RightToLeft.No,
+                };
+                Controls.Add(_words);
+            }
             Controls.Add(_row);
+        }
+
+        /// <summary>Reads its buttons' places again.</summary>
+        internal void Refresh(WindowPage page)
+        {
+            foreach (ActionButton b in _actions) b.Read();
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
@@ -373,25 +717,64 @@ namespace mbi.platform.window
         }
     }
 
+    /// <summary>The choice menu's fills: the popover with its edge, the pack's hover and press (Supabase DropdownMenu).</summary>
+    internal sealed class MenuColours : ProfessionalColorTable
+    {
+        private readonly WindowTheme _t;
+        private readonly PageColours _c;
+
+        internal MenuColours(WindowTheme theme, PageColours colours)
+        {
+            _t = theme;
+            _c = colours;
+            UseSystemColors = false;
+        }
+
+        public override Color ToolStripDropDownBackground => _c.Popover;
+        public override Color MenuBorder => _c.PopoverEdge;
+        public override Color MenuItemBorder => _t.Hover;
+        public override Color MenuItemSelected => _t.Hover;
+        public override Color MenuItemSelectedGradientBegin => _t.Hover;
+        public override Color MenuItemSelectedGradientEnd => _t.Hover;
+        public override Color MenuItemPressedGradientBegin => _t.Pressed;
+        public override Color MenuItemPressedGradientMiddle => _t.Pressed;
+        public override Color MenuItemPressedGradientEnd => _t.Pressed;
+        public override Color ImageMarginGradientBegin => _c.Popover;
+        public override Color ImageMarginGradientMiddle => _c.Popover;
+        public override Color ImageMarginGradientEnd => _c.Popover;
+        public override Color SeparatorDark => _c.PopoverEdge;
+        public override Color SeparatorLight => _c.PopoverEdge;
+    }
+
     /// <summary>
     /// A page that reads its data (C1): Supabase's grey skeleton (Oxygen rule app-window-loading-skeleton, 0032; owner's
-    /// «هيكل رمادي (Supabase)», #181 -7741202976): six bars 16 high (h-4) in muted, rounded 6 (rounded-md), drawn still in
-    /// the gallery; Windows' animation setting governs the pulse (#903 -7863016354, point 6).
+    /// «هيكل رمادي (Supabase)», #181 -7741202976): six bars 16 high (h-4) in muted, rounded 6 (rounded-md), 8 apart
+    /// (space-y-2), drawn still in the gallery; Windows' animation setting governs the pulse (#903 -7863016354, point 6).
+    /// Under banners it starts 16 below the last one, else at the page's padding (stage 5 round 1, O1). Its accessible
+    /// name is the page's title (O3).
     /// </summary>
     internal sealed class Skeleton : Control
     {
         private readonly int _dpi;
         private static readonly int[] Widths = { 100, 92, 96, 70, 88, 60 };
         private readonly PageColours _colours;
+        private int _top;
 
-        internal Skeleton(PageColours colours, int dpi)
+        internal Skeleton(PageColours colours, int dpi, string title)
         {
             _dpi = dpi;
             _colours = colours;
+            _top = PageArea.Gap;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
             AccessibleRole = AccessibleRole.ProgressBar;
-            AccessibleName = "Loading";
+            AccessibleName = title;
+        }
+
+        internal void SetTop(bool underBanners)
+        {
+            _top = underBanners ? 16 : PageArea.Gap;
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -399,13 +782,13 @@ namespace mbi.platform.window
             var g = e.Graphics;
             g.Clear(Parent?.BackColor ?? BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int pad = DpiScale.ToPixels(PageArea.Gap, _dpi), h = DpiScale.ToPixels(16, _dpi);
-            int step = h + DpiScale.ToPixels(12, _dpi), r = DpiScale.ToPixels(6, _dpi), full = Width - 2 * pad;
+            int pad = DpiScale.ToPixels(PageArea.Gap, _dpi), top = DpiScale.ToPixels(_top, _dpi), h = DpiScale.ToPixels(16, _dpi);
+            int step = h + DpiScale.ToPixels(8, _dpi), r = DpiScale.ToPixels(6, _dpi), full = Width - 2 * pad;
             using (var brush = new SolidBrush(_colours.Skeleton))
             {
                 for (int i = 0; i < Widths.Length; i++)
                 {
-                    var bar = new Rectangle(pad, pad + i * step, full * Widths[i] / 100, h);
+                    var bar = new Rectangle(pad, top + i * step, full * Widths[i] / 100, h);
                     using (GraphicsPath path = Rounded(bar, r)) g.FillPath(brush, path);
                 }
             }
@@ -421,6 +804,24 @@ namespace mbi.platform.window
             p.AddArc(b.Left, b.Bottom - d, d, d, 90, 90);
             p.CloseFigure();
             return p;
+        }
+    }
+
+    /// <summary>
+    /// The direction of the product's words by their first strong letter (Unicode's rule P2, UAX #9): Hebrew, Arabic, Syriac,
+    /// Thaana, N'Ko and their presentation forms read right to left; any other letter, left to right (stage 5 round 1, S6).
+    /// </summary>
+    internal static class Bidi
+    {
+        internal static bool IsRightToLeft(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            foreach (char c in text)
+            {
+                if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF)) return true;
+                if (char.IsLetter(c)) return false;
+            }
+            return false;
         }
     }
 }

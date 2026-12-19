@@ -26,7 +26,12 @@ namespace mbi.platform.window
         /// Excel (SP-S2, #131; IShellWindowApi), so the renderer never reads it.
         /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="theme"/> or <paramref name="dpi"/> is null.</exception>
-        public WindowRenderer(WindowTheme theme, Func<int> dpi) : base(new WindowColorTable(theme))
+        public WindowRenderer(WindowTheme theme, Func<int> dpi) : this(theme, dpi, new WindowColorTable(theme))
+        {
+        }
+
+        // A strip whose fills are another table's, as C's choice menu (W-S6 part 3, #903): the same words, icons and focus.
+        internal WindowRenderer(WindowTheme theme, Func<int> dpi, ProfessionalColorTable table) : base(table)
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _dpi = dpi ?? throw new ArgumentNullException(nameof(dpi));
