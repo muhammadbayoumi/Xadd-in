@@ -32,10 +32,13 @@ namespace RebarX.Core.Tests.Support
             new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5),
         };
 
+        /// <summary>The pile caps table (#788): none, so no pile stands under a cap.</summary>
+        public List<PileCapRow> Caps = new List<PileCapRow>();
+
         /// <summary>Builds the schedule, and holds it to the invariants every schedule obeys.</summary>
         public PileSchedule Build()
         {
-            PileSchedule schedule = PileSchedule.Build(new PileProject(Preferences, Types, Longitudinal, Spiral, Rings, Piles));
+            PileSchedule schedule = PileSchedule.Build(new PileProject(Preferences, Types, Longitudinal, Spiral, Rings, Piles, Caps));
             Expect.Consistent(schedule);
             return schedule;
         }
@@ -50,10 +53,11 @@ namespace RebarX.Core.Tests.Support
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
                                         CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm,
                                         BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
-                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN)
+                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN,
+                                        double embedment = double.NaN)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
-                                    rings, endTurns, rounding, shapes, keyPlan, projection: projection);
+                                    rings, endTurns, rounding, shapes, keyPlan, projection: projection, embedment: embedment);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>

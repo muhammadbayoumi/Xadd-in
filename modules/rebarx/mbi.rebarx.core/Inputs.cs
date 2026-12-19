@@ -42,6 +42,12 @@ namespace mbi.rebarx.core
         /// <summary>One row per pile, for the shop drawing: mark, type, coordinates and levels.</summary>
         public const string Piles = "Piles";
 
+        /// <summary>
+        /// One row per pile cap, for the shop drawing: its name and its thickness, typed once (#788, the owner's «جدول Pile
+        /// caps (مُوصى به)», issuecomment-7836615841).
+        /// </summary>
+        public const string Caps = "PileCaps";
+
         /// <summary>Column: the length of a stock bar, mm.</summary>
         public const string StockLength = "StockLength";
 
@@ -89,6 +95,12 @@ namespace mbi.rebarx.core
         /// (#788 item 3).
         /// </summary>
         public const string Projection = "Projection";
+
+        /// <summary>
+        /// Column: how far every pile's head enters its cap, mm, typed once in Settings: the cap's soffit is the cut-off less
+        /// it (#788, issuecomment-7836615841).
+        /// </summary>
+        public const string Embedment = "Embedment";
 
         /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
         public const string Type = "Type";
@@ -146,6 +158,12 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: whether a pile is one the key plan shows when it shows the chosen piles (<see cref="mbi.rebarx.core.OnKeyPlan"/>).</summary>
         public const string OnKeyPlan = "OnKeyPlan";
+
+        /// <summary>Column: a pile cap's name, in the pile caps table, and the cap a pile stands under, in the piles table (#788).</summary>
+        public const string Cap = "Cap";
+
+        /// <summary>Column: a pile cap's thickness, mm (#788): its top is its soffit and this.</summary>
+        public const string Thickness = "Thickness";
     }
 
     /// <summary>
@@ -349,6 +367,13 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double DefaultProjection = 40;
 
+        /// <summary>
+        /// The embedment of the piles' heads in their caps a new project starts with, mm: the example the owner approved
+        /// (#788 item 3, «اوافق على الموصى» on #660 issuecomment-7834487602), as #344 issuecomment-7759859077 and step 10's
+        /// page give it.
+        /// </summary>
+        public const double DefaultEmbedment = 75;
+
         /// <summary>Creates the project's numbers.</summary>
         /// <param name="stockLength">The length of a stock bar, mm.</param>
         /// <param name="lapLongitudinal">
@@ -377,6 +402,9 @@ namespace mbi.rebarx.core
         /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters; NaN when
         /// blank, which projects nothing.
         /// </param>
+        /// <param name="embedment">
+        /// How far every pile's head enters its cap, mm; NaN when blank, which is none: the soffit is then at the cut-off.
+        /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -387,7 +415,7 @@ namespace mbi.rebarx.core
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
-                               double projection = double.NaN)
+                               double projection = double.NaN, double embedment = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -405,6 +433,7 @@ namespace mbi.rebarx.core
             KeyPlanPiles = keyPlanPiles;
             Cover = cover;
             Projection = projection;
+            Embedment = embedment;
         }
 
         /// <summary>The length of a stock bar, mm.</summary>
@@ -465,6 +494,12 @@ namespace mbi.rebarx.core
         /// bars again (#344).
         /// </summary>
         public double Projection { get; }
+
+        /// <summary>
+        /// How far every pile's head enters its cap, mm (#788, issuecomment-7836615841): the cap's soffit is the cut-off less
+        /// it, and its top the soffit and the cap's thickness. NaN when blank, which is none.
+        /// </summary>
+        public double Embedment { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -652,9 +687,11 @@ namespace mbi.rebarx.core
         /// <param name="cutOff">The cut-off level, m; null when not given.</param>
         /// <param name="toe">The toe level, m; null when not given.</param>
         /// <param name="onKeyPlan">Whether the pile is one of the chosen piles of a key plan; a value outside the enum is refused.</param>
+        /// <param name="cap">The name of the pile cap the pile stands under; null or blank when it stands under none.</param>
         public PileRow(int row, string mark, string type, double? x, double? y, double? cutOff, double? toe,
-                       OnKeyPlan onKeyPlan = OnKeyPlan.No)
+                       OnKeyPlan onKeyPlan = OnKeyPlan.No, string cap = null)
         {
+            Cap = cap;
             OnKeyPlan = onKeyPlan;
             Row = row;
             Mark = mark;
@@ -690,6 +727,12 @@ namespace mbi.rebarx.core
         public OnKeyPlan OnKeyPlan { get; }
 
         /// <summary>
+        /// The name of the pile cap the pile stands under, as typed, one of the pile caps table's (#788); null or blank when
+        /// it stands under none.
+        /// </summary>
+        public string Cap { get; }
+
+        /// <summary>
         /// The pile has a place on a plan, for P-04 and the key plan alike, when its X and Y are both given and finite: one
         /// alone places no pile, and a cell that holds no number reaches the core as NaN.
         /// </summary>
@@ -702,6 +745,33 @@ namespace mbi.rebarx.core
                        && !double.IsNaN(Y.Value) && !double.IsInfinity(Y.Value);
             }
         }
+    }
+
+    /// <summary>
+    /// One pile cap: its name, which the piles that stand under it give, and its thickness (#788, the owner's «جدول Pile caps
+    /// (مُوصى به)», issuecomment-7836615841: «كل مجموعة خوازيق فى pile cap هيكون اكيد لهم نفس سمك pile cap»).
+    /// </summary>
+    public sealed class PileCapRow
+    {
+        /// <summary>Creates a pile cap.</summary>
+        /// <param name="row">The 0-based row in the pile caps table; -1 when built in code.</param>
+        /// <param name="cap">The cap's name, such as "PC1".</param>
+        /// <param name="thickness">The cap's thickness, mm; NaN when blank or unreadable, which V-01 refuses.</param>
+        public PileCapRow(int row, string cap, double thickness)
+        {
+            Row = row;
+            Cap = cap;
+            Thickness = thickness;
+        }
+
+        /// <summary>The 0-based row in the pile caps table; -1 when built in code.</summary>
+        public int Row { get; }
+
+        /// <summary>The cap's name, as typed; a pile names it as a type is named, trimmed and ignoring case.</summary>
+        public string Cap { get; }
+
+        /// <summary>The cap's thickness, mm.</summary>
+        public double Thickness { get; }
     }
 
     /// <summary>
@@ -718,9 +788,10 @@ namespace mbi.rebarx.core
         /// <param name="spiral">The spiral zones.</param>
         /// <param name="rings">The ring zones.</param>
         /// <param name="piles">The piles.</param>
+        /// <param name="caps">The pile caps; null, as a project without the table, is none.</param>
         public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
-                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles)
+                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null)
         {
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             Preferences = preferences;
@@ -729,6 +800,7 @@ namespace mbi.rebarx.core
             Spiral = Copy(spiral);
             Rings = Copy(rings);
             Piles = Copy(piles);
+            Caps = Copy(caps);
         }
 
         /// <summary>The project's values.</summary>
@@ -748,6 +820,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The piles, in table order.</summary>
         public IReadOnlyList<PileRow> Piles { get; }
+
+        /// <summary>The pile caps, in table order.</summary>
+        public IReadOnlyList<PileCapRow> Caps { get; }
 
         private static IReadOnlyList<T> Copy<T>(IEnumerable<T> rows) where T : class
         {

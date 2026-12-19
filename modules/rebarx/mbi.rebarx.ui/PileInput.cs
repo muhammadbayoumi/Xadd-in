@@ -8,7 +8,7 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// What one press read from RebarX's six tables, as the core takes it, and where each row it read sits (plan #310,
+    /// What one press read from RebarX's seven tables, as the core takes it, and where each row it read sits (plan #310,
     /// part R1). The core cites a row by its 0-based place in its table's read, so every row the platform read becomes a
     /// core row in the same place, in the same order: the platform skips a fully blank row, and keeps a row with findings,
     /// a row without a key and a row whose key another shares (#310 issuecomment-7645429423, after #303
@@ -51,7 +51,7 @@ namespace mbi.rebarx.ui
             _before = before;
         }
 
-        /// <summary>The six tables as the core takes them.</summary>
+        /// <summary>The seven tables as the core takes them.</summary>
         public PileProject Project { get; }
 
         /// <summary>The tables the read held, by table id, with the platform's own findings on each.</summary>
@@ -67,7 +67,7 @@ namespace mbi.rebarx.ui
         internal bool HasError => _tables.Values.SelectMany(t => t.Problems).Any(p => !IsWarning(p));
 
         /// <summary>
-        /// Maps a read of the six tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
+        /// Maps a read of the seven tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
         /// an empty table. The Settings table is read from its first row; without one, its numbers are blank and its
         /// options take their recommended choices. The platform's own findings say what is wrong with either.
         /// </summary>
@@ -97,7 +97,8 @@ namespace mbi.rebarx.ui
                     Option<BarShapeReference>(PileTables.BarShapeReference, setting),
                     Option<KeyPlanPiles>(PileTables.KeyPlanPiles, setting),
                     Number(setting(PileTables.Cover)),
-                    Number(setting(PileTables.Projection))),
+                    Number(setting(PileTables.Projection)),
+                    Number(setting(PileTables.Embedment))),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)))),
                 Zones(tables, PileTables.Longitudinal, before, (i, from, to, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
@@ -108,7 +109,8 @@ namespace mbi.rebarx.ui
                     from, to, Number(cell(PileTables.Bar)), Number(cell(PileTables.Spacing)))),
                 Map(tables, PileTables.Piles, (i, cell) => new PileRow(i, Mark(cell(PileTables.Pile)), Mark(cell(PileTables.Type)),
                     Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)),
-                    Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell))));
+                    Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)))),
+                Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))));
 
             return new PileInput(project, tables, before);
         }

@@ -28,6 +28,7 @@ namespace RebarX.Core.Tests
                 { "Spiral", "SpiralZones" },
                 { "Rings", "RingZones" },
                 { "Piles", "Piles" },
+                { "Caps", "PileCaps" },
                 { "StockLength", "StockLength" },
                 { "LapLongitudinal", "LapLongitudinal" },
                 { "LapSpiral", "LapSpiral" },
@@ -60,6 +61,9 @@ namespace RebarX.Core.Tests
                 { "CutOff", "CutOff" },
                 { "Toe", "Toe" },
                 { "OnKeyPlan", "OnKeyPlan" },
+                { "Cap", "Cap" },
+                { "Thickness", "Thickness" },
+                { "Embedment", "Embedment" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileTables))));
@@ -89,6 +93,10 @@ namespace RebarX.Core.Tests
                 { "LevelsDoNotHoldCage", "P-05" },
                 { "TypedCountDiffers", "P-06" },
                 { "PileLengthsDiffer", "P-07" },
+                { "CapWithoutName", "C-01" },
+                { "CapNameRepeated", "C-02" },
+                { "UnknownCap", "C-03" },
+                { "CapThicknessesDiffer", "C-04" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));
