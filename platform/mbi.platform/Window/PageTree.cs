@@ -61,7 +61,7 @@ namespace mbi.platform.window
             ApplyDpi(DpiScale.Default);
         }
 
-        /// <summary>Raised with a page's id when the user picks its row.</summary>
+        /// <summary>Raised with a page's id when the user picks its row: a click, or Enter or Space on the selected row.</summary>
         public event Action<string> PageChosen;
 
         /// <summary>Puts the content's groups, elements and pages in the tree, every group open.</summary>
@@ -134,6 +134,24 @@ namespace mbi.platform.window
             return found.Length == 0 ? null : found[0];
         }
 
+        /// <summary>The box a row's sign is drawn in: <see cref="SignWidth"/> wide, <see cref="SignInset"/> from the row's end.</summary>
+        internal Rectangle SignBox(Rectangle row) =>
+            new Rectangle(row.Right - Scale(SignInset) - Scale(SignWidth), row.Top, Scale(SignWidth), row.Height);
+
+        /// <summary>
+        /// The fill under a row's label: Windows' highlight on the selected row while the tree has the focus, the hover fill
+        /// on the open page's row otherwise, and none on any other row.
+        /// </summary>
+        internal Color? LabelFill(bool selectedWithFocus, bool open)
+        {
+            if (selectedWithFocus) return SystemColors.Highlight;
+            if (open) return _theme.Hover;
+            return null;
+        }
+
+        /// <summary>Whether the row is the open page's, which keeps its mark wherever the selection goes.</summary>
+        internal bool IsOpenRow(TreeNode node) => _shown != null && node != null && node.Name == _shown;
+
         /// <summary>The sign a row draws at its end: the page's count, or null where it has none.</summary>
         internal static string SignOf(TreeNode node)
         {
@@ -141,10 +159,54 @@ namespace mbi.platform.window
             return page?.Count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
         }
 
+        // A pick opens a page; the arrow keys only move to a row, and Enter or Space opens it, as NavigationView's items
+        // are invoked [NV]: moving through the tree opens nothing, so it never makes a body on the way or closes the
+        // sidebar over the page before the user reaches the row (#872's gate, architecture MUST-1, quality SHOULD-1).
+        // A click opens the page it lands on through OnNodeMouseClick, which Windows raises on the row the keyboard left
+        // selected too, where it reports no selection change (#872 round 1, quality SHOULD-1). A selection made by code,
+        // as UI Automation's Select makes it for a screen reader, is a pick.
         protected override void OnAfterSelect(TreeViewEventArgs e)
         {
             base.OnAfterSelect(e);
-            var page = e.Node?.Tag as WindowPage;
+            if (e.Action == TreeViewAction.Unknown) Choose(e.Node);
+        }
+
+        protected override void OnNodeMouseClick(TreeNodeMouseClickEventArgs e)
+        {
+            base.OnNodeMouseClick(e);
+            // On the row's words only: a click on its fold glyph folds the row and opens nothing.
+            if (e.Button == MouseButtons.Left && e.Node != null && e.Node.Bounds.Contains(e.Location)) Choose(e.Node);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Handled || e.Modifiers != Keys.None || (e.KeyCode != Keys.Enter && e.KeyCode != Keys.Space)) return;
+            if (!(SelectedNode?.Tag is WindowPage)) return;
+            Choose(SelectedNode);
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+
+        // The keyboard may leave the selection on a row it only passed; the tree then selects the open page's row again,
+        // while it shows: selecting a row inside a folded group would unfold it (#872 round 1, quality SHOULD-2).
+        protected override void OnLeave(EventArgs e)
+        {
+            base.OnLeave(e);
+            TreeNode open = _shown == null ? null : Find(_shown);
+            if (open != null && Unfolded(open)) ShowOpen(_shown);
+        }
+
+        private static bool Unfolded(TreeNode node)
+        {
+            for (TreeNode parent = node.Parent; parent != null; parent = parent.Parent)
+                if (!parent.IsExpanded) return false;
+            return true;
+        }
+
+        private void Choose(TreeNode node)
+        {
+            var page = node?.Tag as WindowPage;
             if (page != null && page.Id != _shown) PageChosen?.Invoke(page.Id);
         }
 
@@ -154,28 +216,28 @@ namespace mbi.platform.window
             if (e.Node == null || e.Bounds.IsEmpty) return;
             Rectangle row = new Rectangle(0, e.Node.Bounds.Top, ClientSize.Width, ItemHeight);
             string sign = SignOf(e.Node);
-            int signLeft = row.Right - Scale(SignInset) - Scale(SignWidth);
+            Rectangle box = SignBox(row);
+            int signLeft = box.Left;
             bool selected = (e.State & TreeNodeStates.Selected) != 0;
             bool focused = selected && Focused;
+            bool open = IsOpenRow(e.Node);
 
-            // The label: Windows' own colours while the tree has the focus; the open page's row keeps the hover fill
-            // while it does not, so the open page stays marked (HideSelection is off).
+            // The label: Windows' own colours on the selected row while the tree has the focus; the open page's row keeps
+            // the hover fill otherwise, so the open page stays marked wherever the selection goes (#872's gate, SHOULD-2).
             Font font = e.Node.NodeFont ?? Font;
             Color fore = focused ? SystemColors.HighlightText : (e.Node.ForeColor.IsEmpty ? ForeColor : e.Node.ForeColor);
             using (var ground = new SolidBrush(BackColor)) e.Graphics.FillRectangle(ground, e.Bounds);
             var label = new Rectangle(e.Bounds.Left, e.Bounds.Top,
                 Math.Max(0, Math.Min(e.Bounds.Width, (sign == null ? row.Right : signLeft) - e.Bounds.Left)), e.Bounds.Height);
-            if (selected)
-            {
-                using (var fill = new SolidBrush(focused ? SystemColors.Highlight : _theme.Hover)) e.Graphics.FillRectangle(fill, label);
-                if (focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, label, fore, SystemColors.Highlight);
-            }
+            Color? fill = LabelFill(focused, open);
+            if (fill.HasValue)
+                using (var brush = new SolidBrush(fill.Value)) e.Graphics.FillRectangle(brush, label);
+            if (focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, label, fore, SystemColors.Highlight);
             TextRenderer.DrawText(e.Graphics, e.Node.Text, font, label, fore,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
                 | TextFormatFlags.SingleLine);
 
             if (sign == null) return;
-            var box = new Rectangle(signLeft, row.Top, Scale(SignWidth), row.Height);
             using (var ground = new SolidBrush(BackColor)) e.Graphics.FillRectangle(ground, box);
             TextRenderer.DrawText(e.Graphics, sign, _signText, box, ForeColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);

@@ -17,6 +17,7 @@ namespace Gallery.Tests
         [InlineData("--capture")]
         [InlineData("--check")]
         [InlineData("--capture", "a", "b")]
+        [InlineData("--budget", "0", "a")]
         public void A_usage_error_writes_the_usage_to_standard_error_and_exits_2(params string[] args)
         {
             var error = new StringWriter();
@@ -41,6 +42,25 @@ namespace Gallery.Tests
                 var error = new StringWriter();
                 int code = -1;
                 Sta.Run(() => code = Program.RunCommand(GalleryArguments.Parse(new[] { "--capture", folder }), ScenarioCatalog.All, error), NoWindow);
+
+                Assert.Equal(1, code);
+                Assert.Contains(nameof(IOException), error.ToString());
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void A_budget_that_cannot_start_exits_1_with_its_reason_on_standard_error_before_any_window()
+        {
+            string file = Path.GetTempFileName();
+            try
+            {
+                var error = new StringWriter();
+                int code = -1;
+                Sta.Run(() => code = Program.RunCommand(GalleryArguments.Parse(new[] { "--budget", "1", Path.Combine(file, "budget") }), ScenarioCatalog.All, error), NoWindow);
 
                 Assert.Equal(1, code);
                 Assert.Contains(nameof(IOException), error.ToString());

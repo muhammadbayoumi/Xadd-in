@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.window.core;
@@ -55,7 +56,7 @@ namespace mbi.platform.window
             // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit.
             _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null)) { Dock = DockStyle.Fill };
             _width.Sidebar.Controls.Add(_sidebar);
-            _sidebar.Pages.PageChosen += OpenPage;
+            _sidebar.Pages.PageChosen += OnPageChosen;
             _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
             _root = new WindowRoot { Dock = DockStyle.Fill, BackColor = theme.Background };
             _width.Shared += OnShared;
@@ -104,9 +105,39 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// B1b is filled again from the content, so a page added or gone and a count changed show (#872's gate, architecture
+        /// SHOULD-2). The open page stays open while the content still holds it; otherwise the first page opens. A body
+        /// whose page the content no longer holds is disposed, as the view owns it.
+        /// </remarks>
         public void Redraw(ShellViewInfo info)
         {
             if (info == null) throw new ArgumentNullException(nameof(info));
+            if (_content != null)
+            {
+                WindowContent content = _content.Content;
+                var held = new HashSet<string>(PagesOf(content));
+                foreach (string gone in _bodies.Keys.Where(id => !held.Contains(id)).ToList())
+                {
+                    Control body = _bodies[gone];
+                    _bodies.Remove(gone);
+                    if (body == null) continue;
+                    _page.Controls.Remove(body);
+                    body.Dispose();
+                }
+                _sidebar.Pages.Fill(content);
+                if (_openPage != null && held.Contains(_openPage))
+                {
+                    _sidebar.Pages.ShowOpen(_openPage);
+                }
+                else
+                {
+                    _openPage = null;
+                    _page.Controls.Clear();
+                    _sidebar.Pages.ShowOpen(null);
+                    OpenPage(FirstPage(content));
+                }
+            }
             Name(info);
         }
 
@@ -137,7 +168,7 @@ namespace mbi.platform.window
             _window.WindowDpiChanged -= OnWindowDpiChanged;
             _window.Resize -= OnWindowResize;
             _width.Shared -= OnShared;
-            _sidebar.Pages.PageChosen -= OpenPage;
+            _sidebar.Pages.PageChosen -= OnPageChosen;
             _sidebar.Pages.HandleCreated -= OnPagesHandleCreated;
             foreach (Control body in _bodies.Values) body?.Dispose();
             _bodies.Clear();
@@ -168,8 +199,15 @@ namespace mbi.platform.window
             _sidebar.SetCompact(_width.SidebarCompact);
         }
 
-        // Opens a page in C: its body, made the first time, and its row marked in B1b. A page picked in the sidebar over the
-        // page closes it, as NavigationView's overlay pane closes when an item is picked [NV].
+        // A page picked in B1b opens; picked in the sidebar over the page, it closes the sidebar, as NavigationView's overlay
+        // pane closes when an item is picked [NV]. A page the window opens itself (the first, or after a redraw) leaves it.
+        private void OnPageChosen(string pageId)
+        {
+            OpenPage(pageId);
+            if (_width.SidebarOverPage) ToggleSidebar();
+        }
+
+        // Opens a page in C: its body, made the first time, and its row marked in B1b.
         private void OpenPage(string pageId)
         {
             if (pageId == null || _content == null) return;
@@ -188,7 +226,6 @@ namespace mbi.platform.window
                 _openPage = pageId;
             }
             _sidebar.Pages.ShowOpen(pageId);
-            if (_width.SidebarOverPage) ToggleSidebar();
         }
 
         // B1b's fold glyphs are File Explorer's chevrons (the window study's chevron-down and chevron-right, oxygen#7), dark
@@ -269,12 +306,18 @@ namespace mbi.platform.window
             return null;
         }
 
-        private static string FirstPage(WindowContent content)
+        private static IEnumerable<string> PagesOf(WindowContent content)
         {
             foreach (PageGroup group in content.Groups)
                 foreach (PageElement element in group.Elements)
                     foreach (WindowPage page in element.Pages)
-                        return page.Id;
+                        yield return page.Id;
+        }
+
+        private static string FirstPage(WindowContent content)
+        {
+            foreach (string page in PagesOf(content))
+                return page;
             return null;
         }
 

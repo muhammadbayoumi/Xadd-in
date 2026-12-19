@@ -306,12 +306,403 @@ namespace Platform.Tests.Window
             }
         }
 
+        private const int WM_KEYDOWN = 0x0100;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+        // A key as Windows sends it to the tree: its own WM_KEYDOWN, so the tree moves its selection as it does for a user.
+        private static void Press(PageTree tree, Keys key) => SendMessage(tree.Handle, WM_KEYDOWN, (IntPtr)(int)key, IntPtr.Zero);
+
+        // The arrow keys move through the rows and open nothing; Enter or Space opens the selected page [NV] (#872's gate,
+        // architecture MUST-1).
+        [Fact]
+        public void The_arrow_keys_move_through_the_pages_without_opening_them_and_Enter_or_Space_opens_one()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                IntPtr unused = tree.Handle;
+                var chosen = new List<string>();
+                tree.PageChosen += chosen.Add;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+
+                Press(tree, Keys.Down);
+                Assert.Same(tree.Find("rebarx.inputs"), tree.SelectedNode);
+                Press(tree, Keys.Up);
+                Press(tree, Keys.Up);
+                Assert.Same(tree.Find("rebarx.piles"), tree.SelectedNode);
+                Assert.Empty(chosen);
+
+                Press(tree, Keys.Enter);
+                Assert.Empty(chosen);
+                Press(tree, Keys.Down);
+                Press(tree, Keys.Down);
+                Press(tree, Keys.Enter);
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+
+                tree.ShowOpen("rebarx.inputs");
+                Press(tree, Keys.Up);
+                Press(tree, Keys.Space);
+                Assert.Equal(new[] { "rebarx.inputs", "rebarx.schedule" }, chosen);
+            }
+        }
+
+        [Fact]
+        public void Over_the_page_the_arrow_keys_leave_the_sidebar_open_and_Enter_opens_the_page_and_closes_it()
+        {
+            var bodies = new PageBodies();
+            using (var window = new TestWindow())
+            using (WindowView view = OpenRebarX(window, 700, bodies))
+            {
+                Top(view).A1.Items[WindowButtons.SidebarToggleId].PerformClick();
+                PageTree tree = SidebarOf(view).Pages;
+                Press(tree, Keys.Down);
+                Assert.True(view.WidthRoot.SidebarOverPage);
+                Assert.Equal("rebarx.schedule", view.OpenPageId);
+                Assert.Equal(new[] { "rebarx.schedule" }, bodies.Asked);
+
+                Press(tree, Keys.Enter);
+                Assert.False(view.WidthRoot.SidebarOverPage);
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+            }
+        }
+
+        // The open page keeps its mark wherever the selection goes, and leaving the tree puts the selection back on it
+        // (#872's gate, SHOULD-2 of quality and architecture).
+        [Fact]
+        public void The_open_page_stays_marked_where_the_selection_goes_and_the_selection_returns_to_it_on_leaving()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+
+                tree.SelectedNode = tree.Find("rebarx");
+                Assert.True(tree.IsOpenRow(tree.Find("rebarx.schedule")));
+                Assert.False(tree.IsOpenRow(tree.Find("rebarx")));
+                Press(tree, Keys.Down);
+                Press(tree, Keys.Down);
+                Press(tree, Keys.Down);
+                Assert.Same(tree.Find("rebarx.inputs"), tree.SelectedNode);
+                Assert.True(tree.IsOpenRow(tree.Find("rebarx.schedule")));
+                Assert.False(tree.IsOpenRow(tree.Find("rebarx.inputs")));
+
+                typeof(Control).GetMethod("OnLeave", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { EventArgs.Empty });
+                Assert.Same(tree.Find("rebarx.schedule"), tree.SelectedNode);
+            }
+        }
+
+        // A redraw reads the content again (IShellView.Redraw): a count changed and a page added show, a page gone lets its
+        // body go, and the open page stays open while the content holds it (#872's gate, architecture SHOULD-2).
+        [Fact]
+        public void A_redraw_reads_the_pages_again_keeping_the_open_page_while_the_content_holds_it()
+        {
+            var bodies = new PageBodies();
+            using (var window = new TestWindow())
+            using (WindowView view = OpenRebarX(window, 1000, bodies))
+            {
+                PageTree tree = SidebarOf(view).Pages;
+                IntPtr unused = tree.Handle;
+                tree.SelectedNode = tree.Find("rebarx.inputs");
+                Control inputs = bodies.Made["rebarx.inputs"];
+                Control schedule = bodies.Made["rebarx.schedule"];
+                var info = new ShellViewInfo("RebarX", null, "Piles.xlsx");
+
+                var cages = new WindowPage("rebarx.cages", "Cages");
+                bodies.Drawn = new WindowContent(new[]
+                {
+                    new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+                    {
+                        new PageElement("rebarx.piles", "Piles", new[] { new WindowPage("rebarx.inputs", "Inputs"), cages }),
+                    }),
+                });
+                view.Redraw(info);
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.Same(tree.Find("rebarx.inputs"), tree.SelectedNode);
+                Assert.NotNull(tree.Find("rebarx.cages"));
+                Assert.Null(tree.Find("rebarx.schedule"));
+                Assert.True(schedule.IsDisposed);
+                Assert.False(inputs.IsDisposed);
+                Assert.Equal(new[] { inputs }, view.Page.Controls.Cast<Control>());
+
+                bodies.Drawn = RebarX(issues: 5);
+                view.Redraw(info);
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.Equal("5", PageTree.SignOf(tree.Find("rebarx.schedule")));
+
+                bodies.Drawn = new WindowContent(new[]
+                {
+                    new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+                    {
+                        new PageElement("rebarx.piles", "Piles", new[] { cages }),
+                    }),
+                });
+                view.Redraw(info);
+                Assert.Equal("rebarx.cages", view.OpenPageId);
+                Assert.True(inputs.IsDisposed);
+                Assert.Same(tree.Find("rebarx.cages"), tree.SelectedNode);
+
+                bodies.Drawn = new WindowContent(new PageGroup[0]);
+                view.Redraw(info);
+                Assert.Null(view.OpenPageId);
+                Assert.Empty(view.Page.Controls);
+                Assert.Null(tree.SelectedNode);
+            }
+        }
+
+        // A theme reaches B: its ground, B1a's strip and icons, and B1b's rows and group labels (#872's gate, tests SHOULD-2).
+        [Fact]
+        public void A_theme_change_draws_the_sidebar_in_the_new_colours()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenRebarX(window, 1000, new PageBodies()))
+            {
+                Sidebar sidebar = SidebarOf(view);
+                Image before = sidebar.TopBlock.Items[0].Image;
+                WindowTheme light = WindowTheme.From(PackRegistry.ClayLight);
+                view.ApplyTheme(light);
+
+                Assert.Equal(light.Background, sidebar.BackColor);
+                Assert.Equal(light.Background, sidebar.TopBlock.BackColor);
+                Assert.Equal(light.Background, sidebar.Pages.BackColor);
+                Assert.Equal(light.Foreground, sidebar.Pages.ForeColor);
+                Assert.Equal(light.MutedForeground, sidebar.Pages.Find("rebarx").ForeColor);
+                Assert.NotSame(before, sidebar.TopBlock.Items[0].Image);
+                Assert.Equal(light.Hover, sidebar.Pages.LabelFill(false, true));
+                // B1a's strip is drawn by a renderer in the new colours: its pressed and hovered places take the new hover.
+                Assert.Equal(light.Hover, ((ToolStripProfessionalRenderer)sidebar.TopBlock.Renderer).ColorTable.ButtonSelectedHighlight);
+            }
+        }
+
+        // What OnDrawNode draws, by its rules: the sign in a 24-wide box 4 from the row's end, at the DPI, and the label's
+        // fill (#872's gate, tests SHOULD-3). The drawing itself needs a shown window.
+        [Theory]
+        [InlineData(96, 292, 24)]
+        [InlineData(144, 278, 36)]
+        public void A_row_s_sign_sits_in_its_box_at_the_row_s_end(int dpi, int left, int width)
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                tree.ApplyDpi(dpi);
+                var row = new Rectangle(0, 64, 320, DpiScale.ToPixels(PageTree.RowHeight, dpi));
+                Assert.Equal(new Rectangle(left, 64, width, row.Height), tree.SignBox(row));
+            }
+        }
+
+        [Fact]
+        public void A_row_s_label_is_filled_when_it_is_selected_with_the_focus_or_is_the_open_page_s()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                Assert.Equal(SystemColors.Highlight, tree.LabelFill(true, false));
+                Assert.Equal(SystemColors.Highlight, tree.LabelFill(true, true));
+                Assert.Equal(Dark.Hover, tree.LabelFill(false, true));
+                Assert.Null(tree.LabelFill(false, false));
+            }
+        }
+
+        // A place that acts: its click presses it, and B1a then takes the focus (#872's gate, tests SHOULD-4). More is the
+        // decided place; New to Plugins stay inactive while their use is not decided, whatever acts on them (#267).
+        [Fact]
+        public void A_B1a_place_that_acts_is_pressed_by_its_click_and_makes_the_block_a_tab_stop()
+        {
+            int pressed = 0;
+            var b1a = new ButtonPart("B1a", id => id == WindowButtons.SidebarMoreId ? new ButtonAction(() => pressed++) : null);
+            using (var sidebar = new Sidebar(Dark, b1a))
+            {
+                ToolStripItem more = sidebar.TopBlock.Items[WindowButtons.SidebarMoreId];
+                Assert.True(more.Enabled);
+                Assert.True(sidebar.TopBlock.TabStop);
+                Assert.Same(more, WindowView.FirstActing(sidebar.TopBlock));
+                more.PerformClick();
+                Assert.Equal(1, pressed);
+                Assert.False(sidebar.TopBlock.Items[WindowButtons.NewId].Enabled);
+            }
+        }
+
+        private static void Click(PageTree tree, TreeNode node, Point at, MouseButtons button = MouseButtons.Left) =>
+            typeof(TreeView).GetMethod("OnNodeMouseClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(tree, new object[] { new TreeNodeMouseClickEventArgs(node, button, 1, at.X, at.Y) });
+
+        // Windows raises no selection change for a click on the row the keyboard left selected; the click opens it all the
+        // same. A click on a row's fold glyph, or with the right button, opens nothing (#872 round 1, quality SHOULD-1).
+        [Fact]
+        public void A_click_on_a_page_s_words_opens_it_even_on_the_row_the_keyboard_selected()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                var chosen = new List<string>();
+                tree.PageChosen += chosen.Add;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                Press(tree, Keys.Down);
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                Assert.Same(inputs, tree.SelectedNode);
+
+                Click(tree, inputs, new Point(inputs.Bounds.Left - 8, inputs.Bounds.Top + 4));
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4), MouseButtons.Right);
+                Assert.Empty(chosen);
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4));
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+                TreeNode piles = tree.Find("rebarx.piles");
+                Click(tree, piles, new Point(piles.Bounds.Left + 4, piles.Bounds.Top + 4));
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+            }
+        }
+
+        // Leaving the tree selects the open page's row again only while it shows: a group the user folded stays folded
+        // (#872 round 1, quality SHOULD-2).
+        [Fact]
+        public void Leaving_the_tree_leaves_a_folded_group_folded()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                TreeNode piles = tree.Find("rebarx.piles");
+                tree.SelectedNode = piles;
+                piles.Collapse();
+
+                typeof(Control).GetMethod("OnLeave", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { EventArgs.Empty });
+                Assert.False(piles.IsExpanded);
+                Assert.Same(piles, tree.SelectedNode);
+                Assert.True(tree.IsOpenRow(tree.Find("rebarx.schedule")));
+            }
+        }
+
+        // Folded at the top, by its glyph, which keeps the rows under it unfolded: every parent counts, not only the open
+        // page's own (#872 round 2, tests SHOULD-1; the reviewer's probe).
+        [Fact]
+        public void Leaving_the_tree_leaves_a_folded_module_group_folded()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                TreeNode group = tree.Find("rebarx");
+                tree.SelectedNode = group;
+                group.Collapse(true);
+                Assert.True(tree.Find("rebarx.piles").IsExpanded);
+
+                typeof(Control).GetMethod("OnLeave", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { EventArgs.Empty });
+                Assert.False(group.IsExpanded);
+                Assert.Same(group, tree.SelectedNode);
+            }
+        }
+
+        // A click on another row moves the selection first, by the mouse, then raises the click: the page opens once
+        // (#872 round 2, tests OPTIONAL-1; the reviewer's probe).
+        [Fact]
+        public void A_click_that_moves_the_selection_opens_the_page_once()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                var chosen = new List<string>();
+                tree.PageChosen += chosen.Add;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                typeof(TreeView).GetMethod("OnAfterSelect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { new TreeViewEventArgs(inputs, TreeViewAction.ByMouse) });
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4));
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+            }
+        }
+
+        // OnDrawNode onto a bitmap, with no window shown: the open page's row keeps its fill while another row is selected,
+        // and its sign is drawn in its box (#872 round 1, tests SHOULD-1; the reviewer's probe).
+        [Fact]
+        public void The_open_page_s_row_is_drawn_with_its_fill_and_its_sign()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                tree.SelectedNode = tree.Find("rebarx.inputs");
+                TreeNode schedule = tree.Find("rebarx.schedule");
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                System.Reflection.MethodInfo draw = typeof(TreeView).GetMethod("OnDrawNode",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                using (var bitmap = new Bitmap(320, 300))
+                using (Graphics graphics = Graphics.FromImage(bitmap))
+                {
+                    draw.Invoke(tree, new object[] { new DrawTreeNodeEventArgs(graphics, schedule, schedule.Bounds, TreeNodeStates.Default) });
+                    draw.Invoke(tree, new object[] { new DrawTreeNodeEventArgs(graphics, inputs, inputs.Bounds, TreeNodeStates.Selected) });
+                    Assert.Equal(Dark.Hover.ToArgb(), bitmap.GetPixel(schedule.Bounds.Left + 1, schedule.Bounds.Top + 1).ToArgb());
+                    // The selected row without the focus takes no fill: only the open page is marked.
+                    Assert.Equal(Dark.Background.ToArgb(), bitmap.GetPixel(inputs.Bounds.Left + 1, inputs.Bounds.Top + 1).ToArgb());
+
+                    Rectangle box = tree.SignBox(new Rectangle(0, schedule.Bounds.Top, tree.ClientSize.Width, tree.ItemHeight));
+                    bool inked = false;
+                    for (int x = box.Left; x < box.Right; x++)
+                        for (int y = box.Top; y < box.Bottom; y++)
+                            inked |= bitmap.GetPixel(x, y).ToArgb() != Dark.Background.ToArgb();
+                    Assert.True(inked);
+                }
+            }
+        }
+
+        // Wider than 700 a pick leaves the sidebar beside the page as it is; only the sidebar over the page closes on a pick
+        // (#872 round 1, tests SHOULD-2).
+        [Fact]
+        public void A_page_picked_in_the_sidebar_beside_the_page_leaves_it_open()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenRebarX(window, 1000, new PageBodies()))
+            {
+                PageTree tree = SidebarOf(view).Pages;
+                IntPtr unused = tree.Handle;
+                // Picked as a user picks it: a click on its words (#872 round 2, quality OPTIONAL-1).
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4));
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.True(view.WidthRoot.SidebarOpen);
+                Assert.Equal(320, view.WidthRoot.Sidebar.Width);
+            }
+        }
+
+        // A page the window opens itself, after a redraw, leaves the sidebar over the page open: only the user's pick
+        // closes it (#872 round 1, tests SHOULD-3).
+        [Fact]
+        public void A_redraw_that_opens_another_page_leaves_the_sidebar_over_the_page_open()
+        {
+            var bodies = new PageBodies();
+            using (var window = new TestWindow())
+            using (WindowView view = OpenRebarX(window, 700, bodies))
+            {
+                Top(view).A1.Items[WindowButtons.SidebarToggleId].PerformClick();
+                Assert.True(view.WidthRoot.SidebarOverPage);
+                bodies.Drawn = new WindowContent(new[]
+                {
+                    new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+                    {
+                        new PageElement("rebarx.piles", "Piles", new[] { new WindowPage("rebarx.inputs", "Inputs") }),
+                    }),
+                });
+                view.Redraw(new ShellViewInfo("RebarX", null, "Piles.xlsx"));
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.True(view.WidthRoot.SidebarOverPage);
+            }
+        }
+
         /// <summary>A body per page, made on asking, in the order asked.</summary>
         private sealed class PageBodies : IShellContent
         {
             public readonly List<string> Asked = new List<string>();
             public readonly Dictionary<string, Control> Made = new Dictionary<string, Control>();
-            public WindowContent Content => throw new NotSupportedException();
+            // What a redraw reads (IShellContent.Content); the window's open gives its content to Show.
+            public WindowContent Drawn;
+            public WindowContent Content => Drawn ?? throw new NotSupportedException();
             public Control CreateTabBody(string tabId) => null;
 
             public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,

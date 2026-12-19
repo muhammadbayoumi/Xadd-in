@@ -3,6 +3,7 @@
 
 using mbiXaddin.Core;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.UI;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
@@ -110,6 +111,7 @@ namespace mbiXaddin.Bootstrap
 
                 services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
                 services.AddSingleton<ExportEngine>();
+                services.AddSingleton<ExportRegion>();
                 services.AddSingleton<DownloadEngine>();
                 services.AddSingleton<IActionRouter, ActionRouter>();
 

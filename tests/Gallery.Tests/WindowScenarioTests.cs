@@ -41,9 +41,11 @@ namespace Gallery.Tests
                 var window = Assert.IsType<ShellWindow>(form);
                 Assert.NotNull(window.Frame);
                 Assert.False(window.Visible);
-                // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at 701.
+                // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at
+                // 701, where B1a shows its icons and B1b is not shown; over the page both show.
                 string[] parts = { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" };
-                if (state.EndsWith("-over-page") || state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar" }).ToArray();
+                if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a" }).ToArray();
+                if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b" }).ToArray();
                 Assert.Equal(
                     parts.OrderBy(e => e, StringComparer.Ordinal).ToArray(),
                     scenario.Markers(form).Select(m => m.Element).OrderBy(e => e, StringComparer.Ordinal).ToArray());
@@ -207,6 +209,9 @@ namespace Gallery.Tests
                     // Drawn on top, and the page under it keeps the whole width.
                     Assert.Equal(0, root.Controls.GetChildIndex(sidebar));
                     Assert.Contains(root.Controls.Cast<Control>(), c => c != sidebar && c.Left == 0 && c.Width == root.Width);
+                    // B1b holds RebarX's pages, as the core's tests hold its first version.
+                    var pages = (TreeView)scenario.Markers(form).Single(m => m.Element == "B1b").Control;
+                    Assert.Equal(new[] { "RebarX" }, pages.Nodes.Cast<TreeNode>().Select(n => n.Text));
                 }
             });
         }

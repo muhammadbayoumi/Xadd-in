@@ -42,8 +42,8 @@ namespace mbiXaddin.PlatformBridge
         // the press and the window share the one held-workbook table (#557).
         private static ExcelAnchorSource _anchors;
 
-        // The window's minimum in logical pixels: mbi.window.core's WindowSizes.MinimumWidth and MinimumHeight, which
-        // the add-in does not reference.
+        // The window's minimum client size in logical pixels (#782): mbi.window.core's WindowSizes.MinimumWidth and
+        // MinimumHeight, which the add-in does not reference.
         private const int ShellMinimumWidth = 600;
         private const int ShellMinimumHeight = 400;
 
