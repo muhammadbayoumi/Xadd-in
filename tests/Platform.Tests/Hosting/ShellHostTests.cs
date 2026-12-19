@@ -868,11 +868,16 @@ namespace Platform.Tests.Hosting
             Assert.Equal("Fixture User", shown.Name);
             Assert.Equal("Premium", shown.Plan);
 
-            _f.AccountNow = null;
+            // A different account, so a redraw that read the host but dropped what it read would show (tests SHOULD-3).
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium (Grace)");
             factory.Context.Redraw();
 
-            Assert.Null(Assert.Single(_views.Single().Redraws).Account);
+            Assert.Equal("Premium (Grace)", Assert.Single(_views.Single().Redraws).Account.Plan);
             Assert.Equal(2, _f.AccountReads);
+
+            _f.AccountNow = null;
+            factory.Context.Redraw();
+            Assert.Null(_views.Single().Redraws.Last().Account);
         }
 
         [Fact]

@@ -175,7 +175,80 @@ namespace Platform.Tests.Window
                     // Inside the avatar, clear of its letter: the item's padding 8, then 4 into the 20 circle, at its middle height.
                     Color middle = picture.GetPixel(item.Left + 8 + 4, item.Top + item.Height / 2);
                     Assert.Equal(Dark.AvatarFill.ToArgb(), middle.ToArgb());
+
+                    // The words and the chevron, against the same drawing made by hand (the #922 gate, tests SHOULD-1): the words
+                    // start WordsGap after the avatar with no padding, end in an ellipsis ChevronGap before the chevron, and the
+                    // inactive chevron is Lucide's chevron-down in IconDisabled, its right edge on the button's right padding.
+                    AccountButton account = sidebar.Account;
+                    Color back = picture.GetPixel(item.Left + 1, item.Top + 1);
+                    var chevron = new Rectangle(account.Width - account.Padding.Right - LucideIcons.Size, (account.Height - LucideIcons.Size) / 2,
+                        LucideIcons.Size, LucideIcons.Size);
+                    int left = account.AvatarPlace.Right + AccountButton.WordsGap;
+                    var words = new Rectangle(left, 0, chevron.Left - AccountButton.ChevronGap - left, account.Height);
+                    using (var expected = new Bitmap(account.Width, account.Height))
+                    {
+                        using (Graphics g = Graphics.FromImage(expected))
+                        {
+                            g.Clear(back);
+                            TextRenderer.DrawText(g, account.Text, account.Font, words, Dark.InactiveForeground,
+                                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+                                | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                            using (Bitmap glyph = LucideIcons.Draw("chevron-down", Dark.IconDisabled, 96))
+                                g.DrawImage(glyph, chevron.X, chevron.Y, glyph.Width, glyph.Height);
+                        }
+                        var band = new Rectangle(account.AvatarPlace.Right, 0, account.Width - account.AvatarPlace.Right, account.Height);
+                        // Ink against ink: ClearType blends a glyph's edge a little differently in DrawToBitmap than in a memory
+                        // bitmap, so the pixels drawn are compared, not their exact colours.
+                        Assert.Equal(0, DifferingInk(picture, item.Location, expected, band, back));
+                        Assert.True(Differing(expected, Point.Empty, BlankOf(expected.Size, back), words) > 0, "the words drew nothing");
+                        Assert.True(Differing(expected, Point.Empty, BlankOf(expected.Size, back), chevron) > 0, "the chevron drew nothing");
+                    }
                 }
+            }
+        }
+
+        // How many pixels of region in expected differ from the same region of actual, offset by at.
+        private static int Differing(Bitmap actual, Point at, Bitmap expected, Rectangle region)
+        {
+            int count = 0;
+            for (int y = region.Top; y < region.Bottom; y++)
+                for (int x = region.Left; x < region.Right; x++)
+                    if (actual.GetPixel(at.X + x, at.Y + y).ToArgb() != expected.GetPixel(x, y).ToArgb()) count++;
+            return count;
+        }
+
+        // How many pixels of region are ink (not back) in one picture and not in the other.
+        private static int DifferingInk(Bitmap actual, Point at, Bitmap expected, Rectangle region, Color back)
+        {
+            int count = 0, plain = back.ToArgb();
+            for (int y = region.Top; y < region.Bottom; y++)
+                for (int x = region.Left; x < region.Right; x++)
+                    if ((actual.GetPixel(at.X + x, at.Y + y).ToArgb() != plain) != (expected.GetPixel(x, y).ToArgb() != plain)) count++;
+            return count;
+        }
+
+        private static Bitmap BlankOf(Size size, Color back)
+        {
+            var blank = new Bitmap(size.Width, size.Height);
+            using (Graphics g = Graphics.FromImage(blank)) g.Clear(back);
+            return blank;
+        }
+
+        [Theory]
+        [InlineData("Fixture User", null, "F")]
+        [InlineData(null, "\u25C6", "\u25C6")]
+        [InlineData(null, null, "R")]
+        public void The_avatar_shows_the_name_s_letter_or_the_product_s_mark_in_the_inactive_ink(string name, string glyph, string mark)
+        {
+            // The #922 gate, tests SHOULD-2: the letter Put picks, and the ink it draws it in while B2 is inactive.
+            using (Sidebar sidebar = NewSidebar())
+            {
+                ShellAccount account = name == null ? null : new ShellAccount(name, "Premium");
+                sidebar.ShowAccount(new ShellViewInfo("RebarX", glyph, "Piles.xlsx", account));
+                Assert.Equal(mark, sidebar.Account.Mark);
+                var image = (Bitmap)sidebar.Account.Image;
+                using (Bitmap expected = AccountButton.DrawAvatar(mark, Dark, Dark.InactiveForeground, 96))
+                    Assert.Equal(0, Differing(image, Point.Empty, expected, new Rectangle(Point.Empty, expected.Size)));
             }
         }
 

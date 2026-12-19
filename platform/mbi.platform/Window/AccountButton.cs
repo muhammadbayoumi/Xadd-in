@@ -63,6 +63,9 @@ namespace mbi.platform.window
         /// <summary>The line the button shows: "name · plan", the name alone, or the product's name.</summary>
         public string Line { get; private set; } = "";
 
+        /// <summary>The letter the avatar shows: the name's first, the product's glyph or its first letter, or none.</summary>
+        internal string Mark { get; private set; } = "";
+
         /// <summary>Whether the button shows only its avatar, as the sidebar does at its icons only.</summary>
         public bool Compact { get; private set; }
 
@@ -101,6 +104,7 @@ namespace mbi.platform.window
             ImageAlign = compact ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft;
             ShowDropDownArrow = !compact;
 
+            Mark = mark;
             Bitmap avatar = DrawAvatar(mark, theme, active ? theme.Foreground : theme.InactiveForeground, dpi);
             Image = avatar;
             return avatar;
