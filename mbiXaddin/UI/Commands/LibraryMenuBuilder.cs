@@ -376,7 +376,7 @@ namespace mbiXaddin.UI.Commands
             var btn = factory.CreateRibbonButton();
             btn.Label = node.Label ?? node.Key ?? "(untitled)";
             if (!string.IsNullOrEmpty(node.ScreenTip)) btn.ScreenTip = node.ScreenTip;
-            if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.Clamp(node.SuperTip);
+            if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.SheetTip(node.SuperTip);
 
             IconRef.Apply(btn, node.Icon, icons, logger: null,
                 context: $"library '{entityKey}': node '{node.Key}' icon", isLarge: isLarge);

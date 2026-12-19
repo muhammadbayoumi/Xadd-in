@@ -84,7 +84,7 @@ namespace UI.Tests
         }
 
         [Fact]
-        public void A_bound_menu_shows_the_resolved_tips_clamped_and_falls_back_to_the_tips_it_was_built_with()
+        public void A_bound_menu_shows_the_resolved_tips_clamped_split_and_falls_back_to_the_tips_it_was_built_with()
         {
             // MenuRootTips.Resolve decides the tips (tested in Core.Tests); these lines are the wiring no test
             // can run, because they write to a VSTO RibbonMenu.
@@ -96,7 +96,7 @@ namespace UI.Tests
                             "                                            bound.BuiltScreenTip, bound.BuiltSuperTip);\n",
                             apply, StringComparison.Ordinal);
             Assert.Contains(Line(In, "bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);"), apply, StringComparison.Ordinal);
-            Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);"), apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.SheetTip(tips.SuperTip);"), apply, StringComparison.Ordinal);
 
             // The name (#707): the row's LABEL, else its view's, else the Designer's (MenuRootTips.ResolveLabel).
             Assert.Contains(Line(In, "string label = MenuRootTips.ResolveLabel(_items, bound.Menu.Name, _currentRegion,") +

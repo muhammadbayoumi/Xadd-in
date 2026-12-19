@@ -350,7 +350,7 @@ namespace mbiXaddin.UI.Commands
             var btn = factory.CreateRibbonButton();
             btn.Label = view.EffectiveLabel;
             if (!string.IsNullOrEmpty(view.SCREEN_TIP)) btn.ScreenTip = view.SCREEN_TIP;
-            if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = RibbonText.Clamp(view.SUPER_TIP);
+            if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = RibbonText.SheetTip(view.SUPER_TIP);
             // Decision 2-A: canonical resolver — view.ICON now supports files AND Mso:/bare ids like
             // every other icon column, instead of the old raw-OfficeImageId-only behavior.
             IconRef.Apply(btn, view.ICON, iconService, logger: null,
