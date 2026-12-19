@@ -4,7 +4,7 @@ using Xunit;
 namespace Sync.Tests
 {
     /// <summary>
-    /// #702 item 1: the online config load keeps one row per key in tabs 2, 4, 5 and 6. ConfigKeyRepeatsTests
+    /// #702 item 1 and #967: the online config load keeps one row per key in tabs 1 to 6. ConfigKeyRepeatsTests
     /// (Core.Tests) prove the rule; MetadataOrchestrator holds LocalDbManager and cannot be compiled in a test
     /// project, so this guard pins where the rule runs: after the Critical-row rule (a left-out first row must
     /// not take a good later row with it), and before the save and the build (memory and SQLite then get the
@@ -32,11 +32,15 @@ namespace Sync.Tests
 
             // Each tab's Critical rule, then each tab's key rule: no key rule may come before any Critical rule.
             InOrder(body, "RunOnlinePipeline",
+                "KeepRowsWithoutCriticalFindings(rawDefs.Valid,",
                 "KeepRowsWithoutCriticalFindings(rawCols.Valid,",
+                "KeepRowsWithoutCriticalFindings(rawSources.Valid,",
                 "KeepRowsWithoutCriticalFindings(rawMaps.Valid,",
                 "KeepRowsWithoutCriticalFindings(rawViews.Valid,",
                 "KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid,",
+                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawDefs));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols));",
+                "LogSourceKeyRepeats(ConfigKeyRepeats.KeepFirst(rawSources));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls));",
@@ -55,6 +59,29 @@ namespace Sync.Tests
             string body = SourceTextGuard.Body(code, "privatevoidLogKeyRepeats(IReadOnlyList<string>lines)");
 
             InOrder(body, "LogKeyRepeats", "foreach(varlineinlines)", "_log.LogWarning(line,SourceName);");
+        }
+
+        // #967: tab 3's repeated SOURCE_KEY is Error (the owner): it keys the sync state and the _SRC provenance.
+        [Fact]
+        public void TheSourceKeyLinesAreLoggedAtError_OneByOne()
+        {
+            string code = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed(
+                "mbiXaddin", "Infrastructure", "Services", "Sync", "Metadata", "MetadataOrchestrator.cs"));
+            string body = SourceTextGuard.Body(code, "privatevoidLogSourceKeyRepeats(IReadOnlyList<string>lines)");
+
+            InOrder(body, "LogSourceKeyRepeats", "foreach(varlineinlines)", "_log.LogError(line,null,SourceName);");
+        }
+
+        // #967: the two older lines that decided the same thing in other forms are gone.
+        [Fact]
+        public void TheOlderRepeatLinesAreGone()
+        {
+            // Read as written: the lines live in string literals, which ReadScrubbed blanks out.
+            string code = System.IO.File.ReadAllText(System.IO.Path.Combine(SourceTextGuard.RepoRoot(),
+                "mbiXaddin", "Infrastructure", "Services", "Sync", "Metadata", "MetadataOrchestrator.cs"));
+
+            Assert.DoesNotContain("[DUPLICATE]", code);
+            Assert.DoesNotContain("[DUPLICATE_SOURCE_KEY]", code);
         }
 
         [Fact]

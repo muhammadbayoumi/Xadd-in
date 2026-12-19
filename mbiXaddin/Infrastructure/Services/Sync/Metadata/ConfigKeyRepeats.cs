@@ -2,23 +2,27 @@
  * FILE: ConfigKeyRepeats.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
- * A key that repeats in config tabs 2, 4, 5 or 6 (#702 item 1). The key is the tab's SQLite primary key
- * (SqlBuilderService.BuildTier1Setup), not its [ConfigKey] columns, which also mark the columns that link
- * a row:
+ * A key that repeats in a config tab (#702 item 1 for tabs 2, 4, 5 and 6; #967 for tabs 1 and 3). The key
+ * is the tab's SQLite primary key (SqlBuilderService.BuildTier1Setup), not its [ConfigKey] columns, which
+ * also mark the columns that link a row:
+ *   • 1.Definitions    ENTITY_KEY
  *   • 2.SchemaRule     ENTITY_KEY + ATTRIBUTE_KEY
+ *   • 3.DataSources    SOURCE_KEY
  *   • 4.DataMap        PROFILE_KEY + TARGET_ATTRIBUTE_KEY
  *   • 5.ExportViews    VIEW_KEY
  *   • 6.RibbonControls ITEM_KEY
  *
  * The first row of each key is kept and the later ones are left out, before anything is saved or built
- * (the owner, 2026-12-19, #702: «First row, everywhere»). Before, memory and SQLite kept different rows:
- * SQLite's "INSERT OR IGNORE" kept the first, while memory kept the last (tab 2) or both (tabs 4 and 5),
- * so the next offline start could act differently. Tab 1's repeated ENTITY_KEY already keeps the first.
+ * (the owner, 2026-12-19: «First row, everywhere» on #702, and «الصف الأول في كل مكان» for tab 3 on #967).
+ * Before, memory and SQLite kept different rows: SQLite's "INSERT OR IGNORE" kept the first, while memory
+ * kept the last (tab 2) or both (tabs 3, 4 and 5), so the next offline start could act differently. Tab 1
+ * kept the first active row in memory, behind an older "[DUPLICATE]" line.
  *
- * Keys are compared ignoring case, as the registry looks them up. Each repeated key gives one Warn line
- * ([GUIDE] Log.md §2.4: a config mistake the owner fixes in the sheet), named with ConfigCell.Name and
- * ending (CFG_DUPLICATE_KEY). A row with an empty key part is not checked: the Critical-row rule that runs
- * just before has already left it out (a blank key is a Critical finding).
+ * Keys are compared ignoring case, as the registry looks them up. Each repeated key gives one line named
+ * with ConfigCell.Name and ending (CFG_DUPLICATE_KEY). The caller picks its level: Warn for a config mistake
+ * the owner fixes in the sheet ([GUIDE] Log.md §2.4), Error for tab 3, whose SOURCE_KEY keys the sync state
+ * and each row's _SRC provenance (the owner, #967). A row with an empty key part is not checked: the
+ * Critical-row rule that runs just before has already left it out (a blank key is a Critical finding).
  * ======================================================================================================== */
 
 using System;
@@ -37,13 +41,26 @@ namespace mbiXaddin.Infrastructure.Services
         /// <summary>How many sheet rows one key's line lists before it counts the rest. #951's cap.</summary>
         public const int MaxRowsListed = PrimaryKeyRepeatTracker.MaxRowsListed;
 
+        // What "left out" means for a tab whose rows are only saved and registered, and for tab 3.
+        private const string NotSavedNotRegistered = "not saved, not registered";
+        private const string NotSavedNotFetched = "not saved, not fetched";
+
         // The SQLite primary keys, in key order (a guard test holds them to the DDL).
+        public static readonly string[] DefinitionsKey = { "ENTITY_KEY" };
+        public static readonly string[] DataSourcesKey = { "SOURCE_KEY" };
         public static readonly string[] SchemaRulesKey = { "ENTITY_KEY", "ATTRIBUTE_KEY" };
         public static readonly string[] DataMapKey = { "PROFILE_KEY", "TARGET_ATTRIBUTE_KEY" };
         public static readonly string[] ExportViewsKey = { "VIEW_KEY" };
         public static readonly string[] RibbonControlsKey = { "ITEM_KEY" };
 
         // Each tab's overload names its own tab, as LogFetchErrors names it, so a test can pin the name.
+        public static IReadOnlyList<string> KeepFirst(FetchResult<TableDefinitionEntity> tab) =>
+            KeepFirst(tab, "SYS_DEFINITIONS", DefinitionsKey, r => new[] { r.ENTITY_KEY });
+
+        // A source left out is not fetched: the registry, and so the sync, only sees the first row (#967).
+        public static IReadOnlyList<string> KeepFirst(FetchResult<DataSourceEntity> tab) =>
+            KeepFirst(tab, "SYS_DATA_SOURCES", DataSourcesKey, r => new[] { r.SOURCE_KEY }, NotSavedNotFetched);
+
         public static IReadOnlyList<string> KeepFirst(FetchResult<SchemaRuleEntity> tab) =>
             KeepFirst(tab, "SYS_SCHEMA_RULES", SchemaRulesKey, r => new[] { r.ENTITY_KEY, r.ATTRIBUTE_KEY });
 
@@ -69,7 +86,11 @@ namespace mbiXaddin.Infrastructure.Services
         /// and returns the Warn lines that name them. Empty when no key repeats.
         /// </summary>
         public static IReadOnlyList<string> KeepFirst<T>(FetchResult<T> tab, string label, string[] keyColumns,
-            Func<T, string[]> keyParts) where T : class
+            Func<T, string[]> keyParts) where T : class =>
+            KeepFirst(tab, label, keyColumns, keyParts, NotSavedNotRegistered);
+
+        private static IReadOnlyList<string> KeepFirst<T>(FetchResult<T> tab, string label, string[] keyColumns,
+            Func<T, string[]> keyParts, string leftOutMeans) where T : class
         {
             var lines = new List<string>();
             if (tab == null || tab.Valid.Count == 0) return lines;
@@ -140,7 +161,7 @@ namespace mbiXaddin.Infrastructure.Services
                 lines.Add(
                     ConfigCell.Name(label, r.Display, columns) + ConfigCell.Arrow +
                     $"the key is on {r.Count} rows: {rowsText}. Row {RowText(r.Rows[0])} is kept; " +
-                    $"{lostText} left out (not saved, not registered). " +
+                    $"{lostText} left out ({leftOutMeans}). " +
                     $"Fix: give each row its own {columns} in the sheet" +
                     FindingCodes.Suffix(FindingCodes.CfgDuplicateKey));
             }
