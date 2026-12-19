@@ -49,6 +49,30 @@ namespace Platform.Tests.Window
         }
 
         [Theory]
+        [InlineData("clay.light", 18.43, 16.75, 4.82)]
+        [InlineData("clay.dark", 12.55, 10.49, 4.69)]
+        public void The_row_menu_is_the_popover_with_the_contrast_the_sheet_measured(string id, double text, double hover, double off)
+        {
+            TableEditorColours colours = TableEditorColours.From(PackOf(id));
+
+            Assert.Equal(Role(PackOf(id), t => t.Popover), colours.MenuBack);
+            // W-S7's sheet (SHEET.md, contrast table): text and text under the pointer pass AA; an item turned off is exempt.
+            Assert.Equal(text, Ratio(colours.MenuFore, colours.MenuBack), 2);
+            Assert.Equal(hover, Ratio(colours.MenuFore, colours.MenuHover), 2);
+            Assert.Equal(off, Ratio(colours.MenuOff, colours.MenuBack), 2);
+            Assert.All(new[] { colours.MenuBack, colours.MenuFore, colours.MenuHover, colours.MenuBorder, colours.MenuOff }, c => Assert.Equal(255, c.A));
+        }
+
+        [Fact]
+        public void A_contrast_theme_s_row_menu_is_windows_own()
+        {
+            TableEditorColours colours = TableEditorColours.Contrast();
+            Assert.Equal(SystemColors.Menu, colours.MenuBack);
+            Assert.Equal(SystemColors.MenuText, colours.MenuFore);
+            Assert.Equal(SystemColors.GrayText, colours.MenuOff);
+        }
+
+        [Theory]
         [MemberData(nameof(Packs))]
         public void The_flat_delete_takes_the_roles_of_rule_0036(string id)
         {

@@ -14,11 +14,23 @@ namespace mbi.platform.window
         /// <summary>The placeholder of a sentence the window's words (#296) will write.</summary>
         public const string Pending = "[words pending #296]";
 
-        /// <summary>The delete button's name, before the row's key (Supabase's «Delete row»).</summary>
+        /// <summary>A refusal starts with this, on the cell's glyph (#147 item 4).</summary>
+        public string ErrorPrefix { get; set; } = "Error:";
+
+        /// <summary>The delete button's name, before the row's key, and the row menu's item (Supabase's «Delete row»).</summary>
         public string DeleteRow { get; set; } = "Delete row";
+
+        /// <summary>The row menu's item that selects the row in Excel (design 3.15, the grid's own actions).</summary>
+        public string ShowInSheet { get; set; } = "Show in sheet";
 
         /// <summary>Why a table of one row keeps its row: the turned-off ×'s tooltip.</summary>
         public string OneRowRule { get; set; } = Pending;
+
+        /// <summary>A paste wider than the columns from the current one to the last.</summary>
+        public string PastePastLastColumn { get; set; } = Pending;
+
+        /// <summary>A paste that reaches a column the window derives, when the column says nothing of its own.</summary>
+        public string PasteOverDerived { get; set; } = Pending;
     }
 
     /// <summary>
@@ -65,11 +77,13 @@ namespace mbi.platform.window
         /// <param name="numberFormat">The number format of its numbers, or <c>null</c> for Excel's General.</param>
         /// <param name="tip">Its description, or <c>null</c>.</param>
         /// <param name="description">What a screen reader says of each of its values besides the value, or <c>null</c>.</param>
+        /// <param name="refusal">What a paste that reaches it says, or <c>null</c> for the editor's words.</param>
         /// <exception cref="ArgumentException">The header or the column it follows is blank.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
         public DerivedColumn(string header, string after, Func<IReadOnlyList<TableEditorRow>, IReadOnlyList<CellValue>> values,
-                             string numberFormat = null, ColumnTip tip = null, string description = null)
+                             string numberFormat = null, ColumnTip tip = null, string description = null, string refusal = null)
         {
+            Refusal = refusal;
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A derived column needs a header.", nameof(header));
             if (string.IsNullOrWhiteSpace(after)) throw new ArgumentException("A derived column follows one of the table's columns.", nameof(after));
             Header = TableHeaders.Normalize(header);
@@ -97,6 +111,9 @@ namespace mbi.platform.window
 
         /// <summary>What each of its cells says besides its value, on its tooltip (#147 item 24), or <c>null</c>.</summary>
         public string Description { get; }
+
+        /// <summary>What a paste that reaches the column says, or <c>null</c>.</summary>
+        public string Refusal { get; }
     }
 
     /// <summary>
@@ -142,11 +159,14 @@ namespace mbi.platform.window
             _values = values;
         }
 
-        /// <summary>The key the table holds the row under, "" when it has none.</summary>
+        /// <summary>The key the table holds the row under, "" when it has none; "" for a row added in the window.</summary>
         public string Key { get; internal set; }
 
-        /// <summary>The row's number on the sheet.</summary>
+        /// <summary>The row's number on the sheet, or 0 for a row added in the window that Excel does not hold yet.</summary>
         public int SheetRow { get; internal set; }
+
+        /// <summary>Whether the row was added in the window and is not in the table yet.</summary>
+        public bool IsNew => SheetRow == 0;
 
         /// <summary>The value under one of the table's headers, matched trimmed and ignoring case; empty when there is none.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="header"/> is null.</exception>
@@ -162,9 +182,14 @@ namespace mbi.platform.window
 
         /// <summary>The values, by header.</summary>
         public IReadOnlyDictionary<string, CellValue> Values => _values;
+
+        internal void Set(string header, CellValue value) => _values[TableHeaders.Normalize(header)] = value;
     }
 
-    /// <summary>A request to delete rows, by the ×. The editor deletes nothing: the window sends it on.</summary>
+    /// <summary>
+    /// A request to delete rows: by the ×, the row header's menu, or Delete on selected rows. The editor deletes nothing:
+    /// the window sends it on.
+    /// </summary>
     public sealed class RowDeleteEventArgs : EventArgs
     {
         internal RowDeleteEventArgs(IReadOnlyList<TableEditorRow> rows) => Rows = rows;
@@ -174,5 +199,87 @@ namespace mbi.platform.window
 
         /// <summary>Every row, in the grid's order.</summary>
         public IReadOnlyList<TableEditorRow> Rows { get; }
+    }
+
+    /// <summary>A value the user committed in one cell, for the window to send to Excel. The editor writes nothing.</summary>
+    public sealed class CellEditedEventArgs : EventArgs
+    {
+        internal CellEditedEventArgs(TableEditorRow row, string header, CellValue before, CellValue after)
+        {
+            Row = row;
+            Header = header;
+            Before = before;
+            After = after;
+        }
+
+        /// <summary>The row.</summary>
+        public TableEditorRow Row { get; }
+
+        /// <summary>The column's header, as the schema spells it.</summary>
+        public string Header { get; }
+
+        /// <summary>The value the window held before: what Excel is expected to hold.</summary>
+        public CellValue Before { get; }
+
+        /// <summary>The value the user typed, pasted or cleared to.</summary>
+        public CellValue After { get; }
+    }
+
+    /// <summary>
+    /// One gesture that changed several cells, and perhaps added rows: a paste, or Delete over a selection (design 3.9:
+    /// one gesture is one batch, one undo step). The editor writes nothing; the window sends it as one batch.
+    /// </summary>
+    public sealed class EditsCommittedEventArgs : EventArgs
+    {
+        internal EditsCommittedEventArgs(IReadOnlyList<CellEditedEventArgs> edits, IReadOnlyList<TableEditorRow> inserted)
+        {
+            Edits = edits;
+            Inserted = inserted;
+        }
+
+        /// <summary>The values set in rows the grid already showed, in the grid's order.</summary>
+        public IReadOnlyList<CellEditedEventArgs> Edits { get; }
+
+        /// <summary>
+        /// The rows a paste added below the last row, in order, with their values (#147 stage 3 row 28: a paste past the
+        /// last row inserts rows, as Excel's table grows under a write).
+        /// </summary>
+        public IReadOnlyList<TableEditorRow> Inserted { get; }
+    }
+
+    /// <summary>A row the user asked to see in the sheet, from the row header's menu.</summary>
+    public sealed class RowEventArgs : EventArgs
+    {
+        internal RowEventArgs(TableEditorRow row) => Row = row;
+
+        /// <summary>The row.</summary>
+        public TableEditorRow Row { get; }
+    }
+
+    /// <summary>
+    /// A paste the editor refused whole (#147 stage 3 row 28): it reached a column the user does not type, ran past the
+    /// last column, or a value failed stage 1. It names the first cell that refused it.
+    /// </summary>
+    public sealed class PasteRefusedEventArgs : EventArgs
+    {
+        internal PasteRefusedEventArgs(string header, TableEditorRow row, int line, string message)
+        {
+            Header = header;
+            Row = row;
+            Line = line;
+            Message = message;
+        }
+
+        /// <summary>The header of the first cell that refused the paste.</summary>
+        public string Header { get; }
+
+        /// <summary>That cell's row, or <c>null</c> when it is a row the paste would have added.</summary>
+        public TableEditorRow Row { get; }
+
+        /// <summary>The line of the pasted block it came from, counted from 1.</summary>
+        public int Line { get; }
+
+        /// <summary>Why, in words, "Error:" first.</summary>
+        public string Message { get; }
     }
 }

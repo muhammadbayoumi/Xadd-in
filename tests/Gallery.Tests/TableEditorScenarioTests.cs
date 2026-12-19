@@ -29,6 +29,14 @@ namespace Gallery.Tests
             "Pile types, italic Cover and Pile count",
             "Settings, one row",
             "Settings, a choice cell current",
+            "Piles, a cell being edited",
+            "Piles, value refused at stage 1",
+            "Piles, row menu open",
+            "Piles, focus on a delete x",
+            "Piles, cells selected, focus on a cell",
+            "Settings, choice list open",
+            "Piles, paste past the last row",
+            "Piles, an Arabic pile mark",
         };
 
         [Fact]
@@ -136,14 +144,15 @@ namespace Gallery.Tests
         /// <summary>
         /// The capture puts a part's marker on that part, never on the whole grid. A grid that is never shown lays out no
         /// displayed cell (DataGridView counts displayed columns only while visible), so whether each part is in view is the
-        /// pictures' check (check_table.py and the marker sheet), not this one.
+        /// pictures' check (check_table.py and the marker sheet), not this one. A state's step runs first, as the capture
+        /// runs it, unless it opens a window of its own (<see cref="OwnWindow"/>).
         /// </summary>
         [Fact]
         public void The_capture_places_each_parts_marker_on_its_area()
         {
             foreach (Scenario scenario in ScenarioCatalog.All.Where(s => s.Surface == TableEditorScenarios.Surface))
             {
-                Open(scenario, (host, editor) =>
+                Open(scenario, step: !OwnWindow(scenario), check: (host, editor) =>
                 {
                     List<Marker> parts = scenario.Markers(host).Where(m => m.Area != null).ToList();
                     Assert.NotEmpty(parts);
@@ -193,11 +202,67 @@ namespace Gallery.Tests
             }
         }
 
+        /// <summary>
+        /// The input states' steps, run on a window never shown (W-S7 part 2): the editor open, the refusal and its glyph,
+        /// the paste's added row and the Arabic mark. The row menu and the open choice list are windows of their own, so their
+        /// steps are run only by the capture, on its own desktop; how each looks is the pictures' check.
+        /// </summary>
+        [Fact]
+        public void The_input_states_reach_what_they_name()
+        {
+            Step(Find("Piles, a cell being edited, clay-light"), (host, editor) =>
+            {
+                Assert.True(editor.IsCurrentCellInEditMode);
+                Assert.Equal("Easting", editor.Columns[editor.CurrentCell.ColumnIndex].Name);
+            });
+            Step(Find("Piles, value refused at stage 1, clay-dark"), (host, editor) =>
+            {
+                Assert.True(host.Ready);
+                Assert.Equal("Error: 'Easting' needs a number, not the text '512 343.80'.", editor.Rows[1].Cells["Easting"].ErrorText);
+                Assert.Equal(editor.Rows[1].Cells["Easting"].ErrorText, editor.Rows[1].ErrorText);
+            });
+            Step(Find("Piles, paste past the last row, clay-light"), (host, editor) =>
+            {
+                Assert.True(host.Ready);
+                Assert.Equal(new[] { "A-01", "A-02", "A-03", "B-01", "B-02", "" }, editor.EditorRows.Select(r => r.Key));
+                Assert.True(editor.EditorRows[5].IsNew);
+                Assert.Equal("B-03", editor.EditorRows[5]["Pile"].ToString());
+            });
+            Step(Find("Piles, an Arabic pile mark, clay-dark"), (host, editor) =>
+            {
+                Assert.True(host.Ready);
+                Assert.Equal(TableEditorSamples.ArabicMark, editor.EditorRows[5].Key);
+                Assert.Contains(TableEditorSamples.ArabicEasting, editor.Rows[5].Cells["Easting"].ErrorText);
+            });
+            Step(Find("Piles, focus on a delete x, clay-light"), (host, editor) =>
+                Assert.Equal(editor.DeleteColumn.Index, editor.CurrentCell.ColumnIndex));
+        }
+
+        /// <summary>Opens a scenario's window without showing it, runs its step as showing it would, and checks it.</summary>
+        private static void Step(Scenario scenario, Action<TableEditorHost, TableEditor> check)
+        {
+            Sta.Run(() =>
+            {
+                using (var host = (TableEditorHost)scenario.Open())
+                {
+                    IntPtr unused = host.Handle;
+                    host.RunStep();
+                    Assert.False(host.Visible, "The check shows no window.");
+                    Assert.Empty(host.DataErrors);
+                    check(host, host.Editor);
+                }
+            });
+        }
+
         private static Scenario Find(string state) =>
             ScenarioCatalog.All.Single(s => s.Id == TableEditorScenarios.Surface + " / " + state);
 
-        /// <summary>Opens a scenario's window without showing it, draws the grid off the screen, and checks it.</summary>
-        private static void Open(Scenario scenario, Action<TableEditorHost, TableEditor> check)
+        /// <summary>The states whose step opens a window of its own, the row menu or the choice list: only the capture runs them.</summary>
+        private static bool OwnWindow(Scenario scenario) =>
+            scenario.State.Contains("row menu open") || scenario.State.Contains("choice list open");
+
+        /// <summary>Opens a scenario's window without showing it, runs its step if asked, draws the grid off the screen, and checks it.</summary>
+        private static void Open(Scenario scenario, Action<TableEditorHost, TableEditor> check, bool step = false)
         {
             Sta.Run(() =>
             {
@@ -205,6 +270,11 @@ namespace Gallery.Tests
                 using (var picture = new Bitmap(480, 320))
                 {
                     host.ClientSize = new Size(480, 320);
+                    if (step)
+                    {
+                        IntPtr unused = host.Handle;
+                        host.RunStep();
+                    }
                     host.Editor.DrawToBitmap(picture, new Rectangle(0, 0, 480, 320));
 
                     Assert.False(host.Visible, "The check shows no window.");

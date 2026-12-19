@@ -142,7 +142,7 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_read_shows_its_rows_in_order_and_takes_no_typing()
+        public void A_read_shows_its_rows_in_order_open_to_typing()
         {
             With(Piles, editor =>
             {
@@ -150,7 +150,8 @@ namespace Platform.Tests.Window
                 Assert.Equal(new[] { "A-01", "A-02", "B-01" }, editor.EditorRows.Select(r => r.Key));
                 Assert.Same(editor.EditorRows[1], editor.FindRow("a-02"));
                 Assert.Null(editor.FindRow("C-01"));
-                Assert.True(editor.ReadOnly);
+                // The input part (#147 part 2) opens the cells; only derived columns and the × stay closed.
+                Assert.False(editor.ReadOnly);
                 Assert.False(editor.IsLoading);
             });
         }
