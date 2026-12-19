@@ -115,8 +115,7 @@
     },
     {
       "ControlName": "splitDiesel",
-      "FileName": "btnDiesel/diesel.png",
-      "ForceRefresh": true
+      "FileName": "btnDiesel/diesel.png"
     },
     {
       "ControlName": "mnuFuel",
