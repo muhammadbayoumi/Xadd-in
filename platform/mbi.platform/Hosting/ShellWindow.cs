@@ -62,12 +62,15 @@ namespace mbi.platform.hosting
         private readonly int _threadId;
         private Control _content;
         private Size _minimumPixels;
+        private Size _frame;
         private int _lastDpi = DpiScale.Default;
         private bool _shown;
         private bool _destroyed;
         private bool _wasForeground;
 
-        /// <summary>A window owned by <paramref name="owner"/>, at least the given logical size at its DPI.</summary>
+        /// <summary>
+        /// A window owned by <paramref name="owner"/>, whose client area is at least the given logical size at its DPI.
+        /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="api"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="owner"/> is zero.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A minimum is below 1.</exception>
@@ -111,9 +114,10 @@ namespace mbi.platform.hosting
         public int Dpi => IsHandleCreated && !_destroyed ? _api.DpiOf(Handle) : _lastDpi;
 
         /// <summary>
-        /// The smallest size the user can drag the window to, in device pixels: the logical minimum at <see cref="Dpi"/>.
-        /// It is answered in <c>WM_GETMINMAXINFO</c>, not through <c>MinimumSize</c>, whose setter moves (and can
-        /// activate) a visible window.
+        /// The smallest client area the user can drag the window to, in device pixels: the logical minimum at
+        /// <see cref="Dpi"/>, which is the content's (#782). <c>WM_GETMINMAXINFO</c> answers it with the window's frame on
+        /// top, so a drawn frame's resize borders never come out of it. It is answered there, not through
+        /// <c>MinimumSize</c>, whose setter moves (and can activate) a visible window.
         /// </summary>
         public Size MinimumPixels => _minimumPixels;
 
@@ -276,9 +280,11 @@ namespace mbi.platform.hosting
                     break;
                 case WM_GETMINMAXINFO:
                     base.WndProc(ref m);
-                    // MINMAXINFO.ptMinTrackSize is at byte 24 (after ptReserved, ptMaxSize and ptMaxPosition).
-                    Marshal.WriteInt32(m.LParam, 24, _minimumPixels.Width);
-                    Marshal.WriteInt32(m.LParam, 28, _minimumPixels.Height);
+                    // MINMAXINFO.ptMinTrackSize is at byte 24 (after ptReserved, ptMaxSize and ptMaxPosition). It is the
+                    // whole window's, so the frame comes on top of the client's minimum.
+                    Size frame = ReadFrame();
+                    Marshal.WriteInt32(m.LParam, 24, _minimumPixels.Width + frame.Width);
+                    Marshal.WriteInt32(m.LParam, 28, _minimumPixels.Height + frame.Height);
                     return;
                 case WM_DPICHANGED:
                     OnDpiChangedMessage(ref m);
@@ -312,6 +318,25 @@ namespace mbi.platform.hosting
 
             m.Result = IntPtr.Zero;
             WindowDpiChanged?.Invoke(this, dpi);
+        }
+
+        // The window's frame: its size less its client's, read live, so it is Windows' caption and borders or the drawn
+        // frame's resize borders, at the DPI the window has (#782). Read only while the window is restored, since that is
+        // the size the minimum holds; otherwise the last restored frame. A minimised window's client is empty, and a
+        // maximised one under the drawn frame has a resize border at its top that the restored one has not. Until the
+        // window has been read restored, the first reading with a client stands in. WinForms keeps the sizes from
+        // GetWindowRect and GetClientRect after every move, resize and frame change (WM_WINDOWPOSCHANGED). A DPI change
+        // asks for this before Windows resizes the frame, so the old DPI's frame holds until the next resize.
+        private Size ReadFrame()
+        {
+            if (!IsHandleCreated || _destroyed) return _frame;
+            Size client = ClientSize;
+            if (client.Width <= 0 || client.Height <= 0) return _frame;
+            Rectangle normal;
+            bool maximized;
+            if (_frame != Size.Empty && _api.TryGetPlacement(Handle, out normal, out maximized) && maximized) return _frame;
+            _frame = new Size(Math.Max(0, Width - client.Width), Math.Max(0, Height - client.Height));
+            return _frame;
         }
 
         private void ApplyMinimum(int dpi)

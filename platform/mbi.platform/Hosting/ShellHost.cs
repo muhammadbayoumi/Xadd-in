@@ -35,7 +35,7 @@ namespace mbi.platform.hosting
 
         /// <summary>
         /// A shell host over the host's services and Windows calls. <paramref name="ui"/> posts a destroyed window's
-        /// <c>Dispose</c>, since its handle is gone; the minimum is the window's, in logical pixels (the window's model gives
+        /// <c>Dispose</c>, since its handle is gone; the minimum is the client area's, in logical pixels (the window's model gives
         /// 600 x 400). <paramref name="createWindow"/> replaces the window's constructor in tests. <paramref name="createView"/>
         /// makes the window's parts A to G over a module's content (W-S6, #306; H2, #589); without it the window opens empty.
         /// </summary>

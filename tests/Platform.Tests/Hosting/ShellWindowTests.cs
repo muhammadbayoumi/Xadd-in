@@ -117,6 +117,48 @@ namespace Platform.Tests.Hosting
             }
         }
 
+        // A drawn frame that keeps the given sides and bottom outside the client, as DrawnFrame keeps Windows' resize borders
+        // (#782); the top stays the window's own. A non-zero wParam is the only form it answers, as DrawnFrame's.
+        private sealed class InsetFrame : IWindowFrame
+        {
+            public int Side;
+            public int Bottom;
+
+            public bool TryNcCalcSize(ref Message m)
+            {
+                if (m.WParam == IntPtr.Zero) return false;
+                Marshal.WriteInt32(m.LParam, 0, Marshal.ReadInt32(m.LParam, 0) + Side);
+                Marshal.WriteInt32(m.LParam, 8, Marshal.ReadInt32(m.LParam, 8) - Side);
+                Marshal.WriteInt32(m.LParam, 12, Marshal.ReadInt32(m.LParam, 12) - Bottom);
+                m.Result = IntPtr.Zero;
+                return true;
+            }
+
+            public bool TryNcHitTest(ref Message m) => false;
+
+            public bool TryNonClientMessage(ref Message m) => false;
+        }
+
+        // ptMinTrackSize, as the window answers WM_GETMINMAXINFO.
+        private static Size MinTrack(TestWindow w)
+        {
+            IntPtr info = Marshal.AllocHGlobal(40);
+            try
+            {
+                for (int i = 0; i < 40; i += 4) Marshal.WriteInt32(info, i, 0);
+                var m = Message.Create(w.Handle, WM_GETMINMAXINFO, IntPtr.Zero, info);
+                w.Send(ref m);
+                return new Size(Marshal.ReadInt32(info, 24), Marshal.ReadInt32(info, 28));
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(info);
+            }
+        }
+
+        // The window's frame, read from WinForms' own bounds: what lies between the window's rectangle and its client.
+        private static Size FrameOf(Form w) => new Size(w.Width - w.ClientSize.Width, w.Height - w.ClientSize.Height);
+
         [Theory]
         [InlineData(96, 600, 400)]
         [InlineData(144, 900, 600)]
@@ -127,19 +169,98 @@ namespace Platform.Tests.Hosting
                 Assert.Equal(new Size(width, height), w.MinimumPixels);
                 Assert.Equal(dpi, w.Dpi);
                 Assert.Equal(Size.Empty, w.MinimumSize);
-                IntPtr info = Marshal.AllocHGlobal(40);
-                try
-                {
-                    for (int i = 0; i < 40; i += 4) Marshal.WriteInt32(info, i, 0);
-                    var m = Message.Create(w.Handle, WM_GETMINMAXINFO, IntPtr.Zero, info);
-                    w.Send(ref m);
-                    Assert.Equal(width, Marshal.ReadInt32(info, 24));
-                    Assert.Equal(height, Marshal.ReadInt32(info, 28));
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(info);
-                }
+                // No drawn frame: the minimum is the client's, and Windows' own caption and borders come on top (#782).
+                Size frame = FrameOf(w);
+                Assert.True(frame.Width > 0 && frame.Height > 0, frame.ToString());
+                Assert.Equal(new Size(width + frame.Width, height + frame.Height), MinTrack(w));
+            }
+        }
+
+        [Theory]
+        [InlineData(8, 8)]
+        [InlineData(11, 5)]
+        public void With_a_drawn_frame_the_minimum_track_size_is_the_client_minimum_plus_the_frame_s_inset(int side, int bottom)
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                w.Frame = new InsetFrame { Side = side, Bottom = bottom };
+                // A resize asks WM_NCCALCSIZE again, so the frame's inset is the window's.
+                w.Size = new Size(800, 600);
+                Assert.Equal(new Size(2 * side, bottom), FrameOf(w));
+
+                Assert.Equal(new Size(600 + 2 * side, 400 + bottom), MinTrack(w));
+            }
+        }
+
+        [Fact]
+        public void Dragged_to_its_smallest_the_window_keeps_the_minimum_client()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                w.Frame = new InsetFrame { Side = 8, Bottom = 8 };
+                w.Size = new Size(800, 600);
+                // Windows holds the window at its minimum track size: asked for 1 x 1, it gives the minimum.
+                w.Size = new Size(1, 1);
+                Assert.Equal(w.MinimumPixels, w.ClientSize);
+            }
+        }
+
+        [Fact]
+        public void A_maximised_window_answers_its_restored_inset()
+        {
+            // DrawnFrame adds a resize border at the top of a maximised window, which the restored one has not: the inset
+            // read while maximised would hold the restored window too tall (#782).
+            var api = new FakeShellWindowApi();
+            using (var w = Create(api))
+            {
+                var frame = new InsetFrame { Side = 8, Bottom = 8 };
+                w.Frame = frame;
+                w.Size = new Size(800, 600);
+                Assert.Equal(new Size(616, 408), MinTrack(w));
+
+                api.PlacementMaximized = true;
+                frame.Bottom = 16;
+                w.Size = new Size(820, 620);
+                Assert.Equal(new Size(16, 16), FrameOf(w));
+
+                Assert.Equal(new Size(616, 408), MinTrack(w));
+            }
+        }
+
+        [Fact]
+        public void A_window_with_no_client_area_answers_the_last_inset()
+        {
+            // A minimised window's client is 0 x 0: window minus client is then the whole window, never its frame.
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                var frame = new InsetFrame { Side = 8, Bottom = 8 };
+                w.Frame = frame;
+                w.Size = new Size(800, 600);
+                Assert.Equal(new Size(616, 408), MinTrack(w));
+
+                frame.Side = 400;
+                w.Size = new Size(800, 610);
+                Assert.Equal(0, w.ClientSize.Width);
+
+                Assert.Equal(new Size(616, 408), MinTrack(w));
+            }
+        }
+
+        [Fact]
+        public void The_frame_s_inset_is_read_again_once_it_changes()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                var frame = new InsetFrame { Side = 8, Bottom = 8 };
+                w.Frame = frame;
+                w.Size = new Size(800, 600);
+                Assert.Equal(new Size(616, 408), MinTrack(w));
+
+                frame.Side = 12;
+                frame.Bottom = 3;
+                w.Size = new Size(820, 620);
+
+                Assert.Equal(new Size(624, 403), MinTrack(w));
             }
         }
 
