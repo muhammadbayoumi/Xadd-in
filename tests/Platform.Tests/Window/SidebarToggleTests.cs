@@ -70,8 +70,8 @@ namespace Platform.Tests.Window
             }
         }
 
-        // The window's settings may choose the icons instead (F's Window section, #807 -7846513733); the choice lays the
-        // window out again at once.
+        // The icons may be chosen instead (F's Window row will choose them, #807 -7846513733); the choice lays the
+        // window out again at once, and reads back.
         [Fact]
         public void Wider_than_700_the_toggle_turns_the_open_sidebar_to_its_48_icons_and_back_where_the_settings_choose_them()
         {
@@ -81,6 +81,8 @@ namespace Platform.Tests.Window
                 ToolStripItem toggle = Top(view).A1.Items["a1.sidebar-toggle"];
                 toggle.PerformClick();
                 view.SidebarCollapse = SidebarCollapse.Icons;
+                Assert.Equal(SidebarCollapse.Icons, view.SidebarCollapse);
+                Assert.Equal(SidebarCollapse.Icons, view.WidthRoot.SidebarCollapse);
                 Assert.True(view.WidthRoot.SidebarCompact);
                 Assert.Equal(WindowSizes.SidebarCompactWidth, view.WidthRoot.Sidebar.Width);
                 toggle.PerformClick();

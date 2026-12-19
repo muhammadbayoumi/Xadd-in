@@ -177,8 +177,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// What A1's toggle leaves when it turns the sidebar off: nothing, as Claude's sidebar does (the default, the owner's
-        /// decision of 2026-12-18, #807 -7846441125), or its icons. The window's settings set it, in F's Window section
-        /// (#807 -7846513733); the window lays out again at once.
+        /// decision of 2026-12-18, #807 -7846441125), or its icons. F's Window section will set it (#807 -7846513733), and
+        /// nothing stores it until then (#807 -7861734826); the window lays out again at once.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="mbi.window.core.SidebarCollapse"/>'s.</exception>
         public SidebarCollapse SidebarCollapse

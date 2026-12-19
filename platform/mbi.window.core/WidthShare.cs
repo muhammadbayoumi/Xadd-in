@@ -14,7 +14,7 @@ namespace mbi.window.core
     /// <item><description>then the side pane narrows, down to <see cref="WindowSizes.SidePaneNarrowest"/>.</description></item>
     /// </list>
     /// A sidebar the user turned off hides fully by default, as Claude's does (<see cref="SidebarCollapse.Hidden"/>, the
-    /// owner's decision of 2026-12-18, #807 -7846441125). Where the window's settings choose its icons
+    /// owner's decision of 2026-12-18, #807 -7846441125). Where <see cref="Collapse"/> is set to its icons
     /// (<see cref="SidebarCollapse.Icons"/>), it leaves them beside the page, <see cref="WindowSizes.SidebarCompactWidth"/>
     /// wide, wherever the window is wider than <see cref="WindowSizes.SidebarHiddenUpTo"/>: NavigationView's menu button
     /// closes its open pane to its compact one in <c>Left</c> mode (#807, settled by the source on #181 -7741202976). A
@@ -90,8 +90,8 @@ namespace mbi.window.core
         public int SidebarWidth => _sidebarOverPage ? _sidebarWidth : SidebarBeside();
 
         /// <summary>
-        /// What a sidebar turned off leaves beside the page: nothing (the default, as Claude) or its icons. The window's
-        /// settings set it; it changes nothing while the sidebar is on.
+        /// What a sidebar turned off leaves beside the page: nothing (the default, as Claude) or its icons. F's Window row
+        /// will set it, and nothing stores it until then (#807 -7861734826); it changes nothing while the sidebar is on.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SidebarCollapse"/>'s.</exception>
         public SidebarCollapse Collapse

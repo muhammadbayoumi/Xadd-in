@@ -100,7 +100,7 @@ namespace mbi.gallery
                     view = new WindowView(window, WindowTheme.From(pack), NativeWindowFrameApi.Instance);
                     ShellViews.Mount(window, view, RebarX(), new NoBodies(),
                         new ShellViewInfo("RebarX", null, "Piles.xlsx"));
-                    // What the window's settings chose (F's Window section, #807 -7846513733).
+                    // The scenario's collapse mode; F's Window row will set it in the add-in (#807 -7846513733, -7861734826).
                     view.SidebarCollapse = collapse;
                 }
                 WindowView shown = view;
