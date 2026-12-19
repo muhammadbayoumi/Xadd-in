@@ -315,7 +315,7 @@ namespace mbiXaddin.Infrastructure.Engines
                         Mark("NoData");
                     }
                     // #865: the chosen Region left no row; say so instead of opening an empty sheet.
-                    else if (fromStore && rowsWritten == 0 && RegionColumn(ctx) != null)
+                    else if (fromStore && rowsWritten == 0 && !data.ReadFailed && RegionColumn(ctx) != null)
                     {
                         ApplyNoRowsNotice(sheet, entityKey, visibleCols.Count);
                         Mark("NoRows");
@@ -1366,7 +1366,7 @@ namespace mbiXaddin.Infrastructure.Engines
             catch (Exception ex)
             {
                 _log.LogWarning($"[{entityKey}] Failed to load from SQLite: {ex.Message}", SourceName);
-                return UnifiedData.Empty;
+                return UnifiedData.Failed;
             }
         }
 
@@ -1451,6 +1451,15 @@ namespace mbiXaddin.Infrastructure.Engines
 
             public int RowCount => _table?.Rows.Count ?? _rows?.Count ?? 0;
             public static UnifiedData Empty => new UnifiedData();
+
+            /// <summary>
+            /// #952 review: a read that threw. It has no rows like Empty, but no notice may read it as
+            /// "the country has no rows": the error is in the log, and the sheet must not tell the user to
+            /// choose Global for it.
+            /// </summary>
+            public static UnifiedData Failed => new UnifiedData { ReadFailed = true };
+
+            public bool ReadFailed { get; private set; }
 
             private UnifiedData() { }
             public UnifiedData(System.Data.DataTable dt) { _table = dt ?? throw new ArgumentNullException(nameof(dt)); }

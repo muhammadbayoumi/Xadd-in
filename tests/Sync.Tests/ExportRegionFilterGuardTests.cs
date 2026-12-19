@@ -63,11 +63,26 @@ namespace Sync.Tests
             string dense = Engine();
             string render = SourceTextGuard.Body(dense,
                 "privatevoidRenderInternal(Worksheetsheet,TableMetadataContextctx,UnifiedDatadata,ExportViewEntityview=null,boolfromStore=false)");
-            Has(render, "elseif(fromStore&&rowsWritten==0&&RegionColumn(ctx)!=null)", "RenderInternal");
+            Has(render, "elseif(fromStore&&rowsWritten==0&&!data.ReadFailed&&RegionColumn(ctx)!=null)", "RenderInternal");
 
             string notice = SourceTextGuard.Body(dense, "privatevoidApplyNoRowsNotice(Worksheetsheet,stringentityKey,intcolCount)");
             Has(notice, "_region.NoRowsLine()", "ApplyNoRowsNotice");
             Has(notice, "WriteBannerLine(sheet,2,", "ApplyNoRowsNotice");
+        }
+
+        [Fact]
+        public void A_failed_read_is_not_told_as_no_rows()
+        {
+            // #952 review SHOULD-1: a read that throws (a COUNTRY role on a missing column, a bad view
+            // filter) must not show "No rows for <country>. Choose Global ...".
+            string dense = Engine();
+            string load = SourceTextGuard.Body(dense,
+                "privateUnifiedDataLoadFromSqlite(TableMetadataContextctx,ExportViewEntityview=null,ExportFilterQueryfilter=null)");
+            int c = load.IndexOf("catch(Exceptionex)", StringComparison.Ordinal);
+            Assert.True(c >= 0, "LoadFromSqlite no longer catches its read error.");
+            Assert.True(load.IndexOf("returnUnifiedData.Failed;", c, StringComparison.Ordinal) > c,
+                "LoadFromSqlite's catch no longer returns UnifiedData.Failed, so a failed read reads as no rows.");
+            Has(dense, "publicstaticUnifiedDataFailed=>newUnifiedData{ReadFailed=true};", "UnifiedData");
         }
     }
 }
