@@ -30,7 +30,6 @@ namespace mbi.platform.hosting
         private readonly IModuleLog _log;
         private readonly ShellSessionRegistry<ShellWindow> _registry = new ShellSessionRegistry<ShellWindow>();
         private readonly Dictionary<ShellWindow, Session> _sessions = new Dictionary<ShellWindow, Session>();
-        private ShellAccount _shownAccount; // UI thread only: the account the open windows were last drawn with
         private bool _shutDown;
         private bool _inDestroyed;
 
@@ -137,6 +136,7 @@ namespace mbi.platform.hosting
             ShellWindow window = null;
             IShellContent content = null;
             IShellView view = null;
+            ShellAccount shownAccount = null;
             ShellContext context = null;
             try
             {
@@ -158,7 +158,8 @@ namespace mbi.platform.hosting
                     {
                         view = _createView(window);
                         if (view == null) throw new InvalidOperationException("The view factory made no view.");
-                        ShellViews.Mount(window, view, drawn, content, InfoOf(productName, factory.Glyph, workbook));
+                        shownAccount = ReadAccount();
+                        ShellViews.Mount(window, view, drawn, content, InfoOf(productName, factory.Glyph, workbook, shownAccount));
                     }
 
                     layoutKey = LayoutKey();
@@ -171,7 +172,7 @@ namespace mbi.platform.hosting
 
                 // Held only once shown (#551 item 6).
                 _registry.Add(moduleId, workbook, window);
-                var session = new Session(moduleId, productName, factory.Glyph, workbook, window, content, view);
+                var session = new Session(moduleId, productName, factory.Glyph, workbook, window, content, view) { ShownAccount = shownAccount };
                 _sessions.Add(window, session);
                 context.Session = session;
                 window.MoveSizeEnded += OnMoveSizeEnded;
@@ -260,8 +261,9 @@ namespace mbi.platform.hosting
                 }
                 if (_shutDown || _sessions.Count == 0) return;
                 ShellAccount now = ReadAccount();
-                if (SameAccount(now, _shownAccount)) return;
-                foreach (var session in _sessions.Values.ToList()) Redraw(session, now);
+                // Each window against the account it was last drawn with: one opened or redrawn since the change already shows it.
+                foreach (var session in _sessions.Values.ToList())
+                    if (!SameAccount(now, session.ShownAccount)) Redraw(session, now);
             }
             catch (Exception ex)
             {
@@ -286,18 +288,12 @@ namespace mbi.platform.hosting
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpi))
             {
                 session.View.Redraw(InfoOf(session.ProductName, session.Glyph, session.Workbook, account));
+                session.ShownAccount = account;
             }
         }
 
-        private ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook)
-            => InfoOf(productName, glyph, workbook, ReadAccount());
-
-        // The account given is the one the windows now show, so AccountChanged redraws only on a change.
-        private ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook, ShellAccount account)
-        {
-            _shownAccount = account;
-            return new ShellViewInfo(productName, glyph, workbook.DisplayName, account);
-        }
+        private static ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook, ShellAccount account)
+            => new ShellViewInfo(productName, glyph, workbook.DisplayName, account);
 
         // Who is signed in, read at each open, redraw and AccountChanged (B2, #807). A failed read shows nobody, which the
         // account button draws as the product's mark and name, and is logged rather than lost.
@@ -384,6 +380,9 @@ namespace mbi.platform.hosting
             public ShellWindow Window { get; }
 
             public IShellContent Content { get; }
+
+            /// <summary>The account the window was last drawn with, so <see cref="AccountChanged"/> redraws only what differs. UI thread only.</summary>
+            public ShellAccount ShownAccount { get; set; }
 
             public IShellView View { get; }
         }

@@ -905,6 +905,24 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void A_window_redrawn_since_the_change_does_not_hide_it_from_the_others()
+        {
+            // The #922 gate, round 2: the shown account is each window's, so one window drawn after the licence moved
+            // leaves the others still to be redrawn.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Checking\u2026");
+            var first = OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            first.Context.Redraw();
+
+            host.AccountChanged();
+
+            Assert.Single(_views[0].Redraws);
+            Assert.Equal("Premium", Assert.Single(_views[1].Redraws).Account.Plan);
+        }
+
+        [Fact]
         public void An_account_that_has_not_changed_redraws_nothing()
         {
             var host = HostWithViews();

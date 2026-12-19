@@ -61,6 +61,9 @@ namespace Sync.Tests
 
         private const string ShutdownForgetsShell = "_shell=null;_anchors=null;";
 
+        // B2 follows the licence (#922 gate): the shell hears every state change, and redraws only what changed.
+        private const string ShellFollowsAccount = "IAddinStatestate=Resolve<IAddinState>();if(state!=null)state.Changed+=_=>_shell?.AccountChanged();return_shell;}";
+
         private const string ShutdownAllSignature = "publicstaticvoidShutdownAll(stringreasonCode)";
 
         private const string AdapterShell = "Shell=shell??thrownewArgumentNullException(nameof(shell));";
@@ -157,6 +160,12 @@ namespace Sync.Tests
         {
             Assert.Contains(AdapterShell, adapter, StringComparison.Ordinal);
             Assert.Contains("publicIShellShell{get;}", adapter, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TheShellHearsEveryStateChangeSoTheAccountButtonFollowsTheLicence()
+        {
+            Assert.EndsWith(ShellFollowsAccount, SourceTextGuard.Body(Bridge(), ShellSignature), StringComparison.Ordinal);
         }
 
         [Fact]
