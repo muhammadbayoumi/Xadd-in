@@ -9,8 +9,9 @@ using Xunit;
 namespace Platform.Tests.Window
 {
     /// <summary>
-    /// W-S6 part 3 (#903): C, the open page's empty state and skeleton. A button of C reads its place's state and tells its
-    /// reason as the window's other places do; the skeleton pulses as Supabase's animate-pulse only while Windows' «Animation effects» is on. No window is shown.
+    /// W-S6 part 3 (#903): C, the open page's banners, empty state and skeleton. A button of C reads its place's state and
+    /// tells its reason as the window's other places do; every banner that stops the work is pinned; the skeleton
+    /// pulses as Supabase's animate-pulse only while Windows' «Animation effects» is on. No window is shown.
     /// </summary>
     public partial class WindowPartsTests
     {
@@ -47,6 +48,380 @@ namespace Platform.Tests.Window
                 Assert.False(button.Enabled);
                 Assert.Equal(WindowWords.NotDecided, button.AccessibleDescription);
                 Assert.Equal("Later\n" + WindowWords.NotDecided, button.InactiveTip);
+            }
+        }
+
+        // C1.4, the owner's option 1 (#903 -7864192036): «a banner that stops the work is pinned at the top, in the product's
+        // order», with no cap (#938 gate, architecture SHOULD-1 and requirements SHOULD-1).
+        [Fact]
+        public void Every_banner_that_stops_the_work_is_pinned_in_the_product_s_order_and_the_others_scroll()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.warning", "Fixture: a warning.", BannerKind.Warning));
+            page.Show(new PageBanner("read-only", "The workbook is read-only, so the window only shows it.", BannerKind.StopsWork));
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork));
+            page.Show(new PageBanner("fixture.info", "Fixture: an info.", BannerKind.Info));
+            page.Show(new PageBanner("fixture.blocked", "Fixture: the workbook is shared.", BannerKind.StopsWork));
+            page.Show(new PageBanner("fixture.failed", "Fixture: the last write failed.", BannerKind.StopsWork));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+
+                BannerBar[] bars = Bars(area);
+                BannerStack stack = Descendants(area).OfType<BannerStack>().Single();
+                Assert.Equal(new[] { "read-only", "fixture.busy", "fixture.blocked", "fixture.failed" },
+                    bars.Where(b => b.Pinned).OrderBy(b => b.TabIndex).Select(b => b.Id));
+                Assert.Equal(new[] { "fixture.warning", "fixture.info" },
+                    bars.Where(b => !b.Pinned).OrderBy(b => b.TabIndex).Select(b => b.Id));
+                Assert.All(bars.Where(b => b.Pinned), b => Assert.Same(stack, b.Parent));
+                Assert.All(bars.Where(b => !b.Pinned), b => Assert.NotSame(stack, b.Parent));
+                // Pinned top to bottom in the product's order.
+                Assert.Equal(new[] { "read-only", "fixture.busy", "fixture.blocked", "fixture.failed" },
+                    bars.Where(b => b.Pinned).OrderBy(b => b.Top).Select(b => b.Id));
+
+                // The product closes one that was pinned: the others stay pinned, in order, and keep their controls.
+                BannerBar blocked = bars.Single(b => b.Id == "fixture.blocked");
+                BannerBar failed = bars.Single(b => b.Id == "fixture.failed");
+                page.Close("read-only");
+                area.Show(page, null);
+
+                Assert.Same(blocked, Bars(area).Single(b => b.Id == "fixture.blocked"));
+                Assert.Same(failed, Bars(area).Single(b => b.Id == "fixture.failed"));
+                Assert.Equal(new[] { "fixture.busy", "fixture.blocked", "fixture.failed" },
+                    Bars(area).Where(b => b.Pinned).OrderBy(b => b.Top).Select(b => b.Id));
+                Assert.All(Bars(area).Where(b => b.Pinned), b => Assert.Same(stack, b.Parent));
+            }
+        }
+
+        // #938 gate, code-quality MUST-1: Tab never stops on a banner or the skeleton, which draw no focus; it stops on each
+        // banner's actions, then its ×, pinned banners first.
+        [Fact]
+        public void Tab_stops_at_the_banners_buttons_and_never_at_a_banner_or_the_skeleton()
+        {
+            var none = new ButtonAction(() => { });
+            var page = new WindowPage("rebarx.schedule", "Bar schedule") { State = PageState.Loading };
+            page.Show(new PageBanner("fixture.info", "Fixture: 3 piles have no bar schedule yet.", BannerKind.Info, new[]
+            {
+                new PageAction("fixture.make", "Fixture: Make schedules", null, none),
+                new PageAction("fixture.show", "Fixture: Show piles", null, none),
+            }));
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork,
+                new[] { new PageAction("fixture.retry", "Retry", null, none) }));
+            page.Show(new PageBanner("read-only", "The workbook is read-only, so the window only shows it.", BannerKind.StopsWork));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+
+                var walk = new System.Collections.Generic.List<Control>();
+                for (Control c = area.GetNextControl(null, true); c != null; c = area.GetNextControl(c, true)) walk.Add(c);
+
+                Assert.Contains(walk, c => c is BannerBar);
+                Assert.Contains(walk, c => c is Skeleton);
+                Assert.All(walk.Where(c => c is BannerBar || c is Skeleton), c => Assert.False(c.TabStop, c.GetType().Name));
+                string[] stops = walk.Where(c => c.TabStop && (c is Button || c.Name == "C1.close"))
+                    .Select(c => ((BannerBar)c.Parent).Id + "/" + c.Name).ToArray();
+                Assert.Equal(new[] { "fixture.busy/fixture.retry", "fixture.info/fixture.make", "fixture.info/fixture.show", "fixture.info/C1.close" }, stops);
+            }
+        }
+
+        // #938 gate, code-quality SHOULD-1: a word wider than the box, here a path, wraps inside the box as measured.
+        [Fact]
+        public void A_long_path_in_a_banner_wraps_inside_its_box()
+        {
+            const string path = @"C:\Users\someone\Documents\Projects\Bridges\Piles\Schedules\Pile-schedule-revision-12-final.xlsx";
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.path", "Fixture: " + path + " is read-only.", BannerKind.Warning));
+
+            using (PageArea area = NewPage())
+            {
+                area.Size = new System.Drawing.Size(400, 480);
+                area.Show(page, null);
+
+                BannerBar bar = Bars(area).Single();
+                System.Drawing.Rectangle box = bar.TextBox;
+                System.Drawing.Size measured = TextRenderer.MeasureText(bar.AccessibleName, bar.Font,
+                    new System.Drawing.Size(box.Width, 0), BannerBar.Wrap);
+                int line = TextRenderer.MeasureText("Ag", bar.Font, new System.Drawing.Size(int.MaxValue, 0), BannerBar.Wrap).Height;
+
+                Assert.True(box.Width > 0 && box.Width < 400);
+                Assert.True(measured.Width <= box.Width, measured.Width + " > " + box.Width);
+                Assert.True(box.Height >= 3 * line, box.Height + " < three lines of " + line);
+                Assert.True(box.Bottom <= bar.Height);
+            }
+        }
+
+        // #938 gate, tests SHOULD-1: a × closes its banner on the page it was pressed on, never on a page opened since; the
+        // focus it held goes to the banner now in its place (the next), else the one before, else the page.
+        [Fact]
+        public void Closing_a_banner_moves_the_focus_to_the_next_else_the_one_before_and_never_closes_on_another_page()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            foreach (string id in new[] { "a", "b", "c" })
+                page.Show(new PageBanner("fixture." + id, "Fixture: banner " + id + ".", BannerKind.Info));
+
+            using (PageArea area = NewPage())
+            {
+                Control focused = null;
+                area.TakeFocus = c => { focused = c; return true; };
+                area.Show(page, null);
+
+                // A × pressed on a page that is no longer shown closes nothing.
+                var stale = new WindowPage("rebarx.schedule", "Bar schedule");
+                area.CloseBanner(stale, "fixture.a", true);
+                Assert.Equal(3, page.Banners.Count);
+                Assert.Null(focused);
+
+                area.CloseBanner(page, "fixture.b", true);
+                Assert.Equal(new[] { "fixture.a", "fixture.c" }, page.Banners.Select(b => b.Id));
+                Assert.Equal("C1.close", focused.Name);
+                Assert.Equal("fixture.c", ((BannerBar)focused.Parent).Id);
+
+                focused = null;
+                area.CloseBanner(page, "fixture.c", true);
+                Assert.Equal("fixture.a", ((BannerBar)focused.Parent).Id);
+
+                // Without the focus, the focus is not moved.
+                focused = null;
+                area.CloseBanner(page, "fixture.a", false);
+                Assert.Empty(page.Banners);
+                Assert.Null(focused);
+            }
+        }
+
+        // The order behind «the one before» is the order on screen: pinned first. Closing the last banner that scrolls
+        // gives the focus to the one above it, never to a pinned banner the product showed later.
+        [Fact]
+        public void Closing_the_last_banner_gives_the_focus_to_the_one_above_it_on_screen()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.a", "Fixture: banner a.", BannerKind.Info));
+            page.Show(new PageBanner("fixture.b", "Fixture: banner b.", BannerKind.Info));
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork,
+                new[] { new PageAction("fixture.retry", "Retry", null, new ButtonAction(() => { })) }));
+
+            using (PageArea area = NewPage())
+            {
+                Control focused = null;
+                area.TakeFocus = c => { focused = c; return true; };
+                area.Show(page, null);
+
+                area.CloseBanner(page, "fixture.b", true);
+
+                Assert.Equal("C1.close", focused.Name);
+                Assert.Equal("fixture.a", ((BannerBar)focused.Parent).Id);
+            }
+        }
+
+        // #938 gate, tests SHOULD-2: only Info and Warning have a × (Fluent IsClosable); it is named «Close», and Enter,
+        // Space and UI Automation's Invoke press it.
+        [Fact]
+        public void The_close_is_on_info_and_warning_only_named_close_and_pressed_by_enter_space_and_invoke()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork));
+            page.Show(new PageBanner("fixture.info", "Fixture: an info.", BannerKind.Info));
+            page.Show(new PageBanner("fixture.warning", "Fixture: a warning.", BannerKind.Warning));
+            page.Show(new PageBanner("fixture.other", "Fixture: another info.", BannerKind.Info));
+
+            using (PageArea area = NewPage())
+            {
+                System.IntPtr unused = area.Handle;
+                area.Show(page, null);
+
+                System.Func<string, Control[]> closes = id =>
+                    Descendants(Bars(area).Single(b => b.Id == id)).Where(c => c.Name == "C1.close").ToArray();
+                Assert.Empty(closes("fixture.busy"));
+                Assert.Single(closes("fixture.info"));
+                Assert.Single(closes("fixture.warning"));
+                Assert.Equal(WindowWords.CloseBanner, closes("fixture.info")[0].AccessibilityObject.Name);
+                Assert.Equal(WindowWords.Press, closes("fixture.info")[0].AccessibilityObject.DefaultAction);
+
+                closes("fixture.info")[0].AccessibilityObject.DoDefaultAction();
+                Application.DoEvents();
+                Assert.DoesNotContain(page.Banners, b => b.Id == "fixture.info");
+
+                PressKey(closes("fixture.warning")[0], Keys.Enter);
+                Application.DoEvents();
+                Assert.DoesNotContain(page.Banners, b => b.Id == "fixture.warning");
+
+                PressKey(closes("fixture.other")[0], Keys.Space);
+                Application.DoEvents();
+                Assert.Equal(new[] { "fixture.busy" }, page.Banners.Select(b => b.Id));
+            }
+        }
+
+        private static void PressKey(Control control, Keys key) =>
+            typeof(Control).GetMethod("OnKeyDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(control, new object[] { new KeyEventArgs(key) });
+
+        // #938 gate, tests SHOULD-3: the banners take at most half of C's height, and the rest scrolls (round 2, R2-M1).
+        [Fact]
+        public void The_banners_take_at_most_half_of_C_and_the_rest_scrolls()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork));
+            for (int i = 0; i < 9; i++) page.Show(new PageBanner("fixture.info" + i, "Fixture: info " + i + ".", BannerKind.Info));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+
+                BannerStack stack = Descendants(area).OfType<BannerStack>().Single();
+                Panel scroll = stack.Controls.OfType<Panel>().Single();
+                Assert.True(stack.Height > 0 && stack.Height <= area.Height / 2, stack.Height + " > half of " + area.Height);
+                Assert.True(scroll.AutoScroll);
+                Assert.True(scroll.Height < scroll.AutoScrollMinSize.Height);
+                Assert.True(area.Content.Height >= area.Height / 2);
+            }
+        }
+
+        // #938 gate, tests SHOULD-4: a banner made anew in the same shape keeps its bar; new words make a new bar.
+        [Fact]
+        public void A_banner_made_anew_in_the_same_shape_keeps_its_bar_and_new_words_make_a_new_one()
+        {
+            System.Func<string, PageBanner> make = words => new PageBanner("fixture.info", words, BannerKind.Info,
+                new[] { new PageAction("fixture.make", "Fixture: Make schedules", null, new ButtonAction(() => { })) });
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(make("Fixture: 3 piles have no bar schedule yet."));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+                BannerBar first = Bars(area).Single();
+
+                page.Show(make("Fixture: 3 piles have no bar schedule yet."));
+                area.Show(page, null);
+                Assert.Same(first, Bars(area).Single());
+
+                page.Show(make("Fixture: 2 piles have no bar schedule yet."));
+                area.Show(page, null);
+                BannerBar worded = Bars(area).Single();
+                Assert.NotSame(first, worded);
+                Assert.Equal("Fixture: 2 piles have no bar schedule yet.", worded.AccessibleName);
+            }
+        }
+
+        // #938 gate re-review, tests SHOULD-1: the same id and words that come back with another kind make a new bar, in the
+        // kind's place: pinned, with no ×. A kept bar never moves, so only the kind check in Shows keeps it right.
+        [Fact]
+        public void A_banner_that_comes_back_with_another_kind_gets_a_new_bar_in_that_kind_s_place()
+        {
+            const string words = "Fixture: the workbook is shared.";
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.shared", words, BannerKind.Warning));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+                BannerBar warning = Bars(area).Single();
+                Assert.False(warning.Pinned);
+                Assert.Single(Descendants(warning).OfType<BannerClose>());
+
+                page.Show(new PageBanner("fixture.shared", words, BannerKind.StopsWork));
+                area.Show(page, null);
+
+                BannerBar stops = Bars(area).Single();
+                Assert.NotSame(warning, stops);
+                Assert.True(stops.Pinned);
+                Assert.IsType<BannerStack>(stops.Parent);
+                Assert.Empty(Descendants(stops).OfType<BannerClose>());
+            }
+        }
+
+        // #938 gate, tests SHOULD-5: the skeleton starts 16 below the banners, else at the page's padding (stage 5 round 1, O1).
+        [Fact]
+        public void The_skeleton_starts_16_under_banners_else_at_the_page_s_padding()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule") { State = PageState.Loading };
+            page.Show(new PageBanner("fixture.info", "Fixture: an info.", BannerKind.Info));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+                Skeleton skeleton = Descendants(area).OfType<Skeleton>().Single();
+                Assert.Equal(16, skeleton.BarsTop);
+
+                page.Close("fixture.info");
+                area.Show(page, null);
+                Assert.Same(skeleton, Descendants(area).OfType<Skeleton>().Single());
+                Assert.Equal(PageArea.Gap, skeleton.BarsTop);
+            }
+        }
+
+        // #938 gate, tests SHOULD-6: each kind's fill, words, icon colour and edge (C1, Fluent InfoBar's severities).
+        [Theory]
+        [InlineData("clay-light")]
+        [InlineData("clay-dark")]
+        [InlineData("contrast")]
+        public void Each_banner_kind_takes_its_own_fill_words_icon_and_edge(string pack)
+        {
+            PageColours c = pack == "contrast" ? WindowTheme.Contrast().Page
+                : WindowTheme.From(pack == "clay-light" ? PackRegistry.ClayLight : PackRegistry.ClayDark).Page;
+
+            Assert.Equal(c.Card, c.Fill(BannerKind.Info));
+            Assert.Equal(c.WarningFill, c.Fill(BannerKind.Warning));
+            Assert.Equal(c.StopFill, c.Fill(BannerKind.StopsWork));
+            Assert.Equal(c.Foreground, c.Text(BannerKind.Info));
+            Assert.Equal(c.WarningText, c.Text(BannerKind.Warning));
+            Assert.Equal(c.StopText, c.Text(BannerKind.StopsWork));
+            Assert.Equal(c.Info, c.Icon(BannerKind.Info));
+            Assert.Equal(c.WarningText, c.Icon(BannerKind.Warning));
+            Assert.Equal(c.StopText, c.Icon(BannerKind.StopsWork));
+            Assert.Equal(c.InfoEdge, c.Edge(BannerKind.Info));
+            Assert.Equal(c.WarningEdge, c.Edge(BannerKind.Warning));
+            Assert.Equal(c.StopEdge, c.Edge(BannerKind.StopsWork));
+        }
+
+        [Fact]
+        public void The_clay_packs_tell_the_kinds_apart()
+        {
+            // The kinds' lookups above can only tell a swap where the pack's colours differ: Clay's do.
+            foreach (PageColours c in new[] { WindowTheme.From(PackRegistry.ClayLight).Page, WindowTheme.From(PackRegistry.ClayDark).Page })
+            {
+                Assert.NotEqual(c.WarningFill, c.StopFill);
+                Assert.NotEqual(c.WarningEdge, c.StopEdge);
+                Assert.NotEqual(c.Foreground, c.Info);
+            }
+        }
+
+        [Theory]
+        [InlineData(BannerKind.Info, "info")]
+        [InlineData(BannerKind.Warning, "triangle-alert")]
+        [InlineData(BannerKind.StopsWork, "circle-x")]
+        public void Each_banner_kind_takes_its_own_icon(BannerKind kind, string icon)
+        {
+            using (var bar = new BannerBar(Dark, Dark.Page, new PageBanner("fixture.kind", "Fixture: a banner.", kind), (id, focused) => { }, 96))
+                Assert.Equal(icon, bar.IconName);
+        }
+
+        // #938 gate, performance note: a banner the product closed is removed and disposed while a new one is added in the
+        // same show; the stack's layout must never measure the bar that is gone.
+        [Fact]
+        public void A_show_that_drops_a_banner_and_adds_one_never_lays_out_the_bar_that_is_gone()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork,
+                new[] { new PageAction("fixture.retry", "Retry", null, new ButtonAction(() => { })) }));
+            page.Show(new PageBanner("fixture.info", "Fixture: 3 piles have no bar schedule yet.", BannerKind.Info));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+                BannerBar gone = Bars(area).Single(b => b.Id == "fixture.busy");
+                // The probe: once disposed, the bar is moved to a place no layout gives; a layout that touches it moves it back.
+                var probe = new System.Drawing.Rectangle(0, 0, 1, 1);
+                gone.Disposed += (s, e) => gone.Bounds = probe;
+
+                page.Close("fixture.busy");
+                page.Show(new PageBanner("read-only", "The workbook is read-only, so the window only shows it.", BannerKind.StopsWork,
+                    new[] { new PageAction("fixture.retry", "Retry", null, new ButtonAction(() => { })) }));
+                area.Show(page, null);
+
+                Assert.True(gone.IsDisposed);
+                Assert.Equal(probe, gone.Bounds);
+                Assert.Equal(new[] { "fixture.info", "read-only" }, Bars(area).Select(b => b.Id).OrderBy(id => id));
             }
         }
 
@@ -368,6 +743,8 @@ namespace Platform.Tests.Window
             {
             }
         }
+
+        private static BannerBar[] Bars(Control area) => Descendants(area).OfType<BannerBar>().ToArray();
 
         private static System.Collections.Generic.IEnumerable<Control> Descendants(Control parent)
         {

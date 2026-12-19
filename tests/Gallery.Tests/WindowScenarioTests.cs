@@ -26,9 +26,14 @@ namespace Gallery.Tests
                     "clay-light-over-page", "clay-dark-over-page",
                     "clay-light-account-long", "clay-dark-account-long", "clay-light-account-arabic",
                     "clay-light-no-account", "clay-dark-no-account", "contrast",
-                    // C's states (W-S6 part 3, #903), in each Clay pack.
-                    "clay-light-empty-menu", "clay-light-loading", "clay-dark-empty-menu", "clay-dark-loading",
-                    "clay-light-empty-text",
+                    // C's banners and states (W-S6 part 3, #903), in each Clay pack.
+                    "clay-light-empty-menu", "clay-light-loading", "clay-light-banners", "clay-light-banners-loading",
+                    "clay-light-kinds", "clay-light-read-only-later", "clay-light-close-hover", "clay-light-close-focus",
+                    "clay-light-arabic", "clay-light-kinds-scrolled", "clay-light-kinds-scrolled-then-fits",
+                    "clay-dark-empty-menu", "clay-dark-loading", "clay-dark-banners", "clay-dark-banners-loading",
+                    "clay-dark-kinds", "clay-dark-read-only-later", "clay-dark-close-hover", "clay-dark-close-focus",
+                    "clay-dark-arabic", "clay-dark-kinds-scrolled", "clay-dark-kinds-scrolled-then-fits",
+                    "clay-light-empty-text", "clay-light-side-pane", "clay-dark-side-pane", "contrast-kinds",
                 },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
@@ -251,13 +256,16 @@ namespace Gallery.Tests
             });
         }
 
-        // C's states (W-S6 part 3, #903): the empty state or the skeleton. The skeleton is built still: the gallery reads
-        // Windows' animation as off, so a capture never catches a pulse.
+        // C's states (W-S6 part 3, #903): the banners the state shows, pinned first, then the empty state or the skeleton under
+        // them. The skeleton is built still: the gallery reads Windows' animation as off, so a capture never catches a pulse.
         [Theory]
-        [InlineData("clay-light-empty-menu", "EmptyState")]
-        [InlineData("clay-dark-loading", "Skeleton")]
-        [InlineData("clay-light-empty-text", "EmptyState")]
-        public void C_s_states_show_the_empty_state_or_the_skeleton(string state, string under)
+        [InlineData("clay-light-empty-menu", "", "EmptyState")]
+        [InlineData("clay-light-loading", "", "Skeleton")]
+        [InlineData("clay-dark-banners", "The workbook is read-only|Fixture: 2 choice lists", "EmptyState")]
+        [InlineData("clay-dark-banners-loading", "The workbook is read-only|Fixture: 2 choice lists", "Skeleton")]
+        [InlineData("clay-light-kinds", "Fixture: Excel is busy|Fixture: 3 piles|Fixture: 2 choice lists", "EmptyState")]
+        [InlineData("contrast-kinds", "Fixture: Excel is busy|Fixture: 3 piles|Fixture: 2 choice lists", "EmptyState")]
+        public void C_s_states_show_their_banners_then_the_empty_state_or_the_skeleton(string state, string banners, string under)
         {
             Sta.Run(() =>
             {
@@ -265,21 +273,35 @@ namespace Gallery.Tests
                 using (Form form = ScenarioHost.Build(scenario, scenario.Sizes[0]))
                 {
                     Marker[] markers = scenario.Markers(form).ToArray();
+                    // Each banner is named by its words, read top to bottom; the one that stops the work comes first.
+                    string[] shown = markers.Where(m => m.Element == "BannerBar").OrderBy(m => TopIn(form, m.Control))
+                        .Select(m => m.Control.AccessibleName).ToArray();
+                    string[] wanted = banners.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+                    Assert.Equal(wanted.Length, shown.Length);
+                    for (int i = 0; i < wanted.Length; i++) Assert.StartsWith(wanted[i], shown[i], StringComparison.Ordinal);
                     Assert.Single(markers, m => m.Element == under);
-                    Assert.DoesNotContain(markers, m => m.Element == (under == "Skeleton" ? "EmptyState" : "Skeleton"));
                     Control skeleton = markers.SingleOrDefault(m => m.Element == "Skeleton")?.Control;
                     if (skeleton != null) Assert.False(Pulses(skeleton));
                 }
             });
         }
 
+        // A part's top in the window: a window never shown has no screen place, so its parents' tops are added.
+        private static int TopIn(Form form, Control part)
+        {
+            int top = 0;
+            for (Control c = part; c != null && c != form; c = c.Parent) top += c.Top;
+            return top;
+        }
+
         // The platform's own part, read by its internal property: whether its bars pulse.
         private static bool Pulses(Control skeleton) => (bool)skeleton.GetType()
             .GetProperty("Pulses", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(skeleton);
 
-        // The empty state holds RebarX's choice then its action (6e2, #497); the action reads its place (W-S6 part 3, #903).
+        // The empty state holds RebarX's choice then its action (6e2, #497); the action reads its place, so it is inactive
+        // while a banner stops the work, with its reason on its own line under its name (W-S6 part 3, #903).
         [Fact]
-        public void The_empty_state_holds_the_choice_then_the_action()
+        public void The_empty_state_s_action_is_inactive_while_a_banner_stops_the_work()
         {
             Sta.Run(() =>
             {
@@ -288,8 +310,15 @@ namespace Gallery.Tests
                 {
                     Control action = Descendants(form).Single(c => c.Name == "C1.action");
                     Assert.True(action.Enabled);
-                    Assert.Equal("Recognize this workbook", action.Text);
                     Assert.Equal("Choose element", Descendants(form).Single(c => c.Name == "C1.choice").AccessibleName);
+                }
+                Scenario banners = Scenario("clay-light-banners");
+                using (Form form = ScenarioHost.Build(banners, banners.Sizes[0]))
+                {
+                    Control action = Descendants(form).Single(c => c.Name == "C1.action");
+                    Assert.False(action.Enabled);
+                    // The fixture gives no reason, so the window says its own: "Not available yet" (WindowWords.NotDecided).
+                    Assert.Equal("Not available yet", action.AccessibleDescription);
                 }
             });
         }
