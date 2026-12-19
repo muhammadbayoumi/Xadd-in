@@ -281,13 +281,15 @@ namespace mbiXaddin.Infrastructure.Services
                 var tMaps = FetchTsvAsync<DataMapEntity>(Endpoints.SysDataMapUri.AbsoluteUri);
                 var tViews = FetchTsvAsync<ExportViewEntity>(Endpoints.SysExportViewsUri.AbsoluteUri);
                 var tRibbonControls = FetchTsvAsync<RibbonControlEntity>(Endpoints.SysRibbonControlsUri.AbsoluteUri);
+                var tRegions = FetchTsvAsync<RegionEntity>(Endpoints.SysRegionsUri.AbsoluteUri);
 
-                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tViews, tRibbonControls).ConfigureAwait(false); var rawDefs = await tDef;
+                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tViews, tRibbonControls, tRegions).ConfigureAwait(false); var rawDefs = await tDef;
                 var rawCols = await tSchema;
                 var rawSources = await tSources;
                 var rawMaps = await tMaps;
                 var rawViews = await tViews;
                 var rawRibbonControls = await tRibbonControls;
+                var rawRegions = await tRegions;
 
                 LogFetchErrors("SYS_DEFINITIONS", rawDefs);
                 LogFetchErrors("SYS_SCHEMA_RULES", rawCols);
@@ -295,6 +297,7 @@ namespace mbiXaddin.Infrastructure.Services
                 LogFetchErrors("SYS_DATA_MAP", rawMaps);
                 LogFetchErrors("SYS_EXPORT_VIEWS", rawViews);
                 LogFetchErrors("SYS_RIBBON_CONTROLS", rawRibbonControls);
+                LogFetchErrors("SYS_REGIONS", rawRegions);
 
                 // ═══════════ PHASE 1.05: ENTITY VALIDATION ═══════════
                 // Each entity's own Validate() runs here, and a row with a Critical finding is left out
@@ -313,6 +316,7 @@ namespace mbiXaddin.Infrastructure.Services
                 var mapsLeftOut = KeepRowsWithoutCriticalFindings(rawMaps.Valid, "SYS_DATA_MAP");
                 KeepRowsWithoutCriticalFindings(rawViews.Valid, "SYS_EXPORT_VIEWS");
                 KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
+                KeepRowsWithoutCriticalFindings(rawRegions.Valid, "SYS_REGIONS");
 
                 // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). Saved beside
                 // the cache with the freshness marker below, and read back by LoadFromSqlite.
@@ -354,6 +358,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // the whole generation or wiping them.
                 bool viewsFresh = !rawViews.FetchFailed;
                 bool ribbonFresh = !rawRibbonControls.FetchFailed;
+                bool regionsFresh = !rawRegions.FetchFailed;
                 var effectiveViews = viewsFresh
                     ? rawViews.Valid
                     : ReadEntities<ExportViewEntity>("_SYS_EXPORT_VIEWS");
@@ -365,6 +370,10 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogWarning(
                         $"SYS_RIBBON_CONTROLS fetch failed ({rawRibbonControls.FailReason}) — cached ribbon controls preserved.",
                         SourceName);
+                if (!regionsFresh)
+                    _log.LogWarning(
+                        $"SYS_REGIONS fetch failed ({rawRegions.FailReason}) — cached regions preserved.",
+                        SourceName);
 
                 // ═══════════ PHASE 1.5: PERSIST TO SQLite (transactional) ═══════════
                 // Optional sheets pass NULL on a failed fetch → their cached tables are left
@@ -373,7 +382,8 @@ namespace mbiXaddin.Infrastructure.Services
                 bool persisted = PersistTier1ToSqlite(
                     rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid,
                     viewsFresh ? rawViews.Valid : null,
-                    ribbonFresh ? rawRibbonControls.Valid : null);
+                    ribbonFresh ? rawRibbonControls.Valid : null,
+                    regionsFresh ? rawRegions.Valid : null);
 
                 // ═══════════ PHASES 2–4: BUILD & REGISTER ═══════════
                 // Always runs on the fresh in-memory data (plus cached optional views), so the

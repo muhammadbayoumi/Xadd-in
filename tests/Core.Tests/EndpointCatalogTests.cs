@@ -58,6 +58,7 @@ namespace Core.Tests
             Assert.NotNull(c.SysDataMap);
             Assert.NotNull(c.SysExportViews);
             Assert.NotNull(c.SysRibbonControls);
+            Assert.NotNull(c.SysRegions);
             Assert.NotNull(c.IconsMap);
             Assert.NotNull(c.Plans);
             Assert.NotNull(c.Website);
@@ -85,6 +86,7 @@ namespace Core.Tests
             Assert.Equal(defaults.SysDataMap, authored.SysDataMap);
             Assert.Equal(defaults.SysExportViews, authored.SysExportViews);
             Assert.Equal(defaults.SysRibbonControls, authored.SysRibbonControls);
+            Assert.Equal(defaults.SysRegions, authored.SysRegions);
             Assert.Equal(defaults.IconsMap, authored.IconsMap);
             Assert.Equal(defaults.IconsBase, authored.IconsBase);
             Assert.Equal(defaults.Plans, authored.Plans);
@@ -102,6 +104,10 @@ namespace Core.Tests
             Assert.Contains("output=tsv", c.SysDefinitions.ToString());
             Assert.Contains("single=true", c.SysDefinitions.ToString());
             Assert.Contains("gid=", c.SysDefinitions.ToString());
+
+            // The Regions tab (#854) is its own tab of the same published sheet, not a copy of another one.
+            Assert.Contains("gid=1266685082&", c.SysRegions.ToString());
+            Assert.StartsWith(c.SysDefinitions.GetLeftPart(UriPartial.Path), c.SysRegions.ToString());
 
             // IconService concatenates a filename straight onto this, so the trailing slash is structural.
             Assert.EndsWith("/", c.IconsBase);
