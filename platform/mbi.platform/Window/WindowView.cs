@@ -86,6 +86,14 @@ namespace mbi.platform.window
             _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null)) { Dock = DockStyle.Fill };
             _width.Sidebar.Controls.Add(_sidebar);
             _pane = new SidePaneView(theme) { Dock = DockStyle.Fill };
+            // Mock only (#900): D1 in the pane, above D2.
+            if (TopRow.D1Place == "pane")
+            {
+                _top.Controls.Remove(_top.Tabs);
+                _top.Tabs.Dock = DockStyle.Top;
+                _pane.Controls.Add(_top.Tabs);
+                _top.Tabs.Visible = true;
+            }
             _width.SidePane.Controls.Add(_pane);
             _activity = new ActivityView(theme) { Dock = DockStyle.Fill };
             _width.ActivityPanel.Controls.Add(_activity);

@@ -123,7 +123,7 @@ namespace mbi.platform.window
             {
                 ToolStripItem item = SlotButton(slot);
                 item.Alignment = ToolStripItemAlignment.Right;
-                item.Overflow = ToolStripItemOverflow.Never;
+                item.Overflow = D1Place == "move-overflow" && slot.Id == "d1.move" ? ToolStripItemOverflow.AsNeeded : ToolStripItemOverflow.Never;
                 _tabs.Items.Add(item);
             }
             _end.Items.Add(SlotButton(activity));
@@ -168,6 +168,12 @@ namespace mbi.platform.window
             _expanded = expanded;
             DrawButtons();
         }
+
+        /// <summary>
+        /// Mock only (#900, the owner's question on D1 at the right): where D1 goes. "row" over the pane (stage 4), "pane"
+        /// in the pane above D2, "end-left" with D1.end moved left of the pane, "move-overflow" with Move in the overflow.
+        /// </summary>
+        internal static readonly string D1Place = Environment.GetEnvironmentVariable("MBI_D1_PLACE") ?? "row";
 
         /// <summary>A3, the caption buttons.</summary>
         public CaptionButtons Caption => _caption;
@@ -254,10 +260,17 @@ namespace mbi.platform.window
             _a1.Bounds = new Rectangle(0, 0, a1, height);
             int endWidth = _end.Items.Count == 0 ? 0 : _end.PreferredSize.Width;
             int endLeft = Math.Max(a1, _caption.Left - endWidth);
+            bool paneAtEnd = _paneOpen && _paneLeft + _paneWidth >= _caption.Left;
+            if (D1Place == "end-left" && paneAtEnd) endLeft = Math.Max(a1, _paneLeft - endWidth);
             _end.Bounds = new Rectangle(endLeft, 0, endWidth, height);
+            if (_tabs.Parent != this)
+            {
+                _tabs.Height = height;
+                return;
+            }
             // The tabs lie over the pane, and stop at the row's end where the pane reaches it.
             int tabsLeft = Math.Max(a1, _paneLeft);
-            int tabsRight = Math.Min(_paneLeft + _paneWidth, endLeft);
+            int tabsRight = D1Place == "end-left" && paneAtEnd ? _caption.Left : Math.Min(_paneLeft + _paneWidth, endLeft);
             _tabs.Visible = _paneOpen && tabsRight > tabsLeft;
             _tabs.Bounds = new Rectangle(tabsLeft, 0, Math.Max(0, tabsRight - tabsLeft), height);
         }
