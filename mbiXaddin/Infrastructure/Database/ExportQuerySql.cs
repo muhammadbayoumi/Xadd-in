@@ -14,6 +14,8 @@
  * is tied to TableMetadataContext/HashUtility (so it is not unit-testable in isolation and is not
  * view-aware). This builder covers the distinct "SELECT * + view filter/sort" read used by ExportEngine
  * and is deliberately dependency-free so it can be unit-tested (string shape + a real in-memory SQLite).
+ *
+ * WithRegion adds the region clause, and the region's code is bound, never written into the text (#859).
  * ======================================================================================================== */
 
 using System;
@@ -23,6 +25,37 @@ namespace mbiXaddin.Infrastructure.Database
 {
     public static class ExportQuerySql
     {
+        /// <summary>The bound parameter that carries the chosen region's code, for example "SA".</summary>
+        public const string RegionParameter = "@region";
+
+        /// <summary>
+        /// The WHERE fragment that keeps only the rows whose country is an active key of the chosen region.
+        /// The region's code is never written into the text: the caller binds it as RegionParameter.
+        /// </summary>
+        public static string WithRegion(string whereFilter, string countryColumn, string regionTable,
+            string codeColumn, string keyColumn, string activeColumn)
+        {
+            if (string.IsNullOrWhiteSpace(regionTable))
+                throw new ArgumentException("regionTable is required.", nameof(regionTable));
+            if (string.IsNullOrWhiteSpace(codeColumn))
+                throw new ArgumentException("codeColumn is required.", nameof(codeColumn));
+            if (string.IsNullOrWhiteSpace(keyColumn))
+                throw new ArgumentException("keyColumn is required.", nameof(keyColumn));
+            if (string.IsNullOrWhiteSpace(activeColumn))
+                throw new ArgumentException("activeColumn is required.", nameof(activeColumn));
+
+            string filter = CleanFragment(whereFilter);
+            if (string.IsNullOrWhiteSpace(countryColumn)) return filter;
+
+            string clause = SqlIdentifier.BracketQuote(countryColumn)
+                + " IN (SELECT " + SqlIdentifier.BracketQuote(keyColumn)
+                + " FROM " + SqlIdentifier.BracketQuote(regionTable)
+                + " WHERE " + SqlIdentifier.BracketQuote(codeColumn) + " = " + RegionParameter
+                + " AND " + SqlIdentifier.BracketQuote(activeColumn) + " = 1)";
+
+            return filter.Length == 0 ? clause : "(" + filter + ") AND " + clause;
+        }
+
         /// <summary>
         /// Builds <c>SELECT * FROM [tableName]</c> with optional raw WHERE and ORDER BY fragments, and an
         /// optional row cap. A positive <paramref name="maxRows"/> appends <c>LIMIT n</c> (after ORDER BY),
