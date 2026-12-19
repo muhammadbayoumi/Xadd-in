@@ -295,6 +295,9 @@ namespace mbi.platform.window
         // The page's padding: Supabase PageContainer's px-6 (layout.mdx@86c813ec), 24.
         internal const int Gap = 24;
 
+        /// <summary>Gives a control the focus: Windows' own, which a test that shows no window stands in for.</summary>
+        internal Func<Control, bool> TakeFocus { get; set; } = control => control.Focus();
+
         // A user's × closes an Info or Warning banner (Fluent InfoBar's IsClosable); the product shows it again by its id. The
         // × calls this after its click has returned (BeginInvoke), so no control is freed inside its own handler; the focus
         // it held goes to the next banner, else the one before, else the page (stage 5 round 1, S3).
@@ -306,7 +309,8 @@ namespace mbi.platform.window
             if (!_page.Close(id)) return;
             Show(_page, _body);
             if (!hadFocus) return;
-            if (_banners.FocusNear(place)) return;
+            Control near = _banners.Near(place)?.FirstStop;
+            if (near != null && TakeFocus(near)) return;
             if (_content.SelectNextControl(null, true, true, true, false)) return;
             FindForm()?.SelectNextControl(this, true, true, true, true);
         }
@@ -435,11 +439,6 @@ namespace mbi.platform.window
         // the area that scrolls can be as narrow as one banner's least height beside the pinned ones (round 4's note).
         private const int MostShare = 50;
 
-        // The most banners pinned at the top: the session's own value (round 4's optional, #903 -7864173609). Two hold the
-        // causes that can stop the work at once today, read-only and Excel busy; a third that stops the work goes first in
-        // the area that scrolls, so pinned banners never take the page.
-        internal const int MostPinned = 2;
-
         internal BannerStack(PageArea area, WindowTheme theme)
         {
             _area = area;
@@ -476,7 +475,6 @@ namespace mbi.platform.window
                 .Concat(banners.Where(b => b.Kind != BannerKind.StopsWork));
             var next = new List<BannerBar>();
             var made = new List<BannerBar>();
-            int pinned = 0;
             foreach (PageBanner banner in ordered)
             {
                 BannerBar bar = keep ? _bars.FirstOrDefault(b => !next.Contains(b) && b.Shows(banner)) : null;
@@ -486,41 +484,48 @@ namespace mbi.platform.window
                     made.Add(bar);
                 }
                 else bar.Take(banner, close);
-                bar.Pinned = banner.Kind == BannerKind.StopsWork && pinned < MostPinned;
-                if (bar.Pinned) pinned++;
                 next.Add(bar);
             }
-            // Nothing is added to the controls until every bar is made.
-            foreach (BannerBar gone in _bars.Where(b => !next.Contains(b)).ToList())
-            {
-                gone.Parent?.Controls.Remove(gone);
-                gone.Dispose();
-            }
-            // A kept bar whose place changed (a pinned banner closed, so another moves up) moves, and keeps its focus.
-            foreach (BannerBar bar in next)
-            {
-                Control home = bar.Pinned ? (Control)this : _scroll;
-                if (bar.Parent == home) continue;
-                bool focused = bar.ContainsFocus;
-                bar.Parent?.Controls.Remove(bar);
-                home.Controls.Add(bar);
-                if (focused) bar.FocusFirst();
-            }
+            // Nothing is added to the controls until every bar is made. The stack lays out once, on the new list: a layout
+            // run while a bar is removed or added would still measure and place the bars that are gone, disposed ones
+            // included (#938 gate, the performance note).
+            List<BannerBar> gone = _bars.Where(b => !next.Contains(b)).ToList();
             _bars.Clear();
             _bars.AddRange(next);
-            // Tab follows the order on screen: the pinned banners, then the area that scrolls.
-            int pinnedTab = 0, scrollTab = 0;
-            foreach (BannerBar bar in _bars) bar.TabIndex = bar.Pinned ? pinnedTab++ : scrollTab++;
-            _scroll.TabIndex = pinnedTab;
+            SuspendLayout();
+            _scroll.SuspendLayout();
+            try
+            {
+                foreach (BannerBar bar in gone)
+                {
+                    bar.Parent?.Controls.Remove(bar);
+                    bar.Dispose();
+                }
+                // A kept bar is already in its place, since its kind decides it; a new one goes to it.
+                foreach (BannerBar bar in made) (bar.Pinned ? (Control)this : _scroll).Controls.Add(bar);
+                // Tab follows the order on screen: the pinned banners, then the area that scrolls.
+                int pinnedTab = 0, scrollTab = 0;
+                foreach (BannerBar bar in _bars) bar.TabIndex = bar.Pinned ? pinnedTab++ : scrollTab++;
+                _scroll.TabIndex = pinnedTab;
+            }
+            finally
+            {
+                _scroll.ResumeLayout(false);
+                ResumeLayout(false);
+            }
             PerformLayout();
             if (keep) foreach (BannerBar bar in made) bar.Announce();
         }
 
-        internal bool FocusNear(int place)
+        /// <summary>
+        /// The banner the focus goes to once the one at <paramref name="place"/> has closed: the one now in its place (the
+        /// next), else the last (the one before); null when none is left (stage 5 round 1, S3).
+        /// </summary>
+        internal BannerBar Near(int place)
         {
-            if (_bars.Count == 0) return false;
+            if (_bars.Count == 0) return null;
             int at = Math.Min(Math.Max(0, place), _bars.Count - 1);
-            return _bars[at].FocusFirst();
+            return _bars[at];
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
@@ -534,8 +539,8 @@ namespace mbi.platform.window
             List<BannerBar> rest = _bars.Where(b => !b.Pinned).ToList();
             int most = _area.Height * MostShare / 100;
             int y = pad + (pinned.Count == 0 ? 0 : Total(pinned, width, gap) + gap);
-            // The scrolling area shows at least one banner's least height (Fluent InfoBar's 48) beside the pinned ones.
-            int room = Math.Max(DpiScale.ToPixels(48, dpi), most - y);
+            // The scrolling area shows at least one banner's least height beside the pinned ones.
+            int room = Math.Max(DpiScale.ToPixels(BannerBar.LeastHeight, dpi), most - y);
             int total = Total(rest, width, gap);
             bool scrolls = rest.Count > 0 && total > room;
             if (scrolls)
@@ -543,7 +548,7 @@ namespace mbi.platform.window
                 // Every banner, pinned or not, keeps the scroll bar's gutter, so their edges line up.
                 width = Math.Max(1, Width - 2 * pad - SystemInformation.GetVerticalScrollBarWidthForDpi(dpi));
                 y = pad + (pinned.Count == 0 ? 0 : Total(pinned, width, gap) + gap);
-                room = Math.Max(DpiScale.ToPixels(48, dpi), most - y);
+                room = Math.Max(DpiScale.ToPixels(BannerBar.LeastHeight, dpi), most - y);
                 // When scrolled to its end, the last banner keeps 8 above the area's bottom edge (round 3, O2).
                 total = Total(rest, width, gap) + gap;
             }
@@ -614,6 +619,8 @@ namespace mbi.platform.window
             _rtl = Bidi.IsRightToLeft(banner.Text);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
+            // The bar draws no focus: Tab goes to its actions, then its × (stage 5 round 1, M1; #938 gate, MUST-1).
+            TabStop = false;
             BackColor = colours.Fill(banner.Kind);
             AccessibleRole = AccessibleRole.Alert;
             AccessibleName = banner.Text;
@@ -643,10 +650,10 @@ namespace mbi.platform.window
         internal string Id => _banner.Id;
 
         /// <summary>
-        /// Whether the bar is pinned above the banners that scroll: a banner that stops the work, while fewer than
-        /// <see cref="BannerStack.MostPinned"/> come before it.
+        /// Whether the bar is pinned above the banners that scroll: every banner that stops the work is (C1.4, the owner's
+        /// option 1, #903 -7864192036).
         /// </summary>
-        internal bool Pinned { get; set; }
+        internal bool Pinned => _banner.Kind == BannerKind.StopsWork;
 
         /// <summary>
         /// Tells UI Automation the banner has appeared, with its words, as Fluent's InfoBar does when it opens (#903
@@ -696,24 +703,25 @@ namespace mbi.platform.window
             for (int i = 0; i < _buttons.Count; i++) _buttons[i].Take(banner.Actions[i]);
         }
 
-        internal bool FocusFirst()
-        {
-            Control first = _buttons.Cast<Control>().Concat(_close != null ? new Control[] { _close } : new Control[0])
-                .FirstOrDefault(c => c.Enabled && c.CanSelect);
-            return first != null && first.Focus();
-        }
+        /// <summary>The bar's first control Tab stops at: its first pressable action, else its ×; null with neither.</summary>
+        internal Control FirstStop => _buttons.Cast<Control>().Concat(_close != null ? new Control[] { _close } : new Control[0])
+            .FirstOrDefault(c => c.Enabled && c.TabStop);
 
         private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
 
-        private string IconName => _banner.Kind == BannerKind.Info ? "info"
+        internal string IconName => _banner.Kind == BannerKind.Info ? "info"
             : _banner.Kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
 
-        private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
+        // TextBoxControl breaks a word wider than the box, a path or a long name, so it wraps inside the box as the
+        // measure says, not cut off at its edge (#938 gate, SHOULD-1).
+        internal const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
 
         private TextFormatFlags TextFlags => _rtl ? Wrap | TextFormatFlags.RightToLeft | TextFormatFlags.Right : Wrap;
 
         // Fluent InfoBar: padding 16, icon 16 then 14 to the words, the close 38 square, minimum height 48
         // (InfoBar_themeresources.xaml@1e1fac1a:62-93).
+        internal const int LeastHeight = 48;
+
         private struct Plan
         {
             public Rectangle Icon, Text, Close;
@@ -759,7 +767,7 @@ namespace mbi.platform.window
             if (_close != null)
                 plan.Close = new Rectangle(width - Px(8) - closeSize, Math.Max(Px(5), firstLine - closeSize / 2), closeSize, closeSize);
             int height = beside ? top + rowH + Px(14) : by + buttonH + Px(14);
-            plan.Height = Math.Max(height, Px(48));
+            plan.Height = Math.Max(height, Px(LeastHeight));
             if (_rtl)
             {
                 plan.Icon = Mirror(plan.Icon, width);
@@ -773,6 +781,9 @@ namespace mbi.platform.window
         private static Rectangle Mirror(Rectangle r, int width) => r.IsEmpty ? r : new Rectangle(width - r.Right, r.Top, r.Width, r.Height);
 
         internal int HeightFor(int width) => Lay(width).Height;
+
+        /// <summary>The box the words are drawn in, as the last layout placed it.</summary>
+        internal Rectangle TextBox => _textBox;
 
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -1119,6 +1130,8 @@ namespace mbi.platform.window
             _top = PageArea.Gap;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
+            // Nothing in it takes the focus: Tab passes it (#938 gate, MUST-1).
+            TabStop = false;
             AccessibleRole = AccessibleRole.ProgressBar;
             AccessibleName = title;
             Title = title;
@@ -1133,6 +1146,9 @@ namespace mbi.platform.window
 
         /// <summary>Whether the bars pulse: Windows' «Animation effects» was on when the skeleton was made.</summary>
         internal bool Pulses => _timer != null;
+
+        /// <summary>Where the first bar starts, in logical pixels: 16 under banners, else the page's padding.</summary>
+        internal int BarsTop => _top;
 
         internal void SetTop(bool underBanners)
         {
