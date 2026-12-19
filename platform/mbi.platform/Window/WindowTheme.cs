@@ -43,7 +43,7 @@ namespace mbi.platform.window
             Color bg = t.Background;
             return new WindowTheme(
                 pack.Id,
-                pack.Appearance == "dark",
+                PackColours.IsDark(pack),
                 bg,
                 Over(bg, t.Foreground),
                 // A3's glyphs: Claude gives no caption, so Windows' own (owner's source rule, #306 -7800605080): the title

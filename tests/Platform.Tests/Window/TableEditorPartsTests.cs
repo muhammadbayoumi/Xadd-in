@@ -23,12 +23,22 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_derived_column_trims_its_header_and_needs_its_values()
+        public void A_derived_column_normalises_its_headers_and_keeps_its_words()
         {
-            var derived = new DerivedColumn(" From ", "Length", rows => new CellValue[rows.Count], "0.00");
+            var tip = new ColumnTip("From", "Where the pile starts.");
+            CellValue[] computed = { CellValue.FromNumber(1.5) };
+            var derived = new DerivedColumn(" From ", " Length ", rows => computed, "0.00", tip, "Measured from the cap");
             Assert.Equal("From", derived.Header);
             Assert.Equal("Length", derived.After);
             Assert.Equal("0.00", derived.NumberFormat);
+            Assert.Same(tip, derived.Tip);
+            Assert.Equal("Measured from the cap", derived.Description);
+            Assert.Same(computed, derived.Values(new TableEditorRow[0]));
+
+            var bare = new DerivedColumn("From", "Length", rows => computed);
+            Assert.Null(bare.NumberFormat);
+            Assert.Null(bare.Tip);
+            Assert.Null(bare.Description);
 
             Assert.Throws<ArgumentException>(() => new DerivedColumn(" ", "Length", rows => new CellValue[0]));
             Assert.Throws<ArgumentException>(() => new DerivedColumn("From", " ", rows => new CellValue[0]));
@@ -38,6 +48,12 @@ namespace Platform.Tests.Window
         [Fact]
         public void A_fallback_names_its_column_and_says_its_words()
         {
+            var row = new TableEditorRow("P1", 2, new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase));
+            var fallback = new BlankFallback(" Cover ", r => CellValue.FromNumber(75), "From Preferences");
+            Assert.Equal("Cover", fallback.Header);
+            Assert.Equal(CellValue.FromNumber(75), fallback.Value(row));
+            Assert.Equal("From Preferences", fallback.Description);
+
             Assert.Throws<ArgumentException>(() => new BlankFallback(" ", r => CellValue.Empty, "From Preferences"));
             Assert.Throws<ArgumentException>(() => new BlankFallback("Cover", r => CellValue.Empty, " "));
             Assert.Throws<ArgumentNullException>(() => new BlankFallback("Cover", null, "From Preferences"));

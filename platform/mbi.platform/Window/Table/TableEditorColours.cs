@@ -42,7 +42,7 @@ namespace mbi.platform.window
         {
             if (pack == null) throw new ArgumentNullException(nameof(pack));
             var t = new WinFormsColors(pack.Colors);
-            bool dark = pack.Appearance == "dark";
+            bool dark = PackColours.IsDark(pack);
             Color bg = t.Background;
             Color secondary = Over(bg, t.Secondary);
             return new TableEditorColours(

@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Linq;
+using mbi.platform.designsystem;
 using mbi.platform.window;
 using Oxygen.Tokens;
 using Xunit;
@@ -87,21 +89,42 @@ namespace Platform.Tests.Window
             Assert.Null(light.HeaderEdge);
         }
 
-        [Fact]
-        public void A_dark_pack_draws_the_headers_in_secondary_with_an_input_edge()
+        public static TheoryData<string> DarkPacks
         {
-            Pack pack = PackRegistry.ClayDark;
+            get
+            {
+                var data = new TheoryData<string>();
+                foreach (Pack pack in PackRegistry.All.Where(PackColours.IsDark)) data.Add(pack.Id);
+                return data;
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(DarkPacks))]
+        public void A_dark_pack_draws_the_headers_in_secondary_with_foreground_text_and_an_input_edge(string id)
+        {
+            // #147 item 29: a dark pack's header is secondary over the background, its text foreground over that, and its
+            // edge input over that. Each role is pinned exactly, so another role that also clears 4.5:1 fails here.
+            Pack pack = PackOf(id);
             TableEditorColours dark = TableEditorColours.From(pack);
             var t = new WinFormsColors(pack.Colors);
 
             Assert.True(dark.Dark);
             Assert.Equal(Role(pack, x => x.Secondary), dark.HeaderBack);
-            Assert.NotNull(dark.HeaderFore);
-            Assert.NotNull(dark.HeaderEdge);
+            Assert.NotEqual(t.Background, dark.HeaderBack);
+            Assert.Equal(PackColours.Over(dark.HeaderBack.Value, t.Foreground), dark.HeaderFore);
+            Assert.Equal(PackColours.Over(dark.HeaderBack.Value, t.Input), dark.HeaderEdge);
             Assert.NotEqual(dark.HeaderBack, dark.HeaderEdge);
             Assert.True(Ratio(dark.HeaderFore.Value, dark.HeaderBack.Value) >= 4.5);
+            Assert.Equal(255, dark.HeaderFore.Value.A);
             Assert.Equal(255, dark.HeaderEdge.Value.A);
-            Assert.NotEqual(t.Background, dark.HeaderBack);
+        }
+
+        [Fact]
+        public void Every_dark_pack_in_the_pin_is_checked()
+        {
+            Assert.Contains("clay.dark", DarkPacks.Cast<object[]>().Select(row => (string)row[0]));
+            Assert.Contains("supabase.dark", DarkPacks.Cast<object[]>().Select(row => (string)row[0]));
         }
 
         [Theory]

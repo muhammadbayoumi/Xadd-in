@@ -79,7 +79,7 @@ namespace mbi.platform.drawing
             var t = new WinFormsColors(pack.Colors);
             Color paper = t.Background;
             var roles = new Dictionary<string, Color>();
-            bool dark = pack.Appearance == "dark";
+            bool dark = PackColours.IsDark(pack);
             foreach (KeyValuePair<string, int> role in dark ? DarkRoles : LightRoles)
                 roles[role.Key] = Color.FromArgb(unchecked((int)0xFF000000) | role.Value);
             if (dark)

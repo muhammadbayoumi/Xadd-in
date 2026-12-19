@@ -72,8 +72,8 @@ namespace mbi.platform.window
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A derived column needs a header.", nameof(header));
             if (string.IsNullOrWhiteSpace(after)) throw new ArgumentException("A derived column follows one of the table's columns.", nameof(after));
-            Header = header.Trim();
-            After = after;
+            Header = TableHeaders.Normalize(header);
+            After = TableHeaders.Normalize(after);
             Values = values ?? throw new ArgumentNullException(nameof(values));
             NumberFormat = numberFormat;
             Tip = tip;
@@ -83,7 +83,7 @@ namespace mbi.platform.window
         /// <summary>The header.</summary>
         public string Header { get; }
 
-        /// <summary>The header of the table's column it follows.</summary>
+        /// <summary>The header of the table's column it follows, normalised as <see cref="TableHeaders"/> says.</summary>
         public string After { get; }
 
         /// <summary>Computes one value for each row, in the rows' order.</summary>
@@ -115,12 +115,12 @@ namespace mbi.platform.window
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A fallback names its column.", nameof(header));
             if (string.IsNullOrWhiteSpace(description)) throw new ArgumentException("An italic value is described in words.", nameof(description));
-            Header = header;
+            Header = TableHeaders.Normalize(header);
             Value = value ?? throw new ArgumentNullException(nameof(value));
             Description = description;
         }
 
-        /// <summary>The column's header.</summary>
+        /// <summary>The column's header, normalised as <see cref="TableHeaders"/> says.</summary>
         public string Header { get; }
 
         /// <summary>The value a blank cell of a row shows, or an empty value to show nothing.</summary>
