@@ -53,7 +53,7 @@ namespace mbi.platform.window
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
             _status = new StatusLine(theme);
-            _page = new PageArea(theme, theme.Page);
+            _page = new PageArea(theme, theme.Page, api);
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
             // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit.
             _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null)) { Dock = DockStyle.Fill };

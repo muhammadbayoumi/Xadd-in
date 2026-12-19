@@ -127,20 +127,24 @@ namespace mbi.platform.window
         private Font _font;
         private int _dpi = DpiScale.Default;
 
-        internal PageArea(WindowTheme theme, PageColours colours)
+        internal PageArea(WindowTheme theme, PageColours colours, IWindowFrameApi api)
         {
+            Api = api;
             _theme = theme;
             _colours = colours;
             BackColor = theme.Background;
             _content = new Panel { Dock = DockStyle.Fill, BackColor = theme.Background };
             // Tab reaches the banners before the page under them.
             _content.TabIndex = 1;
-            _banners = new BannerStack(this) { Dock = DockStyle.Top, BackColor = theme.Background, TabIndex = 0 };
+            _banners = new BannerStack(this, theme) { Dock = DockStyle.Top, BackColor = theme.Background, TabIndex = 0 };
             Controls.Add(_content);
             Controls.Add(_banners);
         }
 
         internal int Dpi => _dpi;
+
+        /// <summary>Windows' calls the view makes, for the banners' scroll bar look; null in a test.</summary>
+        internal IWindowFrameApi Api { get; }
 
         /// <summary>Shows <paramref name="page"/>: its banners, then its body, empty state or skeleton.</summary>
         internal void Show(WindowPage page, Control body) => Show(page, body, false);
@@ -151,11 +155,17 @@ namespace mbi.platform.window
             _page = page;
             _body = body;
             SuspendLayout();
+            try
+            {
             WindowPage shownPage = page;
             _banners.Show(page?.Banners ?? new PageBanner[0], samePage, _theme, _colours, _dpi,
                 (id, focused) => CloseBanner(shownPage, id, focused));
             ShowState(page, body, samePage);
-            ResumeLayout(true);
+            }
+            finally
+            {
+                ResumeLayout(true);
+            }
         }
 
         private void ShowState(WindowPage page, Control body, bool samePage)
@@ -227,7 +237,8 @@ namespace mbi.platform.window
         {
             _theme = theme;
             _colours = theme.Page;
-            BackColor = _content.BackColor = _banners.BackColor = theme.Background;
+            BackColor = _content.BackColor = theme.Background;
+            _banners.ApplyTheme(theme);
             Show(_page, _body, true);
         }
 
@@ -290,26 +301,25 @@ namespace mbi.platform.window
         /// <summary>Puts a product's new action in the place, for a banner shown again in the same shape (round 2, R2-S2).</summary>
         internal void Take(PageAction action)
         {
-            Refuse(action);
-            _slot.Put(action);
+            Put(_slot, action);
             Read();
         }
 
-        /// <summary>The place for a product's action in C.</summary>
-        internal static ButtonSlot SlotOf(PageAction action)
+        /// <summary>Puts a product's action in a place: one that asks first goes in without its action (see SlotOf).</summary>
+        internal static void Put(ButtonSlot slot, PageAction action)
         {
-            Refuse(action);
-            return new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action);
+            if (AsksFirst(action)) slot.Put(action.Id, action.Glyph, (ButtonAction)null);
+            else slot.Put(action);
         }
 
-        // C's actions run at once: an action that asks first needs the window's confirm (G2), which C does not hold. It is
-        // refused when C is given it, not when it is pressed (round 2, R2-S3: ButtonSlot.Press throws for it).
-        private static void Refuse(PageAction action)
-        {
-            if (action.Action?.ConfirmText != null)
-                throw new ArgumentException("C's action '" + action.Id + "' asks first; C's banners and empty state hold "
-                    + "actions that run at once, with no confirm text.", nameof(action));
-        }
+        /// <summary>The place for a product's action in C.</summary>
+        // C's actions run at once: an action that asks first needs the window's confirm (G2), which C does not hold, and
+        // ButtonSlot.Press throws for it. C never throws while it draws (round 3, R3-M1): such an action takes a place with
+        // no action, drawn inactive as not available yet. Window.Core refuses it where the product builds the page (stage 7).
+        internal static ButtonSlot SlotOf(PageAction action) =>
+            new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, AsksFirst(action) ? null : action.Action);
+
+        private static bool AsksFirst(PageAction action) => action.Action?.ConfirmText != null;
 
         /// <summary>Whether two actions are drawn the same: id, words and glyph.</summary>
         internal static bool SameShape(PageAction a, PageAction b) =>
@@ -318,51 +328,77 @@ namespace mbi.platform.window
     }
 
     /// <summary>
-    /// The banners, top to bottom in the order the product showed them, 8 apart, inset by the page's padding (C1.4). It
-    /// keeps the control of every banner shown again unchanged (stage 5 round 1, S3).
+    /// The banners, 8 apart, inset by the page's padding (C1.4). Those that stop the work are pinned at the top, in the
+    /// order the product showed them, so the banner that blocks is never below the fold (round 3, R3-S2); the others
+    /// follow in the product's order, in an area that takes at most half of C's height and scrolls past it, so the body,
+    /// the empty state or the skeleton keeps the other half (round 2, R2-M1). The scroll bar is Windows' own, given the
+    /// Explorer look, dark in a dark pack, as the sidebar's tree (R3-S1). It keeps the control of every banner shown again
+    /// in the same shape (stage 5 round 1, S3).
     /// </summary>
     internal sealed class BannerStack : Panel
     {
         private readonly PageArea _area;
+        private readonly Panel _scroll;
         private readonly List<BannerBar> _bars = new List<BannerBar>();
+        private WindowTheme _theme;
 
-        internal BannerStack(PageArea area)
+        // The share of C's height the banners take at most: the session's own value (round 2, R2-M1).
+        private const int MostShare = 50;
+
+        internal BannerStack(PageArea area, WindowTheme theme)
         {
             _area = area;
+            _theme = theme;
+            _scroll = new Panel { TabIndex = 1 };
+            _scroll.HandleCreated += (s, e) => TakeLook();
+            Controls.Add(_scroll);
         }
-
-        // The banners take at most half of C's height; past it they scroll on their own, so the body, the empty state or
-        // the skeleton under them keeps the other half (round 2, R2-M1). The scroll bar is Windows' own (the native row).
-        private const int MostShare = 50;
 
         internal bool HasBanners => _bars.Count > 0;
 
         internal int IndexOf(string id) => _bars.FindIndex(b => string.Equals(b.Id, id, StringComparison.Ordinal));
 
+        internal void ApplyTheme(WindowTheme theme)
+        {
+            _theme = theme;
+            BackColor = _scroll.BackColor = theme.Background;
+            if (_scroll.IsHandleCreated) TakeLook();
+        }
+
+        private void TakeLook() => _area.Api?.SetExplorerLook(_scroll.Handle, !_theme.IsContrast, _theme.IsDark);
+
         internal void Show(IReadOnlyList<PageBanner> banners, bool keep, WindowTheme theme, PageColours colours, int dpi,
             Action<string, bool> close)
         {
+            // Pinned first, then the rest, each in the product's order.
+            IEnumerable<PageBanner> ordered = banners.Where(b => b.Kind == BannerKind.StopsWork)
+                .Concat(banners.Where(b => b.Kind != BannerKind.StopsWork));
             var next = new List<BannerBar>();
-            foreach (PageBanner banner in banners)
+            var made = new List<BannerBar>();
+            foreach (PageBanner banner in ordered)
             {
                 BannerBar bar = keep ? _bars.FirstOrDefault(b => !next.Contains(b) && b.Shows(banner)) : null;
                 if (bar == null)
                 {
                     bar = new BannerBar(theme, colours, banner, close, dpi);
-                    Controls.Add(bar);
+                    made.Add(bar);
                 }
                 else bar.Take(banner, close);
                 next.Add(bar);
             }
+            // Nothing is added to the controls until every bar is made.
             foreach (BannerBar gone in _bars.Where(b => !next.Contains(b)).ToList())
             {
-                Controls.Remove(gone);
+                gone.Parent?.Controls.Remove(gone);
                 gone.Dispose();
             }
+            foreach (BannerBar bar in made) (bar.Pinned ? (Control)this : _scroll).Controls.Add(bar);
             _bars.Clear();
             _bars.AddRange(next);
-            // Tab follows the order on screen.
-            for (int i = 0; i < _bars.Count; i++) _bars[i].TabIndex = i;
+            // Tab follows the order on screen: the pinned banners, then the area that scrolls.
+            int pinnedTab = 0, scrollTab = 0;
+            foreach (BannerBar bar in _bars) bar.TabIndex = bar.Pinned ? pinnedTab++ : scrollTab++;
+            _scroll.TabIndex = pinnedTab;
             PerformLayout();
         }
 
@@ -376,31 +412,54 @@ namespace mbi.platform.window
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
+            if (_scroll == null) return;
             int dpi = _area.Dpi;
             int pad = DpiScale.ToPixels(PageArea.Gap, dpi), gap = DpiScale.ToPixels(8, dpi);
-            int most = Math.Max(DpiScale.ToPixels(48, dpi) + pad, _area.Height * MostShare / 100);
-            int total = Total(Math.Max(1, Width - 2 * pad), pad, gap);
-            bool scrolls = _bars.Count > 0 && total > most;
-            int width = Math.Max(1, Width - 2 * pad - (scrolls ? SystemInformation.VerticalScrollBarWidth : 0));
-            if (scrolls) total = Total(width, pad, gap);
-            int y = pad + (scrolls ? AutoScrollPosition.Y : 0);
-            foreach (BannerBar bar in _bars)
+            int width = Math.Max(1, Width - 2 * pad);
+            List<BannerBar> pinned = _bars.Where(b => b.Pinned).ToList();
+            List<BannerBar> rest = _bars.Where(b => !b.Pinned).ToList();
+            int most = _area.Height * MostShare / 100;
+            int y = pad + (pinned.Count == 0 ? 0 : Total(pinned, width, gap) + gap);
+            // The scrolling area shows at least one banner's least height (Fluent InfoBar's 48) beside the pinned ones.
+            int room = Math.Max(DpiScale.ToPixels(48, dpi), most - y);
+            int total = Total(rest, width, gap);
+            bool scrolls = rest.Count > 0 && total > room;
+            if (scrolls)
+            {
+                // Every banner, pinned or not, keeps the scroll bar's gutter, so their edges line up.
+                width = Math.Max(1, Width - 2 * pad - SystemInformation.GetVerticalScrollBarWidthForDpi(dpi));
+                y = pad + (pinned.Count == 0 ? 0 : Total(pinned, width, gap) + gap);
+                room = Math.Max(DpiScale.ToPixels(48, dpi), most - y);
+                // When scrolled to its end, the last banner keeps 8 above the area's bottom edge (round 3, O2).
+                total = Total(rest, width, gap) + gap;
+            }
+            int py = pad;
+            foreach (BannerBar bar in pinned)
             {
                 int h = bar.HeightFor(width);
-                bar.SetBounds(pad, y, width, h);
-                y += h + gap;
+                bar.SetBounds(pad, py, width, h);
+                py += h + gap;
             }
-            AutoScroll = scrolls;
-            AutoScrollMinSize = scrolls ? new Size(0, total) : Size.Empty;
-            int height = _bars.Count == 0 ? 0 : Math.Min(total, most);
+            int top = scrolls ? _scroll.AutoScrollPosition.Y : 0;
+            foreach (BannerBar bar in rest)
+            {
+                int h = bar.HeightFor(width);
+                bar.SetBounds(pad, top, width, h);
+                top += h + gap;
+            }
+            _scroll.AutoScroll = scrolls;
+            _scroll.AutoScrollMinSize = scrolls ? new Size(0, total) : Size.Empty;
+            int areaH = rest.Count == 0 ? 0 : scrolls ? room : total;
+            _scroll.SetBounds(0, y, Width, areaH);
+            int height = _bars.Count == 0 ? 0 : rest.Count == 0 ? y - gap : y + areaH;
             if (Height != height) Height = height;
         }
 
-        private int Total(int width, int pad, int gap)
+        private static int Total(List<BannerBar> bars, int width, int gap)
         {
-            if (_bars.Count == 0) return 0;
-            int y = pad;
-            foreach (BannerBar bar in _bars) y += bar.HeightFor(width) + gap;
+            if (bars.Count == 0) return 0;
+            int y = 0;
+            foreach (BannerBar bar in bars) y += bar.HeightFor(width) + gap;
             return y - gap;
         }
     }
@@ -459,6 +518,9 @@ namespace mbi.platform.window
         }
 
         internal string Id => _banner.Id;
+
+        /// <summary>Whether the banner stops the work, so it is pinned above the banners that scroll.</summary>
+        internal bool Pinned => _banner.Kind == BannerKind.StopsWork;
 
         /// <summary>
         /// Whether this bar draws <paramref name="banner"/>'s shape: the same id, words, kind, and actions of the same id,
@@ -656,7 +718,7 @@ namespace mbi.platform.window
                 _owner = owner;
             }
 
-            public override string DefaultAction => "Press";
+            public override string DefaultAction => WindowWords.Press;
 
             public override AccessibleRole Role => AccessibleRole.PushButton;
 
@@ -809,7 +871,7 @@ namespace mbi.platform.window
         {
             if (page.EmptyAction != null && _actions.Count == 1) _actions[0].Take(page.EmptyAction);
             if (page.EmptyChoice != null)
-                for (int i = 0; i < _items.Count && i < page.EmptyChoice.Items.Count; i++) _items[i].Value.Put(page.EmptyChoice.Items[i]);
+                for (int i = 0; i < _items.Count && i < page.EmptyChoice.Items.Count; i++) ActionButton.Put(_items[i].Value, page.EmptyChoice.Items[i]);
             if (_choice != null) _choice.Enabled = _items.Any(pair => pair.Value.State == ButtonState.Active);
         }
 
