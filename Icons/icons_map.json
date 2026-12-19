@@ -109,6 +109,11 @@
       "ForceRefresh": false
     },
     {
+      "ControlName": "splitDiesel",
+      "FileName": "btnDiesel/diesel.png",
+      "ForceRefresh": false
+    },
+    {
       "ControlName": "mnuFuel",
       "FileName": "_library/gas-station.png",
       "ForceRefresh": false

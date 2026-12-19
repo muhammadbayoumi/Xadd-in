@@ -58,7 +58,12 @@ namespace mbiXaddin
             this.mnuSubContractor = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
-            this.btnDiesel = this.Factory.CreateRibbonButton();
+            this.splitDiesel = this.Factory.CreateRibbonSplitButton();
+            this.splitDieselView1 = this.Factory.CreateRibbonButton();
+            this.splitDieselView2 = this.Factory.CreateRibbonButton();
+            this.splitDieselView3 = this.Factory.CreateRibbonButton();
+            this.splitDieselView4 = this.Factory.CreateRibbonButton();
+            this.splitDieselView5 = this.Factory.CreateRibbonButton();
             this.mnuFuel = this.Factory.CreateRibbonMenu();
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
@@ -313,7 +318,7 @@ namespace mbiXaddin
             // group5
             // 
             this.group5.Items.Add(this.btnLiquidBitumen);
-            this.group5.Items.Add(this.btnDiesel);
+            this.group5.Items.Add(this.splitDiesel);
             this.group5.Items.Add(this.mnuFuel);
             this.group5.Label = "Hydrocarbon and Energy Hub";
             this.group5.Name = "group5";
@@ -325,12 +330,52 @@ namespace mbiXaddin
             this.btnLiquidBitumen.Name = "btnLiquidBitumen";
             this.btnLiquidBitumen.ShowImage = true;
             // 
-            // btnDiesel
+            // splitDiesel
             // 
-            this.btnDiesel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.btnDiesel.Label = "Diesel";
-            this.btnDiesel.Name = "btnDiesel";
-            this.btnDiesel.ShowImage = true;
+            this.splitDiesel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.splitDiesel.Items.Add(this.splitDieselView1);
+            this.splitDiesel.Items.Add(this.splitDieselView2);
+            this.splitDiesel.Items.Add(this.splitDieselView3);
+            this.splitDiesel.Items.Add(this.splitDieselView4);
+            this.splitDiesel.Items.Add(this.splitDieselView5);
+            this.splitDiesel.Label = "Diesel";
+            this.splitDiesel.Name = "splitDiesel";
+            this.splitDiesel.Visible = false;
+            // 
+            // splitDieselView1
+            // 
+            this.splitDieselView1.Label = "View 1";
+            this.splitDieselView1.Name = "splitDieselView1";
+            this.splitDieselView1.ShowImage = true;
+            this.splitDieselView1.Visible = false;
+            // 
+            // splitDieselView2
+            // 
+            this.splitDieselView2.Label = "View 2";
+            this.splitDieselView2.Name = "splitDieselView2";
+            this.splitDieselView2.ShowImage = true;
+            this.splitDieselView2.Visible = false;
+            // 
+            // splitDieselView3
+            // 
+            this.splitDieselView3.Label = "View 3";
+            this.splitDieselView3.Name = "splitDieselView3";
+            this.splitDieselView3.ShowImage = true;
+            this.splitDieselView3.Visible = false;
+            // 
+            // splitDieselView4
+            // 
+            this.splitDieselView4.Label = "View 4";
+            this.splitDieselView4.Name = "splitDieselView4";
+            this.splitDieselView4.ShowImage = true;
+            this.splitDieselView4.Visible = false;
+            // 
+            // splitDieselView5
+            // 
+            this.splitDieselView5.Label = "View 5";
+            this.splitDieselView5.Name = "splitDieselView5";
+            this.splitDieselView5.ShowImage = true;
+            this.splitDieselView5.Visible = false;
             // 
             // mnuFuel
             // 
@@ -819,7 +864,12 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuExport;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDiesel;
+        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitDiesel;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView1;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView2;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView3;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView5;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLiquidBitumen;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDataExplorer;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
