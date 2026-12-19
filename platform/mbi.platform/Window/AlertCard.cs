@@ -4,29 +4,47 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
+using mbi.platform.drawing;
+using mbi.platform.hosting;
 using mbi.window.core;
 using Oxygen.Tokens;
 
 #pragma warning disable CS1591 // MOCK (#887): never merges
 namespace mbi.platform.window
 {
-    /// <summary>MOCK (#887, never merges): which design system lays the card out.</summary>
+    /// <summary>MOCK (#887, never merges): which design system lays the card out (Q5).</summary>
     public enum AlertLook
     {
         /// <summary>
-        /// Supabase's AlertDialog (packages/ui/src/components/shadcn/ui/alert-dialog.tsx@86c813ec:122-252): bg-dash-sidebar
-        /// (= background, compat.css@86c813ec:38), border, rounded-lg, max-w-sm; the title text-base with border-b, px-5 py-3;
-        /// the description text-sm foreground-light, px-5 pt-3.5 pb-4; the footer border-t, py-3 px-5, space-x-2, at the end;
-        /// the buttons size tiny (:338).
+        /// 5C, Clay's source (Oxygen 0029): Claude desktop's own confirm ("Delete session?"), measured from the owner's
+        /// crop, 2026-12-19, light theme only, app version not given. Read at 150 %: a 400-wide card in the card fill,
+        /// padding 24, a bold title, 8 to a grey body, 24 to the buttons at the end; no rules. Cancel grey-filled with no
+        /// edge; the destructive action a pale red fill with red words and a red outline. Corner about 12 (Windows 11 gives 8).
+        /// </summary>
+        Claude,
+
+        /// <summary>
+        /// 5A, Mint's source: Supabase's AlertDialog (packages/ui/src/components/shadcn/ui/alert-dialog.tsx@86c813ec:122-252):
+        /// bg-dash-sidebar (= background, compat.css@86c813ec:38), border, rounded-lg, max-w-sm; the title text-base with
+        /// border-b, px-5 py-3; the description text-sm foreground-light, px-5 pt-3.5 pb-4; the footer border-t, py-3 px-5.
         /// </summary>
         Supabase,
 
         /// <summary>
-        /// Fluent's ContentDialog (WinUI 3, learn.microsoft.com/windows/apps/design/controls/dialogs-and-flyouts/dialogs):
-        /// 24 padding, the title 20 Semibold, the body 14, then a command band of its own fill under a line, its buttons of
-        /// equal width, 32 high, the primary in the accent; 320 to 548 wide.
+        /// 5B, Fluent's ContentDialog (learn.microsoft.com/windows/apps/design/controls/dialogs-and-flyouts/dialogs):
+        /// 24 padding, the title 20 Semibold, the body 14, a command band of its own fill, its buttons of equal width.
         /// </summary>
         Fluent,
+    }
+
+    /// <summary>MOCK (#887, M4): the button row's sizes.</summary>
+    public enum AlertRow
+    {
+        /// <summary>#778/#822's approved confirm: buttons 28 high, at least 84 wide, Segoe UI 9.5 pt; the card to 550.</summary>
+        Approved,
+
+        /// <summary>The look's own row: Supabase's tiny (26, text-xs), Claude's measured (24 at 150 %, 14 px), Fluent's 32.</summary>
+        Source,
     }
 
     /// <summary>MOCK (#887): the card's one action.</summary>
@@ -35,50 +53,59 @@ namespace mbi.platform.window
         /// <summary>Nothing to decide: one button, Close.</summary>
         CloseOnly,
 
-        /// <summary>Supabase's default AlertDialogAction: the brand fill (Button.tsx@86c813ec:30-36).</summary>
+        /// <summary>The pack's brand fill, its words in brand-fill-foreground (M3).</summary>
         Primary,
 
-        /// <summary>Supabase's danger variant (Button.tsx@86c813ec:80-86), as alert-dialog-destructive.tsx@86c813ec:32.</summary>
+        /// <summary>The danger variant (Supabase Button.tsx@86c813ec:80-86; Claude's measured Delete).</summary>
         Destructive,
-
-        /// <summary>Supabase's warning variant (Button.tsx@86c813ec:87-93), as alert-dialog-warning.tsx@86c813ec:30.</summary>
-        Warning,
     }
 
     /// <summary>
-    /// MOCK (#887, never merges): the dialog family drawn from the window's own pack: one card for the window's confirm (G2)
-    /// and for every message the family shows. Over the window it lies on a dim; with no window open it stands alone, owned
-    /// by Excel's window. Its colours come from the same <see cref="WindowTheme"/> the window takes (#812), its sizes from
-    /// the window's DPI (#813), its owner from the caller (#815, #573), and only an Arabic paragraph reads right to left
-    /// (#802). The buttons are drawn, as the dialog family's FluentButton is today (profile §3 lists the family's drawn
-    /// buttons among Xadd-in's own parts).
+    /// MOCK (#887, never merges): one card for the window's confirm (G2) and for the family's messages. Over the window it
+    /// is modal: the window is disabled and its whole client dims (Supabase's overlay is fixed inset-0, M6), the dim never
+    /// takes activation, a press on it does nothing. Alone it is owned by the window the user acted in (Excel's for a
+    /// ribbon click) at that window's DPI. Colours from <see cref="WindowTheme"/> (#812), sizes by <see cref="DpiScale"/>
+    /// (#813), type <see cref="SceneRenderer.LabelTypeface"/>, direction by <see cref="Bidi"/> for title and message each
+    /// (#802), the edge through <see cref="IWindowFrameApi"/> (S9).
     /// </summary>
     public sealed class AlertCard : Form
     {
-        private readonly WindowTheme _theme;
+        // M5: the card grows from its look's width to #822's widest, so a 32-"W" label fits beside Cancel.
+        public const int MaxWidth = 550;
+        public const int MaxLabelLength = 32;
+
+        private WindowTheme _theme;
         private readonly AlertLook _look;
+        private readonly AlertRow _row;
         private readonly int _dpi;
+        private readonly int _maxHeight;
         private readonly string _title;
         private readonly string _message;
+        private readonly IWindowFrameApi _frame;
         private readonly Font _titleFont;
         private readonly Font _bodyFont;
         private readonly Font _buttonFont;
         private readonly CardButton _cancel;
         private readonly CardButton _action;
-        private Rectangle _titleBox, _bodyBox, _band;
-        // MOCK (#887, question 4): 0 no mark (Supabase's alert dialog, #778 A1); 1 Info, 2 Warning, 3 Error: a mark before the
-        // title in the banners' colours (PageColours: info, warning-600, destructive-600), as part 3's banners carry one.
+        private readonly BodyView _body;
         private readonly int _toneMark;
+        private Rectangle _titleBox, _band, _markBox;
+        private bool _drawnEdge;
+        private Bitmap _mark;
 
         public AlertCard(WindowTheme theme, int dpi, AlertLook look, string title, string message, AlertAction action,
-            string actionLabel, int toneMark = 0)
+            string actionLabel, int toneMark = 0, AlertRow row = AlertRow.Approved, int maxHeight = 0, IWindowFrameApi frame = null)
         {
+            if (action != AlertAction.CloseOnly) CheckConfirmLabel(actionLabel, look, row, dpi);
             _toneMark = toneMark;
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _look = look;
+            _row = row;
             _dpi = dpi;
+            _maxHeight = maxHeight;
             _title = title;
             _message = message;
+            _frame = frame;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
@@ -89,112 +116,179 @@ namespace mbi.platform.window
             AccessibleRole = AccessibleRole.Dialog;
             DoubleBuffered = true;
             BackColor = Fill;
-            bool fluent = look == AlertLook.Fluent;
-            _titleFont = fluent
-                ? new Font("Segoe UI Semibold", S(20), FontStyle.Regular, GraphicsUnit.Pixel)
-                : new Font("Segoe UI", S(16), FontStyle.Regular, GraphicsUnit.Pixel);
-            _bodyFont = new Font("Segoe UI", S(14), FontStyle.Regular, GraphicsUnit.Pixel);
-            _buttonFont = new Font("Segoe UI", S(fluent ? 14 : 12), FontStyle.Regular, GraphicsUnit.Pixel);
+            _titleFont = TitleFont(look, dpi);
+            _bodyFont = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, dpi), FontStyle.Regular, GraphicsUnit.Pixel);
+            _buttonFont = ButtonFontFor(look, row, dpi);
 
-            _cancel = new CardButton(this, action == AlertAction.CloseOnly ? "Close" : "Cancel", AlertAction.CloseOnly) { Name = "cancel" };
+            _body = new BodyView(this) { Name = "body" };
+            Controls.Add(_body);
+            _cancel = new CardButton(this, action == AlertAction.CloseOnly ? "Close" : "Cancel", AlertAction.CloseOnly) { Name = "cancel", TabIndex = 0 };
             _cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
             Controls.Add(_cancel);
             CancelButton = _cancel;
             if (action != AlertAction.CloseOnly)
             {
-                _action = new CardButton(this, actionLabel, action) { Name = "action" };
+                _action = new CardButton(this, actionLabel, action) { Name = "action", TabIndex = 1 };
                 _action.Click += (s, e) => { DialogResult = DialogResult.OK; Close(); };
                 Controls.Add(_action);
             }
-            // #778: Cancel is the default, so Enter never runs the action unasked.
+            // #778: Cancel is the default and first focus, so Enter never runs the action unasked. Claude's own confirm
+            // opens with its ring on Delete: a conflict recorded for the owner (Q6), not followed here.
             AcceptButton = _cancel;
+            ActiveControl = _cancel;
             Lay();
         }
 
-        /// <summary>The card's fill: Supabase's bg-dash-sidebar is the background; Fluent's top is the card layer.</summary>
         internal Color Fill => _theme.IsContrast ? SystemColors.Window
-            : _look == AlertLook.Fluent ? _theme.AvatarFill : _theme.Background;
+            : _look == AlertLook.Fluent ? _theme.AvatarFill
+            : _look == AlertLook.Claude ? Tokens.Card : _theme.Background;
 
         internal WindowTheme Theme => _theme;
         internal AlertLook Look => _look;
         internal Font ButtonFont => _buttonFont;
+        internal WinFormsColors Tokens => new WinFormsColors(PackOf(_theme).Colors);
 
-        internal int S(int px) => (int)Math.Round(px * _dpi / 96.0);
+        /// <summary>MOCK: stands in for a card opened from the keyboard, where Windows shows focus cues (S6).</summary>
+        public bool KeyboardCues { get; set; }
 
-        private static bool IsArabic(string s)
+        internal int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        private static Font TitleFont(AlertLook look, int dpi) =>
+            new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(look == AlertLook.Fluent ? 20 : 16, dpi),
+                look == AlertLook.Supabase ? FontStyle.Regular : FontStyle.Bold, GraphicsUnit.Pixel);
+
+        private static Font ButtonFontFor(AlertLook look, AlertRow row, int dpi)
         {
-            if (s == null) return false;
-            foreach (char c in s) if (c >= '\u0600' && c <= '\u06FF') return true;
-            return false;
+            // #822: Segoe UI 9.5 pt, as DialogTheme.FontBody, at this card's DPI.
+            if (row == AlertRow.Approved) return new Font(SceneRenderer.LabelTypeface, 9.5f * dpi / 72f, FontStyle.Regular, GraphicsUnit.Pixel);
+            int px = look == AlertLook.Supabase ? 12 : 14;
+            return new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(px, dpi), FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
-        private TextFormatFlags BodyFlags => TextFormatFlags.WordBreak | TextFormatFlags.NoPadding
-            | (IsArabic(_message) ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : TextFormatFlags.Left);
+        private static int Pad(AlertLook look) => look == AlertLook.Supabase ? 20 : 24;
+        private static int BaseWidth(AlertLook look) => look == AlertLook.Supabase ? 384 : look == AlertLook.Claude ? 400 : 448;
+        private static int ButtonHeight(AlertLook look, AlertRow row) =>
+            row == AlertRow.Approved ? 28 : look == AlertLook.Supabase ? 26 : look == AlertLook.Claude ? 24 : 32;
+        private static int ButtonSide(AlertLook look) => look == AlertLook.Supabase ? 10 : 12;
+        private static int MinButton(AlertRow row) => row == AlertRow.Approved ? 84 : 0;
+
+        private static int ButtonWidth(string text, Font font, AlertLook look, AlertRow row, int dpi) =>
+            Math.Max(DpiScale.ToPixels(MinButton(row), dpi),
+                TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding).Width + 2 * DpiScale.ToPixels(ButtonSide(look), dpi) + 2);
+
+        private static int RowWidth(string label, Font font, AlertLook look, AlertRow row, int dpi) =>
+            ButtonWidth("Cancel", font, look, row, dpi) + DpiScale.ToPixels(8, dpi) + ButtonWidth(label, font, look, row, dpi);
+
+        /// <summary>
+        /// M5: IDialogs.Confirm's label contract re-derived on the card: 1 to 32 characters, no white space at either end,
+        /// and Cancel, the gap and the action fit the widest card (550) inside its padding at this DPI. #822's tests hold:
+        /// 32 × "W" fits; 33 characters, or 32 of a wider glyph, are refused.
+        /// </summary>
+        public static void CheckConfirmLabel(string label, AlertLook look, AlertRow row, int dpi)
+        {
+            if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("A confirmation names its action.", nameof(label));
+            if (label.Trim() != label) throw new ArgumentException("A confirm label has no white space at either end.", nameof(label));
+            if (label.Length > MaxLabelLength) throw new ArgumentException($"A confirm label has at most {MaxLabelLength} characters.", nameof(label));
+            using (Font f = ButtonFontFor(look, row, dpi))
+                if (RowWidth(label, f, look, row, dpi) > DpiScale.ToPixels(MaxWidth - 2 * Pad(look), dpi))
+                    throw new ArgumentException("The confirm label is too wide for the card beside Cancel.", nameof(label));
+        }
+
+        private TextFormatFlags TitleFlags => TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding
+            | (Bidi.IsRightToLeft(_title) ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : 0);
+
+        internal TextFormatFlags BodyFlags => TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding
+            | (Bidi.IsRightToLeft(_message) ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : 0);
+
+        internal string Message => _message;
+        internal Font BodyFont => _bodyFont;
+        internal Color BodyColour => _theme.IsContrast ? SystemColors.WindowText
+            : _look == AlertLook.Fluent ? _theme.Foreground
+            : _look == AlertLook.Claude ? PackColours.Over(Fill, Tokens.TertiaryForeground) : _theme.MutedForeground;
 
         private void Lay()
         {
-            bool fluent = _look == AlertLook.Fluent;
-            int width = fluent ? S(448) : S(384);
-            int pad = fluent ? S(24) : S(20);
+            int pad = Px(Pad(_look));
+            int bh = Px(ButtonHeight(_look, _row)), gap = Px(8);
+            int cw = ButtonWidth(_cancel.Text, _buttonFont, _look, _row, _dpi);
+            int aw = _action == null ? 0 : ButtonWidth(_action.Text, _buttonFont, _look, _row, _dpi);
+            int row = _action == null ? cw : cw + gap + aw;
+            // M5: the card grows to fit its row, never past 550.
+            int width = Math.Min(Px(MaxWidth), Math.Max(Px(BaseWidth(_look)), row + 2 * pad));
             int inner = width - 2 * pad;
-            Size titleSize = TextRenderer.MeasureText(_title, _titleFont, new Size(inner, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            int mark = _toneMark == 0 ? 0 : Px(16) + Px(8);
+            Size titleSize = TextRenderer.MeasureText(_title, _titleFont, new Size(inner - mark, int.MaxValue), TitleFlags);
             Size bodySize = TextRenderer.MeasureText(_message, _bodyFont, new Size(inner, int.MaxValue), BodyFlags);
-            int y;
-            if (fluent)
+            int titleTop = _look == AlertLook.Supabase ? Px(12) : pad;
+            bool rtlTitle = Bidi.IsRightToLeft(_title);
+            _titleBox = new Rectangle(rtlTitle ? pad : pad + mark, titleTop, inner - mark, titleSize.Height);
+            _markBox = mark == 0 ? Rectangle.Empty
+                : new Rectangle(rtlTitle ? width - pad - Px(16) : pad, titleTop + (_titleFont.Height - Px(16)) / 2, Px(16), Px(16));
+            int bodyTop = _look == AlertLook.Supabase ? _titleBox.Bottom + Px(12) + Px(14)
+                : _titleBox.Bottom + Px(_look == AlertLook.Fluent ? 12 : 8);
+            int afterBody = _look == AlertLook.Supabase ? Px(16) : pad;
+            int bandHeight = _look == AlertLook.Supabase ? Px(12) + bh + Px(12) : _look == AlertLook.Fluent ? pad + bh + pad : bh + pad;
+            // S7: a long message scrolls inside the card, which keeps 32 off the owner's top and bottom (Supabase py-8).
+            int bodyHeight = bodySize.Height;
+            if (_maxHeight > 0)
             {
-                _titleBox = new Rectangle(pad, pad, inner, titleSize.Height);
-                y = _titleBox.Bottom + S(12);
-                _bodyBox = new Rectangle(pad, y, inner, bodySize.Height);
-                y = _bodyBox.Bottom + pad;
-                int bh = S(32), gap = S(8);
-                _band = new Rectangle(0, y, width, pad + bh + pad);
-                int count = _action == null ? 1 : 2;
-                int bw = (inner - gap * (count - 1)) / count;
+                int room = _maxHeight - 2 * Px(32) - bodyTop - afterBody - bandHeight;
+                if (room > Px(40) && bodyHeight > room) bodyHeight = room;
+            }
+            _body.Bounds = new Rectangle(pad, bodyTop, inner, bodyHeight);
+            _body.ContentHeight = bodySize.Height;
+            int y = _body.Bottom + afterBody;
+            _band = new Rectangle(0, y, width, bandHeight);
+            int top = _look == AlertLook.Supabase ? y + Px(12) : _look == AlertLook.Fluent ? y + pad : y;
+            if (_look == AlertLook.Fluent)
+            {
+                int each = _action == null ? (inner - gap) / 2 : (inner - gap) / 2;
                 if (_action != null)
                 {
-                    // Fluent: the primary first, at the start; the close button last.
-                    _action.Bounds = new Rectangle(pad, y + pad, bw, bh);
-                    _cancel.Bounds = new Rectangle(pad + bw + gap, y + pad, bw, bh);
+                    // Fluent: the primary first, at the start (O4: its visual order differs from the tab order).
+                    _action.Bounds = new Rectangle(pad, top, each, bh);
+                    _cancel.Bounds = new Rectangle(pad + each + gap, top, each, bh);
                 }
-                else _cancel.Bounds = new Rectangle(pad + inner - bw, y + pad, bw, bh);
-                ClientSize = new Size(width, _band.Bottom);
+                else _cancel.Bounds = new Rectangle(pad + inner - each, top, each, bh);
             }
             else
             {
-                int mark = _toneMark == 0 ? 0 : S(16) + S(8);
-                _titleBox = new Rectangle(pad + mark, S(12), inner - mark, titleSize.Height);
-                int rule = _titleBox.Bottom + S(12);
-                _bodyBox = new Rectangle(pad, rule + S(14), inner, bodySize.Height);
-                y = _bodyBox.Bottom + S(16);
-                _band = new Rectangle(0, y, width, S(12) + S(26) + S(12));
-                int bh = S(26), gap = S(8);
                 int right = width - pad;
                 if (_action != null)
                 {
-                    int aw = ButtonWidth(_action.Text);
-                    _action.Bounds = new Rectangle(right - aw, y + S(12), aw, bh);
+                    _action.Bounds = new Rectangle(right - aw, top, aw, bh);
                     right -= aw + gap;
                 }
-                int cw = ButtonWidth(_cancel.Text);
-                _cancel.Bounds = new Rectangle(right - cw, y + S(12), cw, bh);
-                ClientSize = new Size(width, _band.Bottom);
+                _cancel.Bounds = new Rectangle(right - cw, top, cw, bh);
             }
+            ClientSize = new Size(width, _band.Bottom);
         }
 
-        // Supabase's tiny button: px-2.5 (10 a side) around text-xs.
-        private int ButtonWidth(string text) =>
-            TextRenderer.MeasureText(text, _buttonFont, Size.Empty, TextFormatFlags.NoPadding).Width + 2 * S(10) + 2;
+        /// <summary>MOCK (S7): the Office theme changes while the card is open: it takes the new pack at once.</summary>
+        public void Retheme(WindowTheme theme)
+        {
+            _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            _mark?.Dispose();
+            _mark = null;
+            BackColor = Fill;
+            if (IsHandleCreated) SetEdge();
+            Invalidate(true);
+        }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            // Windows 11 draws the rounded corners, the 1-px edge and the shadow (DWMWA_WINDOW_CORNER_PREFERENCE = round,
-            // 8 px, Supabase's rounded-lg; DWMWA_BORDER_COLOR = the pack's border).
+            // Windows 11 rounds the corners (DWMWA_WINDOW_CORNER_PREFERENCE = round, 8 px). MOCK: the build adds a corner
+            // call to IWindowFrameApi (S9); before Windows 11 nothing rounds and the card draws its own 1-px edge.
             int round = 2;
-            DwmSetWindowAttribute(Handle, 33, ref round, 4);
-            Color edge = _theme.IsContrast ? SystemColors.WindowText : _theme.Border;
-            int colorref = edge.R | (edge.G << 8) | (edge.B << 16);
-            DwmSetWindowAttribute(Handle, 34, ref colorref, 4);
+            if (Environment.OSVersion.Version.Build >= 22000) DwmSetWindowAttribute(Handle, 33, ref round, 4);
+            SetEdge();
+        }
+
+        private void SetEdge()
+        {
+            Color edge = _theme.IsContrast ? SystemColors.WindowText : PackColours.Over(Fill, Tokens.Border);
+            _drawnEdge = _frame == null || !_frame.SetEdgeColour(Handle, edge);
         }
 
         protected override CreateParams CreateParams
@@ -211,38 +305,34 @@ namespace mbi.platform.window
         {
             Graphics g = e.Graphics;
             Color text = _theme.IsContrast ? SystemColors.WindowText : _theme.Foreground;
-            Color muted = _theme.IsContrast ? SystemColors.WindowText : _theme.MutedForeground;
-            Color line = _theme.IsContrast ? SystemColors.WindowText : _theme.Border;
-            TextRenderer.DrawText(g, _title, _titleFont, _titleBox, text, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            Color line = _theme.IsContrast ? SystemColors.WindowText : PackColours.Over(Fill, Tokens.Border);
+            TextRenderer.DrawText(g, _title, _titleFont, _titleBox, text, TitleFlags);
             if (_toneMark != 0)
             {
-                Color tone = _theme.IsContrast ? SystemColors.WindowText
-                    : _toneMark == 1 ? _theme.Page.Info : _toneMark == 2 ? _theme.Page.WarningText : _theme.Page.StopText;
-                int d = S(16);
-                var r = new Rectangle(_titleBox.Left - S(8) - d, _titleBox.Top + (_titleFont.Height - d) / 2 + 1, d, d);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var pen = new Pen(tone, S(2) * 0.75f)) g.DrawEllipse(pen, r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2);
-                using (var f = new Font("Segoe UI Semibold", S(11), FontStyle.Regular, GraphicsUnit.Pixel))
-                    TextRenderer.DrawText(g, _toneMark == 1 ? "i" : _toneMark == 2 ? "!" : "×", f, r, tone,
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                g.SmoothingMode = SmoothingMode.None;
+                // O3: part 3's banner mark exactly: the same Lucide icon in the same colour (PageColours.Icon).
+                if (_mark == null)
+                {
+                    BannerKind kind = _toneMark == 1 ? BannerKind.Info : _toneMark == 2 ? BannerKind.Warning : BannerKind.StopsWork;
+                    string name = kind == BannerKind.Info ? "info" : kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
+                    _mark = LucideIcons.Draw(name, _theme.Page.Icon(kind), _dpi);
+                }
+                g.DrawImageUnscaled(_mark, _markBox.Left + (_markBox.Width - _mark.Width) / 2, _markBox.Top + (_markBox.Height - _mark.Height) / 2);
             }
-            // Supabase's description is foreground-light (compat.css maps it to muted-foreground); Fluent's body is the text colour.
-            TextRenderer.DrawText(g, _message, _bodyFont, _bodyBox, _look == AlertLook.Fluent ? text : muted, BodyFlags);
             using (var pen = new Pen(line))
             {
                 if (_look == AlertLook.Supabase)
                 {
-                    int rule = _titleBox.Bottom + S(12);
+                    int rule = _titleBox.Bottom + Px(12);
                     g.DrawLine(pen, 0, rule, Width, rule);
                     g.DrawLine(pen, 0, _band.Top, Width, _band.Top);
                 }
-                else
+                else if (_look == AlertLook.Fluent)
                 {
                     using (var band = new SolidBrush(_theme.IsContrast ? SystemColors.Window : _theme.Background))
                         g.FillRectangle(band, _band);
                     g.DrawLine(pen, 0, _band.Top, Width, _band.Top);
                 }
+                if (_drawnEdge) g.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
             }
         }
 
@@ -254,7 +344,7 @@ namespace mbi.platform.window
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { _titleFont.Dispose(); _bodyFont.Dispose(); _buttonFont.Dispose(); }
+            if (disposing) { _titleFont.Dispose(); _bodyFont.Dispose(); _buttonFont.Dispose(); _mark?.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -262,20 +352,20 @@ namespace mbi.platform.window
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         /// <summary>
-        /// MOCK: shows the card over <paramref name="window"/>: a dim over the window below its top row (as F, #961, and the
-        /// approved concept, "Settings and the confirm dialog open over the window, which dims behind them"), the card centred
-        /// on it.
+        /// MOCK (M6, M7): the card, modal over <paramref name="window"/>. The window is disabled as a modal loop disables
+        /// its owner; its whole client lies under the dim (Supabase's overlay is fixed inset-0, alert-dialog.tsx@86c813ec:112;
+        /// the concept says only "the window dims"); the dim never activates, so a press on it does nothing and the card
+        /// keeps the keyboard; nothing is TopMost, so Alt+Tab puts both behind other apps with their window. The build runs
+        /// the card in a real modal loop (ShowDialog); the gallery cannot block, so it disables the window itself.
         /// </summary>
         public static AlertCard ShowOver(Form window, WindowTheme theme, AlertLook look, string title, string message,
-            AlertAction action, string label)
+            AlertAction action, string label, AlertRow row = AlertRow.Approved, IWindowFrameApi frame = null)
         {
             int dpi = GetDpiForWindow(window.Handle);
-            int top = (int)Math.Round(WindowSizes.TopRowHeight * dpi / 96.0);
             Rectangle client = window.RectangleToScreen(window.ClientRectangle);
-            Rectangle below = new Rectangle(client.Left, client.Top + top, client.Width, client.Height - top);
-            // The dim: the window as it is now, under black at Supabase's 40 % (alert-dialog.tsx@86c813ec:112) or Fluent's
-            // 30 % smoke; in a contrast theme, none: Windows' colours only. Drawn from a copy, as F's scrim (#961), because
-            // a layered window does not show in a copy of the screen.
+            // The dim: the window as it is now, under black at 40 % (Supabase bg-black/40; Claude's measured backdrop is
+            // the same, 153 over 250) or Fluent's 30 % smoke; in a contrast theme, none. Drawn from a copy, as F's scrim
+            // (#961), because a layered window does not show in a copy of the screen.
             var shot = new Bitmap(window.ClientSize.Width, window.ClientSize.Height);
             window.DrawToBitmap(shot, new Rectangle(Point.Empty, window.ClientSize));
             int alpha = theme.IsContrast ? 0 : look == AlertLook.Fluent ? 77 : 102;
@@ -283,27 +373,48 @@ namespace mbi.platform.window
             Form dim = null;
             PerMonitor(() =>
             {
-                dim = new Form
-                {
-                    FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false,
-                    Bounds = below, TopMost = true,
-                };
+                dim = new DimForm { Bounds = client };
                 Form d = dim;
                 d.Paint += (s, e) =>
                 {
-                    e.Graphics.DrawImage(shot, new Rectangle(0, 0, below.Width, below.Height), new Rectangle(0, top, below.Width, below.Height), GraphicsUnit.Pixel);
-                    using (var b = new SolidBrush(Color.FromArgb(alpha, 0, 0, 0))) e.Graphics.FillRectangle(b, 0, 0, below.Width, below.Height);
+                    e.Graphics.DrawImageUnscaled(shot, 0, 0);
+                    using (var b = new SolidBrush(Color.FromArgb(alpha, 0, 0, 0))) e.Graphics.FillRectangle(b, 0, 0, client.Width, client.Height);
                 };
                 d.Disposed += (s, e) => shot.Dispose();
                 d.Show(window);
-                card = new AlertCard(theme, dpi, look, title, message, action, label);
-                card.Location = new Point(below.Left + (below.Width - card.Width) / 2, below.Top + (below.Height - card.Height) / 2);
-                card.TopMost = true;
-                card.FormClosed += (s, e) => { d.Close(); d.Dispose(); };
+                card = new AlertCard(theme, dpi, look, title, message, action, label, 0, row, client.Height, frame);
+                card.Location = new Point(client.Left + (client.Width - card.Width) / 2, client.Top + (client.Height - card.Height) / 2);
+                card.FormClosed += (s, e) => { window.Enabled = true; d.Close(); d.Dispose(); window.Activate(); };
                 card.Show(d);
+                window.Enabled = false;
             });
             card.Tag = dim;
             return card;
+        }
+
+        /// <summary>The dim: shown without activation and never activated by a press (WS_EX_NOACTIVATE, MA_NOACTIVATE).</summary>
+        private sealed class DimForm : Form
+        {
+            internal DimForm()
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                StartPosition = FormStartPosition.Manual;
+                ShowInTaskbar = false;
+            }
+
+            protected override bool ShowWithoutActivation => true;
+
+            protected override CreateParams CreateParams
+            {
+                get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000000; return cp; }
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
+                if (m.Msg == WM_MOUSEACTIVATE) { m.Result = new IntPtr(MA_NOACTIVATE); return; }
+                base.WndProc(ref m);
+            }
         }
 
         /// <summary>MOCK: runs <paramref name="make"/> Per Monitor v2, as the window is made (#813).</summary>
@@ -314,15 +425,22 @@ namespace mbi.platform.window
             finally { SetThreadDpiAwarenessContext(old); }
         }
 
-        /// <summary>MOCK: a card alone, Per Monitor v2 at its monitor's DPI, centred on the screen.</summary>
-        public static AlertCard Alone(WindowTheme theme, AlertLook look, string title, string message, AlertAction action, string label, int toneMark = 0)
+        /// <summary>
+        /// MOCK: a card alone, owned by <paramref name="owner"/> (Excel's workbook window for a ribbon click) at that
+        /// window's DPI (S7: not the primary monitor's), centred on it; centred on the screen when there is none.
+        /// </summary>
+        public static AlertCard Alone(WindowTheme theme, AlertLook look, string title, string message, AlertAction action,
+            string label, int toneMark = 0, AlertRow row = AlertRow.Approved, IntPtr owner = default(IntPtr), IWindowFrameApi frame = null)
         {
             AlertCard card = null;
             PerMonitor(() =>
             {
                 int dpi;
-                using (var probe = new Form { StartPosition = FormStartPosition.CenterScreen }) { IntPtr h = probe.Handle; dpi = GetDpiForWindow(h); }
-                card = new AlertCard(theme, dpi, look, title, message, action, label, toneMark) { StartPosition = FormStartPosition.CenterScreen };
+                if (owner != IntPtr.Zero) dpi = GetDpiForWindow(owner);
+                else using (var probe = new Form { StartPosition = FormStartPosition.CenterScreen }) { IntPtr h = probe.Handle; dpi = GetDpiForWindow(h); }
+                Rectangle area = Screen.FromHandle(owner != IntPtr.Zero ? owner : IntPtr.Zero).WorkingArea;
+                card = new AlertCard(theme, dpi, look, title, message, action, label, toneMark, row, area.Height, frame)
+                { StartPosition = FormStartPosition.CenterScreen };
                 IntPtr made = card.Handle;
             });
             return card;
@@ -335,21 +453,21 @@ namespace mbi.platform.window
         private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
         /// <summary>
-        /// MOCK: a toast at the page's bottom end, above the status line, as Supabase's Sonner (sonner.mdx@86c813ec:61-72:
-        /// short-lived, non-blocking feedback): bg-overlay (the pack's popover), border, rounded, a title and a line.
+        /// MOCK: a toast at the page's bottom end, above the status line, as Supabase's Sonner (sonner.mdx@86c813ec:61-72).
+        /// The build gives it a UIA notification (S11) so a screen reader says it; a picture cannot show that.
         /// </summary>
         public static Form ShowToast(Form window, WindowTheme theme, string title, string line)
         {
             int dpi = GetDpiForWindow(window.Handle);
-            Func<int, int> s = px => (int)Math.Round(px * dpi / 96.0);
+            Func<int, int> s = px => DpiScale.ToPixels(px, dpi);
             Color fill = theme.IsContrast ? SystemColors.Window : theme.Page.Popover;
             var toast = new Form
             {
                 FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false,
                 BackColor = fill, Size = new Size(s(356), s(64)), Text = title, AccessibleName = title,
             };
-            var strong = new Font("Segoe UI Semibold", s(13), FontStyle.Regular, GraphicsUnit.Pixel);
-            var small = new Font("Segoe UI", s(13), FontStyle.Regular, GraphicsUnit.Pixel);
+            var strong = new Font(SceneRenderer.LabelTypeface, s(13), FontStyle.Bold, GraphicsUnit.Pixel);
+            var small = new Font(SceneRenderer.LabelTypeface, s(13), FontStyle.Regular, GraphicsUnit.Pixel);
             toast.Paint += (o, e) =>
             {
                 Color text = theme.IsContrast ? SystemColors.WindowText : theme.Foreground;
@@ -361,9 +479,6 @@ namespace mbi.platform.window
             {
                 int round = 2;
                 DwmSetWindowAttribute(toast.Handle, 33, ref round, 4);
-                Color edge = theme.IsContrast ? SystemColors.WindowText : theme.Border;
-                int colorref = edge.R | (edge.G << 8) | (edge.B << 16);
-                DwmSetWindowAttribute(toast.Handle, 34, ref colorref, 4);
             };
             toast.Disposed += (o, e) => { strong.Dispose(); small.Dispose(); };
             Rectangle client = window.RectangleToScreen(window.ClientRectangle);
@@ -373,7 +488,46 @@ namespace mbi.platform.window
             return toast;
         }
 
-        /// <summary>A drawn button in the pack's colours, Supabase's variants or Fluent's.</summary>
+        internal static Pack PackOf(WindowTheme t)
+        {
+            foreach (Pack p in PackRegistry.All)
+                if (p.Id == t.Name) return p;
+            return t.IsDark ? PackRegistry.ClayDark : PackRegistry.ClayLight;
+        }
+
+        /// <summary>S7: the message, scrolling inside the card when it is taller than the room.</summary>
+        private sealed class BodyView : ScrollableControl
+        {
+            private readonly AlertCard _card;
+            private readonly Panel _content = new Panel();
+            internal BodyView(AlertCard card)
+            {
+                _card = card;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+                AutoScroll = true;
+                _content.Paint += (s, e) =>
+                    TextRenderer.DrawText(e.Graphics, _card.Message, _card.BodyFont, new Rectangle(0, 0, _content.Width, _content.Height), _card.BodyColour, _card.BodyFlags);
+                Controls.Add(_content);
+                AccessibleRole = AccessibleRole.StaticText;
+                AccessibleName = card.Message;
+            }
+
+            internal int ContentHeight
+            {
+                set
+                {
+                    bool scroll = value > Height;
+                    int width = scroll ? Width - SystemInformation.VerticalScrollBarWidth : Width;
+                    _content.Bounds = new Rectangle(0, 0, width, value);
+                    _content.BackColor = _card.Fill;
+                    BackColor = _card.Fill;
+                }
+            }
+
+            protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(_card.Fill); _content.BackColor = _card.Fill; }
+        }
+
+        /// <summary>A drawn button in the pack's colours, per look.</summary>
         internal sealed class CardButton : Button
         {
             private readonly AlertCard _card;
@@ -386,37 +540,40 @@ namespace mbi.platform.window
                 Text = text;
                 AccessibleName = text;
                 Font = card.ButtonFont;
+                if (Bidi.IsRightToLeft(text)) RightToLeft = RightToLeft.Yes;
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             }
+
+            protected override bool ShowFocusCues => base.ShowFocusCues || _card.KeyboardCues;
 
             protected override void OnPaint(PaintEventArgs e)
             {
                 WindowTheme t = _card.Theme;
                 Graphics g = e.Graphics;
-                g.Clear(Parent.BackColor);
-                if (_card.Look == AlertLook.Fluent)
-                {
-                    using (var band = new SolidBrush(t.IsContrast ? SystemColors.Window : t.Background)) g.FillRectangle(band, ClientRectangle);
-                }
-                Color fill, edge, words;
-                Colours(t, out fill, out edge, out words);
+                g.Clear(_card.Look == AlertLook.Fluent ? (t.IsContrast ? SystemColors.Window : t.Background) : _card.Fill);
+                Colours(t, out Color fill, out Color edge, out Color words);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                int r = _card.S(_card.Look == AlertLook.Fluent ? 4 : 6);
-                var box = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+                int r = _card.Px(_card.Look == AlertLook.Fluent ? 4 : 6);
+                bool ring = Focused && ShowFocusCues;
+                // The ring sits 2 outside the fill (Claude's measured ring-offset; Supabase focus-visible:ring-offset-1),
+                // so the button keeps 3 of its edge for it.
+                float inset = ring ? _card.Px(3) : 0.5f;
+                var box = new RectangleF(inset, inset, Width - 2 * inset - 1, Height - 2 * inset - 1);
                 using (GraphicsPath path = Round(box, r))
                 using (var b = new SolidBrush(fill))
                 using (var p = new Pen(edge))
                 {
                     g.FillPath(b, path);
-                    g.DrawPath(p, path);
+                    if (edge != fill) g.DrawPath(p, path);
                 }
                 TextRenderer.DrawText(g, Text, Font, ClientRectangle, words,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                if (Focused && ShowFocusCues)
+                if (ring)
                 {
-                    using (var ring = new Pen(t.Focus, _card.S(2)))
-                    using (GraphicsPath path = Round(new RectangleF(1.5f, 1.5f, Width - 3.5f, Height - 3.5f), r))
-                        g.DrawPath(ring, path);
+                    Color ringColour = t.IsContrast ? SystemColors.Highlight : t.Focus;
+                    using (var pen = new Pen(ringColour, _card.Px(2)))
+                    using (GraphicsPath path = Round(new RectangleF(_card.Px(1), _card.Px(1), Width - _card.Px(2) - 1, Height - _card.Px(2) - 1), r + _card.Px(2)))
+                        g.DrawPath(pen, path);
                 }
             }
 
@@ -430,22 +587,34 @@ namespace mbi.platform.window
                     words = strong ? SystemColors.HighlightText : SystemColors.ControlText;
                     return;
                 }
-                Pack pack = PackOf(t);
-                var c = new WinFormsColors(pack.Colors);
-                Color bg = t.Background;
+                WinFormsColors c = _card.Tokens;
+                Color bg = _card.Look == AlertLook.Fluent ? t.Background : _card.Fill;
                 bool dark = t.IsDark;
                 if (_card.Look == AlertLook.Fluent)
                 {
-                    if (_kind == AlertAction.CloseOnly)
-                    {
-                        fill = PackColours.Over(bg, c.ControlRaised); edge = PackColours.Over(bg, c.Border); words = t.Foreground;
-                    }
-                    else
-                    {
-                        // Fluent's accent button: the accent fill with its own words; Fluent has no red primary.
-                        fill = PackColours.Over(bg, c.Primary); edge = fill; words = PackColours.Over(fill, c.PrimaryForeground);
-                    }
+                    if (_kind == AlertAction.CloseOnly) { fill = PackColours.Over(bg, c.ControlRaised); edge = PackColours.Over(bg, c.Border); words = t.Foreground; }
+                    else { fill = PackColours.Over(bg, c.Primary); edge = fill; words = PackColours.Over(fill, c.PrimaryForeground); }
                     return;
+                }
+                if (_card.Look == AlertLook.Claude)
+                {
+                    switch (_kind)
+                    {
+                        case AlertAction.Destructive:
+                            // Measured: a pale red fill (FAE7E7), red words (A42528), a red outline; Clay's destructive-300,
+                            // destructive-600 and border-destructive.
+                            fill = PackColours.Over(bg, c.Destructive300);
+                            edge = PackColours.Over(fill, c.BorderDestructive);
+                            words = PackColours.Over(fill, c.Destructive600); // part 3's StopsWork words: 4.8:1 in Clay dark, where destructive-default gives 2.83
+                            return;
+                        case AlertAction.Primary:
+                            fill = PackColours.Over(bg, c.Primary); edge = fill; words = PackColours.Over(fill, c.BrandFillForeground);
+                            return;
+                        default:
+                            // Measured: Cancel grey-filled (F2F2F2) with no edge: Clay's muted over the card.
+                            fill = PackColours.Over(bg, c.Muted); edge = fill; words = t.Foreground;
+                            return;
+                    }
                 }
                 switch (_kind)
                 {
@@ -454,30 +623,18 @@ namespace mbi.platform.window
                         edge = PackColours.Over(fill, c.BorderDestructive);
                         words = t.Foreground;
                         return;
-                    case AlertAction.Warning:
-                        fill = PackColours.Over(bg, dark ? c.Warning400 : c.Warning300);
-                        edge = PackColours.Over(fill, c.BorderWarning);
-                        words = t.Foreground;
-                        return;
                     case AlertAction.Primary:
+                        // M3: the words in brand-fill-foreground (Clay #141413, 5.9:1), a translation of text-foreground.
                         fill = PackColours.Over(bg, dark ? c.Brand500 : c.Brand400);
                         edge = PackColours.Over(fill, Color.FromArgb(191, c.Brand500 /* border-brand-500/75 */));
-                        words = t.Foreground;
+                        words = PackColours.Over(fill, c.BrandFillForeground);
                         return;
                     default:
-                        // Supabase's default: bg-background (dark: bg-card), border-strong (the pack's input border).
                         fill = PackColours.Over(bg, dark ? c.Card : c.Background);
                         edge = PackColours.Over(fill, c.Input);
                         words = t.Foreground;
                         return;
                 }
-            }
-
-            private static Pack PackOf(WindowTheme t)
-            {
-                foreach (Pack p in new[] { PackRegistry.ClayLight, PackRegistry.ClayDark, PackRegistry.SupabaseLight, PackRegistry.SupabaseDark })
-                    if (p.Id == t.Name) return p;
-                return t.IsDark ? PackRegistry.ClayDark : PackRegistry.ClayLight;
             }
 
             private static GraphicsPath Round(RectangleF b, float r)
