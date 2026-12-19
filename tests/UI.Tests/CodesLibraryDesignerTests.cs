@@ -60,9 +60,12 @@ namespace UI.Tests
             // RebindAllButtons is what the region dropdown and the post-sync refresh call; it must reach the
             // menus before its early return for "no buttons bound".
             string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
-            Assert.Contains(
-                "public void RebindAllButtons()\n        {\n            RebindAllMenus();\n            if (_boundButtons.Count == 0) return;",
-                service, StringComparison.Ordinal);
+            int start = service.IndexOf("public void RebindAllButtons()", StringComparison.Ordinal);
+            Assert.True(start >= 0, "RebindAllButtons is gone.");
+            int menus = service.IndexOf("RebindAllMenus();", start, StringComparison.Ordinal);
+            int firstReturn = service.IndexOf("return;", start, StringComparison.Ordinal);
+            Assert.True(menus > start && menus < firstReturn,
+                "RebindAllButtons must call RebindAllMenus() before its first return.");
         }
 
         [Fact]

@@ -134,7 +134,7 @@ namespace mbiXaddin.UI.Commands
         private static bool IsUngroupedLayout(MenuLayout layout)
             => layout == MenuLayout.Flat || layout == MenuLayout.FlatLarge;
 
-        private static ViewMenuItem Map(ExportViewEntity v) => new ViewMenuItem
+        internal static ViewMenuItem Map(ExportViewEntity v) => new ViewMenuItem
         {
             ViewKey = v.VIEW_KEY,
             Label = v.LABEL,
@@ -192,13 +192,7 @@ namespace mbiXaddin.UI.Commands
             Action<string> exportView, IIconService icons, bool isLarge)
         {
             var btn = factory.CreateRibbonButton();
-            btn.Label = v.DisplayLabel;
-
-            if (!string.IsNullOrEmpty(v.ScreenTip)) btn.ScreenTip = v.ScreenTip;
-            if (!string.IsNullOrEmpty(v.SuperTip)) btn.SuperTip = RibbonText.Clamp(v.SuperTip);
-            if (!string.IsNullOrEmpty(v.Icon))
-                IconRef.Apply(btn, v.Icon, icons, logger: null,
-                    context: ConfigCell.Name("SYS_EXPORT_VIEWS", entityKey + "." + v.ViewKey, "ICON"), isLarge: isLarge);
+            ApplyView(btn, v, entityKey, icons, isLarge);
 
             // The tag ActionRouter has always parsed for a filtered export. Captured by value, because a
             // foreach variable closed over directly is the oldest bug in ribbon building.
@@ -206,6 +200,20 @@ namespace mbiXaddin.UI.Commands
             btn.Click += (s, e) => exportView(tag);
 
             return btn;
+        }
+
+        /// <summary>Puts a view's label, tips and icon on a button: one rule for a view list's items and
+        /// a split button's menu (#863).</summary>
+        internal static void ApplyView(RibbonButton btn, ViewMenuItem v, string entityKey,
+            IIconService icons, bool isLarge)
+        {
+            btn.Label = v.DisplayLabel;
+
+            if (!string.IsNullOrEmpty(v.ScreenTip)) btn.ScreenTip = v.ScreenTip;
+            if (!string.IsNullOrEmpty(v.SuperTip)) btn.SuperTip = RibbonText.Clamp(v.SuperTip);
+            if (!string.IsNullOrEmpty(v.Icon))
+                IconRef.Apply(btn, v.Icon, icons, logger: null,
+                    context: ConfigCell.Name("SYS_EXPORT_VIEWS", entityKey + "." + v.ViewKey, "ICON"), isLarge: isLarge);
         }
 
         /// <summary>

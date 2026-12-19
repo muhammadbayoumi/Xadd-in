@@ -116,6 +116,16 @@ namespace mbiXaddin.UI.Commands
             public string BuiltSuperTip;
         }
 
+        // Tracking: which split buttons were registered via BindSplitButton, with their menu buttons (#863)
+        private sealed class BoundSplit
+        {
+            public RibbonSplitButton Split;
+            public IReadOnlyList<RibbonButton> Slots;
+        }
+
+        private readonly Dictionary<string, BoundSplit> _boundSplits =
+            new Dictionary<string, BoundSplit>(StringComparer.OrdinalIgnoreCase);
+
         // ════════════════════════════════════════════════════════════
         // CONSTRUCTOR
         // ════════════════════════════════════════════════════════════
@@ -380,13 +390,33 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
+        /// Binds a split button and its menu buttons to its _SYS_RIBBON_CONTROLS row (ACTION_CLASS ViewList):
+        /// the click opens the table's first view, the menu buttons its other views (#836). Remembered for
+        /// RebindAllButtons. The menu buttons are fixed, because Office freezes a split button's items once
+        /// the ribbon has loaded.
+        /// </summary>
+        public void BindSplitButton(RibbonSplitButton split, IReadOnlyList<RibbonButton> slots)
+        {
+            if (split == null) return;
+            if (string.IsNullOrWhiteSpace(split.Name))
+            {
+                _log?.LogWarning("BindSplitButton called with null/empty Name.", SourceName);
+                return;
+            }
+
+            slots = slots ?? Array.Empty<RibbonButton>();
+            _boundSplits[split.Name] = new BoundSplit { Split = split, Slots = slots };
+            ApplyRowToSplitButton(split, slots);
+        }
+
+        /// <summary>
         /// Re-applies configuration to ALL previously registered buttons.
         /// Call this after CurrentRegion changes to refresh button labels/actions per the new region.
         /// </summary>
         public void RebindAllButtons()
         {
             RebindAllMenus();
-            if (_boundButtons.Count == 0) return;
+            if (_boundButtons.Count == 0 && _boundSplits.Count == 0) return;
 
             foreach (var kvp in _boundButtons)
             {
@@ -401,8 +431,22 @@ namespace mbiXaddin.UI.Commands
                 }
             }
 
+            foreach (var kvp in _boundSplits)
+            {
+                try
+                {
+                    ApplyRowToSplitButton(kvp.Value.Split, kvp.Value.Slots);
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogWarning(
+                        $"Rebinding split button '{kvp.Key}' failed: {ex.Message}", SourceName);
+                }
+            }
+
             _log?.LogDebug(
-                $"Rebound {_boundButtons.Count} button(s) for region '{_currentRegion}'.", SourceName);
+                $"Rebound {_boundButtons.Count} button(s) and {_boundSplits.Count} split button(s) " +
+                $"for region '{_currentRegion}'.", SourceName);
         }
 
         /// <summary>
@@ -1448,11 +1492,109 @@ namespace mbiXaddin.UI.Commands
         /// Ownership is released when the row carries no icon, because then the manifest default IS the
         /// right answer and the audit should keep maintaining it.
         /// </summary>
-        private void ApplyOwnedIcon(RibbonButton button, DisplayInfo display)
+        private void ApplyOwnedIcon(RibbonComponent button, DisplayInfo display)
         {
             // The line names the picked row's cell; ownership is by the control's name.
             ApplyIcon(button, display.Icon, display.IconCell);
             _iconService?.SetIconOwnedByData(button.Name, !string.IsNullOrWhiteSpace(display.Icon));
+        }
+
+        /// <summary>
+        /// Applies a split button's ViewList row (#863): the click opens the table's first active view, the
+        /// menu buttons its next views, in the table's order. No row for the region, or no view: hidden.
+        /// </summary>
+        private void ApplyRowToSplitButton(RibbonSplitButton split, IReadOnlyList<RibbonButton> slots)
+        {
+            try
+            {
+                EnsureLoaded();
+
+                var candidates = _items
+                    .Where(x => x.IS_ACTIVE && x.IsViewListNode &&
+                                string.Equals(x.EffectiveControlKey, split.Name,
+                                    StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var pick = candidates.Count == 0 ? null : PickRowForCurrentRegion(candidates, split.Name);
+                if (pick == null)
+                {
+                    HideSplit(split, slots);
+                    _log?.LogDebug(
+                        $"Split button '{split.Name}' has no ViewList row for region '{_currentRegion}'. Hidden.",
+                        SourceName);
+                    return;
+                }
+
+                var entityKey = pick.EntityKeyFromTag;
+                var registry = _getRegistry();
+                var views = (registry?.Get(entityKey)?.ExportViews ?? new List<ExportViewEntity>())
+                    .Where(v => v != null && v.IS_ACTIVE)
+                    .Select(ViewListMenuBuilder.Map)
+                    .ToList();
+
+                var plan = ViewSplitPlanner.Plan(views, slots.Count);
+                if (!plan.Visible)
+                {
+                    HideSplit(split, slots);
+                    _log?.LogWarning(
+                        $"Split button '{split.Name}': table '{entityKey}' has no active view. Hidden.", SourceName);
+                    return;
+                }
+
+                var display = ResolveDisplay(pick, registry);
+                split.Label = display.Label ?? pick.ITEM_KEY;
+                split.ScreenTip = display.ScreenTip ?? split.ScreenTip;
+                split.SuperTip = RibbonText.Clamp(display.SuperTip ?? split.SuperTip);
+                ApplyOwnedIcon(split, display);
+                split.Tag = "Export|" + entityKey + "|" + plan.ClickView.ViewKey;
+                split.Click -= OnDynamicButtonClick;
+                split.Click += OnDynamicButtonClick;
+                split.Enabled = true;
+                split.Visible = true;
+
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var slot = slots[i];
+                    if (i >= plan.MenuViews.Count)
+                    {
+                        slot.Visible = false;
+                        continue;
+                    }
+
+                    var v = plan.MenuViews[i];
+                    slot.ScreenTip = null;
+                    slot.SuperTip = null;
+                    // A slot is reused across rebinds: its icon is the current view's or none (#901 SHOULD-1).
+                    slot.Image = null;
+                    slot.OfficeImageId = string.Empty;
+                    slot.ShowImage = false;
+                    ViewListMenuBuilder.ApplyView(slot, v, entityKey, _iconService, isLarge: false);
+                    slot.Tag = "Export|" + entityKey + "|" + v.ViewKey;
+                    slot.Click -= OnDynamicButtonClick;
+                    slot.Click += OnDynamicButtonClick;
+                    slot.Enabled = true;
+                    slot.Visible = true;
+                }
+
+                if (plan.Overflow.Count > 0)
+                {
+                    string keys = string.Join(", ", plan.Overflow.Select(v => v.ViewKey));
+                    _log?.LogWarning(
+                        $"Split button '{split.Name}' shows {plan.MenuViews.Count} of " +
+                        $"{plan.MenuViews.Count + plan.Overflow.Count} other views of '{entityKey}'. " +
+                        $"Not shown: {keys}.", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"ApplyRowToSplitButton failed for '{split.Name}': {ex.Message}", SourceName);
+                HideSplit(split, slots);
+            }
+        }
+
+        private static void HideSplit(RibbonSplitButton split, IReadOnlyList<RibbonButton> slots)
+        {
+            split.Visible = false;
+            foreach (var slot in slots) slot.Visible = false;
         }
 
         private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
@@ -1475,8 +1617,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         private void OnDynamicButtonClick(object sender, RibbonControlEventArgs e)
         {
-            var btn = sender as RibbonButton;
-            string tag = btn?.Tag?.ToString() ?? "";
+            string tag = (sender as RibbonComponent)?.Tag?.ToString() ?? "";
 
             int sep = tag.IndexOf('|');
             string actionClass = sep > 0 ? tag.Substring(0, sep) : "Export";
