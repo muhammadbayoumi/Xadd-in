@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- The Region list on the RateX tab can offer every Arab country, in the order set in the add-in's settings, with each country's name, and its Arabic name when you hover over it.
 - The add-in's message boxes now show their coloured border all the way round, including beside the buttons.
 
 - Hovering over the AASHTO button now shows the full name of the body that issues the code: American Association of State Highway and Transportation Officials.
