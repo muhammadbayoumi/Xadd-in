@@ -250,8 +250,9 @@ namespace mbiXaddin
             if (_iconCommand != null) _iconCommand.RefreshRequested += OnIconRefreshRequested;
 
             // Dynamic Ribbon control service (menus + buttons)
-            _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger);
-            _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+            _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
+                AddinServices.Get<ExportRegion>());
+            _ribbon.UseRegionTable(ExportRegion.ListTable, ExportRegion.CodeColumn, ExportRegion.NameColumn);
 
             // ── Populate region dropdown immediately ──
             try
