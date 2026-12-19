@@ -68,6 +68,9 @@ namespace Platform.Tests.Window
             // Each call: "off", "light" or "dark".
             public readonly List<string> ExplorerLooks = new List<string>();
             public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) => ExplorerLooks.Add(!on ? "off" : dark ? "dark" : "light");
+            // Windows' «Animation effects»: off in the tests, so nothing moves unless a test turns it on.
+            public bool Animates;
+            public bool AnimatesClientArea() => Animates;
         }
 
         private sealed class FakeCaption : ICaptionSurface

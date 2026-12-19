@@ -23,6 +23,7 @@ namespace mbiXaddin.PlatformBridge
         private const int SM_CXSIZE = 30;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int TME_LEAVE = 0x0002;
+        private const int SPI_GETCLIENTAREAANIMATION = 0x1042;
         private const int TME_NONCLIENT = 0x0010;
         private const uint SWP_FRAME = 0x0020 /* FRAMECHANGED */ | 0x0002 /* NOMOVE */ | 0x0001 /* NOSIZE */
             | 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */;
@@ -93,6 +94,13 @@ namespace mbiXaddin.PlatformBridge
             if (dark) SetWindowTheme(hwnd, "DarkMode_Explorer", null);
         }
 
+        /// <inheritdoc/>
+        public bool AnimatesClientArea()
+        {
+            bool on = true;
+            return !SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, ref on, 0) || on;
+        }
+
         private static int Metric(int index, IntPtr hwnd)
         {
             // Both calls came with Windows 10 1607; before it, the metric at the system DPI, as NativeShellWindowApi.DpiOf
@@ -131,6 +139,9 @@ namespace mbiXaddin.PlatformBridge
 
         [DllImport("user32.dll")]
         private static extern bool TrackMouseEvent(ref TrackMouseEventInfo track);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(int action, int param, ref bool value, int winIni);
 
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);

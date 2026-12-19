@@ -17,7 +17,7 @@ namespace Gallery.Tests
     public class WindowScenarioTests
     {
         [Fact]
-        public void The_window_is_captured_in_Clay_light_and_Clay_dark_open_hidden_with_its_icons_and_over_the_page()
+        public void The_window_is_captured_in_Clay_light_and_Clay_dark_open_hidden_with_its_icons_over_the_page_and_in_C_s_states()
         {
             Assert.Equal(
                 new[]
@@ -26,6 +26,9 @@ namespace Gallery.Tests
                     "clay-light-over-page", "clay-dark-over-page",
                     "clay-light-account-long", "clay-dark-account-long", "clay-light-account-arabic",
                     "clay-light-no-account", "clay-dark-no-account", "contrast",
+                    // C's states (W-S6 part 3, #903), in each Clay pack.
+                    "clay-light-empty-menu", "clay-light-loading", "clay-dark-empty-menu", "clay-dark-loading",
+                    "clay-light-empty-text",
                 },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
@@ -44,8 +47,9 @@ namespace Gallery.Tests
                 Assert.NotNull(window.Frame);
                 Assert.False(window.Visible);
                 // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at
-                // 701, where B1a shows its icons and B1b is not shown; over the page both show.
-                string[] parts = { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" };
+                // 701, where B1a shows its icons and B1b is not shown; over the page both show. The open page has no body, so C
+                // draws its empty state (W-S6 part 3, #903).
+                string[] parts = { "CaptionButtons", "EmptyState", "StatusLine", "The window", "TopRow", "WidthRoot" };
                 if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B2" }).ToArray();
                 if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b", "B2" }).ToArray();
                 Assert.Equal(
@@ -245,6 +249,58 @@ namespace Gallery.Tests
                     if (state == "contrast") Assert.Equal(SystemColors.Window, foot.BackColor);
                 }
             });
+        }
+
+        // C's states (W-S6 part 3, #903): the empty state or the skeleton. The skeleton is built still: the gallery reads
+        // Windows' animation as off, so a capture never catches a pulse.
+        [Theory]
+        [InlineData("clay-light-empty-menu", "EmptyState")]
+        [InlineData("clay-dark-loading", "Skeleton")]
+        [InlineData("clay-light-empty-text", "EmptyState")]
+        public void C_s_states_show_the_empty_state_or_the_skeleton(string state, string under)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                using (Form form = ScenarioHost.Build(scenario, scenario.Sizes[0]))
+                {
+                    Marker[] markers = scenario.Markers(form).ToArray();
+                    Assert.Single(markers, m => m.Element == under);
+                    Assert.DoesNotContain(markers, m => m.Element == (under == "Skeleton" ? "EmptyState" : "Skeleton"));
+                    Control skeleton = markers.SingleOrDefault(m => m.Element == "Skeleton")?.Control;
+                    if (skeleton != null) Assert.False(Pulses(skeleton));
+                }
+            });
+        }
+
+        // The platform's own part, read by its internal property: whether its bars pulse.
+        private static bool Pulses(Control skeleton) => (bool)skeleton.GetType()
+            .GetProperty("Pulses", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(skeleton);
+
+        // The empty state holds RebarX's choice then its action (6e2, #497); the action reads its place (W-S6 part 3, #903).
+        [Fact]
+        public void The_empty_state_holds_the_choice_then_the_action()
+        {
+            Sta.Run(() =>
+            {
+                Scenario open = Scenario("clay-light-empty-menu");
+                using (Form form = ScenarioHost.Build(open, open.Sizes[0]))
+                {
+                    Control action = Descendants(form).Single(c => c.Name == "C1.action");
+                    Assert.True(action.Enabled);
+                    Assert.Equal("Recognize this workbook", action.Text);
+                    Assert.Equal("Choose element", Descendants(form).Single(c => c.Name == "C1.choice").AccessibleName);
+                }
+            });
+        }
+
+        private static System.Collections.Generic.IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control grandchild in Descendants(child)) yield return grandchild;
+            }
         }
 
         private static Scenario Scenario(string state) =>

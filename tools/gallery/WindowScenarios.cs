@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.platform.window;
@@ -23,6 +24,9 @@ namespace mbi.gallery
     /// shows a fixture account, "Fixture User · Premium", in every state; its own states picture the longest words the
     /// licence can give, a right-to-left name, nobody signed in (the product's mark and name), and Windows' contrast colours,
     /// at 701 where the sidebar first shows.
+    /// The open page, Bar schedule, has no body, so C draws its empty state: «Choose element» then «Recognize this workbook»
+    /// (W-S6 part 3, #903). Part 3's own states show it with its choice open, loading, and with words of its own, a fixture
+    /// marked «Fixture».
     /// </summary>
     public static class WindowScenarios
     {
@@ -83,6 +87,35 @@ namespace mbi.gallery
             yield return Create("clay-light-no-account", PackRegistry.ClayLight, AccountSizes, pressToggle: false, account: null);
             yield return Create("clay-dark-no-account", PackRegistry.ClayDark, AccountSizes, pressToggle: false, account: null);
             yield return Create("contrast", null, AccountSizes, pressToggle: false);
+            // W-S6 part 3 (#903): C's empty state with its choice open, and its skeleton.
+            foreach (var pack in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
+            {
+                yield return Part3(pack.Item1 + "-empty-menu", pack.Item2, null, OpenChoice);
+                yield return Part3(pack.Item1 + "-loading", pack.Item2, page => page.State = PageState.Loading, null);
+            }
+            yield return Part3("clay-light-empty-text", PackRegistry.ClayLight, page => { }, null, null, emptyText: true);
+        }
+
+        private static Scenario Part3(string state, Pack pack, Action<WindowPage> arrange, Action<Form> press,
+            ScenarioSize[] sizes = null, bool emptyText = false)
+        {
+            return new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, () => Open(WindowTheme.From(pack), arrange, emptyText, SidebarCollapse.Hidden, FixtureAccount),
+                form => form.Visible, Markers, press);
+        }
+
+        // C1's choice, found by its name and pressed as a click presses it: its menu opens under it.
+        private static void OpenChoice(Form form)
+        {
+            foreach (Control part in Descendants(form))
+            {
+                if (part.Name != "C1.choice") continue;
+                // A menu opens over a shown window only: pressed once the window has shown, as a user presses it.
+                var choice = (Button)part;
+                if (form.Visible) choice.PerformClick();
+                else form.Shown += (s, e) => form.BeginInvoke((Action)choice.PerformClick);
+                return;
+            }
+            throw new InvalidOperationException("The page has no choice to open.");
         }
 
         private static Scenario Create(string state, Pack pack, ScenarioSize[] sizes, bool pressToggle,
@@ -90,12 +123,13 @@ namespace mbi.gallery
         {
             // A state that names no account shows the fixture's; the no-account states pass null on purpose.
             ShellAccount shown = state.EndsWith("-no-account", StringComparison.Ordinal) ? null : account ?? FixtureAccount;
+            // No pack: Windows' contrast colours, as the add-in draws the window while a contrast theme is on.
             return new Scenario(
                 Surface,
                 state,
                 sizes,
                 ShowMode.Modeless,
-                () => Open(pack, collapse, shown),
+                () => Open(pack == null ? WindowTheme.Contrast() : WindowTheme.From(pack), null, false, collapse, shown),
                 form => form.Visible,
                 Markers,
                 pressToggle ? PressToggle : (Action<Form>)null);
@@ -115,7 +149,8 @@ namespace mbi.gallery
             throw new InvalidOperationException("The window has no sidebar toggle to press.");
         }
 
-        private static Form Open(Pack pack, SidebarCollapse collapse, ShellAccount account)
+        private static Form Open(WindowTheme theme, Action<WindowPage> arrange, bool emptyText, SidebarCollapse collapse,
+            ShellAccount account)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -128,11 +163,9 @@ namespace mbi.gallery
                 {
                     window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
                     IntPtr unused = window.Handle;
-                    // No pack: Windows' contrast colours, as the add-in draws the window while a contrast theme is on.
-                    WindowTheme theme = pack == null ? WindowTheme.Contrast() : WindowTheme.From(pack);
-                    view = new WindowView(window, theme, NativeWindowFrameApi.Instance);
-                    ShellViews.Mount(window, view, RebarX(), new NoBodies(),
-                        new ShellViewInfo("RebarX", null, "Piles.xlsx", account));
+                    view = new WindowView(window, theme, StillFrameApi.Instance);
+                    WindowContent content = RebarX(arrange, emptyText);
+                    ShellViews.Mount(window, view, content, new NoBodies(content), new ShellViewInfo("RebarX", null, "Piles.xlsx", account));
                     // The scenario's collapse mode; F's Window row will set it in the add-in (#807 -7846513733, -7861734826).
                     view.SidebarCollapse = collapse;
                 }
@@ -153,12 +186,26 @@ namespace mbi.gallery
             }
         }
 
-        /// <summary>RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body.</summary>
-        private static WindowContent RebarX()
+        /// <summary>
+        /// RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body. The open
+        /// page carries its empty state's choice and action, as 6e2 holds them (#497).
+        /// </summary>
+        private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText)
         {
-            var schedule = new WindowPage("rebarx.schedule", "Bar schedule") { Count = 3 };
+            // The empty state's choice and action, as RebarXFirstVersionTests holds them: Choose element (Pile, Footing), then
+            // Recognize this workbook (6e2, #497).
+            var none = new ButtonAction(() => { });
+            var choose = new PageChoice("rebarx.choose-element", "Choose element", null, new[]
+            {
+                new PageAction("rebarx.element.pile", "Pile", null, none),
+                new PageAction("rebarx.element.footing", "Footing", null, none),
+            });
+            var page = new WindowPage("rebarx.schedule", "Bar schedule",
+                emptyText: emptyText ? "Fixture: This workbook has no RebarX tables yet. Choose an element, then recognize the workbook." : null,
+                emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, none), emptyChoice: choose) { Count = 3 };
+            arrange?.Invoke(page);
             var inputs = new WindowPage("rebarx.inputs", "Inputs");
-            var piles = new PageElement("rebarx.piles", "Piles", new[] { schedule, inputs });
+            var piles = new PageElement("rebarx.piles", "Piles", new[] { page, inputs });
             return new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) });
         }
 
@@ -169,7 +216,8 @@ namespace mbi.gallery
             foreach (Control part in Descendants(form))
             {
                 string type = part.GetType().Name;
-                if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot")
+                if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot"
+                    || type == "EmptyState" || type == "Skeleton")
                     yield return new Marker(type, part);
                 // B1a while B takes a width, and B1b while B is wider than its icons. Read from B's width, not Visible: a form
                 // that is not shown reads every part as not visible (#872's gate, tests SHOULD-5).
@@ -202,10 +250,40 @@ namespace mbi.gallery
             }
         }
 
-        /// <summary>No product content: every page and tab has no body, so the view draws its empty page.</summary>
+        /// <summary>
+        /// Windows' own frame calls, with «Animation effects» read as off: C's skeleton is captured still, whatever the
+        /// desktop's setting (#903 -7863016354, point 6).
+        /// </summary>
+        private sealed class StillFrameApi : IWindowFrameApi
+        {
+            public static readonly StillFrameApi Instance = new StillFrameApi();
+            private static readonly IWindowFrameApi Native = NativeWindowFrameApi.Instance;
+
+            public IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam) => Native.DefWindowProc(hwnd, msg, wParam, lParam);
+            public int ResizeFrameHeight(IntPtr hwnd) => Native.ResizeFrameHeight(hwnd);
+            public int ResizeFrameWidth(IntPtr hwnd) => Native.ResizeFrameWidth(hwnd);
+            public int ResizeCornerWidth(IntPtr hwnd) => Native.ResizeCornerWidth(hwnd);
+            public bool IsMaximized(IntPtr hwnd) => Native.IsMaximized(hwnd);
+            public void FrameChanged(IntPtr hwnd) => Native.FrameChanged(hwnd);
+            public bool SetEdgeColour(IntPtr hwnd, Color colour) => Native.SetEdgeColour(hwnd, colour);
+            public void SystemCommand(IntPtr hwnd, int command) => Native.SystemCommand(hwnd, command);
+            public void TrackNonClientLeave(IntPtr hwnd) => Native.TrackNonClientLeave(hwnd);
+            public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) => Native.SetExplorerLook(hwnd, on, dark);
+            public bool AnimatesClientArea() => false;
+        }
+
+        /// <summary>No product body: every page and tab has none, so the view draws the open page's empty state.</summary>
         private sealed class NoBodies : IShellContent
         {
-            public WindowContent Content => new WindowContent(new PageGroup[0]);
+            private readonly WindowContent _content;
+
+            public NoBodies(WindowContent content)
+            {
+                _content = content;
+            }
+
+            // The product's own content, which the view reads again at each Redraw.
+            public WindowContent Content => _content;
 
             public Control CreatePageBody(string pageId) => null;
 
