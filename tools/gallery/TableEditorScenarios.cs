@@ -19,7 +19,7 @@ namespace mbi.gallery
     /// once in Windows' own colours for a contrast theme. The window gives a page body no theme or DPI yet (R4 adds the
     /// path), so the editor is drawn alone, filling a plain window as wide as the page, and the scenario passes it the
     /// window's colours and DPI as the window will. Only the owner's choices are drawn: the flat × after the key, frozen
-    /// (#147 -7768873517). Typing, the refusal, the row menu, focus, selection and paste are part 2's states; waits and findings are later parts'.
+    /// (#147 -7768873517). Typing, the refusal, the row menu, focus, selection and paste are part 2's states; waits, findings and Excel's refusals part 3's.
     /// </summary>
     public static class TableEditorScenarios
     {
@@ -55,6 +55,7 @@ namespace mbi.gallery
             foreach (KeyValuePair<string, WindowTheme> theme in Themes())
             {
                 foreach (Scenario scenario in States(theme.Key, theme.Value)) yield return scenario;
+                foreach (Scenario scenario in Answers(theme.Key, theme.Value)) yield return scenario;
             }
 
             // A contrast theme, simulated: the gallery does not change Windows' settings, so the picture shows the editor's
@@ -262,6 +263,61 @@ namespace mbi.gallery
                 Whole(h),
                 Cell(h, 5, "Pile", "Pile mark in Arabic, laid out by bidi in a left-to-right grid (#566), frozen with its column"),
                 Cell(h, 5, "Easting", "Arabic-Indic digits are text to Excel: refused, the editor kept open"),
+            });
+        }
+
+        // ---- the answers part (W-S7 part 3): waits, findings and Excel's refusals ----
+
+        private static IEnumerable<Scenario> Answers(string name, WindowTheme theme)
+        {
+            yield return Make("Piles, edits waiting for Excel", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h =>
+                {
+                    TableEditor e = h.Editor;
+                    e.SetPending(e.EditorRows[1], "Easting", true);
+                    e.SetRowPending(e.EditorRows[2], RowPending.Deleted);
+                    TableEditorRow added = e.InsertRow(new Dictionary<string, CellValue> { { "Pile", CellValue.FromText("B-03") }, { "Type", CellValue.FromText("P2") } });
+                    e.SetRowPending(added, RowPending.Added);
+                    e.ClearSelection();
+                }, h => h.Editor.EditorRows.Count == 6, h => new[]
+            {
+                Whole(h),
+                Cell(h, 1, "Easting", "Waiting cell: warning-300 at 0.75, warning-600 text; tooltip 'Waiting for Excel'"),
+                Cell(h, 2, "Pile", "Row waiting to be deleted: destructive-600, struck, 2-px edge; × off"),
+                Cell(h, 5, "Pile", "Row added, waiting: info text and 2-px edge, at the end"),
+            });
+
+            yield return Make("Piles, a waiting cell and an added row selected", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h =>
+                {
+                    TableEditor e = h.Editor;
+                    e.SetPending(e.EditorRows[1], "Easting", true);
+                    TableEditorRow added = e.InsertRow(new Dictionary<string, CellValue> { { "Pile", CellValue.FromText("B-03") } });
+                    e.SetRowPending(added, RowPending.Added);
+                    e.Focus();
+                    e.CurrentCell = e.Rows[1].Cells["Easting"];
+                    e.Rows[5].Cells["Pile"].Selected = true;
+                    h.RevealFocusCues();
+                }, h => h.Editor.ContainsFocus, h => new[]
+            {
+                Whole(h),
+                Cell(h, 1, "Easting", "Selected waiting cell: its fill kept, a 2-px frame in Highlight (#147 N3)"),
+                Cell(h, 5, "Pile", "Selected added row's cell: the edge on a 2-px gutter in the row's background"),
+            });
+
+            yield return Make("Piles, findings and Excel's refusals", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h =>
+                {
+                    TableEditor e = h.Editor;
+                    e.SetFinding(e.EditorRows[0], "Toe", mbi.platform.validation.Severity.Warning, "The toe is above the cut-off of the next pile.");
+                    e.ShowConflict(e.EditorRows[1], "Easting", CellValue.FromNumber(512344.1), "Excel holds another value: it was changed by hand.");
+                    e.ShowRefusedDelete(e.EditorRows[3], "Excel refused the delete: the sheet is protected.");
+                }, null, h => new[]
+            {
+                Whole(h),
+                Cell(h, 0, "Toe", "Warning on its glyph, 'Warning:' first; the row in warning-600"),
+                Cell(h, 1, "Easting", "Conflict: Excel's value shown again, its words on the glyph; the row in destructive-600"),
+                RowHeaderOf(h, 3, "Refused delete: the row header's glyph, 'Error:' first"),
             });
         }
 

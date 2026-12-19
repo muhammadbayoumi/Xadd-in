@@ -81,7 +81,7 @@ namespace Platform.Tests.Window
                 EditsCommitted += (s, e) => Batches.Add(e);
                 PasteRefused += (s, e) => Refused.Add(e);
                 DeleteRequested += (s, e) => Deletes.Add(e);
-                ShowInSheetRequested += (s, e) => Shown.Add(e.Row);
+                ShowInSheetRequested += (s, e) => ShownInSheet.Add(e.Row);
             }
 
             public List<Exception> DataErrors { get; } = new List<Exception>();
@@ -89,7 +89,7 @@ namespace Platform.Tests.Window
             public List<EditsCommittedEventArgs> Batches { get; } = new List<EditsCommittedEventArgs>();
             public List<PasteRefusedEventArgs> Refused { get; } = new List<PasteRefusedEventArgs>();
             public List<RowDeleteEventArgs> Deletes { get; } = new List<RowDeleteEventArgs>();
-            public List<TableEditorRow> Shown { get; } = new List<TableEditorRow>();
+            public List<TableEditorRow> ShownInSheet { get; } = new List<TableEditorRow>();
 
             public bool Press(Keys keys) => ProcessDataGridViewKey(new KeyEventArgs(keys));
 
@@ -245,9 +245,10 @@ namespace Platform.Tests.Window
                 Assert.True(editor.PasteText("B-01\tP1\t9\r\nB-02\tP2\t10\t3\r\n"));
 
                 EditsCommittedEventArgs batch = Assert.Single(editor.Batches);
-                Assert.Equal(new[] { "Pile", "Type", "Easting" }, batch.Edits.Select(e => e.Header));
-                Assert.Equal(T("P2"), batch.Edits[1].Before);
-                Assert.Equal(T("P1"), batch.Edits[1].After);
+                // B-01 is pasted over B-01: no edit (#979).
+                Assert.Equal(new[] { "Type", "Easting" }, batch.Edits.Select(e => e.Header));
+                Assert.Equal(T("P2"), batch.Edits[0].Before);
+                Assert.Equal(T("P1"), batch.Edits[0].After);
                 TableEditorRow b02 = Assert.Single(batch.Inserted);
                 Assert.True(b02.IsNew);
                 Assert.Equal(string.Empty, b02.Key);
@@ -361,7 +362,7 @@ namespace Platform.Tests.Window
                 editor.RowMenu.Items[0].PerformClick();
                 editor.RowMenu.Items[1].PerformClick();
                 Assert.Same(editor.FindRow("A-02"), Assert.Single(editor.Deletes).Row);
-                Assert.Same(editor.FindRow("A-02"), Assert.Single(editor.Shown));
+                Assert.Same(editor.FindRow("A-02"), Assert.Single(editor.ShownInSheet));
 
                 // A row the window added is not in the sheet yet.
                 editor.InsertRow(new Dictionary<string, CellValue> { ["Pile"] = T("C-01") });
@@ -424,7 +425,7 @@ namespace Platform.Tests.Window
                 editor.Press(Keys.Escape);
                 editor.BeginLoading();
                 Assert.False(editor.PasteText("9"));
-                Assert.False(editor.Press(Keys.Delete) && editor.Batches.Count > 0);
+                editor.Press(Keys.Delete);
                 Assert.Empty(editor.Batches);
             });
         }
@@ -432,13 +433,15 @@ namespace Platform.Tests.Window
         // ---------------------------------------------------------------------------------------------------------------
         // #932's gate, round 1
 
-        [Fact]
-        public void Ctrl_0_that_clears_one_cell_sends_it_alone_as_one_edit()
+        [Theory]
+        [InlineData(Keys.D0)]
+        [InlineData(Keys.NumPad0)]
+        public void Ctrl_0_that_clears_one_cell_sends_it_alone_as_one_edit(Keys zero)
         {
             With(editor =>
             {
                 editor.CurrentCell = editor.Rows[0].Cells["Length"];
-                Assert.True(editor.Press(Keys.Control | Keys.D0));
+                Assert.True(editor.Press(Keys.Control | zero));
                 CellEditedEventArgs edit = Assert.Single(editor.Edited);
                 Assert.Equal("Length", edit.Header);
                 Assert.Equal(N(12), edit.Before);
@@ -564,6 +567,20 @@ namespace Platform.Tests.Window
                 Assert.False(editor.PasteFromClipboard(() => null));
                 Assert.Single(editor.Refused);
             });
+        }
+        [Fact]
+        public void A_grid_closed_while_a_changed_value_is_being_typed_throws_nothing_and_sends_nothing()
+        {
+            var form = new Form { ShowInTaskbar = false, Size = new Size(900, 400) };
+            var editor = new TestEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight)) { Dock = DockStyle.Fill };
+            form.Controls.Add(editor);
+            IntPtr unused = form.Handle;
+            editor.Bind(PilesRead());
+            editor.Type(0, "Length", "99");
+            form.Dispose();
+            Assert.True(editor.IsDisposed);
+            Assert.Empty(editor.Edited);
+            Assert.Empty(editor.DataErrors);
         }
     }
 }
