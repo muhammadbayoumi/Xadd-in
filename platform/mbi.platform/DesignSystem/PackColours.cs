@@ -27,5 +27,21 @@ namespace mbi.platform.designsystem
                 (int)Math.Round(over.G * a + under.G * (1 - a)),
                 (int)Math.Round(over.B * a + under.B * (1 - a)));
         }
+
+        /// <summary>WCAG 2.2's contrast ratio of two opaque colours, (L1 + 0.05) / (L2 + 0.05), from 1 to 21.</summary>
+        internal static double ContrastRatio(Color a, Color b)
+        {
+            double la = Luminance(a), lb = Luminance(b);
+            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        }
+
+        /// <summary>WCAG 2.2's relative luminance of an sRGB colour.</summary>
+        private static double Luminance(Color c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+
+        private static double Linear(int channel)
+        {
+            double s = channel / 255.0;
+            return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
     }
 }

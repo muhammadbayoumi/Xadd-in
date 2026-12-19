@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using mbi.platform.editing;
+using mbi.platform.validation;
 
 namespace mbi.platform.window
 {
@@ -37,7 +38,12 @@ namespace mbi.platform.window
         private DataGridViewCell _refusal;
         private string _refusalText;
 
-        /// <summary>Raised when the user commits a value in one cell that passed stage 1, or clears one cell.</summary>
+        /// <summary>
+        /// Raised when the user commits a value in one cell that passed stage 1, or clears one cell. It is raised inside
+        /// Windows' move to the next cell: a handler that reads the table again must not call <see cref="Bind"/> before it
+        /// returns, or the current cell goes back to the edited one and the user's Enter or Tab is lost (#979). The window
+        /// sends the edit and binds the read that follows from its own turn of the message loop.
+        /// </summary>
         public event EventHandler<CellEditedEventArgs> CellEdited;
 
         /// <summary>Raised once for a gesture that changed several cells or added rows: a paste, or Delete over a selection.</summary>
@@ -82,11 +88,12 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
         /// <exception cref="ArgumentException">A value names no column of the table.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not a place in the grid.</exception>
-        /// <exception cref="InvalidOperationException">The table is still being read.</exception>
+        /// <exception cref="InvalidOperationException">The table is still being read, or cannot be changed now (<see cref="SetReadOnly"/>).</exception>
         public TableEditorRow InsertRow(IReadOnlyDictionary<string, CellValue> values, int position = -1)
         {
             if (values == null) throw new ArgumentNullException(nameof(values));
             if (_loading) throw new InvalidOperationException("The table is still being read.");
+            if (_readOnlyReason != null) throw new InvalidOperationException("The table cannot be changed now.");
             if (position < -1 || position > _rows.Count) throw new ArgumentOutOfRangeException(nameof(position));
             TableEditorRow row = NewRow(values);
             EndEditing();
@@ -101,9 +108,11 @@ namespace mbi.platform.window
         /// <summary>
         /// Pastes a block of tab-separated lines at the current cell, as Excel's clipboard gives it, as one batch (#147
         /// stage 3 row 28). Lines past the last row become rows inserted at the end. A block that reaches a derived column,
-        /// runs past the last column, or holds a value stage 1 refuses is refused whole: nothing is applied, the first cell
-        /// that refused it shows why on its glyph, and <see cref="PasteRefused"/> names it. Otherwise
-        /// <see cref="EditsCommitted"/> is raised once. Returns whether it was applied.
+        /// runs past the last column, reaches a row waiting to be deleted (#147 N10), or holds a value stage 1 refuses, or a
+        /// paste into a table that cannot be changed now (<see cref="SetReadOnly"/>), is refused whole: nothing is applied,
+        /// the first cell that refused it shows why on its glyph, and <see cref="PasteRefused"/> names it. Otherwise
+        /// <see cref="EditsCommitted"/> is raised once, with the cells it changed; a block that changes nothing raises
+        /// nothing. Returns whether it was applied.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
         public bool PasteText(string text)
@@ -111,6 +120,11 @@ namespace mbi.platform.window
             if (text == null) throw new ArgumentNullException(nameof(text));
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
             ClearRefusal();
+            if (_readOnlyReason != null)
+            {
+                DataGridViewCell at = CurrentCell;
+                return RefusePaste(at, Columns[at.ColumnIndex].Name, TableRowAt(at.RowIndex), 1, _readOnlyReason);
+            }
 
             List<string[]> block = ClipboardBlock(text);
             int width = block.Max(l => l.Length);
@@ -142,6 +156,8 @@ namespace mbi.platform.window
                 int gridIndex = startRow + r;
                 TableEditorRow row = gridIndex < Rows.Count ? TableRowAt(gridIndex) : null;
                 Dictionary<string, CellValue> inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
+                if (row != null && row.Pending == RowPending.Deleted)
+                    return RefusePaste(Rows[gridIndex].Cells[targets[0].Index], targets[0].Name, row, r + 1, _words.DeletingRowLocked);
                 for (int c = 0; c < block[r].Length; c++)
                 {
                     ColumnSpec spec = _schema.FindColumn(targets[c].Name);
@@ -154,12 +170,14 @@ namespace mbi.platform.window
                         DataGridViewCell at = row == null ? null : Rows[gridIndex].Cells[targets[c].Index];
                         return RefusePaste(at, spec.Header, row, r + 1, refused.Message);
                     }
-                    if (row != null) edits.Add(new CellEditedEventArgs(row, spec.Header, row[spec.Header], value));
-                    else inserted[spec.Header] = value;
+                    // A cell pasted with the value it holds is no edit, as a value typed back is none (#979).
+                    if (row == null) inserted[spec.Header] = value;
+                    else if (value != row[spec.Header]) edits.Add(new CellEditedEventArgs(row, spec.Header, row[spec.Header], value));
                 }
                 if (inserted != null) insertedValues.Add(inserted);
             }
 
+            if (edits.Count == 0 && insertedValues.Count == 0) return true;
             foreach (CellEditedEventArgs edit in edits) SetValue(edit.Row, edit.Header, edit.After);
             var insertedRows = new List<TableEditorRow>();
             foreach (Dictionary<string, CellValue> values in insertedValues)
@@ -271,7 +289,8 @@ namespace mbi.platform.window
         /// </summary>
         internal bool PasteFromClipboard(Func<string> read)
         {
-            if (CurrentCell == null || _loading) return false;
+            // The × is no place to paste: nothing is read, as PasteText does nothing there (#979).
+            if (CurrentCell == null || _loading || Columns[CurrentCell.ColumnIndex].Name == DeleteColumnName) return false;
             string text;
             try
             {
@@ -286,8 +305,15 @@ namespace mbi.platform.window
             return text != null && PasteText(text);
         }
 
-        /// <summary>The clipboard's text, or null when it holds none; Windows' refusal is thrown as it comes.</summary>
-        private static string ReadClipboard() => Clipboard.ContainsText() ? Clipboard.GetText() : null;
+        /// <summary>
+        /// The clipboard's text, or null when it holds none; Windows' refusal is thrown as it comes. One read: a check
+        /// first and a read after could find the text gone between them and paste nothing over the cell (#979).
+        /// </summary>
+        private static string ReadClipboard()
+        {
+            string text = Clipboard.GetText();
+            return text.Length == 0 ? null : text;
+        }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="rowIndex"/> is not a row of the grid.</exception>
@@ -387,6 +413,7 @@ namespace mbi.platform.window
                 return;
             }
             row.Set(spec.Header, after);
+            EndAnswers(row, spec.Header);
             Recompute();
             ApplyTips();
             CellEdited?.Invoke(this, new CellEditedEventArgs(row, spec.Header, _editBefore, after));
@@ -508,12 +535,17 @@ namespace mbi.platform.window
                 DataGridViewRow gridRow;
                 if (_gridRowOf.TryGetValue(row, out gridRow) && DeleteOffReason(gridRow.Index) == null) allowed.Add(row);
             }
+            foreach (TableEditorRow row in allowed) EndAnswers(row, null);
             if (allowed.Count > 0) DeleteRequested?.Invoke(this, new RowDeleteEventArgs(allowed.AsReadOnly()));
         }
 
-        /// <summary>Delete over cells, or Ctrl+0: the typed cells among them become blank, as one batch checked by stage 1.</summary>
+        /// <summary>
+        /// Delete over cells, or Ctrl+0: the typed cells among them become blank, as one batch checked by stage 1. A cell of a
+        /// row waiting to be deleted refuses the whole clear (#147 N10); a table that cannot be changed now clears nothing.
+        /// </summary>
         private void ClearCells(IReadOnlyList<DataGridViewCell> cells)
         {
+            if (_readOnlyReason != null) return;
             ClearRefusal();
             var edits = new List<CellEditedEventArgs>();
             foreach (DataGridViewCell cell in cells.OrderBy(c => c.RowIndex).ThenBy(c => Columns[c.ColumnIndex].DisplayIndex))
@@ -522,6 +554,11 @@ namespace mbi.platform.window
                 TableEditorRow row = TableRowAt(cell.RowIndex);
                 ColumnSpec spec = _schema.FindColumn(Columns[cell.ColumnIndex].Name);
                 if (row == null || spec == null || row[spec.Header].IsBlank) continue;
+                if (row.Pending == RowPending.Deleted)
+                {
+                    ShowRefusal(cell, _words.DeletingRowLocked);
+                    return;
+                }
                 TableProblem refused = TableReading.CheckCell(_schema, spec.Header, CellValue.Empty, row.Key, row.SheetRow);
                 if (refused != null)
                 {
@@ -538,10 +575,12 @@ namespace mbi.platform.window
             else EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(edits.AsReadOnly(), new TableEditorRow[0]));
         }
 
+        /// <summary>A value the user pasted or cleared: Excel's refusal of that cell has been acted on (#147 S5).</summary>
         private void SetValue(TableEditorRow row, string header, CellValue value)
         {
             row.Set(header, value);
             _gridRowOf[row].Cells[Columns[header].Index].Value = value;
+            EndAnswers(row, header);
         }
 
         private TableEditorRow NewRow(IReadOnlyDictionary<string, CellValue> values)
@@ -583,34 +622,29 @@ namespace mbi.platform.window
         // ---------------------------------------------------------------------------------------------------------------
         // The refusal's glyph: Windows' error glyph, the owner's «دائرة Windows» (#147 -7748702806)
 
+        /// <summary>
+        /// Shows a stage-1 refusal on the cell's glyph, "Error:" first, and on its row header's: while Windows' editor covers
+        /// the cell, the row header shows the glyph (#147 item 11). It stands over Excel's answer and the read's finding.
+        /// </summary>
         private void ShowRefusal(DataGridViewCell cell, string message)
         {
             if (_refusal != null && _refusal != cell) ClearRefusal();
             _refusal = cell;
-            _refusalText = _words.ErrorPrefix + " " + message;
-            RefreshRefusal(cell);
+            _refusalText = Prefixed(Severity.Error, message);
+            RefreshCell(cell);
+            RowChanged(cell.OwningRow);
         }
 
+        /// <summary>Takes the refusal back: the cell and its row show what stands under it again.</summary>
         private void ClearRefusal()
         {
             if (_refusal == null) return;
             DataGridViewCell cell = _refusal;
             _refusal = null;
             _refusalText = null;
-            if (cell.DataGridView == this) RefreshRefusal(cell);
-        }
-
-        /// <summary>
-        /// The refused cell's glyph and words, and its row header's: while Windows' editor covers the cell, the row header
-        /// shows the glyph (#147 item 11). A table with no row header shows the cell's only.
-        /// </summary>
-        private void RefreshRefusal(DataGridViewCell cell)
-        {
-            string text = cell == _refusal ? _refusalText : string.Empty;
-            cell.ErrorText = text;
-            if (RowHeadersVisible) cell.OwningRow.ErrorText = text;
-            RoomForColumn(cell.OwningColumn, takeBack: false);
-            PadCell(cell);
+            if (cell.DataGridView != this) return;
+            RefreshCell(cell);
+            RowChanged(cell.OwningRow);
         }
 
         /// <summary>

@@ -34,6 +34,31 @@ namespace mbi.platform.window
 
         /// <summary>A paste Windows refused because another program holds the clipboard.</summary>
         public string ClipboardBusy { get; set; } = Pending;
+
+        /// <summary>A finding that is a warning starts with this, on its glyph (#147 item 4).</summary>
+        public string WarningPrefix { get; set; } = "Warning:";
+
+        /// <summary>A cell waiting for Excel, on its tooltip (design 3.6.4 step 5: «waiting for Excel»).</summary>
+        public string Waiting { get; set; } = "Waiting for Excel";
+
+        /// <summary>Why the × of a row already waiting to be deleted is off.</summary>
+        public string AlreadyDeleting { get; set; } = Pending;
+
+        /// <summary>Why a row waiting to be deleted takes no edit, paste or clear (#147 N10).</summary>
+        public string DeletingRowLocked { get; set; } = Pending;
+    }
+
+    /// <summary>What a row shown in the editor waits for Excel to do (#555: a batch written, waiting, or refused).</summary>
+    public enum RowPending
+    {
+        /// <summary>Nothing.</summary>
+        None,
+
+        /// <summary>The row was added in the window and Excel does not hold it yet.</summary>
+        Added,
+
+        /// <summary>The row was deleted in the window and Excel still holds it.</summary>
+        Deleted,
     }
 
     /// <summary>
@@ -170,6 +195,9 @@ namespace mbi.platform.window
 
         /// <summary>Whether the row was added in the window and is not in the table yet.</summary>
         public bool IsNew => SheetRow == 0;
+
+        /// <summary>What the row waits for Excel to do; the window marks it (<c>TableEditor.SetRowPending</c>).</summary>
+        public RowPending Pending { get; internal set; }
 
         /// <summary>The value under one of the table's headers, matched trimmed and ignoring case; empty when there is none.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="header"/> is null.</exception>

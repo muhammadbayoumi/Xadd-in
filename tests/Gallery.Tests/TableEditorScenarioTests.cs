@@ -37,6 +37,9 @@ namespace Gallery.Tests
             "Settings, choice list open",
             "Piles, paste past the last row",
             "Piles, an Arabic pile mark",
+            "Piles, edits waiting for Excel",
+            "Piles, a waiting cell and an added row selected",
+            "Piles, findings and Excel's refusals",
         };
 
         [Fact]
