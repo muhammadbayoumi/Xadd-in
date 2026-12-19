@@ -1,0 +1,270 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.window;
+using mbi.window.core;
+using Oxygen.Tokens;
+using Platform.Tests.Editing;
+using Xunit;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// The window's table for a module (R4, #310; IShellContext.CreateTable): made by the view in its colours and at its DPI,
+    /// drawn again when either changes, and showing the shell's empty state under its headers while it holds no row (#915).
+    /// No window is shown: handles are made, and nothing is drawn on screen.
+    /// </summary>
+    public class TableViewTests
+    {
+        private static readonly WindowTheme Light = WindowTheme.From(PackRegistry.ClayLight);
+        private static readonly WindowTheme Dark = WindowTheme.From(PackRegistry.ClayDark);
+
+        private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
+        {
+            new ColumnSpec("Pile", ColumnType.Text, true),
+            new ColumnSpec("Length", ColumnType.Number, false),
+        }, new TableSheetLayout("Piles"));
+
+        private static TableSnapshot Read(params CellValue[][] rows)
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), rows);
+            return store.Read(Piles).Snapshot;
+        }
+
+        private static TableSnapshot TwoPiles() => Read(
+            new[] { CellValue.FromText("A-01"), CellValue.FromNumber(12) },
+            new[] { CellValue.FromText("A-02"), CellValue.FromNumber(14) });
+
+        // A view over a window whose handle is made, never shown, with one table put in a form as a body would be.
+        private static void With(WindowTheme theme, Action<TestWindow, WindowView, TableView> act)
+        {
+            var api = new FakeControlThemeApi();
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, theme, new DrawnFrameTests.FakeApi(), api))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                TableView table = view.CreateTable(Piles);
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(800, 400) })
+                {
+                    table.Dock = DockStyle.Fill;
+                    form.Controls.Add(table);
+                    IntPtr made = form.Handle;
+                    table.PerformLayout();
+                    act(window, view, table);
+                }
+            }
+        }
+
+        [Fact]
+        public void A_new_table_is_drawn_in_the_window_s_pack_and_holds_its_empty_state_under_the_headers()
+        {
+            With(Dark, (window, view, table) =>
+            {
+                Assert.Equal(PackRegistry.ClayDark.Id, table.Editor.Colours.Name);
+                Assert.Equal(Dark.Background, table.BackColor);
+                Assert.True(table.ShowsEmpty);
+                Control empty = table.EmptyStateControl;
+                Assert.IsType<EmptyState>(empty);
+                Assert.Equal(0, table.Controls.GetChildIndex(empty));
+                // The headers stay (#915): the empty state starts under them and covers the rest.
+                Assert.Equal(table.Editor.ColumnHeadersHeight, empty.Top);
+                Assert.Equal(table.ClientSize.Height, empty.Bottom);
+                Assert.Equal(table.ClientSize.Width, empty.Width);
+                Assert.Equal(TableEditorWords.Pending, WordsOf(empty));
+                Assert.Contains(table, view.Tables);
+            });
+        }
+
+        [Fact]
+        public void A_read_with_rows_hides_the_empty_state_and_one_with_none_shows_it_again()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                Assert.False(table.ShowsEmpty);
+                Assert.Equal(2, table.Editor.RowCount);
+
+                table.BeginLoading();
+                Assert.True(table.Editor.IsLoading);
+                Assert.False(table.ShowsEmpty);
+
+                table.Bind(Read());
+                Assert.True(table.ShowsEmpty);
+            });
+        }
+
+        [Fact]
+        public void The_empty_state_says_the_module_s_words_and_offers_its_action()
+        {
+            With(Light, (window, view, table) =>
+            {
+                int pressed = 0;
+                var add = new PageAction("rebarx.piles.add", "Add pile", null, new ButtonAction(() => pressed++));
+                table.SetEmpty("No piles yet.", null, add);
+
+                Assert.Equal("No piles yet.", WordsOf(table.EmptyStateControl));
+                Button action = Descendants(table.EmptyStateControl).OfType<Button>().Single(b => b.Name == "C1.action");
+                Assert.Equal("Add pile", action.Text);
+                // As a click: PerformClick does nothing in a window that is never shown.
+                typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(action, new object[] { EventArgs.Empty });
+                Assert.Equal(1, pressed);
+
+                table.SetEmpty(null, null, null);
+                Assert.Equal(TableEditorWords.Pending, WordsOf(table.EmptyStateControl));
+            });
+        }
+
+        [Fact]
+        public void A_theme_change_draws_every_table_again_including_one_in_a_body_not_open_now()
+        {
+            With(Dark, (window, view, shown) =>
+            {
+                using (TableView waiting = view.CreateTable(Piles))
+                {
+                    Control before = shown.EmptyStateControl;
+
+                    view.ApplyTheme(Light);
+
+                    foreach (TableView table in new[] { shown, waiting })
+                    {
+                        Assert.Equal(PackRegistry.ClayLight.Id, table.Editor.Colours.Name);
+                        Assert.Equal(Light.Background, table.BackColor);
+                        Assert.Equal(Light.Background, table.EmptyStateControl.BackColor);
+                    }
+                    // The empty state is made anew in the new colours, and the old one is gone.
+                    Assert.NotSame(before, shown.EmptyStateControl);
+                    Assert.True(before.IsDisposed);
+                    Assert.True(shown.ShowsEmpty);
+
+                    view.ApplyTheme(WindowTheme.Contrast());
+                    Assert.True(waiting.Editor.Colours.IsContrast);
+                }
+            });
+        }
+
+        [Fact]
+        public void A_dpi_change_sizes_every_table_again()
+        {
+            With(Light, (window, view, table) =>
+            {
+                float wordsAt96 = table.EmptyStateControl.Font.Size;
+                float gridAt96 = table.Editor.Font.Size;
+
+                ChangeDpi(window, 144);
+
+                Assert.Equal(wordsAt96 * 1.5f, table.EmptyStateControl.Font.Size, 1);
+                Assert.Equal(gridAt96 * 1.5f, table.Editor.Font.Size, 1);
+                Assert.Equal(table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
+
+                // A table made after the change takes the window's DPI at once.
+                using (TableView later = view.CreateTable(Piles))
+                    Assert.Equal(table.EmptyStateControl.Font.Size, later.EmptyStateControl.Font.Size, 1);
+            });
+        }
+
+        [Fact]
+        public void A_disposed_table_is_dropped_and_the_view_disposes_the_ones_left()
+        {
+            TableView left;
+            using (var window = new TestWindow())
+            {
+                var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi());
+                TableView gone = view.CreateTable(Piles);
+                left = view.CreateTable(Piles);
+                gone.Dispose();
+                Assert.DoesNotContain(gone, view.Tables);
+                Assert.Contains(left, view.Tables);
+
+                view.ApplyTheme(Dark);
+                view.Dispose();
+
+                Assert.True(left.IsDisposed);
+                Assert.Empty(view.Tables);
+                Assert.Throws<ObjectDisposedException>(() => view.CreateTable(Piles));
+            }
+        }
+
+        [Fact]
+        public void The_view_refuses_no_schema_and_gives_the_host_s_native_look_to_the_grid()
+        {
+            With(Dark, (window, view, table) =>
+            {
+                Assert.Throws<ArgumentNullException>(() => view.CreateTable(null));
+                Assert.IsType<FakeControlThemeApi>(table.Editor.ThemeApi);
+            });
+        }
+
+        private static string WordsOf(Control empty) =>
+            Descendants(empty).OfType<System.Windows.Forms.Label>().Single().Text;
+
+        private static System.Collections.Generic.IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control grandchild in Descendants(child)) yield return grandchild;
+            }
+        }
+
+        private const int WM_DPICHANGED = 0x02E0;
+
+        private static void ChangeDpi(TestWindow window, int dpi)
+        {
+            IntPtr rect = Marshal.AllocHGlobal(16);
+            try
+            {
+                Marshal.WriteInt32(rect, 0, 0);
+                Marshal.WriteInt32(rect, 4, 0);
+                Marshal.WriteInt32(rect, 8, 900);
+                Marshal.WriteInt32(rect, 12, 600);
+                var m = Message.Create(window.Handle, WM_DPICHANGED, new IntPtr((dpi << 16) | dpi), rect);
+                window.Send(ref m);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(rect);
+            }
+        }
+
+        private sealed class FakeControlThemeApi : IControlThemeApi
+        {
+            public void SetDarkParts(IntPtr hwnd, bool dark)
+            {
+            }
+        }
+
+        // A real hidden owner, never shown, as WindowPartsTests' window.
+        private sealed class TestWindow : ShellWindow
+        {
+            private readonly Form _owner;
+
+            public TestWindow() : this(new Form { ShowInTaskbar = false })
+            {
+            }
+
+            private TestWindow(Form owner) : base(new Platform.Tests.Hosting.FakeShellWindowApi(), owner.Handle, 600, 400)
+            {
+                _owner = owner;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing) _owner.Dispose();
+            }
+
+            protected override void ShowCore(IWin32Window owner)
+            {
+            }
+
+            public void Send(ref Message m) => WndProc(ref m);
+        }
+    }
+}

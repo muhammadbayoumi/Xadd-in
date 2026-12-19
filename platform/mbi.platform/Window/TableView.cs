@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.window.core;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// A module's table in the window (R4, #310; the coordinator's ruling A, #303 and #306): the window's
+    /// <see cref="TableEditor"/>, and over its body, under its column headers, the shell's centred empty state while the table
+    /// holds no row and is not being read (#915: the headers stay, so the user sees what the table holds). The window makes
+    /// it (<see cref="IShellContext.CreateTable"/>) in its own colours and at its DPI, and draws it again when either changes,
+    /// so no module themes a table itself. A module puts it in a page's or a tab's body and reads into it with
+    /// <see cref="Bind"/>; it sets the grid up (derived columns, fallbacks, tips) through <see cref="Editor"/>. UI thread only.
+    /// </summary>
+    public sealed class TableView : Panel
+    {
+        private readonly TableEditor _editor;
+        private WindowTheme _theme;
+        private int _dpi = DpiScale.Default;
+        private Font _font;
+        private EmptyState _empty;
+        // Whether the empty state is meant to show: its own Visible reads false until the window is shown.
+        private bool _emptyShown;
+        // Until the window's words for a table are written (#296, paused), an empty table says so, as the editor does.
+        private string _emptyText = TableEditorWords.Pending;
+        private PageChoice _emptyChoice;
+        private PageAction _emptyAction;
+
+        /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
+        /// <param name="schema">The table.</param>
+        /// <param name="theme">The window's colours.</param>
+        /// <param name="dpi">The window's DPI; zero or less means 96.</param>
+        /// <param name="themeApi">The host's seam for the grid's native parts in a dark pack, or null for Windows' default look.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> or <paramref name="theme"/> is null.</exception>
+        internal TableView(TableSchema schema, WindowTheme theme, int dpi, IControlThemeApi themeApi)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            BackColor = theme.Background;
+            _editor = new TableEditor(schema, TableEditorColours.For(theme)) { ThemeApi = themeApi, Dock = DockStyle.Fill };
+            Controls.Add(_editor);
+            // A row added or gone (a read, or the input part's own rows) shows or hides the empty state; a new header height
+            // (a DPI, a font) moves it.
+            _editor.RowsAdded += (s, e) => ShowEmpty();
+            _editor.RowsRemoved += (s, e) => ShowEmpty();
+            _editor.ColumnHeadersHeightChanged += (s, e) => PlaceEmpty();
+            ApplyDpi(dpi);
+        }
+
+        /// <summary>The grid: for its derived columns, fallbacks and tips. Read into the table through <see cref="Bind"/>.</summary>
+        public TableEditor Editor => _editor;
+
+        /// <summary>Whether the empty state shows: the table holds no row and is not being read.</summary>
+        public bool ShowsEmpty => _emptyShown;
+
+        /// <summary>The empty state, for tests and the gallery's markers; null until the view is made.</summary>
+        internal Control EmptyStateControl => _empty;
+
+        /// <summary>Shows a read of the table (<see cref="TableEditor.Bind"/>); with no row, the empty state under the headers.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
+        /// <exception cref="ArgumentException">The read is of another table.</exception>
+        public void Bind(TableSnapshot snapshot)
+        {
+            _editor.Bind(snapshot);
+            ShowEmpty();
+        }
+
+        /// <summary>Covers the grid with the editor's skeleton while the table is read; the empty state waits for the read.</summary>
+        public void BeginLoading()
+        {
+            _editor.BeginLoading();
+            ShowEmpty();
+        }
+
+        /// <summary>
+        /// What the empty state says and offers: its words, then a choice and an action, as a page's empty state
+        /// (<see cref="WindowPage.EmptyText"/>, <see cref="WindowPage.EmptyChoice"/>, <see cref="WindowPage.EmptyAction"/>).
+        /// Each may be null; with no words it says the pending placeholder (#296).
+        /// </summary>
+        public void SetEmpty(string text, PageChoice choice, PageAction action)
+        {
+            _emptyText = text ?? TableEditorWords.Pending;
+            _emptyChoice = choice;
+            _emptyAction = action;
+            RemakeEmpty();
+        }
+
+        /// <summary>Draws the table in the window's new colours: the grid's, and the empty state's anew.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
+        internal void ApplyTheme(WindowTheme theme)
+        {
+            _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            BackColor = theme.Background;
+            _editor.Colours = TableEditorColours.For(theme);
+            RemakeEmpty();
+        }
+
+        /// <summary>Sizes the table for the window's DPI: the grid's, and the empty state's words and gaps.</summary>
+        /// <param name="dpi">The window's DPI; zero or less means 96.</param>
+        internal void ApplyDpi(int dpi)
+        {
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            _editor.ApplyDpi(_dpi);
+            Font old = _font;
+            _font = PageArea.NewFont(_dpi);
+            RemakeEmpty();
+            old?.Dispose();
+        }
+
+        /// <inheritdoc />
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            PlaceEmpty();
+        }
+
+        /// <inheritdoc />
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _font?.Dispose();
+            base.Dispose(disposing);
+        }
+
+        // The empty state is made anew in the window's colours and at its DPI, as C makes its own (PageArea.Show); the control
+        // that held the focus in it is found again by its name.
+        private void RemakeEmpty()
+        {
+            string focused = FocusedName(_empty);
+            EmptyState old = _empty;
+            _empty = new EmptyState(_theme, _theme.Page, _emptyText, _emptyChoice, _emptyAction, _font, _dpi) { Visible = false };
+            _empty.Refresh(_emptyChoice, _emptyAction);
+            Controls.Add(_empty);
+            // Over the grid: the first child is drawn on top.
+            Controls.SetChildIndex(_empty, 0);
+            if (old != null)
+            {
+                Controls.Remove(old);
+                old.Dispose();
+            }
+            ShowEmpty();
+            if (focused == null) return;
+            foreach (Control c in Descendants(_empty))
+                if (c.Name == focused && c.CanFocus)
+                {
+                    c.Focus();
+                    return;
+                }
+        }
+
+        private void ShowEmpty()
+        {
+            if (_empty == null) return;
+            bool show = !_editor.IsLoading && _editor.RowCount == 0;
+            PlaceEmpty();
+            _emptyShown = show;
+            _empty.Visible = show;
+        }
+
+        // Under the headers, over the rest of the grid (#915).
+        private void PlaceEmpty()
+        {
+            if (_empty == null) return;
+            int top = _editor.ColumnHeadersVisible ? Math.Min(_editor.ColumnHeadersHeight, ClientSize.Height) : 0;
+            _empty.Bounds = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
+        }
+
+        private static string FocusedName(Control root)
+        {
+            if (root == null || !root.ContainsFocus) return null;
+            foreach (Control c in Descendants(root))
+                if (c.Focused) return c.Name;
+            return null;
+        }
+
+        private static IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control grandchild in Descendants(child)) yield return grandchild;
+            }
+        }
+    }
+}
