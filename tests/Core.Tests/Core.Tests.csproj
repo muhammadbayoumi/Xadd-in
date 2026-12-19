@@ -88,6 +88,13 @@
     <Compile Include="..\..\mbiXaddin\Core\Entities\RibbonControlEntity.cs" Link="RibbonControlEntity.cs" />
     <!-- MenuRootTips = which tooltip a library menu's own button shows, from its row (#705). Deps: RibbonControlEntity. -->
     <Compile Include="..\..\mbiXaddin\UI\Commands\MenuRootTips.cs" Link="MenuRootTips.cs" />
+    <!-- RegionList = which countries the Region dropdown offers, from the Regions tab (#854). Deps: RegionEntity,
+         RibbonControlEntity, ExportRegion (ExportFilterSql.cs, which needs ExportTreeBuilder.cs) and CountryCatalog. -->
+    <Compile Include="..\..\mbiXaddin\Core\Entities\RegionEntity.cs" Link="RegionEntity.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\RegionList.cs" Link="RegionList.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\ExportFilterSql.cs" Link="ExportFilterSql.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\ExportTreeBuilder.cs" Link="ExportTreeBuilder.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Assets\CountryCatalog.cs" Link="CountryCatalog.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlBuilderService.cs" Link="SqlBuilderService.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Logging\ILoggerService.cs" Link="ILoggerService.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LoggerService.cs" Link="LoggerService.cs" />
@@ -131,6 +138,9 @@
          Needs its FetchResult DTOs (MetadataFetch) + SmartConverter (already linked here). -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\TsvParser.cs" Link="TsvParser.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" Link="MetadataFetch.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\ConfigKeyRepeats.cs" Link="ConfigKeyRepeats.cs" />
+    <!-- ConfigKeyRepeats takes its two caps from #951's tracker. Pure. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\PrimaryKeyRepeatTracker.cs" Link="PrimaryKeyRepeatTracker.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\DecisionFingerprint.cs" Link="DecisionFingerprint.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs" Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Interop\InteropConstants.cs" Link="InteropConstants.cs" />

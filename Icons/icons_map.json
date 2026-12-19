@@ -90,6 +90,11 @@
       "ForceRefresh": false
     },
     {
+      "ControlName": "mnuSbc",
+      "FileName": "mnuSbc/saudi-flag.png",
+      "ForceRefresh": true
+    },
+    {
       "ControlName": "mnuRepository",
       "FileName": "mnuRepository/folder.png"
     },
@@ -110,8 +115,7 @@
     },
     {
       "ControlName": "splitDiesel",
-      "FileName": "btnDiesel/diesel.png",
-      "ForceRefresh": false
+      "FileName": "btnDiesel/diesel.png"
     },
     {
       "ControlName": "mnuFuel",

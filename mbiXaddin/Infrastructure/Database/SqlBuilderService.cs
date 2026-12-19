@@ -372,6 +372,23 @@ CREATE TABLE IF NOT EXISTS [_SYS_RIBBON_CONTROLS] (
     SCREEN_TIP        TEXT,
     SUPER_TIP         TEXT,
     ICON              TEXT,
+    IS_ACTIVE         INTEGER NOT NULL DEFAULT 1,
+    SOURCE            TEXT,
+    LATEST_EDITION    TEXT,
+    LATEST_YEAR       TEXT
+);
+
+-- ═══════════════════════════════════════════════════════════
+-- TIER-1: Regions (the countries the RateX Region list offers, #854)
+-- One row per country of the config sheet's Regions tab. Global is
+-- not a row. Names come from the countries asset, never from here.
+-- Used by: RibbonControlService via RegionList (read),
+--          MetadataOrchestrator (write)
+-- ═══════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS [_SYS_REGIONS] (
+    CountryKey        TEXT PRIMARY KEY NOT NULL,
+    [ORDER]           INTEGER NOT NULL DEFAULT 0,
     IS_ACTIVE         INTEGER NOT NULL DEFAULT 1
 );
 

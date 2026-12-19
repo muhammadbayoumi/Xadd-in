@@ -61,6 +61,7 @@ namespace mbiXaddin.Core
                 { "sysDataMap",        "2085184385" },
                 { "sysExportViews",    "756534895"  },
                 { "sysRibbonControls", "1089316777" },
+                { "sysRegions",        "1266685082" },
             };
 
         private static readonly Dictionary<string, string> DefaultPaths =
@@ -90,6 +91,7 @@ namespace mbiXaddin.Core
         public Uri SysDataMap { get; private set; }
         public Uri SysExportViews { get; private set; }
         public Uri SysRibbonControls { get; private set; }
+        public Uri SysRegions { get; private set; }
         public Uri IconsMap { get; private set; }
         public string IconsBase { get; private set; }
         public Uri AssetsMap { get; private set; }
@@ -240,6 +242,7 @@ namespace mbiXaddin.Core
             SysDataMap = Sheet(sheetPub, gids["sysDataMap"]);
             SysExportViews = Sheet(sheetPub, gids["sysExportViews"]);
             SysRibbonControls = Sheet(sheetPub, gids["sysRibbonControls"]);
+            SysRegions = Sheet(sheetPub, gids["sysRegions"]);
         }
 
         private static Uri Sheet(string pubBase, string gid) =>

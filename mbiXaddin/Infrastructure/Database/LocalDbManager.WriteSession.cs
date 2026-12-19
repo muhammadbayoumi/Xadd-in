@@ -137,6 +137,7 @@ namespace mbiXaddin.Infrastructure.Database
 
             // For OR IGNORE, rows skipped on a PK/constraint conflict count as duplicates-ignored;
             // for OR REPLACE, affected == attempted so this is 0.
+            // Neither count names a key: the ingestion pass names each repeated key (PrimaryKeyRepeatTracker, #951).
             return (attempted, affected, attempted - affected);
         }
 
@@ -205,6 +206,12 @@ namespace mbiXaddin.Infrastructure.Database
 
             /// <summary>True when the transaction began; false means another transaction was active.</summary>
             public bool Started => _started;
+
+            /// <summary>True when this session writes "INSERT OR REPLACE"; false for "OR IGNORE".</summary>
+            public bool ReplaceOnConflict => _replaceOnConflict;
+
+            /// <summary>True when this session empties the table before its first batch.</summary>
+            public bool TruncatesFirst => _truncateRequested;
 
             internal SourceWriteSession(LocalDbManager mgr, string tableName, bool truncateFirst, bool replaceOnConflict)
             {

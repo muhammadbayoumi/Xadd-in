@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.Data.Sqlite;
 using Xunit;
 using mbiXaddin.Core.Configuration;
+using mbiXaddin.Core.Entities;
 using mbiXaddin.Infrastructure.Database;
 
 namespace Core.Tests
@@ -72,14 +73,17 @@ namespace Core.Tests
         }
 
         [Fact]
-        public void GuardMap_covers_exactly_the_six_entity_backed_tables()
+        public void GuardMap_covers_exactly_the_seven_entity_backed_tables()
         {
-            Assert.Equal(6, SchemaGuardMap.Entries.Count);
-            Assert.Equal(6, SchemaGuardMap.Entries.Select(e => e.TableName).Distinct().Count());
+            Assert.Equal(7, SchemaGuardMap.Entries.Count);
+            Assert.Equal(7, SchemaGuardMap.Entries.Select(e => e.TableName).Distinct().Count());
             Assert.All(SchemaGuardMap.Entries, e => Assert.StartsWith("_SYS_", e.TableName));
             // The operational tables must never be in the drop list.
             var dropList = SchemaGuardMap.Entries.Select(e => e.TableName).ToList();
             Assert.DoesNotContain("_SYS_SYNC_STATE", dropList);
+            // The Regions tab (#854) is cached like the ribbon controls, so a schema change rebuilds it too.
+            Assert.Contains(SchemaGuardMap.Entries,
+                e => e.EntityType == typeof(RegionEntity) && e.TableName == "_SYS_REGIONS");
         }
 
         // ─────────────────────────────────────────────────────────────

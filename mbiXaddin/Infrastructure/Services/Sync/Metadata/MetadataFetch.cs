@@ -40,6 +40,27 @@ namespace mbiXaddin.Infrastructure.Services
 
         public bool HasData => Valid.Count > 0;
 
+        // The sheet row each parsed row came from, by reference: filters that remove rows from Valid in place
+        // (the Critical-row rule, ConfigKeyRepeats) leave the rest findable.
+        private readonly Dictionary<T, int> _sheetRows = new Dictionary<T, int>(SameObject.Instance);
+
+        /// <summary>Adds a parsed row with the sheet row it came from (the header is row 1).</summary>
+        internal void AddParsed(T row, int sheetRow)
+        {
+            Valid.Add(row);
+            if (row != null) _sheetRows[row] = sheetRow;
+        }
+
+        /// <summary>The sheet row <paramref name="row"/> was parsed from; 0 when it was not parsed (a cached row).</summary>
+        public int SheetRowOf(T row) => row != null && _sheetRows.TryGetValue(row, out var r) ? r : 0;
+
+        private sealed class SameObject : IEqualityComparer<T>
+        {
+            public static readonly SameObject Instance = new SameObject();
+            public bool Equals(T x, T y) => ReferenceEquals(x, y);
+            public int GetHashCode(T obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        }
+
         /// <summary>Transport/degenerate failure — the sheet was never actually received.</summary>
         public bool FetchFailed => !string.IsNullOrEmpty(FailReason);
 

@@ -65,6 +65,7 @@ namespace mbiXaddin.Core.Configuration
             new SchemaGuardEntry(typeof(DataMapEntity),         "_SYS_DATA_MAP"),
             new SchemaGuardEntry(typeof(ExportViewEntity),      "_SYS_EXPORT_VIEWS"),
             new SchemaGuardEntry(typeof(RibbonControlEntity),   "_SYS_RIBBON_CONTROLS"),
+            new SchemaGuardEntry(typeof(RegionEntity),          "_SYS_REGIONS"),
         };
     }
 

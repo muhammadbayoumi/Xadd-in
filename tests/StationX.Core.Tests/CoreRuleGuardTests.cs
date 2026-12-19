@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using mbi.stationx.core;
+using Tests.Shared;
 using Xunit;
 
 namespace StationX.Core.Tests
@@ -83,7 +84,7 @@ namespace StationX.Core.Tests
         [Fact]
         public void The_add_in_project_names_the_module_only_in_project_references_into_its_folder()
         {
-            string[] stray = StrayModuleMentions(ReadRepoFile("mbiXaddin", "mbiXaddin.csproj"));
+            string[] stray = ModuleProjectMentions.Stray(ReadRepoFile("mbiXaddin", "mbiXaddin.csproj"), "stationx");
 
             Assert.True(stray.Length == 0,
                 "The add-in's project names the module outside a project reference into modules/stationx: " + string.Join("; ", stray));
@@ -104,40 +105,9 @@ namespace StationX.Core.Tests
                 + "  </ItemGroup>\n"
                 + "</Project>";
 
-            string[] stray = StrayModuleMentions(planted);
+            string[] stray = ModuleProjectMentions.Stray(planted, "stationx");
 
             Assert.Equal(new[] { "Compile", "Reference", "Content", "ProjectReference" }, stray.Select(s => s.Split(' ')[0]).ToArray());
-        }
-
-        /// <summary>What names the module in a project file: its assemblies' prefix, or its folder.</summary>
-        private static readonly string[] ModuleTokens = { "mbi.stationx", @"modules\stationx", "modules/stationx" };
-
-        /// <summary>
-        /// Each element of a project file that names the module and is not inside a project reference into
-        /// modules/stationx, as "element include". Comments are not elements, so they are not read.
-        /// </summary>
-        private static string[] StrayModuleMentions(string project)
-        {
-            return XDocument.Parse(project).Root.DescendantsAndSelf()
-                .Where(e => NamesTheModule(e) && !InsideAModuleReference(e))
-                .Select(e => e.Name.LocalName + " " + ((string)e.Attribute("Include") ?? e.Value.Trim()))
-                .ToArray();
-        }
-
-        /// <summary>The element's own attributes and text, not its children's: each child is judged on its own.</summary>
-        private static bool NamesTheModule(XElement element)
-        {
-            IEnumerable<string> own = element.Attributes().Select(a => a.Value)
-                                             .Concat(element.Nodes().OfType<XText>().Select(t => t.Value));
-            return own.Any(text => ModuleTokens.Any(token => text.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0));
-        }
-
-        private static bool InsideAModuleReference(XElement element)
-        {
-            XElement reference = element.AncestorsAndSelf().FirstOrDefault(e => e.Name.LocalName == "ProjectReference");
-            string include = reference == null ? null : (string)reference.Attribute("Include");
-            return include != null
-                   && include.Replace('/', '\\').StartsWith(@"..\modules\stationx\", StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]

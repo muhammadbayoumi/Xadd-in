@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
+using mbi.platform.editing;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using mbi.window.core;
+using mbiXaddin.PlatformBridge;
+using Oxygen.Tokens;
+
+namespace mbi.gallery
+{
+    /// <summary>
+    /// The read view of the window's table editor (W-S7 part 1, #147), on RebarX's tables, in Clay light and Clay dark, and
+    /// once in Windows' own colours for a contrast theme. The window gives a page body no theme or DPI yet (R4 adds the
+    /// path), so the editor is drawn alone, filling a plain window as wide as the page, and the scenario passes it the
+    /// window's colours and DPI as the window will. Only the owner's choices are drawn: the flat × after the key, frozen
+    /// (#147 -7768873517). Typing, the row menu, waits and findings are later parts' states.
+    /// </summary>
+    public static class TableEditorScenarios
+    {
+        public const string Surface = "TableEditor";
+
+        /// <summary>
+        /// The page's height in the pictures: the shortest the window gives it, its minimum height less the top row and the
+        /// status line, 400 - 45 - 40 = 315 DIP (WindowSizes.cs: "at it the page keeps 315").
+        /// </summary>
+        private const int PageHeight = WindowSizes.MinimumHeight - WindowSizes.TopRowHeight - WindowSizes.StatusLineHeight;
+
+        /// <summary>
+        /// The page's width at the window's minimum, 600 DIP, with the side pane open (the page's floor, 320 DIP), and at 1,040 DIP
+        /// with the sidebar on and both panels closed, as a new window opens (<see cref="WidthShare"/>).
+        /// </summary>
+        public static IReadOnlyList<ScenarioSize> Sizes()
+        {
+            var floor = new WidthShare(WindowSizes.MinimumWidth, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            floor.OpenSidePane();
+            int wide = new WidthShare(1040, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth).PageWidth;
+            return new[] { ScenarioSize.Logical(floor.PageWidth, PageHeight), ScenarioSize.Logical(wide, PageHeight) };
+        }
+
+        /// <summary>The window's themes the states are drawn in: its name in the scenario, and the theme.</summary>
+        public static IReadOnlyList<KeyValuePair<string, WindowTheme>> Themes() => new[]
+        {
+            new KeyValuePair<string, WindowTheme>("clay-light", WindowTheme.From(PackRegistry.ClayLight)),
+            new KeyValuePair<string, WindowTheme>("clay-dark", WindowTheme.From(PackRegistry.ClayDark)),
+        };
+
+        public static IEnumerable<Scenario> All()
+        {
+            foreach (KeyValuePair<string, WindowTheme> theme in Themes())
+            {
+                foreach (Scenario scenario in States(theme.Key, theme.Value)) yield return scenario;
+            }
+
+            // A contrast theme, simulated: the gallery does not change Windows' settings, so the picture shows the editor's
+            // contrast path in this machine's SystemColors (TableEditorColours.Contrast), which are not a contrast theme's.
+            WindowTheme contrast = WindowTheme.Contrast();
+            yield return Make("Piles, × at rest, under the pointer and pressed", "contrast", contrast,
+                () => Editor(RebarXTables.Piles, contrast, shown: Shown), null, null, h => new[]
+            {
+                Whole(h),
+                Delete(h, 0, "× at rest: Windows' push button"),
+                Delete(h, 1, "× under the pointer: Windows' hot push button"),
+                Delete(h, 2, "× pressed: Windows' pressed push button"),
+                Header(h, "Easting", "Header in Windows' Control colours, flat"),
+            });
+            yield return Make("Settings, one row", "contrast", contrast, () => Editor(RebarXTables.Settings, contrast), ScrollToEnd, null, h => new[]
+            {
+                Whole(h),
+                Delete(h, 0, "× off: Windows' disabled push button"),
+            });
+        }
+
+        private static IEnumerable<Scenario> States(string name, WindowTheme theme)
+        {
+            yield return Make("Piles, normal list", name, theme, () => Editor(RebarXTables.Piles, theme), null, null, h => new[]
+            {
+                Whole(h),
+                Header(h, "Easting", "Header Easting: words only; tooltip [words pending #577]"),
+                Cell(h, 0, "Pile", "Text cell, left-aligned; Pile frozen"),
+                Cell(h, 0, "Easting", "Number cell, 0.000, right-aligned"),
+                Delete(h, 0, "Flat × after the key, frozen: foreground-muted; tooltip 'Delete row A-01'"),
+            });
+
+            yield return Make("Piles, × at rest, under the pointer and pressed", name, theme,
+                () => Editor(RebarXTables.Piles, theme, shown: Shown), null, null, h => new[]
+            {
+                Whole(h),
+                Delete(h, 0, "Flat ×, at rest: foreground-muted"),
+                Delete(h, 1, "Flat ×, under the pointer: accent block, 26 px, rounded-md"),
+                Delete(h, 2, "Flat ×, pressed: tertiary block"),
+            });
+
+            yield return Make("Piles, 200 rows scrolled", name, theme, () => Editor(RebarXTables.Piles, theme, rows: TableEditorSamples.ManyPilesRows()),
+                h =>
+                {
+                    h.Editor.FirstDisplayedScrollingRowIndex = 120;
+                    ScrollToEnd(h);
+                }, null, h => new[]
+            {
+                Whole(h),
+                RowHeaderOf(h, 120, "Row 121 of 200 at the top"),
+                Cell(h, 120, "Pile", "Pile frozen: in view scrolled to the end"),
+                Delete(h, 120, "× frozen after Pile: in view scrolled to the end"),
+            });
+
+            yield return Make("Piles, empty table", name, theme, () => Editor(RebarXTables.Piles, theme, rows: new CellValue[0][]), null, null, h => new[]
+            {
+                Whole(h),
+                Header(h, "Pile", "Headers only, as wide as their words: no new-row line (#147 item 9)"),
+            });
+
+            yield return Make("Piles, loading", name, theme, () =>
+            {
+                TableEditor editor = Editor(RebarXTables.Piles, theme);
+                editor.BeginLoading();
+                return editor;
+            }, null, null, h => new[]
+            {
+                Whole(h),
+                Header(h, "Pile", "Column headers kept"),
+                Area(h, "Skeleton: muted, 16 px (h-4), rounded-md 6 px, 8 px in (p-2)",
+                     e => new Rectangle(0, e.ColumnHeadersHeight, e.ClientSize.Width, e.ClientSize.Height - e.ColumnHeadersHeight)),
+            });
+
+            yield return Make("Longitudinal zones, From and To derived", name, theme, () => Editor(RebarXTables.LongitudinalZones, theme), null, null, h => new[]
+            {
+                Whole(h),
+                Cell(h, 1, "Length", "Typed Length"),
+                Cell(h, 1, PileTables.From, "From, derived: italic, read-only; tooltip [words pending #296]"),
+                Cell(h, 1, PileTables.To, "To, derived: italic, read-only"),
+                Delete(h, 0, "× after the keys Type and No."),
+            });
+
+            yield return Make("Pile types, italic Cover and Pile count", name, theme, () => Editor(RebarXTables.PileTypes, theme), null, null, h => new[]
+            {
+                Whole(h),
+                Cell(h, 0, "Cover", "Blank Cover: Settings' cover in italics; tooltip [words pending #296]"),
+                Cell(h, 2, "Cover", "Typed Cover, upright"),
+                Cell(h, 0, "Pile count", "Blank Pile count: P1's piles in Piles, in italics"),
+            });
+
+            yield return Make("Settings, one row", name, theme, () => Editor(RebarXTables.Settings, theme), ScrollToEnd, null, h => new[]
+            {
+                Whole(h),
+                Header(h, "Bar projection", "The last column; no row header (#147 item 17)"),
+                Cell(h, 0, "Key plan piles", "Choice cell, not current: its text only"),
+                Delete(h, 0, "Flat × off, last: tertiary-foreground; tooltip [words pending #296]"),
+            });
+
+            yield return Make("Settings, a choice cell current", name, theme, () => Editor(RebarXTables.Settings, theme),
+                h =>
+                {
+                    h.Editor.Focus();
+                    h.Editor.FirstDisplayedScrollingColumnIndex = h.Editor.Columns["Ring distribution"].Index;
+                    h.Editor.CurrentCell = h.Editor.Rows[0].Cells["Ring distribution"];
+                    h.RevealFocusCues();
+                }, h => h.Editor.ContainsFocus, h => new[]
+            {
+                Whole(h),
+                Cell(h, 0, "Ring distribution", "Current choice cell: Windows' combo box cell, its arrow on the current cell only"),
+                Cell(h, 0, "Spiral end turns", "Choice cell, not current: its text only"),
+            });
+        }
+
+        /// <summary>The × of A-02 under the pointer and of A-03 pressed, for a still picture: a scripted capture moves no pointer.</summary>
+        private static readonly IReadOnlyDictionary<int, PushButtonState> Shown =
+            new Dictionary<int, PushButtonState> { [1] = PushButtonState.Hot, [2] = PushButtonState.Pressed };
+
+        private static Scenario Make(string state, string themeName, WindowTheme theme, Func<TableEditor> open, Action<TableEditorHost> step,
+                                     Func<TableEditorHost, bool> done, Func<TableEditorHost, IEnumerable<Marker>> markers)
+        {
+            return new Scenario(
+                Surface,
+                state + ", " + themeName,
+                Sizes(),
+                ShowMode.Modeless,
+                () => new TableEditorHost(theme, open(), step, done),
+                form => ((TableEditorHost)form).Ready,
+                form => markers((TableEditorHost)form));
+        }
+
+        /// <summary>
+        /// An editor on one of RebarX's tables in the window's colours, its descriptions and its derived and italic values
+        /// set, bound to a read of its rows.
+        /// </summary>
+        private static TableEditor Editor(TableSchema schema, WindowTheme theme, IReadOnlyList<CellValue[]> rows = null,
+                                          IReadOnlyDictionary<int, PushButtonState> shown = null)
+        {
+            TableEditorColours colours = TableEditorColours.For(theme);
+            TableEditor editor = shown == null ? new TableEditor(schema, colours) : new ShownStatesEditor(schema, colours, shown);
+            try
+            {
+                editor.ThemeApi = NativeControlThemeApi.Instance;
+                editor.NumberFormat = TableEditorSamples.ExcelNumbers;
+                foreach (ColumnSpec column in schema.Columns) editor.SetTip(column.Header, new ColumnTip(column.Header, TableEditorSamples.TipPending));
+                if (schema == RebarXTables.LongitudinalZones) TableEditorSamples.AddFromTo(editor);
+                if (schema == RebarXTables.PileTypes) TableEditorSamples.AddTypeFallbacks(editor);
+                editor.Bind(TableEditorSamples.Read(schema, rows ?? TableEditorSamples.RowsOf(schema)));
+                return editor;
+            }
+            catch
+            {
+                editor.Dispose();
+                throw;
+            }
+        }
+
+        private static void ScrollToEnd(TableEditorHost host) =>
+            host.Editor.FirstDisplayedScrollingColumnIndex = host.Editor.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Last().Index;
+
+        // ---- markers ----
+
+        private static Marker Whole(TableEditorHost host) => new Marker("TableEditor (DataGridView)", host.Editor);
+
+        private static Marker Area(TableEditorHost host, string element, Func<TableEditor, Rectangle> area) =>
+            new Marker(element, host.Editor, () => area(host.Editor));
+
+        private static Marker Header(TableEditorHost host, string header, string element) =>
+            Area(host, element, e => e.GetCellDisplayRectangle(e.Columns[header].Index, -1, false));
+
+        private static Marker Cell(TableEditorHost host, int row, string header, string element) =>
+            Area(host, element, e => e.GetCellDisplayRectangle(e.Columns[header].Index, row, false));
+
+        private static Marker Delete(TableEditorHost host, int row, string element) =>
+            Area(host, element, e => e.GetCellDisplayRectangle(e.DeleteColumn.Index, row, false));
+
+        private static Marker RowHeaderOf(TableEditorHost host, int row, string element) =>
+            Area(host, element, e => e.GetCellDisplayRectangle(-1, row, false));
+
+        /// <summary>An editor that shows the × of some rows under the pointer or pressed, for a still picture.</summary>
+        private sealed class ShownStatesEditor : TableEditor
+        {
+            private readonly IReadOnlyDictionary<int, PushButtonState> _shown;
+
+            public ShownStatesEditor(TableSchema schema, TableEditorColours colours, IReadOnlyDictionary<int, PushButtonState> shown)
+                : base(schema, colours)
+            {
+                _shown = shown;
+            }
+
+            protected override PushButtonState DeleteState(int rowIndex)
+            {
+                PushButtonState state;
+                return _shown.TryGetValue(rowIndex, out state) ? state : base.DeleteState(rowIndex);
+            }
+        }
+    }
+}

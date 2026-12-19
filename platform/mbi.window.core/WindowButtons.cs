@@ -46,6 +46,9 @@ namespace mbi.window.core
         /// <summary>B1a.6's id: the sidebar's More, which shows the top block's items that do not fit.</summary>
         public const string SidebarMoreId = "b1a.more";
 
+        /// <summary>B2.1's id: the account button, which opens the account menu G4.</summary>
+        public const string AccountId = "b2.account";
+
         private static readonly ButtonRow[] List =
         {
             Fixed("A1.1", decided: false, Button(MenuId, "menu")),
@@ -71,7 +74,7 @@ namespace mbi.window.core
             Fixed("B1b.1", decided: true),
             PerProduct("B1b.2", decided: true),
             PerProduct("B1b.3", decided: true),
-            Fixed("B2.1", decided: true, Button("b2.account", "chevron-down")),
+            Fixed("B2.1", decided: true, Button(AccountId, "chevron-down")),
             // The tabs, one for each open tab, and a chevron beside some kinds of tab.
             Fixed("D1.1", decided: true),
             PerProduct("D1.2", decided: false),
