@@ -24,6 +24,8 @@ namespace Gallery.Tests
                 {
                     "clay-light", "clay-dark", "clay-light-hidden", "clay-dark-hidden", "clay-light-icons", "clay-dark-icons",
                     "clay-light-over-page", "clay-dark-over-page",
+                    "clay-light-account-long", "clay-dark-account-long", "clay-light-account-arabic",
+                    "clay-light-no-account", "clay-dark-no-account", "contrast",
                 },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
@@ -44,8 +46,8 @@ namespace Gallery.Tests
                 // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at
                 // 701, where B1a shows its icons and B1b is not shown; over the page both show.
                 string[] parts = { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" };
-                if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a" }).ToArray();
-                if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b" }).ToArray();
+                if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B2" }).ToArray();
+                if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b", "B2" }).ToArray();
                 Assert.Equal(
                     parts.OrderBy(e => e, StringComparer.Ordinal).ToArray(),
                     scenario.Markers(form).Select(m => m.Element).OrderBy(e => e, StringComparer.Ordinal).ToArray());
@@ -212,6 +214,35 @@ namespace Gallery.Tests
                     // B1b holds RebarX's pages, as the core's tests hold its first version.
                     var pages = (TreeView)scenario.Markers(form).Single(m => m.Element == "B1b").Control;
                     Assert.Equal(new[] { "RebarX" }, pages.Nodes.Cast<TreeNode>().Select(n => n.Text));
+                }
+            });
+        }
+
+        // B2 (part 2c, #807): every state shows the fixture account; its own states, at 701 where the sidebar first shows,
+        // show the longest words, a right-to-left name, the product where nobody is signed in, and Windows' contrast colours.
+        [Theory]
+        [InlineData("clay-light", "Fixture User \u00B7 Premium")]
+        [InlineData("clay-dark-over-page", "Fixture User \u00B7 Premium")]
+        [InlineData("clay-light-account-long", "Fixture: a registered name long enough to need the ellipsis \u00B7 Premium (Unverified)")]
+        [InlineData("clay-dark-account-long", "Fixture: a registered name long enough to need the ellipsis \u00B7 Premium (Unverified)")]
+        [InlineData("clay-light-account-arabic", "\u0645\u0633\u062A\u062E\u062F\u0645 \u062A\u062C\u0631\u064A\u0628\u064A \u00B7 Standard")]
+        [InlineData("clay-light-no-account", "RebarX")]
+        [InlineData("clay-dark-no-account", "RebarX")]
+        [InlineData("contrast", "Fixture User \u00B7 Premium")]
+        public void B2_shows_each_state_s_account_at_the_sidebar_s_foot(string state, string line)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                // At 701, where the sidebar first shows; the over-page state is pictured at 700 only, the sidebar over the page.
+                ScenarioSize size = scenario.Sizes.FirstOrDefault(z => z.Name == "701x480") ?? scenario.Sizes.Single();
+                if (!state.EndsWith("-over-page")) Assert.Equal("701x480", size.Name);
+                using (Form form = ScenarioHost.Build(scenario, size))
+                {
+                    var foot = (ToolStrip)scenario.Markers(form).Single(m => m.Element == "B2").Control;
+                    ToolStripItem account = Assert.Single(foot.Items.Cast<ToolStripItem>());
+                    Assert.Equal(line, account.Text);
+                    if (state == "contrast") Assert.Equal(SystemColors.Window, foot.BackColor);
                 }
             });
         }

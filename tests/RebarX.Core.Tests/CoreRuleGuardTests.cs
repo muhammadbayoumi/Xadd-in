@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using mbi.rebarx.core;
+using Tests.Shared;
 using Xunit;
 
 namespace RebarX.Core.Tests
@@ -12,7 +13,8 @@ namespace RebarX.Core.Tests
     /// <summary>
     /// The core's own rules, where a compiler cannot see them, the same StationX's core keeps (STATIONX-DESIGN.md
     /// 2.3.1, 4.4.1; risk RK16): BCL only, C# 7.3, the product's one version, pure (no file, network, clock,
-    /// randomness or culture), apart from StationX, and not yet referenced by the add-in.
+    /// randomness or culture), apart from StationX, and named by the add-in's project only in project references into its
+    /// folder (part R5 of plan #310).
     /// </summary>
     public class CoreRuleGuardTests
     {
@@ -73,12 +75,35 @@ namespace RebarX.Core.Tests
             Assert.DoesNotContain("ProjectReference", csproj);
         }
 
+        // The core stayed out of the add-in until the module system could load it. Part R5 of plan #310 ships RebarX with
+        // the add-in, as M1 part (b2) shipped StationX, so the add-in's project now names it, but only in project
+        // references into modules/rebarx (ModuleProjectMentions, the rule StationX's core guard reads too).
         [Fact]
-        public void The_add_in_does_not_reference_the_core_before_the_module_system_loads_it()
+        public void The_add_in_project_names_the_module_only_in_project_references_into_its_folder()
         {
             string addin = ReadRepoFile("mbiXaddin", "mbiXaddin.csproj");
 
-            Assert.DoesNotContain("mbi.rebarx", addin, StringComparison.OrdinalIgnoreCase);
+            string[] stray = ModuleProjectMentions.Stray(addin, "rebarx");
+
+            Assert.True(stray.Length == 0,
+                "The add-in's project names the module outside a project reference into modules/rebarx: " + string.Join("; ", stray));
+            Assert.Contains(@"..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj", addin);
+        }
+
+        [Fact]
+        public void The_project_reader_flags_a_rebarx_mention_outside_a_project_reference_into_its_folder()
+        {
+            const string planted =
+                "<Project>\n"
+                + "  <ItemGroup>\n"
+                + "    <ProjectReference Include=\"..\\modules\\rebarx\\mbi.rebarx.ui\\mbi.rebarx.ui.csproj\" />\n"
+                + "    <Compile Include=\"..\\modules\\rebarx\\mbi.rebarx.core\\Piles.cs\" />\n"
+                + "    <ProjectReference Include=\"..\\modules\\stationx\\mbi.rebarx.core.csproj\" />\n"
+                + "  </ItemGroup>\n"
+                + "</Project>";
+
+            Assert.Equal(new[] { "Compile", "ProjectReference" },
+                ModuleProjectMentions.Stray(planted, "rebarx").Select(s => s.Split(' ')[0]).ToArray());
         }
 
         [Fact]

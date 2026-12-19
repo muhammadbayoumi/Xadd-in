@@ -38,7 +38,35 @@ namespace Core.Tests
             Assert.Equal(ModuleReleaseStage.Dark, stationX.Stage);
             Assert.Equal(1500000, stationX.SizeBudgetBytes);
             Assert.Equal(new[] { "grpStationX", "btnStationX" }, stationX.OwnedControls);
-            Assert.Same(stationX, Assert.Single(ModuleCatalog.All));
+        }
+
+        // Plan #310, part R5: RebarX's group beside StationX's, by the pattern the Module tab study sets (#180), dark until
+        // R4 lands (the owner, 2026-12-19, #310 -7864497125).
+        [Fact]
+        public void RebarX_is_described_as_StationX_is_and_stays_dark()
+        {
+            ModuleDescriptor rebarX = ModuleCatalog.RebarX;
+
+            Assert.Equal("rebarx", rebarX.Id);
+            Assert.Equal("RebarX", rebarX.DisplayName);
+            Assert.Equal("mbi.rebarx.ui", rebarX.AssemblyName);
+            Assert.Equal("mbi.rebarx.ui.RebarXModule", rebarX.EntryTypeName);
+            Assert.Equal(new[] { "mbi.rebarx.ui", "mbi.rebarx.core" }, rebarX.Assemblies);
+            Assert.Equal(1, rebarX.ContractMajor);
+            Assert.Equal("grpRebarX", rebarX.GroupControl);
+            EntryCommandDescriptor open = Assert.Single(rebarX.Commands);
+            Assert.Equal(("open", "btnRebarX", "rebarx.core"), (open.CommandId, open.ButtonControl, open.CapabilityId));
+            CapabilityDescriptor core = Assert.Single(rebarX.Capabilities);
+            Assert.Equal(("rebarx.core", LicenseTier.Free), (core.Id, core.DefaultMinTier));
+            Assert.Equal(ModuleReleaseStage.Dark, rebarX.Stage);
+            Assert.Equal(1500000, rebarX.SizeBudgetBytes);
+            Assert.Equal(new[] { "grpRebarX", "btnRebarX" }, rebarX.OwnedControls);
+        }
+
+        [Fact]
+        public void The_catalogue_holds_StationX_then_RebarX()
+        {
+            Assert.Equal(new[] { ModuleCatalog.StationX, ModuleCatalog.RebarX }, ModuleCatalog.All);
         }
 
         [Fact]
@@ -262,6 +290,8 @@ namespace Core.Tests
         {
             Assert.True(ModuleCatalog.OwnsControl("grpStationX"));
             Assert.True(ModuleCatalog.OwnsControl("btnStationX"));
+            Assert.True(ModuleCatalog.OwnsControl("grpRebarX"));
+            Assert.True(ModuleCatalog.OwnsControl("btnRebarX"));
 
             Assert.False(ModuleCatalog.OwnsControl("btnSubscription"));
             Assert.False(ModuleCatalog.OwnsControl("GRPSTATIONX"));
@@ -274,7 +304,9 @@ namespace Core.Tests
         {
             Assert.Same(ModuleCatalog.StationX, ModuleCatalog.Find("stationx"));
             Assert.Null(ModuleCatalog.Find("StationX"));
-            Assert.Null(ModuleCatalog.Find("rebarx"));
+            Assert.Same(ModuleCatalog.RebarX, ModuleCatalog.Find("rebarx"));
+            Assert.Null(ModuleCatalog.Find("RebarX"));
+            Assert.Null(ModuleCatalog.Find("pilex"));
             Assert.Null(ModuleCatalog.Find(null));
         }
 
