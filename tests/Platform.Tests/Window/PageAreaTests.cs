@@ -9,8 +9,9 @@ using Xunit;
 namespace Platform.Tests.Window
 {
     /// <summary>
-    /// W-S6 part 3 (#903): C, the open page's empty state and skeleton. A button of C reads its place's state and tells its
-    /// reason as the window's other places do; the skeleton pulses as Supabase's animate-pulse only while Windows' «Animation effects» is on. No window is shown.
+    /// W-S6 part 3 (#903): C, the open page's banners, empty state and skeleton. A button of C reads its place's state and
+    /// tells its reason as the window's other places do; at most two banners that stop the work are pinned; the skeleton
+    /// pulses as Supabase's animate-pulse only while Windows' «Animation effects» is on. No window is shown.
     /// </summary>
     public partial class WindowPartsTests
     {
@@ -47,6 +48,36 @@ namespace Platform.Tests.Window
                 Assert.False(button.Enabled);
                 Assert.Equal(WindowWords.NotDecided, button.AccessibleDescription);
                 Assert.Equal("Later\n" + WindowWords.NotDecided, button.InactiveTip);
+            }
+        }
+
+        [Fact]
+        public void At_most_two_banners_that_stop_the_work_are_pinned_and_the_third_scrolls_first()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.warning", "Fixture: a warning.", BannerKind.Warning));
+            page.Show(new PageBanner("read-only", "The workbook is read-only, so the window only shows it.", BannerKind.StopsWork));
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy.", BannerKind.StopsWork));
+            page.Show(new PageBanner("fixture.blocked", "Fixture: the workbook is shared.", BannerKind.StopsWork));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+
+                BannerBar[] bars = Bars(area);
+                Assert.Equal(new[] { "read-only", "fixture.busy" }, bars.Where(b => b.Pinned).Select(b => b.Id));
+                Assert.Equal(new[] { "fixture.blocked", "fixture.warning" }, bars.Where(b => !b.Pinned).Select(b => b.Id));
+                Assert.All(bars.Where(b => b.Pinned), b => Assert.IsType<BannerStack>(b.Parent));
+                Assert.All(bars.Where(b => !b.Pinned), b => Assert.IsNotType<BannerStack>(b.Parent));
+
+                // The product closes one that was pinned: the third moves up, and keeps its control.
+                BannerBar blocked = bars.Single(b => b.Id == "fixture.blocked");
+                page.Close("read-only");
+                area.Show(page, null);
+
+                Assert.True(blocked.Pinned);
+                Assert.IsType<BannerStack>(blocked.Parent);
+                Assert.Same(blocked, Bars(area).Single(b => b.Id == "fixture.blocked"));
             }
         }
 
@@ -368,6 +399,8 @@ namespace Platform.Tests.Window
             {
             }
         }
+
+        private static BannerBar[] Bars(Control area) => Descendants(area).OfType<BannerBar>().ToArray();
 
         private static System.Collections.Generic.IEnumerable<Control> Descendants(Control parent)
         {
