@@ -260,8 +260,23 @@ namespace mbi.platform.hosting
             }
         }
 
-        private static ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook)
-            => new ShellViewInfo(productName, glyph, workbook.DisplayName);
+        private ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook)
+            => new ShellViewInfo(productName, glyph, workbook.DisplayName, ReadAccount());
+
+        // Who is signed in, read at each open and redraw (B2, #807). A failed read shows nobody, which the account button
+        // draws as the product's mark and name, and is logged rather than lost.
+        private ShellAccount ReadAccount()
+        {
+            try
+            {
+                return _services.Account;
+            }
+            catch (Exception ex)
+            {
+                TryLogError("Reading who is signed in failed; the window's account button shows the product instead.", ex);
+                return null;
+            }
+        }
 
         private string LayoutKey()
         {

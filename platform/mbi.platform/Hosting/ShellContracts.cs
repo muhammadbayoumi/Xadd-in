@@ -176,5 +176,12 @@ namespace mbi.platform.hosting
 
         /// <summary>The host's dialog family, owned by <paramref name="owner"/>.</summary>
         IDialogs DialogsFor(IntPtr owner);
+
+        /// <summary>
+        /// Who is signed in now, from the host's licence, or null where nobody is: the window's account button (B2, #807)
+        /// shows it. The shell reads it on the UI thread at each open and redraw; a read that throws is logged and taken
+        /// as nobody.
+        /// </summary>
+        ShellAccount Account { get; }
     }
 }

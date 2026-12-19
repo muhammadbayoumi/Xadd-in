@@ -7,24 +7,29 @@ using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.UI;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.PlatformBridge
 {
     /// <summary>
     /// What the shell needs from the host: logs through <see cref="ILoggerService"/>, SHA-256 through
-    /// <see cref="HashUtility"/>, the workbook anchors over Excel, and window placements in <c>window.json</c>.
+    /// <see cref="HashUtility"/>, the workbook anchors over Excel, window placements in <c>window.json</c>, and who is signed in
+    /// from the licence.
     /// </summary>
     internal sealed class ShellHostServices : IHostServices
     {
         private readonly ILoggerService _logger;
         private readonly IDialogs _dialogs = new ModuleHostAdapter.ModuleDialogsAdapter();
+        private readonly Func<AddinSnapshot> _state;
 
         /// <param name="logger">The host's logger; null logs nothing.</param>
         /// <param name="application">Excel's application object, the add-in's own, never released here.</param>
-        public ShellHostServices(ILoggerService logger, Func<Excel.Application> application)
+        /// <param name="state">The add-in's state now, whose licence names who is signed in; it may give null.</param>
+        public ShellHostServices(ILoggerService logger, Func<Excel.Application> application, Func<AddinSnapshot> state)
         {
             if (application == null) throw new ArgumentNullException(nameof(application));
+            _state = state ?? throw new ArgumentNullException(nameof(state));
             _logger = logger;
             ExcelAnchors = new ExcelAnchorSource(application, new WorkbookKeyTable<Excel.Workbook>());
             Settings = new ShellSettingsFile(Paths.ModulesDir, CreateLog(ShellHost.LogSource));
@@ -50,6 +55,19 @@ namespace mbiXaddin.PlatformBridge
         /// no owner yet (#573). Nothing asks from the shell window before SH-2's close path.
         /// </summary>
         public IDialogs DialogsFor(IntPtr owner) => _dialogs;
+
+        /// <summary>
+        /// The licence's registered name and the ribbon licence button's label (<see cref="LicenseAccountLine"/>), or null
+        /// while the licence holds no registration.
+        /// </summary>
+        public ShellAccount Account
+        {
+            get
+            {
+                string name, plan;
+                return LicenseAccountLine.TryRead(_state(), out name, out plan) ? new ShellAccount(name, plan) : null;
+            }
+        }
 
         /// <summary>Conventions Rule 2: SHA-256 only through HashUtility (agreed with the two-way lane, #303).</summary>
         internal sealed class HashUtilityHasher : IContentHasher

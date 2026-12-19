@@ -116,7 +116,7 @@ namespace mbiXaddin.PlatformBridge
         {
             if (_shell != null) return _shell;
             ILoggerService logger = Resolve<ILoggerService>();
-            var services = new ShellHostServices(logger, () => Globals.ThisAddIn.Application);
+            var services = new ShellHostServices(logger, () => Globals.ThisAddIn.Application, () => Resolve<IAddinState>()?.Snapshot);
             _shellServices = services;
             _anchors = services.ExcelAnchors;
             SynchronizationContext uiContext = Bootstrapper.UiContext;

@@ -104,6 +104,18 @@ namespace Platform.Tests.Hosting
                 DialogOwners.Add(owner);
                 return Dialogs;
             }
+            public ShellAccount AccountNow;
+            public bool AccountThrows;
+            public int AccountReads;
+            public ShellAccount Account
+            {
+                get
+                {
+                    AccountReads++;
+                    if (AccountThrows) throw new InvalidOperationException("licence");
+                    return AccountNow;
+                }
+            }
 
             // IAnchorSource
             public AnchorResult Resolve(WorkbookRef workbook)
@@ -841,6 +853,61 @@ namespace Platform.Tests.Hosting
             Assert.Single(_views[0].Redraws);
             b.Context.Redraw();
             Assert.Single(_views[1].Redraws);
+        }
+
+        [Fact]
+        public void The_account_is_read_from_the_host_at_the_open_and_again_at_each_redraw()
+        {
+            // B2 (#807): the open shows who is signed in then, and a redraw shows who is signed in now.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            var factory = OpenOn(host);
+
+            var shown = _views.Single().ShownInfo.Account;
+            Assert.Equal("Fixture User", shown.Name);
+            Assert.Equal("Premium", shown.Plan);
+
+            _f.AccountNow = null;
+            factory.Context.Redraw();
+
+            Assert.Null(Assert.Single(_views.Single().Redraws).Account);
+            Assert.Equal(2, _f.AccountReads);
+        }
+
+        [Fact]
+        public void An_account_read_that_throws_is_logged_and_the_window_opens_with_nobody_signed_in()
+        {
+            var host = HostWithViews();
+            _f.AccountThrows = true;
+
+            OpenOn(host);
+
+            Assert.Null(_views.Single().ShownInfo.Account);
+            Assert.Equal(1, host.Count);
+            Assert.Contains(_f.Errors, e => e.Contains("signed in"));
+        }
+
+        [Theory]
+        [InlineData(null, "Premium")]
+        [InlineData("", "Premium")]
+        [InlineData(" ", "Premium")]
+        [InlineData("Fixture User", "")]
+        [InlineData("Fixture User", " ")]
+        public void An_account_refuses_an_empty_name_or_plan(string name, string plan)
+        {
+            Assert.Throws<ArgumentException>(() => new ShellAccount(name, plan));
+        }
+
+        [Fact]
+        public void An_account_keeps_its_words_trimmed_and_a_plan_may_be_null()
+        {
+            var account = new ShellAccount("  Fixture User ", " Premium (Grace) ");
+
+            Assert.Equal("Fixture User", account.Name);
+            Assert.Equal("Premium (Grace)", account.Plan);
+            Assert.Null(new ShellAccount("Fixture User", null).Plan);
+            Assert.Null(new ShellViewInfo("StationX", null, "Book1.xlsx").Account);
+            Assert.Same(account, new ShellViewInfo("StationX", null, "Book1.xlsx", account).Account);
         }
     }
 }

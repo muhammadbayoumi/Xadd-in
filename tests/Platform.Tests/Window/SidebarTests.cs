@@ -44,7 +44,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void B1a_draws_the_list_s_six_places_in_order_each_inactive_with_its_reason()
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 ToolStripItem[] items = sidebar.TopBlock.Items.Cast<ToolStripItem>().ToArray();
                 Assert.Equal(new[] { "b1a.new", "b1a.search", "b1a.projects", "b1a.artifacts", "b1a.plugins", "b1a.more" },
@@ -65,7 +65,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void B1a_shows_its_words_while_open_and_its_icons_only_at_48_where_B1b_is_not_shown()
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 sidebar.Bounds = new Rectangle(0, 0, 320, 600);
                 sidebar.PerformLayout();
@@ -101,7 +101,7 @@ namespace Platform.Tests.Window
         [InlineData(192, 64, 6 * 64 + 32)]
         public void The_sidebar_s_rows_are_32_tall_at_the_DPI(int dpi, int row, int block)
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 sidebar.Bounds = new Rectangle(0, 0, 480, 900);
                 sidebar.ApplyDpi(dpi);
@@ -295,7 +295,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void F6_takes_the_sidebar_by_its_pages()
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 Assert.Null(WindowView.FirstActing(sidebar.TopBlock));
                 // A strip that is a tab stop can be selected: B1a is one only while an item of it acts.
@@ -511,7 +511,7 @@ namespace Platform.Tests.Window
         {
             int pressed = 0;
             var b1a = new ButtonPart("B1a", id => id == WindowButtons.SidebarMoreId ? new ButtonAction(() => pressed++) : null);
-            using (var sidebar = new Sidebar(Dark, b1a))
+            using (var sidebar = new Sidebar(Dark, b1a, new ButtonPart("B2", id => null)))
             {
                 ToolStripItem more = sidebar.TopBlock.Items[WindowButtons.SidebarMoreId];
                 Assert.True(more.Enabled);
