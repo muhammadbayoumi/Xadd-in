@@ -64,7 +64,9 @@ namespace mbi.rebarx.ui.drawing
         /// outermost, and within it each bar on the first track, counting in from the pile's face, that no bar it overlaps
         /// has taken, so a lap shows as two bars side by side. Each cut of <see cref="PileSections.Cuts"/> is marked outside
         /// both of the pile's faces and lettered. The page's texts stand at its offsets: the levels, the cuts' letters, each
-        /// zone's bars and pitch, the title and the note on the cage's proportion. Each layer takes a role
+        /// zone's bars and pitch, the title and the note on the cage's proportion. Where the type has a cap
+        /// (<see cref="PileTypeSchedule.Cap"/>), it is drawn around the pile's head with its levels (<see cref="Cap"/>,
+        /// <see cref="CapTexts"/>); a type without one is drawn as before. Each layer takes a role
         /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
         /// type.
         /// </summary>
@@ -102,6 +104,11 @@ namespace mbi.rebarx.ui.drawing
                     Box(pile, type.Row.Diameter / 2, 0, type.Row.CageLength, PileRoles.Concrete, PileStrokes.Concrete),
                 }, 0),
             };
+            if (type.Cap != null)
+            {
+                layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, across), 0));
+                texts.AddRange(CapTexts(pile, type, across));
+            }
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));
             if (type.Laps.Count > 0)
                 layers.Add(new Layer("lap", PileRoles.Lap, type.Laps.Select(lap => Box(pile, inside / 2, lap.From, lap.To, PileRoles.Lap, null)).ToArray(), 0));
@@ -328,6 +335,96 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// The pile cap around the pile's head (#788 part 3b2, the design of
+        /// docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py <c>_cap_in_elevation</c>): its concrete from the cap's
+        /// top to its soffit (<see cref="CapTop"/>, <see cref="Soffit"/>), drawn at the cage's vertical scale and not to its
+        /// width. It stops <see cref="CapRoom"/> of the page's pixels outside each of the pile's faces, where a break line
+        /// cuts it, as step 10's cap section cuts it; its top and its soffit are lines, and it has no sides («شيل المربع
+        /// المحاوط», the owner, 2026-12-18). The bars that reach the cut-off already run up into it (part 3a).
+        /// </summary>
+        /// <param name="pile">What the cap stands for: the type.</param>
+        /// <param name="type">The pile type's schedule, with its cap.</param>
+        /// <param name="across">One of the page's pixels across, mm.</param>
+        private static List<Primitive> Cap(EntityRef pile, PileTypeSchedule type, double across)
+        {
+            double half = CapHalfWidth(type, across), top = CapTop(type.Cap), soffit = Soffit(type.Cap);      // mm
+            double down = Down(type), middle = (top + soffit) / 2;                                               // mm
+            var cap = new List<Primitive>
+            {
+                new Polygon(pile, new[]
+                {
+                    new Point2(Metres(-half), Metres(-top)), new Point2(Metres(half), Metres(-top)),
+                    new Point2(Metres(half), Metres(-soffit)), new Point2(Metres(-half), Metres(-soffit)),
+                }, null, PileRoles.Concrete, null),
+                Line(pile, -half, top, half, top, PileStrokes.Concrete),
+                Line(pile, -half, soffit, half, soffit, PileStrokes.Concrete),
+            };
+            foreach (int side in Sides)
+            {
+                // The break line: from 6 of the page's pixels above the top to 6 below the soffit, with its zigzag of 4 pixels
+                // each way at the middle (step 10's cap section draws 3 and 2 of its sheet's mm; the page's pixels are half as big).
+                double x = side * half;
+                cap.Add(new Polyline(pile, new[]
+                {
+                    Place(x, top - 6 * down), Place(x, middle - 6 * down), Place(x - side * 4 * across, middle - 2 * down),
+                    Place(x + side * 4 * across, middle + 2 * down), Place(x, middle + 6 * down), Place(x, soffit + 6 * down),
+                }, false, PileStrokes.Concrete));
+            }
+
+            return cap;
+        }
+
+        /// <summary>
+        /// The cap's texts, written on it: CAP TOP and its level on the cap's left part, under its top; SOFFIT and its level on
+        /// its right part, over its soffit, since the elevation writes the cut-off's level on the left and the soffit is only the
+        /// embedment below it; each with a level mark, a triangle 7 of the page's pixels wide and 6 tall whose point is on the
+        /// line, 8 pixels in from the break. "SEE DETAIL 1" stands in the middle of the right part. A level is a depth below the
+        /// cut-off in metres, as the elevation's levels are, to three decimals, as the design writes a level, so the cap's top
+        /// is written negative: the type has no cut-off level of its own, since its piles each have theirs.
+        /// </summary>
+        /// <param name="pile">What each text stands for: the type.</param>
+        /// <param name="type">The pile type's schedule, with its cap.</param>
+        /// <param name="across">One of the page's pixels across, mm.</param>
+        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double across)
+        {
+            double half = CapHalfWidth(type, across), top = CapTop(type.Cap), soffit = Soffit(type.Cap);      // mm
+            double down = Down(type), face = type.Row.Diameter / 2;                                              // mm
+            double left = -half + 8 * across, right = half - 8 * across;                                         // mm: the marks' points
+            return new List<Primitive>
+            {
+                LevelMark(pile, left, top, 6 * down, across),
+                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + ThreeDecimals(top / 1000), LabelAlignment.TopLeft),
+                LevelMark(pile, right, soffit, -6 * down, across),
+                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + ThreeDecimals(soffit / 1000), LabelAlignment.BottomRight),
+                Text(pile, (face + half) / 2, (top + soffit) / 2, "SEE DETAIL 1", LabelAlignment.Centre),
+            };
+        }
+
+        /// <summary>A level mark: a filled triangle 7 of the page's pixels wide, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>
+        private static Primitive LevelMark(EntityRef pile, double x, double at, double depth, double across)
+        {
+            return new Polygon(pile, new[] { Place(x, at), Place(x - 3.5 * across, at + depth), Place(x + 3.5 * across, at + depth) },
+                               null, PileRoles.Annotation, null);
+        }
+
+        // How far the cap is drawn outside each of the pile's faces, in the page's pixels: room for "CAP TOP" and a level of
+        // six figures, 11 px text at about 6 px a figure (84 px), 14 px in from the break, and 12 px clear of the face. The
+        // session's own, from the design's rule: as far out as the levels need (build.py _cap_in_elevation, the owner 2026-12-18).
+        private const double CapRoom = 110;
+
+        /// <summary>Half the width the cap is drawn, mm: half the pile's diameter and <see cref="CapRoom"/> of the page's pixels.</summary>
+        private static double CapHalfWidth(PileTypeSchedule type, double across) => type.Row.Diameter / 2 + CapRoom * across;
+
+        /// <summary>The cap's top as a depth below the cut-off, mm (#788 issuecomment-7836615841): the soffit less the thickness.</summary>
+        private static double CapTop(PileTypeCap cap) => cap.Embedment - cap.Thickness;
+
+        /// <summary>The cap's soffit as a depth below the cut-off, mm: the embedment.</summary>
+        private static double Soffit(PileTypeCap cap) => cap.Embedment;
+
+        /// <summary>One of the page's pixels down, mm: the cage is 4 × 110 of them tall.</summary>
+        private static double Down(PileTypeSchedule type) => type.Row.CageLength / (Tall * PageWidth);
+
+        /// <summary>
         /// The depths the levels stand at, in mm, shallowest first: those of <see cref="PileSections.Levels"/>, between
         /// which the sections are cut, so two zone ends within the core's tolerance are one; then the bottom of the cage.
         /// </summary>
@@ -357,6 +454,12 @@ namespace mbi.rebarx.ui.drawing
         private static Primitive Line(EntityRef entity, double x1, double at1, double x2, double at2, StrokeStyle stroke)
         {
             return new Polyline(entity, new[] { new Point2(Metres(x1), Metres(-at1)), new Point2(Metres(x2), Metres(-at2)) }, false, stroke);
+        }
+
+        /// <summary>A place of the cage, in mm: x from the pile's axis, to the right positive, and a depth from the top of the cage.</summary>
+        private static Point2 Place(double x, double at)
+        {
+            return new Point2(Metres(x), Metres(-at));
         }
 
         /// <summary>
@@ -401,6 +504,16 @@ namespace mbi.rebarx.ui.drawing
         private static string TwoDecimals(double value)
         {
             return value.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// A cap's level in metres to three decimals, with a point in every culture and a minus sign (U+2212) where it is
+        /// negative, as the design writes it: −1.425. A level that rounds to nought is written 0.000.
+        /// </summary>
+        private static string ThreeDecimals(double value)
+        {
+            string text = Math.Round(value, 3).ToString("0.000", CultureInfo.InvariantCulture);
+            return text == "-0.000" ? "0.000" : text.Replace('-', '\u2212');
         }
     }
 }

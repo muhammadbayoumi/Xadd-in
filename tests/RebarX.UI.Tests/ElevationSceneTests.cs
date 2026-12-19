@@ -598,8 +598,119 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_cap_is_drawn_around_the_pile_s_head_with_break_lines_and_no_sides()
+        {
+            // The design's P1 (#788 3b2): a 1500 mm cap the pile's head enters 75 mm, so its top stands 1425 mm above the
+            // cut-off and its soffit 75 mm below. It is drawn 110 of the page's pixels outside each face: 0.6 + 1.2 m.
+            PileTypeSchedule type = Capped();
+            Assert.Equal((1500.0, 75.0), (type.Cap.Thickness, type.Cap.Embedment));
+            Scene scene = ElevationScene.Draw(type, "v1");
+            double across = 1.2 / 110, down = 18.0 / 440, half = 1.8;      // m
+
+            string[] ids = scene.Layers.Select(layer => layer.Id).ToArray();
+            Assert.Equal(new[] { "concrete", "cap" }, ids.Take(2));
+            Assert.Equal((PileRoles.Concrete, 0), (Layer(scene, "cap").Role, Layer(scene, "cap").HitPriority));
+
+            IReadOnlyList<Primitive> cap = Layer(scene, "cap").Primitives;
+            Assert.Equal(5, cap.Count);
+            AssertBox(Assert.IsType<Polygon>(cap[0]), half, 1.425, -0.075, PileRoles.Concrete, null, "type", "P1");
+            foreach ((int i, double y) in new[] { (1, 1.425), (2, -0.075) })
+            {
+                Polyline edge = Assert.IsType<Polyline>(cap[i]);
+                AssertPoints(edge.Points, (-half, y), (half, y));
+                Assert.False(edge.Closed);
+                AssertStroke(edge.Stroke, PileRoles.Concrete, 1);
+                Assert.Equal(new EntityRef("type", "P1"), edge.Entity);
+            }
+
+            // Each break line: from 6 px above the top to 6 px under the soffit, its zigzag of 4 px about the middle, 0.675 m.
+            foreach ((int i, int side) in new[] { (3, -1), (4, 1) })
+            {
+                Polyline cut = Assert.IsType<Polyline>(cap[i]);
+                double x = side * half;
+                AssertPoints(cut.Points, (x, 1.425 + 6 * down), (x, 0.675 + 6 * down), (x - side * 4 * across, 0.675 + 2 * down),
+                    (x + side * 4 * across, 0.675 - 2 * down), (x, 0.675 - 6 * down), (x, -0.075 - 6 * down));
+                Assert.False(cut.Closed);
+                AssertStroke(cut.Stroke, PileRoles.Concrete, 1);
+            }
+
+            // No side: nothing of the cap runs down either break but the break line itself.
+            Assert.DoesNotContain(cap.OfType<Polygon>(), polygon => polygon.Stroke.HasValue);
+        }
+
+        [Fact]
+        public void The_bars_that_reach_the_cut_off_run_up_into_the_cap_and_stop_under_its_top()
+        {
+            Scene scene = ElevationScene.Draw(Capped(), "v1");
+
+            double[] tops = scene.Layers.Where(layer => layer.Id.StartsWith("bar.", StringComparison.Ordinal))
+                .SelectMany(layer => layer.Primitives.OfType<Polyline>()).Select(bar => bar.Points.Max(point => point.Y)).ToArray();
+            Assert.Equal(1.0, tops.Max(), 9);                       // 40 x 25 mm above the cut-off
+            Assert.True(tops.Max() < 1.425, "The bars stop under the cap's top.");
+            Assert.Equal(0.0, Assert.Single(Boxes(scene, "concrete")).Outer.Max(point => point.Y), 9);     // the pile still stops at the cut-off
+        }
+
+        [Fact]
+        public void The_cap_s_levels_and_its_detail_are_written_on_it()
+        {
+            Scene scene = ElevationScene.Draw(Capped(), "v1");
+            double across = 1.2 / 110, down = 18.0 / 440, half = 1.8;      // m
+            IReadOnlyList<Primitive> annotation = Layer(scene, "annotation").Primitives;
+
+            // The type's own 20 texts come first, as for a type with no cap; the cap's five follow.
+            Assert.Equal(25, annotation.Count);
+            Assert.Equal("drawn 4\u00D7 as tall as wide \u00B7 vertical 0.27", Assert.IsType<Label>(annotation[19]).Text);
+
+            // CAP TOP on the left part, under the top: its mark 8 px in from the break, pointing up at the line.
+            AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 14 * across, 1.425 - 3 * down, "CAP TOP \u22121.425", LabelAlignment.TopLeft);
+
+            // SOFFIT on the right part, over the soffit, pointing down at it.
+            AssertMark(annotation[22], half - 8 * across, -0.075, 6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT 0.075", LabelAlignment.BottomRight);
+
+            // SEE DETAIL 1 in the middle of the right part, between the pile's face and the break.
+            AssertLabel(Assert.IsType<Label>(annotation[24]), (0.6 + half) / 2, 0.675, "SEE DETAIL 1", LabelAlignment.Centre);
+        }
+
+        [Theory]
+        [InlineData(1500.0, double.NaN, "CAP TOP \u22121.500", "SOFFIT 0.000")]      // a blank embedment is none: the soffit at the cut-off
+        [InlineData(600.0, 0.0, "CAP TOP \u22120.600", "SOFFIT 0.000")]
+        [InlineData(1000.0, 1000.0, "CAP TOP 0.000", "SOFFIT 1.000")]                // a cap no thicker than the embedment
+        [InlineData(1234.0, 75.0, "CAP TOP \u22121.159", "SOFFIT 0.075")]
+        public void The_cap_s_levels_are_depths_below_the_cut_off_to_three_decimals(double thickness, double embedment, string top, string soffit)
+        {
+            CultureInfo culture = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
+                Scene scene = ElevationScene.Draw(TwoPatterns(embedment: embedment, capThickness: thickness), "v1");
+                string[] texts = Labels(scene, "annotation").Select(label => label.Text).ToArray();
+                Assert.Equal(new[] { top, soffit, "SEE DETAIL 1" }, texts.Skip(texts.Length - 3));
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = culture;
+            }
+        }
+
+        [Fact]
+        public void A_type_without_a_cap_draws_none()
+        {
+            // The piles name no cap, so the type's cap is null though the embedment is typed: the elevation is as before.
+            PileTypeSchedule type = TwoPatterns(projection: 40, embedment: 75);
+            Assert.Null(type.Cap);
+            Scene scene = ElevationScene.Draw(type, "v1");
+
+            Assert.DoesNotContain(scene.Layers, layer => layer.Id == "cap");
+            Assert.Equal(20, Layer(scene, "annotation").Primitives.Count);
+            Assert.DoesNotContain(Labels(scene, "annotation"), label => label.Text.Contains("CAP") || label.Text.Contains("SOFFIT"));
+        }
+
+        [Fact]
         public void The_elevations_match_their_pictures()
         {
+            AssertPicture("rebarx-elevation-cap", Capped(), "P1's elevation under a 1500 mm cap, its bars 40\u00D8 into it");
             AssertPicture("rebarx-elevation-default", Uniform(), "P1's elevation: a 12.000 m cage of 16H20");
             AssertPicture("rebarx-elevation-two-patterns", TwoPatterns(), "P1's elevation: 20H25, ten of them stopping at 12.000 m");
             AssertPicture("rebarx-elevation-size-change", SizeChange(), "P1's elevation: 16H25 lapping 16H20 at 6.000 m");
@@ -662,12 +773,23 @@ namespace RebarX.UI.Tests
         /// A pile like the R2 drawing page's P1: a 1200 mm pile with an 18 m cage of 20T25, ten of them stopping at 12.00 m;
         /// T12@100 down to 3.00 m and T12@150 below; T16 rings at 2 m.
         /// </summary>
-        private static PileTypeSchedule TwoPatterns()
+        private static PileTypeSchedule TwoPatterns(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
-                               new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.5));
+                               new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.5,
+                               projection: projection, embedment: embedment, capThickness: capThickness));
+        }
+
+        /// <summary>
+        /// The design's P1 under its cap (docs/rebarx/pages/2026-12-18-drawing-sheet-arranged): <see cref="TwoPatterns"/> with
+        /// the bars projecting 40Ø, 1000 mm, into a 1500 mm cap that the pile's head enters 75 mm. The cap's top is 1425 mm
+        /// above the cut-off.
+        /// </summary>
+        private static PileTypeSchedule Capped()
+        {
+            return TwoPatterns(projection: 40, embedment: 75, capThickness: 1500);
         }
 
         /// <summary>
@@ -677,11 +799,15 @@ namespace RebarX.UI.Tests
         /// <param name="lapPosition">Where the lap sits where the longitudinal bar size changes: the bars above run down, unless a test gives another.</param>
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5,
-                                             SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown)
+                                             SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+                                             double projection = double.NaN, double embedment = double.NaN, double? capThickness = null)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition), new[] { type },
+            string cap = capThickness.HasValue ? "PC1" : null;
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition,
+                                                              projection: projection, embedment: embedment), new[] { type },
                                           longitudinal, spiral, rings,
-                                          new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", mark, 1003.6, 2000.0, -2.5, toe) });
+                                          new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, -2.5, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, -2.5, toe, cap: cap) },
+                                          capThickness.HasValue ? new[] { new PileCapRow(0, "PC1", capThickness.Value) } : null);
             return PileSchedule.Build(project);
         }
 
@@ -825,6 +951,17 @@ namespace RebarX.UI.Tests
         {
             Assert.True(stroke.HasValue, "There is a stroke.");
             Assert.Equal((role, LineKind.Solid, width, SizeUnit.Device), (stroke.Value.Role, stroke.Value.Kind, stroke.Value.Width, stroke.Value.Unit));
+        }
+
+        /// <summary>A level mark: a filled triangle whose point is at (x, y) and whose base, 7 page pixels wide, is <paramref name="height"/> above it, m.</summary>
+        private static void AssertMark(Primitive mark, double x, double y, double height, double across)
+        {
+            Polygon triangle = Assert.IsType<Polygon>(mark);
+            AssertPoints(triangle.Outer, (x, y), (x - 3.5 * across, y + height), (x + 3.5 * across, y + height));
+            Assert.Empty(triangle.Holes);
+            Assert.Equal("drawing.annotation", triangle.FillRole);
+            Assert.Null(triangle.Stroke);
+            Assert.Equal(new EntityRef("type", "P1"), triangle.Entity);
         }
 
         /// <summary>Draws a type's elevation as its picture, 200 picture pixels to the metre, and holds it to the picture committed under a name.</summary>
