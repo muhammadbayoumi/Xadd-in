@@ -274,7 +274,7 @@ namespace mbi.platform.window
             foreach (Image i in _menuImages) i.Dispose();
             _menuImages.Clear();
             _menu = buttonId == "d1.open-tab"
-                ? PaneMenus.TabKinds(_content?.Content.Tabs ?? new SideTab[0], _g5, OpenTab, _theme, _window.Dpi, _menuImages)
+                ? PaneMenus.TabKinds(_content?.Content.Tabs ?? new SideTab[0], _openTab, _g5, OpenTab, _theme, _window.Dpi, _menuImages)
                 : PaneMenus.MoveTo(_g6, _width.PaneOnLeft, _width.Expanded, _theme, _window.Dpi, _menuImages);
             ToolStripItem button = _top.Tabs.Items[buttonId];
             // The gallery keeps a menu open on a desktop that is never active, where a menu closes as the window loses focus.

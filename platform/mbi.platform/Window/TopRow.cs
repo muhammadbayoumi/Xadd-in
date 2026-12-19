@@ -293,6 +293,12 @@ namespace mbi.platform.window
                 ButtonSlot slot = pair.Value;
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
+                // A panel's toggle shows that its panel is open, raised as the open tab is (#900 stage 5, should 3).
+                if (item is ToolStripButton toggle && (slot.Id == "a2.activity-toggle" || slot.Id == "d1.side-pane-toggle"))
+                {
+                    toggle.Checked = OpenOf(slot.Id);
+                    toggle.AccessibleRole = AccessibleRole.CheckButton;
+                }
                 _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, OpenOf(slot.Id)), _theme, _dpi));
             }
             foreach (ToolStripButton tab in _tabButtons)

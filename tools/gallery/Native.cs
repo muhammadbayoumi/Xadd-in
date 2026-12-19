@@ -60,7 +60,9 @@ namespace mbi.gallery
             {
                 uint pid;
                 GetWindowThreadProcessId(h, out pid);
-                if (pid == self && IsWindowVisible(h) && IsOurs(h)) windows.Add(h);
+                // The shadow under a menu is a layered window PrintWindow draws solid black; composed pictures draw no shadow
+                // (#900 stage 5, must 1).
+                if (pid == self && IsWindowVisible(h) && IsOurs(h) && ClassOf(h) != "SysShadow") windows.Add(h);
                 return true;
             }, IntPtr.Zero);
             windows.Reverse();

@@ -197,9 +197,12 @@ namespace mbi.platform.window
                 if (run.Outcome == RunOutcome.Running)
                 {
                     double? progress = run.Run?.Progress;
+                    // A running row says so too, with its share when the run reports one (#900 stage 5, should 7).
+                    state.Text = progress.HasValue ? Words(run) + " · " + (int)Math.Round(progress.Value * 100) + " %" : Words(run);
+                    row.Controls.Add(state);
                     var bar = new ProgressBar
                     {
-                        Bounds = new Rectangle(Px(12), Px(34), row.Width - Px(12 + 48), Px(6)),
+                        Bounds = new Rectangle(Px(12), Px(52), row.Width - Px(12 + 48), Px(6)),
                         Style = progress.HasValue ? ProgressBarStyle.Continuous : ProgressBarStyle.Marquee,
                         Value = progress.HasValue ? (int)Math.Round(progress.Value * 100) : 0,
                         AccessibleName = run.Label,
@@ -258,13 +261,14 @@ namespace mbi.platform.window
     /// </summary>
     internal static class PaneMenus
     {
-        public static ContextMenuStrip TabKinds(IReadOnlyList<SideTab> tabs, ButtonPart g5, Action<string> open, WindowTheme theme, int dpi, List<Image> images)
+        public static ContextMenuStrip TabKinds(IReadOnlyList<SideTab> tabs, string openTab, ButtonPart g5, Action<string> open, WindowTheme theme, int dpi, List<Image> images)
         {
             ContextMenuStrip menu = New("Open a tab", theme, dpi);
             foreach (SideTab tab in tabs)
             {
                 string id = tab.Id;
-                var item = new ToolStripMenuItem(tab.Title) { Name = id, Enabled = tab.IsActive };
+                // The product's tabs open from here; the open one is checked, as D1 raises it (#900 stage 5, should 2).
+                var item = new ToolStripMenuItem(tab.Title) { Name = id, Enabled = tab.IsActive, Checked = id == openTab };
                 if (!tab.IsActive) { item.ToolTipText = WindowWords.NotDecided; item.AccessibleDescription = WindowWords.NotDecided; }
                 item.Click += (s, e) => open(id);
                 menu.Items.Add(item);
@@ -285,6 +289,7 @@ namespace mbi.platform.window
                 ToolStripMenuItem item = Slot(slot, open, theme, dpi, images);
                 if (slot.Id == "g6.left") item.Checked = paneLeft;
                 if (slot.Id == "g6.right") item.Checked = !paneLeft;
+                if (slot.Id == "g6.expand") item.Checked = expanded;
                 // Claude's shortcut for Expand, as the owner's screenshot shows it (#306 -7749688133).
                 if (slot.Id == "g6.expand") item.ShortcutKeyDisplayString = "Ctrl+Shift+\\";
                 if (slot.Id == "g6.expand" || slot.Id == "g6.new-window") menu.Items.Add(new ToolStripSeparator());
