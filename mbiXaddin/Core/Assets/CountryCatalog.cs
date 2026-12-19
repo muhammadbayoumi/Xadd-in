@@ -77,12 +77,11 @@ namespace mbiXaddin.Core.Assets
 
         /// <summary>
         /// Reads the asset: a JSON array of countries. A country without both codes is skipped; when two
-        /// share a code, the first is kept. Throws JsonException when the text is not a JSON array.
+        /// share a code, the first is kept. Throws JsonException when the text is not a JSON array, and
+        /// ArgumentNullException (from the JSON reader) when text is null.
         /// </summary>
         public static CountryCatalog Read(TextReader text)
         {
-            if (text == null) throw new ArgumentNullException(nameof(text));
-
             var byCode = new Dictionary<string, Country>(StringComparer.OrdinalIgnoreCase);
             using (var json = new JsonTextReader(text) { CloseInput = false })
             {
