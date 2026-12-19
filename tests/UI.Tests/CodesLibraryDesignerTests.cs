@@ -98,12 +98,52 @@ namespace UI.Tests
             Assert.Contains(Line(In, "bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);"), apply, StringComparison.Ordinal);
             Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);"), apply, StringComparison.Ordinal);
 
+            // The name (#707): the row's LABEL, else its view's, else the Designer's (MenuRootTips.ResolveLabel).
+            Assert.Contains(Line(In, "string label = MenuRootTips.ResolveLabel(_items, bound.Menu.Name, _currentRegion,") +
+                            "                                                     row => FindView(row, registry)?.LABEL, bound.BuiltLabel);\n",
+                            apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "    ", "bound.Menu.Label = label;"), apply, StringComparison.Ordinal);
+
             // The built tips are the ones the menu had before its first bind; a second bind must not replace
             // them with tips a row already wrote.
             string bind = MethodBody(service, "public void BindMenu(RibbonMenu menu)");
             Assert.Contains(Line(In, "if (!_boundMenus.ContainsKey(menu.Name))"), bind, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "        ", "BuiltLabel = menu.Label,"), bind, StringComparison.Ordinal);
             Assert.Contains(Line(In + "        ", "BuiltScreenTip = menu.ScreenTip,"), bind, StringComparison.Ordinal);
             Assert.Contains(Line(In + "        ", "BuiltSuperTip = menu.SuperTip,"), bind, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_library_menu_draws_its_footer_from_its_row_and_its_newest_edition()
+        {
+            // LibraryMenuFooter decides the lines (tested in LibraryMenuFooterTests); these are the lines that
+            // feed it, in files no test can run because they build VSTO menus (#707, #939 review).
+            string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
+            string fillInto = MethodBody(service, "private void FillLibraryInto(");
+            Assert.Contains(Line("                ", "footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));"),
+                            fillInto, StringComparison.Ordinal);
+
+            string builder = Read("mbiXaddin", "UI", "Commands", "LibraryMenuBuilder.cs");
+
+            // The newest year over every row read (`rows`), never the facet-filtered `facets.Rows`.
+            string fill = MethodBody(builder, "public static void Fill(");
+            // The whole statement: the row's cells reach Lines (not null), and its result reaches AddFooter.
+            Assert.Contains(Line("                    ", "AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,") +
+                            "                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));\n",
+                            fill, StringComparison.Ordinal);
+
+            // Every line is drawn, not only the count (#939 review, round 2).
+            string addFooter = MethodBody(builder,
+                "private static void AddFooter(RibbonMenu menu, RibbonFactory factory, IReadOnlyList<string> lines)");
+            Assert.Contains(Line("            ", "foreach (var line in lines)") + "                AddDisabled(menu, factory, line);\n",
+                            addFooter, StringComparison.Ordinal);
+
+            // The year column is resolved by its role and SELECTed with the rest.
+            string roles = MethodBody(builder, "private static LibraryRoleMap ResolveRoles(TableMetadataContext ctx)");
+            Assert.Contains(Line("                ", "EditionYearCol = ByRole(SemanticRole.MENU_EDITION_YEAR),"),
+                            roles, StringComparison.Ordinal);
+            string read = MethodBody(builder, "private static List<IReadOnlyDictionary<string, string>> ReadRows(");
+            Assert.Contains("roles.OrderCol, roles.EditionYearCol\n", read, StringComparison.Ordinal);
         }
 
         [Fact]

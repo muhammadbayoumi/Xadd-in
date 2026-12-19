@@ -101,14 +101,15 @@ namespace mbiXaddin.UI.Commands
         private readonly Dictionary<string, RibbonButton> _boundButtons =
             new Dictionary<string, RibbonButton>(StringComparer.OrdinalIgnoreCase);
 
-        // Tracking: which menus were registered via BindMenu, with the tips each was built with, so a
-        // region whose row gives no tips puts the built ones back (#705).
+        // Tracking: which menus were registered via BindMenu, with the label and tips each was built with,
+        // so a region whose row gives none puts the built ones back (#705, #707).
         private readonly Dictionary<string, BoundMenu> _boundMenus =
             new Dictionary<string, BoundMenu>(StringComparer.OrdinalIgnoreCase);
 
         private sealed class BoundMenu
         {
             public RibbonMenu Menu;
+            public string BuiltLabel;
             public string BuiltScreenTip;
             public string BuiltSuperTip;
         }
@@ -452,8 +453,9 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
-        /// Registers a data-driven menu so its own button shows the SCREEN_TIP and SUPER_TIP of the row
-        /// that stands for it (see <see cref="MenuRootTips"/>), from the moment the ribbon loads. FillMenu
+        /// Registers a data-driven menu so its own button shows the name (LABEL, else its view's LABEL, #707),
+        /// SCREEN_TIP and SUPER_TIP of the row that stands for it (see <see cref="MenuRootTips"/>), from the
+        /// moment the ribbon loads. FillMenu
         /// reads the rows only when the menu opens, too late for a tooltip. Re-applied by
         /// RebindAllButtons on a region change or a refresh.
         /// </summary>
@@ -465,6 +467,7 @@ namespace mbiXaddin.UI.Commands
                 _boundMenus[menu.Name] = new BoundMenu
                 {
                     Menu = menu,
+                    BuiltLabel = menu.Label,
                     BuiltScreenTip = menu.ScreenTip,
                     BuiltSuperTip = menu.SuperTip,
                 };
@@ -502,6 +505,13 @@ namespace mbiXaddin.UI.Commands
                                             bound.BuiltScreenTip, bound.BuiltSuperTip);
             bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);
             bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);
+
+            // The name: the row's LABEL, else its view's LABEL, else the Designer's (#707, owner 2026-12-19).
+            var registry = _getRegistry();
+            string label = MenuRootTips.ResolveLabel(_items, bound.Menu.Name, _currentRegion,
+                                                     row => FindView(row, registry)?.LABEL, bound.BuiltLabel);
+            if (!string.Equals(bound.Menu.Label, label, StringComparison.Ordinal))
+                bound.Menu.Label = label;
         }
 
         /// <summary>
@@ -654,6 +664,9 @@ namespace mbiXaddin.UI.Commands
                 SCREEN_TIP = SafeStr(row, "SCREEN_TIP"),
                 SUPER_TIP = SafeStr(row, "SUPER_TIP"),
                 ICON = SafeStr(row, "ICON"),
+                SOURCE = SafeStr(row, "SOURCE"),
+                LATEST_EDITION = SafeStr(row, "LATEST_EDITION"),
+                LATEST_YEAR = SafeStr(row, "LATEST_YEAR"),
                 IS_ACTIVE = true
             };
         }
@@ -1066,7 +1079,8 @@ namespace mbiXaddin.UI.Commands
                 _router.Execute, _iconService, viewKey: item.ViewKeyFromTag, logger: _log,
                 layout: ResolveLayout(item),
                 facetState: _facets.HiddenFor(controlKey),
-                onToggleFacet: key => ToggleFacet(controlKey, key));
+                onToggleFacet: key => ToggleFacet(controlKey, key),
+                footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));
         }
 
         /// <summary>
@@ -1311,6 +1325,20 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
+        /// The SYS_EXPORT_VIEWS row a row's ACTION_TAG names ("ENTITY|VIEW"), or null when the tag names no
+        /// view or the view is unknown. Layer 2 of ResolveDisplay, and the second source of a menu's name.
+        /// </summary>
+        private static ExportViewEntity FindView(RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            string entityKey = item?.EntityKeyFromTag;
+            string viewKey = item?.ViewKeyFromTag;
+            if (viewKey == null || entityKey == null || registry == null) return null;
+
+            return registry.Get(entityKey)?.ExportViews?.FirstOrDefault(v =>
+                string.Equals(v.VIEW_KEY, viewKey, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
         /// Resolves Label, ScreenTip, SuperTip, Icon using inheritance chain:
         ///   1. SYS_RIBBON_CONTROLS (explicit values)
         ///   2. SYS_EXPORT_VIEWS (if ACTION_TAG contains "|")
@@ -1337,9 +1365,7 @@ namespace mbiXaddin.UI.Commands
             // Layer 2: ExportView (if tag contains "|")
             if (viewKey != null && entityKey != null && registry != null)
             {
-                var ctx = registry.Get(entityKey);
-                var view = ctx?.ExportViews?.FirstOrDefault(v =>
-                    string.Equals(v.VIEW_KEY, viewKey, StringComparison.OrdinalIgnoreCase));
+                var view = FindView(item, registry);
 
                 if (view != null)
                 {

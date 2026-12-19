@@ -372,7 +372,10 @@ CREATE TABLE IF NOT EXISTS [_SYS_RIBBON_CONTROLS] (
     SCREEN_TIP        TEXT,
     SUPER_TIP         TEXT,
     ICON              TEXT,
-    IS_ACTIVE         INTEGER NOT NULL DEFAULT 1
+    IS_ACTIVE         INTEGER NOT NULL DEFAULT 1,
+    SOURCE            TEXT,
+    LATEST_EDITION    TEXT,
+    LATEST_YEAR       TEXT
 );
 
 -- ═══════════════════════════════════════════════════════════
