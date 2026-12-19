@@ -228,6 +228,32 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void A_window_maximised_before_its_frame_was_read_answers_the_frame_it_has()
+        {
+            // A window opened maximised has no restored frame to keep: the frame it has stands in, never none.
+            var api = new FakeShellWindowApi { PlacementMaximized = true };
+            using (var w = Create(api))
+            {
+                Size frame = FrameOf(w);
+                Assert.True(frame.Width > 0 && frame.Height > 0, frame.ToString());
+                Assert.Equal(new Size(600 + frame.Width, 400 + frame.Height), MinTrack(w));
+            }
+        }
+
+        [Fact]
+        public void A_client_wider_than_the_window_takes_nothing_off_the_minimum()
+        {
+            using (var w = Create(new FakeShellWindowApi()))
+            {
+                w.Frame = new InsetFrame { Side = -5, Bottom = 0 };
+                w.Size = new Size(800, 600);
+                Assert.Equal(new Size(-10, 0), FrameOf(w));
+
+                Assert.Equal(new Size(600, 400), MinTrack(w));
+            }
+        }
+
+        [Fact]
         public void A_window_with_no_client_area_answers_the_last_inset()
         {
             // A minimised window's client is 0 x 0: window minus client is then the whole window, never its frame.
