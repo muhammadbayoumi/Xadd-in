@@ -31,6 +31,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\ModuleProjectMentions.cs" Link="Shared\ModuleProjectMentions.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The model's vector file (schema rebarx-pile-vectors/5), committed unchanged. -->
     <None Include="vectors\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
