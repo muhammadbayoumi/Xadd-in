@@ -83,6 +83,8 @@ namespace mbi.platform.window
                 // B2's avatar: Supabase's AvatarFallback fill, bg-surface-100 (avatar.tsx@86c813ec:36-41), which
                 // compat.css@86c813ec:29 maps to card (#807, 2c).
                 AvatarFill = Over(bg, t.Card),
+                // C's banners, empty state and skeleton (W-S6 part 3, #903).
+                Page = PageColours.From(pack),
             };
         }
 
@@ -112,6 +114,7 @@ namespace mbi.platform.window
             {
                 // B2's avatar: Windows' own window colour, ringed in WindowText.
                 AvatarFill = SystemColors.Window,
+                Page = PageColours.Contrast(),
             };
         }
 
@@ -150,6 +153,9 @@ namespace mbi.platform.window
 
         /// <summary>Whether these are Windows' contrast colours: hover and press then also swap the words to HighlightText.</summary>
         public bool IsContrast { get; }
+
+        /// <summary>C's colours: its banners, empty state and skeleton (W-S6 part 3, #903).</summary>
+        public PageColours Page { get; private set; }
 
         /// <summary>
         /// The icons in A and B at rest: <c>tertiary-foreground</c> over the background (the source is cited where

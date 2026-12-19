@@ -30,7 +30,8 @@ namespace mbi.window.core
         /// </exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="text"/> is empty or only white space, or <paramref name="actions"/>
-        /// holds a null entry, two actions with one id, or more than two actions.
+        /// holds a null entry, two actions with one id, more than two actions, or an action that asks first
+        /// (<see cref="ButtonAction.ConfirmText"/>): a banner's buttons run at once (W-S6 part 3, #903).
         /// </exception>
         public PageBanner(
             string id,
@@ -60,6 +61,10 @@ namespace mbi.window.core
                     {
                         throw new ArgumentException(
                             "Two of a banner's actions have the id '" + action.Id + "'.", nameof(actions));
+                    }
+                    if (action.AsksFirst)
+                    {
+                        throw PageAction.AsksFirstIn("A banner", action, nameof(actions));
                     }
                     copy.Add(action);
                     if (copy.Count > 2)
