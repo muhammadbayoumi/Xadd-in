@@ -123,6 +123,18 @@ namespace mbiXaddin.Core.UI
         public bool Filters => Key != null;   // Set never gives Global a key
 
         /// <summary>
+        /// The column an export filters by (#865): the table's COUNTRY column when the chosen Region
+        /// filters, else null. Null for Global, for a country whose key is not known, and for a table with
+        /// no COUNTRY column (a null or blank name): each keeps every row.
+        /// </summary>
+        public string FilterColumn(string countryColumn)
+            => Filters && !string.IsNullOrWhiteSpace(countryColumn) ? countryColumn : null;
+
+        /// <summary>The line a sheet shows when the chosen country has no row (the owner's words, #836).</summary>
+        public string NoRowsLine()
+            => "\u26A0 No rows for " + Label + ". Choose Global in Region, then open this table again.";
+
+        /// <summary>
         /// Stores a choice: every Global code as GlobalCode, with no key; a country's code and key trimmed
         /// and upper-cased, a blank key as null.
         /// </summary>

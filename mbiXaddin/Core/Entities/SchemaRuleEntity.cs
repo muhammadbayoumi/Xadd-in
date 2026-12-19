@@ -171,7 +171,18 @@ namespace mbiXaddin.Core.Entities
         /// cell. Tag it only once a release carries this value.
         /// </para>
         /// </summary>
-        MENU_EDITION_YEAR
+        MENU_EDITION_YEAR,
+
+        /// <summary>
+        /// The column whose values are the ISO three-letter key of the countries asset (for example SAU, ARE; #854). When a country is
+        /// chosen in the Region list of the RateX tab, an export of the table keeps only that country's rows;
+        /// Global keeps every row (#836). One column per table.
+        /// <para>
+        /// Ship the reader first, tag the column second: a build that does not know this name refuses the
+        /// cell. Tag it only once a release carries this value.
+        /// </para>
+        /// </summary>
+        COUNTRY
 
         // ── FUTURE VALUES (add when needed — zero impact on existing data) ──
         // WEIGHT,           // Item weight — used by LogisticsCalculator for shipping cost

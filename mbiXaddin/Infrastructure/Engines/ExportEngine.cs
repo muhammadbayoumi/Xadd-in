@@ -84,19 +84,22 @@ namespace mbiXaddin.Infrastructure.Engines
         private readonly LocalDbManager _db;
         private readonly ISecurityContext _security;
         private readonly MetadataOrchestrator _metaOrchestrator;
+        private readonly ExportRegion _region;
 
         public ExportEngine(
             ILoggerService log,
             IMetadataRegistry registry,
             LocalDbManager db,
             ISecurityContext security,
-            MetadataOrchestrator metaOrchestrator)
+            MetadataOrchestrator metaOrchestrator,
+            ExportRegion region)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _security = security ?? throw new ArgumentNullException(nameof(security));
             _metaOrchestrator = metaOrchestrator ?? throw new ArgumentNullException(nameof(metaOrchestrator));
+            _region = region;
         }
 
         // ════════════════════════════════════════════════════════════
@@ -110,7 +113,7 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             var ctx = ResolveContext(entityKey);
             var view = !string.IsNullOrEmpty(viewKey) ? ctx.GetExportView(viewKey) : null;
-            var data = LoadFromSqlite(entityKey, view);
+            var data = LoadFromSqlite(ctx, view);
             var sheet = CreateSheet(ctx, view);
             RenderInternal(sheet, ctx, data, view, fromStore: true);
 
@@ -134,7 +137,7 @@ namespace mbiXaddin.Infrastructure.Engines
             string entityKey, ExportFilterQuery filter, bool includeLinked = false)
         {
             var ctx = ResolveContext(entityKey);
-            var data = LoadFromSqlite(entityKey, view: null, filter: filter);
+            var data = LoadFromSqlite(ctx, view: null, filter: filter);
             var sheet = CreateSheet(ctx, null);
             RenderInternal(sheet, ctx, data, fromStore: true);
 
@@ -155,7 +158,7 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             var ctx = ResolveContext(entityKey);
-            RenderInternal(sheet, ctx, LoadFromSqlite(entityKey), fromStore: true);
+            RenderInternal(sheet, ctx, LoadFromSqlite(ctx), fromStore: true);
         }
 
         /// <summary>Renders external DataTable using entity metadata for formatting.</summary>
@@ -311,6 +314,12 @@ namespace mbiXaddin.Infrastructure.Engines
                         ApplyNoDataNotice(sheet, entityKey, visibleCols.Count);
                         Mark("NoData");
                     }
+                    // #865: the chosen Region left no row; say so instead of opening an empty sheet.
+                    else if (fromStore && rowsWritten == 0 && RegionColumn(ctx) != null)
+                    {
+                        ApplyNoRowsNotice(sheet, entityKey, visibleCols.Count);
+                        Mark("NoRows");
+                    }
                     // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
                     // footer down), so it must run before protection (insert fails on a locked sheet) and
                     // before freeze (which is then offset to keep tracking the real column-header row).
@@ -364,7 +373,7 @@ namespace mbiXaddin.Infrastructure.Engines
                             "exporting the full table. Check IS_ACTIVE/ENTITY_KEY in SYS_EXPORT_VIEWS (or refresh metadata if just added).",
                             SourceName);
                     var linkedSheet = CreateSheet(linkedCtx, linkedView);
-                    RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(link.EntityKey, linkedView), linkedView, fromStore: true);
+                    RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(linkedCtx, linkedView), linkedView, fromStore: true);
                     _log.LogInfo($"[{ctx.EntityKey}] Linked entity '{link.EntityKey}' rendered.", SourceName);
                 }
                 catch (Exception ex)
@@ -1114,6 +1123,27 @@ namespace mbiXaddin.Infrastructure.Engines
                     "Warning", baseSize: 9, center: false));
         }
 
+        /// <summary>
+        /// #865: writes the owner's line in row 2 when the Region chosen on the RateX tab leaves no row,
+        /// mirroring ApplyNoDataNotice.
+        /// </summary>
+        private void ApplyNoRowsNotice(Worksheet sheet, string entityKey, int colCount)
+        {
+            _log.LogInfo($"[{entityKey}] No rows for region '{_region.Code}'.", SourceName);
+            TryApply(entityKey, "NoRowsNotice", () =>
+                WriteBannerLine(sheet, 2, Math.Max(colCount, 1), _region.NoRowsLine(),
+                    "Warning", baseSize: 9, center: false));
+        }
+
+        /// <summary>The table's country column when the chosen Region filters it: null for Global, or for a
+        /// table with no COUNTRY column.</summary>
+        private string RegionColumn(TableMetadataContext ctx)
+        {
+            if (_region == null || ctx == null) return null;
+            ctx.ColumnByRole.TryGetValue(SemanticRole.COUNTRY, out var col);
+            return _region.FilterColumn(col?.ATTRIBUTE_KEY);
+        }
+
         private bool DataArrived(string entityKey)
         {
             try
@@ -1294,8 +1324,9 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         private UnifiedData LoadFromSqlite(
-            string entityKey, ExportViewEntity view = null, ExportFilterQuery filter = null)
+            TableMetadataContext ctx, ExportViewEntity view = null, ExportFilterQuery filter = null)
         {
+            string entityKey = ctx.EntityKey;
             try
             {
                 // A generated filter and an authored view filter are mutually exclusive by construction:
@@ -1305,6 +1336,10 @@ namespace mbiXaddin.Infrastructure.Engines
                     ? filter.Where
                     : (view != null && view.HasFilter ? view.WHERE_FILTER : null);
                 string sortBy = view != null && view.HasSortBy ? view.SORT_BY : null;
+                // #865: with a country chosen in Region, keep only its rows in a table that has a COUNTRY column.
+                string country = RegionColumn(ctx);
+                if (country != null)
+                    whereFilter = ExportQuerySql.WithRegion(whereFilter, country);
                 // Cap the read at MaxExportRows so the DataTable can never grow unbounded. The +1 is a
                 // truncation probe: if the table has more than the cap, one extra row comes back and
                 // WriteDataRows (which stops at MaxExportRows) leaves rowsWritten < data.RowCount, which
@@ -1313,9 +1348,14 @@ namespace mbiXaddin.Infrastructure.Engines
 
                 // The generated fragment references only parameter NAMES; the values are bound here and
                 // never touch the SQL text.
-                var dt = (filter != null && filter.Parameters != null && filter.Parameters.Count > 0)
-                    ? _db.ExecuteDataTable(sql, filter.Parameters.Select(
-                          kv => new System.Data.SQLite.SQLiteParameter(kv.Key, kv.Value)).ToArray())
+                var parameters = new List<System.Data.SQLite.SQLiteParameter>();
+                if (filter != null && filter.Parameters != null)
+                    parameters.AddRange(filter.Parameters.Select(
+                        kv => new System.Data.SQLite.SQLiteParameter(kv.Key, kv.Value)));
+                if (country != null)
+                    parameters.Add(new System.Data.SQLite.SQLiteParameter(ExportQuerySql.RegionParameter, _region.Key));
+                var dt = parameters.Count > 0
+                    ? _db.ExecuteDataTable(sql, parameters.ToArray())
                     : _db.ExecuteDataTable(sql);
                 // Defect #8: BuildSelect is SELECT *, so drop the hidden row-provenance column before it
                 // can leak into the exported sheet — it is bookkeeping, not user data.

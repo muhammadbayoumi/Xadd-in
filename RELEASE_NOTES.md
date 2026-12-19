@@ -29,6 +29,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - A settings row with a serious error is now left out every time, whether Excel starts online or offline. Before, it showed up online and disappeared offline.
 - A table whose data has not arrived yet now says so on its sheet, and how to get it, instead of opening empty.
 - Diesel on the RateX tab is now a split button: a click opens each country's latest price, and its arrow lists the table's other views, starting with History.
+- Diesel's click and History now show only the country chosen in Region on the RateX tab, and Global shows every country. When that country has no row, the sheet says so.
 
 ## 1.0.1.86
 
