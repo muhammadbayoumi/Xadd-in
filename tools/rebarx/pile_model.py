@@ -129,6 +129,27 @@ def has_coordinates(pile):
     return x is not None and y is not None and math.isfinite(x) and math.isfinite(y)
 
 
+def kinds(values):
+    """P-07's and C-04's kinds of a type's per-pile values: from the smallest, a value within TOL of the first, smallest,
+    of the current kind is that kind. Each kind is [first value, piles, index of its first pile in values]."""
+    found = []
+    for first, value in sorted(enumerate(values), key=lambda f: f[1]):
+        if found and value - found[-1][0] <= TOL:
+            found[-1][1] += 1
+            found[-1][2] = min(found[-1][2], first)
+        else:
+            found.append([value, 1, first])
+    return found
+
+
+def kinds_data(mark, count_key, value_key, found):
+    """The data of P-07 and C-04: the type, the number of kinds, then each kind's first value and piles."""
+    data = {"type": mark, count_key: len(found)}
+    for i, (value, n, _) in enumerate(found, 1):
+        data["%s%d" % (value_key, i)], data["piles%d" % i] = value, n
+    return data
+
+
 def issue(rule, severity, **data):
     return {"rule": rule, "severity": severity, "data": data}
 
@@ -440,30 +461,13 @@ def schedule(case):
             issues.append(issue("P-04", "Warning", type=mark, count=piles, coordinates=n_coordinates))
         if counted and typed is not None and int(typed) != counted:
             issues.append(issue("P-06", "Warning", type=mark, count=int(typed), piles=counted))
-        kinds = []                                      # P-07: [shortest length, piles], from the shortest
-        for length in sorted(lengths.get(key(mark), [])):
-            if kinds and length - kinds[-1][0] <= TOL:
-                kinds[-1][1] += 1
-            else:
-                kinds.append([length, 1])
-        if len(kinds) > 1:
-            data = dict(type=mark, lengths=len(kinds))
-            for i, (length, n) in enumerate(kinds, 1):
-                data["length%d" % i], data["piles%d" % i] = length, n
-            issues.append(issue("P-07", "Warning", **data))
-        kinds = []                                      # C-04: [thinnest, piles, first pile], from the thinnest
-        for first, thickness in sorted(enumerate(under.get(key(mark), [])), key=lambda f: f[1]):
-            if kinds and thickness - kinds[-1][0] <= TOL:
-                kinds[-1][1] += 1
-                kinds[-1][2] = min(kinds[-1][2], first)
-            else:
-                kinds.append([thickness, 1, first])
-        if len(kinds) > 1:
-            data = dict(type=mark, thicknesses=len(kinds))
-            for i, (thickness, n, _) in enumerate(kinds, 1):
-                data["thickness%d" % i], data["piles%d" % i] = thickness, n
-            issues.append(issue("C-04", "Warning", **data))
-        drawn = min(kinds, key=lambda k: (-k[1], k[2])) if kinds else None
+        lengths_found = kinds(lengths.get(key(mark), []))     # P-07, from the shortest
+        if len(lengths_found) > 1:
+            issues.append(issue("P-07", "Warning", **kinds_data(mark, "lengths", "length", lengths_found)))
+        caps_found = kinds(under.get(key(mark), []))          # C-04, from the thinnest
+        if len(caps_found) > 1:
+            issues.append(issue("C-04", "Warning", **kinds_data(mark, "thicknesses", "thickness", caps_found)))
+        drawn = min(caps_found, key=lambda k: (-k[1], k[2])) if caps_found else None
         cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment)
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
@@ -668,11 +672,13 @@ def cases():
                    caps=[dict(cap="PC%d" % n, thickness=1500.0) for n in range(1, 5)]))
     yield dict(
         id="caps-checks",
-        note="The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name (C-01), "
-             "PC2 1800, ' pc1' again at 2000 (C-02, PC1's 1500 counts), PC3 at 0 (V-01), PC4 1200. C1: two piles under "
-             "PC2 and one under pc1, so 1500 x 1 and 1800 x 2 (C-04) and the cap is 1800; one under PC9, which the table "
-             "lacks (C-03); one under none. C2: one under PC1, then one under PC4: a tie, so the first pile's 1500 is "
-             "drawn, though 1200 is listed first. C3: its one pile under PC3, whose thickness was refused: no cap.",
+        note="The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name and an "
+             "impossible thickness, -1, left out unchecked (C-01, no V-01), PC2 1800, ' pc1' again at 2000 and 'PC1 ' a third "
+             "time at 2100 (C-02 count 3, PC1's 1500 counts), PC3 at 0 (V-01), PC4 1200, PC5 1800.0000005, a hair above "
+             "PC2. C1: two piles under PC2, one under pc1 and one under PC5, so 1500 x 1 and 1800 x 3, PC5 within the "
+             "tolerance of 1800 (C-04) and the cap is 1800; one under PC9, which the table lacks (C-03); one under none. "
+             "C2: one under PC1, then one under PC4: a tie, so the first pile's 1500 is drawn, though 1200 is listed "
+             "first. C3: its one pile under PC3, whose thickness was refused: no cap.",
         input=dict(preferences=preferences(),
                    types=[dict(mark="C1", diameter=900.0, cover=75.0, cageLength=10000.0, piles=None),
                           dict(mark="C2", diameter=900.0, cover=75.0, cageLength=10000.0, piles=None),
@@ -680,11 +686,12 @@ def cases():
                    longitudinal=[{"type": t, "from": 0.0, "to": 10000.0, "count": 12, "bar": 20.0} for t in ("C1", "C2", "C3")],
                    spiral=[{"type": t, "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0} for t in ("C1", "C2", "C3")],
                    ring=[],
-                   piles=[dict(p, cap=c) for p, c in zip(grid("C", "C1", 5), ["PC2", "pc1 ", "PC2", "PC9", None])]
+                   piles=[dict(p, cap=c) for p, c in zip(grid("C", "C1", 6), ["PC2", "pc1 ", "PC2", "PC9", None, "PC5"])]
                          + [dict(p, cap=c) for p, c in zip(grid("D", "C2", 2), ["PC1", "PC4"])]
                          + [dict(p, cap="PC3") for p in grid("E", "C3", 1)],
-                   caps=[dict(cap="PC1", thickness=1500.0), dict(cap="  ", thickness=900.0), dict(cap="PC2", thickness=1800.0),
-                         dict(cap=" pc1", thickness=2000.0), dict(cap="PC3", thickness=0.0), dict(cap="PC4", thickness=1200.0)]))
+                   caps=[dict(cap="PC1", thickness=1500.0), dict(cap="  ", thickness=-1.0), dict(cap="PC2", thickness=1800.0),
+                         dict(cap=" pc1", thickness=2000.0), dict(cap="PC3", thickness=0.0), dict(cap="PC4", thickness=1200.0),
+                         dict(cap="PC1 ", thickness=2100.0), dict(cap="PC5", thickness=1800.0000005)]))
     yield dict(
         id="caps-embedment-refused",
         note="An embedment of 1200 mm is refused (V-01, 0 to 1000 the session's own range): it stops no bar, and the "

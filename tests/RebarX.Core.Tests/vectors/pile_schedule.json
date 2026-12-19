@@ -3447,7 +3447,7 @@
   },
   {
    "id": "caps-checks",
-   "note": "The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name (C-01), PC2 1800, ' pc1' again at 2000 (C-02, PC1's 1500 counts), PC3 at 0 (V-01), PC4 1200. C1: two piles under PC2 and one under pc1, so 1500 x 1 and 1800 x 2 (C-04) and the cap is 1800; one under PC9, which the table lacks (C-03); one under none. C2: one under PC1, then one under PC4: a tie, so the first pile's 1500 is drawn, though 1200 is listed first. C3: its one pile under PC3, whose thickness was refused: no cap.",
+   "note": "The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name and an impossible thickness, -1, left out unchecked (C-01, no V-01), PC2 1800, ' pc1' again at 2000 and 'PC1 ' a third time at 2100 (C-02 count 3, PC1's 1500 counts), PC3 at 0 (V-01), PC4 1200, PC5 1800.0000005, a hair above PC2. C1: two piles under PC2, one under pc1 and one under PC5, so 1500 x 1 and 1800 x 3, PC5 within the tolerance of 1800 (C-04) and the cap is 1800; one under PC9, which the table lacks (C-03); one under none. C2: one under PC1, then one under PC4: a tie, so the first pile's 1500 is drawn, though 1200 is listed first. C3: its one pile under PC3, whose thickness was refused: no cap.",
    "input": {
     "preferences": {
      "stockLength": 12000.0,
@@ -3584,6 +3584,15 @@
       "cap": null
      },
      {
+      "mark": "C6",
+      "type": "C1",
+      "x": 1018.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC5"
+     },
+     {
       "mark": "D1",
       "type": "C2",
       "x": 1000.0,
@@ -3618,7 +3627,7 @@
      },
      {
       "cap": "  ",
-      "thickness": 900.0
+      "thickness": -1.0
      },
      {
       "cap": "PC2",
@@ -3635,6 +3644,14 @@
      {
       "cap": "PC4",
       "thickness": 1200.0
+     },
+     {
+      "cap": "PC1 ",
+      "thickness": 2100.0
+     },
+     {
+      "cap": "PC5",
+      "thickness": 1800.0000005
      }
     ]
    },
@@ -3642,7 +3659,7 @@
     "types": [
      {
       "type": "C1",
-      "piles": 5,
+      "piles": 6,
       "computed": {
        "longitudinal": true,
        "spiral": true,
@@ -3654,7 +3671,7 @@
        "embedment": 0.0
       },
       "kgPerPile": 401.6666666666667,
-      "kgTotal": 2008.3333333333333,
+      "kgTotal": 2410.0,
       "bars": [
        {
         "role": "longitudinal",
@@ -3669,10 +3686,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "C1-01",
-        "piles": 5,
-        "total": 60,
+        "piles": 6,
+        "total": 72,
         "kgEach": 24.691358024691358,
-        "kgTotal": 1481.4814814814815
+        "kgTotal": 1777.7777777777778
        },
        {
         "role": "spiral",
@@ -3687,10 +3704,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "C1-02",
-        "piles": 5,
-        "total": 70,
+        "piles": 6,
+        "total": 84,
         "kgEach": 7.4074074074074066,
-        "kgTotal": 518.5185185185185
+        "kgTotal": 622.2222222222222
        },
        {
         "role": "spiral",
@@ -3705,10 +3722,10 @@
         "from": 0.0,
         "to": 10000.0,
         "mark": "C1-03",
-        "piles": 5,
-        "total": 5,
+        "piles": 6,
+        "total": 6,
         "kgEach": 1.6666666666666667,
-        "kgTotal": 8.333333333333334
+        "kgTotal": 10.0
        }
       ]
      },
@@ -3876,7 +3893,7 @@
       "severity": "Warning",
       "data": {
        "cap": "PC1",
-       "count": 2
+       "count": 3
       }
      },
      {
@@ -3896,7 +3913,7 @@
        "thickness1": 1500.0,
        "piles1": 1,
        "thickness2": 1800.0,
-       "piles2": 2
+       "piles2": 3
       }
      },
      {
@@ -3912,7 +3929,7 @@
       }
      }
     ],
-    "kgTotal": 3213.333333333333
+    "kgTotal": 3615.0
    }
   },
   {

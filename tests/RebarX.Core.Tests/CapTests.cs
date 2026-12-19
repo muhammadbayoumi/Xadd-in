@@ -131,15 +131,15 @@ namespace RebarX.Core.Tests
         public void Cap_rows_that_share_a_name_are_warned_and_the_first_counts()
         {
             PileSchedule schedule = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC2", 1200),
-                                           new PileCapRow(2, " pc1", 1800)).Build();
+                                           new PileCapRow(2, " pc1", 1800), new PileCapRow(3, "PC1 ", 2100)).Build();
 
             Issue issue = Expect.Single(schedule, PileRules.CapNameRepeated);
             Expect.Only(schedule, PileRules.CapNameRepeated);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Equal(2, issue.Data.Count);
             Assert.Equal("PC1", issue.Data["cap"]);
-            Assert.Equal("2", issue.Data["count"]);
-            Assert.Equal(new[] { 0, 2 }, issue.Cells.Select(c => c.Row).ToArray());
+            Assert.Equal("3", issue.Data["count"]);
+            Assert.Equal(new[] { 0, 2, 3 }, issue.Cells.Select(c => c.Row).ToArray());
             Assert.All(issue.Cells, c => Assert.Equal(PileTables.Caps, c.Table));
             Assert.All(issue.Cells, c => Assert.Equal(PileTables.Cap, c.Column));
             Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
@@ -198,6 +198,28 @@ namespace RebarX.Core.Tests
 
             Assert.Empty(schedule.Issues);
             Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void A_kind_is_held_to_its_thinnest_cap_not_to_the_last_it_took()
+        {
+            // 1500 mm, then 0.0000006 mm and 0.0000012 mm thicker, then 1800 mm, as P-07 holds lengths. The second is within
+            // the 1e-6 mm tolerance of the first; the third of the second, not of the first, so it starts a kind of its own.
+            var input = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC2", 1500.0000006),
+                               new PileCapRow(2, "PC3", 1500.0000012), new PileCapRow(3, "PC4", 1800));
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.5, cap: "PC3"));
+            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -14.5, cap: "PC4"));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.CapThicknessesDiffer);
+            Assert.Equal("3", issue.Data["thicknesses"]);
+            Assert.Equal(1500.0, Number(issue, "thickness1"));     // the kind's thinnest, not PC2's
+            Assert.Equal("2", issue.Data["piles1"]);
+            Assert.Equal(1500.0000012, Number(issue, "thickness2"));
+            Assert.Equal("1", issue.Data["piles2"]);
+            Assert.Equal(1800.0, Number(issue, "thickness3"));
+            Assert.Equal("1", issue.Data["piles3"]);
         }
 
         [Fact]
