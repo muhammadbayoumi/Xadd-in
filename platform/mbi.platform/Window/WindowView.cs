@@ -267,9 +267,6 @@ namespace mbi.platform.window
             return null;
         }
 
-        /// <summary>The mock's note of the last menu shown.</summary>
-        public string LastShow;
-
         /// <summary>Opens G5 or G6 under its D1 button, as a native menu (#181's map, rows G5 and G6).</summary>
         public ContextMenuStrip ShowMenu(string buttonId, bool stayOpen = false)
         {
@@ -284,7 +281,6 @@ namespace mbi.platform.window
             _menu.AutoClose = !stayOpen;
             if (button != null && _top.Tabs.Visible)
                 _menu.Show(_top.Tabs, new Point(button.Bounds.Left, button.Bounds.Bottom));
-            LastShow = "button=" + (button != null) + " tabsVisible=" + _top.Tabs.Visible + " bounds=" + _top.Tabs.Bounds + " menuVisible=" + _menu.Visible;
             return _menu;
         }
 

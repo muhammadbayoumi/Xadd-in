@@ -35,7 +35,27 @@ namespace mbi.platform.window
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
-            // The strips draw no border of their own: the parts' edges are their places'.
+            // The strips draw no border of their own: the parts' edges are their places'. A menu has no place, so it draws a
+            // 1 px edge in the border role, or it would sit in the page's colour with no edge (#900 stage 4).
+            if (e.ToolStrip is ToolStripDropDown)
+                using (var pen = new Pen(_theme.Border))
+                    e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+        }
+
+        // D1's overflow button (#900 stage 4): the professional renderer fills it with its own gradient, white on a dark
+        // pack. Here it is flat in the strip's colour, hovered as a button is, with a chevron in the icon colour.
+        protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            ToolStripItem item = e.Item;
+            Color fill = item.Pressed ? _theme.Pressed : item.Selected ? _theme.Hover : _theme.Background;
+            using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, 0, 0, item.Width, item.Height);
+            int px = Math.Max(1, (int)Math.Round(4 * _dpi() / 96.0));
+            int cx = item.Width / 2, cy = item.Height / 2;
+            using (var pen = new Pen(item.Selected ? _theme.HoverForeground : _theme.IconForeground, Math.Max(1f, _dpi() / 96f)))
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.DrawLines(pen, new[] { new Point(cx - px, cy - px / 2), new Point(cx, cy + px / 2), new Point(cx + px, cy - px / 2) });
+            }
         }
 
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)

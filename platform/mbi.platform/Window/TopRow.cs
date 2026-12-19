@@ -94,6 +94,9 @@ namespace mbi.platform.window
             }
 
             _tabs = NewStrip("D1", "Side pane tabs");
+            // A pane narrower than its tabs keeps the open tab, + and Move in the row and puts the other tabs under the strip's
+            // overflow button, as a native strip does (#900 stage 4: at 320 on the right, A3 and D1.end leave D1 about 110).
+            _tabs.CanOverflow = true;
             _end = NewStrip("D1.end", "Panels");
             _caption = new CaptionButtons(theme, api);
             Controls.Add(_tabs);
@@ -120,6 +123,7 @@ namespace mbi.platform.window
             {
                 ToolStripItem item = SlotButton(slot);
                 item.Alignment = ToolStripItemAlignment.Right;
+                item.Overflow = ToolStripItemOverflow.Never;
                 _tabs.Items.Add(item);
             }
             _end.Items.Add(SlotButton(activity));
@@ -143,6 +147,7 @@ namespace mbi.platform.window
                     Name = id,
                     DisplayStyle = ToolStripItemDisplayStyle.Text,
                     Checked = id == open,
+                    Overflow = id == open ? ToolStripItemOverflow.Never : ToolStripItemOverflow.AsNeeded,
                     AccessibleRole = AccessibleRole.PageTab,
                     AutoToolTip = false,
                 };

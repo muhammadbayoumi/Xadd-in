@@ -135,6 +135,9 @@ namespace mbi.platform.window
             AccessibleName = "Activity";
             _heading = new Label { Name = "D5.heading", Text = "Activity", Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleLeft, AutoSize = false };
             _rows = new Panel { Name = "D5.rows", Dock = DockStyle.Fill, AutoScroll = true };
+            // The rows are laid out at the panel's width: drawn while D5 is closed they would be 0 wide, so a new width draws
+            // them again (#900 stage 4: the Activity state showed its heading and no run).
+            _rows.SizeChanged += (s, e) => { if (_rows.ClientSize.Width != _drawnWidth) Draw(); };
             Controls.Add(_rows);
             Controls.Add(_heading);
             ApplyTheme(theme);
@@ -169,6 +172,8 @@ namespace mbi.platform.window
             base.Dispose(disposing);
         }
 
+        private int _drawnWidth = -1;
+
         private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
 
         private void Draw()
@@ -178,6 +183,7 @@ namespace mbi.platform.window
             _heading.Height = Px(HeaderHeight);
             _heading.Padding = new Padding(Px(12), 0, 0, 0);
             _heading.Font = new Font(Font, FontStyle.Bold);
+            _drawnWidth = _rows.ClientSize.Width;
             foreach (Control old in _rows.Controls) old.Dispose();
             _rows.Controls.Clear();
             int y = 0;

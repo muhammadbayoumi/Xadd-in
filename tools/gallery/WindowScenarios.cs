@@ -92,19 +92,7 @@ namespace mbi.gallery
                     if (!Views.TryGetValue(form, out view)) throw new InvalidOperationException("The window has no view.");
                     opened[0] = null;
                     arrange(form, view);
-                    if (menu != null) form.Shown += (s, e) => form.BeginInvoke((Action)(() =>
-                    {
-                        try
-                        {
-                            opened[0] = menu(view);
-                            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbi-menu.log"),
-                                state + " " + view.LastShow + " visible=" + opened[0].Visible + " items=" + opened[0].Items.Count + "\n");
-                        }
-                        catch (Exception ex)
-                        {
-                            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbi-menu.log"), state + " " + ex + "\n");
-                        }
-                    }));
+                    if (menu != null) form.Shown += (s, e) => form.BeginInvoke((Action)(() => opened[0] = menu(view)));
                 });
         }
 
@@ -181,7 +169,8 @@ namespace mbi.gallery
                     window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, WindowTheme.From(pack), NativeWindowFrameApi.Instance);
-                    ShellViews.Mount(window, view, RebarX(), new NoBodies(),
+                    WindowContent content = RebarX();
+                    ShellViews.Mount(window, view, content, new NoBodies(content),
                         new ShellViewInfo("RebarX", null, "Piles.xlsx"));
                 }
                 WindowView shown = view;
@@ -268,9 +257,12 @@ namespace mbi.gallery
         }
 
         /// <summary>No product content: every page and tab has no body, so the view draws its empty page.</summary>
+        // The content the window was mounted with, as a module's content hands the window the same model it reads (#306).
         private sealed class NoBodies : IShellContent
         {
-            public WindowContent Content => new WindowContent(new PageGroup[0]);
+            public NoBodies(WindowContent content) => Content = content;
+
+            public WindowContent Content { get; }
 
             public Control CreatePageBody(string pageId) => null;
 
