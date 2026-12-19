@@ -8,8 +8,8 @@ namespace mbi.platform.hosting
     /// The window's parts A to G over one module's content (H2, #589): what the window session builds in
     /// <c>mbi.platform/Window/</c> (W-S6, #306), and the shell hosts. The host makes one view per window, inside the window's
     /// DPI context, puts <see cref="Root"/> in the window and <see cref="Frame"/> on it, then calls <see cref="Show"/> once,
-    /// before the window is shown. The view picks the first page itself (<c>PageOpener</c>), asks the content for each page's
-    /// and tab's body on first open, owns the bodies, and disposes them when it is disposed, which the host does before it
+    /// before the window is shown. The view picks the first page itself (through <c>PageOpener</c> once A2 is built,
+    /// #880), asks the content for each page's and tab's body on first open, owns the bodies, and disposes them when it is disposed, which the host does before it
     /// disposes the content. UI thread only (agreed with the window session, 2026-12-16).
     /// </summary>
     public interface IShellView : IDisposable

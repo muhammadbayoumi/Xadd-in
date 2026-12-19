@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.window.core;
@@ -12,9 +14,10 @@ namespace mbi.platform.window
     /// (<see cref="WidthRoot"/>, #754): B, the page with E (the status line) under it, D and D5. A1's toggle turns the
     /// sidebar open, to its icons or over the page (W-S6 part 2a, #807); a press outside the sidebar over the page, or Esc,
     /// closes it, and F6 and Shift+F6 move between the panes (<see cref="WindowRoot"/>).
-    /// The page shows the first page's body, or nothing where the content has no page or the page no body. The host makes
-    /// it with the window, puts <see cref="Root"/> and <see cref="Frame"/> on it, and calls <see cref="Show"/> once. UI
-    /// thread only. B, D and D5 take their widths now, and their contents come with W-S6 parts 2b, 2c and 4.
+    /// B shows the top block and the product's pages (<see cref="Sidebar"/>, part 2b); the page shows the open page's body,
+    /// the first page's at first, then the one whose row the user picks, or nothing where the content has no page or the
+    /// page no body. The host makes it with the window, puts <see cref="Root"/> and <see cref="Frame"/> on it, and calls
+    /// <see cref="Show"/> once. UI thread only. D and D5 take their widths now, and their contents come with part 4.
     /// </summary>
     public sealed class WindowView : IShellView
     {
@@ -25,9 +28,13 @@ namespace mbi.platform.window
         private readonly WidthRoot _width;
         private readonly Panel _page;
         private readonly StatusLine _status;
+        private readonly Sidebar _sidebar;
         private readonly DrawnFrame _frame;
+        // Each page's body, made once when the page first opens (IShellContent.CreatePageBody), and owned here.
+        private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         private WindowTheme _theme;
-        private Control _body;
+        private IShellContent _content;
+        private string _openPage;
         private bool _disposed;
 
         /// <summary>Makes the window's parts for <paramref name="window"/>, drawn in <paramref name="theme"/>.</summary>
@@ -46,6 +53,11 @@ namespace mbi.platform.window
             _status = new StatusLine(theme);
             _page = new Panel { BackColor = theme.Background };
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
+            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit.
+            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null)) { Dock = DockStyle.Fill };
+            _width.Sidebar.Controls.Add(_sidebar);
+            _sidebar.Pages.PageChosen += OnPageChosen;
+            _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
             _root = new WindowRoot { Dock = DockStyle.Fill, BackColor = theme.Background };
             _width.Shared += OnShared;
             _root.Pressed = OnPressed;
@@ -83,16 +95,9 @@ namespace mbi.platform.window
             if (content == null) throw new ArgumentNullException(nameof(content));
             if (bodies == null) throw new ArgumentNullException(nameof(bodies));
             if (info == null) throw new ArgumentNullException(nameof(info));
-            string first = FirstPage(content);
-            if (first != null)
-            {
-                _body = bodies.CreatePageBody(first);
-                if (_body != null)
-                {
-                    _body.Dock = DockStyle.Fill;
-                    _page.Controls.Add(_body);
-                }
-            }
+            _content = bodies;
+            _sidebar.Pages.Fill(content);
+            OpenPage(FirstPage(content));
             Name(info);
             // The host sets Frame after it makes the view and before Show, on a window whose handle exists: the frame is
             // taken here, once Windows can ask it.
@@ -100,9 +105,39 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// B1b is filled again from the content, so a page added or gone and a count changed show (#872's gate, architecture
+        /// SHOULD-2). The open page stays open while the content still holds it; otherwise the first page opens. A body
+        /// whose page the content no longer holds is disposed, as the view owns it.
+        /// </remarks>
         public void Redraw(ShellViewInfo info)
         {
             if (info == null) throw new ArgumentNullException(nameof(info));
+            if (_content != null)
+            {
+                WindowContent content = _content.Content;
+                var held = new HashSet<string>(PagesOf(content));
+                foreach (string gone in _bodies.Keys.Where(id => !held.Contains(id)).ToList())
+                {
+                    Control body = _bodies[gone];
+                    _bodies.Remove(gone);
+                    if (body == null) continue;
+                    _page.Controls.Remove(body);
+                    body.Dispose();
+                }
+                _sidebar.Pages.Fill(content);
+                if (_openPage != null && held.Contains(_openPage))
+                {
+                    _sidebar.Pages.ShowOpen(_openPage);
+                }
+                else
+                {
+                    _openPage = null;
+                    _page.Controls.Clear();
+                    _sidebar.Pages.ShowOpen(null);
+                    OpenPage(FirstPage(content));
+                }
+            }
             Name(info);
         }
 
@@ -118,6 +153,8 @@ namespace mbi.platform.window
             _page.BackColor = theme.Background;
             _top.ApplyTheme(theme);
             _width.ApplyTheme(theme);
+            _sidebar.ApplyTheme(theme);
+            if (_sidebar.Pages.IsHandleCreated) TakeExplorerLook();
             _status.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
@@ -131,7 +168,10 @@ namespace mbi.platform.window
             _window.WindowDpiChanged -= OnWindowDpiChanged;
             _window.Resize -= OnWindowResize;
             _width.Shared -= OnShared;
-            _body?.Dispose();
+            _sidebar.Pages.PageChosen -= OnPageChosen;
+            _sidebar.Pages.HandleCreated -= OnPagesHandleCreated;
+            foreach (Control body in _bodies.Values) body?.Dispose();
+            _bodies.Clear();
             _root.Dispose();
         }
 
@@ -140,7 +180,50 @@ namespace mbi.platform.window
 
         // The toggle's words say what its next press does, after every sharing of the width: a press, and a resize across
         // 700 that hides or shows the sidebar (#824's gate, quality MUST-1).
-        private void OnShared(object sender, EventArgs e) => _top.SetSidebarOpen(_width.SidebarOpen);
+        // The sidebar shows its icons only when the share says so (#807 -7836289784, gap 1).
+        private void OnShared(object sender, EventArgs e)
+        {
+            _top.SetSidebarOpen(_width.SidebarOpen);
+            _sidebar.SetCompact(_width.SidebarCompact);
+        }
+
+        // A page picked in B1b opens; picked in the sidebar over the page, it closes the sidebar, as NavigationView's overlay
+        // pane closes when an item is picked [NV]. A page the window opens itself (the first, or after a redraw) leaves it.
+        private void OnPageChosen(string pageId)
+        {
+            OpenPage(pageId);
+            if (_width.SidebarOverPage) ToggleSidebar();
+        }
+
+        // Opens a page in C: its body, made the first time, and its row marked in B1b.
+        private void OpenPage(string pageId)
+        {
+            if (pageId == null || _content == null) return;
+            if (pageId != _openPage)
+            {
+                Control body;
+                if (!_bodies.TryGetValue(pageId, out body))
+                {
+                    body = _content.CreatePageBody(pageId);
+                    _bodies[pageId] = body;
+                    if (body != null) body.Dock = DockStyle.Fill;
+                }
+                // Only the open page's body is on the page; the others wait, made, until their page opens again.
+                _page.Controls.Clear();
+                if (body != null) _page.Controls.Add(body);
+                _openPage = pageId;
+            }
+            _sidebar.Pages.ShowOpen(pageId);
+        }
+
+        // B1b's fold glyphs are File Explorer's chevrons (the window study's chevron-down and chevron-right, oxygen#7), dark
+        // in a dark pack; a contrast theme takes Windows' own look back.
+        private void OnPagesHandleCreated(object sender, EventArgs e) => TakeExplorerLook();
+
+        private void TakeExplorerLook() => _api.SetExplorerLook(_sidebar.Pages.Handle, !_theme.IsContrast, _theme.IsDark);
+
+        /// <summary>The id of the page the window shows, or null while none is open.</summary>
+        internal string OpenPageId => _openPage;
 
         // NavigationView's light dismiss: a press outside the sidebar over the page closes it. A press on the toggle is the
         // toggle's own, which closes it by its click.
@@ -211,12 +294,18 @@ namespace mbi.platform.window
             return null;
         }
 
-        private static string FirstPage(WindowContent content)
+        private static IEnumerable<string> PagesOf(WindowContent content)
         {
             foreach (PageGroup group in content.Groups)
                 foreach (PageElement element in group.Elements)
                     foreach (WindowPage page in element.Pages)
-                        return page.Id;
+                        yield return page.Id;
+        }
+
+        private static string FirstPage(WindowContent content)
+        {
+            foreach (string page in PagesOf(content))
+                return page;
             return null;
         }
 
@@ -226,6 +315,7 @@ namespace mbi.platform.window
         private void ApplyDpi(int dpi)
         {
             _top.ApplyDpi(dpi);
+            _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);
             _width.ApplyDpi(dpi);
         }

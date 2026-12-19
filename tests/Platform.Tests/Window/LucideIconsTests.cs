@@ -192,6 +192,25 @@ namespace Platform.Tests.Window
             yield return new object[] { "ellipsis", 2, 4f, 11f, 6f, 13f };
             yield return new object[] { "rotate-cw", 0, 3f, 3f, 21f, 21f };
             yield return new object[] { "rotate-cw", 1, 16f, 3f, 21f, 8f };
+            // B1a's (W-S6 part 2b). An arc's extent is its centre plus its radius: a chord c under radius r puts the
+            // centre sqrt(r² - (c/2)²) from it, on the side the sweep leaves.
+            yield return new object[] { "plus", 0, 5f, 12f, 19f, 12f };
+            yield return new object[] { "plus", 1, 12f, 5f, 12f, 19f };
+            yield return new object[] { "search", 0, 3f, 3f, 19f, 19f };
+            yield return new object[] { "search", 1, 16.7f, 16.7f, 21f, 21f };
+            yield return new object[] { "archive", 0, 2f, 3f, 22f, 8f };
+            yield return new object[] { "archive", 1, 4f, 8f, 20f, 21f };
+            yield return new object[] { "archive", 2, 10f, 12f, 14f, 12f };
+            // r 1 over a 1.74 chord: 0.493 from it, so 1.993 and 22.007; r 2 over a 2 chord: 1.732, so 22.008 and 1.992.
+            yield return new object[] { "layers-2", 0, 1.993f, 12f, 22.007f, 22.008f };
+            yield return new object[] { "layers-2", 1, 1.993f, 1.992f, 22.007f, 14.008f };
+            yield return new object[] { "unplug", 0, 19f, 2f, 22f, 5f };
+            yield return new object[] { "unplug", 1, 2f, 19f, 5f, 22f };
+            // r 2.4 over a 3.4 chord: 1.694 from it, so 21.006 and 2.994.
+            yield return new object[] { "unplug", 2, 2.994f, 12f, 12f, 21.006f };
+            yield return new object[] { "unplug", 3, 7.5f, 11f, 10f, 13.5f };
+            yield return new object[] { "unplug", 4, 10.5f, 14f, 13f, 16.5f };
+            yield return new object[] { "unplug", 5, 12f, 2.994f, 21.006f, 12f };
         }
 
         [Theory]

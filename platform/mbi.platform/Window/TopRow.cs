@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.window.core;
-using ButtonState = mbi.window.core.ButtonState;
 
 namespace mbi.platform.window
 {
@@ -197,19 +196,9 @@ namespace mbi.platform.window
             {
                 ToolStripItem item = pair.Key;
                 ButtonSlot slot = pair.Value;
-                bool active = slot.State == ButtonState.Active;
-                item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
-                item.Enabled = active;
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
-                string words = WindowWords.Of(slot.Id, _sidebarOpen);
-                string reason = slot.ReasonText ?? WindowWords.NotDecided;
-                item.ToolTipText = active ? words : words + ": " + reason;
-                item.AccessibleName = words;
-                item.AccessibleDescription = active ? null : reason;
-                Bitmap image = LucideIcons.Draw(slot.Glyph, active ? _theme.IconForeground : _theme.IconDisabled, _dpi);
-                _images.Add(image);
-                item.Image = image;
+                _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, _sidebarOpen), _theme, _dpi));
             }
             PerformLayout();
             Invalidate(true);
