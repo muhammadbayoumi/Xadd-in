@@ -776,6 +776,9 @@ namespace mbiXaddin.Core.Validation
             if (entity is RibbonControlEntity)
                 return ((RibbonControlEntity)entity).ITEM_KEY ?? "UNKNOWN_RIBBON_ITEM";
 
+            if (entity is RegionEntity)
+                return ((RegionEntity)entity).CountryKey ?? "UNKNOWN_REGION";
+
             return entity.GetType().Name;
         }
 
