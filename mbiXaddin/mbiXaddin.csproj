@@ -393,6 +393,7 @@
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataOrchestrator.Tier1Schema.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\TsvParser.cs" />
+    <Compile Include="Infrastructure\Services\Sync\Metadata\ConfigKeyRepeats.cs" />
     <Compile Include="Core\Entities\ExportViewEntity.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncManager.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncResults.cs" />

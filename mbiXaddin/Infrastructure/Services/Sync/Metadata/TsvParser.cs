@@ -156,7 +156,7 @@ namespace mbiXaddin.Infrastructure.Services
                         }
                     }
 
-                    result.Valid.Add(obj);
+                    result.AddParsed(obj, sheetRow);
                 }
                 catch (Exception ex)
                 {
