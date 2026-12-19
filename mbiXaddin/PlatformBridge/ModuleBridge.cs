@@ -249,9 +249,14 @@ namespace mbiXaddin.PlatformBridge
                 // (made on Excel's thread) only inside Write, after its thread check (#638).
                 var resultSheets = new ExcelResultSheets(
                     () => { Shell(); return _shellServices; }, logger, Thread.CurrentThread.ManagedThreadId);
+                // One IWorkbookTables for every module, made and checked the same way: SH-4's read slice (#139), which a
+                // module's window shows its tables through (RebarX R4, #310).
+                var workbookTables = new ExcelWorkbookTables(
+                    () => { Shell(); return _shellServices; }, Thread.CurrentThread.ManagedThreadId);
                 _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>
                 {
                     { typeof(IResultSheets), () => resultSheets },
+                    { typeof(IWorkbookTables), () => workbookTables },
                 });
             }
 

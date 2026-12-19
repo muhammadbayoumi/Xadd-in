@@ -458,6 +458,9 @@
     <Compile Include="PlatformBridge\ModuleHostAdapter.cs" />
     <Compile Include="PlatformBridge\ModuleBridge.cs" />
     <Compile Include="PlatformBridge\ExcelTables.cs" />
+    <Compile Include="PlatformBridge\ExcelTableRead.cs" />
+    <Compile Include="PlatformBridge\TableReadMap.cs" />
+    <Compile Include="PlatformBridge\ExcelWorkbookTables.cs" />
     <Compile Include="PlatformBridge\ExcelTableSheet.cs" />
     <Compile Include="PlatformBridge\ExcelTableCreation.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetReader.cs" />
