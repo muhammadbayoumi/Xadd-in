@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
+using mbi.platform.hosting;
 using mbi.platform.window;
 using Oxygen.Tokens;
 using Platform.Tests.Editing;
@@ -48,35 +49,46 @@ namespace Platform.Tests.Window
             new[] { T("A-02"), T("P9"), N(1234.5), CellValue.Empty },
             new[] { T("B-01"), T("P2"), N(7), N(14.25) });
 
-        /// <summary>An editor in a form whose handle is made, never shown.</summary>
+        /// <summary>
+        /// An editor in a form whose handle is made, never shown. A cell's data error is recorded and fails the test, so a
+        /// broken cell can never fall back to WinForms' modal error box (#898).
+        /// </summary>
         private static void With(TableSchema schema, Action<TestEditor> act, bool contrast = false)
         {
+            TableEditorColours colours = contrast ? TableEditorColours.Contrast() : TableEditorColours.From(PackRegistry.ClayLight);
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(900, 400) })
-            using (var editor = new TestEditor(schema, TableEditorColours.From(PackRegistry.ClayLight), contrast) { Dock = DockStyle.Fill })
+            using (var editor = new TestEditor(schema, colours) { Dock = DockStyle.Fill })
             {
                 editor.NumberFormat = new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
                 form.Controls.Add(editor);
                 IntPtr unused = form.Handle;
                 act(editor);
+                Assert.Empty(editor.DataErrors);
             }
         }
 
         private sealed class TestEditor : TableEditor
         {
-            private readonly bool _contrast;
-
-            public TestEditor(TableSchema schema, TableEditorColours colours, bool contrast) : base(schema, colours)
+            public TestEditor(TableSchema schema, TableEditorColours colours) : base(schema, colours)
             {
-                // The base constructor applies the colours before this field is set; apply them again on the contrast path.
-                _contrast = contrast;
-                Colours = colours;
+                DataError += (s, e) =>
+                {
+                    DataErrors.Add(e.Exception);
+                    e.ThrowException = false;
+                };
             }
 
-            protected override bool HighContrast => _contrast;
+            /// <summary>The data errors the grid raised; any one fails the test.</summary>
+            public List<Exception> DataErrors { get; } = new List<Exception>();
 
-            public void Click(int column, int row) => OnCellContentClick(new DataGridViewCellEventArgs(column, row));
+            public void ClickCell(int column, int row) => OnCellContentClick(new DataGridViewCellEventArgs(column, row));
 
-            public string Tip(int column, int row) => ToolTipOf(column, row);
+            /// <summary>The tooltip Windows shows on a cell: the cell's own words, or <c>null</c> for none.</summary>
+            public string Tip(int column, int row)
+            {
+                string tip = Rows[row].Cells[column].ToolTipText;
+                return tip.Length == 0 ? null : tip;
+            }
 
             /// <summary>The style a cell is drawn in once the editor has formatted it.</summary>
             public DataGridViewCellStyle Style(int row, string column)
@@ -168,12 +180,9 @@ namespace Platform.Tests.Window
         {
             With(Piles, editor =>
             {
-                int errors = 0;
-                editor.DataError += (s, e) => errors++;
                 editor.Bind(PilesRead());
                 Assert.Equal("P9", editor.Rows[1].Cells["Type"].FormattedValue);
                 Assert.Equal("P2", editor.Rows[2].Cells["Type"].FormattedValue);
-                Assert.Equal(0, errors);
             });
         }
 
@@ -231,8 +240,8 @@ namespace Platform.Tests.Window
                 var asked = new List<TableEditorRow>();
                 editor.DeleteRequested += (s, e) => asked.AddRange(e.Rows);
                 int delete = editor.Columns["mbi.delete"].Index;
-                editor.Click(delete, 1);
-                editor.Click(editor.Columns["Pile"].Index, 0);
+                editor.ClickCell(delete, 1);
+                editor.ClickCell(editor.Columns["Pile"].Index, 0);
                 Assert.Equal(new[] { editor.EditorRows[1] }, asked);
                 Assert.Equal("Delete row A-02", editor.Tip(delete, 1));
             });
@@ -248,7 +257,7 @@ namespace Platform.Tests.Window
                 bool asked = false;
                 editor.DeleteRequested += (s, e) => asked = true;
                 int delete = editor.Columns["mbi.delete"].Index;
-                editor.Click(delete, 0);
+                editor.ClickCell(delete, 0);
                 Assert.False(asked);
                 Assert.Equal("A settings table keeps its row.", editor.Tip(delete, 0));
             });
@@ -342,6 +351,104 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_choice_column_is_a_drop_down_of_its_choices()
+        {
+            // #147 item 10: a choice column offers its list; another column is text.
+            With(Piles, editor =>
+            {
+                var type = Assert.IsType<DataGridViewComboBoxColumn>(editor.Columns["Type"]);
+                Assert.Equal(new object[] { "P1", "P2" }, type.Items.Cast<object>().ToArray());
+                Assert.IsType<TableChoiceCell>(type.CellTemplate);
+                Assert.IsType<DataGridViewTextBoxColumn>(editor.Columns["Easting"]);
+            });
+        }
+
+        [Fact]
+        public void A_read_keeps_the_current_cell_on_the_second_blank_key_row_by_its_sheet_row()
+        {
+            // #147 N8: with two rows whose key is blank, the current one is found again by its sheet row, not as the first.
+            TableSnapshot read = Read(Piles,
+                new[] { T("A-01"), T("P1"), N(1), N(10) },
+                new[] { CellValue.Empty, T("P1"), N(2), N(11) },
+                new[] { CellValue.Empty, T("P2"), N(3), N(12) });
+            With(Piles, editor =>
+            {
+                editor.Bind(read);
+                editor.CurrentCell = editor.Rows[2].Cells["Length"];
+                editor.Bind(read);
+                Assert.Equal(2, editor.CurrentCell.RowIndex);
+                Assert.Equal(editor.Columns["Length"].Index, editor.CurrentCell.ColumnIndex);
+            });
+        }
+
+        [Fact]
+        public void A_dark_pack_colours_the_row_headers_and_a_selected_one_keeps_them()
+        {
+            // #147 N3: where the pack draws the headers, a selected row's header keeps its colours.
+            With(Piles, editor =>
+            {
+                TableEditorColours dark = TableEditorColours.From(PackRegistry.ClayDark);
+                editor.Colours = dark;
+                DataGridViewCellStyle rows = editor.RowHeadersDefaultCellStyle;
+                Assert.Equal(dark.HeaderBack.Value, rows.BackColor);
+                Assert.Equal(dark.HeaderFore.Value, rows.ForeColor);
+                Assert.Equal(dark.HeaderBack.Value, rows.SelectionBackColor);
+                Assert.Equal(dark.HeaderFore.Value, rows.SelectionForeColor);
+                Assert.Equal(dark.HeaderBack.Value, editor.ColumnHeadersDefaultCellStyle.SelectionBackColor);
+            });
+        }
+
+        [Fact]
+        public void A_fallback_that_gives_no_value_leaves_the_cell_plain_and_silent()
+        {
+            // #147 item 24: no value, so no italics and no words about where it comes from.
+            With(Piles, editor =>
+            {
+                editor.SetFallback(new BlankFallback("Length", r => CellValue.Empty, "From Preferences"));
+                editor.Bind(PilesRead());
+                int length = editor.Columns["Length"].Index;
+                Assert.Equal("", editor.Shows(1, "Length"));
+                Assert.False(editor.Style(1, "Length").Font.Italic);
+                Assert.Null(editor.Tip(length, 1));
+            });
+        }
+
+        [Fact]
+        public void The_cells_words_follow_a_change_of_words_and_of_fallback()
+        {
+            With(Settings, editor =>
+            {
+                editor.Bind(Read(Settings, new[] { N(50) }));
+                int delete = editor.Columns["mbi.delete"].Index;
+                editor.Words = new TableEditorWords { OneRowRule = "Kept." };
+                Assert.Equal("Kept.", editor.Tip(delete, 0));
+            });
+            With(Piles, editor =>
+            {
+                editor.Bind(PilesRead());
+                int length = editor.Columns["Length"].Index;
+                Assert.Null(editor.Tip(length, 1));
+                editor.SetFallback(new BlankFallback("Length", r => N(9), "From Preferences"));
+                Assert.Equal("From Preferences", editor.Tip(length, 1));
+                Assert.Null(editor.Tip(length, 0));
+                editor.AddDerived(new DerivedColumn("Double", "Length", rows => rows.Select(r => N(1)).ToList(), description: "Computed in the window"));
+                Assert.Equal("Computed in the window", editor.Tip(editor.Columns["Double"].Index, 0));
+            });
+        }
+
+        [Fact]
+        public void The_window_s_theme_decides_the_contrast_colours()
+        {
+            // One signal source (design-shell 4.5; the owner's answer on #147, 2026-12-19): the window's theme, not the editor.
+            Assert.True(TableEditorColours.For(WindowTheme.Contrast()).IsContrast);
+            TableEditorColours clay = TableEditorColours.For(WindowTheme.From(PackRegistry.ClayDark));
+            Assert.False(clay.IsContrast);
+            Assert.Equal(TableEditorColours.From(PackRegistry.ClayDark).Background, clay.Background);
+            Assert.Equal("clay.dark", clay.Name);
+            Assert.Throws<ArgumentNullException>(() => TableEditorColours.For(null));
+        }
+
+        [Fact]
         public void A_contrast_theme_takes_Windows_own_colours()
         {
             With(Piles, editor =>
@@ -369,26 +476,35 @@ namespace Platform.Tests.Window
         {
             var api = new FakeThemeApi();
             using (var form = new Form { ShowInTaskbar = false })
-            using (var editor = new TestEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight), contrast) { ThemeApi = api })
+            using (var editor = new TestEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight)) { ThemeApi = api })
             {
                 form.Controls.Add(editor);
                 IntPtr unused = form.Handle;
                 api.Calls.Clear();
-                editor.Colours = TableEditorColours.From(darkPack ? PackRegistry.ClayDark : PackRegistry.ClayLight);
+                editor.Colours = contrast
+                    ? TableEditorColours.Contrast()
+                    : TableEditorColours.From(darkPack ? PackRegistry.ClayDark : PackRegistry.ClayLight);
                 Assert.Contains(new KeyValuePair<IntPtr, bool>(editor.Handle, dark), api.Calls);
                 Assert.All(api.Calls, c => Assert.Equal(dark, c.Value));
             }
         }
 
         [Fact]
-        public void Rows_are_28_logical_pixels_high()
+        public void Rows_are_28_logical_pixels_high_at_the_window_s_DPI()
         {
+            // The window passes its DPI in (design-shell 4.3); until then the grid is drawn at 96.
             With(Piles, editor =>
             {
                 editor.Bind(PilesRead());
-                float scale;
-                using (Graphics screen = Graphics.FromHwnd(editor.Handle)) scale = screen.DpiX / 96f;
-                Assert.Equal((int)Math.Round(TableEditor.RowHeight * scale), editor.Rows[0].Height);
+                Assert.Equal(28, editor.Rows[0].Height);
+                editor.ApplyDpi(120);
+                Assert.Equal(35, editor.Rows[0].Height);
+                Assert.Equal(35, editor.RowTemplate.Height);
+                editor.ApplyDpi(168);
+                Assert.Equal(DpiScale.ToPixels(TableEditor.RowHeight, 168), editor.Rows[0].Height);
+                Assert.Equal(49, editor.Rows[0].Height);
+                editor.ApplyDpi(0);
+                Assert.Equal(28, editor.Rows[0].Height);
             });
         }
     }

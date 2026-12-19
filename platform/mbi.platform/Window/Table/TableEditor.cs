@@ -6,8 +6,8 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
-using Microsoft.Win32;
 using mbi.platform.editing;
+using mbi.platform.hosting;
 
 namespace mbi.platform.window
 {
@@ -59,8 +59,7 @@ namespace mbi.platform.window
         private int _deleteHoverRow = -1;
         private int _deletePressedRow = -1;
         private bool _loading;
-        private float _scale;
-        private bool? _systemHighContrast;
+        private int _dpi = DpiScale.Default;
 
         /// <summary>Creates an editor for one table, with no rows, in the window's colours.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="schema"/> or <paramref name="colours"/> is null.</exception>
@@ -93,6 +92,8 @@ namespace mbi.platform.window
             Columns.Add(DeleteColumn());
             PlaceDelete();
             ApplyColours();
+            // Sized at 96 until the window passes its DPI (ApplyDpi); no handle is needed, so a grid is the same size shown or not.
+            ApplySizes();
         }
 
         /// <summary>The table the editor is bound to.</summary>
@@ -126,6 +127,7 @@ namespace mbi.platform.window
             set
             {
                 _words = value ?? throw new ArgumentNullException(nameof(value));
+                ApplyTips();
                 Invalidate();
             }
         }
@@ -181,6 +183,7 @@ namespace mbi.platform.window
             _derived.Add(derived.Header, derived);
             PlaceDelete();
             Recompute();
+            ApplyTips();
         }
 
         /// <summary>Sets the italic value a blank cell of a table's column shows.</summary>
@@ -191,6 +194,7 @@ namespace mbi.platform.window
             if (fallback == null) throw new ArgumentNullException(nameof(fallback));
             ColumnSpec spec = _schema.FindColumn(fallback.Header) ?? throw new ArgumentException("The table has no column '" + fallback.Header + "'.", nameof(fallback));
             _fallbacks[spec.Header] = fallback;
+            ApplyTips();
             Invalidate();
         }
 
@@ -230,6 +234,7 @@ namespace mbi.platform.window
                 AddRow(new TableEditorRow(read.Key ?? string.Empty, read.SheetRow, values));
             }
             Recompute();
+            ApplyTips();
             FitColumns();
             Restore(kept);
         }
@@ -318,20 +323,31 @@ namespace mbi.platform.window
             if (row != null && DeleteOffReason(e.RowIndex) == null) DeleteRequested?.Invoke(this, new RowDeleteEventArgs(new[] { row }));
         }
 
-        /// <inheritdoc />
-        protected override void OnCellToolTipTextNeeded(DataGridViewCellToolTipTextNeededEventArgs e)
-        {
-            base.OnCellToolTipTextNeeded(e);
-            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
-            e.ToolTipText = ToolTipOf(e.ColumnIndex, e.RowIndex) ?? e.ToolTipText;
-        }
-
         /// <summary>
         /// A cell's own tooltip, or <c>null</c> to keep Windows': the × says what it does, or why it is off (#147 item 3);
         /// an italic value says where it comes from (#147 item 24).
         /// </summary>
         internal string ToolTipOf(int columnIndex, int rowIndex) =>
             Columns[columnIndex].Name == DeleteColumnName ? DeleteOffReason(rowIndex) ?? DeleteName(rowIndex) : ItalicDescription(columnIndex, rowIndex);
+
+        /// <summary>
+        /// Puts each cell's own tooltip on the cell: the × of each row, and the cells of a derived column or of a column with
+        /// a fallback. WinForms asks for a cell's tooltip through <see cref="DataGridView.CellToolTipTextNeeded"/> only when
+        /// the grid has a <see cref="DataGridView.DataSource"/> or <see cref="DataGridView.VirtualMode"/> is on, and this
+        /// grid has neither, so the words are set on the cells (#849's gate, MUST-1).
+        /// </summary>
+        private void ApplyTips()
+        {
+            var columns = new List<int>();
+            foreach (DataGridViewColumn column in Columns)
+            {
+                if (column.Name == DeleteColumnName || _derived.ContainsKey(column.Name) || _fallbacks.ContainsKey(column.Name)) columns.Add(column.Index);
+            }
+            foreach (DataGridViewRow row in Rows)
+            {
+                foreach (int column in columns) row.Cells[column].ToolTipText = ToolTipOf(column, row.Index) ?? string.Empty;
+            }
+        }
 
         /// <inheritdoc />
         protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
@@ -399,21 +415,24 @@ namespace mbi.platform.window
             if (_loading) PaintSkeleton(e.Graphics);
         }
 
-        /// <inheritdoc />
-        protected override void OnDpiChangedAfterParent(EventArgs e)
+        /// <summary>
+        /// Sizes the grid for the window's DPI, as every part of the window is sized (design-shell 4.3): the window passes
+        /// its DPI in, since .NET Framework's <see cref="Control.DeviceDpi"/> stays 96 in Excel and
+        /// <see cref="Graphics.DpiX"/> gives the system's DPI on every monitor. Until then the grid is drawn at 96.
+        /// </summary>
+        /// <param name="dpi">The window's DPI; zero or less means 96.</param>
+        public void ApplyDpi(int dpi)
         {
-            base.OnDpiChangedAfterParent(e);
-            _scale = 0f;
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             ApplySizes();
-            FitColumns();
+            if (IsHandleCreated) FitColumns();
+            Invalidate();
         }
 
         /// <inheritdoc />
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
             AskForNativeParts();
             ApplySizes();
             FitColumns();
@@ -429,29 +448,19 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc />
-        protected override void OnHandleDestroyed(EventArgs e)
-        {
-            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-            base.OnHandleDestroyed(e);
-        }
-
-        /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
-            {
-                SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-                _italic?.Dispose();
-            }
+            if (disposing) _italic?.Dispose();
             base.Dispose(disposing);
         }
 
         /// <summary>
-        /// Whether Windows shows a contrast theme (#147 N4). The editor then takes <see cref="SystemColors"/> only: no pack
-        /// colour, no flat ×, no dark native parts; the × is Windows' own push button. A gallery may show the path without a
-        /// contrast theme.
+        /// Whether the editor draws in a Windows contrast theme's colours (#147 N4): no pack colour, no flat ×, no dark
+        /// native parts; the × is Windows' own push button. The window decides it, as it decides its own theme, and passes it
+        /// in through <see cref="Colours"/> (<see cref="TableEditorColours.For"/>): one signal source (design-shell 4.5; the
+        /// owner's answer on #147, 2026-12-19).
         /// </summary>
-        protected virtual bool HighContrast => _systemHighContrast ?? (_systemHighContrast = SystemInformation.HighContrast).Value;
+        private bool HighContrast => _colours.IsContrast;
 
         // ---------------------------------------------------------------------------------------------------------------
         // The inside
@@ -513,19 +522,8 @@ namespace mbi.platform.window
         private bool IsDelete(int columnIndex, int rowIndex) =>
             rowIndex >= 0 && columnIndex >= 0 && Columns[columnIndex].Name == DeleteColumnName;
 
-        /// <summary>
-        /// Logical pixels at the screen's scale. .NET Framework's <see cref="Control.DeviceDpi"/> reads 96 unless the
-        /// process opts into its high-DPI changes, which Excel's does not, so the scale is read from the screen, as
-        /// DialogTheme.Scale reads it.
-        /// </summary>
-        private int Scaled(int logical)
-        {
-            if (_scale == 0f)
-            {
-                using (Graphics screen = Graphics.FromHwnd(IsHandleCreated ? Handle : IntPtr.Zero)) _scale = screen.DpiX / 96f;
-            }
-            return (int)Math.Round(logical * _scale);
-        }
+        /// <summary>Logical pixels at the window's DPI (<see cref="ApplyDpi"/>), rounded as the window rounds them.</summary>
+        private int Scaled(int logical) => DpiScale.ToPixels(logical, _dpi);
 
         private Font Italic() => _italic ?? (_italic = new Font(Font, FontStyle.Italic));
 
@@ -626,22 +624,6 @@ namespace mbi.platform.window
             }
             ColumnHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
             RowHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
-        }
-
-        /// <summary>A contrast theme turned on or off, or Windows' colours changed, while the grid is open.</summary>
-        private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
-        {
-            if (e.Category != UserPreferenceCategory.Accessibility && e.Category != UserPreferenceCategory.Color) return;
-            _systemHighContrast = null;
-            if (!IsHandleCreated || IsDisposed) return;
-            BeginInvoke((Action)(() =>
-            {
-                // Read once and kept, since each cell's paint asks for it; read again when Windows says it changed.
-                _systemHighContrast = SystemInformation.HighContrast;
-                ApplyColours();
-                AskForNativeParts();
-                Invalidate();
-            }));
         }
 
         private void ApplySizes()
