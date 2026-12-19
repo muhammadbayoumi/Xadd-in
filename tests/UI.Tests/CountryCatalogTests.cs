@@ -2,6 +2,7 @@ using mbiXaddin.Core.Assets;
 using Newtonsoft.Json;
 using System;
 using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace UI.Tests
@@ -75,6 +76,35 @@ namespace UI.Tests
 
             Assert.Null(catalog.Find("FR").ArabicName);
             Assert.Null(catalog.Find("DE").ArabicName);
+        }
+
+        [Fact]
+        public void The_Arabic_language_tag_ignores_case()
+        {
+            string json = "[{\"cca2\":\"QA\",\"cca3\":\"QAT\",\"translations\":[{\"lang\":\"ARA\",\"common\":\"قطر\"}]}]";
+
+            Assert.Equal("قطر", Read(json).Find("QA").ArabicName);
+        }
+
+        [Fact]
+        public void Translation_entries_that_are_not_objects_are_skipped()
+        {
+            string json = "[{\"cca2\":\"QA\",\"cca3\":\"QAT\"," +
+                          "\"translations\":[\"ara\", 1, null, {\"lang\":\"ara\",\"common\":\"قطر\"}]}]";
+
+            Assert.Equal("قطر", Read(json).Find("QA").ArabicName);
+        }
+
+        [Fact]
+        public void Tabs_and_line_breaks_are_trimmed_from_names()
+        {
+            string json = "[{\"cca2\":\"\\tQA\\r\\n\",\"cca3\":\"QAT\",\"name\":{\"common\":\"\\tQatar\\n\"}," +
+                          "\"translations\":[{\"lang\":\"ara\",\"common\":\"\\r\\nقطر\\t\"}]}]";
+            var c = Read(json).Find("QA");
+
+            Assert.Equal("QA", c.Code);
+            Assert.Equal("Qatar", c.Name);
+            Assert.Equal("قطر", c.ArabicName);
         }
 
         [Fact]
@@ -159,8 +189,21 @@ namespace UI.Tests
         public void The_asset_holds_every_country()
             => Assert.Equal(250, RealAsset.Value.Count);
 
+        [Fact]
+        public void The_manifest_names_the_asset_by_its_key()
+            => Assert.False(string.IsNullOrWhiteSpace(ManifestFileName()));
+
+        // The file the add-in reads is the one assets_map.json names for CountryCatalog.AssetKey, so a move
+        // to a new version is tested on the new file, never on an old one left in the repository.
         private static readonly Lazy<CountryCatalog> RealAsset = new Lazy<CountryCatalog>(
-            () => CountryCatalog.FromFile(Path.Combine(RepoRoot(), "Assets", "countries", "countriesV4.json")));
+            () => CountryCatalog.FromFile(Path.Combine(RepoRoot(), "Assets", ManifestFileName())));
+
+        private static string ManifestFileName()
+        {
+            var manifest = JsonConvert.DeserializeObject<AssetManifest>(
+                File.ReadAllText(Path.Combine(RepoRoot(), "Assets", "assets_map.json")));
+            return manifest.Assets.Single(a => a.Key == CountryCatalog.AssetKey).FileName;
+        }
 
         private static string RepoRoot()
         {
