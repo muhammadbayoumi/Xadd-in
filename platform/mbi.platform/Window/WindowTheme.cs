@@ -50,7 +50,7 @@ namespace mbi.platform.window
             Color tertiary = Over(bg, t.TertiaryForeground);
             return new WindowTheme(
                 pack.Id,
-                pack.Appearance == "dark",
+                PackColours.IsDark(pack),
                 false,
                 bg,
                 Over(bg, t.Foreground),
