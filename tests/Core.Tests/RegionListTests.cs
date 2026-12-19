@@ -184,5 +184,62 @@ namespace Core.Tests
         public void A_negative_ORDER_is_a_warning()
             => Assert.Contains(R("SAU", -1).Validate(),
                 v => v.Severity == ValidationSeverity.Warning && v.FieldName == nameof(RegionEntity.ORDER));
+
+        // ── RegionList.Row: a _SYS_REGIONS row as the local database returns it ──
+
+        [Fact]
+        public void A_saved_row_reads_back_its_key_ORDER_and_IS_ACTIVE()
+        {
+            var r = RegionList.Row("SAU", 2L, 0L);
+
+            Assert.Equal("SAU", r.CountryKey);
+            Assert.Equal(2, r.ORDER);
+            Assert.False(r.IS_ACTIVE);
+            Assert.True(RegionList.Row("SAU", 2L, 1L).IS_ACTIVE);
+        }
+
+        [Fact]
+        public void Blank_cells_read_as_no_key_ORDER_0_and_active()
+        {
+            var r = RegionList.Row(System.DBNull.Value, System.DBNull.Value, System.DBNull.Value);
+
+            Assert.Null(r.CountryKey);
+            Assert.Equal(0, r.ORDER);
+            Assert.True(r.IS_ACTIVE);
+            Assert.True(RegionList.Row(null, null, null).IS_ACTIVE);
+        }
+
+        [Theory]
+        [InlineData("FALSE", false)]
+        [InlineData(" false ", false)]
+        [InlineData("TRUE", true)]
+        [InlineData("0", false)]
+        [InlineData("1", true)]
+        [InlineData("yes", true)]
+        public void IS_ACTIVE_saved_as_text_is_read(string cell, bool active)
+            => Assert.Equal(active, RegionList.Row("SAU", "1", cell).IS_ACTIVE);
+
+        [Fact]
+        public void IS_ACTIVE_saved_as_a_bool_is_read()
+        {
+            Assert.False(RegionList.Row("SAU", 1, false).IS_ACTIVE);
+            Assert.True(RegionList.Row("SAU", 1, true).IS_ACTIVE);
+        }
+
+        [Theory]
+        [InlineData("7", 7)]
+        [InlineData("x", 0)]
+        [InlineData("99999999999", 0)]
+        [InlineData("-3", -3)]
+        public void ORDER_saved_as_text_is_read_and_a_bad_one_is_0(string cell, int order)
+            => Assert.Equal(order, RegionList.Row("SAU", cell, 1L).ORDER);
+
+        [Fact]
+        public void Rows_read_back_from_the_database_decide_the_list_like_the_tab()
+        {
+            var rows = new[] { RegionList.Row("IRQ", 2L, 1L), RegionList.Row("EGY", 1L, 1L), RegionList.Row("SAU", 3L, 0L) };
+
+            Assert.Equal("ALL,EG,IQ", Codes(RegionList.Build(rows, null, null, Countries)));
+        }
     }
 }

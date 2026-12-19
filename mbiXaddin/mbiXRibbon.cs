@@ -76,6 +76,7 @@ namespace mbiXaddin
         private LocalDbManager _db;
         private ExportEngine _export;
         private RibbonControlService _ribbon;
+        private mbiXaddin.Core.Assets.CountryCatalogSource _countries;   // the Region list's names (#854)
         private IActionRouter _actionRouter;
 
         // ─── Commands ───
@@ -250,9 +251,13 @@ namespace mbiXaddin
             if (_iconCommand != null) _iconCommand.RefreshRequested += OnIconRefreshRequested;
 
             // Dynamic Ribbon control service (menus + buttons)
+            // The Region list's names and keys come from the countries asset (#854), not a database table.
+            // The asset is read in the background; its Changed is subscribed in SubscribeToStateChanges,
+            // once the UI context it marshals to has been captured.
+            _countries = new mbiXaddin.Core.Assets.CountryCatalogSource(
+                AddinServices.Get<mbiXaddin.Core.Assets.IAssetService>(), _logger);
             _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
-                AddinServices.Get<ExportRegion>());
-            _ribbon.UseRegionTable(ExportRegion.ListTable, ExportRegion.CodeColumn, ExportRegion.NameColumn);
+                AddinServices.Get<ExportRegion>(), _countries.Get);
 
             // ── Populate region dropdown immediately ──
             try
@@ -581,6 +586,12 @@ namespace mbiXaddin
             // on cached-only ("frozen") data.
             if (_registry != null) _registry.OnRegistryRebuilt += HandleRegistryRebuilt;
 
+            // #854: a finished read of the countries asset refreshes the same way, so the Region list gains
+            // its names. Subscribed here, after _uiContext, so the handler always marshals. A read that ended
+            // before this line is picked up by the refresh at the end of InitializeRibbonCore, or by the
+            // next registry rebuild.
+            if (_countries != null) _countries.Changed += HandleRegistryRebuilt;
+
             // Notifications: hand the control to its presenter and start it. Attach renders once, so a
             // notice posted during startup — before anything was listening — still shows.
             if (_notifications != null && _actionRouter != null)
@@ -641,6 +652,11 @@ namespace mbiXaddin
                 // which fires after BOTH an online sync and an offline cache load. It is no
                 // longer driven from DataSync.Succeeded here, because that transition never
                 // occurs offline and left the ribbon empty on cached-only ("frozen") data.
+
+                // #854: an asset download does not rebuild the registry, so the countries file it brings
+                // (first install; the asset lane's first download) is read here, and the read's Changed
+                // refreshes the Region list.
+                _countries?.AssetsSynced(snap.AssetSync);
 
                 _staleNotifier?.OnStateChanged(snap);
             }
@@ -1195,6 +1211,7 @@ namespace mbiXaddin
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
                 if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A
+                if (_countries != null) _countries.Changed -= HandleRegistryRebuilt;   // #854
                 _notificationUi?.Detach();
                 if (_iconCommand != null) _iconCommand.RefreshRequested -= OnIconRefreshRequested;
 

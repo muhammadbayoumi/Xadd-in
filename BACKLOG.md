@@ -53,8 +53,8 @@ unconsumed asset is a normal state here, exactly as an unread icon is.
 What the channel deliberately does NOT do, unlike icons: no rendering, no assignment, no cache warm,
 no gate in the boot pipeline. Lane D runs alongside the others and opens nothing.
 
-Real remaining work: `countriesV4.json`'s first intended consumer is the country-name translation
-behind `ddRegion`, which today reads from a table plus hard-coded values in code.
+`countriesV4.json`'s first consumer is the Region list behind `ddRegion` (#854): `CountryCatalog`
+reads its names and ISO keys, and the table and hard-coded values it replaced are gone.
 
 ### Confirm the icon gap on a real start
 The stage was moved twice: first ahead of the metadata prime (~3.5 s), then ahead of the licence

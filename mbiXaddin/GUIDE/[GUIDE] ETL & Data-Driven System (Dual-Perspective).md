@@ -31,6 +31,7 @@
 | **SYS_DATA_MAP** (`DataMapEntity`) | 🟢 Active | Maps source columns → schema columns | Keyed by `PROFILE_KEY`; `SOURCE_EXPRESSION`/`SOURCE_TYPE`/`MATCH_MODE`/`TRANSFORM_CHAIN` build the row map | Tell the engine which source header fills which target column |
 | **SYS_EXPORT_VIEWS** (`ExportViewEntity`) | 🟢 Active | Presentation layer for exports | `VIEW_KEY`, `COLUMNS`, `ALIASES` shape what the user sees on export | Choose which columns/labels appear when data is written to a sheet |
 | **SYS_RIBBON_CONTROLS** (`RibbonControlEntity`) | 🟢 Active | Data-driven ribbon buttons/menus | `ACTION_CLASS` decides the node behaviour (Export/Download/Stream/Library) | Add ribbon buttons/menus without code |
+| **SYS_REGIONS** (`RegionEntity`) | 🟢 Active | The RateX Region list (#854) | `CountryKey` (ISO alpha-3), `ORDER`, `IS_ACTIVE`; names from the countries asset | Add, hide or reorder a country without code |
 
 ### 1b. Runtime tables (the engine writes these — do **not** hand-edit)
 
