@@ -91,7 +91,7 @@ namespace mbiXaddin.Core.UI
         {
             if (value == null || value is DBNull) return null;
             if (value is bool b) return b ? 1 : 0;
-            if (value is string t && bool.TryParse(t.Trim(), out bool tb)) return tb ? 1 : 0;
+            if (value is string t && bool.TryParse(t, out bool tb)) return tb ? 1 : 0;
             return long.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
                 System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture,
                 out long n) ? n : (long?)null;
