@@ -127,8 +127,16 @@ namespace UI.Tests
 
             // The newest year over every row read (`rows`), never the facet-filtered `facets.Rows`.
             string fill = MethodBody(builder, "public static void Fill(");
-            Assert.Contains(Line("                        ", "LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));"),
+            // The whole statement: the row's cells reach Lines (not null), and its result reaches AddFooter.
+            Assert.Contains(Line("                    ", "AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,") +
+                            "                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));\n",
                             fill, StringComparison.Ordinal);
+
+            // Every line is drawn, not only the count (#939 review, round 2).
+            string addFooter = MethodBody(builder,
+                "private static void AddFooter(RibbonMenu menu, RibbonFactory factory, IReadOnlyList<string> lines)");
+            Assert.Contains(Line("            ", "foreach (var line in lines)") + "                AddDisabled(menu, factory, line);\n",
+                            addFooter, StringComparison.Ordinal);
 
             // The year column is resolved by its role and SELECTed with the rest.
             string roles = MethodBody(builder, "private static LibraryRoleMap ResolveRoles(TableMetadataContext ctx)");
