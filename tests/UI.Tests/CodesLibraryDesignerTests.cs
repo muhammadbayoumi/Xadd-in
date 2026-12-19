@@ -84,6 +84,29 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void A_bound_menu_shows_the_resolved_tips_clamped_and_falls_back_to_the_tips_it_was_built_with()
+        {
+            // MenuRootTips.Resolve decides the tips (tested in Core.Tests); these lines are the wiring no test
+            // can run, because they write to a VSTO RibbonMenu.
+            string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
+
+            string apply = MethodBody(service, "private void ApplyMenuTips(BoundMenu bound)");
+            const string In = "            ";
+            Assert.Contains(Line(In, "var tips = MenuRootTips.Resolve(_items, bound.Menu.Name, _currentRegion,") +
+                            "                                            bound.BuiltScreenTip, bound.BuiltSuperTip);\n",
+                            apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);"), apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);"), apply, StringComparison.Ordinal);
+
+            // The built tips are the ones the menu had before its first bind; a second bind must not replace
+            // them with tips a row already wrote.
+            string bind = MethodBody(service, "public void BindMenu(RibbonMenu menu)");
+            Assert.Contains(Line(In, "if (!_boundMenus.ContainsKey(menu.Name))"), bind, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "        ", "BuiltScreenTip = menu.ScreenTip,"), bind, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "        ", "BuiltSuperTip = menu.SuperTip,"), bind, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void FillMenu_reads_its_rows_and_picks_its_root_row_where_the_tooltip_does()
         {
             // MenuRootTips holds the row filters and the rule for the row that stands for the whole control;
