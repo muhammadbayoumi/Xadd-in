@@ -96,6 +96,7 @@ namespace mbi.platform.drawing
         private Point? pressAt;
         private Point lastDrag;
         private bool dragging;
+        private readonly List<Control> watched = new List<Control>();
 
         /// <summary>Makes an empty canvas: it draws only its background until it has a scene.</summary>
         public DrawingCanvas()
@@ -329,6 +330,13 @@ namespace mbi.platform.drawing
         }
 
         /// <inheritdoc />
+        protected override void OnParentChanged(EventArgs e)
+        {
+            base.OnParentChanged(e);
+            WatchAncestors();
+        }
+
+        /// <inheritdoc />
         protected override void OnGotFocus(EventArgs e)
         {
             base.OnGotFocus(e);
@@ -506,6 +514,7 @@ namespace mbi.platform.drawing
         {
             if (disposing)
             {
+                Unwatch();
                 ReleaseBuffer();
                 renderer.Dispose();
             }
@@ -591,6 +600,40 @@ namespace mbi.platform.drawing
             using (Graphics g = Graphics.FromImage(buffer)) PaintScene(g, scene, at);
             bufferKey = key;
         }
+
+        // A parent hidden (the window, the pane's TabPage) tells only the children whose own Visible is still true, and the
+        // canvas's is already false then: so it watches every ancestor itself, and follows them when one moves (#850).
+        private void WatchAncestors()
+        {
+            Unwatch();
+            for (Control above = Parent; above != null; above = above.Parent)
+            {
+                above.VisibleChanged += AncestorVisibleChanged;
+                above.ParentChanged += AncestorParentChanged;
+                watched.Add(above);
+            }
+        }
+
+        private void Unwatch()
+        {
+            foreach (Control above in watched)
+            {
+                above.VisibleChanged -= AncestorVisibleChanged;
+                above.ParentChanged -= AncestorParentChanged;
+            }
+
+            watched.Clear();
+        }
+
+        private void AncestorVisibleChanged(object sender, EventArgs e)
+        {
+            if (!Visible) ReleaseBuffer();
+        }
+
+        private void AncestorParentChanged(object sender, EventArgs e) => WatchAncestors();
+
+        /// <summary>How many ancestors the canvas watches, each once: its parent and every control above it (#850).</summary>
+        internal int WatchedAncestors => watched.Count;
 
         private void ReleaseBuffer()
         {
