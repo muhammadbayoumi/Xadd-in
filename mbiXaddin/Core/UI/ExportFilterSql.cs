@@ -120,6 +120,15 @@ namespace mbiXaddin.Core.UI
         public bool IsGlobal => IsGlobalCode(Code);
 
         /// <summary>
+        /// True when an export must keep only the chosen country's rows: a country whose key is known. The
+        /// one place that decides it (#854). Global keeps every row; so does a country the countries asset
+        /// does not know (a typo in the Region row, or the asset not downloaded yet), because a filter
+        /// with no key would match nothing and wrongly tell the user the country has no rows. The Region
+        /// list logs such a code when it loads.
+        /// </summary>
+        public bool Filters => !IsGlobal && Key != null;
+
+        /// <summary>
         /// Stores a choice: every Global code as GlobalCode, with no key; a country's code and key trimmed
         /// and upper-cased, a blank key as null.
         /// </summary>

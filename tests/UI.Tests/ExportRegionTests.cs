@@ -125,6 +125,31 @@ namespace UI.Tests
             Assert.Null(r.Key);
         }
 
+        [Fact]
+        public void A_country_with_a_key_filters()
+        {
+            var r = new ExportRegion();
+            r.Set("AE", "United Arab Emirates", "ARE");
+            Assert.True(r.Filters);
+        }
+
+        [Fact]
+        public void A_country_without_a_key_does_not_filter()
+        {
+            var r = new ExportRegion();
+            r.Set("XX", "XX");
+            Assert.False(r.Filters);
+        }
+
+        [Fact]
+        public void Global_does_not_filter()
+        {
+            var r = new ExportRegion();
+            r.Set("ALL", "Global", "ARE");
+            Assert.False(r.Filters);
+            Assert.False(new ExportRegion().Filters);
+        }
+
         [Theory]
         [InlineData("ALL")]
         [InlineData("GLOBAL")]
