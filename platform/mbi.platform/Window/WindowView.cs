@@ -26,7 +26,7 @@ namespace mbi.platform.window
         private readonly WindowRoot _root;
         private readonly TopRow _top;
         private readonly WidthRoot _width;
-        private readonly Panel _page;
+        private readonly PageArea _page;
         private readonly StatusLine _status;
         private readonly Sidebar _sidebar;
         private readonly DrawnFrame _frame;
@@ -51,7 +51,7 @@ namespace mbi.platform.window
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
             _status = new StatusLine(theme);
-            _page = new Panel { BackColor = theme.Background };
+            _page = new PageArea(theme, theme.Page);
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
             // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit.
             _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null)) { Dock = DockStyle.Fill };
@@ -121,19 +121,21 @@ namespace mbi.platform.window
                 {
                     Control body = _bodies[gone];
                     _bodies.Remove(gone);
-                    if (body == null) continue;
-                    _page.Controls.Remove(body);
-                    body.Dispose();
+                    body?.Dispose();
                 }
                 _sidebar.Pages.Fill(content);
                 if (_openPage != null && held.Contains(_openPage))
                 {
                     _sidebar.Pages.ShowOpen(_openPage);
+                    // The open page's banners and state may have changed: C shows them again (W-S6 part 3, #903).
+                    Control body;
+                    _bodies.TryGetValue(_openPage, out body);
+                    _page.Show(content.Page(_openPage), body);
                 }
                 else
                 {
                     _openPage = null;
-                    _page.Controls.Clear();
+                    _page.Show(null, null);
                     _sidebar.Pages.ShowOpen(null);
                     OpenPage(FirstPage(content));
                 }
@@ -150,7 +152,7 @@ namespace mbi.platform.window
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _root.BackColor = theme.Background;
-            _page.BackColor = theme.Background;
+            _page.ApplyTheme(theme);
             _top.ApplyTheme(theme);
             _width.ApplyTheme(theme);
             _sidebar.ApplyTheme(theme);
@@ -206,11 +208,10 @@ namespace mbi.platform.window
                 {
                     body = _content.CreatePageBody(pageId);
                     _bodies[pageId] = body;
-                    if (body != null) body.Dock = DockStyle.Fill;
                 }
-                // Only the open page's body is on the page; the others wait, made, until their page opens again.
-                _page.Controls.Clear();
-                if (body != null) _page.Controls.Add(body);
+                // Only the open page is in C: its banners, then its body, empty state or skeleton (W-S6 part 3, #903).
+                // The other bodies wait, made, until their page opens again.
+                _page.Show(_content.Content.Page(pageId), body);
                 _openPage = pageId;
             }
             _sidebar.Pages.ShowOpen(pageId);

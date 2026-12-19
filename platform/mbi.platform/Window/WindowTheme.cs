@@ -48,7 +48,7 @@ namespace mbi.platform.window
             var t = new WinFormsColors(pack.Colors);
             Color bg = t.Background;
             Color tertiary = Over(bg, t.TertiaryForeground);
-            return new WindowTheme(
+            var made = new WindowTheme(
                 pack.Id,
                 PackColours.IsDark(pack),
                 false,
@@ -79,6 +79,8 @@ namespace mbi.platform.window
                 // Inactive: the rest colour at half opacity, as Supabase's Button and toggle draw a disabled one
                 // (disabled:opacity-50, Button.tsx@86c813ec:108, toggle.tsx@86c813ec:10).
                 Over(bg, Color.FromArgb(128, tertiary)));
+            made.Page = PageColours.From(pack);
+            return made;
         }
 
         /// <summary>
@@ -86,7 +88,7 @@ namespace mbi.platform.window
         /// </summary>
         public static WindowTheme Contrast()
         {
-            return new WindowTheme(
+            var made = new WindowTheme(
                 "contrast", false, true,
                 SystemColors.Window,
                 SystemColors.WindowText,
@@ -104,6 +106,8 @@ namespace mbi.platform.window
                 SystemColors.WindowText,
                 SystemColors.HighlightText,
                 SystemColors.GrayText);
+            made.Page = PageColours.Contrast();
+            return made;
         }
 
         /// <summary>
@@ -141,6 +145,9 @@ namespace mbi.platform.window
 
         /// <summary>Whether these are Windows' contrast colours: hover and press then also swap the words to HighlightText.</summary>
         public bool IsContrast { get; }
+
+        /// <summary>C's colours: its banners, empty state and skeleton (W-S6 part 3, #903).</summary>
+        public PageColours Page { get; private set; }
 
         /// <summary>
         /// The icons in A and B at rest: <c>tertiary-foreground</c> over the background (the source is cited where

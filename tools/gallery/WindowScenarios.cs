@@ -51,6 +51,40 @@ namespace mbi.gallery
             yield return Create("clay-dark-icons", PackRegistry.ClayDark, IconSizes, pressToggle: true);
             yield return Create("clay-light-over-page", PackRegistry.ClayLight, OverPageSizes, pressToggle: true);
             yield return Create("clay-dark-over-page", PackRegistry.ClayDark, OverPageSizes, pressToggle: true);
+            // W-S6 part 3 (#903): C's empty state with its choice open, its skeleton, and its banners.
+            foreach (var pack in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
+            {
+                yield return Part3(pack.Item1 + "-empty-menu", pack.Item2, null, OpenChoice);
+                yield return Part3(pack.Item1 + "-loading", pack.Item2, page => page.State = PageState.Loading, null);
+                yield return Part3(pack.Item1 + "-banners", pack.Item2, ShowBanners, null);
+                yield return Part3(pack.Item1 + "-banners-loading", pack.Item2, page => { ShowBanners(page); page.State = PageState.Loading; }, null);
+            }
+        }
+
+        private static Scenario Part3(string state, Pack pack, Action<WindowPage> arrange, Action<Form> press)
+        {
+            return new Scenario(Surface, state, Sizes, ShowMode.Modeless, () => Open(pack, arrange), form => form.Visible, Markers, press);
+        }
+
+        // The product's own words: EditService's refusal (platform/mbi.platform/Editing/EditService.cs:99). The warning is a
+        // fixture, marked so: ExcelTableCreation's ChoiceListsLeftOut has no sentence yet (#903 -7863016354, point 5).
+        private static void ShowBanners(WindowPage page)
+        {
+            page.Show(new PageBanner("read-only", "The workbook is read-only, so the window only shows it.", BannerKind.StopsWork));
+            page.Show(new PageBanner("lists-left-out", "Fixture: 2 choice lists were left out of the new tables: Bar mark and Shape code.",
+                BannerKind.Warning, new[] { new PageAction("fixture.show-lists", "Fixture: Show the lists", null, new ButtonAction(() => { })) }));
+        }
+
+        // C1's choice, found by its name and pressed as a click presses it: its menu opens under it.
+        private static void OpenChoice(Form form)
+        {
+            foreach (Control part in Descendants(form))
+            {
+                if (part.Name != "C1.choice") continue;
+                ((Button)part).PerformClick();
+                return;
+            }
+            throw new InvalidOperationException("The page has no choice to open.");
         }
 
         private static Scenario Create(string state, Pack pack, ScenarioSize[] sizes, bool pressToggle)
@@ -60,7 +94,7 @@ namespace mbi.gallery
                 state,
                 sizes,
                 ShowMode.Modeless,
-                () => Open(pack),
+                () => Open(pack, null),
                 form => form.Visible,
                 Markers,
                 pressToggle ? PressToggle : (Action<Form>)null);
@@ -80,7 +114,7 @@ namespace mbi.gallery
             throw new InvalidOperationException("The window has no sidebar toggle to press.");
         }
 
-        private static Form Open(Pack pack)
+        private static Form Open(Pack pack, Action<WindowPage> arrange)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -94,7 +128,7 @@ namespace mbi.gallery
                     window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, WindowTheme.From(pack), NativeWindowFrameApi.Instance);
-                    ShellViews.Mount(window, view, RebarX(), new NoBodies(),
+                    ShellViews.Mount(window, view, RebarX(arrange), new NoBodies(),
                         new ShellViewInfo("RebarX", null, "Piles.xlsx"));
                 }
                 WindowView shown = view;
@@ -115,9 +149,19 @@ namespace mbi.gallery
         }
 
         /// <summary>RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body.</summary>
-        private static WindowContent RebarX()
+        private static WindowContent RebarX(Action<WindowPage> arrange)
         {
-            var schedule = new WindowPage("rebarx.schedule", "Bar schedule") { Count = 3 };
+            // The empty state's choice and action, as RebarXFirstVersionTests holds them: Choose element (Pile, Footing), then
+            // Recognize this workbook (6e2, #497).
+            var none = new ButtonAction(() => { });
+            var choose = new PageChoice("rebarx.choose-element", "Choose element", null, new[]
+            {
+                new PageAction("rebarx.element.pile", "Pile", null, none),
+                new PageAction("rebarx.element.footing", "Footing", null, none),
+            });
+            var schedule = new WindowPage("rebarx.schedule", "Bar schedule",
+                emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, none), emptyChoice: choose) { Count = 3 };
+            arrange?.Invoke(schedule);
             var inputs = new WindowPage("rebarx.inputs", "Inputs");
             var piles = new PageElement("rebarx.piles", "Piles", new[] { schedule, inputs });
             return new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) });
@@ -130,7 +174,8 @@ namespace mbi.gallery
             foreach (Control part in Descendants(form))
             {
                 string type = part.GetType().Name;
-                if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot")
+                if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot"
+                    || type == "BannerBar" || type == "EmptyState" || type == "Skeleton")
                     yield return new Marker(type, part);
                 // B1a while B takes a width, and B1b while B is wider than its icons. Read from B's width, not Visible: a form
                 // that is not shown reads every part as not visible (#872's gate, tests SHOULD-5).
