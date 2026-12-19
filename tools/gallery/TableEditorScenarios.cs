@@ -19,7 +19,7 @@ namespace mbi.gallery
     /// once in Windows' own colours for a contrast theme. The window gives a page body no theme or DPI yet (R4 adds the
     /// path), so the editor is drawn alone, filling a plain window as wide as the page, and the scenario passes it the
     /// window's colours and DPI as the window will. Only the owner's choices are drawn: the flat × after the key, frozen
-    /// (#147 -7768873517). Typing, the row menu, waits and findings are later parts' states.
+    /// (#147 -7768873517). Typing, the refusal, the row menu, focus, selection and paste are part 2's states; waits and findings are later parts'.
     /// </summary>
     public static class TableEditorScenarios
     {
@@ -166,6 +166,103 @@ namespace mbi.gallery
                 Cell(h, 0, "Ring distribution", "Current choice cell: Windows' combo box cell, its arrow on the current cell only"),
                 Cell(h, 0, "Spiral end turns", "Choice cell, not current: its text only"),
             });
+
+            // ---- the input part (W-S7 part 2): Windows' editor, the refusal, the row menu, focus, selection, paste ----
+
+            yield return Make("Piles, a cell being edited", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h => Edit(h, 1, "Easting"), h => h.Editor.IsCurrentCellInEditMode, h => new[]
+            {
+                Whole(h),
+                Cell(h, 1, "Easting", "Cell in Windows' editor, its text to the right as the number shows"),
+            });
+
+            yield return Make("Piles, value refused at stage 1", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h => TypeAndLeave(h, 1, "Easting", ConceptEasting, "Northing"),
+                h => h.Editor.IsCurrentCellInEditMode && h.Editor.CurrentCell.ErrorText.Length > 0, h => new[]
+            {
+                Whole(h),
+                Cell(h, 1, "Easting", "Editor kept open on the refused text"),
+                RowHeaderOf(h, 1, "Row glyph: Windows' error glyph, tooltip 'Error: 'Easting' needs a number, not the text '512 343.80'.'"),
+            });
+
+            yield return Make("Piles, row menu open", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h =>
+                {
+                    h.Editor.Focus();
+                    h.Editor.CurrentCell = h.Editor.Rows[3].Cells["Pile"];
+                    h.Editor.Rows[3].Selected = true;
+                    h.Editor.OpenRowMenu(3);
+                }, h => h.Editor.RowMenu.Visible, h => new[]
+            {
+                Whole(h),
+                RowHeaderOf(h, 3, "Row header of B-01, its row selected"),
+                Area(h, "Row menu: Delete row, Show in sheet (Windows' menu in the popover colours)", e => e.RectangleToClient(e.RowMenu.Bounds)),
+            });
+
+            yield return Make("Piles, focus on a delete x", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h =>
+                {
+                    h.Editor.Focus();
+                    h.Editor.CurrentCell = h.Editor.Rows[1].Cells[h.Editor.DeleteColumn.Index];
+                    h.RevealFocusCues();
+                }, h => h.Editor.ContainsFocus, h => new[]
+            {
+                Whole(h),
+                Delete(h, 1, "× of A-02, current: the focus cue on the flat × (Space deletes)"),
+            });
+
+            yield return Make("Piles, cells selected, focus on a cell", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h =>
+                {
+                    h.Editor.Focus();
+                    h.Editor.CurrentCell = h.Editor.Rows[1].Cells["Easting"];
+                    h.Editor.Rows[1].Cells["Northing"].Selected = true;
+                    h.Editor.Rows[2].Cells["Easting"].Selected = true;
+                    h.Editor.Rows[2].Cells["Northing"].Selected = true;
+                    h.RevealFocusCues();
+                }, h => h.Editor.ContainsFocus, h => new[]
+            {
+                Whole(h),
+                Cell(h, 1, "Easting", "Current cell: Windows' selection and focus rectangle"),
+                Cell(h, 2, "Northing", "Selected cells: Windows' Highlight"),
+            });
+
+            yield return Make("Settings, choice list open", name, theme, () => Editor(RebarXTables.Settings, theme),
+                h =>
+                {
+                    h.Editor.FirstDisplayedScrollingColumnIndex = h.Editor.Columns["Ring distribution"].Index;
+                    Edit(h, 0, "Ring distribution");
+                    var list = h.Editor.EditingControl as ComboBox;
+                    if (list != null) list.DroppedDown = true;
+                }, h => (h.Editor.EditingControl as ComboBox)?.DroppedDown == true, h => new[]
+            {
+                Whole(h),
+                Cell(h, 0, "Ring distribution", "Windows' combo box cell, its list open: the column's choices"),
+            });
+
+            yield return Make("Piles, paste past the last row", name, theme, () => Editor(RebarXTables.Piles, theme),
+                h =>
+                {
+                    // Two lines pasted at B-02's Pile: the first is B-02 as it is, the second a row inserted at the end.
+                    h.Editor.CurrentCell = h.Editor.Rows[4].Cells["Pile"];
+                    h.Editor.PasteText("B-02" + Tab + "P3" + Tab + "512343.80" + Tab + "2731122.05" + Tab + "-3.00" + Tab + "-25.00" + Line
+                                       + "B-03" + Tab + "P2" + Tab + "512347.40" + Tab + "2731122.05" + Tab + "-2.50" + Tab + "-15.50" + Line);
+                    h.Editor.ClearSelection();
+                }, h => h.Editor.EditorRows.Count == 6, h => new[]
+            {
+                Whole(h),
+                Cell(h, 5, "Pile", "B-03 inserted by the paste, one batch, at the end"),
+            });
+
+            yield return Make("Piles, an Arabic pile mark", name, theme,
+                () => Editor(RebarXTables.Piles, theme, rows: TableEditorSamples.PilesWithArabicMark()),
+                h => TypeAndLeave(h, 5, "Easting", TableEditorSamples.ArabicEasting, "Northing"),
+                h => h.Editor.IsCurrentCellInEditMode && h.Editor.CurrentCell.ErrorText.Length > 0, h => new[]
+            {
+                Whole(h),
+                Cell(h, 5, "Pile", "Pile mark in Arabic, laid out by bidi in a left-to-right grid (#566), frozen with its column"),
+                Cell(h, 5, "Easting", "Arabic-Indic digits are text to Excel: refused, the editor kept open"),
+            });
         }
 
         /// <summary>The × of A-02 under the pointer and of A-03 pressed, for a still picture: a scripted capture moves no pointer.</summary>
@@ -208,6 +305,39 @@ namespace mbi.gallery
             {
                 editor.Dispose();
                 throw;
+            }
+        }
+
+        private const string Tab = "\t";
+        private const string Line = "\r\n";
+
+        /// <summary>The concept page's own spelling of an easting, a space between thousands, which Excel keeps as text.</summary>
+        private const string ConceptEasting = "512 343.80";
+
+        /// <summary>Opens Windows' editor on a cell, as a keystroke or F2 does.</summary>
+        private static void Edit(TableEditorHost host, int row, string header)
+        {
+            host.Editor.Focus();
+            host.Editor.CurrentCell = host.Editor.Rows[row].Cells[header];
+            host.Editor.BeginEdit(true);
+        }
+
+        /// <summary>
+        /// Types a text into a cell and tries to leave it for another, as Enter or Tab does: stage 1 runs, and a refusal keeps
+        /// the editor and the cell.
+        /// </summary>
+        private static void TypeAndLeave(TableEditorHost host, int row, string header, string text, string next)
+        {
+            Edit(host, row, header);
+            host.Editor.EditingControl.Text = text;
+            host.Editor.NotifyCurrentCellDirty(true);
+            try
+            {
+                host.Editor.CurrentCell = host.Editor.Rows[row].Cells[next];
+            }
+            catch (InvalidOperationException)
+            {
+                // WinForms says so when a cell's validation keeps the current cell.
             }
         }
 
