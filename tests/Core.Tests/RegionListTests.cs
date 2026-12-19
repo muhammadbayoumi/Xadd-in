@@ -63,8 +63,23 @@ namespace Core.Tests
 
         [Fact]
         public void Keys_are_trimmed_upper_cased_and_kept_once()
-            => Assert.Equal("ALL,AE",
-                Codes(RegionList.Build(new[] { R(" are ", 1), R("ARE", 2), R("", 3), R(null, 4) }, null, null, Countries)));
+        {
+            var r = RegionList.Build(new[] { R(" are ", 1), R("ARE", 2), R("", 3), R(null, 4) }, null, null, Countries);
+
+            Assert.Equal("ALL,AE", Codes(r));
+            // A blank key is skipped, not reported as a country the asset does not know.
+            Assert.Empty(r.Unknown);
+        }
+
+        [Fact]
+        public void A_row_whose_IS_ACTIVE_cell_is_left_blank_is_shown()
+        {
+            // A row the parser gives no IS_ACTIVE keeps the entity's default, so a country added to the tab
+            // without that cell appears rather than silently missing.
+            var r = RegionList.Build(new[] { new RegionEntity { CountryKey = "EGY", ORDER = 1 } }, null, null, Countries);
+
+            Assert.Equal("ALL,EG", Codes(r));
+        }
 
         [Fact]
         public void A_key_the_asset_does_not_know_is_left_out_and_reported()
