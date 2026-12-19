@@ -89,7 +89,7 @@ namespace mbiXaddin.Core.UI
             }
             else
             {
-                codes = all.Where(r => !r.IsGlobal).SelectMany(r => Codes(r.REGION))
+                codes = all.SelectMany(r => Codes(r.REGION))   // a Global row's cell yields no code
                     .Concat(Codes(sourceRegions))
                     .OrderBy(c => c, StringComparer.Ordinal);
             }
