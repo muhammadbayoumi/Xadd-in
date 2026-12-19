@@ -41,6 +41,13 @@ namespace mbiXaddin.Infrastructure.Services
 
         private readonly TextReader _reader;
         private bool _disposed;
+        private int _linesRead;
+
+        /// <summary>
+        /// The sheet row of the row <see cref="ReadDataRows"/> yielded last: its 1-based line in the file,
+        /// counting the skipped lines, the header and every blank line it dropped. 0 before the first row.
+        /// </summary>
+        public int LastRowNumber { get; private set; }
 
         /// <summary>
         /// The header cells: the line following any skipped rows, split on tab. Empty when the source ran
@@ -66,9 +73,11 @@ namespace mbiXaddin.Infrastructure.Services
                     Headers = Array.Empty<string>();
                     return;
                 }
+                _linesRead++;
             }
 
             string headerLine = _reader.ReadLine();
+            if (headerLine != null) _linesRead++;
             Headers = headerLine == null ? Array.Empty<string>() : headerLine.Split('\t');
         }
 
@@ -103,8 +112,12 @@ namespace mbiXaddin.Infrastructure.Services
             string line;
             while ((line = _reader.ReadLine()) != null)
             {
+                _linesRead++;
                 if (!string.IsNullOrWhiteSpace(line))
+                {
+                    LastRowNumber = _linesRead;
                     yield return line.Split('\t');
+                }
             }
         }
 
