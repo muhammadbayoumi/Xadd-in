@@ -126,6 +126,10 @@ namespace mbiXaddin.PlatformBridge
             _shell = new ShellHost(
                 services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
                 createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
+            // B2's account follows the licence as the ribbon's button does (#922 gate): Changed already arrives on the UI
+            // thread (AddinState.Notify), and the shell redraws only when the account it shows has changed.
+            IAddinState state = Resolve<IAddinState>();
+            if (state != null) state.Changed += _ => _shell?.AccountChanged();
             return _shell;
         }
 

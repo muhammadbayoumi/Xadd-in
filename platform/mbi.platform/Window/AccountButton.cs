@@ -7,7 +7,6 @@ using System.Windows.Forms;
 using mbi.platform.drawing;
 using mbi.platform.hosting;
 using mbi.window.core;
-using ButtonState = mbi.window.core.ButtonState;
 
 namespace mbi.platform.window
 {
@@ -95,16 +94,9 @@ namespace mbi.platform.window
                 mark = info == null ? "" : FirstLetter(info.Glyph ?? info.ProductName);
             }
 
-            bool active = _slot.State == ButtonState.Active;
-            Visible = _slot.State != ButtonState.Hidden && _slot.State != ButtonState.LeftOut;
-            Enabled = active;
-            string reason = _slot.ReasonText ?? WindowWords.NotDecided;
             string words = WindowWords.Of(_slot.Id);
-            string named = Line.Length == 0 ? words : words + ": " + Line;
+            bool active = SlotLook.PutState(this, _slot, Line.Length == 0 ? words : words + ": " + Line);
             Text = Line;
-            ToolTipText = active ? named : named + "\n" + reason;
-            AccessibleName = named;
-            AccessibleDescription = active ? null : reason;
             DisplayStyle = compact ? ToolStripItemDisplayStyle.Image : ToolStripItemDisplayStyle.ImageAndText;
             ImageAlign = compact ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft;
             ShowDropDownArrow = !compact;

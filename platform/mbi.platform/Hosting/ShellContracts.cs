@@ -51,6 +51,13 @@ namespace mbi.platform.hosting
         /// shuts down before Excel destroys them (SP-S spike, #303 issuecomment-7751789702). No prompts; never throws.
         /// </summary>
         void Shutdown();
+
+        /// <summary>
+        /// The host says who is signed in may have changed (B2, #807): its licence moved. On the UI thread the shell reads
+        /// <see cref="IHostServices.Account"/> once and, where it differs from what the open windows show, redraws them, so the
+        /// account button never keeps a plan the ribbon has left. Called off the UI thread, it posts itself there. Never throws.
+        /// </summary>
+        void AccountChanged();
     }
 
     /// <summary>What a module gives the shell to build its content (design 3.5.1, :1185-1189).</summary>
@@ -179,8 +186,8 @@ namespace mbi.platform.hosting
 
         /// <summary>
         /// Who is signed in now, from the host's licence, or null where nobody is: the window's account button (B2, #807)
-        /// shows it. The shell reads it on the UI thread at each open and redraw; a read that throws is logged and taken
-        /// as nobody.
+        /// shows it. The shell reads it on the UI thread at each open and redraw, and at each <see cref="IShellHost.AccountChanged"/>;
+        /// a read that throws is logged and taken as nobody.
         /// </summary>
         ShellAccount Account { get; }
     }

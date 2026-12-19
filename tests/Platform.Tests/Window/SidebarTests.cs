@@ -53,7 +53,7 @@ namespace Platform.Tests.Window
                 Assert.All(items, item => Assert.False(item.Enabled));
                 // New to Plugins: their use is not decided (#267). More is decided, and has no item to show yet.
                 Assert.All(items.Take(5), item => Assert.Equal(WindowWords.NotDecided, item.AccessibleDescription));
-                Assert.Equal(item(items, "b1a.more").AccessibleName + ": " + item(items, "b1a.more").AccessibleDescription,
+                Assert.Equal(item(items, "b1a.more").AccessibleName + "\n" + item(items, "b1a.more").AccessibleDescription,
                     item(items, "b1a.more").ToolTipText);
                 Assert.IsType<ToolStripDropDownButton>(item(items, "b1a.more"));
                 Assert.All(items, item => Assert.NotNull(item.Image));

@@ -155,7 +155,8 @@ namespace Platform.Tests.Hosting
             }
 
             // IUiDispatcher
-            public bool IsUiThread => true;
+            public bool OnUiThread = true;
+            public bool IsUiThread => OnUiThread;
             public void Post(Action action)
             {
                 if (PostInline) action();
@@ -884,6 +885,97 @@ namespace Platform.Tests.Hosting
 
             Assert.Null(_views.Single().ShownInfo.Account);
             Assert.Equal(1, host.Count);
+            Assert.Contains(_f.Errors, e => e.Contains("signed in"));
+        }
+
+        [Fact]
+        public void A_changed_account_redraws_every_open_window_with_it()
+        {
+            // The #922 gate: B2 follows the licence as the ribbon does, not only the account read at the open.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Checking\u2026");
+            OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Equal(2, _views.Count);
+            Assert.All(_views, v => Assert.Equal("Premium", Assert.Single(v.Redraws).Account.Plan));
+        }
+
+        [Fact]
+        public void An_account_that_has_not_changed_redraws_nothing()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Empty(_views.Single().Redraws);
+        }
+
+        [Fact]
+        public void A_signed_out_account_redraws_the_window_with_nobody()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = null;
+
+            host.AccountChanged();
+
+            Assert.Null(Assert.Single(_views.Single().Redraws).Account);
+        }
+
+        [Fact]
+        public void An_account_change_off_the_UI_thread_is_posted_there_first()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = new ShellAccount("Fixture User", "Offline");
+            _f.PostInline = false;
+            _f.Posted.Clear();
+            _f.OnUiThread = false;
+
+            host.AccountChanged();
+
+            Assert.Empty(_views.Single().Redraws);
+            Assert.Single(_f.Posted);
+            _f.OnUiThread = true;
+            _f.Posted.Single()();
+            Assert.Equal("Offline", Assert.Single(_views.Single().Redraws).Account.Plan);
+        }
+
+        [Fact]
+        public void An_account_change_with_no_window_open_or_after_the_shutdown_reads_nothing()
+        {
+            var host = HostWithViews();
+            host.AccountChanged();
+            Assert.Equal(0, _f.AccountReads);
+
+            OpenOn(host);
+            host.Shutdown();
+            int reads = _f.AccountReads;
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            host.AccountChanged();
+            Assert.Equal(reads, _f.AccountReads);
+        }
+
+        [Fact]
+        public void An_account_change_whose_read_throws_never_throws_and_shows_nobody()
+        {
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountThrows = true;
+
+            host.AccountChanged();
+
+            Assert.Null(Assert.Single(_views.Single().Redraws).Account);
             Assert.Contains(_f.Errors, e => e.Contains("signed in"));
         }
 

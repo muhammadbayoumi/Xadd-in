@@ -30,6 +30,7 @@ namespace mbi.platform.hosting
         private readonly IModuleLog _log;
         private readonly ShellSessionRegistry<ShellWindow> _registry = new ShellSessionRegistry<ShellWindow>();
         private readonly Dictionary<ShellWindow, Session> _sessions = new Dictionary<ShellWindow, Session>();
+        private ShellAccount _shownAccount; // UI thread only: the account the open windows were last drawn with
         private bool _shutDown;
         private bool _inDestroyed;
 
@@ -247,7 +248,35 @@ namespace mbi.platform.hosting
             TryDispose(session.Content, "the content");
         }
 
-        private void Redraw(Session session)
+        /// <inheritdoc/>
+        public void AccountChanged()
+        {
+            try
+            {
+                if (!_ui.IsUiThread)
+                {
+                    _ui.Post(AccountChanged);
+                    return;
+                }
+                if (_shutDown || _sessions.Count == 0) return;
+                ShellAccount now = ReadAccount();
+                if (SameAccount(now, _shownAccount)) return;
+                foreach (var session in _sessions.Values.ToList()) Redraw(session, now);
+            }
+            catch (Exception ex)
+            {
+                TryLogError("Redrawing the windows for a new account failed; they keep the account they show.", ex);
+            }
+        }
+
+        private static bool SameAccount(ShellAccount a, ShellAccount b)
+            => ReferenceEquals(a, b)
+               || (a != null && b != null && string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+                   && string.Equals(a.Plan, b.Plan, StringComparison.Ordinal));
+
+        private void Redraw(Session session) => Redraw(session, ReadAccount());
+
+        private void Redraw(Session session, ShellAccount account)
         {
             // Only a window still held: before it is shown its session is not set, and once forgotten it is not held.
             Session held;
@@ -256,15 +285,22 @@ namespace mbi.platform.hosting
             // Inside the window's DPI context, like the open: a handle the view makes here would otherwise take Excel's (#545).
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpi))
             {
-                session.View.Redraw(InfoOf(session.ProductName, session.Glyph, session.Workbook));
+                session.View.Redraw(InfoOf(session.ProductName, session.Glyph, session.Workbook, account));
             }
         }
 
         private ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook)
-            => new ShellViewInfo(productName, glyph, workbook.DisplayName, ReadAccount());
+            => InfoOf(productName, glyph, workbook, ReadAccount());
 
-        // Who is signed in, read at each open and redraw (B2, #807). A failed read shows nobody, which the account button
-        // draws as the product's mark and name, and is logged rather than lost.
+        // The account given is the one the windows now show, so AccountChanged redraws only on a change.
+        private ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook, ShellAccount account)
+        {
+            _shownAccount = account;
+            return new ShellViewInfo(productName, glyph, workbook.DisplayName, account);
+        }
+
+        // Who is signed in, read at each open, redraw and AccountChanged (B2, #807). A failed read shows nobody, which the
+        // account button draws as the product's mark and name, and is logged rather than lost.
         private ShellAccount ReadAccount()
         {
             try

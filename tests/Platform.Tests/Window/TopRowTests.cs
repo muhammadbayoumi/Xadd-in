@@ -59,7 +59,7 @@ namespace Platform.Tests.Window
                     Assert.False(item.Enabled);
                     Assert.True(item.Available);
                     Assert.Equal("Not available yet", item.AccessibleDescription);
-                    Assert.EndsWith(": Not available yet", item.ToolTipText);
+                    Assert.EndsWith("\nNot available yet", item.ToolTipText);
                 }
                 Assert.Null(Item(row, "a1.sidebar-toggle").AccessibleDescription);
             }
