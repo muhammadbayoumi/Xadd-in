@@ -111,9 +111,10 @@ namespace mbiXaddin.Infrastructure.Services
             var lines = new List<string>();
             if (tab == null || tab.Valid.Count == 0) return lines;
 
-            // Pass 1: each key's rows and the row it keeps.
+            // Pass 1: each key's rows and the row it keeps. The lines name keys in the order each first repeats,
+            // as PrimaryKeyRepeatTracker (#951) does.
             var groups = new Dictionary<string, Group<T>>(StringComparer.OrdinalIgnoreCase);
-            var order = new List<Group<T>>();
+            var repeated = new List<Group<T>>();
             foreach (var row in tab.Valid)
             {
                 if (row == null || !TryKey(keyParts(row), out var compare, out var display)) continue;
@@ -123,7 +124,6 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     g = new Group<T> { Display = display, Kept = row, KeptIsPreferred = isPreferred };
                     groups[compare] = g;
-                    order.Add(g);
                 }
                 else if (isPreferred && !g.KeptIsPreferred)
                 {
@@ -134,11 +134,11 @@ namespace mbiXaddin.Infrastructure.Services
 
                 int sheetRow = tab.SheetRowOf(row);
                 g.Count++;
+                if (g.Count == 2) repeated.Add(g);
                 g.Last = sheetRow;
                 if (g.Rows.Count < MaxRowsListed) g.Rows.Add(sheetRow);
             }
 
-            var repeated = order.Where(g => g.Count > 1).ToList();
             if (repeated.Count == 0) return lines;
 
             // Pass 2: a row without a key stays (the Critical-row rule has already judged it), and so does the

@@ -86,6 +86,19 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void Lines_NameKeysInTheOrderEachFirstRepeats()
+        {
+            // Rows A, B, B, A: B repeats first (row 4), so its line comes first, as #951's tracker orders them.
+            var tab = Defs("A\t1", "B\t2", "B\t3", "A\t4");
+
+            var lines = ConfigKeyRepeats.KeepFirst(tab);
+
+            Assert.Equal(2, lines.Count);
+            Assert.StartsWith("SYS_DEFINITIONS: 'B' ENTITY_KEY", lines[0]);
+            Assert.StartsWith("SYS_DEFINITIONS: 'A' ENTITY_KEY", lines[1]);
+        }
+
+        [Fact]
         public void Definitions_NoActiveRow_KeepsTheFirstRow()
         {
             var tab = TsvParser.Parse<TableDefinitionEntity>(
