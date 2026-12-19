@@ -28,8 +28,8 @@ namespace mbi.gallery
         private const string G2Label = "Delete page";
         private const string G2ArabicTitle = "\u062D\u0630\u0641 \u00AB\u062C\u062F\u0648\u0644 \u0627\u0644\u062A\u0633\u0644\u064A\u062D\u00BB\u061F";
         private const string G2Arabic = "\u0633\u062A\u064F\u062D\u0630\u0641 \u0627\u0644\u0635\u0641\u062D\u0629 \u0648\u062C\u062F\u0627\u0648\u0644\u0647\u0627 \u0645\u0646 \u0647\u0630\u0627 \u0627\u0644\u0645\u0635\u0646\u0641. (Fixture)";
-        // M5: the longest label the contract keeps (32 characters), in real words.
-        private const string G2LongLabel = "Delete page and its 12 tables";
+        // M5: the longest label the contract keeps, 32 characters, in real words (round 2, O1).
+        private const string G2LongLabel = "Delete page and all its 9 tables";
 
         // UpdateLabels.Available and .Critical (RibbonButtonView.cs:546-547); the gallery does not link that file.
         private const string UpdateAvailable = "Update Available";
@@ -130,16 +130,19 @@ namespace mbi.gallery
             yield return Alone("alone-mark-clay-dark-error", () => Card(ClayD(), AlertLook.Claude, failed, AlertAction.CloseOnly, null, 3));
 
             // 3 · Inside an open window: each tone (Q3) and Success's two options; the product's words (S11).
-            string success = updated.Title + ". " + string.Join(", ", details) + ".";
+            // Round 2 S12: the product's own words, unjoined: the copy's title, then its first sentence.
+            string first = updated.Body.Split('\n')[0];
+            string success = first;
             foreach (var p in new[] { ("clay-light", ClayL), ("clay-dark", ClayD) })
             {
                 var theme = p.Item2;
                 yield return new Scenario(Surface887, "window-banner-" + p.Item1, only, ShowMode.Modeless,
                     () => Open(theme(), page =>
                     {
-                        page.Show(new PageBanner("sync-failed", failed.Body.Replace("\n\n", " "), BannerKind.Warning,
-                            new[] { new PageAction("sync-again", "Sync again", null, new ButtonAction(() => { })) }));
-                        page.Show(new PageBanner("offline", offline.Body.Replace("\n\n", " "), BannerKind.Info));
+                        // Round 2 S10: IDialogs carries no action, so the banner has none; each tone is the copy's own
+                        // (Failed: Error → Warning by Q3's contract; Offline: Warning).
+                        page.Show(new PageBanner("sync-failed", failed.Body.Replace("\n\n", " "), BannerKind.Warning));
+                        page.Show(new PageBanner("offline", offline.Body.Replace("\n\n", " "), BannerKind.Warning));
                     }, false, SidebarCollapse.Hidden, FixtureAccount), f => f.Visible, Markers, null);
                 yield return Over("success-line-" + p.Item1, theme, only, (w, t) =>
                 {
@@ -147,7 +150,7 @@ namespace mbi.gallery
                     return null;
                 });
                 yield return Over("success-toast-" + p.Item1, theme, only,
-                    (w, t) => AlertCard.ShowToast(w, t, updated.Title, string.Join(" \u00B7 ", details)));
+                    (w, t) => AlertCard.ShowToast(w, t, updated.Title, first));
             }
         }
 
@@ -198,6 +201,7 @@ namespace mbi.gallery
 
         private static Scenario Over(string state, Func<WindowTheme> theme, ScenarioSize[] sizes, Func<Form, WindowTheme, Form> show)
         {
+            bool g2 = state.StartsWith("g2-", StringComparison.Ordinal) && state != "g2-today-clay-light";
             WindowTheme made = null;
             return new Scenario(Surface887, state, sizes, ShowMode.Modeless,
                 () => Open(made = theme(), null, false, SidebarCollapse.Hidden, FixtureAccount),
@@ -209,8 +213,8 @@ namespace mbi.gallery
                     {
                         // Capture artefact: on the hidden desktop the composed path draws the page's native choice button
                         // undimmed over the dim (round 1's note; it stays with M7's TopMost gone). It is hidden in these
-                        // pictures only; on a real screen the dim covers it. The reviewer checks this by the code.
-                        HideNative(form);
+                        // pictures only (G2's, round 2 S9); on a real screen the dim covers it.
+                        if (g2) HideNative(form);
                         Form shown = show(form, made);
                         if (shown != null) Over887.Add(form, shown);
                     };

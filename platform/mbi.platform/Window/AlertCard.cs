@@ -153,9 +153,10 @@ namespace mbi.platform.window
 
         internal int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
 
+        // D9: headings in Segoe UI Semibold (GDI names the weight as its own family); Supabase's title is Regular.
         private static Font TitleFont(AlertLook look, int dpi) =>
-            new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(look == AlertLook.Fluent ? 20 : 16, dpi),
-                look == AlertLook.Supabase ? FontStyle.Regular : FontStyle.Bold, GraphicsUnit.Pixel);
+            new Font(look == AlertLook.Supabase ? SceneRenderer.LabelTypeface : SceneRenderer.LabelTypeface + " Semibold",
+                DpiScale.ToPixels(look == AlertLook.Fluent ? 20 : 16, dpi), FontStyle.Regular, GraphicsUnit.Pixel);
 
         private static Font ButtonFontFor(AlertLook look, AlertRow row, int dpi)
         {
@@ -171,6 +172,10 @@ namespace mbi.platform.window
             row == AlertRow.Approved ? 28 : look == AlertLook.Supabase ? 26 : look == AlertLook.Claude ? 24 : 32;
         private static int ButtonSide(AlertLook look) => look == AlertLook.Supabase ? 10 : 12;
         private static int MinButton(AlertRow row) => row == AlertRow.Approved ? 84 : 0;
+
+        // S4, O2: the focus ring lies 2 outside the fill (Claude's measured ring-offset), so each button's bounds carry 3
+        // round the fill at rest too: the fill keeps its size when the ring comes.
+        internal const int RingMargin = 3;
 
         private static int ButtonWidth(string text, Font font, AlertLook look, AlertRow row, int dpi) =>
             Math.Max(DpiScale.ToPixels(MinButton(row), dpi),
@@ -240,26 +245,27 @@ namespace mbi.platform.window
             int y = _body.Bottom + afterBody;
             _band = new Rectangle(0, y, width, bandHeight);
             int top = _look == AlertLook.Supabase ? y + Px(12) : _look == AlertLook.Fluent ? y + pad : y;
+            int m = Px(RingMargin);
             if (_look == AlertLook.Fluent)
             {
                 int each = _action == null ? (inner - gap) / 2 : (inner - gap) / 2;
                 if (_action != null)
                 {
                     // Fluent: the primary first, at the start (O4: its visual order differs from the tab order).
-                    _action.Bounds = new Rectangle(pad, top, each, bh);
-                    _cancel.Bounds = new Rectangle(pad + each + gap, top, each, bh);
+                    _action.Bounds = Rectangle.Inflate(new Rectangle(pad, top, each, bh), m, m);
+                    _cancel.Bounds = Rectangle.Inflate(new Rectangle(pad + each + gap, top, each, bh), m, m);
                 }
-                else _cancel.Bounds = new Rectangle(pad + inner - each, top, each, bh);
+                else _cancel.Bounds = Rectangle.Inflate(new Rectangle(pad + inner - each, top, each, bh), m, m);
             }
             else
             {
                 int right = width - pad;
                 if (_action != null)
                 {
-                    _action.Bounds = new Rectangle(right - aw, top, aw, bh);
+                    _action.Bounds = Rectangle.Inflate(new Rectangle(right - aw, top, aw, bh), m, m);
                     right -= aw + gap;
                 }
-                _cancel.Bounds = new Rectangle(right - cw, top, cw, bh);
+                _cancel.Bounds = Rectangle.Inflate(new Rectangle(right - cw, top, cw, bh), m, m);
             }
             ClientSize = new Size(width, _band.Bottom);
         }
@@ -271,6 +277,7 @@ namespace mbi.platform.window
             _mark?.Dispose();
             _mark = null;
             BackColor = Fill;
+            _body.Recolour();
             if (IsHandleCreated) SetEdge();
             Invalidate(true);
         }
@@ -366,8 +373,23 @@ namespace mbi.platform.window
             // The dim: the window as it is now, under black at 40 % (Supabase bg-black/40; Claude's measured backdrop is
             // the same, 153 over 250) or Fluent's 30 % smoke; in a contrast theme, none. Drawn from a copy, as F's scrim
             // (#961), because a layered window does not show in a copy of the screen.
-            var shot = new Bitmap(window.ClientSize.Width, window.ClientSize.Height);
-            window.DrawToBitmap(shot, new Rectangle(Point.Empty, window.ClientSize));
+            // M1 (round 2): the copy is PrintWindow's (PW_RENDERFULLCONTENT), the window as Windows draws it; DrawToBitmap
+            // drew the classic frame over the drawn title bar. The build's dim is live (a layered window at 40 %); the copy
+            // stands in only because the capture's composed path cannot show a layered window.
+            var shot = new Bitmap(client.Width, client.Height);
+            using (var whole = new Bitmap(window.Width, window.Height))
+            {
+                using (Graphics wg = Graphics.FromImage(whole))
+                {
+                    IntPtr dc = wg.GetHdc();
+                    try { PrintWindow(window.Handle, dc, 2); }
+                    finally { wg.ReleaseHdc(dc); }
+                }
+                Point at = window.PointToScreen(Point.Empty);
+                using (Graphics sg = Graphics.FromImage(shot))
+                    sg.DrawImage(whole, new Rectangle(0, 0, client.Width, client.Height),
+                        new Rectangle(at.X - window.Left, at.Y - window.Top, client.Width, client.Height), GraphicsUnit.Pixel);
+            }
             int alpha = theme.IsContrast ? 0 : look == AlertLook.Fluent ? 77 : 102;
             AlertCard card = null;
             Form dim = null;
@@ -450,6 +472,9 @@ namespace mbi.platform.window
         private static extern int GetDpiForWindow(IntPtr hwnd);
 
         [DllImport("user32.dll")]
+        private static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
+
+        [DllImport("user32.dll")]
         private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
         /// <summary>
@@ -461,7 +486,7 @@ namespace mbi.platform.window
             int dpi = GetDpiForWindow(window.Handle);
             Func<int, int> s = px => DpiScale.ToPixels(px, dpi);
             Color fill = theme.IsContrast ? SystemColors.Window : theme.Page.Popover;
-            var toast = new Form
+            var toast = new ToastForm
             {
                 FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false,
                 BackColor = fill, Size = new Size(s(356), s(64)), Text = title, AccessibleName = title,
@@ -479,6 +504,10 @@ namespace mbi.platform.window
             {
                 int round = 2;
                 DwmSetWindowAttribute(toast.Handle, 33, ref round, 4);
+                // S11 (round 2): Sonner's toast has a border; Windows 11 draws it in the pack's border colour.
+                Color edge = theme.IsContrast ? SystemColors.WindowText : PackColours.Over(fill, new WinFormsColors(PackOf(theme).Colors).Border);
+                int colorref = edge.R | (edge.G << 8) | (edge.B << 16);
+                DwmSetWindowAttribute(toast.Handle, 34, ref colorref, 4);
             };
             toast.Disposed += (o, e) => { strong.Dispose(); small.Dispose(); };
             Rectangle client = window.RectangleToScreen(window.ClientRectangle);
@@ -486,6 +515,16 @@ namespace mbi.platform.window
             toast.Location = new Point(client.Right - toast.Width - s(16), bottom - toast.Height);
             PerMonitor(() => toast.Show(window));
             return toast;
+        }
+
+        /// <summary>S11 (round 2): a toast never takes activation, so focus stays where the user was.</summary>
+        private sealed class ToastForm : Form
+        {
+            protected override bool ShowWithoutActivation => true;
+            protected override CreateParams CreateParams
+            {
+                get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000000; return cp; }
+            }
         }
 
         internal static Pack PackOf(WindowTheme t)
@@ -512,11 +551,33 @@ namespace mbi.platform.window
                 AccessibleName = card.Message;
             }
 
+            internal void Recolour()
+            {
+                BackColor = _card.Fill;
+                _content.BackColor = _card.Fill;
+                _content.Invalidate();
+            }
+
+            // S7 (round 2): a body that scrolls takes focus in the tab order and scrolls by the arrows and Page Up/Down
+            // (WCAG 2.1.1), as Fluent's ContentDialog body (a ScrollViewer) does.
+            protected override bool IsInputKey(Keys keyData) =>
+                keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.PageUp || keyData == Keys.PageDown || base.IsInputKey(keyData);
+
+            protected override void OnKeyDown(KeyEventArgs e)
+            {
+                int line = _card.BodyFont.Height, step = e.KeyCode == Keys.Up ? -line : e.KeyCode == Keys.Down ? line
+                    : e.KeyCode == Keys.PageUp ? -Height : e.KeyCode == Keys.PageDown ? Height : 0;
+                if (step != 0) { AutoScrollPosition = new Point(0, -AutoScrollPosition.Y + step); e.Handled = true; }
+                base.OnKeyDown(e);
+            }
+
             internal int ContentHeight
             {
                 set
                 {
                     bool scroll = value > Height;
+                    TabStop = scroll;
+                    SetStyle(ControlStyles.Selectable, scroll);
                     int width = scroll ? Width - SystemInformation.VerticalScrollBarWidth : Width;
                     _content.Bounds = new Rectangle(0, 0, width, value);
                     _content.BackColor = _card.Fill;
@@ -555,9 +616,7 @@ namespace mbi.platform.window
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 int r = _card.Px(_card.Look == AlertLook.Fluent ? 4 : 6);
                 bool ring = Focused && ShowFocusCues;
-                // The ring sits 2 outside the fill (Claude's measured ring-offset; Supabase focus-visible:ring-offset-1),
-                // so the button keeps 3 of its edge for it.
-                float inset = ring ? _card.Px(3) : 0.5f;
+                float inset = _card.Px(RingMargin) + 0.5f;
                 var box = new RectangleF(inset, inset, Width - 2 * inset - 1, Height - 2 * inset - 1);
                 using (GraphicsPath path = Round(box, r))
                 using (var b = new SolidBrush(fill))
@@ -570,9 +629,13 @@ namespace mbi.platform.window
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 if (ring)
                 {
-                    Color ringColour = t.IsContrast ? SystemColors.Highlight : t.Focus;
-                    using (var pen = new Pen(ringColour, _card.Px(2)))
-                    using (GraphicsPath path = Round(new RectangleF(_card.Px(1), _card.Px(1), Width - _card.Px(2) - 1, Height - _card.Px(2) - 1), r + _card.Px(2)))
+                    // Claude's measured ring: 1 (2 px at 150 %), 2 outside the fill, in the button's own red on Delete;
+                    // the pack's focus colour on the others.
+                    Color ringColour = t.IsContrast ? SystemColors.Highlight
+                        : _card.Look == AlertLook.Claude && _kind == AlertAction.Destructive ? _card.Tokens.BorderDestructive : t.Focus;
+                    float w = Math.Max(1, _card.Px(1));
+                    using (var pen = new Pen(ringColour, w))
+                    using (GraphicsPath path = Round(new RectangleF(w / 2, w / 2, Width - w - 1, Height - w - 1), r + _card.Px(2)))
                         g.DrawPath(pen, path);
                 }
             }
@@ -603,8 +666,9 @@ namespace mbi.platform.window
                         case AlertAction.Destructive:
                             // Measured: a pale red fill (FAE7E7), red words (A42528), a red outline; Clay's destructive-300,
                             // destructive-600 and border-destructive.
+                            // S4 (round 2): the red outline in the crop is Claude's focus ring, so at rest no edge.
                             fill = PackColours.Over(bg, c.Destructive300);
-                            edge = PackColours.Over(fill, c.BorderDestructive);
+                            edge = fill;
                             words = PackColours.Over(fill, c.Destructive600); // part 3's StopsWork words: 4.8:1 in Clay dark, where destructive-default gives 2.83
                             return;
                         case AlertAction.Primary:
