@@ -152,4 +152,55 @@ namespace mbiXaddin.Core.UI
         private static IReadOnlyList<ViewMenuItem> Order(IEnumerable<ViewMenuItem> items)
             => items.OrderBy(v => v.SortOrder).ToList();
     }
+
+    /// <summary>
+    /// What a split button shows for a table's views: what its click opens, what its menu holds, and the
+    /// views that do not fit in the menu (#836, #861).
+    /// </summary>
+    public sealed class ViewSplitPlan
+    {
+        /// <summary>False when the table has no view: the button is hidden.</summary>
+        public bool Visible { get; set; }
+
+        /// <summary>The view the click opens: the first one. Null when hidden.</summary>
+        public ViewMenuItem ClickView { get; set; }
+
+        /// <summary>The views after the first, in order, as many as the menu holds.</summary>
+        public IReadOnlyList<ViewMenuItem> MenuViews { get; set; }
+
+        /// <summary>The views that did not fit in the menu, in order.</summary>
+        public IReadOnlyList<ViewMenuItem> Overflow { get; set; }
+    }
+
+    public static class ViewSplitPlanner
+    {
+        /// <summary>
+        /// Plans a split button from a table's views, in the order given (the table already sorts them):
+        /// the first is the click, the next <paramref name="menuSize"/> fill the menu, the rest overflow.
+        /// </summary>
+        public static ViewSplitPlan Plan(IEnumerable<ViewMenuItem> views, int menuSize)
+        {
+            if (menuSize < 0)
+                throw new ArgumentOutOfRangeException(nameof(menuSize), menuSize, "menuSize cannot be negative.");
+
+            var list = (views ?? Enumerable.Empty<ViewMenuItem>()).Where(v => v != null).ToList();
+            if (list.Count == 0)
+                return new ViewSplitPlan
+                {
+                    Visible = false,
+                    ClickView = null,
+                    MenuViews = new List<ViewMenuItem>(),
+                    Overflow = new List<ViewMenuItem>(),
+                };
+
+            var rest = list.Skip(1).ToList();
+            return new ViewSplitPlan
+            {
+                Visible = true,
+                ClickView = list[0],
+                MenuViews = rest.Take(menuSize).ToList(),
+                Overflow = rest.Skip(menuSize).ToList(),
+            };
+        }
+    }
 }
