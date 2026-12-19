@@ -44,11 +44,23 @@ namespace mbi.platform.window
             bool active = slot.State == ButtonState.Active;
             item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
             item.Enabled = active;
-            string reason = slot.ReasonText ?? WindowWords.NotDecided;
-            item.ToolTipText = active ? name : name + "\n" + reason;
+            item.ToolTipText = Tip(slot, name, active);
             item.AccessibleName = name;
-            item.AccessibleDescription = active ? null : reason;
+            item.AccessibleDescription = active ? null : Reason(slot);
             return active;
         }
+
+        /// <summary>Why an inactive place cannot act: its own words, else the window's "Not available yet".</summary>
+        /// <param name="slot">The place.</param>
+        public static string Reason(ButtonSlot slot) => slot.ReasonText ?? WindowWords.NotDecided;
+
+        /// <summary>
+        /// A place's tooltip: its name while active; while inactive, the name, a new line, then its reason. C's text buttons
+        /// (<see cref="ActionButton"/>) take the same words (W-S6 part 3, #903).
+        /// </summary>
+        /// <param name="slot">The place.</param>
+        /// <param name="name">What the place is called.</param>
+        /// <param name="active">Whether the place is active.</param>
+        public static string Tip(ButtonSlot slot, string name, bool active) => active ? name : name + "\n" + Reason(slot);
     }
 }

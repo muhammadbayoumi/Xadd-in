@@ -432,7 +432,7 @@ namespace Platform.Tests.Window
             {
                 view.Show(OnePage(), bodies, new ShellViewInfo("RebarX", null, "Piles.xlsx"));
                 Assert.Equal("p1", bodies.Asked);
-                Assert.Same(view.Page, body.Parent);
+                Assert.Same(view.PageContent, body.Parent);
                 Assert.Equal("Piles.xlsx - RebarX", window.Text);
             }
             Assert.True(body.IsDisposed);
@@ -447,7 +447,7 @@ namespace Platform.Tests.Window
             {
                 view.Show(new WindowContent(new PageGroup[0]), bodies, new ShellViewInfo("StationX", null, "Book1"));
                 Assert.Null(bodies.Asked);
-                Assert.Empty(view.Page.Controls);
+                Assert.Empty(view.PageContent.Controls);
             }
         }
 

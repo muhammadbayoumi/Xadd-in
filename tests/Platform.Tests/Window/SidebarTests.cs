@@ -242,15 +242,15 @@ namespace Platform.Tests.Window
                 Assert.Equal("rebarx.schedule", view.OpenPageId);
                 Assert.Same(tree.Find("rebarx.schedule"), tree.SelectedNode);
                 Assert.Equal(new[] { "rebarx.schedule" }, bodies.Asked);
-                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.PageContent.Controls.Cast<Control>());
 
                 tree.SelectedNode = tree.Find("rebarx.inputs");
                 Assert.Equal("rebarx.inputs", view.OpenPageId);
-                Assert.Equal(new[] { bodies.Made["rebarx.inputs"] }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { bodies.Made["rebarx.inputs"] }, view.PageContent.Controls.Cast<Control>());
 
                 tree.SelectedNode = tree.Find("rebarx.schedule");
                 Assert.Equal(new[] { "rebarx.schedule", "rebarx.inputs" }, bodies.Asked);
-                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.PageContent.Controls.Cast<Control>());
             }
             Assert.All(bodies.Made.Values, body => Assert.True(body.IsDisposed));
         }
@@ -426,7 +426,7 @@ namespace Platform.Tests.Window
                 Assert.Null(tree.Find("rebarx.schedule"));
                 Assert.True(schedule.IsDisposed);
                 Assert.False(inputs.IsDisposed);
-                Assert.Equal(new[] { inputs }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { inputs }, view.PageContent.Controls.Cast<Control>());
 
                 bodies.Drawn = RebarX(issues: 5);
                 view.Redraw(info);
@@ -448,7 +448,7 @@ namespace Platform.Tests.Window
                 bodies.Drawn = new WindowContent(new PageGroup[0]);
                 view.Redraw(info);
                 Assert.Null(view.OpenPageId);
-                Assert.Empty(view.Page.Controls);
+                Assert.Empty(view.PageContent.Controls);
                 Assert.Null(tree.SelectedNode);
             }
         }
