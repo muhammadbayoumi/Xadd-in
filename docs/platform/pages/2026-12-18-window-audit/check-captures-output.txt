@@ -1,0 +1,15 @@
+ModernDialog-Arabic-RTL.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #217346
+ModernDialog-Confirm-OK-Cancel.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #F0A400
+ModernDialog-Confirm-Yes-No.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #0078D4
+ModernDialog-Error.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #DA3232
+ModernDialog-Info.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #217346
+ModernDialog-Long-message.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #F0A400
+ModernDialog-Success.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #217346
+ModernDialog-Warning.png: background #FFFFFF, clay-primary px 0, supabase-primary px 0, accent #F0A400
+WindowView-clay-dark-1100x600.png: background #262624, clay-primary px 0, supabase-primary px 0
+WindowView-clay-dark-700x480.png: background #262624, clay-primary px 0, supabase-primary px 0
+WindowView-clay-dark-701x480.png: background #262624, clay-primary px 0, supabase-primary px 0
+WindowView-clay-light-1100x600.png: background #FAF9F5, clay-primary px 0, supabase-primary px 0
+WindowView-clay-light-700x480.png: background #FAF9F5, clay-primary px 0, supabase-primary px 0
+WindowView-clay-light-701x480.png: background #FAF9F5, clay-primary px 0, supabase-primary px 0
+30 assertions, 0 failed

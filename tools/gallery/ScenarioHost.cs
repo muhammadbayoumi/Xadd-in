@@ -35,6 +35,7 @@ namespace mbi.gallery
             {
                 if (size.ClientSize.HasValue) RunMessages(() => form.ClientSize = size.ClientSize.Value);
                 else if (size.LogicalSize.HasValue) RunMessages(() => SizeLogically(form, size));
+                RunMessages(() => scenario.Arrange(form));
                 return form;
             }
             catch

@@ -385,6 +385,71 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void The_back_buffer_is_released_while_a_parent_or_a_grandparent_is_hidden()
+        {
+            // The window, or a pane's TabPage, is hidden: WinForms tells only children whose own Visible is still true (#850).
+            using (var outer = new Panel())
+            using (var inner = new Panel())
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                inner.Controls.Add(canvas);
+                outer.Controls.Add(inner);
+                canvas.PaintOnce();
+                Assert.True(canvas.HasBuffer);
+
+                inner.Visible = false;
+                Assert.False(canvas.HasBuffer);
+                inner.Visible = true;
+                canvas.PaintOnce();
+                Assert.True(canvas.HasBuffer);
+
+                outer.Visible = false;
+                Assert.False(canvas.HasBuffer);
+                outer.Visible = true;
+                canvas.PaintOnce();
+                Assert.True(canvas.HasBuffer);
+            }
+        }
+
+        [Fact]
+        public void After_a_move_the_new_parent_hiding_releases_the_buffer_and_the_old_one_no_longer_matters()
+        {
+            using (var old = new Panel())
+            using (var now = new Panel())
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                old.Controls.Add(canvas);
+                now.Controls.Add(canvas);
+                canvas.PaintOnce();
+
+                old.Visible = false;
+                Assert.True(canvas.HasBuffer);
+                now.Visible = false;
+                Assert.False(canvas.HasBuffer);
+            }
+        }
+
+        [Fact]
+        public void Moves_and_regrouping_leave_each_ancestor_watched_once()
+        {
+            using (var top = new Panel())
+            using (var a = new Panel())
+            using (var b = new Panel())
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    (i % 2 == 0 ? a : b).Controls.Add(canvas);
+                    top.Controls.Add(i % 2 == 0 ? a : b);
+                }
+
+                Assert.Equal(2, canvas.WatchedAncestors);   // b, then top
+                b.Controls.Remove(canvas);
+                Assert.Equal(0, canvas.WatchedAncestors);
+            }
+        }
+
+        [Fact]
         public void The_buffer_shows_the_scene_and_the_selection_is_drawn_over_it()
         {
             using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
@@ -803,7 +868,15 @@ namespace Platform.Tests.Drawing
             public Exception FailWith;
             public new bool? Focus;
 
-            protected override bool ShowsFocusCue => Focus ?? base.ShowsFocusCue;
+            public readonly List<KeyValuePair<AccessibleEvents, int>> Notified = new List<KeyValuePair<AccessibleEvents, int>>();
+
+            protected override bool HasKeyboardFocus => Focus ?? base.HasKeyboardFocus;
+
+            protected override void NotifyAccessible(AccessibleEvents change, int child)
+            {
+                Notified.Add(new KeyValuePair<AccessibleEvents, int>(change, child));
+                base.NotifyAccessible(change, child);
+            }
 
             protected override void PaintScene(Graphics graphics, Scene drawn, ViewTransform through)
             {
@@ -847,7 +920,7 @@ namespace Platform.Tests.Drawing
             public Bitmap Buffer => BackBuffer;
         }
 
-        private static TestCanvas Canvas(Scene scene, int dpi, int width, int height)
+        internal static TestCanvas Canvas(Scene scene, int dpi, int width, int height)
         {
             var canvas = new TestCanvas();
             canvas.ApplyDpi(dpi);
@@ -857,17 +930,17 @@ namespace Platform.Tests.Drawing
         }
 
         // Three piles in a row, each a closed square 1 m wide, 2 DIP outline, 1 m apart.
-        private static Scene Piles(string version = "v1")
+        internal static Scene Piles(string version = "v1")
             => Scene(version, Square(P1, -3), Square(P2, -0.5), Square(P3, 2));
 
-        private static Primitive Square(EntityRef entity, double left)
+        internal static Primitive Square(EntityRef entity, double left)
             => new Polygon(entity, new[] { new Point2(left, -0.5), new Point2(left + 1, -0.5), new Point2(left + 1, 0.5), new Point2(left, 0.5) },
                            new IReadOnlyList<Point2>[0], "drawing.concrete.area", new StrokeStyle("drawing.bar.1", LineKind.Solid, 6, SizeUnit.Device));
 
-        private static Scene Scene(string version, params Primitive[] primitives)
+        internal static Scene Scene(string version, params Primitive[] primitives)
             => new Scene(new Point2(0, 0), new[] { new Layer("all", "drawing.bar.1", primitives, 0) }, 1, version);
 
-        private static Polyline Line(EntityRef entity, double x1, double y1, double x2, double y2)
+        internal static Polyline Line(EntityRef entity, double x1, double y1, double x2, double y2)
             => new Polyline(entity, new[] { new Point2(x1, y1), new Point2(x2, y2) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 2, SizeUnit.Device));
 
         private static DrawingLabel Text(EntityRef entity, double x, double y, string text, LabelAlignment alignment)

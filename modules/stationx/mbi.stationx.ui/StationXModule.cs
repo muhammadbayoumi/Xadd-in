@@ -2,8 +2,10 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.window.core;
 
 namespace mbi.stationx.ui
@@ -93,6 +95,9 @@ namespace mbi.stationx.ui
             public Control CreatePageBody(string pageId) => null;
 
             public Control CreateTabBody(string tabId) => null;
+
+            // StationX has no checks of its own yet; SX-6 wires them (#138 -7836306178, call 2).
+            public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
 
             public void Dispose()
             {

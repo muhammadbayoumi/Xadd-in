@@ -1,7 +1,10 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.window.core;
 
 namespace mbi.platform.hosting
@@ -90,6 +93,16 @@ namespace mbi.platform.hosting
         /// The body of the side-pane tab with that id, made and owned as a page's body is; or null where the tab has none.
         /// </summary>
         Control CreateTabBody(string tabId);
+
+        /// <summary>
+        /// Stage 2: the module's checks over the whole snapshot (design-shell.md 7.5; SH-3 s4). <see cref="Validator"/> calls
+        /// it off the UI thread, on a snapshot that holds no COM object, so it is pure: no COM, no UI. Its findings, passed
+        /// count and words are the module's; the set the views read carries the snapshot's fingerprint, whatever this set
+        /// says. It should stop when <paramref name="cancellation"/> is cancelled, as a newer change does; a result that comes
+        /// back anyway is dropped. A module with no checks of its own returns <see cref="FindingSet.Empty"/>. A failure is
+        /// logged, and the tables' own findings are still shown.
+        /// </summary>
+        Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation);
     }
 
     /// <summary>

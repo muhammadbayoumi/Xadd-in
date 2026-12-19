@@ -156,13 +156,21 @@ namespace mbi.platform.editing
     /// <summary>A row whose key changed, so selection, an open editor and findings follow it (design 3.6.5).</summary>
     public sealed class KeyChange
     {
-        internal KeyChange(string tableId, string oldKey, string newKey, int sheetRow)
+        internal KeyChange(string tableId, string oldKey, string newKey, int sheetRow, int comparison)
         {
             TableId = tableId;
             OldKey = oldKey;
             NewKey = newKey;
             SheetRow = sheetRow;
+            Comparison = comparison;
         }
+
+        /// <summary>
+        /// Which comparison found it: one window write to a table, or one read of a table against what came before. The
+        /// rekeys of one comparison happen together (a swap of two keys swaps them); comparisons follow one another in
+        /// <see cref="ModelChange.Rekeyed"/>'s order (TableEntities.Rekeys, #843).
+        /// </summary>
+        internal int Comparison { get; }
 
         /// <summary>The schema's table id.</summary>
         public string TableId { get; }

@@ -87,6 +87,7 @@ namespace mbiXaddin.UI.Commands
         private readonly IIconService _iconService;
         private readonly IActionRouter _router;
         private readonly ILoggerService _log;
+        private readonly ExportRegion _exportRegion;   // the Region shared with the export (#836); may be null
 
         // ── State ──
         private List<RibbonControlEntity> _items;
@@ -117,18 +118,34 @@ namespace mbiXaddin.UI.Commands
             Func<IMetadataRegistry> getRegistry,
             IIconService iconService,
             IActionRouter router,
-            ILoggerService log = null)
+            ILoggerService log = null,
+            ExportRegion exportRegion = null)
         {
             _getDb = getDb ?? throw new ArgumentNullException(nameof(getDb));
             _getRegistry = getRegistry ?? throw new ArgumentNullException(nameof(getRegistry));
             _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService));
             _router = router ?? throw new ArgumentNullException(nameof(router));
             _log = log;
+            _exportRegion = exportRegion;
         }
 
         // ════════════════════════════════════════════════════════════
         // SECTION 1: PUBLIC API
         // ════════════════════════════════════════════════════════════
+
+        /// <summary>The Region list's name for a code, or null when the list has no such code. Never throws.</summary>
+        private string RegionLabel(string code)
+        {
+            try
+            {
+                return GetRegions().FirstOrDefault(
+                    r => string.Equals(r.Code, code, StringComparison.OrdinalIgnoreCase))?.DisplayName;
+            }
+            catch (Exception)
+            {
+                return null;   // GetRegions may read the local database
+            }
+        }
 
         /// <summary>
         /// Gets or sets the current region filter.
@@ -143,6 +160,7 @@ namespace mbiXaddin.UI.Commands
                 if (string.Equals(_currentRegion, value, StringComparison.OrdinalIgnoreCase))
                     return;
                 _currentRegion = value ?? "ALL";
+                _exportRegion?.Set(_currentRegion, RegionLabel(_currentRegion));
                 _log?.LogDebug($"Region changed to: {_currentRegion}", SourceName);
             }
         }

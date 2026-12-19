@@ -15,8 +15,9 @@ namespace mbi.platform.window
     /// (<see cref="DpiScale.ToPixels"/>), and the page takes the rest, so the parts tile the width; the page keeps its
     /// floor within a pixel of that rounding. The sidebar over the page (<see cref="WidthShare.SidebarOverPage"/>) is
     /// drawn on top of the page, which keeps its width. A part with no width is hidden, so it is neither drawn nor read.
-    /// B, D and D5 are empty places until W-S6 parts 2 and 4 put their contents in them; each draws its 1-pixel edge on
-    /// the page's side, which its width counts. UI thread only.
+    /// B is 320 open, 48 with its icons only, or hidden (W-S6 part 2a, #807). B, D and D5 are empty places until W-S6
+    /// parts 2b, 2c and 4 put their contents in them; each draws its 1-pixel edge on the page's side, which its width
+    /// counts. UI thread only.
     /// </summary>
     internal sealed class WidthRoot : Control
     {
@@ -70,6 +71,18 @@ namespace mbi.platform.window
 
         /// <summary>The window's width in whole logical pixels, as the root last shared it.</summary>
         public int LogicalWidth => _share.Width;
+
+        /// <summary>Whether the sidebar shows open, beside the page or over it (<see cref="WidthShare.SidebarOpen"/>), which A1's toggle names.</summary>
+        public bool SidebarOpen => _share.SidebarOpen;
+
+        /// <summary>
+        /// Raised each time the width has been shared again and the parts laid out by it: after a change, a resize or a
+        /// DPI change, so what reads the share (the toggle's words) never lags it.
+        /// </summary>
+        public event EventHandler Shared;
+
+        /// <summary>Whether the sidebar shows its icons only (<see cref="WidthShare.SidebarCompact"/>).</summary>
+        public bool SidebarCompact => _share.SidebarCompact;
 
         /// <summary>Whether the sidebar is drawn over the page (<see cref="WidthShare.SidebarOverPage"/>).</summary>
         public bool SidebarOverPage => _share.SidebarOverPage;
@@ -128,6 +141,7 @@ namespace mbi.platform.window
             {
                 ResumeLayout(false);
             }
+            Shared?.Invoke(this, EventArgs.Empty);
         }
 
         private int Pixels(int logical) => logical == 0 ? 0 : DpiScale.ToPixels(logical, _dpi);

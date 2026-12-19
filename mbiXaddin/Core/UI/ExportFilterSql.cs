@@ -91,4 +91,42 @@ namespace mbiXaddin.Core.UI
         private static string Bracket(string name)
             => "[" + (name ?? string.Empty).Trim().Replace("]", string.Empty) + "]";
     }
+
+    /// <summary>
+    /// The country chosen in the Region list of the RateX tab, shared from the ribbon with the export
+    /// (#836). RibbonControlService writes it; the export reads it. Both run on Excel's UI thread.
+    /// </summary>
+    public sealed class ExportRegion
+    {
+        /// <summary>The Region list's code for Global, which keeps every row.</summary>
+        public const string GlobalCode = "ALL";
+
+        // The region list: the table the Region list takes its names from, and through which an
+        // export maps a 2-letter code to the 3-letter keys that a table's rows carry.
+        public const string ListTable = "mbiXaddin_Country_Reference";
+        public const string CodeColumn = "CountryCode";
+        public const string NameColumn = "CountryName";
+        public const string KeyColumn = "CountryKey";
+        public const string ActiveColumn = "IsActive";
+
+        public string Code { get; private set; } = GlobalCode;
+        public string Label { get; private set; } = "";
+        public bool IsGlobal => IsGlobalCode(Code);
+
+        /// <summary>Stores a choice: every Global code as GlobalCode, a country trimmed and upper-cased.</summary>
+        public void Set(string code, string label)
+        {
+            Code = IsGlobalCode(code) ? GlobalCode : code.Trim().ToUpperInvariant();
+            Label = string.IsNullOrWhiteSpace(label) ? Code : label.Trim();
+        }
+
+        /// <summary>True for a blank code and for ALL or GLOBAL, ignoring case and surrounding spaces.</summary>
+        public static bool IsGlobalCode(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return true;
+            string c = code.Trim();
+            return string.Equals(c, GlobalCode, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c, "GLOBAL", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }

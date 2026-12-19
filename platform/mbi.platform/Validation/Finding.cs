@@ -119,13 +119,15 @@ namespace mbi.platform.validation
         /// <summary>
         /// The key: each part prefixed by its length, so no rule id, kind or key can make two keys meet; each subject's key
         /// in <see cref="TableReading.FoldKey"/>'s form, the one <see cref="TableReading.KeyComparer"/> compares by; the subjects
-        /// sorted, so their order does not matter.
+        /// sorted, so their order does not matter. A subject named twice counts once, as when two rows meet after a rekey
+        /// (<see cref="FindingsDiff"/>); a finding itself never names one twice.
         /// </summary>
-        private static string KeyOf(string ruleId, IEnumerable<EntityRef> subjects)
+        internal static string KeyOf(string ruleId, IEnumerable<EntityRef> subjects)
         {
             var key = new StringBuilder();
             Part(key, ruleId);
             IEnumerable<string[]> sorted = subjects
+                .Distinct()
                 .Select(subject => new[] { subject.Kind, TableReading.FoldKey(subject.Key) })
                 .OrderBy(pair => pair[0], StringComparer.Ordinal)
                 .ThenBy(pair => pair[1], StringComparer.Ordinal);

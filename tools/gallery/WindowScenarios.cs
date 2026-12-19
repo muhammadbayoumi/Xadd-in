@@ -15,7 +15,9 @@ namespace mbi.gallery
     /// WindowView over it, the drawn frame and Windows' own calls, made inside a Per Monitor v2 block and mounted by
     /// <see cref="ShellViews.Mount"/> as ShellHost does, in Clay light and Clay dark (W-S6 part 1, #306).
     /// The window has no product content yet, so the page shows the view's empty state. It is pictured at the root's
-    /// sidebar breakpoint, one logical pixel either side (<see cref="WindowSizes.SidebarHiddenUpTo"/>, #754), and wide.
+    /// sidebar breakpoint, one logical pixel either side (<see cref="WindowSizes.SidebarHiddenUpTo"/>, #754), and wide;
+    /// then with A1's toggle pressed once it has its size, as a user presses it (W-S6 part 2a, #807): with the sidebar's
+    /// icons wider than 700, and with the sidebar over the page at 700.
     /// </summary>
     public static class WindowScenarios
     {
@@ -33,22 +35,47 @@ namespace mbi.gallery
             ScenarioSize.Logical(1100, 600),
         };
 
+        /// <summary>Wider than 700, where the toggle turns the open sidebar to its icons.</summary>
+        public static readonly ScenarioSize[] IconSizes = { Sizes[1], Sizes[2] };
+
+        /// <summary>At 700, where the toggle opens the sidebar over the page.</summary>
+        public static readonly ScenarioSize[] OverPageSizes = { Sizes[0] };
+
         public static IEnumerable<Scenario> All()
         {
-            yield return Create("clay-light", PackRegistry.ClayLight);
-            yield return Create("clay-dark", PackRegistry.ClayDark);
+            yield return Create("clay-light", PackRegistry.ClayLight, Sizes, pressToggle: false);
+            yield return Create("clay-dark", PackRegistry.ClayDark, Sizes, pressToggle: false);
+            yield return Create("clay-light-icons", PackRegistry.ClayLight, IconSizes, pressToggle: true);
+            yield return Create("clay-dark-icons", PackRegistry.ClayDark, IconSizes, pressToggle: true);
+            yield return Create("clay-light-over-page", PackRegistry.ClayLight, OverPageSizes, pressToggle: true);
+            yield return Create("clay-dark-over-page", PackRegistry.ClayDark, OverPageSizes, pressToggle: true);
         }
 
-        private static Scenario Create(string state, Pack pack)
+        private static Scenario Create(string state, Pack pack, ScenarioSize[] sizes, bool pressToggle)
         {
             return new Scenario(
                 Surface,
                 state,
-                Sizes,
+                sizes,
                 ShowMode.Modeless,
                 () => Open(pack),
                 form => form.Visible,
-                Markers);
+                Markers,
+                pressToggle ? PressToggle : (Action<Form>)null);
+        }
+
+        // A1's sidebar toggle, found by its id in the button list (#267) and pressed as a click presses it.
+        private static void PressToggle(Form form)
+        {
+            foreach (Control part in Descendants(form))
+            {
+                var strip = part as ToolStrip;
+                ToolStripItem toggle = strip?.Items[WindowButtons.SidebarToggleId];
+                if (toggle == null) continue;
+                toggle.PerformClick();
+                return;
+            }
+            throw new InvalidOperationException("The window has no sidebar toggle to press.");
         }
 
         private static Form Open(Pack pack)
@@ -116,6 +143,9 @@ namespace mbi.gallery
             public Control CreatePageBody(string pageId) => null;
 
             public Control CreateTabBody(string tabId) => null;
+
+            public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
+                System.Threading.CancellationToken cancellation) => System.Threading.Tasks.Task.FromResult(mbi.platform.validation.FindingSet.Empty);
 
             public void Dispose()
             {

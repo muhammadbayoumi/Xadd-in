@@ -15,7 +15,7 @@ namespace Platform.Tests.Window
     /// A3's caption buttons, the top row's and the status line's skeleton, and the view that puts them on the shell window
     /// (W-S6 part 1, #306). No window is shown: a handle is made where a test needs one, and nothing is drawn on screen.
     /// </summary>
-    public class WindowPartsTests
+    public partial class WindowPartsTests
     {
         private const int SC_MINIMIZE = 0xF020;
         private const int SC_MAXIMIZE = 0xF030;
@@ -130,7 +130,7 @@ namespace Platform.Tests.Window
         [InlineData(240)] // 112.5: 113, half away from zero
         public void The_top_row_is_45_logical_pixels_high_and_its_caption_sits_at_its_end(int dpi)
         {
-            using (var row = new TopRow(Dark, new DrawnFrameTests.FakeApi()))
+            using (var row = new TopRow(Dark, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
             {
                 row.ApplyDpi(dpi);
                 row.Width = 1000;
@@ -146,7 +146,7 @@ namespace Platform.Tests.Window
         public void The_top_row_answers_maximise_there_the_caption_s_other_buttons_as_client_and_the_rest_as_caption()
         {
             using (var form = new Form { StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 1000, 600) })
-            using (var row = new TopRow(Dark, new DrawnFrameTests.FakeApi()) { Dock = DockStyle.Top })
+            using (var row = new TopRow(Dark, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()) { Dock = DockStyle.Top })
             {
                 form.Controls.Add(row);
                 IntPtr unused = form.Handle;
@@ -195,6 +195,11 @@ namespace Platform.Tests.Window
             Assert.Equal(SystemColors.HighlightText, contrast.HoverForeground);
             Assert.Equal(SystemColors.Highlight, contrast.CloseHover);
             Assert.Equal(SystemColors.HighlightText, contrast.CloseHoverForeground);
+            Assert.True(contrast.IsContrast);
+            Assert.Equal(SystemColors.WindowText, contrast.Focus);
+            Assert.Equal(SystemColors.WindowText, contrast.IconForeground);
+            Assert.Equal(SystemColors.HighlightText, contrast.IconHover);
+            Assert.Equal(SystemColors.GrayText, contrast.IconDisabled);
         }
 
         // Each role is the Oxygen token the reference sheet names (#306), laid over the background as WindowTheme lays it.
@@ -219,6 +224,11 @@ namespace Platform.Tests.Window
             Assert.Equal(theme.Glyph, theme.HoverForeground);
             Assert.Equal(Over(bg, t.Destructive), theme.CloseHover);
             Assert.Equal(Over(Over(bg, t.Destructive), t.DestructiveForeground), theme.CloseHoverForeground);
+            Assert.False(theme.IsContrast);
+            Assert.Equal(Over(bg, t.Ring), theme.Focus);
+            Assert.Equal(theme.InactiveForeground, theme.IconForeground);
+            Assert.Equal(theme.MutedForeground, theme.IconHover);
+            Assert.Equal(Over(bg, Color.FromArgb(128, theme.InactiveForeground)), theme.IconDisabled);
             // The roles that tell the parts apart are not one colour (a role that took another's token would match it).
             Assert.NotEqual(theme.Foreground, theme.MutedForeground);
             Assert.NotEqual(theme.Foreground, theme.InactiveForeground);
@@ -472,6 +482,9 @@ namespace Platform.Tests.Window
             public string Asked;
             public WindowContent Content => throw new NotSupportedException();
             public Control CreateTabBody(string tabId) => null;
+
+            public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
+                System.Threading.CancellationToken cancellation) => System.Threading.Tasks.Task.FromResult(mbi.platform.validation.FindingSet.Empty);
             public Control CreatePageBody(string pageId)
             {
                 Asked = pageId;
