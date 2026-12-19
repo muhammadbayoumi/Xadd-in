@@ -87,7 +87,8 @@ namespace mbiXaddin.PlatformBridge
                 SetWindowTheme(hwnd, null, null);
                 return;
             }
-            // An unknown name leaves the control as it was, so the light look goes first and the dark one over it.
+            // A theme class Windows lacks falls back to the control's plain look, not the one set before it (#872's gate,
+            // quality OPTIONAL-1); every Windows 10 from 1809 ships DarkMode_Explorer.
             SetWindowTheme(hwnd, "Explorer", null);
             if (dark) SetWindowTheme(hwnd, "DarkMode_Explorer", null);
         }

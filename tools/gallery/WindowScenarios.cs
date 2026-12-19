@@ -132,13 +132,25 @@ namespace mbi.gallery
                 string type = part.GetType().Name;
                 if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot")
                     yield return new Marker(type, part);
-                // B1a and B1b, while they show.
-                else if ((part.Name == "B1a" || type == "PageTree") && part.Visible && part.Width > 0)
-                    yield return new Marker(part.Name == "B1a" ? "B1a" : "B1b", part);
+                // B1a while B takes a width, and B1b while B is wider than its icons. Read from B's width, not Visible: a form
+                // that is not shown reads every part as not visible (#872's gate, tests SHOULD-5).
+                else if (part.Name == "B1a" && SidebarWidth(part) > 0) yield return new Marker("B1a", part);
+                else if (type == "PageTree" && SidebarWidth(part) > DpiScale.ToPixels(WindowSizes.SidebarCompactWidth, DpiOf(form)))
+                    yield return new Marker("B1b", part);
                 // B, D and D5's places, by the names they are read by, while they take a width.
                 else if (part.AccessibleName == "Sidebar" && part.Width > 0) yield return new Marker("Sidebar", part);
             }
         }
+
+        // B's place: the sidebar's parent, named Sidebar for screen readers.
+        private static int SidebarWidth(Control part)
+        {
+            for (Control c = part.Parent; c != null; c = c.Parent)
+                if (c.AccessibleName == "Sidebar") return c.Width;
+            return 0;
+        }
+
+        private static int DpiOf(Form form) => (form as ShellWindow)?.Dpi ?? DpiScale.Default;
 
         private static IEnumerable<Control> Descendants(Control parent)
         {
