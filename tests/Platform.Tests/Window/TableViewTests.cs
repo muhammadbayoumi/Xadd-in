@@ -82,6 +82,28 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_module_sets_the_grid_up_through_the_table_and_never_reaches_the_grid_itself()
+        {
+            // #975's gate: the editor's own Bind or BeginLoading would leave the empty state stale, and its Colours would
+            // bypass the window's theme, so a module gets only the setup members.
+            Assert.Null(typeof(TableView).GetProperty(nameof(TableView.Editor), System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance));
+            With(Light, (window, view, table) =>
+            {
+                var excel = new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = "," };
+                table.NumberFormat = excel;
+                Assert.Same(excel, table.Editor.NumberFormat);
+                Assert.Same(excel, table.NumberFormat);
+
+                table.AddDerived(new DerivedColumn("Twice", "Length", rows => rows.Select(r => CellValue.FromNumber(2)).ToList()));
+                Assert.True(table.Editor.Columns.Contains("Twice"));
+
+                // Each reaches the grid, which refuses a column it does not hold.
+                Assert.Throws<ArgumentException>(() => table.SetTip("No such column", new ColumnTip("Tip", "Words")));
+                Assert.Throws<ArgumentException>(() => table.SetFallback(new BlankFallback("No such column", r => CellValue.FromNumber(1), "One")));
+            });
+        }
+
+        [Fact]
         public void A_read_with_rows_hides_the_empty_state_and_one_with_none_shows_it_again()
         {
             With(Light, (window, view, table) =>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -14,7 +15,8 @@ namespace mbi.platform.window
     /// holds no row and is not being read (#915: the headers stay, so the user sees what the table holds). The window makes
     /// it (<see cref="IShellContext.CreateTable"/>) in its own colours and at its DPI, and draws it again when either changes,
     /// so no module themes a table itself. A module puts it in a page's or a tab's body and reads into it with
-    /// <see cref="Bind"/>; it sets the grid up (derived columns, fallbacks, tips) through <see cref="Editor"/>. UI thread only.
+    /// <see cref="Bind"/>; it sets the grid up through <see cref="AddDerived"/>, <see cref="SetFallback"/>, <see cref="SetTip"/> and
+    /// <see cref="NumberFormat"/>. UI thread only.
     /// </summary>
     public sealed class TableView : Panel
     {
@@ -43,16 +45,41 @@ namespace mbi.platform.window
             BackColor = theme.Background;
             _editor = new TableEditor(schema, TableEditorColours.For(theme)) { ThemeApi = themeApi, Dock = DockStyle.Fill };
             Controls.Add(_editor);
-            // A row added or gone (a read, or the input part's own rows) shows or hides the empty state; a new header height
-            // (a DPI, a font) moves it.
-            _editor.RowsAdded += (s, e) => ShowEmpty();
-            _editor.RowsRemoved += (s, e) => ShowEmpty();
+            // Rows change only through Bind and BeginLoading, which show or hide the empty state themselves (#975's gate: the
+            // grid's own row events fire mid-read, before its loading flag is set). The input part, which adds rows of its
+            // own, wires its rows to ShowEmpty with its tests. A new header height (a DPI, a font) moves the empty state.
             _editor.ColumnHeadersHeightChanged += (s, e) => PlaceEmpty();
             ApplyDpi(dpi);
         }
 
-        /// <summary>The grid: for its derived columns, fallbacks and tips. Read into the table through <see cref="Bind"/>.</summary>
-        public TableEditor Editor => _editor;
+        /// <summary>
+        /// The grid, for tests and the window. A module reaches it only through the members below, so that every read passes
+        /// <see cref="Bind"/> and <see cref="BeginLoading"/>, which keep the empty state right, and the window alone themes it
+        /// (#975's gate: the editor's own Bind or BeginLoading leaves the empty state stale).
+        /// </summary>
+        internal TableEditor Editor => _editor;
+
+        /// <summary>The separators numbers are shown with: Excel's (<see cref="TableEditor.NumberFormat"/>).</summary>
+        /// <exception cref="ArgumentNullException">The value is null.</exception>
+        public NumberFormatInfo NumberFormat
+        {
+            get => _editor.NumberFormat;
+            set => _editor.NumberFormat = value;
+        }
+
+        /// <summary>Sets a column's description, the header's tooltip (<see cref="TableEditor.SetTip"/>).</summary>
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public void SetTip(string header, ColumnTip tip) => _editor.SetTip(header, tip);
+
+        /// <summary>Adds a column the window derives (<see cref="TableEditor.AddDerived"/>).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="derived"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has a column of that header, or lacks the one it follows.</exception>
+        public void AddDerived(DerivedColumn derived) => _editor.AddDerived(derived);
+
+        /// <summary>Sets the italic value a blank cell of a column shows (<see cref="TableEditor.SetFallback"/>).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public void SetFallback(BlankFallback fallback) => _editor.SetFallback(fallback);
 
         /// <summary>Whether the empty state shows: the table holds no row and is not being read.</summary>
         public bool ShowsEmpty => _emptyShown;

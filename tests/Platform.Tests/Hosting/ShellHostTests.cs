@@ -315,7 +315,7 @@ namespace Platform.Tests.Hosting
 
             public bool RedrawThrows;
 
-            // The fake records the ask: the table itself is WindowView's (WindowViewTableTests).
+            // The fake records the ask: the table itself is WindowView's (TableViewTests).
             public mbi.platform.window.TableView CreateTable(TableSchema schema)
             {
                 _trail.Add("view-table");

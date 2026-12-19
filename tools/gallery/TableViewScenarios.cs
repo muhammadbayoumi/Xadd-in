@@ -125,7 +125,7 @@ namespace mbi.gallery
                 if (pageId == "rebarx.piles.table")
                 {
                     TableView piles = _view.CreateTable(RebarXTables.Piles);
-                    piles.Editor.NumberFormat = TableEditorSamples.ExcelNumbers;
+                    piles.NumberFormat = TableEditorSamples.ExcelNumbers;
                     piles.Bind(TableEditorSamples.Read(RebarXTables.Piles, TableEditorSamples.PilesRows()));
                     return piles;
                 }
