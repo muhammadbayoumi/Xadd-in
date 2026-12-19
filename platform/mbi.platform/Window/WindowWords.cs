@@ -36,6 +36,9 @@ namespace mbi.platform.window
                 case WindowButtons.ArtifactsId: return "Artifacts";
                 case WindowButtons.PluginsId: return "Plugins";
                 case WindowButtons.SidebarMoreId: return "More";
+                // B2: the account button, as #181's map names the row and Supabase's sidebar footer names its first item
+                // (sidebar.mdx@86c813ec:629).
+                case WindowButtons.AccountId: return "Account";
                 default: return id;
             }
         }
