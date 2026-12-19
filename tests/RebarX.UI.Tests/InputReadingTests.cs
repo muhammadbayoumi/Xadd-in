@@ -369,6 +369,7 @@ namespace RebarX.UI.Tests
             Assert.Empty(input.Project.Spiral);
             Assert.Empty(input.Project.Rings);
             Assert.Empty(input.Project.Piles);
+            Assert.Empty(input.Project.Caps);
             Assert.True(double.IsNaN(input.Project.Preferences.StockLength));
             Assert.All(Options.All.Keys, option => Assert.Equal(0, Options.Of(input.Project.Preferences, option)));
             Assert.Equal("Settings RebarX_Settings 0 null Stock length", Describe(input.Find(new SourceRef(PileTables.Settings, 0, PileTables.StockLength))));
@@ -494,6 +495,51 @@ namespace RebarX.UI.Tests
                        bar => Assert.Equal(-1000.0, bar.From));
             Assert.All(PileSchedule.Build(blank.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
                        bar => Assert.Equal(0.0, bar.From));
+        }
+
+        /// <summary>
+        /// The embedment of the piles' heads in their caps (#788): typed, it reaches the core as typed, and a type under a cap
+        /// takes it; blank, it reaches the core as NaN, which is none.
+        /// </summary>
+        [Fact]
+        public void The_embedment_typed_in_settings_reaches_the_core_and_a_blank_one_is_none()
+        {
+            int column = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Embedment);
+            object[] typed = Example.SettingsRow();
+            typed[column] = 75;
+            PileInput embedded = PileInput.Read(Example.Workbook(Example.Settings(typed)));
+            PileInput blank = PileInput.Read(Example.Workbook());
+
+            Assert.Equal(75, embedded.Project.Preferences.Embedment);
+            Assert.True(double.IsNaN(blank.Project.Preferences.Embedment));
+            Assert.Equal(75.0, PileSchedule.Build(embedded.Project).Types.Single().Cap.Embedment);
+            Assert.Equal(0.0, PileSchedule.Build(blank.Project).Types.Single().Cap.Embedment);
+        }
+
+        /// <summary>
+        /// The pile caps table and the piles' Cap (#788, the owner's «جدول Pile caps (مُوصى به)»): each cap row reaches the core
+        /// in its place with its name and thickness, each pile with the cap it names as Excel shows it, and a type takes the
+        /// thickness most of its piles stand under.
+        /// </summary>
+        [Fact]
+        public void The_pile_caps_and_the_cap_each_pile_names_reach_the_core()
+        {
+            TableSnapshot caps = Sheet.Read(RebarXTables.Find(PileTables.Caps), Sheet.Row("PC1", 1500), Sheet.Row("PC2", "1800"), Sheet.Row(3, 2000));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1"),
+                Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, null, 3),
+                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null, null));
+            PileInput input = PileInput.Read(Example.Workbook(caps, piles));
+
+            Assert.Equal(new[] { "0 PC1 1500", "1 PC2 NaN", "2 3 2000" },
+                         input.Project.Caps.Select(c => c.Row + " " + c.Cap + " " + c.Thickness.ToString(CultureInfo.InvariantCulture)));
+            Assert.Equal(new[] { "PC1", "3", "" }, input.Project.Piles.Select(p => p.Cap));
+            PileSchedule schedule = PileSchedule.Build(input.Project);
+            Issue thickness = schedule.Issues.Single(i => i.RuleId == PileRules.ValueImpossible);
+            Assert.Equal("PileCaps RebarX_PileCaps 6 'PC2' Thickness", Describe(input.Find(thickness.Cells.Single())));
+            Issue differ = schedule.Issues.Single(i => i.RuleId == PileRules.CapThicknessesDiffer);
+            Assert.Equal("Piles RebarX_Piles 5 'A1' Cap", Describe(input.Find(differ.Cells.First())));
+            Assert.Equal(1500.0, schedule.Types.Single().Cap.Thickness);
         }
 
         /// <summary>A cover the type inherits is refused on its own cell, in Settings, not on the type's blank one.</summary>

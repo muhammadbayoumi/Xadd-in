@@ -378,9 +378,11 @@ namespace mbi.rebarx.core
                                   IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
-                                  IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones)
+                                  IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
+                                  PileTypeCap cap)
         {
             Row = row;
+            Cap = cap;
             Mark = mark;
             ShapeReference = shapeReference;
             Piles = piles;
@@ -474,6 +476,13 @@ namespace mbi.rebarx.core
         /// </summary>
         public IReadOnlyList<RingZoneRow> RingZones { get; }
 
+        /// <summary>
+        /// The pile cap the type's elevation draws (#788): the thickness most of its piles stand under, with the embedment in
+        /// Settings. Null when none of its piles stands under a cap whose thickness V-01 accepts, or when V-01 refused the
+        /// embedment.
+        /// </summary>
+        public PileTypeCap Cap { get; }
+
         /// <summary>The steel in one pile, kg, from the bars computed.</summary>
         public double KgPerPile { get; }
 
@@ -486,5 +495,24 @@ namespace mbi.rebarx.core
         {
             return Blocked.Contains(role);
         }
+    }
+
+    /// <summary>
+    /// A pile type's cap, as its elevation draws it (#788, issuecomment-7836615841): measured from the pile's cut-off, the
+    /// soffit is <see cref="Embedment"/> below it and the top <see cref="Thickness"/> above the soffit.
+    /// </summary>
+    public sealed class PileTypeCap
+    {
+        internal PileTypeCap(double thickness, double embedment)
+        {
+            Thickness = thickness;
+            Embedment = embedment;
+        }
+
+        /// <summary>The cap's thickness, mm.</summary>
+        public double Thickness { get; }
+
+        /// <summary>How far the pile's head enters the cap, mm: Settings' embedment, 0 when it is blank.</summary>
+        public double Embedment { get; }
     }
 }
