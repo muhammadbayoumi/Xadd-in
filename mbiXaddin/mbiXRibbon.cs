@@ -286,6 +286,7 @@ namespace mbiXaddin
             // menu listed here shows the SCREEN_TIP/SUPER_TIP of the row that stands for it.
             _ribbon.BindMenu(this.mnuEurocode);
             _ribbon.BindMenu(this.mnuAashto);
+            _ribbon.BindMenu(this.mnuSbc);
         }
 
         // ═══════════════════════════════════════════════════════════

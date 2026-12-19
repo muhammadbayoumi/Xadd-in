@@ -10,6 +10,7 @@ namespace UI.Tests
     /// The AASHTO button (#705, #708): a large dynamic menu beside Eurocodes in the Repository tab's
     /// "Codes Library" group, filled by the shared handler from its <c>6.RibbonControls</c> row, its image from
     /// <c>Icons/icons_map.json</c>. Shown to every build since the owner checked its files in Excel (#705).
+    /// The SBC button (#705, #707) follows AASHTO the same way, with the Saudi flag (owner, 2026-12-19).
     /// </summary>
     public class CodesLibraryDesignerTests
     {
@@ -66,6 +67,7 @@ namespace UI.Tests
         [Theory]
         [InlineData("mnuEurocode")]
         [InlineData("mnuAashto")]
+        [InlineData("mnuSbc")]
         public void Codes_Library_menus_take_their_tooltip_from_their_row_at_load(string menu)
         {
             string init = MethodBody(Read("mbiXaddin", "mbiXRibbon.cs"), "private void InitializeCommands()");
@@ -193,6 +195,75 @@ namespace UI.Tests
             Assert.Single(entries);
             Assert.Equal("mnuAashto/aashto-seal.png", (string)entries[0]["FileName"]);
             Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuAashto", "aashto-seal.png")));
+        }
+
+        // ── SBC (#705, #707): the third Codes Library menu, after AASHTO ──
+
+        [Fact]
+        public void Sbc_is_declared_as_a_RibbonMenu()
+            => Assert.Contains("internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSbc;", Designer(), StringComparison.Ordinal);
+
+        [Fact]
+        public void Codes_Library_holds_Eurocode_then_AASHTO_then_SBC_and_nothing_else()
+        {
+            string designer = Designer();
+            Assert.Contains(
+                "this.grpCodesLibrary.Items.Add(this.mnuEurocode);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuAashto);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuSbc);\n" +
+                "            this.grpCodesLibrary.Label = \"Codes Library\";",
+                designer, StringComparison.Ordinal);
+            Assert.Equal(3, designer.Split(new[] { "this.grpCodesLibrary.Items.Add(" }, StringSplitOptions.None).Length - 1);
+        }
+
+        [Fact]
+        public void Sbc_is_created_once_and_is_a_large_dynamic_menu_on_the_shared_handler()
+        {
+            string designer = Designer();
+            Assert.Contains(Line("            ", "this.mnuSbc = this.Factory.CreateRibbonMenu();"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.Dynamic = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.Name = \"mnuSbc\";"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this.mnuSbc.ShowImage = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(
+                Line("            ", "this.mnuSbc.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);"),
+                designer, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Sbc_is_labelled_SBC_until_its_row_names_it()
+            => Assert.Contains(Line("            ", "this.mnuSbc.Label = \"SBC\";"), Designer(), StringComparison.Ordinal);
+
+        [Fact]
+        public void Sbc_is_shown_to_every_build_like_the_other_codes()
+        {
+            // The owner turned the SBC rows on before this button (2026-12-19), so nothing hides it.
+            Assert.DoesNotContain("mnuSbc.Visible", Designer(), StringComparison.Ordinal);
+            Assert.DoesNotContain("mnuSbc.Visible", Read("mbiXaddin", "mbiXRibbon.cs"), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Sbc_has_no_designer_tag_or_image()
+        {
+            string designer = Designer();
+            Assert.DoesNotContain("this.mnuSbc.Tag", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this.mnuSbc.Image", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this.mnuSbc.OfficeImageId", designer, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Sbc_icon_is_the_Saudi_flag_mapped_once_and_fetched()
+        {
+            var map = JObject.Parse(Read("Icons", "icons_map.json"));
+            var entries = map["Icons"].Children<JObject>()
+                .Where(o => (string)o["ControlName"] == "mnuSbc")
+                .ToList();
+            Assert.Single(entries);
+            Assert.Equal("mnuSbc/saudi-flag.png", (string)entries[0]["FileName"]);
+            // A new file under an unchanged manifest Version reaches clients only through ForceRefresh
+            // (docs/RELEASE-AUTOMATION.md, "Change or add an icon").
+            Assert.True((bool?)entries[0]["ForceRefresh"] == true);
+            Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuSbc", "saudi-flag.png")));
         }
     }
 }
