@@ -104,6 +104,18 @@ namespace mbiXaddin.UI.Commands
         private readonly Dictionary<string, RibbonButton> _boundButtons =
             new Dictionary<string, RibbonButton>(StringComparer.OrdinalIgnoreCase);
 
+        // Tracking: which menus were registered via BindMenu, with the tips each was built with, so a
+        // region whose row gives no tips puts the built ones back (#705).
+        private readonly Dictionary<string, BoundMenu> _boundMenus =
+            new Dictionary<string, BoundMenu>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class BoundMenu
+        {
+            public RibbonMenu Menu;
+            public string BuiltScreenTip;
+            public string BuiltSuperTip;
+        }
+
         // ════════════════════════════════════════════════════════════
         // CONSTRUCTOR
         // ════════════════════════════════════════════════════════════
@@ -369,6 +381,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         public void RebindAllButtons()
         {
+            RebindAllMenus();
             if (_boundButtons.Count == 0) return;
 
             foreach (var kvp in _boundButtons)
@@ -386,6 +399,58 @@ namespace mbiXaddin.UI.Commands
 
             _log?.LogDebug(
                 $"Rebound {_boundButtons.Count} button(s) for region '{_currentRegion}'.", SourceName);
+        }
+
+        /// <summary>
+        /// Registers a data-driven menu so its own button shows the SCREEN_TIP and SUPER_TIP of the row
+        /// that stands for it (see <see cref="MenuRootTips"/>), from the moment the ribbon loads. FillMenu
+        /// reads the rows only when the menu opens, too late for a tooltip. Re-applied by
+        /// RebindAllButtons on a region change or a refresh.
+        /// </summary>
+        public void BindMenu(RibbonMenu menu)
+        {
+            if (menu == null || string.IsNullOrWhiteSpace(menu.Name)) return;
+
+            if (!_boundMenus.ContainsKey(menu.Name))
+                _boundMenus[menu.Name] = new BoundMenu
+                {
+                    Menu = menu,
+                    BuiltScreenTip = menu.ScreenTip,
+                    BuiltSuperTip = menu.SuperTip,
+                };
+
+            try
+            {
+                ApplyMenuTips(_boundMenus[menu.Name]);
+            }
+            catch (Exception ex)
+            {
+                // The rows may not be readable yet on a first run; RebindAllButtons applies them later.
+                _log?.LogWarning($"Binding menu tips for '{menu.Name}' failed: {ex.Message}", SourceName);
+            }
+        }
+
+        private void RebindAllMenus()
+        {
+            foreach (var bound in _boundMenus.Values)
+            {
+                try
+                {
+                    ApplyMenuTips(bound);
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogWarning($"Rebinding menu tips for '{bound.Menu?.Name}' failed: {ex.Message}", SourceName);
+                }
+            }
+        }
+
+        private void ApplyMenuTips(BoundMenu bound)
+        {
+            EnsureLoaded();
+            var tips = MenuRootTips.For(_items, bound.Menu.Name, _currentRegion);
+            bound.Menu.ScreenTip = RibbonText.Clamp(tips?.ScreenTip ?? bound.BuiltScreenTip);
+            bound.Menu.SuperTip = RibbonText.Clamp(tips?.SuperTip ?? bound.BuiltSuperTip);
         }
 
         /// <summary>

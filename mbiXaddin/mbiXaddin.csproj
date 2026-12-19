@@ -344,6 +344,7 @@
     <Compile Include="UI\TaskPane\Views\EtlInspectorView.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="UI\Commands\MenuRootTips.cs" />
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />

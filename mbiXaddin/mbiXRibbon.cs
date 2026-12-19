@@ -274,6 +274,12 @@ namespace mbiXaddin
             // and RefreshDynamicRibbon). Add a BindButton line for any further data-driven single button.
             _ribbon.BindButton(this.btnDiesel);
             _ribbon.BindButton(this.btnLiquidBitumen);
+
+            // ── Bind the library menus' own tooltips the same way (#705) ──
+            // A menu reads its rows only when it opens, too late for the tooltip on its button. Each
+            // menu listed here shows the SCREEN_TIP/SUPER_TIP of the row that stands for it.
+            _ribbon.BindMenu(this.mnuEurocode);
+            _ribbon.BindMenu(this.mnuAashto);
         }
 
         // ═══════════════════════════════════════════════════════════

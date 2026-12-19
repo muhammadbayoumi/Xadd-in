@@ -86,6 +86,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Entities\DataMapEntity.cs" Link="DataMapEntity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\ExportViewEntity.cs" Link="ExportViewEntity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\RibbonControlEntity.cs" Link="RibbonControlEntity.cs" />
+    <!-- MenuRootTips = which tooltip a library menu's own button shows, from its row (#705). Deps: RibbonControlEntity. -->
+    <Compile Include="..\..\mbiXaddin\UI\Commands\MenuRootTips.cs" Link="MenuRootTips.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlBuilderService.cs" Link="SqlBuilderService.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Logging\ILoggerService.cs" Link="ILoggerService.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LoggerService.cs" Link="LoggerService.cs" />

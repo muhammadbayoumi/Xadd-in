@@ -48,6 +48,23 @@ namespace UI.Tests
                 designer, StringComparison.Ordinal);
         }
 
+        [Theory]
+        [InlineData("mnuEurocode")]
+        [InlineData("mnuAashto")]
+        public void Codes_Library_menus_take_their_tooltip_from_their_row_at_load(string menu)
+            => Assert.Contains("_ribbon.BindMenu(this." + menu + ");", Read("mbiXaddin", "mbiXRibbon.cs"), StringComparison.Ordinal);
+
+        [Fact]
+        public void A_region_change_or_refresh_reapplies_the_menu_tooltips()
+        {
+            // RebindAllButtons is what the region dropdown and the post-sync refresh call; it must reach the
+            // menus before its early return for "no buttons bound".
+            string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
+            Assert.Contains(
+                "public void RebindAllButtons()\n        {\n            RebindAllMenus();\n            if (_boundButtons.Count == 0) return;",
+                service, StringComparison.Ordinal);
+        }
+
         [Fact]
         public void Aashto_is_labelled_AASHTO()
             => Assert.Contains("this.mnuAashto.Label = \"AASHTO\";", Designer(), StringComparison.Ordinal);
