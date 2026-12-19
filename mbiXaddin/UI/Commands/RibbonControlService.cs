@@ -104,6 +104,18 @@ namespace mbiXaddin.UI.Commands
         private readonly Dictionary<string, RibbonButton> _boundButtons =
             new Dictionary<string, RibbonButton>(StringComparer.OrdinalIgnoreCase);
 
+        // Tracking: which menus were registered via BindMenu, with the tips each was built with, so a
+        // region whose row gives no tips puts the built ones back (#705).
+        private readonly Dictionary<string, BoundMenu> _boundMenus =
+            new Dictionary<string, BoundMenu>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class BoundMenu
+        {
+            public RibbonMenu Menu;
+            public string BuiltScreenTip;
+            public string BuiltSuperTip;
+        }
+
         // Tracking: which split buttons were registered via BindSplitButton, with their menu buttons (#863)
         private sealed class BoundSplit
         {
@@ -210,11 +222,9 @@ namespace mbiXaddin.UI.Commands
             {
                 EnsureLoaded();
 
-                // Filter: only rows targeting this control + active
-                var forThisControl = _items
-                    .Where(x => x.IS_ACTIVE &&
-                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                // Filter: only rows targeting this control + active. The filters live in MenuRootTips so the
+                // menu's hover tooltip reads the same rows (#705).
+                var forThisControl = MenuRootTips.ForControl(_items, controlKey);
 
                 if (forThisControl.Count == 0)
                 {
@@ -223,9 +233,7 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // Filter by region
-                var visible = forThisControl
-                    .Where(x => x.IsVisibleInRegion(_currentRegion))
-                    .ToList();
+                var visible = MenuRootTips.VisibleIn(forThisControl, _currentRegion);
 
                 if (visible.Count == 0)
                 {
@@ -238,34 +246,35 @@ namespace mbiXaddin.UI.Commands
                 WarnAboutMisplacedLayouts(visible);
 
                 // Build top-level items
-                var topLevel = visible
-                    .Where(x => x.IsTopLevel)
-                    .OrderBy(x => x.ORDER)
-                    .ToList();
+                var topLevel = MenuRootTips.TopLevel(visible);
 
                 var registry = _getRegistry();
+
+                // The row that stands for the whole control, if any. MenuRootTips.RootRow is the one place
+                // that rule lives: the menu's hover tooltip comes from the same row (#705).
+                var root = MenuRootTips.RootRow(topLevel);
 
                 // Flat single-library (per design): when the ONLY top-level node is a Library action,
                 // render its data-tree DIRECTLY into the control — no wrapper folder. Preserves the flat
                 // Eurocode/Repository menus. Mixed/multiple nodes → each Library becomes a folder sub-menu.
-                if (topLevel.Count == 1 && topLevel[0].IsLibraryNode)
+                if (root != null && root.IsLibraryNode)
                 {
-                    FillLibraryInto(menu, topLevel[0], registry);
+                    FillLibraryInto(menu, root, registry);
                     return;
                 }
 
                 // Same rule for an export tree: sole node → render it flat into the control.
-                if (topLevel.Count == 1 && topLevel[0].IsExportTreeNode)
+                if (root != null && root.IsExportTreeNode)
                 {
-                    FillExportTreeInto(menu, topLevel[0], registry);
+                    FillExportTreeInto(menu, root, registry);
                     return;
                 }
 
                 // …and for a view list. This is the case the feature exists for: ONE row replacing a
                 // container plus one hand-written button per view.
-                if (topLevel.Count == 1 && topLevel[0].IsViewListNode)
+                if (root != null && root.IsViewListNode)
                 {
-                    FillViewListInto(menu, topLevel[0], registry);
+                    FillViewListInto(menu, root, registry);
                     return;
                 }
 
@@ -399,6 +408,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         public void RebindAllButtons()
         {
+            RebindAllMenus();
             if (_boundButtons.Count == 0 && _boundSplits.Count == 0) return;
 
             foreach (var kvp in _boundButtons)
@@ -430,6 +440,59 @@ namespace mbiXaddin.UI.Commands
             _log?.LogDebug(
                 $"Rebound {_boundButtons.Count} button(s) and {_boundSplits.Count} split button(s) " +
                 $"for region '{_currentRegion}'.", SourceName);
+        }
+
+        /// <summary>
+        /// Registers a data-driven menu so its own button shows the SCREEN_TIP and SUPER_TIP of the row
+        /// that stands for it (see <see cref="MenuRootTips"/>), from the moment the ribbon loads. FillMenu
+        /// reads the rows only when the menu opens, too late for a tooltip. Re-applied by
+        /// RebindAllButtons on a region change or a refresh.
+        /// </summary>
+        public void BindMenu(RibbonMenu menu)
+        {
+            if (menu == null || string.IsNullOrWhiteSpace(menu.Name)) return;
+
+            if (!_boundMenus.ContainsKey(menu.Name))
+                _boundMenus[menu.Name] = new BoundMenu
+                {
+                    Menu = menu,
+                    BuiltScreenTip = menu.ScreenTip,
+                    BuiltSuperTip = menu.SuperTip,
+                };
+
+            try
+            {
+                ApplyMenuTips(_boundMenus[menu.Name]);
+            }
+            catch (Exception ex)
+            {
+                // The rows may not be readable yet on a first run; RebindAllButtons applies them later.
+                _log?.LogWarning($"Binding menu tips for '{menu.Name}' failed: {ex.Message}", SourceName);
+            }
+        }
+
+        private void RebindAllMenus()
+        {
+            foreach (var bound in _boundMenus.Values)
+            {
+                try
+                {
+                    ApplyMenuTips(bound);
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogWarning($"Rebinding menu tips for '{bound.Menu?.Name}' failed: {ex.Message}", SourceName);
+                }
+            }
+        }
+
+        private void ApplyMenuTips(BoundMenu bound)
+        {
+            EnsureLoaded();
+            var tips = MenuRootTips.Resolve(_items, bound.Menu.Name, _currentRegion,
+                                            bound.BuiltScreenTip, bound.BuiltSuperTip);
+            bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);
+            bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);
         }
 
         /// <summary>
