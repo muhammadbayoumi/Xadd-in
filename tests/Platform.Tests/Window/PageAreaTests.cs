@@ -303,6 +303,33 @@ namespace Platform.Tests.Window
             }
         }
 
+        // #938 gate re-review, tests SHOULD-1: the same id and words that come back with another kind make a new bar, in the
+        // kind's place: pinned, with no ×. A kept bar never moves, so only the kind check in Shows keeps it right.
+        [Fact]
+        public void A_banner_that_comes_back_with_another_kind_gets_a_new_bar_in_that_kind_s_place()
+        {
+            const string words = "Fixture: the workbook is shared.";
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            page.Show(new PageBanner("fixture.shared", words, BannerKind.Warning));
+
+            using (PageArea area = NewPage())
+            {
+                area.Show(page, null);
+                BannerBar warning = Bars(area).Single();
+                Assert.False(warning.Pinned);
+                Assert.Single(Descendants(warning).OfType<BannerClose>());
+
+                page.Show(new PageBanner("fixture.shared", words, BannerKind.StopsWork));
+                area.Show(page, null);
+
+                BannerBar stops = Bars(area).Single();
+                Assert.NotSame(warning, stops);
+                Assert.True(stops.Pinned);
+                Assert.IsType<BannerStack>(stops.Parent);
+                Assert.Empty(Descendants(stops).OfType<BannerClose>());
+            }
+        }
+
         // #938 gate, tests SHOULD-5: the skeleton starts 16 below the banners, else at the page's padding (stage 5 round 1, O1).
         [Fact]
         public void The_skeleton_starts_16_under_banners_else_at_the_page_s_padding()
