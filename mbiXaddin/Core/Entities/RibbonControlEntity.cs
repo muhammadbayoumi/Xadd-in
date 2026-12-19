@@ -337,6 +337,18 @@ namespace mbiXaddin.Core.Entities
         /// </summary>
         public static readonly string[] MenuActionClasses = { "Menu", "Library", "ExportTree", "ViewList" };
 
+        /// <summary>The Region dropdown's control: its row is the Region list itself (#854).</summary>
+        public const string RegionListControl = "ddRegion";
+
+        /// <summary>
+        /// True if this row is the Region list (CONTROL_KEY="ddRegion", #854): its REGION cell is the
+        /// two-letter codes the Region dropdown offers after Global, in order, not a visibility rule.
+        /// Nothing clicks it, so it needs no ACTION_CLASS or ACTION_TAG. RegionList.Build reads it.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsRegionList =>
+            string.Equals(CONTROL_KEY?.Trim(), RegionListControl, StringComparison.OrdinalIgnoreCase);
+
         /// <summary>True if this is a top-level item (no parent).</summary>
         [JsonIgnore]
         public bool IsTopLevel => string.IsNullOrEmpty(PARENT_KEY);
@@ -468,8 +480,8 @@ namespace mbiXaddin.Core.Entities
                 }
             }
 
-            // 4. ACTION_CLASS — mandatory
-            if (string.IsNullOrWhiteSpace(ACTION_CLASS))
+            // 4. ACTION_CLASS — mandatory, except on the Region list's row, which nothing clicks
+            if (!IsRegionList && string.IsNullOrWhiteSpace(ACTION_CLASS))
                 yield return ValidationResult.Fail(
                     nameof(ACTION_CLASS),
                     $"Row '{ITEM_KEY}' has no ACTION_CLASS. " +
@@ -477,7 +489,7 @@ namespace mbiXaddin.Core.Entities
                     SystemConstants.ErrorCodes.MissingRequired);
 
             // 5. ACTION_TAG — required for non-Menu items
-            if (!IsMenuContainer && string.IsNullOrWhiteSpace(ACTION_TAG))
+            if (!IsMenuContainer && !IsRegionList && string.IsNullOrWhiteSpace(ACTION_TAG))
                 yield return ValidationResult.Fail(
                     nameof(ACTION_TAG),
                     $"Row '{ITEM_KEY}' has ACTION_CLASS='{ACTION_CLASS}' but no ACTION_TAG. " +

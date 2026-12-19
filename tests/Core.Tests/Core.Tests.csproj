@@ -88,6 +88,12 @@
     <Compile Include="..\..\mbiXaddin\Core\Entities\RibbonControlEntity.cs" Link="RibbonControlEntity.cs" />
     <!-- MenuRootTips = which tooltip a library menu's own button shows, from its row (#705). Deps: RibbonControlEntity. -->
     <Compile Include="..\..\mbiXaddin\UI\Commands\MenuRootTips.cs" Link="MenuRootTips.cs" />
+    <!-- RegionList = which countries the Region dropdown offers (#854). Deps: RibbonControlEntity, ExportRegion
+         (in ExportFilterSql.cs, which needs ExportTreeBuilder.cs; System only) and CountryCatalog (Newtonsoft only). -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\RegionList.cs" Link="RegionList.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\ExportFilterSql.cs" Link="ExportFilterSql.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\ExportTreeBuilder.cs" Link="ExportTreeBuilder.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Assets\CountryCatalog.cs" Link="CountryCatalog.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlBuilderService.cs" Link="SqlBuilderService.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Logging\ILoggerService.cs" Link="ILoggerService.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LoggerService.cs" Link="LoggerService.cs" />
