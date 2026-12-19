@@ -52,6 +52,43 @@ namespace mbi.platform.window
             if (_dropDownEdge && e.ToolStrip is ToolStripDropDown) base.OnRenderToolStripBorder(e);
         }
 
+        // D1's overflow button (#900 stage 4): the professional renderer fills it with its own gradient, white on a dark
+        // pack. Here it is flat in the strip's colour, hovered as a button is, with Lucide's chevrons-right in the icon
+        // colour: its own sign, not D2's ⌄ (#900 stage 5, could 9).
+        protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            ToolStripItem item = e.Item;
+            Color fill = item.Pressed ? _theme.Pressed : item.Selected ? _theme.Hover : _theme.Background;
+            using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, 0, 0, item.Width, item.Height);
+            Color colour = item.Selected || item.Pressed ? _theme.IconHover : _theme.IconForeground;
+            using (Bitmap chevrons = LucideIcons.Draw("chevrons-right", colour, _dpi()))
+                e.Graphics.DrawImage(chevrons, (item.Width - chevrons.Width) / 2, (item.Height - chevrons.Height) / 2, chevrons.Width, chevrons.Height);
+        }
+
+        // A checked menu item (G5's open tab, G6's place and Expand; #900): Lucide's check, or a bullet for one of a
+        // choice's items (a radio, AccessibleRole.RadioButton), in the words' colour, in place of Windows' black mark.
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            if (!(e.Item is ToolStripMenuItem))
+            {
+                base.OnRenderItemCheck(e);
+                return;
+            }
+            ToolStripItem item = e.Item;
+            Color colour = !item.Enabled ? _theme.InactiveForeground : item.Selected || item.Pressed ? _theme.HoverForeground : _theme.Foreground;
+            Rectangle r = e.ImageRectangle;
+            if (item.AccessibleRole == AccessibleRole.RadioButton)
+            {
+                int d = Math.Max(2, DpiScale.ToPixels(6, _dpi()));
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var brush = new SolidBrush(colour))
+                    e.Graphics.FillEllipse(brush, r.X + (r.Width - d) / 2f, r.Y + (r.Height - d) / 2f, d, d);
+                return;
+            }
+            using (Bitmap check = LucideIcons.Draw("check", colour, _dpi()))
+                e.Graphics.DrawImage(check, r.X + (r.Width - check.Width) / 2, r.Y + (r.Height - check.Height) / 2, check.Width, check.Height);
+        }
+
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
         {
             base.OnRenderButtonBackground(e);
@@ -196,6 +233,17 @@ namespace mbi.platform.window
         public override Color ButtonPressedGradientEnd => _t.Pressed;
         public override Color ButtonPressedBorder => _t.Pressed;
         public override Color ButtonPressedHighlightBorder => _t.Pressed;
+
+        // D1's open tab and an open panel's toggle are raised, as Claude's pill is (oxygen#7, buttons.md, row D1): the
+        // pressed fill, held.
+        public override Color ButtonCheckedHighlight => _t.Pressed;
+        public override Color ButtonCheckedGradientBegin => _t.Pressed;
+        public override Color ButtonCheckedGradientMiddle => _t.Pressed;
+        public override Color ButtonCheckedGradientEnd => _t.Pressed;
+        public override Color ButtonCheckedHighlightBorder => _t.Pressed;
+        public override Color CheckBackground => _t.Pressed;
+        public override Color CheckSelectedBackground => _t.Pressed;
+        public override Color CheckPressedBackground => _t.Pressed;
 
         public override Color GripDark => _t.Background;
         public override Color GripLight => _t.Background;

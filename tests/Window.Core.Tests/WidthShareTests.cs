@@ -117,12 +117,11 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void A_side_pane_dragged_under_280_keeps_the_floor_at_every_width()
+        public void A_side_pane_at_its_narrowest_keeps_the_floor_at_every_width()
         {
             foreach (int sidebar in new[] { 1, 280, 420 })
             {
-                var share = Open(2400, sidebar, 520, "pane");
-                share.DragSidePane(100);
+                var share = Open(2400, sidebar, WindowSizes.SidePaneNarrowest, "pane");
 
                 for (int width = 0; width <= 2400; width++)
                 {
@@ -443,14 +442,6 @@ namespace Window.Core.Tests
             Assert.Equal(400, swapped.SidebarWidth);
             Assert.Equal(500, swapped.PageWidth);
 
-            var dragged = Open(1000, 400, 400, "pane");
-            dragged.ToggleSidebar();
-            Assert.True(dragged.SidebarOverPage);
-            dragged.DragSidePane(280);
-            Assert.False(dragged.SidebarOverPage);
-            Assert.Equal(400, dragged.SidebarWidth);
-            Assert.Equal(320, dragged.PageWidth);
-
             var shut = Open(1000, 400, 400, "pane");
             shut.ToggleSidebar();
             shut.CloseSidePane();
@@ -470,75 +461,6 @@ namespace Window.Core.Tests
             Assert.True(share.SidebarOn);
             Assert.Equal(400, share.SidePaneWidth);
             Assert.Equal(500, share.PageWidth);
-        }
-
-        [Fact]
-        public void Dragging_the_side_pane_s_edge_stops_at_280_and_where_the_page_would_fall_under_320()
-        {
-            var share = Open(1280, 280, 400, "pane");
-
-            share.DragSidePane(900);
-            Assert.Equal(680, share.SidePaneWidth);
-            Assert.Equal(320, share.PageWidth);
-            Assert.Equal(280, share.SidebarWidth);
-
-            share.DragSidePane(100);
-            Assert.Equal(280, share.SidePaneWidth);
-            Assert.Equal(720, share.PageWidth);
-
-            share.DragSidePane(500);
-            share.Resize(1600);
-            Assert.Equal(500, share.SidePaneWidth);
-
-            var hidden = Open(780, 280, 280, "pane");
-            Assert.Equal(0, hidden.SidebarWidth);
-            hidden.DragSidePane(600);
-            Assert.Equal(460, hidden.SidePaneWidth);
-            Assert.Equal(320, hidden.PageWidth);
-
-            // A drag under 280 keeps 280, so the sidebar's room is still counted with the pane at 280.
-            var floor = Open(860, 280, 400, "pane");
-            floor.DragSidePane(100);
-            Assert.Equal(280, floor.SidePaneWidth);
-            Assert.Equal(0, floor.SidebarWidth);
-            Assert.Equal(580, floor.PageWidth);
-
-            // At the sidebar's room edge: 879 - 280 - 280 = 319, one short of the floor, so it stays hidden until 880.
-            var edge = Open(879, 280, 400, "pane");
-            edge.DragSidePane(100);
-            Assert.Equal(0, edge.SidebarWidth);
-            Assert.Equal(280, edge.SidePaneWidth);
-            Assert.Equal(599, edge.PageWidth);
-            edge.Resize(880);
-            Assert.Equal(280, edge.SidebarWidth);
-            Assert.Equal(320, edge.PageWidth);
-
-            // The sidebar over the page takes none of the page's width, so the drag's limit does not count it.
-            var over = Open(1000, 400, 400, "pane");
-            over.ToggleSidebar();
-            over.DragSidePane(600);
-            Assert.Equal(600, over.SidePaneWidth);
-            Assert.Equal(400, over.PageWidth);
-            Assert.True(over.SidebarOverPage);
-
-            var tiny = Open(500, 280, 280, "pane");
-            tiny.DragSidePane(400);
-            Assert.Equal(280, tiny.SidePaneWidth);
-            Assert.Equal(220, tiny.PageWidth);
-            tiny.DragSidePane(int.MinValue);
-            Assert.Equal(280, tiny.SidePaneWidth);
-        }
-
-        [Fact]
-        public void Dragging_a_closed_side_pane_is_refused()
-        {
-            var share = new WidthShare(1280, 280, 400);
-
-            Assert.Throws<InvalidOperationException>(() => share.DragSidePane(500));
-            share.OpenActivityPanel();
-            Assert.Throws<InvalidOperationException>(() => share.DragSidePane(500));
-            share.OpenSidePane();
-            Assert.Equal(400, share.SidePaneWidth);
         }
 
         [Fact]
@@ -679,14 +601,9 @@ namespace Window.Core.Tests
             Assert.Equal(333, share.SidePaneWidth);
             Assert.Equal(320, share.PageWidth);
 
-            // The side pane's drag stops where the page would fall under its floor, the icons counted.
-            share.Resize(1000);
-            share.DragSidePane(900);
-            Assert.Equal(632, share.SidePaneWidth);
-            Assert.Equal(320, share.PageWidth);
-            // What the drag stored, not only what is drawn: wider, the pane keeps the 632 it stopped at (gate SHOULD-1).
+            // Wider, the pane takes back the width the user left it (the icons counted).
             share.Resize(1280);
-            Assert.Equal(632, share.SidePaneWidth);
+            Assert.Equal(520, share.SidePaneWidth);
         }
 
         [Fact]
@@ -751,6 +668,99 @@ namespace Window.Core.Tests
             Assert.True(share.SidebarOn);
             Assert.Equal(0, share.SidebarWidth);
             Assert.False(share.SidebarOpen);
+        }
+
+        // G6.1 (the owner's «يمين ويسار (مُوصى به)», #900): the pane takes the same width on either side of the page.
+        [Fact]
+        public void The_side_pane_takes_the_same_width_on_the_page_s_left_or_right()
+        {
+            var share = Open(1100, 280, 320, "pane");
+            Assert.False(share.PaneOnLeft);
+            int pane = share.SidePaneWidth, page = share.PageWidth;
+
+            share.PlacePane(left: true);
+
+            Assert.True(share.PaneOnLeft);
+            Assert.Equal(pane, share.SidePaneWidth);
+            Assert.Equal(page, share.PageWidth);
+            share.PlacePane(left: false);
+            Assert.False(share.PaneOnLeft);
+        }
+
+        // G6.2 (#900): the expanded pane takes the window beside the sidebar and the page is hidden; again, the three
+        // parts come back at the widths the user had.
+        [Theory]
+        [InlineData(1040, 280, 320)]
+        [InlineData(1100, 280, 400)]
+        [InlineData(701, 280, 280)]
+        public void Expand_takes_the_page_s_place_and_restore_returns_the_user_s_widths(int width, int sidebar, int pane)
+        {
+            var share = Open(width, sidebar, pane, "pane");
+            int sidebarBefore = share.SidebarWidth, paneBefore = share.SidePaneWidth, pageBefore = share.PageWidth;
+
+            share.ToggleExpand();
+
+            Assert.True(share.Expanded);
+            Assert.Equal(0, share.PageWidth);
+            Assert.Equal(sidebarBefore, share.SidebarWidth);
+            Assert.Equal(width - sidebarBefore, share.SidePaneWidth);
+
+            share.ToggleExpand();
+
+            Assert.False(share.Expanded);
+            Assert.Equal(sidebarBefore, share.SidebarWidth);
+            Assert.Equal(paneBefore, share.SidePaneWidth);
+            Assert.Equal(pageBefore, share.PageWidth);
+        }
+
+        [Fact]
+        public void At_1040_the_expanded_pane_takes_720_where_it_had_400()
+        {
+            var share = Open(1040, 320, 400, "pane");
+            Assert.Equal(400, share.SidePaneWidth);
+            share.ToggleExpand();
+            Assert.Equal(720, share.SidePaneWidth);
+        }
+
+        [Fact]
+        public void Closing_the_pane_or_opening_the_Activity_panel_ends_Expand()
+        {
+            var closed = Open(1280, 280, 320, "pane");
+            closed.ToggleExpand();
+            closed.CloseSidePane();
+            Assert.False(closed.Expanded);
+            closed.OpenSidePane();
+            Assert.False(closed.Expanded);
+            Assert.Equal(320, closed.SidePaneWidth);
+            Assert.Equal(680, closed.PageWidth);
+
+            var activity = Open(1280, 280, 320, "pane");
+            activity.ToggleExpand();
+            activity.OpenActivityPanel();
+            Assert.False(activity.Expanded);
+            Assert.Equal(0, activity.SidePaneWidth);
+            Assert.Equal(680, activity.PageWidth);
+        }
+
+        [Fact]
+        public void A_closed_pane_has_nothing_to_expand()
+        {
+            var share = new WidthShare(1280, 280, 320);
+            Assert.Throws<InvalidOperationException>(() => share.ToggleExpand());
+            Assert.False(share.Expanded);
+        }
+
+        [Fact]
+        public void The_expanded_pane_follows_the_window_s_width_and_the_parts_still_add_up()
+        {
+            var share = Open(2400, 280, 320, "pane");
+            share.ToggleExpand();
+            for (int width = 0; width <= 2400; width += 7)
+            {
+                share.Resize(width);
+                Assert.True(share.SidebarWidth + share.PageWidth + share.SidePaneWidth == width, width + " wide");
+                Assert.Equal(0, share.PageWidth);
+            }
         }
     }
 }

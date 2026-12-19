@@ -1095,6 +1095,11 @@ namespace mbi.platform.window
         public override Color MenuItemPressedGradientBegin => _t.Pressed;
         public override Color MenuItemPressedGradientMiddle => _t.Pressed;
         public override Color MenuItemPressedGradientEnd => _t.Pressed;
+        // A checked item (G5's open tab, G6's place and Expand; W-S6 part 4, #900): the pack's hover and press, not Windows' blue.
+        public override Color CheckBackground => _t.Hover;
+        public override Color CheckSelectedBackground => _t.Pressed;
+        public override Color CheckPressedBackground => _t.Pressed;
+        public override Color ButtonSelectedBorder => _t.Hover;
         public override Color ImageMarginGradientBegin => _c.Popover;
         public override Color ImageMarginGradientMiddle => _c.Popover;
         public override Color ImageMarginGradientEnd => _c.Popover;
