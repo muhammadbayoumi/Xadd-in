@@ -66,6 +66,18 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void FillMenu_picks_the_row_it_renders_into_the_control_where_the_tooltip_does()
+        {
+            // MenuRootTips.RootRow decides which row stands for the whole control; the menu's contents
+            // (FillMenu) and its hover tooltip (MenuRootTips.For) must both take it from there.
+            string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
+            int start = service.IndexOf("public void FillMenu(RibbonMenu menu, string controlKey)", StringComparison.Ordinal);
+            int end = service.IndexOf("FillLibraryInto(menu, root, registry);", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start, "FillMenu must render the root row MenuRootTips.RootRow picks.");
+            Assert.Contains("var root = MenuRootTips.RootRow(topLevel);", service.Substring(start, end - start), StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void Aashto_is_labelled_AASHTO()
             => Assert.Contains("this.mnuAashto.Label = \"AASHTO\";", Designer(), StringComparison.Ordinal);
 

@@ -247,27 +247,31 @@ namespace mbiXaddin.UI.Commands
 
                 var registry = _getRegistry();
 
+                // The row that stands for the whole control, if any. MenuRootTips.RootRow is the one place
+                // that rule lives: the menu's hover tooltip comes from the same row (#705).
+                var root = MenuRootTips.RootRow(topLevel);
+
                 // Flat single-library (per design): when the ONLY top-level node is a Library action,
                 // render its data-tree DIRECTLY into the control — no wrapper folder. Preserves the flat
                 // Eurocode/Repository menus. Mixed/multiple nodes → each Library becomes a folder sub-menu.
-                if (topLevel.Count == 1 && topLevel[0].IsLibraryNode)
+                if (root != null && root.IsLibraryNode)
                 {
-                    FillLibraryInto(menu, topLevel[0], registry);
+                    FillLibraryInto(menu, root, registry);
                     return;
                 }
 
                 // Same rule for an export tree: sole node → render it flat into the control.
-                if (topLevel.Count == 1 && topLevel[0].IsExportTreeNode)
+                if (root != null && root.IsExportTreeNode)
                 {
-                    FillExportTreeInto(menu, topLevel[0], registry);
+                    FillExportTreeInto(menu, root, registry);
                     return;
                 }
 
                 // …and for a view list. This is the case the feature exists for: ONE row replacing a
                 // container plus one hand-written button per view.
-                if (topLevel.Count == 1 && topLevel[0].IsViewListNode)
+                if (root != null && root.IsViewListNode)
                 {
-                    FillViewListInto(menu, topLevel[0], registry);
+                    FillViewListInto(menu, root, registry);
                     return;
                 }
 

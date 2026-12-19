@@ -114,6 +114,25 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void The_root_row_is_the_sole_library_export_tree_or_view_list_row()
+        {
+            foreach (var kind in new[] { "Library", "ExportTree", "ViewList" })
+            {
+                var row = Row(kind);
+                Assert.Same(row, MenuRootTips.RootRow(new[] { row }));
+            }
+        }
+
+        [Fact]
+        public void There_is_no_root_row_for_an_ordinary_item_two_rows_or_none()
+        {
+            Assert.Null(MenuRootTips.RootRow(new[] { Row("Export") }));
+            Assert.Null(MenuRootTips.RootRow(new[] { Row(), Row("ViewList") }));
+            Assert.Null(MenuRootTips.RootRow(new RibbonControlEntity[0]));
+            Assert.Null(MenuRootTips.RootRow(null));
+        }
+
+        [Fact]
         public void No_rows_or_no_control_key_give_no_tips()
         {
             Assert.Null(MenuRootTips.For(null, "mnuAashto", "SA"));

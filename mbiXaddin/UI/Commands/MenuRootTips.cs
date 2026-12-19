@@ -55,16 +55,29 @@ namespace mbiXaddin.UI.Commands
                 .Take(2)
                 .ToList();
 
-            if (topLevel.Count != 1) return null;
-
-            var row = topLevel[0];
-            if (!(row.IsLibraryNode || row.IsExportTreeNode || row.IsViewListNode)) return null;
+            var row = RootRow(topLevel);
+            if (row == null) return null;
 
             string screenTip = Blank(row.SCREEN_TIP) ? null : row.SCREEN_TIP.Trim();
             string superTip = Blank(row.SUPER_TIP) ? null : row.SUPER_TIP.Trim();
             if (screenTip == null && superTip == null) return null;
 
             return new Tips(screenTip, superTip);
+        }
+
+        /// <summary>
+        /// The row that stands for the whole control, given the control's active top-level rows visible in
+        /// the region: the sole one, when it is a Library, ExportTree or ViewList node. Null otherwise.
+        /// The one place this rule lives: FillMenu renders this row straight into the control, and For
+        /// takes the control's tips from it, so the two cannot disagree on which row it is.
+        /// </summary>
+        internal static RibbonControlEntity RootRow(IReadOnlyList<RibbonControlEntity> topLevel)
+        {
+            if (topLevel == null || topLevel.Count != 1) return null;
+
+            var row = topLevel[0];
+            if (row == null) return null;
+            return row.IsLibraryNode || row.IsExportTreeNode || row.IsViewListNode ? row : null;
         }
 
         private static bool Blank(string s) => string.IsNullOrWhiteSpace(s);
