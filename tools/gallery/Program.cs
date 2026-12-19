@@ -19,7 +19,11 @@ namespace mbi.gallery
                 using (var picker = new PickerForm(ScenarioCatalog.All)) Application.Run(picker);
                 return 0;
             }
-            return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
+            // MOCK (#887): capture one surface only (a branch that never merges).
+            string only = Environment.GetEnvironmentVariable("MBI_GALLERY_ONLY");
+            var scenarios = string.IsNullOrEmpty(only) ? ScenarioCatalog.All
+                : System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(ScenarioCatalog.All, x => x.Surface == only));
+            return RunCommand(parsed, scenarios, Console.Error);
         }
 
         /// <summary>

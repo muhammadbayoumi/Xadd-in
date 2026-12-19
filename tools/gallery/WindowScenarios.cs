@@ -28,7 +28,7 @@ namespace mbi.gallery
     /// (W-S6 part 3, #903). Part 3's own states show it with its choice open, loading, and with banners of every kind: the
     /// product's words, and fixtures marked «Fixture» where no product says them yet.
     /// </summary>
-    public static class WindowScenarios
+    public static partial class WindowScenarios
     {
         public const string Surface = "WindowView";
 
