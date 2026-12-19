@@ -29,7 +29,8 @@ namespace Core.Tests
         private static readonly Type[] Entities =
         {
             typeof(TableDefinitionEntity), typeof(SchemaRuleEntity), typeof(DataSourceEntity),
-            typeof(DataMapEntity), typeof(ExportViewEntity), typeof(RibbonControlEntity)
+            typeof(DataMapEntity), typeof(ExportViewEntity), typeof(RibbonControlEntity),
+            typeof(RegionEntity)
         };
 
         private static PropertyInfo[] KeyProps(Type t) =>
