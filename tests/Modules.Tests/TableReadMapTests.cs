@@ -88,6 +88,26 @@ namespace Modules.Tests
         }
 
         [Theory]
+        [InlineData(unchecked((int)0x800A01A8))]
+        [InlineData(unchecked((int)0x80010108))]
+        public void A_COM_error_that_means_the_workbook_closed_reads_as_closed(int hresult)
+        {
+            Assert.True(AnchorRules.MeansClosed(hresult));
+            Assert.Same(TableReadMap.Closed, TableReadMap.Error(hresult));
+        }
+
+        [Theory]
+        [InlineData(unchecked((int)0x800A03EC), WriteOutcome.Busy)]
+        [InlineData(unchecked((int)0x80004005), WriteOutcome.Failed)]
+        public void Any_other_COM_error_is_a_refused_read(int hresult, WriteOutcome expected)
+        {
+            ReadResult result = TableReadMap.Error(hresult);
+
+            Assert.Equal(expected, result.Outcome);
+            Assert.Contains("Excel refused the read", result.Detail);
+        }
+
+        [Theory]
         [InlineData(unchecked((int)0x800A03EC), WriteOutcome.Busy)]
         [InlineData(unchecked((int)0x800AC472), WriteOutcome.Busy)]
         [InlineData(unchecked((int)0x8001010A), WriteOutcome.Busy)]

@@ -55,13 +55,9 @@ namespace mbiXaddin.PlatformBridge
             {
                 return TableReadMap.Closed;
             }
-            catch (COMException ex) when (AnchorRules.MeansClosed(ex.ErrorCode))
-            {
-                return TableReadMap.Closed;
-            }
             catch (COMException ex)
             {
-                return TableReadMap.Refused(ex.ErrorCode);
+                return TableReadMap.Error(ex.ErrorCode);
             }
             return TableReadMap.From(read, schema, services.Hasher);
         }

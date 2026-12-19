@@ -32,6 +32,12 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
+        /// <summary>
+        /// A read that ended in a COM error: a code that means the workbook was closed under the read
+        /// (<see cref="AnchorRules.MeansClosed"/>) reads as <see cref="Closed"/>, and any other as <see cref="Refused"/>.
+        /// </summary>
+        internal static ReadResult Error(int hresult) => AnchorRules.MeansClosed(hresult) ? Closed : Refused(hresult);
+
         /// <summary>A read Excel refused: busy (a cell being edited, a calculation, a dialog) or failed, by its code.</summary>
         internal static ReadResult Refused(int hresult)
         {
