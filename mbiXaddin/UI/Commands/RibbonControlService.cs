@@ -222,11 +222,9 @@ namespace mbiXaddin.UI.Commands
             {
                 EnsureLoaded();
 
-                // Filter: only rows targeting this control + active
-                var forThisControl = _items
-                    .Where(x => x.IS_ACTIVE &&
-                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                // Filter: only rows targeting this control + active. The filters live in MenuRootTips so the
+                // menu's hover tooltip reads the same rows (#705).
+                var forThisControl = MenuRootTips.ForControl(_items, controlKey);
 
                 if (forThisControl.Count == 0)
                 {
@@ -235,9 +233,7 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // Filter by region
-                var visible = forThisControl
-                    .Where(x => x.IsVisibleInRegion(_currentRegion))
-                    .ToList();
+                var visible = MenuRootTips.VisibleIn(forThisControl, _currentRegion);
 
                 if (visible.Count == 0)
                 {
@@ -250,10 +246,7 @@ namespace mbiXaddin.UI.Commands
                 WarnAboutMisplacedLayouts(visible);
 
                 // Build top-level items
-                var topLevel = visible
-                    .Where(x => x.IsTopLevel)
-                    .OrderBy(x => x.ORDER)
-                    .ToList();
+                var topLevel = MenuRootTips.TopLevel(visible);
 
                 var registry = _getRegistry();
 
@@ -496,9 +489,10 @@ namespace mbiXaddin.UI.Commands
         private void ApplyMenuTips(BoundMenu bound)
         {
             EnsureLoaded();
-            var tips = MenuRootTips.For(_items, bound.Menu.Name, _currentRegion);
-            bound.Menu.ScreenTip = RibbonText.Clamp(tips?.ScreenTip ?? bound.BuiltScreenTip);
-            bound.Menu.SuperTip = RibbonText.Clamp(tips?.SuperTip ?? bound.BuiltSuperTip);
+            var tips = MenuRootTips.Resolve(_items, bound.Menu.Name, _currentRegion,
+                                            bound.BuiltScreenTip, bound.BuiltSuperTip);
+            bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);
+            bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);
         }
 
         /// <summary>

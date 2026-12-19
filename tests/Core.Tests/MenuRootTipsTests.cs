@@ -133,6 +133,63 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void Resolve_shows_the_row_tips_over_the_built_ones()
+        {
+            var tips = MenuRootTips.Resolve(new[] { Row() }, "mnuAashto", "SA", "Built", "Built body");
+
+            Assert.Equal("AASHTO", tips.ScreenTip);
+            Assert.Equal(Issuer, tips.SuperTip);
+        }
+
+        [Fact]
+        public void Resolve_puts_the_built_tips_back_when_the_row_gives_none()
+        {
+            // A region whose row has no tips (or no row at all) must not leave the last region's tips behind.
+            var none = MenuRootTips.Resolve(new[] { Row(region: "EG") }, "mnuAashto", "SA", "Built", "Built body");
+            Assert.Equal("Built", none.ScreenTip);
+            Assert.Equal("Built body", none.SuperTip);
+
+            var nothingBuilt = MenuRootTips.Resolve(new RibbonControlEntity[0], "mnuAashto", "SA", null, null);
+            Assert.Null(nothingBuilt.ScreenTip);
+            Assert.Null(nothingBuilt.SuperTip);
+        }
+
+        [Fact]
+        public void Resolve_falls_back_one_tip_at_a_time()
+        {
+            var tips = MenuRootTips.Resolve(new[] { Row(screenTip: "") }, "mnuAashto", "SA", "Built", "Built body");
+
+            Assert.Equal("Built", tips.ScreenTip);
+            Assert.Equal(Issuer, tips.SuperTip);
+        }
+
+        [Fact]
+        public void ForControl_keeps_the_active_rows_of_the_control_and_skips_nulls()
+        {
+            var mine = Row();
+            var rows = MenuRootTips.ForControl(
+                new[] { mine, null, Row(active: false), Row(control: "mnuEurocode") }, "MNUAASHTO");
+
+            Assert.Same(mine, Assert.Single(rows));
+        }
+
+        [Fact]
+        public void VisibleIn_and_TopLevel_keep_the_region_rows_and_the_top_level_ones_in_order()
+        {
+            var second = Row("Export", screenTip: "B");
+            second.ORDER = 2;
+            var first = Row("Export", screenTip: "A");
+            first.ORDER = 1;
+            var child = Row("Export", parent: "btn_mnuAashto_Library");
+            var elsewhere = Row(region: "EG");
+
+            var visible = MenuRootTips.VisibleIn(new[] { second, first, child, elsewhere }, "SA");
+            Assert.DoesNotContain(elsewhere, visible);
+
+            Assert.Equal(new[] { first, second }, MenuRootTips.TopLevel(visible));
+        }
+
+        [Fact]
         public void No_rows_or_no_control_key_give_no_tips()
         {
             Assert.Null(MenuRootTips.For(null, "mnuAashto", "SA"));

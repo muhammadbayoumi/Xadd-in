@@ -48,14 +48,7 @@ namespace mbiXaddin.UI.Commands
         {
             if (rows == null || string.IsNullOrWhiteSpace(controlKey)) return null;
 
-            var topLevel = rows
-                .Where(x => x != null && x.IS_ACTIVE && x.IsTopLevel &&
-                            string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase) &&
-                            x.IsVisibleInRegion(region))
-                .Take(2)
-                .ToList();
-
-            var row = RootRow(topLevel);
+            var row = RootRow(TopLevel(VisibleIn(ForControl(rows, controlKey), region)));
             if (row == null) return null;
 
             string screenTip = Blank(row.SCREEN_TIP) ? null : row.SCREEN_TIP.Trim();
@@ -66,10 +59,40 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
-        /// The row that stands for the whole control, given the control's active top-level rows visible in
-        /// the region: the sole one, when it is a Library, ExportTree or ViewList node. Null otherwise.
-        /// The one place this rule lives: FillMenu renders this row straight into the control, and For
-        /// takes the control's tips from it, so the two cannot disagree on which row it is.
+        /// What a bound menu's button shows: the row's tips (see <see cref="For"/>), each one falling back to
+        /// the tip the menu was built with when the row gives none, so a region whose row has no tips puts
+        /// the built ones back. Either may be null; the caller clamps them to the ribbon's limit.
+        /// </summary>
+        internal static Tips Resolve(IEnumerable<RibbonControlEntity> rows, string controlKey, string region,
+                                     string builtScreenTip, string builtSuperTip)
+        {
+            var tips = For(rows, controlKey, region);
+            return new Tips(tips?.ScreenTip ?? builtScreenTip, tips?.SuperTip ?? builtSuperTip);
+        }
+
+        // ── The rows of one control, in the steps FillMenu takes them. FillMenu and For both use these, so the
+        //    menu's contents and its hover tooltip are read from the same rows. ──
+
+        /// <summary>The active rows whose control key is <paramref name="controlKey"/>, matched without case.</summary>
+        internal static List<RibbonControlEntity> ForControl(IEnumerable<RibbonControlEntity> rows, string controlKey)
+            => (rows ?? Enumerable.Empty<RibbonControlEntity>())
+                .Where(x => x != null && x.IS_ACTIVE &&
+                            string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+        /// <summary>The rows visible in <paramref name="region"/>.</summary>
+        internal static List<RibbonControlEntity> VisibleIn(IEnumerable<RibbonControlEntity> rows, string region)
+            => rows.Where(x => x.IsVisibleInRegion(region)).ToList();
+
+        /// <summary>The top-level rows, in ORDER.</summary>
+        internal static List<RibbonControlEntity> TopLevel(IEnumerable<RibbonControlEntity> rows)
+            => rows.Where(x => x.IsTopLevel).OrderBy(x => x.ORDER).ToList();
+
+        /// <summary>
+        /// The row that stands for the whole control, given the control's top-level rows (see
+        /// <see cref="TopLevel"/>): the sole one, when it is a Library, ExportTree or ViewList node. Null
+        /// otherwise. The one place this rule lives: FillMenu renders this row straight into the control,
+        /// and For takes the control's tips from it.
         /// </summary>
         internal static RibbonControlEntity RootRow(IReadOnlyList<RibbonControlEntity> topLevel)
         {
