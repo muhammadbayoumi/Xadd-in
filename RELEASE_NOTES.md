@@ -14,13 +14,12 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
-## Unreleased
+## 1.0.1.87
 
 - Hovering over a document in the Codes menus now shows its tooltip on separate lines: its title, its edition, its status and who issued it, instead of one long line.
 - The Region list on the RateX tab can offer every Arab country, in the order set in the add-in's settings, with each country's name, and its Arabic name when you hover over it.
 - The Codes menus (Eurocode, AASHTO) can now take their button name from the library's settings, and show where their documents come from and their latest edition under the document count, with a note when that edition is not yet in the library.
 - The add-in's message boxes now show their coloured border all the way round, including beside the buttons.
-
 - Hovering over the AASHTO button now shows the full name of the body that issues the code: American Association of State Highway and Transportation Officials.
 - The Repository tab has a new AASHTO button beside Eurocodes, with the AASHTO LRFD Bridge Design Specifications: the 2024, 2020 and 2007 editions.
 - Every library menu now ends with a line saying how many documents and folders it holds, for example "3 documents in 1 folder". Small menus used to show nothing.
