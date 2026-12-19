@@ -104,7 +104,10 @@ namespace mbi.gallery
             {
                 Func<WindowTheme> t = () => WindowTheme.From(pack.Item2);
                 string p = pack.Item1 + "-p5-";
-                yield return Part5(p + "account-menu", t, v => Highlight(Call(v, "OpenAccountMenu")), new[] { floor, Sizes[1], wide });
+                yield return Part5(p + "account-menu", t, v => Highlight(Call(v, "OpenAccountMenu")), new[] { Sizes[1], wide });
+                // At 700 and below the sidebar is hidden, so G4 opens from B2 once the toggle shows the sidebar over the page
+                // (round 2, MUST 2).
+                yield return Part5(p + "account-menu-over-page", t, v => { PressToggle(FormOf(v)); FormOf(v).BeginInvoke((Action)(() => Highlight(Call(v, "OpenAccountMenu")))); }, new[] { floor });
                 yield return Part5(p + "account-menu-own", t, v => { Call(v, "PutOwnFixture", 0, 2, null); Call(v, "OpenAccountMenu"); }, only);
                 yield return Part5(p + "title-menu", t, v => Call(v, "OpenTitleMenu"), floorWide);
                 yield return Part5(p + "title-menu-own-1", t, v => { Call(v, "PutOwnFixture", 1, 0, "Fixture: Read 2 minutes ago"); Call(v, "OpenTitleMenu"); }, only);
@@ -211,6 +214,12 @@ namespace mbi.gallery
             dialog.Shown += (s, e) => dialog.Location = new Point(window.Left + (window.Width - dialog.Width) / 2, window.Top + (window.Height - dialog.Height) / 2);
             Confirms.Add(window, dialog);
             dialog.Show(window);
+        }
+
+        private static Form FormOf(WindowView view)
+        {
+            foreach (Form f in Application.OpenForms) if (f is ShellWindow && Views.TryGetValue(f, out WindowView v) && v == view) return f;
+            throw new InvalidOperationException("No window for the view.");
         }
 
         // The keyboard's highlight on Settings, as a press of the Down key puts it (round 1, MUST 7; #968).

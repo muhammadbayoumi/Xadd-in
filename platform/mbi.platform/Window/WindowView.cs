@@ -75,10 +75,10 @@ namespace mbi.platform.window
             _g1 = new ButtonPart("G1", id => null);
             // MOCK (#961, round 2): A2 is part 5's (the coordinator, #961 -7867515822). PageOpener fills A2.2 and A2.5 from the
             // open page; A2.5's press opens ⋯ More's menu.
-            _a2 = new ButtonPart("A2", id => null);
+            // Round 2, MUST 1: ⋯ More's place carries its action, so it is active and a press opens its menu.
+            _a2 = new ButtonPart("A2", id => id == "a2.more" ? new ButtonAction(() => OpenMoreMenu()) : null);
             _opener = new PageOpener(_a2, new ButtonPart("D2", id => null));
             _top.SetA2(_a2);
-            _top.More.Click += (s, e) => OpenMoreMenu();
             _width.Sidebar.Controls.Add(_sidebar);
             _sidebar.Pages.PageChosen += OnPageChosen;
             _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
@@ -195,7 +195,7 @@ namespace mbi.platform.window
             if (_sheet != null)
             {
                 _sheet.ApplyTheme(theme);
-                _scrim.Shoot(_root);
+                _scrim.Shoot(_root, _top.Height);
             }
         }
 
@@ -329,8 +329,8 @@ namespace mbi.platform.window
         {
             if (_sheet != null) { _sheet.Activate(); return _sheet; }
             Control opener = _window.ActiveControl;
-            Rectangle client = _window.RectangleToScreen(_window.ClientRectangle);
-            _scrim = new SettingsScrim(_root) { Bounds = client };
+            Rectangle client = Under();
+            _scrim = new SettingsScrim(_root, _top.Height) { Bounds = client };
             _scrim.Show(_window);
             _sheet = new SettingsSheet(_theme, _window.Dpi, section, typeof(WindowView).Assembly.GetName().Version.ToString());
             _sheet.Place(client);
@@ -344,12 +344,13 @@ namespace mbi.platform.window
                 ApplyTheme(WindowTheme.From(mint ? (dark ? Oxygen.Tokens.PackRegistry.SupabaseDark : Oxygen.Tokens.PackRegistry.SupabaseLight)
                     : (dark ? Oxygen.Tokens.PackRegistry.ClayDark : Oxygen.Tokens.PackRegistry.ClayLight)));
             };
-            _window.Enabled = false;
+            // Round 2, SHOULD 5: the top row stays live for moving, minimising and closing; its page buttons rest while F is open.
+            _top.SetPageButtonsEnabled(false);
             _sheet.FormClosed += (s, e) =>
             {
                 _window.Move -= follow;
                 _window.Resize -= follow;
-                _window.Enabled = true;
+                _top.SetPageButtonsEnabled(true);
                 SettingsScrim scrim = _scrim;
                 SettingsSheet sheet = _sheet;
                 _scrim = null;
@@ -363,13 +364,20 @@ namespace mbi.platform.window
             return _sheet;
         }
 
+        // The window below its top row, on the screen: where the dim lies and F is centred.
+        private Rectangle Under()
+        {
+            Rectangle client = _window.RectangleToScreen(_window.ClientRectangle);
+            return new Rectangle(client.Left, client.Top + _top.Height, client.Width, Math.Max(0, client.Height - _top.Height));
+        }
+
         // The dim and F stay over the window's client area, and the dim shows the window as it is now.
         private void FollowWindow()
         {
             if (_sheet == null) return;
-            Rectangle client = _window.RectangleToScreen(_window.ClientRectangle);
+            Rectangle client = Under();
             _scrim.Bounds = client;
-            _scrim.Shoot(_root);
+            _scrim.Shoot(_root, _top.Height);
             _sheet.Place(client);
         }
 

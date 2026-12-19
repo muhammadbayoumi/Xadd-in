@@ -126,6 +126,14 @@ namespace mbi.platform.window
             PerformLayout();
         }
 
+        /// <summary>MOCK (#961): A1's and A2's buttons rest while F is open; A3 stays live.</summary>
+        public void SetPageButtonsEnabled(bool enabled)
+        {
+            _a1.Enabled = enabled;
+            _a2.Enabled = enabled;
+            _a2end.Enabled = enabled;
+        }
+
         /// <summary>MOCK (#961): A2.5's ⋯ More, whose press opens the page's other actions.</summary>
         public ToolStripItem More => _a2end.Items["a2.more"];
 
@@ -142,7 +150,7 @@ namespace mbi.platform.window
                     ? new ToolStripButton { Name = "a2.main", DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false }
                     : (ToolStripItem)new ToolStripButton { Name = slot.Id, DisplayStyle = ToolStripItemDisplayStyle.Image, AutoSize = false, ImageScaling = ToolStripItemImageScaling.None, AutoToolTip = false };
                 ButtonSlot pressed = slot;
-                if (slot.Id != "a2.more") item.Click += (s, e) => pressed.Press();
+                item.Click += (s, e) => pressed.Press();
                 _slots[item] = slot;
                 _a2end.Items.Add(item);
             }

@@ -66,6 +66,7 @@ namespace mbi.platform.window
         private string _open;
         private string _theme3 = "System";
         private bool _clearing;
+        private bool _placed;
 
         /// <summary>Raised when Theme's choice changes inside F: System, Light or Dark (round 1, MUST 9).</summary>
         internal event Action<string> ThemeChosen;
@@ -119,6 +120,18 @@ namespace mbi.platform.window
                 AccessibleName = "Sections", TabIndex = 1, ShowNodeToolTips = true,
             };
             _nav.DrawNode += DrawNode;
+            if (NativeSections)
+            {
+                // Windows draws the rows; the icons come through its ImageList, so both options show the same parts (round 2, SHOULD 3).
+                var icons = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(S(16), S(16)) };
+                foreach (string[] group in Groups)
+                    foreach (string entry in group)
+                    {
+                        string[] p = entry.Split('|');
+                        if (LucideIcons.Has(p[2])) icons.Images.Add(p[0], LucideIcons.Draw(p[2], p[3] == "1" ? theme.IconForeground : theme.IconDisabled, dpi));
+                    }
+                _nav.ImageList = icons;
+            }
             _nav.BeforeSelect += (s, e) => { if (!(e.Node?.Tag is string)) e.Cancel = true; };
             _nav.AfterSelect += (s, e) => OnSectionChosen(e.Node);
             // The arrow keys pass over an inactive section, as NavigationView skips a disabled item (Fluent), so none blocks
@@ -157,8 +170,12 @@ namespace mbi.platform.window
         {
             int w = Math.Min(S(MostWidth), window.Width - 2 * S(SideInset));
             int h = window.Height - 2 * S(Inset);
+            bool resized = Width != w || Height != h || !_placed;
+            _placed = true;
             Bounds = new Rectangle(window.Left + (window.Width - w) / 2, window.Top + (window.Height - h) / 2, w, h);
-            // The rows are laid again at the sheet's width, so the words wrap, or the controls stack, in the room it leaves.
+            // The rows are laid again only when the sheet's size changes (round 2, SHOULD 6): a move keeps the controls,
+            // their values and focus.
+            if (!resized) return;
             PerformLayout();
             if (_search.Text.Length == 0) ShowSection(_open); else Filter(_search.Text);
         }
@@ -286,7 +303,7 @@ namespace mbi.platform.window
                     bool active = p[3] == "1";
                     // An inactive section is a row that cannot be chosen; its reason is in its tooltip and in its words for
                     // a screen reader, "Not available yet" after its name (round 1, SHOULD 3).
-                    var node = new TreeNode(p[1]) { Tag = active ? p[0] : null, Name = p[0] };
+                    var node = new TreeNode(p[1]) { Tag = active ? p[0] : null, Name = p[0], ImageKey = p[0], SelectedImageKey = p[0] };
                     if (!active)
                     {
                         node.ToolTipText = p[1] + "\n" + WindowWords.NotDecided;
@@ -414,7 +431,9 @@ namespace mbi.platform.window
                     { found.Add(row); sections.Add(pair.Key); }
             FillNav(sections);
             // The words the user typed are isolated, so a right-to-left query keeps its order (round 1, SHOULD 13).
-            string quoted = "\u201C\u2068" + words + "\u2069\u201D";
+            // GDI draws FSI and PDI as boxes (round 2, MUST 3): a left-to-right mark after the query keeps the closing quote
+            // after a right-to-left query instead.
+            string quoted = "\u201C" + words + "\u200E\u201D";
             string said;
             if (found.Count == 0)
             {
@@ -435,7 +454,7 @@ namespace mbi.platform.window
             // Screen readers hear the count (round 1, SHOULD 4).
             if (_search.IsHandleCreated)
                 _search.AccessibilityObject.RaiseAutomationNotification(AutomationNotificationKind.ActionCompleted,
-                    AutomationNotificationProcessing.ImportantMostRecent, said.Replace("\u2068", "").Replace("\u2069", ""));
+                    AutomationNotificationProcessing.ImportantMostRecent, said.Replace("\u200E", ""));
         }
 
         private string TitleOf(string id) { foreach (string[] g in Groups) foreach (string e in g) { string[] p = e.Split('|'); if (p[0] == id) return p[1]; } return id; }
@@ -625,6 +644,15 @@ namespace mbi.platform.window
 
             public override Size GetPreferredSize(Size proposedSize) => Size;
 
+            // Mint takes Supabase's switch, filled in its brand colour when on (round 2, SHOULD 1; Supabase's Switch, bg-brand,
+            // to check at the pin); Clay takes the owner's #257DE0.
+            internal static Color OnFor(WindowTheme theme)
+            {
+                if (theme.Name == null || theme.Name.IndexOf("supabase", StringComparison.OrdinalIgnoreCase) < 0) return On;
+                var pack = theme.IsDark ? Oxygen.Tokens.PackRegistry.SupabaseDark : Oxygen.Tokens.PackRegistry.SupabaseLight;
+                return new Oxygen.Tokens.WinFormsColors(pack.Colors).BrandDefault;
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
@@ -645,7 +673,7 @@ namespace mbi.platform.window
                 }
                 else
                 {
-                    fill = !Enabled ? _theme.Hover : Checked ? On : _theme.MutedForeground;
+                    fill = !Enabled ? _theme.Hover : Checked ? OnFor(_theme) : _theme.MutedForeground;
                     knob = Checked || !_theme.IsDark ? Color.White : _theme.Background;
                 }
                 using (GraphicsPath path = Shapes.Round(track, h / 2f))
@@ -688,7 +716,7 @@ namespace mbi.platform.window
     {
         private Bitmap _shot;
 
-        public SettingsScrim(Control under)
+        public SettingsScrim(Control under, int top)
         {
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -696,14 +724,16 @@ namespace mbi.platform.window
             BackColor = Color.Black;
             BackgroundImageLayout = ImageLayout.None;
             AccessibleRole = AccessibleRole.None;
-            Shoot(under);
+            Shoot(under, top);
         }
 
-        /// <summary>Takes the window's picture again, and dims it.</summary>
-        internal void Shoot(Control under)
+        /// <summary>Takes the window's picture below its top row again, and dims it.</summary>
+        internal void Shoot(Control under, int top)
         {
-            var shot = new Bitmap(Math.Max(1, under.Width), Math.Max(1, under.Height));
-            under.DrawToBitmap(shot, new Rectangle(0, 0, shot.Width, shot.Height));
+            var whole = new Bitmap(Math.Max(1, under.Width), Math.Max(1, under.Height));
+            under.DrawToBitmap(whole, new Rectangle(0, 0, whole.Width, whole.Height));
+            var shot = whole.Clone(new Rectangle(0, Math.Min(top, whole.Height - 1), whole.Width, Math.Max(1, whole.Height - top)), whole.PixelFormat);
+            whole.Dispose();
             using (var g = Graphics.FromImage(shot))
             using (var dim = new SolidBrush(Color.FromArgb(102, 0, 0, 0)))
                 g.FillRectangle(dim, 0, 0, shot.Width, shot.Height);
