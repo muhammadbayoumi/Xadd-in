@@ -23,12 +23,12 @@ namespace mbi.platform.window
     {
         private PageColours(Color card, Color foreground, Color skeleton, Color info, Color infoEdge,
             Color warningFill, Color warningText, Color warningEdge, Color stopFill, Color stopText, Color stopEdge,
-            Color popover, Color popoverEdge, bool dark)
+            Color popover, bool dark)
         {
             Card = card; Foreground = foreground; Skeleton = skeleton; Info = info; InfoEdge = infoEdge;
             WarningFill = warningFill; WarningText = warningText; WarningEdge = warningEdge;
             StopFill = stopFill; StopText = stopText; StopEdge = stopEdge;
-            Popover = popover; PopoverEdge = popoverEdge; IsDark = dark;
+            Popover = popover; IsDark = dark;
         }
 
         /// <summary>Makes C's colours from one of Oxygen's packs.</summary>
@@ -54,9 +54,9 @@ namespace mbi.platform.window
                 stopFill,
                 PackColours.Over(bg, t.Destructive600),
                 PackColours.Over(stopFill, t.BorderDestructive),
-                // The choice's menu: Supabase's DropdownMenu content, bg-overlay with border-overlay; the pack's popover.
+                // The choice's menu: Supabase's DropdownMenu content, bg-overlay; the pack's popover. Its edge is the window's
+                // border (MenuColours), as the pack has no border-overlay.
                 PackColours.Over(bg, t.Popover),
-                PackColours.Over(bg, t.Border),
                 PackColours.IsDark(pack));
         }
 
@@ -65,7 +65,7 @@ namespace mbi.platform.window
             SystemColors.Window, SystemColors.WindowText, SystemColors.GrayText, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
-            SystemColors.Window, SystemColors.WindowText, false);
+            SystemColors.Window, false);
 
         /// <summary>The card: an Info banner's fill.</summary>
         public Color Card { get; }
@@ -91,8 +91,6 @@ namespace mbi.platform.window
         public Color StopEdge { get; }
         /// <summary>The choice's menu: popover.</summary>
         public Color Popover { get; }
-        /// <summary>The choice's menu edge: border.</summary>
-        public Color PopoverEdge { get; }
         /// <summary>Whether the pack is dark: the ×'s subtle fills are white, else black (Fluent).</summary>
         public bool IsDark { get; }
     }
@@ -502,7 +500,9 @@ namespace mbi.platform.window
         }
     }
 
-    /// <summary>The choice menu's fills: the popover with its edge, the pack's hover and press (Supabase DropdownMenu).</summary>
+    /// <summary>
+    /// The choice menu's fills: the popover, edged in the window's border, the pack's hover and press (Supabase DropdownMenu).
+    /// </summary>
     internal sealed class MenuColours : ProfessionalColorTable
     {
         private readonly WindowTheme _t;
@@ -516,7 +516,7 @@ namespace mbi.platform.window
         }
 
         public override Color ToolStripDropDownBackground => _c.Popover;
-        public override Color MenuBorder => _c.PopoverEdge;
+        public override Color MenuBorder => _t.Border;
         public override Color MenuItemBorder => _t.Hover;
         public override Color MenuItemSelected => _t.Hover;
         public override Color MenuItemSelectedGradientBegin => _t.Hover;
@@ -527,8 +527,6 @@ namespace mbi.platform.window
         public override Color ImageMarginGradientBegin => _c.Popover;
         public override Color ImageMarginGradientMiddle => _c.Popover;
         public override Color ImageMarginGradientEnd => _c.Popover;
-        public override Color SeparatorDark => _c.PopoverEdge;
-        public override Color SeparatorLight => _c.PopoverEdge;
     }
 
     /// <summary>

@@ -84,6 +84,42 @@ namespace Platform.Tests.Window
             }
         }
 
+        // The choice menu is edged in the window's border (Supabase DropdownMenu; #940's gate, adversary SHOULD-1), while the
+        // window's own strips draw no border. Drawn to a bitmap: the menu is never shown.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_choice_menu_is_edged_in_the_window_s_border_and_the_window_s_strips_are_not(bool menu)
+        {
+            WindowTheme theme = Dark;
+            ToolStripRenderer renderer = menu
+                ? new WindowRenderer(theme, () => 96, new MenuColours(theme, theme.Page))
+                : new WindowRenderer(theme, () => 96);
+            using (var strip = new ContextMenuStrip { Renderer = renderer, ShowImageMargin = false })
+            {
+                strip.Items.Add("Pile");
+                strip.Items.Add("Footing");
+                strip.Size = strip.GetPreferredSize(System.Drawing.Size.Empty);
+                using (var bitmap = new System.Drawing.Bitmap(strip.Width, strip.Height))
+                {
+                    strip.DrawToBitmap(bitmap, new System.Drawing.Rectangle(0, 0, strip.Width, strip.Height));
+                    int left = bitmap.GetPixel(0, strip.Height / 2).ToArgb(), right = bitmap.GetPixel(strip.Width - 1, strip.Height / 2).ToArgb();
+                    if (menu)
+                    {
+                        Assert.Equal(theme.Border.ToArgb(), left);
+                        Assert.Equal(theme.Border.ToArgb(), right);
+                    }
+                    else
+                    {
+                        // No edge: the outermost pixels are the strip's own fill.
+                        int fill = ((ToolStripProfessionalRenderer)renderer).ColorTable.ToolStripDropDownBackground.ToArgb();
+                        Assert.Equal(fill, left);
+                        Assert.Equal(fill, right);
+                    }
+                }
+            }
+        }
+
         private static System.Collections.Generic.IEnumerable<Control> Descendants(Control parent)
         {
             foreach (Control child in parent.Controls)

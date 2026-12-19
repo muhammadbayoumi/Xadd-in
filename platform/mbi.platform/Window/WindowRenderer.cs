@@ -19,6 +19,7 @@ namespace mbi.platform.window
     {
         private readonly WindowTheme _theme;
         private readonly Func<int> _dpi;
+        private readonly bool _dropDownEdge;
 
         /// <param name="theme">The colours.</param>
         /// <param name="dpi">
@@ -26,21 +27,29 @@ namespace mbi.platform.window
         /// Excel (SP-S2, #131; IShellWindowApi), so the renderer never reads it.
         /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="theme"/> or <paramref name="dpi"/> is null.</exception>
-        public WindowRenderer(WindowTheme theme, Func<int> dpi) : this(theme, dpi, new WindowColorTable(theme))
+        public WindowRenderer(WindowTheme theme, Func<int> dpi) : this(theme, dpi, new WindowColorTable(theme), false)
         {
         }
 
-        // A strip whose fills are another table's, as C's choice menu (W-S6 part 3, #903): the same words, icons and focus.
-        internal WindowRenderer(WindowTheme theme, Func<int> dpi, ProfessionalColorTable table) : base(table)
+        // A drop-down whose fills are another table's, as C's choice menu (W-S6 part 3, #903): the same words, icons and
+        // focus, and the table's MenuBorder as its edge (Supabase DropdownMenu's border; #940's gate, adversary SHOULD-1).
+        internal WindowRenderer(WindowTheme theme, Func<int> dpi, ProfessionalColorTable table) : this(theme, dpi, table, true)
+        {
+        }
+
+        private WindowRenderer(WindowTheme theme, Func<int> dpi, ProfessionalColorTable table, bool dropDownEdge) : base(table)
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _dpi = dpi ?? throw new ArgumentNullException(nameof(dpi));
+            _dropDownEdge = dropDownEdge;
             RoundedEdges = false;
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
-            // The strips draw no border of their own: the parts' edges are their places'.
+            // The window's strips draw no border of their own: the parts' edges are their places'. A drop-down drawn from
+            // another table, as C's choice menu, draws its edge in that table's MenuBorder.
+            if (_dropDownEdge && e.ToolStrip is ToolStripDropDown) base.OnRenderToolStripBorder(e);
         }
 
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
