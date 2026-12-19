@@ -21,7 +21,13 @@ namespace Platform.Tests.Validation
             public readonly List<(string Id, IReadOnlyDictionary<string, string> Arguments)> Ran =
                 new List<(string, IReadOnlyDictionary<string, string>)>();
 
-            public void Run(string actionId, IReadOnlyDictionary<string, string> arguments) => Ran.Add((actionId, arguments));
+            public Exception Throws;
+
+            public void Run(string actionId, IReadOnlyDictionary<string, string> arguments)
+            {
+                if (Throws != null) throw Throws;
+                Ran.Add((actionId, arguments));
+            }
         }
 
         private sealed class Navigation : IFixNavigation
@@ -172,6 +178,18 @@ namespace Platform.Tests.Validation
 
             Assert.Throws<InvalidOperationException>(() =>
                 rig.Fixes.Apply(FixCommand.Edit("Broken", false, snapshot => throw new InvalidOperationException())));
+            Assert.True(rig.Untouched);
+        }
+
+        [Fact]
+        public void An_action_that_throws_reaches_the_caller_and_writes_nothing()
+        {
+            var rig = new Rig();
+            var broken = new InvalidOperationException("the module's action failed");
+            rig.Actions.Throws = broken;
+
+            Assert.Same(broken, Assert.Throws<InvalidOperationException>(() =>
+                rig.Fixes.Apply(FixCommand.Action("Renumber the piles", false, "rebarx.renumber", null))));
             Assert.True(rig.Untouched);
         }
 
