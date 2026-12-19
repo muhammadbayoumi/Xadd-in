@@ -504,7 +504,7 @@ namespace mbiXaddin.UI.Commands
             var tips = MenuRootTips.Resolve(_items, bound.Menu.Name, _currentRegion,
                                             bound.BuiltScreenTip, bound.BuiltSuperTip);
             bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);
-            bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);
+            bound.Menu.SuperTip = RibbonText.SheetTip(tips.SuperTip);
 
             // The name: the row's LABEL, else its view's LABEL, else the Designer's (#707, owner 2026-12-19).
             var registry = _getRegistry();
@@ -767,7 +767,7 @@ namespace mbiXaddin.UI.Commands
 
             sub.Label = display.Label ?? menuItem.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.SheetTip(display.SuperTip);
             ApplyIcon(sub, display.Icon, display.IconCell);
 
             // An AUTHORED menu takes its shape from the same column a data-driven one does. Round one
@@ -982,7 +982,7 @@ namespace mbiXaddin.UI.Commands
 
             btn.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) btn.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.SheetTip(display.SuperTip);
             // In a Large menu the parent forces big tiles; the item's own ControlSize stays
             // Regular, so the icon size must be passed explicitly instead of derived.
             ApplyIcon(btn, display.Icon, display.IconCell, largeIcon);
@@ -1044,7 +1044,7 @@ namespace mbiXaddin.UI.Commands
             var display = ResolveDisplay(item, registry);
             sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(views)";
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.SheetTip(display.SuperTip);
             ApplyIcon(sub, display.Icon, display.IconCell);
 
             FillViewListInto(sub, item, registry);
@@ -1185,7 +1185,7 @@ namespace mbiXaddin.UI.Commands
             var display = ResolveDisplay(item, registry);
             sub.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.SheetTip(display.SuperTip);
             ApplyIcon(sub, display.Icon ?? "Mso:Folder", display.IconCell);
 
             FillLibraryInto(sub, item, registry);
@@ -1260,7 +1260,7 @@ namespace mbiXaddin.UI.Commands
 
                 button.Label = display.Label ?? pick.ITEM_KEY;
                 button.ScreenTip = display.ScreenTip ?? button.ScreenTip;
-                button.SuperTip = RibbonText.Clamp(display.SuperTip ?? button.SuperTip);
+                button.SuperTip = RibbonText.SheetTip(display.SuperTip ?? button.SuperTip);
                 ApplyOwnedIcon(button, display);
 
                 // Action via Tag (reuse OnDynamicButtonClick)
@@ -1488,7 +1488,7 @@ namespace mbiXaddin.UI.Commands
                 var display = ResolveDisplay(pick, registry);
                 split.Label = display.Label ?? pick.ITEM_KEY;
                 split.ScreenTip = display.ScreenTip ?? split.ScreenTip;
-                split.SuperTip = RibbonText.Clamp(display.SuperTip ?? split.SuperTip);
+                split.SuperTip = RibbonText.SheetTip(display.SuperTip ?? split.SuperTip);
                 ApplyOwnedIcon(split, display);
                 split.Tag = "Export|" + entityKey + "|" + plan.ClickView.ViewKey;
                 split.Click -= OnDynamicButtonClick;

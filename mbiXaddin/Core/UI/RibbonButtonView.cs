@@ -82,6 +82,34 @@ namespace mbiXaddin.Core.UI
             if (cut > 0 && char.IsHighSurrogate(text[cut - 1])) cut--;
             return text.Substring(0, cut) + "…";
         }
+
+        /// <summary>
+        /// The line marker in a sheet's tooltip cell: two spaces, a bar, two spaces (#948). The add-in reads
+        /// the sheets as published TSV, and Google writes a line break inside a cell as a space
+        /// (<c>TsvParser</c>), so a cell cannot carry a real line break to Excel. Decided 2026-12-19 on #707
+        /// as the permanent marker; the CodeLibrary <c>supertip</c> cells hold it.
+        /// </summary>
+        public const string LineMarker = "  |  ";
+
+        /// <summary>
+        /// Turns a tooltip read from a sheet into the text a ribbon control shows: the cell is split on
+        /// <see cref="LineMarker"/>, each part trimmed, empty parts dropped, and the parts joined with a line
+        /// break; then the result is clamped (<see cref="Clamp"/>), so the clamp counts the final text.
+        /// A cell without the marker is only clamped, as before. Null and empty pass through.
+        /// </summary>
+        public static string SheetTip(string cell)
+        {
+            if (string.IsNullOrEmpty(cell)) return cell;
+            if (cell.IndexOf(LineMarker, StringComparison.Ordinal) < 0) return Clamp(cell);
+
+            var lines = new System.Collections.Generic.List<string>();
+            foreach (var part in cell.Split(new[] { LineMarker }, StringSplitOptions.None))
+            {
+                string line = part.Trim();
+                if (line.Length > 0) lines.Add(line);
+            }
+            return Clamp(string.Join(Environment.NewLine, lines));
+        }
     }
 
     // ==============================================================================
