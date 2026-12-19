@@ -97,6 +97,7 @@ namespace mbi.gallery
         private readonly Func<Form> _open;
         private readonly Func<Form, bool> _isSettled;
         private readonly Func<Form, IEnumerable<Marker>> _markers;
+        private readonly Action<Form> _arrange;
 
         public Scenario(
             string surface,
@@ -105,7 +106,8 @@ namespace mbi.gallery
             ShowMode showMode,
             Func<Form> open,
             Func<Form, bool> isSettled,
-            Func<Form, IEnumerable<Marker>> markers)
+            Func<Form, IEnumerable<Marker>> markers,
+            Action<Form> arrange = null)
         {
             if (string.IsNullOrWhiteSpace(surface)) throw new ArgumentException("A scenario names its surface.", nameof(surface));
             if (string.IsNullOrWhiteSpace(state)) throw new ArgumentException("A scenario names its state.", nameof(state));
@@ -118,7 +120,14 @@ namespace mbi.gallery
             _open = open ?? throw new ArgumentNullException(nameof(open));
             _isSettled = isSettled ?? throw new ArgumentNullException(nameof(isSettled));
             _markers = markers ?? throw new ArgumentNullException(nameof(markers));
+            _arrange = arrange;
         }
+
+        /// <summary>
+        /// Puts a built surface in the scenario's state once it has its size, as a user would, such as a toggle pressed: a
+        /// state that depends on the size is reached only at it. Nothing for a scenario that needs no step.
+        /// </summary>
+        public void Arrange(Form form) => _arrange?.Invoke(form);
 
         public string Surface { get; }
 

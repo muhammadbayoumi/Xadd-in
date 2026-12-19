@@ -1,0 +1,103 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using mbi.platform.window;
+using Oxygen.Tokens;
+using Xunit;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// The strips' renderer (W-S6 part 2a, ported from part 1's mock 1bbc653), driven through ToolStripRenderer's own
+    /// Draw calls on items that stand alone, so no window is shown (#824's gate, tests SHOULD-4).
+    /// </summary>
+    public class WindowRendererTests
+    {
+        private static WindowTheme Dark => WindowTheme.From(PackRegistry.ClayDark);
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_item_s_words_take_the_foreground_and_over_a_hover_the_hover_foreground(bool contrast)
+        {
+            WindowTheme theme = contrast ? WindowTheme.Contrast() : Dark;
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var strip = new ToolStrip())
+            using (var bitmap = new Bitmap(100, 30))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                var item = new ToolStripButton("Words");
+                strip.Items.Add(item);
+                var rest = new ToolStripItemTextRenderEventArgs(g, item, "Words", new Rectangle(0, 0, 100, 30), Color.Red, strip.Font, TextFormatFlags.Default);
+                renderer.DrawItemText(rest);
+                Assert.Equal(theme.Foreground, rest.TextColor);
+
+                item.Select();
+                Assert.True(item.Selected);
+                var hover = new ToolStripItemTextRenderEventArgs(g, item, "Words", new Rectangle(0, 0, 100, 30), Color.Red, strip.Font, TextFormatFlags.Default);
+                renderer.DrawItemText(hover);
+                Assert.Equal(theme.HoverForeground, hover.TextColor);
+            }
+        }
+
+        // The renderer takes its DPI only from its owner, never from DeviceDpi, so it refuses to be made without one
+        // (#824's round-1 re-review, tests SHOULD-2).
+        [Fact]
+        public void A_renderer_is_never_made_without_its_theme_or_its_owner_s_DPI()
+        {
+            Assert.Equal("dpi", Assert.Throws<ArgumentNullException>(() => new WindowRenderer(Dark, null)).ParamName);
+            Assert.Equal("theme", Assert.Throws<ArgumentNullException>(() => new WindowRenderer(null, () => 96)).ParamName);
+        }
+
+        // WinForms would draw a disabled item's words in SystemColors.GrayText; the renderer draws the pack's inactive
+        // colour (#691).
+        [Fact]
+        public void A_disabled_item_s_words_are_drawn_in_the_inactive_colour()
+        {
+            WindowTheme theme = Dark;
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var strip = new ToolStrip())
+            using (var font = new Font("Segoe UI", 28f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var bitmap = new Bitmap(120, 48))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.Clear(theme.Background);
+                var item = new ToolStripButton("IIII") { Enabled = false };
+                strip.Items.Add(item);
+                renderer.DrawItemText(new ToolStripItemTextRenderEventArgs(g, item, "IIII", new Rectangle(0, 0, 120, 48), Color.Red, font, TextFormatFlags.Default));
+                Assert.True(Has(bitmap, theme.InactiveForeground), "No pixel of the words is in the inactive colour.");
+                Assert.False(Has(bitmap, SystemColors.GrayText) && SystemColors.GrayText.ToArgb() != theme.InactiveForeground.ToArgb());
+            }
+        }
+
+        [Fact]
+        public void An_icon_is_drawn_as_it_is_at_rest_and_in_IconHover_under_the_pointer()
+        {
+            WindowTheme theme = Dark;
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var strip = new ToolStrip())
+            using (var icon = new Bitmap(16, 16))
+            using (var bitmap = new Bitmap(16, 16))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                using (Graphics ig = Graphics.FromImage(icon)) ig.Clear(Color.Red);
+                var item = new ToolStripButton { Image = icon };
+                strip.Items.Add(item);
+                renderer.DrawItemImage(new ToolStripItemImageRenderEventArgs(g, item, new Rectangle(0, 0, 16, 16)));
+                Assert.Equal(Color.Red.ToArgb(), bitmap.GetPixel(8, 8).ToArgb());
+
+                item.Select();
+                renderer.DrawItemImage(new ToolStripItemImageRenderEventArgs(g, item, new Rectangle(0, 0, 16, 16)));
+                Assert.Equal(theme.IconHover.ToArgb(), bitmap.GetPixel(8, 8).ToArgb());
+            }
+        }
+
+        private static bool Has(Bitmap bitmap, Color colour)
+        {
+            for (int y = 0; y < bitmap.Height; y++)
+                for (int x = 0; x < bitmap.Width; x++)
+                    if (bitmap.GetPixel(x, y).ToArgb() == colour.ToArgb()) return true;
+            return false;
+        }
+    }
+}

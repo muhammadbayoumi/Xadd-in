@@ -13,6 +13,10 @@ namespace mbi.window.core
     /// page would fall under <see cref="WindowSizes.PageFloor"/>;</description></item>
     /// <item><description>then the side pane narrows, down to <see cref="WindowSizes.SidePaneNarrowest"/>.</description></item>
     /// </list>
+    /// A sidebar the user turned off leaves its icons beside the page, <see cref="WindowSizes.SidebarCompactWidth"/>
+    /// wide, wherever the window is wider than <see cref="WindowSizes.SidebarHiddenUpTo"/>: NavigationView's menu button
+    /// closes its open pane to its compact one in <c>Left</c> mode (#807, settled by the source on #181 -7741202976). A
+    /// sidebar that is on and has no room hides, as the owner approved it on 2026-12-09, beside a side pane too.
     /// The page takes the rest, so it and the parts beside it add up to the window's width, and it keeps its floor at
     /// the window's minimum width and wider. Under the minimum width, which the window does not narrow to, the floor gives
     /// way and no part goes below 0. A part that hides or narrows keeps the width the user gave it, and takes it again
@@ -77,10 +81,16 @@ namespace mbi.window.core
         public bool ActivityPanelOpen => _activityPanelOpen;
 
         /// <summary>
-        /// The sidebar's width as drawn: beside the page, or over it (<see cref="SidebarOverPage"/>), or 0 when it is
-        /// not drawn.
+        /// The sidebar's width as drawn: open beside the page, or over it (<see cref="SidebarOverPage"/>), or its icons
+        /// only (<see cref="SidebarCompact"/>), or 0 when it is not drawn.
         /// </summary>
-        public int SidebarWidth => SidebarBeside() > 0 || _sidebarOverPage ? _sidebarWidth : 0;
+        public int SidebarWidth => _sidebarOverPage ? _sidebarWidth : SidebarBeside();
+
+        /// <summary>
+        /// Whether the sidebar is drawn with its icons only, <see cref="WindowSizes.SidebarCompactWidth"/> wide, beside
+        /// the page: while it is off and the window is wider than <see cref="WindowSizes.SidebarHiddenUpTo"/>.
+        /// </summary>
+        public bool SidebarCompact => !_sidebarOn && _width > WindowSizes.SidebarHiddenUpTo;
 
         /// <summary>The page's width: what the parts beside it leave.</summary>
         public int PageWidth => _width - SidebarBeside() - SidePane() - ActivityPanel();
@@ -92,11 +102,18 @@ namespace mbi.window.core
         public int ActivityPanelWidth => ActivityPanel();
 
         /// <summary>
-        /// Whether A1 shows its mode switch: only while the sidebar takes its width beside the page. Claude's goes when
-        /// the window's width hides the sidebar; what its toggle does to the switch is not measured yet. A1 keeps its
-        /// menu, the sidebar toggle, back and forward at every width.
+        /// Whether A1 shows its mode switch: only while the sidebar is open beside the page, not while it shows its icons
+        /// only. Claude's goes when the window's width hides the sidebar; what its toggle does to the switch is not
+        /// measured yet. A1 keeps its menu, the sidebar toggle, back and forward at every width.
         /// </summary>
-        public bool ShowsModeSwitch => SidebarBeside() > 0;
+        public bool ShowsModeSwitch => SidebarOpenBeside();
+
+        /// <summary>
+        /// Whether the sidebar shows open at its full width, beside the page or over it: what A1's toggle's next press
+        /// closes. Otherwise (its icons, or hidden where it has no room) the next press opens it, so the toggle's words
+        /// follow this, not <see cref="SidebarOn"/>: at 700 the sidebar is on and hidden, and a press opens it.
+        /// </summary>
+        public bool SidebarOpen => _sidebarOverPage || SidebarOpenBeside();
 
         /// <summary>Takes the window's new width.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is under 0.</exception>
@@ -109,7 +126,8 @@ namespace mbi.window.core
 
         /// <summary>
         /// A1's sidebar toggle, whose latest press decides whether the sidebar shows. Where the sidebar has room, it
-        /// turns the sidebar on or off. Where it has none, it opens the sidebar over the page, or closes it, as
+        /// turns the sidebar on or off, and off leaves its icons (<see cref="SidebarCompact"/>). Where it has none, it
+        /// opens the sidebar over the page, or closes it, as
         /// Supabase's and Microsoft's do; once there is room, the sidebar shows beside the page if that press opened it,
         /// as Microsoft's NavigationView does. The owner chose this on 2026-12-09 (#281); it stays provisional until
         /// Claude's toggle is measured at 700 or narrower.
@@ -194,19 +212,30 @@ namespace mbi.window.core
             return _width > WindowSizes.SidebarHiddenUpTo && _width - (long)_sidebarWidth - pane >= WindowSizes.PageFloor;
         }
 
-        private int SidebarBeside()
+        private bool SidebarOpenBeside()
         {
-            return _sidebarOn && SidebarHasRoom() ? _sidebarWidth : 0;
+            return _sidebarOn && SidebarHasRoom();
         }
 
-        // The sidebar shows only where the side pane fits at the user's width, and the Activity panel never shows beside
-        // the side pane, so only the page's floor narrows the pane: down to its narrowest, and under the window's minimum
-        // width, to the window's width.
+        // What the sidebar takes of the page's width: its own width while it is open beside the page, its icons' while
+        // it is off, and nothing while it is hidden or drawn over the page.
+        private int SidebarBeside()
+        {
+            if (SidebarOpenBeside())
+                return _sidebarWidth;
+            return SidebarCompact ? WindowSizes.SidebarCompactWidth : 0;
+        }
+
+        // The open sidebar shows only where the side pane fits at the user's width, and the Activity panel never shows
+        // beside the side pane, so only the page's floor narrows the pane, the sidebar's icons counted: down to its
+        // narrowest, which the icons leave room for wider than 700, and under the window's minimum width, to the
+        // window's width.
         private int SidePane()
         {
             if (!_sidePaneOpen)
                 return 0;
-            int pane = Math.Max(WindowSizes.SidePaneNarrowest, Math.Min(_sidePaneWidth, _width - WindowSizes.PageFloor));
+            int pane = Math.Max(WindowSizes.SidePaneNarrowest,
+                Math.Min(_sidePaneWidth, _width - SidebarBeside() - WindowSizes.PageFloor));
             return Math.Min(_width, pane);
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.platform.validation;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui
@@ -57,14 +58,10 @@ namespace mbi.rebarx.ui
         internal IReadOnlyDictionary<string, TableSnapshot> Tables => _tables;
 
         /// <summary>
-        /// Whether a platform finding is a Warning: only a missing optional column is, as the platform says of it
-        /// (<see cref="TableProblemKind.MissingOptionalHeader"/>); every other finding is an Error. The one place RebarX decides it.
+        /// Whether a platform finding is a Warning, as the platform decides it (<see cref="TableFindings.SeverityOf"/>, #853):
+        /// only a missing optional column is; every other finding is an Error.
         /// </summary>
-        public static bool IsWarning(TableProblem problem)
-        {
-            if (problem == null) throw new ArgumentNullException(nameof(problem));
-            return problem.Kind == TableProblemKind.MissingOptionalHeader;
-        }
+        public static bool IsWarning(TableProblem problem) => TableFindings.SeverityOf(problem) == Severity.Warning;
 
         /// <summary>Whether any of the platform's findings in the tables read is an Error (<see cref="IsWarning"/>).</summary>
         internal bool HasError => _tables.Values.SelectMany(t => t.Problems).Any(p => !IsWarning(p));
@@ -99,7 +96,8 @@ namespace mbi.rebarx.ui
                     Option<CutLengthRounding>(PileTables.CutLengthRounding, setting),
                     Option<BarShapeReference>(PileTables.BarShapeReference, setting),
                     Option<KeyPlanPiles>(PileTables.KeyPlanPiles, setting),
-                    Number(setting(PileTables.Cover))),
+                    Number(setting(PileTables.Cover)),
+                    Number(setting(PileTables.Projection))),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)))),
                 Zones(tables, PileTables.Longitudinal, before, (i, from, to, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),

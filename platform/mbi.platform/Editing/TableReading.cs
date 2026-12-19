@@ -27,6 +27,19 @@ namespace mbi.platform.editing
         /// </summary>
         public static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
 
+        /// <summary>
+        /// A key in the one form <see cref="KeyComparer"/> treats as equal: each UTF-16 unit in the invariant upper case,
+        /// one at a time, which is how OrdinalIgnoreCase compares on .NET Framework. Never string.ToUpperInvariant, which
+        /// also folds letters outside the BMP that KeyComparer keeps apart (#821).
+        /// </summary>
+        /// <param name="key">A key; not null.</param>
+        public static string FoldKey(string key)
+        {
+            var folded = new char[key.Length];
+            for (int i = 0; i < key.Length; i++) folded[i] = char.ToUpperInvariant(key[i]);
+            return new string(folded);
+        }
+
         private const char KeySeparator = '\u001F';
         private const int QuotedLength = 40;
         private const int RowsNamed = 5;
@@ -332,13 +345,7 @@ namespace mbi.platform.editing
                     List<int> onSheet = others.Where(row => row > 0).ToList();
                     int fresh = others.Count - onSheet.Count;
                     var places = new List<string>();
-                    if (onSheet.Count > 0)
-                    {
-                        string named = string.Join(", ", onSheet.Take(RowsNamed).Select(row => row.ToString(CultureInfo.InvariantCulture)));
-                        if (onSheet.Count > RowsNamed)
-                            named += " and " + (onSheet.Count - RowsNamed).ToString(CultureInfo.InvariantCulture) + " more";
-                        places.Add((onSheet.Count == 1 ? "row " : "rows ") + named);
-                    }
+                    if (onSheet.Count > 0) places.Add(NameRows(onSheet));
                     if (fresh > 0) places.Add(fresh == 1 ? "a new row" : fresh.ToString(CultureInfo.InvariantCulture) + " new rows");
                     string message = "The key '" + Quote(DisplayKey(rows[i].Key)) + "' is also on " + string.Join(" and ", places) + ".";
                     problems[i] = new TableProblem(TableProblemKind.DuplicateKey, TableRuleIds.DuplicateKey, message, null,
@@ -359,7 +366,19 @@ namespace mbi.platform.editing
             return cell.Kind == CellKind.Text ? "the text '" + Quote(cell.Text) + "'" : cell.ToString();
         }
 
-        private static string Quote(string text)
+        /// <summary>
+        /// Sheet rows as a message names them: "row 9", or "rows 5, 9, 12", the first five named and the rest counted
+        /// ("rows 1, 2, 3, 4, 5 and 2 more"), in the order given; there is at least one.
+        /// </summary>
+        internal static string NameRows(IReadOnlyList<int> rows)
+        {
+            string named = string.Join(", ", rows.Take(RowsNamed).Select(row => row.ToString(CultureInfo.InvariantCulture)));
+            if (rows.Count > RowsNamed) named += " and " + (rows.Count - RowsNamed).ToString(CultureInfo.InvariantCulture) + " more";
+            return (rows.Count == 1 ? "row " : "rows ") + named;
+        }
+
+        /// <summary>A key or a value as a message quotes it: cut after 40 characters, never inside a surrogate pair.</summary>
+        internal static string Quote(string text)
         {
             if (text.Length <= QuotedLength) return text;
             int length = char.IsHighSurrogate(text[QuotedLength - 1]) ? QuotedLength - 1 : QuotedLength;

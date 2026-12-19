@@ -70,6 +70,7 @@ namespace mbi.rebarx.ui
                 [PileTables.LapLongitudinal] = ("Longitudinal lap", BarDiameters),
                 [PileTables.LapSpiral] = ("Spiral lap", BarDiameters),
                 [PileTables.LapRing] = ("Ring lap", BarDiameters),
+                [PileTables.Projection] = ("Bar projection", BarDiameters),
                 [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),
@@ -93,7 +94,7 @@ namespace mbi.rebarx.ui
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [Millimetres] = "millimetres",
-            [BarDiameters] = "laps in bar diameters (Ø)",
+            [BarDiameters] = "laps and the projection in bar diameters (Ø)",
             [Metres] = "metres",
         };
 
@@ -102,7 +103,9 @@ namespace mbi.rebarx.ui
         static RebarXTables()
         {
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
-                                                      + " unless it gives its own.", new Column[]
+                                                      + " unless it gives its own. The longitudinal bars that reach the cut-off run "
+                                                      + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none.",
+                           new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
                 Number(PileTables.LapLongitudinal),
@@ -119,6 +122,9 @@ namespace mbi.rebarx.ui
                 Option<CutLengthRounding>(PileTables.CutLengthRounding),
                 Option<BarShapeReference>(PileTables.BarShapeReference, BarShapes.Name),
                 Option<KeyPlanPiles>(PileTables.KeyPlanPiles),
+                // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»
+                // on #660 issuecomment-7834487602); the engineer types the project's own, or clears it.
+                Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -197,8 +203,8 @@ namespace mbi.rebarx.ui
         public static string HeaderOf(string table, string column) => Spec(table, column).Header;
 
         /// <summary>
-        /// The Settings row creation writes, by header: the stock length, the minimum clear spacing and the cover at
-        /// the core's defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by
+        /// The Settings row creation writes, by header: the stock length, the bars' projection into the pile cap, the
+        /// minimum clear spacing and the cover at the core's defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by
         /// the project's code (the owner's answer 1 on the input tables' page). No other table gets a row.
         /// </summary>
         public static IReadOnlyDictionary<string, CellValue> StartingSettingsRow()

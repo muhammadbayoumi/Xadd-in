@@ -97,6 +97,8 @@ namespace Platform.Tests.Editing
                 new[] { new ColumnSpec("Mark", ColumnType.Text, true), new ColumnSpec(" MARK", ColumnType.Text, false) }, Layout));
             Assert.Throws<ArgumentException>(() => new TableSchema("piles", "RebarX Piles", new[] { "Mark" }, columns, Layout));
             Assert.Throws<ArgumentException>(() => new TableSchema(" ", "RebarX_Piles", new[] { "Mark" }, columns, Layout));
+            // A '/' would end a row's reference early (TableEntities, #842).
+            Assert.Throws<ArgumentException>(() => new TableSchema("pile/s", "RebarX_Piles", new[] { "Mark" }, columns, Layout));
             Assert.Throws<ArgumentException>(() => new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, new ColumnSpec[0], Layout));
             // With no key to look up, only the column check can refuse a table without columns (#307, tests SF-4).
             Assert.Throws<ArgumentException>(() => new TableSchema("settings", "RebarX_Settings", new string[0], new ColumnSpec[0], Layout));

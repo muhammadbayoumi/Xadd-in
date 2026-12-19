@@ -70,6 +70,7 @@ namespace RebarX.UI.Tests
                     "Cut length rounding | Choice | optional |  | Twenty five mm; One mm",
                     "Bar shape reference | Choice | optional |  | BS 8666:2005",
                     "Key plan piles | Choice | optional |  | Type; Project; Chosen piles",
+                    "Bar projection | Number | optional | Ø",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -136,7 +137,9 @@ namespace RebarX.UI.Tests
             string[] expected =
             {
                 "The project's values, one row. A pile type takes its " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)
-                    + " unless it gives its own. Units: millimetres; laps in bar diameters (Ø).",
+                    + " unless it gives its own. The longitudinal bars that reach the cut-off run "
+                    + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection)
+                    + " above it, into the pile cap; a blank one runs none. Units: millimetres; laps and the projection in bar diameters (Ø).",
                 "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
                     + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
@@ -221,7 +224,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Creation_writes_the_preferences_row_with_its_laps_blank_and_the_cover_at_75()
+        public void Creation_writes_the_preferences_row_with_its_laps_blank_the_projection_at_40_and_the_cover_at_75()
         {
             IReadOnlyDictionary<string, CellValue> row = RebarXTables.StartingSettingsRow();
 
@@ -236,10 +239,12 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("Twenty five mm"),     // a new project rounds cut lengths up to 25 mm (#670)
                 CellValue.FromText("BS 8666:2005"),       // the bar-shapes reference, BS 8666:2005 first (#669)
                 CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
+                CellValue.FromNumber(PilePreferences.DefaultProjection),     // 40 bar diameters into the cap (#788, #660)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
             Assert.Equal(75, PilePreferences.DefaultCover);
+            Assert.Equal(40, PilePreferences.DefaultProjection);
         }
 
         /// <summary>

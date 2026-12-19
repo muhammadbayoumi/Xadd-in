@@ -79,6 +79,11 @@ namespace mbi.platform.drawing
             return !entity.IsEmpty && _shapes.TryGetValue(entity, out of) ? of : NoShapes;
         }
 
+        /// <summary>An entity's place in <see cref="Order"/>, or -1 for an empty entity or one the scene does not draw.</summary>
+        /// <param name="entity">The entity.</param>
+        public int PlaceOf(EntityRef entity)
+            => !entity.IsEmpty && _places.TryGetValue(entity, out int place) ? place : -1;
+
         /// <summary>
         /// The entity after <paramref name="current"/> in <see cref="Order"/>, or before it when
         /// <paramref name="forward"/> is false.
@@ -94,8 +99,8 @@ namespace mbi.platform.drawing
         public EntityRef Next(EntityRef current, bool forward)
         {
             if (Order.Count == 0) return default(EntityRef);
-            int place;
-            if (current.IsEmpty || !_places.TryGetValue(current, out place))
+            int place = PlaceOf(current);
+            if (place < 0)
                 return forward ? Order[0] : Order[Order.Count - 1];
             place += forward ? 1 : -1;
             return place < 0 || place >= Order.Count ? default(EntityRef) : Order[place];

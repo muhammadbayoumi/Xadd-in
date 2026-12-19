@@ -94,6 +94,8 @@ namespace mbi.platform.drawing
                 foreach (Primitive shape in layer.Primitives)
                 {
                     if (shape.Entity.IsEmpty) continue;
+                    // A label the renderer leaves out, too small or too large to draw, is not there to pick (#149, C2).
+                    if (shape is Label label && !SceneRenderer.LabelDrawn(view.PixelsOf(label.Size, label.Unit), view.Dpi)) continue;
 
                     // Only a candidate is measured: its bounds grown by its reach on the device, then by the tolerance.
                     Bounds grown = Culling.Grown(shape, view)
