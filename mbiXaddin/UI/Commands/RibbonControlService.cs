@@ -1494,6 +1494,10 @@ namespace mbiXaddin.UI.Commands
                     var v = plan.MenuViews[i];
                     slot.ScreenTip = null;
                     slot.SuperTip = null;
+                    // A slot is reused across rebinds: its icon is the current view's or none (#901 SHOULD-1).
+                    slot.Image = null;
+                    slot.OfficeImageId = string.Empty;
+                    slot.ShowImage = false;
                     ViewListMenuBuilder.ApplyView(slot, v, entityKey, _iconService, isLarge: false);
                     slot.Tag = "Export|" + entityKey + "|" + v.ViewKey;
                     slot.Click -= OnDynamicButtonClick;

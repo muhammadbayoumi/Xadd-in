@@ -75,6 +75,16 @@ namespace Sync.Tests
                 SourceTextGuard.Body(Service(), ApplySignature), StringComparison.Ordinal);
 
         [Fact]
+        public void A_reused_menu_button_drops_the_last_views_icon()
+        {
+            string body = SourceTextGuard.Body(Service(), ApplySignature);
+            int clear = body.IndexOf("slot.Image=null;slot.OfficeImageId=string.Empty;slot.ShowImage=false;", StringComparison.Ordinal);
+            Assert.True(clear >= 0, "a menu button keeps the icon of the view it showed before");
+            Assert.True(clear < body.IndexOf("ViewListMenuBuilder.ApplyView(", StringComparison.Ordinal),
+                "the icon is cleared after the view is applied");
+        }
+
+        [Fact]
         public void Rebinding_reapplies_split_buttons()
             => Assert.Contains("ApplyRowToSplitButton(",
                 SourceTextGuard.Body(Service(), "publicvoidRebindAllButtons()"), StringComparison.Ordinal);
