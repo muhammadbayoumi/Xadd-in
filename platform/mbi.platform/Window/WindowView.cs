@@ -30,6 +30,11 @@ namespace mbi.platform.window
         private readonly StatusLine _status;
         private readonly Sidebar _sidebar;
         private readonly DrawnFrame _frame;
+        // MOCK (#961)
+        private readonly ButtonPart _g4;
+        private readonly ButtonPart _g1;
+        private readonly List<Image> _menuImages = new List<Image>();
+        private ShellViewInfo _info;
         // Each page's body, made once when the page first opens (IShellContent.CreatePageBody), and owned here.
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         private WindowTheme _theme;
@@ -52,12 +57,18 @@ namespace mbi.platform.window
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
+            _top.Title.Click += (s, e) => OpenTitleMenu();
             _status = new StatusLine(theme);
             _page = new PageArea(theme, theme.Page, api);
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
             // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2's
             // waits on the account menu G4, which part 5 builds (#807, 2c).
-            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)) { Dock = DockStyle.Fill };
+            // MOCK (#961): B2 opens G4; G4's Settings and Language open F; A2.1's title opens G1.
+            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null),
+                new ButtonPart("B2", id => id == WindowButtons.AccountId ? new ButtonAction(() => OpenAccountMenu()) : null)) { Dock = DockStyle.Fill };
+            _g4 = new ButtonPart("G4", id => id == "g4.settings" ? new ButtonAction(() => OpenSettings(null))
+                : id == "g4.language" ? new ButtonAction(() => OpenSettings("f2.language")) : null);
+            _g1 = new ButtonPart("G1", id => null);
             _width.Sidebar.Controls.Add(_sidebar);
             _sidebar.Pages.PageChosen += OnPageChosen;
             _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
@@ -106,6 +117,7 @@ namespace mbi.platform.window
             _sidebar.Pages.Fill(content);
             OpenPage(FirstPage(content));
             Name(info);
+            _info = info;
             _sidebar.ShowAccount(info);
             // The host sets Frame after it makes the view and before Show, on a window whose handle exists: the frame is
             // taken here, once Windows can ask it.
@@ -237,7 +249,49 @@ namespace mbi.platform.window
                 _openPage = pageId;
             }
             _sidebar.Pages.ShowOpen(pageId);
+            _top.SetTitle(_shown?.Page(pageId)?.Title);
         }
+
+        /// <summary>MOCK (#961): opens G4 above B2, as Claude opens it.</summary>
+        internal ContextMenuStrip OpenAccountMenu()
+        {
+            ShellAccount account = _info?.Account;
+            string who = account == null ? _info?.ProductName : account.Name + " \u00B7 " + account.Plan;
+            ContextMenuStrip menu = WindowMenus.Account(_g4, who, _theme, _window.Dpi, _top.Title.Font, _menuImages);
+            AccountButton button = _sidebar.Account;
+            ToolStrip foot = _sidebar.Foot;
+            Rectangle at = button.Bounds;
+            menu.Show(foot, new Point(at.Left, at.Top), ToolStripDropDownDirection.AboveRight);
+            Opened = menu;
+            return menu;
+        }
+
+        /// <summary>MOCK (#961): opens G1 under A2.1's title.</summary>
+        internal ContextMenuStrip OpenTitleMenu()
+        {
+            ContextMenuStrip menu = WindowMenus.Title(_g1, null, _theme, _window.Dpi, _top.Title.Font, _menuImages);
+            ToolStripItem title = _top.Title;
+            menu.Show(title.Owner, new Point(title.Bounds.Left, title.Bounds.Bottom));
+            Opened = menu;
+            return menu;
+        }
+
+        /// <summary>MOCK (#961): opens F over the dimmed window, at a section, or Appearance.</summary>
+        internal SettingsSheet OpenSettings(string section)
+        {
+            Rectangle client = _window.RectangleToScreen(_window.ClientRectangle);
+            var scrim = new SettingsScrim(_root) { Bounds = client };
+            scrim.Show(_window);
+            var sheet = new SettingsSheet(_theme, _window.Dpi, section, typeof(WindowView).Assembly.GetName().Version.ToString());
+            sheet.Place(client);
+            sheet.FormClosed += (s, e) => { scrim.Close(); scrim.Dispose(); sheet.Dispose(); };
+            sheet.Show(scrim);
+            Opened = sheet;
+            return sheet;
+        }
+
+        /// <summary>MOCK (#961): the menu or sheet part 5 opened last, for the gallery's markers.</summary>
+        internal Control Opened { get; private set; }
 
         // B1b's fold glyphs are File Explorer's chevrons (the window study's chevron-down and chevron-right, oxygen#7), dark
         // in a dark pack; a contrast theme takes Windows' own look back.

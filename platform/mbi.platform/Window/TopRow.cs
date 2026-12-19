@@ -28,6 +28,9 @@ namespace mbi.platform.window
 
         private readonly CaptionButtons _caption;
         private readonly ToolStrip _a1;
+        // MOCK (#961): A2.1, the page's title and ⌄, which opens G1 (stage 3 point 1).
+        private readonly ToolStrip _a2;
+        private readonly ToolStripDropDownButton _title;
         private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
         private readonly List<Image> _images = new List<Image>();
         private WindowTheme _theme;
@@ -82,11 +85,32 @@ namespace mbi.platform.window
                 _a1.Items.Add(button);
             }
 
+            _a2 = new ToolStrip
+            {
+                Name = "A2", Dock = DockStyle.None, GripStyle = ToolStripGripStyle.Hidden, CanOverflow = false, AutoSize = false,
+                TabStop = true, AccessibleName = "Page", ShowItemToolTips = true,
+            };
+            _title = new ToolStripDropDownButton { Name = "a2.title", ShowDropDownArrow = true, AutoToolTip = false, Visible = false };
+            _a2.Items.Add(_title);
             _caption = new CaptionButtons(theme, api);
+            Controls.Add(_a2);
             Controls.Add(_a1);
             Controls.Add(_caption);
             ApplyTheme(theme);
             ApplyDpi(DpiScale.Default);
+        }
+
+        /// <summary>MOCK (#961): A2.1, the open page's title, whose ⌄ opens G1.</summary>
+        public ToolStripDropDownButton Title => _title;
+
+        /// <summary>MOCK (#961): shows the open page's title; null hides it.</summary>
+        public void SetTitle(string title)
+        {
+            _title.Text = title ?? "";
+            _title.Visible = title != null;
+            _title.ToolTipText = title == null ? null : title + "\nPage menu";
+            _title.AccessibleName = title;
+            PerformLayout();
         }
 
         /// <summary>A3, the caption buttons.</summary>
@@ -121,6 +145,9 @@ namespace mbi.platform.window
             BackColor = theme.Background;
             _a1.BackColor = theme.Background;
             _a1.Renderer = new WindowRenderer(theme, () => _dpi);
+            _a2.BackColor = theme.Background;
+            _a2.ForeColor = theme.Foreground;
+            _a2.Renderer = new WindowRenderer(theme, () => _dpi);
             _caption.ApplyTheme(theme);
             DrawButtons();
         }
@@ -130,6 +157,7 @@ namespace mbi.platform.window
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             _caption.ApplyDpi(_dpi);
             Height = Scale(WindowSizes.TopRowHeight);
+            _a2.Font = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Scale(14), FontStyle.Regular, GraphicsUnit.Pixel);
             DrawButtons();
         }
 
@@ -148,6 +176,8 @@ namespace mbi.platform.window
                 CaptionPart part = _caption.PartAt(new Point(p.X - _caption.Left, p.Y - _caption.Top));
                 return part == CaptionPart.Maximize ? DrawnFrame.HTMAXBUTTON : DrawnFrame.HTCLIENT;
             }
+            if (_a2.Bounds.Contains(p) && _a2.GetItemAt(new Point(p.X - _a2.Left, p.Y - _a2.Top)) is ToolStripItem t && t.Visible)
+                return DrawnFrame.HTCLIENT;
             if (_a1.Bounds.Contains(p))
             {
                 ToolStripItem item = _a1.GetItemAt(new Point(p.X - _a1.Left, p.Y - _a1.Top));
@@ -165,6 +195,8 @@ namespace mbi.platform.window
             _caption.Bounds = new Rectangle(Math.Max(0, ClientSize.Width - width), 0, width, height);
             int a1 = Math.Min(_a1.PreferredSize.Width, Math.Max(0, ClientSize.Width - width));
             _a1.Bounds = new Rectangle(0, 0, a1, height);
+            int a2 = Math.Min(_a2.PreferredSize.Width, Math.Max(0, ClientSize.Width - width - a1));
+            _a2.Bounds = new Rectangle(a1, 0, a2, height);
         }
 
         protected override void OnPaint(PaintEventArgs e)

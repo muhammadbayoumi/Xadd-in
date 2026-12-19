@@ -93,6 +93,19 @@ namespace mbi.gallery
                 yield return Part3(pack.Item1 + "-empty-menu", pack.Item2, null, OpenChoice);
                 yield return Part3(pack.Item1 + "-loading", pack.Item2, page => page.State = PageState.Loading, null);
             }
+            // MOCK (#961): part 5's states, F and the menus G, in Clay light and dark.
+            foreach (var pack in new[] { Tuple.Create("clay-light", PackRegistry.ClayLight), Tuple.Create("clay-dark", PackRegistry.ClayDark) })
+            {
+                yield return Part5(pack.Item1 + "-p5-account-menu", pack.Item2, v => Call(v, "OpenAccountMenu"), new[] { Sizes[1], Sizes[2] });
+                yield return Part5(pack.Item1 + "-p5-title-menu", pack.Item2, v => Call(v, "OpenTitleMenu"), new[] { Sizes[2] });
+                yield return Part5(pack.Item1 + "-p5-settings-appearance", pack.Item2, v => Call(v, "OpenSettings", (object)null), Sizes);
+                yield return Part5(pack.Item1 + "-p5-settings-accessibility", pack.Item2, v => Call(v, "OpenSettings", "f2.accessibility"), new[] { Sizes[2] });
+                yield return Part5(pack.Item1 + "-p5-settings-language", pack.Item2, v => Call(v, "OpenSettings", "f2.language"), new[] { Sizes[2] });
+                yield return Part5(pack.Item1 + "-p5-settings-window", pack.Item2, v => Call(v, "OpenSettings", "f2.window"), new[] { Sizes[0], Sizes[2] });
+                yield return Part5(pack.Item1 + "-p5-settings-about", pack.Item2, v => Call(v, "OpenSettings", "f2.about"), new[] { Sizes[2] });
+                yield return Part5(pack.Item1 + "-p5-settings-search", pack.Item2, v => Search(Call(v, "OpenSettings", (object)null), "side"), new[] { Sizes[2] });
+                yield return Part5(pack.Item1 + "-p5-settings-search-none", pack.Item2, v => Search(Call(v, "OpenSettings", (object)null), "grid"), new[] { Sizes[2] });
+            }
             yield return Part3("clay-light-empty-text", PackRegistry.ClayLight, page => { }, null, null, emptyText: true);
         }
 
@@ -102,6 +115,49 @@ namespace mbi.gallery
             return new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, () => Open(WindowTheme.From(pack), arrange, emptyText, SidebarCollapse.Hidden, FixtureAccount),
                 form => form.Visible, Markers, press);
         }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView> Views =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView>();
+
+        private static Scenario Part5(string state, Pack pack, Action<WindowView> press, ScenarioSize[] sizes)
+        {
+            return new Scenario(Surface, state, sizes, ShowMode.Modeless,
+                () => Open(WindowTheme.From(pack), null, false, SidebarCollapse.Hidden, FixtureAccount),
+                form => form.Visible, Part5Markers, form =>
+                {
+                    WindowView view;
+                    if (!Views.TryGetValue(form, out view)) throw new InvalidOperationException("No view for the window.");
+                    if (form.Visible) press(view);
+                    else form.Shown += (s, e) => form.BeginInvoke((Action)(() => press(view)));
+                });
+        }
+
+        // Part 5's markers: the window, then the open menu's items or the sheet's parts.
+        private static IEnumerable<Marker> Part5Markers(Form form)
+        {
+            yield return new Marker("The window", form);
+            WindowView view;
+            if (!Views.TryGetValue(form, out view)) yield break;
+            object opened = typeof(WindowView).GetProperty("Opened", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(view);
+            if (opened is ToolStripDropDown menu)
+            {
+                yield return new Marker(menu.AccessibleName + " menu", menu);
+                yield break;
+            }
+            if (opened is Form sheet)
+            {
+                yield return new Marker("F, Settings", sheet);
+                var parts = (IEnumerable<Control>)sheet.GetType().GetMethod("Parts", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(sheet, null);
+                foreach (Control part in parts) yield return new Marker(part.Name.Length > 0 ? part.Name : part.AccessibleName ?? part.GetType().Name, part);
+            }
+        }
+
+        // The view's part-5 calls are internal to mbi.platform: called by name, as the gallery reads Pulses.
+        private static object Call(WindowView view, string name, params object[] args) =>
+            typeof(WindowView).GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(view, args);
+
+        private static void Search(object sheet, string words) =>
+            sheet.GetType().GetMethod("SearchFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).Invoke(sheet, new object[] { words });
 
         // C1's choice, found by its name and pressed as a click presses it: its menu opens under it.
         private static void OpenChoice(Form form)
@@ -170,6 +226,7 @@ namespace mbi.gallery
                     view.SidebarCollapse = collapse;
                 }
                 WindowView shown = view;
+                Views.Add(window, view);
                 window.Disposed += (s, e) =>
                 {
                     shown.Dispose();

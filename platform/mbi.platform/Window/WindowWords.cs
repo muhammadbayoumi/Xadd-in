@@ -39,6 +39,29 @@ namespace mbi.platform.window
                 // B2: the account button, as #181's map names the row and Supabase's sidebar footer names its first item
                 // (sidebar.mdx@86c813ec:629).
                 case WindowButtons.AccountId: return "Account";
+                // MOCK (#961): G4's, G1's and A2's words, Claude's as the window study lists them (oxygen#7, buttons.md).
+                case "g4.settings": return "Settings";
+                case "g4.usage": return "Usage";
+                case "g4.language": return "Language";
+                case "g4.help": return "Help";
+                case "g4.feedback": return "Send feedback";
+                case "g4.upgrade": return "Upgrade plan";
+                case "g4.get-apps": return "Get apps and extensions";
+                case "g4.log-out": return "Log out";
+                case "g1.share": return "Share";
+                case "g1.export": return "Export";
+                case "g1.open-in-web": return "Open in web";
+                case "g1.pin": return "Pin";
+                case "g1.install-as-app": return "Install as app";
+                case "g1.rename": return "Rename";
+                case "g1.duplicate": return "Duplicate";
+                case "g1.add-to-project": return "Add to project";
+                case "g1.refresh": return "Refresh";
+                case "g1.details": return "Details";
+                case "g1.give-feedback": return "Give feedback";
+                case "g1.delete": return "Delete";
+                case "a2.more": return "More actions";
+                case "f1.close": return "Close";
                 default: return id;
             }
         }

@@ -37,6 +37,39 @@ namespace mbi.platform.window
             // B1a's top block (W-S6 part 2b, #807): New, Search, Projects, Artifacts and Plugins.
             { "plus", new[] { "path M5 12h14", "path M12 5v14" } },
             { "search", new[] { "circle 11 11 8", "path m21 21-4.3-4.3" } },
+            // MOCK (#961): part 5's glyphs, from Oxygen's copy of lucide-static 0.436.0 (drafts/mbi-window/icons/lucide/).
+            { "user", new[] { "path M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "circle 12 7 4" } },
+            { "credit-card", new[] { "rect 2 5 20 14 2", "line 2 10 22 10" } },
+            { "concierge-bell", new[] { "path M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z", "path M20 16a8 8 0 1 0-16 0", "path M12 4v4", "path M10 4h4" } },
+            { "briefcase", new[] { "path M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16", "rect 2 6 20 14 2" } },
+            { "bell", new[] { "path M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "path M10.3 21a1.94 1.94 0 0 0 3.4 0" } },
+            { "shield", new[] { "path M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" } },
+            { "heart", new[] { "path M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" } },
+            { "code-xml", new[] { "path m18 16 4-4-4-4", "path m6 8-4 4 4 4", "path m14.5 4-5 16" } },
+            { "settings", new[] { "path M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "circle 12 12 3" } },
+            { "gauge", new[] { "path m12 14 4-4", "path M3.34 19a10 10 0 1 1 17.32 0" } },
+            { "globe", new[] { "circle 12 12 10", "path M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "path M2 12h20" } },
+            { "circle-help", new[] { "circle 12 12 10", "path M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", "path M12 17h.01" } },
+            { "message-circle", new[] { "path M7.9 20A9 9 0 1 0 4 16.1L2 22Z" } },
+            { "circle-arrow-up", new[] { "circle 12 12 10", "path m16 12-4-4-4 4", "path M12 16V8" } },
+            { "monitor-smartphone", new[] { "path M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8", "path M10 19v-3.96 3.15", "path M7 19h5", "rect 16 12 6 10 2" } },
+            { "log-out", new[] { "path M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "polyline 16 17 21 12 16 7", "line 21 12 9 12" } },
+            { "arrow-down-to-line", new[] { "path M12 17V3", "path m6 11 6 6 6-6", "path M19 21H5" } },
+            { "external-link", new[] { "path M15 3h6v6", "path M10 14 21 3", "path M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" } },
+            { "pin", new[] { "path M12 17v5", "path M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" } },
+            { "laptop", new[] { "path M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16" } },
+            { "pencil", new[] { "path M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "path m15 5 4 4" } },
+            { "copy", new[] { "rect 8 8 14 14 2", "path M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" } },
+            { "info", new[] { "circle 12 12 10", "path M12 16v-4", "path M12 8h.01" } },
+            { "megaphone", new[] { "path m3 11 18-5v12L3 14v-3z", "path M11.6 16.8a3 3 0 1 1-5.8-1.6" } },
+            { "trash-2", new[] { "path M3 6h18", "path M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "path M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "line 10 11 10 17", "line 14 11 14 17" } },
+            { "x", new[] { "path M18 6 6 18", "path m6 6 12 12" } },
+            { "palette", new[] { "circle 13.5 6.5 .5", "circle 17.5 10.5 .5", "circle 8.5 7.5 .5", "circle 6.5 12.5 .5", "path M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" } },
+            { "accessibility", new[] { "circle 16 4 1", "path m18 19 1-7-6 1", "path m5 8 3-3 5.5 3-2.36 3.5", "path M4.24 14.5a5 5 0 0 0 6.88 6", "path M13.76 17.5a5 5 0 0 0-6.88-6" } },
+            { "app-window", new[] { "rect 2 4 20 16 2", "path M10 4v4", "path M2 8h20", "path M6 4v4" } },
+            { "monitor", new[] { "rect 2 3 20 14 2", "line 8 21 16 21", "line 12 17 12 21" } },
+            { "sun", new[] { "circle 12 12 4", "path M12 2v2", "path M12 20v2", "path m4.93 4.93 1.41 1.41", "path m17.66 17.66 1.41 1.41", "path M2 12h2", "path M20 12h2", "path m6.34 17.66-1.41 1.41", "path m19.07 4.93-1.41 1.41" } },
+            { "moon", new[] { "path M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" } },
             { "archive", new[] { "rect 2 3 20 5 1", "path M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "path M10 12h4" } },
             { "layers-2", new[] { "path m16.02 12 5.48 3.13a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74L7.98 12", "path M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74Z" } },
             { "unplug", new[] { "path m19 5 3-3", "path m2 22 3-3", "path M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z", "path M7.5 13.5 10 11", "path M10.5 16.5 13 14", "path m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" } },
@@ -381,6 +414,7 @@ namespace mbi.platform.window
             PointF start = PointF.Empty;
             char command = 'M';
             bool first = true;
+            PointF? lastControl = null;
             while (!tokens.AtEnd)
             {
                 if (tokens.NextIsCommand) command = tokens.Command();
@@ -424,8 +458,20 @@ namespace mbi.platform.window
                         var c2 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
                         var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
                         path.AddBezier(current, c1, c2, to);
+                        lastControl = c2;
                         current = to;
-                        break;
+                        continue;
+                    }
+                    case 'S':
+                    {
+                        // MOCK (#961): the smooth cubic palette uses; its first control reflects the last C or S's second.
+                        var c1 = lastControl.HasValue ? new PointF(2 * current.X - lastControl.Value.X, 2 * current.Y - lastControl.Value.Y) : current;
+                        var c2 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        path.AddBezier(current, c1, c2, to);
+                        lastControl = c2;
+                        current = to;
+                        continue;
                     }
                     case 'A':
                     {
@@ -444,6 +490,7 @@ namespace mbi.platform.window
                     default:
                         throw new FormatException("Path command '" + command + "' is not one the window draws.");
                 }
+                lastControl = null;
             }
         }
 

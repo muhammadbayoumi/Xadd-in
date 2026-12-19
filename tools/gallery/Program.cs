@@ -19,7 +19,11 @@ namespace mbi.gallery
                 using (var picker = new PickerForm(ScenarioCatalog.All)) Application.Run(picker);
                 return 0;
             }
-            return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
+            // MOCK (#961): capture part 5's states only (a branch that never merges).
+            string state = Environment.GetEnvironmentVariable("MBI_GALLERY_STATE");
+            var scenarios = string.IsNullOrEmpty(state) ? ScenarioCatalog.All
+                : System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(ScenarioCatalog.All, x => x.State.Contains(state)));
+            return RunCommand(parsed, scenarios, Console.Error);
         }
 
         /// <summary>
