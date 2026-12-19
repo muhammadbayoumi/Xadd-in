@@ -151,7 +151,9 @@ namespace mbi.platform.window
             _page = page;
             _body = body;
             SuspendLayout();
-            _banners.Show(page?.Banners ?? new PageBanner[0], samePage, _theme, _colours, _dpi);
+            WindowPage shownPage = page;
+            _banners.Show(page?.Banners ?? new PageBanner[0], samePage, _theme, _colours, _dpi,
+                (id, focused) => CloseBanner(shownPage, id, focused));
             ShowState(page, body, samePage);
             ResumeLayout(true);
         }
@@ -162,9 +164,10 @@ namespace mbi.platform.window
             Control wanted;
             if (page == null) wanted = body;
             else if (state == PageState.Loading)
-                wanted = samePage && _state is Skeleton ? _state : new Skeleton(_colours, _dpi, page.Title);
+                wanted = samePage && _state is Skeleton kept && kept.Title == page.Title ? _state : new Skeleton(_colours, _dpi, page.Title);
             else if (state == PageState.Empty || body == null)
-                wanted = samePage && _state is EmptyState ? _state : new EmptyState(_theme, _colours, page, _font, _dpi);
+                wanted = samePage && _state is EmptyState held && held.Key == EmptyState.KeyOf(page)
+                    ? _state : new EmptyState(_theme, _colours, page, _font, _dpi);
             else wanted = body;
 
             ((wanted as Skeleton))?.SetTop(_banners.HasBanners);
@@ -181,7 +184,7 @@ namespace mbi.platform.window
                 _content.Controls.Add(wanted);
             }
             _state = wanted;
-            (wanted as EmptyState)?.Refresh(_page);
+            (wanted as EmptyState)?.Refresh(page);
         }
 
         // C's words are Supabase's text-sm, 14 (admonition.mdx@86c813ec; Fluent InfoBar's message is 14 too), in the profile's
@@ -192,9 +195,17 @@ namespace mbi.platform.window
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             Font old = _font;
             _font = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, _dpi), FontStyle.Regular, GraphicsUnit.Pixel);
-            Font = _font;
+            // C's own parts take the font; the hosted body keeps its own (C1.7, round 2 R2-S6).
+            _banners.Font = _font;
             Show(_page, _body, true);
             old?.Dispose();
+        }
+
+        // The banners' cap is half of C's height: a new height lays them out again.
+        protected override void OnResize(EventArgs eventargs)
+        {
+            base.OnResize(eventargs);
+            _banners?.PerformLayout();
         }
 
         /// <summary>The DPI C draws at: the window's, from the nearest C a control is in.</summary>
@@ -226,9 +237,10 @@ namespace mbi.platform.window
         // A user's × closes an Info or Warning banner (Fluent InfoBar's IsClosable); the product shows it again by its id. The
         // × calls this after its click has returned (BeginInvoke), so no control is freed inside its own handler; the focus
         // it held goes to the next banner, else the one before, else the page (stage 5 round 1, S3).
-        internal void CloseBanner(string id, bool hadFocus)
+        internal void CloseBanner(WindowPage shown, string id, bool hadFocus)
         {
-            if (_page == null) return;
+            // A × pressed just before another page opened closes nothing there (round 2, optional 1).
+            if (_page == null || !ReferenceEquals(shown, _page)) return;
             int place = _banners.IndexOf(id);
             if (!_page.Close(id)) return;
             Show(_page, _body);
@@ -250,7 +262,7 @@ namespace mbi.platform.window
 
         internal ActionButton(PageAction action)
         {
-            _slot = new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action);
+            _slot = SlotOf(action);
             Name = action.Id;
             Text = action.Label;
             AccessibleName = action.Label;
@@ -275,11 +287,34 @@ namespace mbi.platform.window
                 : _slot.ReasonText ?? (_slot.Reason == InactiveReason.NotDecided ? WindowWords.NotDecided : null);
         }
 
-        internal static bool CanRun(PageAction action)
+        /// <summary>Puts a product's new action in the place, for a banner shown again in the same shape (round 2, R2-S2).</summary>
+        internal void Take(PageAction action)
         {
-            var slot = new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action);
-            return slot.State == ButtonState.Active;
+            Refuse(action);
+            _slot.Put(action);
+            Read();
         }
+
+        /// <summary>The place for a product's action in C.</summary>
+        internal static ButtonSlot SlotOf(PageAction action)
+        {
+            Refuse(action);
+            return new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, action.Action);
+        }
+
+        // C's actions run at once: an action that asks first needs the window's confirm (G2), which C does not hold. It is
+        // refused when C is given it, not when it is pressed (round 2, R2-S3: ButtonSlot.Press throws for it).
+        private static void Refuse(PageAction action)
+        {
+            if (action.Action?.ConfirmText != null)
+                throw new ArgumentException("C's action '" + action.Id + "' asks first; C's banners and empty state hold "
+                    + "actions that run at once, with no confirm text.", nameof(action));
+        }
+
+        /// <summary>Whether two actions are drawn the same: id, words and glyph.</summary>
+        internal static bool SameShape(PageAction a, PageAction b) =>
+            string.Equals(a.Id, b.Id, StringComparison.Ordinal) && string.Equals(a.Label, b.Label, StringComparison.Ordinal)
+            && string.Equals(a.Glyph, b.Glyph, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -296,22 +331,27 @@ namespace mbi.platform.window
             _area = area;
         }
 
+        // The banners take at most half of C's height; past it they scroll on their own, so the body, the empty state or
+        // the skeleton under them keeps the other half (round 2, R2-M1). The scroll bar is Windows' own (the native row).
+        private const int MostShare = 50;
+
         internal bool HasBanners => _bars.Count > 0;
 
         internal int IndexOf(string id) => _bars.FindIndex(b => string.Equals(b.Id, id, StringComparison.Ordinal));
 
-        internal void Show(IReadOnlyList<PageBanner> banners, bool keep, WindowTheme theme, PageColours colours, int dpi)
+        internal void Show(IReadOnlyList<PageBanner> banners, bool keep, WindowTheme theme, PageColours colours, int dpi,
+            Action<string, bool> close)
         {
             var next = new List<BannerBar>();
             foreach (PageBanner banner in banners)
             {
-                BannerBar bar = keep ? _bars.FirstOrDefault(b => b.Shows(banner)) : null;
+                BannerBar bar = keep ? _bars.FirstOrDefault(b => !next.Contains(b) && b.Shows(banner)) : null;
                 if (bar == null)
                 {
-                    bar = new BannerBar(theme, colours, banner, _area.CloseBanner, dpi);
+                    bar = new BannerBar(theme, colours, banner, close, dpi);
                     Controls.Add(bar);
                 }
-                else bar.ReadActions();
+                else bar.Take(banner, close);
                 next.Add(bar);
             }
             foreach (BannerBar gone in _bars.Where(b => !next.Contains(b)).ToList())
@@ -338,15 +378,30 @@ namespace mbi.platform.window
             base.OnLayout(levent);
             int dpi = _area.Dpi;
             int pad = DpiScale.ToPixels(PageArea.Gap, dpi), gap = DpiScale.ToPixels(8, dpi);
-            int width = Math.Max(1, Width - 2 * pad), y = pad;
+            int most = Math.Max(DpiScale.ToPixels(48, dpi) + pad, _area.Height * MostShare / 100);
+            int total = Total(Math.Max(1, Width - 2 * pad), pad, gap);
+            bool scrolls = _bars.Count > 0 && total > most;
+            int width = Math.Max(1, Width - 2 * pad - (scrolls ? SystemInformation.VerticalScrollBarWidth : 0));
+            if (scrolls) total = Total(width, pad, gap);
+            int y = pad + (scrolls ? AutoScrollPosition.Y : 0);
             foreach (BannerBar bar in _bars)
             {
                 int h = bar.HeightFor(width);
                 bar.SetBounds(pad, y, width, h);
                 y += h + gap;
             }
-            int height = _bars.Count == 0 ? 0 : y - gap;
+            AutoScroll = scrolls;
+            AutoScrollMinSize = scrolls ? new Size(0, total) : Size.Empty;
+            int height = _bars.Count == 0 ? 0 : Math.Min(total, most);
             if (Height != height) Height = height;
+        }
+
+        private int Total(int width, int pad, int gap)
+        {
+            if (_bars.Count == 0) return 0;
+            int y = pad;
+            foreach (BannerBar bar in _bars) y += bar.HeightFor(width) + gap;
+            return y - gap;
         }
     }
 
@@ -360,7 +415,8 @@ namespace mbi.platform.window
     {
         private readonly int _dpi;
         private readonly PageColours _colours;
-        private readonly PageBanner _banner;
+        private PageBanner _banner;
+        private Action<string, bool> _onClose;
         private readonly List<ActionButton> _buttons = new List<ActionButton>();
         private readonly BannerClose _close;
         private readonly bool _rtl;
@@ -373,6 +429,7 @@ namespace mbi.platform.window
             _dpi = dpi;
             _colours = colours;
             _banner = banner;
+            _onClose = close;
             _rtl = Bidi.IsRightToLeft(banner.Text);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
@@ -394,7 +451,8 @@ namespace mbi.platform.window
                 _close.Click += (s, e) =>
                 {
                     bool focused = _close.Focused;
-                    BeginInvoke((Action)(() => close(id, focused)));
+                    Action<string, bool> onClose = _onClose;
+                    BeginInvoke((Action)(() => onClose(id, focused)));
                 };
                 Controls.Add(_close);
             }
@@ -402,19 +460,26 @@ namespace mbi.platform.window
 
         internal string Id => _banner.Id;
 
-        /// <summary>Whether this bar draws <paramref name="banner"/> as it is: the same id, words, kind and actions.</summary>
+        /// <summary>
+        /// Whether this bar draws <paramref name="banner"/>'s shape: the same id, words, kind, and actions of the same id,
+        /// words and glyph. A product that makes its banners anew at each Redraw keeps its bars (round 2, R2-S2).
+        /// </summary>
         internal bool Shows(PageBanner banner)
         {
             if (ReferenceEquals(banner, _banner)) return true;
             return string.Equals(banner.Id, _banner.Id, StringComparison.Ordinal)
                 && string.Equals(banner.Text, _banner.Text, StringComparison.Ordinal)
                 && banner.Kind == _banner.Kind
-                && banner.Actions.SequenceEqual(_banner.Actions);
+                && banner.Actions.Count == _banner.Actions.Count
+                && banner.Actions.Zip(_banner.Actions, ActionButton.SameShape).All(same => same);
         }
 
-        internal void ReadActions()
+        /// <summary>Takes the product's banner of the same shape: its actions go into the buttons' places, read again.</summary>
+        internal void Take(PageBanner banner, Action<string, bool> close)
         {
-            foreach (ActionButton b in _buttons) b.Read();
+            _banner = banner;
+            _onClose = close;
+            for (int i = 0; i < _buttons.Count; i++) _buttons[i].Take(banner.Actions[i]);
         }
 
         internal bool FocusFirst()
@@ -446,7 +511,8 @@ namespace mbi.platform.window
         {
             var plan = new Plan { Buttons = new Rectangle[_buttons.Count] };
             int pad = Px(16), icon = Px(16), closeSize = _close != null ? Px(38) : 0;
-            int left = pad + icon + Px(14), right = width - pad - (closeSize > 0 ? closeSize - Px(8) : 0);
+            // The words and buttons end 8 before the ×'s box, else at the padding (round 2, R2-S5).
+            int left = pad + icon + Px(14), right = closeSize > 0 ? width - Px(8) - closeSize - Px(8) : width - pad;
             int buttonsW = 0, buttonH = 0;
             foreach (Button b in _buttons) { buttonsW += b.PreferredSize.Width + Px(8); buttonH = Math.Max(buttonH, b.PreferredSize.Height); }
             int lineH = TextRenderer.MeasureText("Ag", Font, new Size(int.MaxValue, 0), Wrap).Height;
@@ -478,7 +544,7 @@ namespace mbi.platform.window
             }
             if (_close != null)
                 plan.Close = new Rectangle(width - Px(8) - closeSize, Math.Max(Px(5), firstLine - closeSize / 2), closeSize, closeSize);
-            int height = beside ? top + rowH + Px(14) : by + buttonH + Px(16);
+            int height = beside ? top + rowH + Px(14) : by + buttonH + Px(14);
             plan.Height = Math.Max(height, Px(48));
             if (_rtl)
             {
@@ -535,6 +601,7 @@ namespace mbi.platform.window
         private readonly BannerKind _kind;
         private readonly int _dpi;
         private Bitmap _glyph;
+        private Color _glyphColour;
         private bool _hot;
         private bool _down;
 
@@ -549,7 +616,7 @@ namespace mbi.platform.window
             TabStop = true;
             Name = "C1.close";
             AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = "Close";
+            AccessibleName = WindowWords.CloseBanner;
             BackColor = colours.Fill(kind);
         }
 
@@ -577,6 +644,28 @@ namespace mbi.platform.window
             }
         }
 
+        // UI Automation's Invoke and a screen reader's default action press it, as a button's do (round 2, R2-S4).
+        protected override AccessibleObject CreateAccessibilityInstance() => new Pressable(this);
+
+        private sealed class Pressable : ControlAccessibleObject
+        {
+            private readonly BannerClose _owner;
+
+            internal Pressable(BannerClose owner) : base(owner)
+            {
+                _owner = owner;
+            }
+
+            public override string DefaultAction => "Press";
+
+            public override AccessibleRole Role => AccessibleRole.PushButton;
+
+            public override void DoDefaultAction()
+            {
+                if (_owner.Enabled) _owner.OnClick(EventArgs.Empty);
+            }
+        }
+
         protected override bool IsInputKey(Keys keyData) =>
             keyData == Keys.Enter || keyData == Keys.Space || base.IsInputKey(keyData);
 
@@ -597,8 +686,12 @@ namespace mbi.platform.window
                 fill = PackColours.Over(fill, Color.FromArgb(alpha, _colours.IsDark ? Color.White : Color.Black));
             }
             g.Clear(fill);
-            _glyph?.Dispose();
-            _glyph = LucideIcons.Draw("x", glyph, _dpi);
+            if (_glyph == null || _glyphColour != glyph)
+            {
+                _glyph?.Dispose();
+                _glyph = LucideIcons.Draw("x", glyph, _dpi);
+                _glyphColour = glyph;
+            }
             g.DrawImageUnscaled(_glyph, (Width - _glyph.Width) / 2, (Height - _glyph.Height) / 2);
             if (Focused)
             {
@@ -626,11 +719,13 @@ namespace mbi.platform.window
         private readonly System.Windows.Forms.Label _words;
         private readonly FlowLayoutPanel _row;
         private readonly List<ActionButton> _actions = new List<ActionButton>();
-        private readonly List<KeyValuePair<ToolStripItem, PageAction>> _items = new List<KeyValuePair<ToolStripItem, PageAction>>();
+        private readonly List<KeyValuePair<ToolStripItem, ButtonSlot>> _items = new List<KeyValuePair<ToolStripItem, ButtonSlot>>();
+        private readonly Button _choice;
 
         internal EmptyState(WindowTheme theme, PageColours colours, WindowPage page, Font font, int dpi)
         {
             _dpi = dpi;
+            Key = KeyOf(page);
             BackColor = theme.Background;
             _row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = theme.Background };
             if (page.EmptyChoice != null)
@@ -645,15 +740,14 @@ namespace mbi.platform.window
                 };
                 foreach (PageAction item in page.EmptyChoice.Items)
                 {
-                    PageAction chosen = item;
-                    var slot = new ButtonSlot(ButtonScope.PerProduct, item.Id, item.Glyph, item.Action);
+                    ButtonSlot slot = ActionButton.SlotOf(item);
                     ToolStripItem entry = menu.Items.Add(item.Label, null, (s, e) => slot.Press());
                     entry.Name = item.Id;
-                    _items.Add(new KeyValuePair<ToolStripItem, PageAction>(entry, chosen));
+                    _items.Add(new KeyValuePair<ToolStripItem, ButtonSlot>(entry, slot));
                 }
                 menu.Opening += (s, e) =>
                 {
-                    foreach (var pair in _items) pair.Key.Enabled = ActionButton.CanRun(pair.Value);
+                    foreach (var pair in _items) pair.Key.Enabled = pair.Value.State == ButtonState.Active;
                 };
                 // «▾» is drawn, not named: the button's name is the choice's label, its role a drop-down, and Alt+Down or
                 // F4 opens it as a combo box does (stage 5 round 1, S7).
@@ -670,6 +764,7 @@ namespace mbi.platform.window
                     if ((e.Alt && e.KeyCode == Keys.Down) || e.KeyCode == Keys.F4) { e.Handled = true; open(); }
                 };
                 choice.Disposed += (s, e) => menu.Dispose();
+                _choice = choice;
                 _row.Controls.Add(choice);
             }
             if (page.EmptyAction != null)
@@ -690,12 +785,32 @@ namespace mbi.platform.window
                 Controls.Add(_words);
             }
             Controls.Add(_row);
+            // C's font, given to the empty state itself, not through C to the hosted body (round 2, R2-S6); last, since a
+            // new font lays the state out.
+            if (font != null) Font = font;
         }
 
-        /// <summary>Reads its buttons' places again.</summary>
+        /// <summary>The page's empty shape this draws: its words, and its choice's and action's ids, words and glyphs.</summary>
+        internal string Key { get; }
+
+        internal static string KeyOf(WindowPage page)
+        {
+            Func<PageAction, string> one = a => a == null ? "-" : a.Id + "|" + a.Label + "|" + a.Glyph;
+            string choice = page.EmptyChoice == null ? "-"
+                : page.EmptyChoice.Id + "|" + page.EmptyChoice.Label + "[" + string.Join(";", page.EmptyChoice.Items.Select(one)) + "]";
+            return (page.EmptyText ?? "-") + "\n" + choice + "\n" + one(page.EmptyAction);
+        }
+
+        /// <summary>
+        /// Takes the page's actions of the same shape into the places and reads them again. The choice is pressable while
+        /// any of its items can run (round 2, optional 2).
+        /// </summary>
         internal void Refresh(WindowPage page)
         {
-            foreach (ActionButton b in _actions) b.Read();
+            if (page.EmptyAction != null && _actions.Count == 1) _actions[0].Take(page.EmptyAction);
+            if (page.EmptyChoice != null)
+                for (int i = 0; i < _items.Count && i < page.EmptyChoice.Items.Count; i++) _items[i].Value.Put(page.EmptyChoice.Items[i]);
+            if (_choice != null) _choice.Enabled = _items.Any(pair => pair.Value.State == ButtonState.Active);
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
@@ -769,7 +884,10 @@ namespace mbi.platform.window
                 | ControlStyles.ResizeRedraw, true);
             AccessibleRole = AccessibleRole.ProgressBar;
             AccessibleName = title;
+            Title = title;
         }
+
+        internal string Title { get; }
 
         internal void SetTop(bool underBanners)
         {

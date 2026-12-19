@@ -16,6 +16,9 @@ namespace mbi.platform.window
         /// </summary>
         public const string NotDecided = "Not available yet";
 
+        /// <summary>A banner's × (W-S6 part 3, #903): Fluent InfoBar's close button, named "Close".</summary>
+        public const string CloseBanner = "Close";
+
         /// <summary>The window's name for one of its own buttons, by its id in the button list (#267).</summary>
         /// <param name="id">The button's id.</param>
         /// <param name="open">For the sidebar toggle: whether the sidebar shows open now, so a press closes it.</param>
