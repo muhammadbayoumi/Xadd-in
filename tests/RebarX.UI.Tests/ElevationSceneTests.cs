@@ -677,6 +677,7 @@ namespace RebarX.UI.Tests
         [InlineData(1500.0, double.NaN, "CAP TOP \u22121.500", "SOFFIT 0.000")]      // a blank embedment is none: the soffit at the cut-off
         [InlineData(600.0, 0.0, "CAP TOP \u22120.600", "SOFFIT 0.000")]
         [InlineData(1000.0, 1000.0, "CAP TOP 0.000", "SOFFIT 1.000")]                // a cap no thicker than the embedment
+        [InlineData(600.0, 800.0, "CAP TOP 0.200", "SOFFIT 0.800")]                  // a cap thinner than its embedment: its top below the cut-off
         [InlineData(1234.0, 75.0, "CAP TOP \u22121.159", "SOFFIT 0.075")]
         public void The_cap_s_levels_are_depths_below_the_cut_off_to_three_decimals(double thickness, double embedment, string top, string soffit)
         {
