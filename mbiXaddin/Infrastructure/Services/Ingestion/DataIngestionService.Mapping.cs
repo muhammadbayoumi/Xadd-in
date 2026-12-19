@@ -112,7 +112,9 @@ namespace mbiXaddin.Infrastructure.Services
         /// All the per-source state (line numbers, sampled validation, aggregated lineage diagnostics) is
         /// maintained across batches because this remains ONE pass over the rows. Returns the totals plus
         /// a writeFailed flag — true means a batch write failed and the caller must roll the transaction
-        /// back (the pass stops early).
+        /// back (the pass stops early). <paramref name="pkRepeats"/>, when given, sees every mapped row with
+        /// its sheet row number (#951). <paramref name="sheetRowOfCurrent"/>, when given, gives the sheet row of
+        /// the row just read; without it rows are counted from the header.
         /// </summary>
         private (int totalMapped, int skipped, bool writeFailed) ExecuteMapping(
             IEnumerable<string[]> rows,
@@ -122,7 +124,9 @@ namespace mbiXaddin.Infrastructure.Services
             string sourceKey,
             int skipRows,
             int batchSize,
-            Func<List<Dictionary<string, object>>, bool> writeBatch)
+            Func<List<Dictionary<string, object>>, bool> writeBatch,
+            PrimaryKeyRepeatTracker pkRepeats = null,
+            Func<int> sheetRowOfCurrent = null)
         {
             int skipped = 0;
             int totalMapped = 0;
@@ -154,6 +158,10 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var cells in rows)
             {
+                // The reader drops blank lines, so counting rows drifts after a blank sheet row; when the
+                // reader can say the row's own sheet row, that number is used (#951 gate).
+                if (sheetRowOfCurrent != null) currentLine = sheetRowOfCurrent();
+
                 // P1-3 FIX: sample first 3 cells instead of cells.All()
                 if (MappingHelpers.IsEmptyRow(cells))
                 {
@@ -179,6 +187,9 @@ namespace mbiXaddin.Infrastructure.Services
                     currentLine++;
                     continue;
                 }
+
+                // #951: note the row's key and sheet row, so a key that repeats is named after the write.
+                pkRepeats?.Observe(row, sourceKey, currentLine);
 
                 totalMapped++;
                 currentLine++;
