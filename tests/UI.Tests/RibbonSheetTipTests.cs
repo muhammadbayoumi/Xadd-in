@@ -27,7 +27,8 @@ namespace UI.Tests
         [Fact]
         public void A_cell_without_the_marker_shows_as_before()
         {
-            const string s = "Contains 450+ items. Updated monthly.";
+            // Untouched, spaces at the ends included: the split must not change a cell that has no marker.
+            const string s = " Contains 450+ items. Updated monthly. ";
             Assert.Same(s, RibbonText.SheetTip(s));
         }
 
