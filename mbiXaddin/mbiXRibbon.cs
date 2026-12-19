@@ -252,11 +252,10 @@ namespace mbiXaddin
 
             // Dynamic Ribbon control service (menus + buttons)
             // The Region list's names and keys come from the countries asset (#854), not a database table.
-            // The asset is read in the background; when a read ends, the dynamic ribbon is refreshed the
-            // way a registry rebuild refreshes it, so the list gains its names.
+            // The asset is read in the background; its Changed is subscribed in SubscribeToStateChanges,
+            // once the UI context it marshals to has been captured.
             _countries = new mbiXaddin.Core.Assets.CountryCatalogSource(
                 AddinServices.Get<mbiXaddin.Core.Assets.IAssetService>(), _logger);
-            _countries.Changed += HandleRegistryRebuilt;
             _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
                 AddinServices.Get<ExportRegion>(), _countries.Get);
 
@@ -586,6 +585,12 @@ namespace mbiXaddin
             // DataSync.Succeeded trigger, which never fired offline and left the ribbon empty
             // on cached-only ("frozen") data.
             if (_registry != null) _registry.OnRegistryRebuilt += HandleRegistryRebuilt;
+
+            // #854: a finished read of the countries asset refreshes the same way, so the Region list gains
+            // its names. Subscribed here, after _uiContext, so the handler always marshals. A read that ended
+            // before this line is picked up by the refresh at the end of InitializeRibbonCore, or by the
+            // next registry rebuild.
+            if (_countries != null) _countries.Changed += HandleRegistryRebuilt;
 
             // Notifications: hand the control to its presenter and start it. Attach renders once, so a
             // notice posted during startup — before anything was listening — still shows.

@@ -7,7 +7,9 @@
  *
  * The file is about 2 MB, and reading it took 440 to 570 ms on the development machine (2026-12-19). The
  * Region list is built on Excel's UI thread, so the read never runs there: Get() answers at once with what
- * has been read, CountryCatalog.Empty until then, and starts the read in the background. When a read ends,
+ * has been read (CountryCatalog.Empty before the first read; the last catalog read while the manifest's
+ * newer file is being read, so a list never loses its names for the length of a read), and starts the read
+ * in the background. When a read ends,
  * Changed is raised on that background thread, and the ribbon marshals to its UI thread and builds the
  * list again. Before the asset has been downloaded, or when it cannot be read, nothing is kept, so the
  * next ask (the ribbon reloads after every sync) tries again. Never throws.
@@ -66,8 +68,9 @@ namespace mbiXaddin.Core.Assets
         }
 
         /// <summary>
-        /// The countries asset as far as it has been read: CountryCatalog.Empty when it is not there, cannot
-        /// be read, or is still being read. Starts the read when the file has not been read yet.
+        /// The countries asset as far as it has been read: the last catalog read, even while a newer file the
+        /// manifest names is being read; CountryCatalog.Empty when the asset is not there or no read has
+        /// succeeded yet. Starts the read when the file has not been read yet.
         /// </summary>
         public CountryCatalog Get()
         {
@@ -88,11 +91,10 @@ namespace mbiXaddin.Core.Assets
                 if (Interlocked.CompareExchange(ref _reading, path, null) == null)
                     _runInBackground(() => ReadInBackground(path));
 
-                // A runner that ran the read at once has filled _done already.
+                // A runner that ran the read at once has filled _done already. Otherwise the last catalog
+                // read stands in until Changed: names from the older file beat no names at all.
                 done = _done;
-                return done != null && string.Equals(path, done.Path, StringComparison.OrdinalIgnoreCase)
-                    ? done.Catalog
-                    : CountryCatalog.Empty;
+                return done != null ? done.Catalog : CountryCatalog.Empty;
             }
             catch (Exception ex)
             {

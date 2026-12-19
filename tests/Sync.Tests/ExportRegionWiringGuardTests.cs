@@ -54,7 +54,15 @@ namespace Sync.Tests
             // The asset is read off the UI thread; without this subscription the Region list would keep
             // Global alone until the next sync. HandleRegistryRebuilt marshals to the UI thread.
             string code = SourceTextGuard.Dense(Scrubbed("mbiXaddin", "mbiXRibbon.cs"));
-            Assert.Equal(1, Count(code, "_countries.Changed+=HandleRegistryRebuilt;"));
+            Assert.Equal(1, Count(code, "if(_countries!=null)_countries.Changed+=HandleRegistryRebuilt;"));
+
+            // Only once the UI context is captured: before it, HandleRegistryRebuilt would refresh the ribbon
+            // on the reading thread.
+            string subscribe = SourceTextGuard.Body(code, "privatevoidSubscribeToStateChanges(booliconsPainted)");
+            int context = subscribe.IndexOf("_uiContext=SynchronizationContext.Current;", StringComparison.Ordinal);
+            int changed = subscribe.IndexOf("_countries.Changed+=HandleRegistryRebuilt;", StringComparison.Ordinal);
+            Assert.True(context >= 0 && changed > context,
+                "The countries asset's Changed is subscribed before the UI context is captured.");
             Assert.Equal(1, Count(code, "if(_countries!=null)_countries.Changed-=HandleRegistryRebuilt;"));
         }
 

@@ -116,6 +116,25 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void While_a_newer_file_is_read_the_last_catalog_stands_in()
+        {
+            var assets = new FakeAssets { Path = "countriesV4.json" };
+            var runner = new HeldRunner();
+            var two = CountryCatalog.Read(new StringReader(
+                "[{\"cca2\":\"SA\",\"cca3\":\"SAU\",\"name\":{\"common\":\"Saudi Arabia\"}}]"));
+            var source = new CountryCatalogSource(assets, null, p => p == "countriesV4.json" ? One : two, runner.Run);
+
+            source.Get();
+            runner.RunAll();
+            assets.Path = "countriesV5.json";
+
+            Assert.Same(One, source.Get());          // V5 is being read: V4's names, not none
+            Assert.Single(runner.Jobs);
+            runner.RunAll();
+            Assert.Same(two, source.Get());
+        }
+
+        [Fact]
         public void Not_downloaded_gives_Empty_and_the_next_ask_tries_again()
         {
             var assets = new FakeAssets();
