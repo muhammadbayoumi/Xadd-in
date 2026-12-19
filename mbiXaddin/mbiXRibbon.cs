@@ -275,6 +275,12 @@ namespace mbiXaddin
             _ribbon.BindSplitButton(this.splitDiesel, new[] { this.splitDieselView1, this.splitDieselView2,
                 this.splitDieselView3, this.splitDieselView4, this.splitDieselView5 });
             _ribbon.BindButton(this.btnLiquidBitumen);
+
+            // ── Bind the library menus' own tooltips the same way (#705) ──
+            // A menu reads its rows only when it opens, too late for the tooltip on its button. Each
+            // menu listed here shows the SCREEN_TIP/SUPER_TIP of the row that stands for it.
+            _ribbon.BindMenu(this.mnuEurocode);
+            _ribbon.BindMenu(this.mnuAashto);
         }
 
         // ═══════════════════════════════════════════════════════════
