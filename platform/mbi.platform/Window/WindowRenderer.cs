@@ -62,6 +62,14 @@ namespace mbi.platform.window
             // (Supabase's CollapseButton), or HighlightText over Highlight in a contrast theme (WCAG 2.2, 1.4.11).
             Image image = e.Item.Image;
             if (image == null) return;
+            if (e.Item is AccountButton account)
+            {
+                // B2's avatar is a picture of who is signed in, not an icon: it keeps its own colours under the pointer, and
+                // its place tells the renderer where the words start.
+                account.AvatarPlace = e.ImageRectangle;
+                e.Graphics.DrawImage(image, e.ImageRectangle);
+                return;
+            }
             if (e.Item.Enabled && (e.Item.Selected || e.Item.Pressed))
             {
                 Color c = _theme.IconHover;
@@ -86,6 +94,11 @@ namespace mbi.platform.window
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
+            if (e.Item is AccountButton account)
+            {
+                DrawAccountWords(e, account);
+                return;
+            }
             if (!e.Item.Enabled)
             {
                 // WinForms' base renderer swaps a disabled item's words to SystemColors.GrayText whatever TextColor says
@@ -98,6 +111,45 @@ namespace mbi.platform.window
             // over Highlight in a contrast theme, decided once in WindowTheme (#823's gate, architecture round 1).
             e.TextColor = e.Item.Selected || e.Item.Pressed ? _theme.HoverForeground : _theme.Foreground;
             base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            if (!(e.Item is AccountButton account))
+            {
+                base.OnRenderArrow(e);
+                return;
+            }
+            // B2's ⌄ (#807): Lucide's chevron-down, B2.1's glyph in #267's list, at the row's end (Supabase's example puts it
+            // ml-auto, sidebar.mdx@86c813ec:620), in the colour of the button's state like every icon here.
+            Rectangle place = ChevronPlace(account);
+            Color colour = !account.Enabled ? _theme.IconDisabled
+                : account.Selected || account.Pressed ? _theme.IconHover : _theme.IconForeground;
+            using (Bitmap chevron = LucideIcons.Draw("chevron-down", colour, _dpi()))
+                e.Graphics.DrawImage(chevron, place.X, place.Y, chevron.Width, chevron.Height);
+        }
+
+        // B2's words, one line, ending in an ellipsis before the ⌄ when they do not fit; the tooltip holds them whole. Inactive,
+        // they take the pack's inactive colour, as every inactive item's words do here (#691).
+        private void DrawAccountWords(ToolStripItemTextRenderEventArgs e, AccountButton account)
+        {
+            if (account.Compact) return;
+            int left = account.AvatarPlace.Right + DpiScale.ToPixels(AccountButton.WordsGap, _dpi());
+            int right = ChevronPlace(account).Left - DpiScale.ToPixels(AccountButton.ChevronGap, _dpi());
+            var bounds = new Rectangle(left, 0, Math.Max(0, right - left), account.Height);
+            Color colour = !account.Enabled ? _theme.InactiveForeground
+                : account.Selected || account.Pressed ? _theme.HoverForeground : _theme.Foreground;
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, colour,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis
+                | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        }
+
+        // The ⌄'s square: an icon's 16, its right edge the button's right padding in from the end, centred in the height.
+        private Rectangle ChevronPlace(AccountButton account)
+        {
+            int size = DpiScale.ToPixels(LucideIcons.Size, _dpi());
+            int x = account.Width - account.Padding.Right - size;
+            return new Rectangle(x, (account.Height - size) / 2, size, size);
         }
     }
 

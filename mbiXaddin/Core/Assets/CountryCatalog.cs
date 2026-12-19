@@ -51,8 +51,15 @@ namespace mbiXaddin.Core.Assets
         public const string AssetKey = "countries";
 
         private readonly Dictionary<string, Country> _byCode;
+        private readonly Dictionary<string, Country> _byKey;
 
-        private CountryCatalog(Dictionary<string, Country> byCode) { _byCode = byCode; }
+        private CountryCatalog(Dictionary<string, Country> byCode)
+        {
+            _byCode = byCode;
+            _byKey = new Dictionary<string, Country>(StringComparer.OrdinalIgnoreCase);
+            foreach (Country c in byCode.Values)
+                if (!_byKey.ContainsKey(c.Key)) _byKey.Add(c.Key, c);
+        }
 
         /// <summary>A catalog that knows no country: the answer before the asset has been downloaded.</summary>
         public static CountryCatalog Empty { get; } =
@@ -66,6 +73,16 @@ namespace mbiXaddin.Core.Assets
         {
             if (string.IsNullOrWhiteSpace(code)) return null;
             return _byCode.TryGetValue(code.Trim(), out Country c) ? c : null;
+        }
+
+        /// <summary>
+        /// The country with this ISO three-letter key ("ARE"), ignoring case and surrounding spaces; null when
+        /// unknown. The Regions tab names countries by key (#854).
+        /// </summary>
+        public Country FindByKey(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return null;
+            return _byKey.TryGetValue(key.Trim(), out Country c) ? c : null;
         }
 
         /// <summary>Reads the asset file. Throws when the file is missing or is not a JSON array.</summary>

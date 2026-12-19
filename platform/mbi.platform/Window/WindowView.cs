@@ -53,8 +53,9 @@ namespace mbi.platform.window
             _status = new StatusLine(theme);
             _page = new Panel { BackColor = theme.Background };
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
-            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit.
-            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null)) { Dock = DockStyle.Fill };
+            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2's
+            // waits on the account menu G4, which part 5 builds (#807, 2c).
+            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)) { Dock = DockStyle.Fill };
             _width.Sidebar.Controls.Add(_sidebar);
             _sidebar.Pages.PageChosen += OnPageChosen;
             _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
@@ -99,6 +100,7 @@ namespace mbi.platform.window
             _sidebar.Pages.Fill(content);
             OpenPage(FirstPage(content));
             Name(info);
+            _sidebar.ShowAccount(info);
             // The host sets Frame after it makes the view and before Show, on a window whose handle exists: the frame is
             // taken here, once Windows can ask it.
             if (_window.IsHandleCreated) TakeFrame();
@@ -139,6 +141,7 @@ namespace mbi.platform.window
                 }
             }
             Name(info);
+            _sidebar.ShowAccount(info);
         }
 
         /// <summary>Shows E1, the line's words.</summary>

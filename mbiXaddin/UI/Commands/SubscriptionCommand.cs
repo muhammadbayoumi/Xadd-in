@@ -267,28 +267,13 @@ namespace mbiXaddin.UI.Commands
         {
             try
             {
-                var user = snap.User ?? new UserProfile();
-
                 // The LABEL is derived from license-lane facts only (via IsLicensePending) — never the
                 // global boot-busy flag — so the tier shows the instant the verdict lands (bug fix, 1-A).
                 // The ENABLE gate (CanUseLicense) keeps the button locked until the data lane is ready
-                // (2-A), so a click cannot race the boot data sync.
-                // Pass the CHECK OUTCOME (verified/grace/failed) so the label is honest about HOW we
-                // know the tier — not just whether a profile is active (L-1/L-2).
-                var status = snap.LicenseCheck.Status;
-                var view = LicenseButtonView.From(
-                    blocked: snap.IsBlockedByRequiredUpdate,
-                    pending: snap.IsLicensePending,
-                    online: snap.IsOnline,
-                    licenseActive: snap.IsLicenseActive,
-                    verified: status == LicenseSyncStatus.Succeeded,
-                    grace: status == LicenseSyncStatus.CachedGrace,
-                    failed: status == LicenseSyncStatus.Failed,
-                    suspended: user.Status == LicenseStatus.Suspended,
-                    expired: user.Status == LicenseStatus.Expired,
-                    tierName: user.Tier.ToString(),
-                    registeredName: user.RegisteredName,
-                    enabled: snap.CanUseLicense);
+                // (2-A), so a click cannot race the boot data sync. LicenseButtonView.Of passes the CHECK
+                // OUTCOME (verified/grace/failed) so the label is honest about HOW we know the tier (L-1/L-2);
+                // the window's account button reads the same mapping (#807).
+                var view = LicenseButtonView.Of(snap);
 
                 // SuperTip stays command-side (cosmetic, formatted). The applier writes only on change.
                 _applier.Apply(view, BuildDetailedSuperTip(snap));
