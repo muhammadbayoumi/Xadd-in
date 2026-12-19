@@ -354,6 +354,7 @@
     <Compile Include="UI\Commands\MenuRowReader.cs" />
     <Compile Include="Core\Assets\Assets.cs" />
     <Compile Include="Core\Assets\AssetHistory.cs" />
+    <Compile Include="Core\Assets\CountryCatalog.cs" />
     <Compile Include="Infrastructure\Assets\AssetService.cs" />
     <Compile Include="UI\Commands\AssetCommand.cs" />
     <Compile Include="UI\Commands\ModuleCommand.cs" />
