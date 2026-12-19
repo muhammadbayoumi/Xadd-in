@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/8): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/9): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/8";
+        private const string Schema = "rebarx-pile-vectors/9";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -66,9 +66,10 @@ namespace RebarX.Core.Tests
                 { "example-p1-whole-mm", 141 },
                 { "example-p1-projection", 157 },
                 { "projection-reaches-the-cut-off", 349 },
-                { "caps-example-p1", 142 },      // #788: the pile caps
+                { "caps-example-p1", 143 },      // #788: the pile caps
                 { "caps-embedment-refused", 62 },
-                { "caps-checks", 185 },
+                { "caps-checks", 187 },
+                { "caps-cut-offs", 184 },
                 { "stock-off-the-step", 14 },
                 { "stock-off-the-step-size-change", 15 },
                 { "stock-off-the-25-step-at-1-mm", 141 },
@@ -208,7 +209,7 @@ namespace RebarX.Core.Tests
             CompareIssues(actual.Issues, (JArray)expect["issues"], check);
         }
 
-        /// <summary>The type's cap (#788): none where the model has none, else its thickness and embedment.</summary>
+        /// <summary>The type's cap (#788): none where the model has none, else its thickness, embedment and shared cut-off level.</summary>
         private static void CompareCap(PileTypeCap a, JToken e, string at, Check check)
         {
             if (Blank(e) || a == null)
@@ -218,6 +219,10 @@ namespace RebarX.Core.Tests
             }
             check.Number(at + ".thickness", a.Thickness, e["thickness"]);
             check.Number(at + ".embedment", a.Embedment, e["embedment"]);
+            if (Blank(e["cutOff"]) || !a.CutOff.HasValue)
+                check.Exact(at + ".cutOff", a.CutOff.HasValue ? "a level" : "none", Blank(e["cutOff"]) ? "none" : "a level");
+            else
+                check.Number(at + ".cutOff", a.CutOff.Value, e["cutOff"]);
         }
 
         private static void CompareBar(ScheduleBar a, JObject e, string at, Check check)

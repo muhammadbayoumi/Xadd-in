@@ -48,6 +48,25 @@ namespace RebarX.Core.Tests
             Assert.NotNull(cap);
             Assert.Equal(1500.0, cap.Thickness);
             Assert.Equal(75.0, cap.Embedment);
+            Assert.Equal(-2.5, cap.CutOff);          // both piles' cut-off: the cap's levels are known
+        }
+
+        [Theory]
+        [InlineData(-3.0, false)]          // the piles' cut-offs differ
+        [InlineData(-2.5000001, false)]    // by a hair: no tolerance
+        [InlineData(null, false)]          // a blank cut-off
+        [InlineData(-1500.0, true)]        // refused (V-01, below -1000 m)
+        public void A_type_whose_piles_do_not_share_one_known_cut_off_has_none_on_its_cap(double? a2, bool refused)
+        {
+            // The owner's «Real levels» (#788 issuecomment-7864135860): a type whose piles differ is drawn with depths.
+            Input input = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", 1500));
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, a2, -14.5, cap: "PC1");
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(refused, schedule.Issues.Any(issue => issue.RuleId == "V-01"));
+            PileTypeCap cap = Expect.Type(schedule, "P1").Cap;
+            Assert.Equal(1500.0, cap.Thickness);
+            Assert.Null(cap.CutOff);
         }
 
         [Fact]

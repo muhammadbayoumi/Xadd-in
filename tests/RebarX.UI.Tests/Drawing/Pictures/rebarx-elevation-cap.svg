@@ -328,9 +328,9 @@
 <text x="396.73" y="1116.36" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="396.73" dy="0.35em">P1 · rings H16 @ 2.00 m</tspan></text>
 <text x="396.73" y="1151.27" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="396.73" dy="0.35em">drawn 4× as tall as wide · vertical 0.27</tspan></text>
 <path d="M54.18,41.09 46.55,54.18 61.82,54.18Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
-<text x="67.27" y="47.64" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="67.27" dy="0.8em">CAP TOP −1.425</tspan></text>
+<text x="67.27" y="47.64" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="67.27" dy="0.8em">CAP TOP −1.075</tspan></text>
 <path d="M739.27,121.09 731.64,108 746.91,108Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
-<text x="726.18" y="114.55" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="726.18" dy="0em">SOFFIT 0.075</tspan></text>
+<text x="726.18" y="114.55" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="726.18" dy="0em">SOFFIT −2.575</tspan></text>
 <text x="636.73" y="81.09" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="636.73" dy="0.35em">SEE DETAIL 1</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">

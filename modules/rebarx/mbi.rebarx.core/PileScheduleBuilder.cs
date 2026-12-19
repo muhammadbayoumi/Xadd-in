@@ -393,6 +393,7 @@ namespace mbi.rebarx.core
             bool toeOk = pile.Toe.HasValue
                          && Check(Cell(PileTables.Piles, pile.Row, PileTables.Toe), typeMark, pile.Toe.Value,
                                   MinLevel, false, MaxLevel, false, new OutputKey[0]);
+            if (type != null) type.CutOffs.Add(cutOffOk ? pile.CutOff : null);
             if (!(cutOffOk && toeOk)) return;
 
             double cutOff = pile.CutOff.Value, toe = pile.Toe.Value;
@@ -506,7 +507,17 @@ namespace mbi.rebarx.core
 
             if (!_embedment.HasValue) return null;
             List<PileValue> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
-            return new PileTypeCap(drawn[0].Value, _embedment.Value);
+            return new PileTypeCap(drawn[0].Value, _embedment.Value, SharedCutOff(type.CutOffs));
+        }
+
+        /// <summary>
+        /// The cut-off level all of a type's piles share, m: null when one is blank or refused, or two differ at all (the
+        /// owner's «Real levels», #788 issuecomment-7864135860: a type whose piles differ is drawn with depths).
+        /// </summary>
+        private static double? SharedCutOff(List<double?> cutOffs)
+        {
+            if (cutOffs.Count == 0 || cutOffs.Any(c => !c.HasValue)) return null;
+            return cutOffs.All(c => c.Value == cutOffs[0].Value) ? cutOffs[0] : null;
         }
 
         /// <summary>
@@ -1543,6 +1554,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The thicknesses of the caps the type's piles stand under, in the order of their rows (C-04).</summary>
             internal List<PileValue> Caps { get; } = new List<PileValue>();
+
+            /// <summary>Each of the type's piles' cut-off level, m, in the order of their rows: null where it is blank or refused.</summary>
+            internal List<double?> CutOffs { get; } = new List<double?>();
 
             /// <summary>The pile's diameter and the cover it takes are valid.</summary>
             internal bool SectionOk { get; set; }

@@ -378,9 +378,8 @@ namespace mbi.rebarx.ui.drawing
         /// The cap's texts, written on it: CAP TOP and its level on the cap's left part, under its top; SOFFIT and its level on
         /// its right part, over its soffit, since the elevation writes the cut-off's level on the left and the soffit is only the
         /// embedment below it; each with a level mark, a triangle 7 of the page's pixels wide and 6 tall whose point is on the
-        /// line, 8 pixels in from the break. "SEE DETAIL 1" stands in the middle of the right part. A level is a depth below the
-        /// cut-off in metres, as the elevation's levels are, to three decimals, as the design writes a level, so the cap's top
-        /// is written negative: the type has no cut-off level of its own, since its piles each have theirs.
+        /// line, 8 pixels in from the break. "SEE DETAIL 1" stands in the middle of the right part. Each level is written as
+        /// <see cref="CapLevel"/> writes it.
         /// </summary>
         /// <param name="pile">What each text stands for: the type.</param>
         /// <param name="type">The pile type's schedule, with its cap.</param>
@@ -393,11 +392,21 @@ namespace mbi.rebarx.ui.drawing
             return new List<Primitive>
             {
                 LevelMark(pile, left, top, 6 * down, across),
-                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + ThreeDecimals(top / 1000), LabelAlignment.TopLeft),
+                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + CapLevel(type.Cap, top), LabelAlignment.TopLeft),
                 LevelMark(pile, right, soffit, -6 * down, across),
-                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + ThreeDecimals(soffit / 1000), LabelAlignment.BottomRight),
+                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + CapLevel(type.Cap, soffit), LabelAlignment.BottomRight),
                 Text(pile, (face + half) / 2, (top + soffit) / 2, "SEE DETAIL 1", LabelAlignment.Centre),
             };
+        }
+
+        /// <summary>
+        /// A level of the cap, written to three decimals (<see cref="ThreeDecimals"/>), from its depth below the cut-off, mm: the
+        /// real level, m, where the type's piles share one cut-off (<see cref="PileTypeCap.CutOff"/>), and the depth in metres
+        /// otherwise (the owner's «Real levels», #788 issuecomment-7864135860).
+        /// </summary>
+        private static string CapLevel(PileTypeCap cap, double depth)
+        {
+            return ThreeDecimals(cap.CutOff.HasValue ? cap.CutOff.Value - depth / 1000 : depth / 1000);
         }
 
         /// <summary>A level mark: a filled triangle 7 of the page's pixels wide, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>

@@ -663,30 +663,40 @@ namespace RebarX.UI.Tests
 
             // CAP TOP on the left part, under the top: its mark 8 px in from the break, pointing up at the line.
             AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
-            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 14 * across, 1.425 - 3 * down, "CAP TOP \u22121.425", LabelAlignment.TopLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 14 * across, 1.425 - 3 * down, "CAP TOP \u22121.075", LabelAlignment.TopLeft);
 
             // SOFFIT on the right part, over the soffit, pointing down at it.
             AssertMark(annotation[22], half - 8 * across, -0.075, 6 * down, across);
-            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT 0.075", LabelAlignment.BottomRight);
+            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomRight);
 
             // SEE DETAIL 1 in the middle of the right part, between the pile's face and the break.
             AssertLabel(Assert.IsType<Label>(annotation[24]), (0.6 + half) / 2, 0.675, "SEE DETAIL 1", LabelAlignment.Centre);
         }
 
         [Theory]
-        [InlineData(1500.0, double.NaN, "CAP TOP \u22121.500", "SOFFIT 0.000")]      // a blank embedment is none: the soffit at the cut-off
-        [InlineData(600.0, 0.0, "CAP TOP \u22120.600", "SOFFIT 0.000")]
-        [InlineData(1000.0, 1000.0, "CAP TOP 0.000", "SOFFIT 1.000")]                // a cap no thicker than the embedment
-        [InlineData(600.0, 800.0, "CAP TOP 0.200", "SOFFIT 0.800")]                  // a cap thinner than its embedment: its top below the cut-off
-        [InlineData(1234.0, 75.0, "CAP TOP \u22121.159", "SOFFIT 0.075")]
-        public void The_cap_s_levels_are_depths_below_the_cut_off_to_three_decimals(double thickness, double embedment, string top, string soffit)
+        // Both piles' cut-off is -2.5: the real levels, the cut-off less each depth (the owner's «Real levels», #788 -7864135860).
+        [InlineData(-2.5, 1500.0, 75.0, "CAP TOP \u22121.075", "SOFFIT \u22122.575")]       // the design's P1
+        [InlineData(-2.5, 1500.0, double.NaN, "CAP TOP \u22121.000", "SOFFIT \u22122.500")] // a blank embedment is none: the soffit at the cut-off
+        [InlineData(-2.5, 600.0, 800.0, "CAP TOP \u22122.700", "SOFFIT \u22123.300")]      // a cap thinner than its embedment: its top below the cut-off
+        [InlineData(-2.5, 1234.0, 75.0, "CAP TOP \u22121.341", "SOFFIT \u22122.575")]
+        [InlineData(1.0, 1500.0, 75.0, "CAP TOP 2.425", "SOFFIT 0.925")]                   // above the datum: no sign
+        // The piles' cut-offs differ, -2.5 and -3.0: depths below the cut-off, a minus above it.
+        [InlineData(-3.0, 1500.0, double.NaN, "CAP TOP \u22121.500", "SOFFIT 0.000")]
+        [InlineData(-3.0, 600.0, 0.0, "CAP TOP \u22120.600", "SOFFIT 0.000")]
+        [InlineData(-3.0, 1000.0, 1000.0, "CAP TOP 0.000", "SOFFIT 1.000")]                 // a cap no thicker than the embedment
+        [InlineData(-3.0, 600.0, 800.0, "CAP TOP 0.200", "SOFFIT 0.800")]                   // a cap thinner than its embedment
+        [InlineData(-3.0, 1234.0, 75.0, "CAP TOP \u22121.159", "SOFFIT 0.075")]
+        public void The_cap_s_levels_are_real_where_the_piles_share_a_cut_off_and_depths_otherwise(double cutOff2, double thickness, double embedment,
+                                                                                               string top, string soffit)
         {
             CultureInfo culture = Thread.CurrentThread.CurrentCulture;
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Scene scene = ElevationScene.Draw(TwoPatterns(embedment: embedment, capThickness: thickness), "v1");
-                string[] texts = Labels(scene, "annotation").Select(label => label.Text).ToArray();
+                double cutOff1 = cutOff2 == 1.0 ? 1.0 : -2.5;
+                PileTypeSchedule type = TwoPatterns(embedment: embedment, capThickness: thickness, cutOff1: cutOff1, cutOff2: cutOff2);
+                Assert.Equal(cutOff1 == cutOff2 ? cutOff1 : (double?)null, type.Cap.CutOff);
+                string[] texts = Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(label => label.Text).ToArray();
                 Assert.Equal(new[] { top, soffit, "SEE DETAIL 1" }, texts.Skip(texts.Length - 3));
             }
             finally
@@ -774,13 +784,14 @@ namespace RebarX.UI.Tests
         /// A pile like the R2 drawing page's P1: a 1200 mm pile with an 18 m cage of 20T25, ten of them stopping at 12.00 m;
         /// T12@100 down to 3.00 m and T12@150 below; T16 rings at 2 m.
         /// </summary>
-        private static PileTypeSchedule TwoPatterns(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null)
+        private static PileTypeSchedule TwoPatterns(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+                                                    double cutOff1 = -2.5, double cutOff2 = -2.5)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.5,
-                               projection: projection, embedment: embedment, capThickness: capThickness));
+                               projection: projection, embedment: embedment, capThickness: capThickness, cutOff1: cutOff1, cutOff2: cutOff2));
         }
 
         /// <summary>
@@ -801,13 +812,14 @@ namespace RebarX.UI.Tests
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5,
                                              SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
-                                             double projection = double.NaN, double embedment = double.NaN, double? capThickness = null)
+                                             double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+                                             double cutOff1 = -2.5, double cutOff2 = -2.5)
         {
             string cap = capThickness.HasValue ? "PC1" : null;
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition,
                                                               projection: projection, embedment: embedment), new[] { type },
                                           longitudinal, spiral, rings,
-                                          new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, -2.5, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, -2.5, toe, cap: cap) },
+                                          new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, cutOff1, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, cutOff2, toe + cutOff2 - cutOff1, cap: cap) },
                                           capThickness.HasValue ? new[] { new PileCapRow(0, "PC1", capThickness.Value) } : null);
             return PileSchedule.Build(project);
         }
