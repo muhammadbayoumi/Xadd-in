@@ -67,6 +67,20 @@ namespace Core.Tests
             Assert.Equal(new[] { "A1", "B1" }, tab.Valid.Select(d => d.DISPLAY_NAME).ToArray());
         }
 
+        [Fact]
+        public void Definitions_AnInactiveFirstRow_IsStillTheRowKept()
+        {
+            // Before #967 the registry skipped inactive rows before it looked for repeats, so online it registered
+            // row 3 while SQLite kept row 2 and a cache boot registered nothing. Now both keep row 2.
+            var tab = TsvParser.Parse<TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tIS_ACTIVE\nT_A\tOff\tFALSE\nT_A\tOn\tTRUE");
+
+            Assert.Single(ConfigKeyRepeats.KeepFirst(tab));
+            var kept = Assert.Single(tab.Valid);
+            Assert.Equal("Off", kept.DISPLAY_NAME);
+            Assert.False(kept.IS_ACTIVE);
+        }
+
         // ── Tab 3: SYS_DATA_SOURCES ─────────────────────────────────────────────────────────────────────
 
         [Fact]
