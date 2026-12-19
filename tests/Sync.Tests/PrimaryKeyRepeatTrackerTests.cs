@@ -223,7 +223,9 @@ namespace Sync.Tests
                 var t = new PrimaryKeyRepeatTracker("T_RATES", new[] { "Rate" }, false, true);
                 t.Observe(new Dictionary<string, object> { ["Rate"] = 2.5m }, Source, 2);
                 t.Observe(new Dictionary<string, object> { ["Rate"] = 2.5m }, Source, 3);
-                Assert.Equal("2.5", Assert.Single(t.Repeats).Key);
+                t.Observe(new Dictionary<string, object> { ["Rate"] = 7.25 }, Source, 4);   // a double
+                t.Observe(new Dictionary<string, object> { ["Rate"] = 7.25 }, Source, 5);
+                Assert.Equal(new[] { "2.5", "7.25" }, t.Repeats.Select(r => r.Key));
             }
             finally
             {
