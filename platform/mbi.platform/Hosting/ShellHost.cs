@@ -262,12 +262,23 @@ namespace mbi.platform.hosting
                 if (_shutDown || _sessions.Count == 0) return;
                 ShellAccount now = ReadAccount();
                 // Each window against the account it was last drawn with: one opened or redrawn since the change already shows it.
+                // One window whose redraw fails keeps its old account, and the windows after it are still redrawn.
                 foreach (var session in _sessions.Values.ToList())
-                    if (!SameAccount(now, session.ShownAccount)) Redraw(session, now);
+                {
+                    if (SameAccount(now, session.ShownAccount)) continue;
+                    try
+                    {
+                        Redraw(session, now);
+                    }
+                    catch (Exception ex)
+                    {
+                        TryLogError($"Redrawing a window of '{session.ModuleId}' for a new account failed; it keeps the account it shows.", ex);
+                    }
+                }
             }
             catch (Exception ex)
             {
-                TryLogError("Redrawing the windows for a new account failed; they keep the account they show.", ex);
+                TryLogError("Following a new account failed; the windows keep the account they show.", ex);
             }
         }
 

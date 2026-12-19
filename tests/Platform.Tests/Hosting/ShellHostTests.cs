@@ -157,8 +157,10 @@ namespace Platform.Tests.Hosting
             // IUiDispatcher
             public bool OnUiThread = true;
             public bool IsUiThread => OnUiThread;
+            public bool PostThrows;
             public void Post(Action action)
             {
+                if (PostThrows) throw new InvalidOperationException("dispatcher gone");
                 if (PostInline) action();
                 else Posted.Add(action);
             }
@@ -307,8 +309,11 @@ namespace Platform.Tests.Hosting
                 ShownInfo = info;
             }
 
+            public bool RedrawThrows;
+
             public void Redraw(ShellViewInfo info)
             {
+                if (RedrawThrows) throw new InvalidOperationException("redraw");
                 _trail.Add("view-redraw");
                 Redraws.Add(info);
             }
@@ -925,6 +930,56 @@ namespace Platform.Tests.Hosting
 
             Assert.Single(_views[0].Redraws);
             Assert.Equal("Premium", Assert.Single(_views[1].Redraws).Account.Plan);
+        }
+
+        [Fact]
+        public void Another_name_on_the_same_plan_is_a_change()
+        {
+            // Tests round 2, SHOULD-3: another user signing in on the same plan is redrawn, not taken for the same account.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+            OpenOn(host);
+            _f.AccountNow = new ShellAccount("Second Fixture", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Equal("Second Fixture", Assert.Single(_views.Single().Redraws).Account.Name);
+        }
+
+        [Fact]
+        public void A_window_whose_redraw_throws_is_logged_and_the_others_are_still_redrawn()
+        {
+            // Tests round 2, SHOULD-2: AccountChanged never throws, and one failing window does not stop the rest.
+            var host = HostWithViews();
+            _f.AccountNow = new ShellAccount("Fixture User", "Checking\u2026");
+            OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+            _views[0].RedrawThrows = true;
+            _f.AccountNow = new ShellAccount("Fixture User", "Premium");
+
+            host.AccountChanged();
+
+            Assert.Empty(_views[0].Redraws);
+            Assert.Equal("Premium", Assert.Single(_views[1].Redraws).Account.Plan);
+            Assert.Contains(_f.Errors, e => e.Contains("'stationx'") && e.Contains("new account"));
+
+            // It kept its old account, so the next change tries it again.
+            _views[0].RedrawThrows = false;
+            host.AccountChanged();
+            Assert.Equal("Premium", Assert.Single(_views[0].Redraws).Account.Plan);
+        }
+
+        [Fact]
+        public void An_account_change_whose_post_fails_is_logged_and_never_throws()
+        {
+            var host = HostWithViews();
+            OpenOn(host);
+            _f.OnUiThread = false;
+            _f.PostThrows = true;
+
+            host.AccountChanged();
+
+            Assert.Contains(_f.Errors, e => e.Contains("Following a new account failed"));
         }
 
         [Fact]

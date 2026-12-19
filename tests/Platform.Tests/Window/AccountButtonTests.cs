@@ -200,6 +200,10 @@ namespace Platform.Tests.Window
                         // Ink against ink: ClearType blends a glyph's edge a little differently in DrawToBitmap than in a memory
                         // bitmap, so the pixels drawn are compared, not their exact colours.
                         Assert.Equal(0, DifferingInk(picture, item.Location, expected, band, back));
+                        // Their colours (tests round 2, SHOULD-1): the chevron is a bitmap copied as it is, so pixel for pixel; the
+                        // words are ClearType, so their brightest ink, which is the inactive colour's, within a blend's few levels.
+                        Assert.Equal(0, Differing(picture, item.Location, expected, chevron));
+                        Assert.InRange(BrightestInk(picture, item.Location, words, back) - BrightestInk(expected, Point.Empty, words, back), -12, 12);
                         Assert.True(Differing(expected, Point.Empty, BlankOf(expected.Size, back), words) > 0, "the words drew nothing");
                         Assert.True(Differing(expected, Point.Empty, BlankOf(expected.Size, back), chevron) > 0, "the chevron drew nothing");
                     }
@@ -225,6 +229,19 @@ namespace Platform.Tests.Window
                 for (int x = region.Left; x < region.Right; x++)
                     if ((actual.GetPixel(at.X + x, at.Y + y).ToArgb() != plain) != (expected.GetPixel(x, y).ToArgb() != plain)) count++;
             return count;
+        }
+
+        // The highest brightness of any pixel in region that is not back.
+        private static int BrightestInk(Bitmap picture, Point at, Rectangle region, Color back)
+        {
+            int best = 0, plain = back.ToArgb();
+            for (int y = region.Top; y < region.Bottom; y++)
+                for (int x = region.Left; x < region.Right; x++)
+                {
+                    Color c = picture.GetPixel(at.X + x, at.Y + y);
+                    if (c.ToArgb() != plain) best = Math.Max(best, (c.R + c.G + c.B) / 3);
+                }
+            return best;
         }
 
         private static Bitmap BlankOf(Size size, Color back)
