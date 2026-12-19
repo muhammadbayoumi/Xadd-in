@@ -81,6 +81,16 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The table has no such column.</exception>
         public void SetFallback(BlankFallback fallback) => _editor.SetFallback(fallback);
 
+        /// <summary>
+        /// Raised when the user asks to delete a row the table allows to be deleted: the grid's × (<see cref="TableEditor.DeleteRequested"/>).
+        /// The window never writes to Excel; the module that hears it does.
+        /// </summary>
+        public event EventHandler<RowDeleteEventArgs> DeleteRequested
+        {
+            add => _editor.DeleteRequested += value;
+            remove => _editor.DeleteRequested -= value;
+        }
+
         /// <summary>Whether the empty state shows: the table holds no row and is not being read.</summary>
         public bool ShowsEmpty => _emptyShown;
 

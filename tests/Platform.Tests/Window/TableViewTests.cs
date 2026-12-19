@@ -104,6 +104,32 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_module_hears_the_row_delete_the_grid_asks_for_and_stops_hearing_it_once_it_unsubscribes()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                var asked = new System.Collections.Generic.List<TableEditorRow>();
+                EventHandler<RowDeleteEventArgs> hear = (s, e) => asked.AddRange(e.Rows);
+                table.DeleteRequested += hear;
+                ClickDelete(table, 1);
+                Assert.Equal(new[] { table.Editor.EditorRows[1] }, asked);
+
+                table.DeleteRequested -= hear;
+                ClickDelete(table, 0);
+                Assert.Single(asked);
+            });
+        }
+
+        // The grid's × as a click reaches it: OnCellContentClick, which is protected.
+        private static void ClickDelete(TableView table, int row)
+        {
+            int delete = table.Editor.Columns["mbi.delete"].Index;
+            typeof(TableEditor).GetMethod("OnCellContentClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(table.Editor, new object[] { new DataGridViewCellEventArgs(delete, row) });
+        }
+
+        [Fact]
         public void A_read_with_rows_hides_the_empty_state_and_one_with_none_shows_it_again()
         {
             With(Light, (window, view, table) =>
