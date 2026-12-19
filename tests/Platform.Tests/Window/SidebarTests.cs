@@ -575,6 +575,48 @@ namespace Platform.Tests.Window
             }
         }
 
+        // Folded at the top, by its glyph, which keeps the rows under it unfolded: every parent counts, not only the open
+        // page's own (#872 round 2, tests SHOULD-1; the reviewer's probe).
+        [Fact]
+        public void Leaving_the_tree_leaves_a_folded_module_group_folded()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                TreeNode group = tree.Find("rebarx");
+                tree.SelectedNode = group;
+                group.Collapse(true);
+                Assert.True(tree.Find("rebarx.piles").IsExpanded);
+
+                typeof(Control).GetMethod("OnLeave", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { EventArgs.Empty });
+                Assert.False(group.IsExpanded);
+                Assert.Same(group, tree.SelectedNode);
+            }
+        }
+
+        // A click on another row moves the selection first, by the mouse, then raises the click: the page opens once
+        // (#872 round 2, tests OPTIONAL-1; the reviewer's probe).
+        [Fact]
+        public void A_click_that_moves_the_selection_opens_the_page_once()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                var chosen = new List<string>();
+                tree.PageChosen += chosen.Add;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                typeof(TreeView).GetMethod("OnAfterSelect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { new TreeViewEventArgs(inputs, TreeViewAction.ByMouse) });
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4));
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+            }
+        }
+
         // OnDrawNode onto a bitmap, with no window shown: the open page's row keeps its fill while another row is selected,
         // and its sign is drawn in its box (#872 round 1, tests SHOULD-1; the reviewer's probe).
         [Fact]
@@ -619,7 +661,9 @@ namespace Platform.Tests.Window
             {
                 PageTree tree = SidebarOf(view).Pages;
                 IntPtr unused = tree.Handle;
-                tree.SelectedNode = tree.Find("rebarx.inputs");
+                // Picked as a user picks it: a click on its words (#872 round 2, quality OPTIONAL-1).
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4));
                 Assert.Equal("rebarx.inputs", view.OpenPageId);
                 Assert.True(view.WidthRoot.SidebarOpen);
                 Assert.Equal(320, view.WidthRoot.Sidebar.Width);
