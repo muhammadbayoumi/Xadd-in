@@ -52,13 +52,13 @@ namespace Sync.Tests
             var w = t.BuildWarnings();
             Assert.Equal(2, w.Count);   // the key's line, then the summary
             Assert.Equal(
-                "[CodeLibrary] [PK REPEAT] Key 'EC0-GEN-2002' (CodeKey) is on 2 rows of source 'SRC_CODES': " +
+                "[CodeLibrary] Key 'EC0-GEN-2002' (CodeKey) is on 2 rows of source 'SRC_CODES': " +
                 "sheet rows 3, 4. Sync keeps sheet row 3; sheet row 4 is not loaded. " +
-                "Fix: give each row its own CodeKey in the sheet.",
+                "Fix: give each row its own CodeKey in the sheet (ING_DUPLICATE_KEY)",
                 w[0]);
             Assert.Equal(
-                "[CodeLibrary] [PK REPEAT] 1 key(s) repeat in this sync; " +
-                "1 row(s) skipped because an earlier row has the same key.",
+                "[CodeLibrary] 1 key(s) repeat in this sync; " +
+                "1 row(s) skipped because an earlier row has the same key (ING_DUPLICATE_KEY)",
                 w[1]);
         }
 
@@ -74,8 +74,8 @@ namespace Sync.Tests
             var w = t.BuildWarnings();
             Assert.Contains("Sync keeps sheet row 4; sheet row 3 is overwritten by a later row.", w[0]);
             Assert.Equal(
-                "[CodeLibrary] [PK REPEAT] 1 key(s) repeat in this sync; " +
-                "1 row(s) replaced by a later row of the same key.",
+                "[CodeLibrary] 1 key(s) repeat in this sync; " +
+                "1 row(s) replaced by a later row of the same key (ING_DUPLICATE_KEY)",
                 w[1]);
         }
 
@@ -112,7 +112,7 @@ namespace Sync.Tests
 
             var w = t.BuildWarnings();
             Assert.Equal(PrimaryKeyRepeatTracker.MaxKeysNamed + 1, w.Count);
-            Assert.EndsWith("5 more key(s) not named above.", w[w.Count - 1]);
+            Assert.EndsWith("; 5 more key(s) not named above (ING_DUPLICATE_KEY)", w[w.Count - 1]);
         }
 
         [Fact]

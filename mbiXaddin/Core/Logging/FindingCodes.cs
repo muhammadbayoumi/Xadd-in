@@ -57,6 +57,11 @@ namespace mbiXaddin.Core.Logging
         /// <summary>A row has more or fewer cells than the header, so its cells may be shifted.</summary>
         public const string CfgRowShape = "CFG_ROW_SHAPE";
 
+        // ── Data sync (ingestion) ──
+
+        /// <summary>A data table's primary key repeats in the rows of one sync write; SQLite keeps one row (#951).</summary>
+        public const string IngDuplicateKey = "ING_DUPLICATE_KEY";
+
         /// <summary>"(CODE)", the suffix that ends a line.</summary>
         public static string Suffix(string code) => string.IsNullOrEmpty(code) ? string.Empty : " (" + code + ")";
     }

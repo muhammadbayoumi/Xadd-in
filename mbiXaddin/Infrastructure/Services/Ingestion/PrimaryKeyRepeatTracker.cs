@@ -15,7 +15,10 @@
  * Scope: rows of ONE write. A key that matches a row already in the table from an earlier sync is not a
  * repeat in the source: MergeUpsert overwrites it on purpose.
  *
- * Pure and dependency-free, so Core.Tests links it, like BatchAccumulator and MappingHelpers.
+ * The lines follow [GUIDE] Log.md: Warn (the owner fixes the sheet, sync goes on, §2.4), the table first so the
+ * Log Viewer's Table filter finds it, and the code once at the end (§2.6).
+ *
+ * Pure (its one dependency is FindingCodes), so Sync.Tests and SyncDb.Tests link it, like BatchAccumulator.
  * ======================================================================================================== */
 
 using System;
@@ -23,6 +26,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Infrastructure.Services
 {
@@ -149,20 +153,22 @@ namespace mbiXaddin.Infrastructure.Services
                 string verb = _replaceOnConflict ? "overwritten by a later row" : "not loaded";
 
                 lines.Add(
-                    $"[{_entityKey}] [PK REPEAT] Key '{r.Key}' ({column}) is on {r.Rows.Count} rows{where}: " +
+                    $"[{_entityKey}] Key '{r.Key}' ({column}) is on {r.Rows.Count} rows{where}: " +
                     $"{Rows(r.Rows, oneSource)}. Sync keeps {Rows(new[] { kept }, oneSource)}; " +
                     $"{Rows(lost, oneSource)} {(lost.Count == 1 ? "is" : "are")} {verb}. " +
-                    $"Fix: give each row its own {column} in the sheet.");
+                    $"Fix: give each row its own {column} in the sheet" +
+                    FindingCodes.Suffix(FindingCodes.IngDuplicateKey));
             }
 
             int notNamed = _repeats.Count - Math.Min(_repeats.Count, MaxKeysNamed);
             var summary = new StringBuilder();
-            summary.Append($"[{_entityKey}] [PK REPEAT] {_repeats.Count} key(s) repeat in this sync; ")
+            summary.Append($"[{_entityKey}] {_repeats.Count} key(s) repeat in this sync; ")
                    .Append(_replaceOnConflict
-                       ? $"{RowsReplaced} row(s) replaced by a later row of the same key."
-                       : $"{RowsSkipped} row(s) skipped because an earlier row has the same key.");
+                       ? $"{RowsReplaced} row(s) replaced by a later row of the same key"
+                       : $"{RowsSkipped} row(s) skipped because an earlier row has the same key");
             if (notNamed > 0)
-                summary.Append($" {notNamed} more key(s) not named above.");
+                summary.Append($"; {notNamed} more key(s) not named above");
+            summary.Append(FindingCodes.Suffix(FindingCodes.IngDuplicateKey));
             lines.Add(summary.ToString());
             return lines;
         }

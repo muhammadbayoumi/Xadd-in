@@ -40,6 +40,7 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\BoundedMonitor.cs" Link="BoundedMonitor.cs" />
     <!-- PrimaryKeyRepeatTracker (#951): its "sync keeps row N" is checked against what SQLite keeps. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\PrimaryKeyRepeatTracker.cs" Link="PrimaryKeyRepeatTracker.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\FindingCodes.cs" Link="FindingCodes.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlIdentifier.cs"
              Link="SqlIdentifier.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs"
