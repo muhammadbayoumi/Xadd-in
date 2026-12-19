@@ -405,6 +405,7 @@
     <Compile Include="Infrastructure\Services\Ingestion\DecisionFingerprint.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncRequest.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\BatchAccumulator.cs" />
+    <Compile Include="Infrastructure\Services\Ingestion\PrimaryKeyRepeatTracker.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\StreamingTsvReader.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\StagedSourceFile.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\IngestionResult.cs" />

@@ -14,6 +14,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
+## Unreleased
+
+- When two rows of a data sheet share the same key, the add-in's log now names the key, the table and the sheet rows, and says which row was kept. Before, one of the rows was dropped without a word.
+
 ## 1.0.1.87
 
 - Hovering over a document in the Codes menus now shows its tooltip on separate lines: its title, its edition, its status and who issued it, instead of one long line.

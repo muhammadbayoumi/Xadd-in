@@ -112,7 +112,8 @@ namespace mbiXaddin.Infrastructure.Services
         /// All the per-source state (line numbers, sampled validation, aggregated lineage diagnostics) is
         /// maintained across batches because this remains ONE pass over the rows. Returns the totals plus
         /// a writeFailed flag — true means a batch write failed and the caller must roll the transaction
-        /// back (the pass stops early).
+        /// back (the pass stops early). <paramref name="pkRepeats"/>, when given, sees every mapped row with
+        /// its sheet row number (#951).
         /// </summary>
         private (int totalMapped, int skipped, bool writeFailed) ExecuteMapping(
             IEnumerable<string[]> rows,
@@ -122,7 +123,8 @@ namespace mbiXaddin.Infrastructure.Services
             string sourceKey,
             int skipRows,
             int batchSize,
-            Func<List<Dictionary<string, object>>, bool> writeBatch)
+            Func<List<Dictionary<string, object>>, bool> writeBatch,
+            PrimaryKeyRepeatTracker pkRepeats = null)
         {
             int skipped = 0;
             int totalMapped = 0;
@@ -179,6 +181,9 @@ namespace mbiXaddin.Infrastructure.Services
                     currentLine++;
                     continue;
                 }
+
+                // #951: note the row's key and sheet row, so a key that repeats is named after the write.
+                pkRepeats?.Observe(row, sourceKey, currentLine);
 
                 totalMapped++;
                 currentLine++;

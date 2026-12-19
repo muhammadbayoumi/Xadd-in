@@ -137,6 +137,7 @@ namespace mbiXaddin.Infrastructure.Database
 
             // For OR IGNORE, rows skipped on a PK/constraint conflict count as duplicates-ignored;
             // for OR REPLACE, affected == attempted so this is 0.
+            // Neither count names a key: the ingestion pass names each repeated key (PrimaryKeyRepeatTracker, #951).
             return (attempted, affected, attempted - affected);
         }
 
