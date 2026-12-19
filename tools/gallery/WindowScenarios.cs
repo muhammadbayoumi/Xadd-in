@@ -93,18 +93,50 @@ namespace mbi.gallery
                 yield return Part3(pack.Item1 + "-empty-menu", pack.Item2, null, OpenChoice);
                 yield return Part3(pack.Item1 + "-loading", pack.Item2, page => page.State = PageState.Loading, null);
             }
-            // MOCK (#961): part 5's states, F and the menus G, in Clay light and dark.
+            // MOCK (#961): part 5's states, F and the menus G. Round 2: the floor (600 by 400), A2 and its ⋯ More, G2 as
+            // #887's confirm, own items at 0, 1 and many, a long title, the live theme, Mint and the contrast theme.
+            ScenarioSize floor = ScenarioSize.Logical(WindowSizes.MinimumWidth, 400);
+            ScenarioSize wide = Sizes[2];
+            ScenarioSize[] all = { floor, Sizes[0], wide };
+            ScenarioSize[] floorWide = { floor, wide };
+            ScenarioSize[] only = { wide };
             foreach (var pack in new[] { Tuple.Create("clay-light", PackRegistry.ClayLight), Tuple.Create("clay-dark", PackRegistry.ClayDark) })
             {
-                yield return Part5(pack.Item1 + "-p5-account-menu", pack.Item2, v => Call(v, "OpenAccountMenu"), new[] { Sizes[1], Sizes[2] });
-                yield return Part5(pack.Item1 + "-p5-title-menu", pack.Item2, v => Call(v, "OpenTitleMenu"), new[] { Sizes[2] });
-                yield return Part5(pack.Item1 + "-p5-settings-appearance", pack.Item2, v => Call(v, "OpenSettings", (object)null), Sizes);
-                yield return Part5(pack.Item1 + "-p5-settings-accessibility", pack.Item2, v => Call(v, "OpenSettings", "f2.accessibility"), new[] { Sizes[2] });
-                yield return Part5(pack.Item1 + "-p5-settings-language", pack.Item2, v => Call(v, "OpenSettings", "f2.language"), new[] { Sizes[2] });
-                yield return Part5(pack.Item1 + "-p5-settings-window", pack.Item2, v => Call(v, "OpenSettings", "f2.window"), new[] { Sizes[0], Sizes[2] });
-                yield return Part5(pack.Item1 + "-p5-settings-about", pack.Item2, v => Call(v, "OpenSettings", "f2.about"), new[] { Sizes[2] });
-                yield return Part5(pack.Item1 + "-p5-settings-search", pack.Item2, v => Search(Call(v, "OpenSettings", (object)null), "side"), new[] { Sizes[2] });
-                yield return Part5(pack.Item1 + "-p5-settings-search-none", pack.Item2, v => Search(Call(v, "OpenSettings", (object)null), "grid"), new[] { Sizes[2] });
+                Func<WindowTheme> t = () => WindowTheme.From(pack.Item2);
+                string p = pack.Item1 + "-p5-";
+                yield return Part5(p + "account-menu", t, v => Highlight(Call(v, "OpenAccountMenu")), new[] { floor, Sizes[1], wide });
+                yield return Part5(p + "account-menu-own", t, v => { Call(v, "PutOwnFixture", 0, 2, null); Call(v, "OpenAccountMenu"); }, only);
+                yield return Part5(p + "title-menu", t, v => Call(v, "OpenTitleMenu"), floorWide);
+                yield return Part5(p + "title-menu-own-1", t, v => { Call(v, "PutOwnFixture", 1, 0, "Fixture: Read 2 minutes ago"); Call(v, "OpenTitleMenu"); }, only);
+                yield return Part5(p + "title-menu-own-3", t, v => { Call(v, "PutOwnFixture", 3, 0, "Fixture: Read 2 minutes ago"); Call(v, "OpenTitleMenu"); }, only);
+                yield return Part5(p + "more-menu", t, v => Call(v, "OpenMoreMenu"), floorWide);
+                yield return Part5(p + "g2-confirm-887", t, v => ConfirmOver(v), only);
+                yield return Part5(p + "settings-appearance", t, v => Call(v, "OpenSettings", (object)null), all);
+                yield return Part5(p + "settings-accessibility", t, v => Call(v, "OpenSettings", "f2.accessibility"), floorWide);
+                yield return Part5(p + "settings-language", t, v => Call(v, "OpenSettings", "f2.language"), floorWide);
+                yield return Part5(p + "settings-window", t, v => Call(v, "OpenSettings", "f2.window"), all);
+                yield return Part5(p + "settings-about", t, v => Call(v, "OpenSettings", "f2.about"), floorWide);
+                yield return Part5(p + "settings-search", t, v => Search(Call(v, "OpenSettings", (object)null), "side"), floorWide);
+                yield return Part5(p + "settings-search-one", t, v => Search(Call(v, "OpenSettings", (object)null), "banner"), only);
+                yield return Part5(p + "settings-search-none", t, v => Search(Call(v, "OpenSettings", (object)null), "grid"), only);
+                yield return Part5(p + "settings-native-sections", t, v => Native(v), only);
+            }
+            // The longest title RebarX's fixture can hold, at the floor and at 700 (round 1, SHOULD 12).
+            yield return Part5("clay-light-p5-long-title", () => WindowTheme.From(PackRegistry.ClayLight), v => { }, new[] { floor, Sizes[0] }, LongTitle);
+            // Theme chosen inside F (Light to Dark), and Office's theme changed while F is open (Dark to Light) (round 1, MUST 9).
+            yield return Part5("clay-light-p5-settings-theme-chosen-dark", () => WindowTheme.From(PackRegistry.ClayLight),
+                v => Choose(Call(v, "OpenSettings", (object)null), "Dark"), only);
+            yield return Part5("clay-dark-p5-settings-office-turned-light", () => WindowTheme.From(PackRegistry.ClayDark),
+                v => { Call(v, "OpenSettings", (object)null); v.ApplyTheme(WindowTheme.From(PackRegistry.ClayLight)); }, only);
+            // Mint (Supabase's pack) and Windows' contrast theme (round 1, MUST 3).
+            foreach (var pack in new[] { Tuple.Create<string, Func<WindowTheme>>("mint-light", () => WindowTheme.From(PackRegistry.SupabaseLight)),
+                Tuple.Create<string, Func<WindowTheme>>("mint-dark", () => WindowTheme.From(PackRegistry.SupabaseDark)),
+                Tuple.Create<string, Func<WindowTheme>>("contrast", WindowTheme.Contrast) })
+            {
+                string p = pack.Item1 + "-p5-";
+                yield return Part5(p + "account-menu", pack.Item2, v => Highlight(Call(v, "OpenAccountMenu")), only);
+                yield return Part5(p + "settings-appearance", pack.Item2, v => Call(v, "OpenSettings", (object)null), only);
+                yield return Part5(p + "settings-window", pack.Item2, v => Call(v, "OpenSettings", "f2.window"), only);
             }
             yield return Part3("clay-light-empty-text", PackRegistry.ClayLight, page => { }, null, null, emptyText: true);
         }
@@ -119,11 +151,17 @@ namespace mbi.gallery
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView> Views =
             new System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView>();
 
-        private static Scenario Part5(string state, Pack pack, Action<WindowView> press, ScenarioSize[] sizes)
+        // The longest page title the fixture holds: a Piles page named as a long element and sheet would name it.
+        private const string LongTitle = "Fixture: Bar schedule of bored piles P1 to P48, foundation level, grid lines A to K";
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, Form> Confirms =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Form, Form>();
+
+        private static Scenario Part5(string state, Func<WindowTheme> theme, Action<WindowView> press, ScenarioSize[] sizes, string title = null)
         {
             return new Scenario(Surface, state, sizes, ShowMode.Modeless,
-                () => Open(WindowTheme.From(pack), null, false, SidebarCollapse.Hidden, FixtureAccount),
-                form => form.Visible, Part5Markers, form =>
+                () => { Form f = Open(theme(), title == null ? null : (Action<WindowPage>)null, false, SidebarCollapse.Hidden, FixtureAccount, title); return f; },
+                form => form.Visible && (!Confirms.TryGetValue(form, out Form c) || c.Opacity >= 1.0), Part5Markers, form =>
                 {
                     WindowView view;
                     if (!Views.TryGetValue(form, out view)) throw new InvalidOperationException("No view for the window.");
@@ -139,6 +177,11 @@ namespace mbi.gallery
             WindowView view;
             if (!Views.TryGetValue(form, out view)) yield break;
             object opened = typeof(WindowView).GetProperty("Opened", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(view);
+            if (Confirms.TryGetValue(form, out Form confirm))
+            {
+                yield return new Marker("G2: #887's confirm, drawn by today's ModernDialog (#822); part 5 builds none", confirm);
+                yield break;
+            }
             if (opened is ToolStripDropDown menu)
             {
                 yield return new Marker(menu.AccessibleName + " menu", menu);
@@ -155,6 +198,38 @@ namespace mbi.gallery
         // The view's part-5 calls are internal to mbi.platform: called by name, as the gallery reads Pulses.
         private static object Call(WindowView view, string name, params object[] args) =>
             typeof(WindowView).GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(view, args);
+
+        // G2 over the window: the dialog family's confirm (#887), today's ModernDialog with SX-367's named action (#822).
+        // Its words are a fixture for G1's Delete, which is inactive: the picture shows where G2 sits, not a decided text.
+        private static void ConfirmOver(WindowView view)
+        {
+            Form window = null;
+            foreach (Form f in Application.OpenForms) if (f is ShellWindow && Views.TryGetValue(f, out WindowView v) && v == view) window = f;
+            Form dialog = DialogScenarios.Buzzless(new mbiXaddin.Infrastructure.UI.ModernDialog(
+                "Fixture: The page and its tables are removed from this workbook.", "Delete \u201CBar schedule\u201D?", "Delete page"));
+            dialog.StartPosition = FormStartPosition.Manual;
+            dialog.Shown += (s, e) => dialog.Location = new Point(window.Left + (window.Width - dialog.Width) / 2, window.Top + (window.Height - dialog.Height) / 2);
+            Confirms.Add(window, dialog);
+            dialog.Show(window);
+        }
+
+        // The keyboard's highlight on Settings, as a press of the Down key puts it (round 1, MUST 7; #968).
+        private static void Highlight(object menu)
+        {
+            var strip = (ToolStripDropDown)menu;
+            foreach (ToolStripItem item in strip.Items) if (item.Name == "g4.settings") item.Select();
+        }
+
+        private static void Native(WindowView view)
+        {
+            Type sheet = typeof(WindowView).Assembly.GetType("mbi.platform.window.SettingsSheet");
+            System.Reflection.FieldInfo flag = sheet.GetField("NativeSections", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            flag.SetValue(null, true);
+            try { Call(view, "OpenSettings", (object)null); } finally { flag.SetValue(null, false); }
+        }
+
+        private static void Choose(object sheet, string choice) =>
+            sheet.GetType().GetMethod("ChooseTheme", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(sheet, new object[] { choice });
 
         private static void Search(object sheet, string words) =>
             sheet.GetType().GetMethod("SearchFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).Invoke(sheet, new object[] { words });
@@ -206,7 +281,7 @@ namespace mbi.gallery
         }
 
         private static Form Open(WindowTheme theme, Action<WindowPage> arrange, bool emptyText, SidebarCollapse collapse,
-            ShellAccount account)
+            ShellAccount account, string title = null)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -220,7 +295,7 @@ namespace mbi.gallery
                     window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, theme, StillFrameApi.Instance);
-                    WindowContent content = RebarX(arrange, emptyText);
+                    WindowContent content = RebarX(arrange, emptyText, title);
                     ShellViews.Mount(window, view, content, new NoBodies(content), new ShellViewInfo("RebarX", null, "Piles.xlsx", account));
                     // The scenario's collapse mode; F's Window row will set it in the add-in (#807 -7846513733, -7861734826).
                     view.SidebarCollapse = collapse;
@@ -247,7 +322,7 @@ namespace mbi.gallery
         /// RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body. The open
         /// page carries its empty state's choice and action, as 6e2 holds them (#497).
         /// </summary>
-        private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText)
+        private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText, string title = null)
         {
             // The empty state's choice and action, as RebarXFirstVersionTests holds them: Choose element (Pile, Footing), then
             // Recognize this workbook (6e2, #497).
@@ -257,7 +332,15 @@ namespace mbi.gallery
                 new PageAction("rebarx.element.pile", "Pile", null, none),
                 new PageAction("rebarx.element.footing", "Footing", null, none),
             });
-            var page = new WindowPage("rebarx.schedule", "Bar schedule",
+            // MOCK (#961, round 2): the page's actions as RebarXFirstVersionTests holds them, so A2.2 holds Write schedule and
+            // ⋯ More holds Check the inputs and Export the schedule.
+            var actions = new[]
+            {
+                new PageAction("rebarx.check", "Check the inputs", null, none),
+                new PageAction("rebarx.write-schedule", "Write schedule", null, new ButtonAction(() => { }, emphasis: ButtonEmphasis.Primary)),
+                new PageAction("rebarx.export", "Export the schedule", null, none),
+            };
+            var page = new WindowPage("rebarx.schedule", title ?? "Bar schedule", actions: actions,
                 emptyText: emptyText ? "Fixture: This workbook has no RebarX tables yet. Choose an element, then recognize the workbook." : null,
                 emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, none), emptyChoice: choose) { Count = 3 };
             arrange?.Invoke(page);

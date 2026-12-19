@@ -33,6 +33,10 @@ namespace mbi.platform.window
         // MOCK (#961)
         private readonly ButtonPart _g4;
         private readonly ButtonPart _g1;
+        private readonly ButtonPart _a2;
+        private readonly PageOpener _opener;
+        private SettingsSheet _sheet;
+        private SettingsScrim _scrim;
         private readonly List<Image> _menuImages = new List<Image>();
         private ShellViewInfo _info;
         // Each page's body, made once when the page first opens (IShellContent.CreatePageBody), and owned here.
@@ -69,6 +73,12 @@ namespace mbi.platform.window
             _g4 = new ButtonPart("G4", id => id == "g4.settings" ? new ButtonAction(() => OpenSettings(null))
                 : id == "g4.language" ? new ButtonAction(() => OpenSettings("f2.language")) : null);
             _g1 = new ButtonPart("G1", id => null);
+            // MOCK (#961, round 2): A2 is part 5's (the coordinator, #961 -7867515822). PageOpener fills A2.2 and A2.5 from the
+            // open page; A2.5's press opens ⋯ More's menu.
+            _a2 = new ButtonPart("A2", id => null);
+            _opener = new PageOpener(_a2, new ButtonPart("D2", id => null));
+            _top.SetA2(_a2);
+            _top.More.Click += (s, e) => OpenMoreMenu();
             _width.Sidebar.Controls.Add(_sidebar);
             _sidebar.Pages.PageChosen += OnPageChosen;
             _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
@@ -181,6 +191,12 @@ namespace mbi.platform.window
             if (_sidebar.Pages.IsHandleCreated) TakeExplorerLook();
             _status.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
+            // MOCK (#961): F and its dim follow a theme change while F is open.
+            if (_sheet != null)
+            {
+                _sheet.ApplyTheme(theme);
+                _scrim.Shoot(_root);
+            }
         }
 
         /// <inheritdoc/>
@@ -250,6 +266,8 @@ namespace mbi.platform.window
             }
             _sidebar.Pages.ShowOpen(pageId);
             _top.SetTitle(_shown?.Page(pageId)?.Title);
+            if (_shown != null && pageId != null && _shown.Page(pageId) != null) _opener.Open(_shown, pageId); else _opener.Close();
+            _top.SetA2(_a2);
         }
 
         /// <summary>MOCK (#961): opens G4 above B2, as Claude opens it.</summary>
@@ -266,28 +284,93 @@ namespace mbi.platform.window
             return menu;
         }
 
+        /// <summary>MOCK (#961, round 2): a product's own items in G1.2 and G4.9, and G1.1's line, from the gallery's
+        /// fixture, to draw the menus at 0, 1 and many own items (round 1, SHOULD 6).</summary>
+        internal void PutOwnFixture(int g1Own, int g4Own, string updated)
+        {
+            _g1.ClearOwn();
+            _g4.ClearOwn();
+            var none = new ButtonAction(() => { });
+            string[] g1 = { "Fixture: Recognize again", "Fixture: Open the drawing", "Fixture: Copy the schedule" };
+            for (int i = 0; i < g1Own; i++) _g1.AddOwn(new PageAction("rebarx.fixture-g1-" + i, g1[i], null, none));
+            string[] g4 = { "Fixture: RebarX licence", "Fixture: RebarX updates" };
+            for (int i = 0; i < g4Own; i++) _g4.AddOwn(new PageAction("rebarx.fixture-g4-" + i, g4[i], null, none));
+            _updated = updated;
+        }
+
+        private string _updated;
+
         /// <summary>MOCK (#961): opens G1 under A2.1's title.</summary>
         internal ContextMenuStrip OpenTitleMenu()
         {
-            ContextMenuStrip menu = WindowMenus.Title(_g1, null, _theme, _window.Dpi, _top.Title.Font, _menuImages);
+            ContextMenuStrip menu = WindowMenus.Title(_g1, _updated, _theme, _window.Dpi, _top.Title.Font, _menuImages);
             ToolStripItem title = _top.Title;
             menu.Show(title.Owner, new Point(title.Bounds.Left, title.Bounds.Bottom));
             Opened = menu;
             return menu;
         }
 
-        /// <summary>MOCK (#961): opens F over the dimmed window, at a section, or Appearance.</summary>
+        /// <summary>MOCK (#961, round 2): opens A2.5's ⋯ More under it: the page's other actions (PageOpener.MorePlaces).</summary>
+        internal ContextMenuStrip OpenMoreMenu()
+        {
+            ContextMenuStrip menu = WindowMenus.More(_opener.MorePlaces, _theme, _window.Dpi, _top.Title.Font, _menuImages);
+            ToolStripItem more = _top.More;
+            menu.Show(more.Owner, new Point(more.Bounds.Right, more.Bounds.Bottom), ToolStripDropDownDirection.BelowLeft);
+            Opened = menu;
+            return menu;
+        }
+
+        /// <summary>
+        /// MOCK (#961): opens F over the dimmed window, at a section, or Appearance. While F is open the window takes no
+        /// input, and the dim and F follow it when it moves, resizes, changes scale or changes theme (round 1, MUST 9,
+        /// SHOULD 5). Theme chosen inside F draws the window and F again. Focus goes back to what opened F when it closes.
+        /// </summary>
         internal SettingsSheet OpenSettings(string section)
         {
+            if (_sheet != null) { _sheet.Activate(); return _sheet; }
+            Control opener = _window.ActiveControl;
             Rectangle client = _window.RectangleToScreen(_window.ClientRectangle);
-            var scrim = new SettingsScrim(_root) { Bounds = client };
-            scrim.Show(_window);
-            var sheet = new SettingsSheet(_theme, _window.Dpi, section, typeof(WindowView).Assembly.GetName().Version.ToString());
-            sheet.Place(client);
-            sheet.FormClosed += (s, e) => { scrim.Close(); scrim.Dispose(); sheet.Dispose(); };
-            sheet.Show(scrim);
-            Opened = sheet;
-            return sheet;
+            _scrim = new SettingsScrim(_root) { Bounds = client };
+            _scrim.Show(_window);
+            _sheet = new SettingsSheet(_theme, _window.Dpi, section, typeof(WindowView).Assembly.GetName().Version.ToString());
+            _sheet.Place(client);
+            EventHandler follow = (s, e) => FollowWindow();
+            _window.Move += follow;
+            _window.Resize += follow;
+            _sheet.ThemeChosen += choice =>
+            {
+                bool mint = _theme.Name != null && _theme.Name.IndexOf("supabase", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool dark = choice == "Dark" || (choice == "System" && _theme.IsDark);
+                ApplyTheme(WindowTheme.From(mint ? (dark ? Oxygen.Tokens.PackRegistry.SupabaseDark : Oxygen.Tokens.PackRegistry.SupabaseLight)
+                    : (dark ? Oxygen.Tokens.PackRegistry.ClayDark : Oxygen.Tokens.PackRegistry.ClayLight)));
+            };
+            _window.Enabled = false;
+            _sheet.FormClosed += (s, e) =>
+            {
+                _window.Move -= follow;
+                _window.Resize -= follow;
+                _window.Enabled = true;
+                SettingsScrim scrim = _scrim;
+                SettingsSheet sheet = _sheet;
+                _scrim = null;
+                _sheet = null;
+                scrim.Close(); scrim.Dispose(); sheet.Dispose();
+                _window.Activate();
+                if (opener != null && !opener.IsDisposed) opener.Focus();
+            };
+            _sheet.Show(_scrim);
+            Opened = _sheet;
+            return _sheet;
+        }
+
+        // The dim and F stay over the window's client area, and the dim shows the window as it is now.
+        private void FollowWindow()
+        {
+            if (_sheet == null) return;
+            Rectangle client = _window.RectangleToScreen(_window.ClientRectangle);
+            _scrim.Bounds = client;
+            _scrim.Shoot(_root);
+            _sheet.Place(client);
         }
 
         /// <summary>MOCK (#961): the menu or sheet part 5 opened last, for the gallery's markers.</summary>
@@ -407,7 +490,17 @@ namespace mbi.platform.window
 
         private void OnWindowHandleCreated(object sender, EventArgs e) => TakeFrame();
 
-        private void OnWindowDpiChanged(object sender, int dpi) => ApplyDpi(dpi);
+        private void OnWindowDpiChanged(object sender, int dpi)
+        {
+            ApplyDpi(dpi);
+            // MOCK (#961): F is drawn at one scale; on a move to another it opens again at the same section.
+            if (_sheet != null)
+            {
+                string open = _sheet.OpenSection;
+                _sheet.Close();
+                OpenSettings(open);
+            }
+        }
 
         // The maximise glyph turns to restore and back.
         private void OnWindowResize(object sender, EventArgs e) => _top.Caption.Invalidate();

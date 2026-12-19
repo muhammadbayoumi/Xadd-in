@@ -61,6 +61,8 @@ namespace mbi.platform.window
                 case "g1.give-feedback": return "Give feedback";
                 case "g1.delete": return "Delete";
                 case "a2.more": return "More actions";
+                case "a2.share": return "Share";
+                case "a2.main": return "Main action";
                 case "f1.close": return "Close";
                 default: return id;
             }

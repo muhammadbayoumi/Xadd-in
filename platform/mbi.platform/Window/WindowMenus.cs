@@ -24,10 +24,13 @@ namespace mbi.platform.window
             ContextMenuStrip menu = New("Account", theme, dpi, font);
             if (!string.IsNullOrEmpty(who)) menu.Items.Add(Line(who, "g4.who", theme));
             menu.Items.Add(new ToolStripSeparator());
+            bool lastOwn = false;
             foreach (ButtonSlot slot in g4.Places)
             {
                 // The study's groups: Settings to Send feedback; Upgrade plan and Get apps; the product's own; Log out.
-                if (slot.Id == "g4.upgrade" || slot.Id == "g4.log-out") menu.Items.Add(new ToolStripSeparator());
+                bool own = slot.Label != null;
+                if (slot.Id == "g4.upgrade" || slot.Id == "g4.log-out" || (own && !lastOwn)) menu.Items.Add(new ToolStripSeparator());
+                lastOwn = own;
                 ToolStripMenuItem item = Slot(slot, theme, dpi, images);
                 if (slot.Id == "g4.settings") item.ShortcutKeyDisplayString = SettingsKeys;
                 // Help opens a submenu whose items are not decided: its sign shows, and it opens nothing.
@@ -52,10 +55,12 @@ namespace mbi.platform.window
             string group = null;
             foreach (ButtonSlot slot in g1.Places)
             {
-                string row = RowOf(slot.Id);
+                string row = slot.Label != null ? "G1.2" : RowOf(slot.Id);
                 if (group != null && row != group) menu.Items.Add(new ToolStripSeparator());
                 group = row;
                 ToolStripMenuItem item = Slot(slot, theme, dpi, images);
+                // Delete takes the pack's destructive colour while it is active; inactive, Windows greys it like every other
+                // (round 1, SHOULD 14: the sheet now says so).
                 if (slot.Id == "g1.delete") item.ForeColor = theme.Page.StopText;
                 if (slot.Id == "g1.add-to-project" || slot.Id == "g1.details")
                     item.DropDownItems.Add(new ToolStripMenuItem(WindowWords.NotDecided) { Enabled = false });
@@ -91,14 +96,18 @@ namespace mbi.platform.window
             AccessibleName = name,
             ShowItemToolTips = true,
             Font = font,
-            Renderer = new WindowRenderer(theme, () => dpi, new MenuColours(theme, theme.Page)),
+            // A contrast theme keeps Windows' own menu colours (profile §3).
+            Renderer = theme.IsContrast ? (ToolStripRenderer)new ToolStripProfessionalRenderer(new ProfessionalColorTable { UseSystemColors = true })
+                : new WindowRenderer(theme, () => dpi, new MenuColours(theme, theme.Page)),
         };
 
         private static ToolStripMenuItem Slot(ButtonSlot slot, WindowTheme theme, int dpi, List<Image> images)
         {
             string words = slot.Label ?? WindowWords.Of(slot.Id);
             var item = new ToolStripMenuItem(words) { Name = slot.Id };
-            images.Add(SlotLook.Put(item, slot, words, theme, dpi));
+            // A product's own item may name no glyph: it is drawn with its words only.
+            if (slot.Glyph != null && LucideIcons.Has(slot.Glyph)) images.Add(SlotLook.Put(item, slot, words, theme, dpi));
+            else SlotLook.PutState(item, slot, words);
             item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
             item.Text = words;
             ButtonSlot pressed = slot;

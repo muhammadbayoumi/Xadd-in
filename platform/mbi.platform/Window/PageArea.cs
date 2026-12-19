@@ -517,7 +517,9 @@ namespace mbi.platform.window
 
         public override Color ToolStripDropDownBackground => _c.Popover;
         public override Color MenuBorder => _t.Border;
-        public override Color MenuItemBorder => _t.Hover;
+        // MOCK (#961 round 2, #968): the highlighted item is ringed in the theme's focus colour, so a keyboard user sees
+        // which item is current: the hover fill alone measures 1.16:1 in light and 1.03:1 in dark on the popover.
+        public override Color MenuItemBorder => _t.Focus;
         public override Color MenuItemSelected => _t.Hover;
         public override Color MenuItemSelectedGradientBegin => _t.Hover;
         public override Color MenuItemSelectedGradientEnd => _t.Hover;

@@ -31,6 +31,11 @@ namespace mbi.platform.window
         // MOCK (#961): A2.1, the page's title and ⌄, which opens G1 (stage 3 point 1).
         private readonly ToolStrip _a2;
         private readonly ToolStripDropDownButton _title;
+        // MOCK (#961, round 2): A2.2 the page's main action, A2.3 Share (inactive), A2.5 ⋯ More, at the row's end before A3
+        // (Claude's top bar); A2.4 is part 4's (the coordinator, #961 -7867515822) and is not drawn here.
+        private readonly ToolStrip _a2end;
+        private ButtonPart _a2part;
+        private string _fullTitle;
         private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
         private readonly List<Image> _images = new List<Image>();
         private WindowTheme _theme;
@@ -92,7 +97,13 @@ namespace mbi.platform.window
             };
             _title = new ToolStripDropDownButton { Name = "a2.title", ShowDropDownArrow = true, AutoToolTip = false, Visible = false };
             _a2.Items.Add(_title);
+            _a2end = new ToolStrip
+            {
+                Name = "A2.end", Dock = DockStyle.None, GripStyle = ToolStripGripStyle.Hidden, CanOverflow = false, AutoSize = false,
+                TabStop = true, AccessibleName = "Page actions", ShowItemToolTips = true,
+            };
             _caption = new CaptionButtons(theme, api);
+            Controls.Add(_a2end);
             Controls.Add(_a2);
             Controls.Add(_a1);
             Controls.Add(_caption);
@@ -103,14 +114,39 @@ namespace mbi.platform.window
         /// <summary>MOCK (#961): A2.1, the open page's title, whose ⌄ opens G1.</summary>
         public ToolStripDropDownButton Title => _title;
 
-        /// <summary>MOCK (#961): shows the open page's title; null hides it.</summary>
+        /// <summary>MOCK (#961): shows the open page's title; null hides it. A title wider than its room ends in an ellipsis,
+        /// and its tooltip holds it whole (round 1, SHOULD 12).</summary>
         public void SetTitle(string title)
         {
+            _fullTitle = title;
             _title.Text = title ?? "";
             _title.Visible = title != null;
             _title.ToolTipText = title == null ? null : title + "\nPage menu";
             _title.AccessibleName = title;
             PerformLayout();
+        }
+
+        /// <summary>MOCK (#961): A2.5's ⋯ More, whose press opens the page's other actions.</summary>
+        public ToolStripItem More => _a2end.Items["a2.more"];
+
+        /// <summary>MOCK (#961): the window's part A2, which <see cref="PageOpener"/> fills; drawn again after each open.</summary>
+        public void SetA2(ButtonPart a2)
+        {
+            _a2part = a2;
+            _a2end.Items.Clear();
+            foreach (ButtonSlot slot in a2.Places)
+            {
+                if (slot.Id == "a2.activity-toggle" || slot.Id == "a2.title") continue; // A2.4 is part 4's; A2.1 is the title's own ⌄
+                bool text = slot.Glyph == null || !LucideIcons.Has(slot.Glyph);
+                ToolStripItem item = text
+                    ? new ToolStripButton { Name = "a2.main", DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false }
+                    : (ToolStripItem)new ToolStripButton { Name = slot.Id, DisplayStyle = ToolStripItemDisplayStyle.Image, AutoSize = false, ImageScaling = ToolStripItemImageScaling.None, AutoToolTip = false };
+                ButtonSlot pressed = slot;
+                if (slot.Id != "a2.more") item.Click += (s, e) => pressed.Press();
+                _slots[item] = slot;
+                _a2end.Items.Add(item);
+            }
+            DrawButtons();
         }
 
         /// <summary>A3, the caption buttons.</summary>
@@ -148,6 +184,9 @@ namespace mbi.platform.window
             _a2.BackColor = theme.Background;
             _a2.ForeColor = theme.Foreground;
             _a2.Renderer = new WindowRenderer(theme, () => _dpi);
+            _a2end.BackColor = theme.Background;
+            _a2end.ForeColor = theme.Foreground;
+            _a2end.Renderer = new WindowRenderer(theme, () => _dpi);
             _caption.ApplyTheme(theme);
             DrawButtons();
         }
@@ -158,6 +197,7 @@ namespace mbi.platform.window
             _caption.ApplyDpi(_dpi);
             Height = Scale(WindowSizes.TopRowHeight);
             _a2.Font = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Scale(14), FontStyle.Regular, GraphicsUnit.Pixel);
+            _a2end.Font = _a2.Font;
             DrawButtons();
         }
 
@@ -178,6 +218,8 @@ namespace mbi.platform.window
             }
             if (_a2.Bounds.Contains(p) && _a2.GetItemAt(new Point(p.X - _a2.Left, p.Y - _a2.Top)) is ToolStripItem t && t.Visible)
                 return DrawnFrame.HTCLIENT;
+            if (_a2end.Bounds.Contains(p) && _a2end.GetItemAt(new Point(p.X - _a2end.Left, p.Y - _a2end.Top)) is ToolStripItem u && u.Visible)
+                return DrawnFrame.HTCLIENT;
             if (_a1.Bounds.Contains(p))
             {
                 ToolStripItem item = _a1.GetItemAt(new Point(p.X - _a1.Left, p.Y - _a1.Top));
@@ -195,7 +237,12 @@ namespace mbi.platform.window
             _caption.Bounds = new Rectangle(Math.Max(0, ClientSize.Width - width), 0, width, height);
             int a1 = Math.Min(_a1.PreferredSize.Width, Math.Max(0, ClientSize.Width - width));
             _a1.Bounds = new Rectangle(0, 0, a1, height);
-            int a2 = Math.Min(_a2.PreferredSize.Width, Math.Max(0, ClientSize.Width - width - a1));
+            int end = Math.Min(_a2end.PreferredSize.Width, Math.Max(0, ClientSize.Width - width - a1));
+            _a2end.Bounds = new Rectangle(Math.Max(a1, ClientSize.Width - width - end), 0, end, height);
+            // The title takes the room between A1 and the actions, less a gap the row is dragged by; a longer one ends in "…".
+            int room = Math.Max(0, ClientSize.Width - width - a1 - end - Scale(48));
+            FitTitle(room);
+            int a2 = Math.Min(_a2.PreferredSize.Width, room);
             _a2.Bounds = new Rectangle(a1, 0, a2, height);
         }
 
@@ -228,6 +275,16 @@ namespace mbi.platform.window
             {
                 ToolStripItem item = pair.Key;
                 ButtonSlot slot = pair.Value;
+                if (item.Name == "a2.main")
+                {
+                    // A2.2, the page's main action, in its words (PageOpener puts the page's label); its emphasis waits on
+                    // the accent role part 4 asks the owner about (#900).
+                    item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
+                    item.Padding = new Padding(Scale(8), 0, Scale(8), 0);
+                    SlotLook.PutState(item, slot, slot.Label ?? WindowWords.Of(slot.Id));
+                    item.Text = slot.Label ?? WindowWords.Of(slot.Id);
+                    continue;
+                }
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
                 _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, _sidebarOpen), _theme, _dpi));
@@ -238,5 +295,20 @@ namespace mbi.platform.window
         }
 
         private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        // The title's words cut to the room with an ellipsis; the chevron and the item's padding take the rest.
+        private void FitTitle(int room)
+        {
+            if (string.IsNullOrEmpty(_fullTitle) || _a2.Font == null) return;
+            int chrome = Scale(36);
+            string words = _fullTitle;
+            if (TextRenderer.MeasureText(words, _a2.Font).Width + chrome > room)
+            {
+                while (words.Length > 1 && TextRenderer.MeasureText(words + "\u2026", _a2.Font).Width + chrome > room)
+                    words = words.Substring(0, words.Length - 1);
+                words = words.TrimEnd() + "\u2026";
+            }
+            if (_title.Text != words) _title.Text = words;
+        }
     }
 }

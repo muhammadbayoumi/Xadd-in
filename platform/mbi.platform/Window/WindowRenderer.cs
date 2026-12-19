@@ -124,6 +124,8 @@ namespace mbi.platform.window
             // Over a hovered or pressed fill the words take the theme's hover foreground: the pack's foreground, or HighlightText
             // over Highlight in a contrast theme, decided once in WindowTheme (#823's gate, architecture round 1).
             e.TextColor = e.Item.Selected || e.Item.Pressed ? _theme.HoverForeground : _theme.Foreground;
+            // MOCK (#961): a menu's line that is not a command (G4.1 who is signed in, G1.1 when the page was read) is muted.
+            if (e.Item is ToolStripLabel && e.Item.Owner is ToolStripDropDown) e.TextColor = _theme.MutedForeground;
             base.OnRenderItemText(e);
         }
 
