@@ -406,7 +406,7 @@ namespace mbi.rebarx.core
             }
             if (type == null) return;
             double length = (cutOff - toe) * 1000;      // mm: the length P-05 holds against the cage, and P-07 compares
-            type.Lengths.Add(new PileLength(pile.Row, length));
+            type.Lengths.Add(new PileValue(pile.Row, length));
             if (!type.CageOk) return;
             if (type.Row.CageLength <= length + Tol) return;
             Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning,
@@ -486,7 +486,7 @@ namespace mbi.rebarx.core
                     new[] { IssueText.Pair("pile", mark), IssueText.Pair("cap", name) });
                 return;
             }
-            if (type != null && thickness.HasValue) type.Caps.Add(new PileThickness(pile.Row, thickness.Value));
+            if (type != null && thickness.HasValue) type.Caps.Add(new PileValue(pile.Row, thickness.Value));
         }
 
         /// <summary>
@@ -496,32 +496,17 @@ namespace mbi.rebarx.core
         /// </summary>
         private PileTypeCap Cap(TypeState type)
         {
-            var kinds = new List<List<PileThickness>>();
-            foreach (PileThickness pile in type.Caps.OrderBy(c => c.Thickness))
-            {
-                if (kinds.Count > 0 && pile.Thickness - kinds[kinds.Count - 1][0].Thickness <= Tol) kinds[kinds.Count - 1].Add(pile);
-                else kinds.Add(new List<PileThickness> { pile });
-            }
+            List<List<PileValue>> kinds = Kinds(type.Caps);
             if (kinds.Count == 0) return null;
 
             if (kinds.Count > 1)
-            {
-                var data = new List<KeyValuePair<string, string>>
-                {
-                    IssueText.Pair("type", type.Mark), IssueText.Pair("thicknesses", (long)kinds.Count),
-                };
-                for (int i = 0; i < kinds.Count; i++)
-                {
-                    data.Add(IssueText.Pair("thickness" + IssueText.Integer(i + 1), kinds[i][0].Thickness));
-                    data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
-                }
                 Add(PileRules.CapThicknessesDiffer, IssueSeverity.Warning,
-                    kinds.SelectMany(k => k.OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Cap))), null, data);
-            }
+                    kinds.SelectMany(k => k.OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Cap))), null,
+                    KindsData(type, "thicknesses", "thickness", kinds));
 
             if (!_embedment.HasValue) return null;
-            List<PileThickness> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
-            return new PileTypeCap(drawn[0].Thickness, _embedment.Value);
+            List<PileValue> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
+            return new PileTypeCap(drawn[0].Value, _embedment.Value);
         }
 
         /// <summary>
@@ -531,28 +516,48 @@ namespace mbi.rebarx.core
         /// </summary>
         private void LengthsDiffer(TypeState type)
         {
-            var kinds = new List<List<PileLength>>();
-            foreach (PileLength pile in type.Lengths.OrderBy(l => l.Length))
-            {
-                if (kinds.Count > 0 && pile.Length - kinds[kinds.Count - 1][0].Length <= Tol) kinds[kinds.Count - 1].Add(pile);
-                else kinds.Add(new List<PileLength> { pile });
-            }
+            List<List<PileValue>> kinds = Kinds(type.Lengths);
             if (kinds.Count < 2) return;
 
-            var data = new List<KeyValuePair<string, string>>
-            {
-                IssueText.Pair("type", type.Mark), IssueText.Pair("lengths", (long)kinds.Count),
-            };
-            for (int i = 0; i < kinds.Count; i++)
-            {
-                data.Add(IssueText.Pair("length" + IssueText.Integer(i + 1), kinds[i][0].Length));
-                data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
-            }
             Add(PileRules.PileLengthsDiffer, IssueSeverity.Warning,
                 kinds.SelectMany(k => k.OrderBy(p => p.Row).SelectMany(p => new[]
                 {
                     Cell(PileTables.Piles, p.Row, PileTables.CutOff), Cell(PileTables.Piles, p.Row, PileTables.Toe),
-                })), null, data);
+                })), null, KindsData(type, "lengths", "length", kinds));
+        }
+
+        /// <summary>
+        /// The kinds of a type's per-pile values (P-07's lengths, C-04's cap thicknesses): from the smallest, a value within
+        /// the tolerance of the first, smallest, of the current kind is that kind; any other starts the next kind.
+        /// </summary>
+        private static List<List<PileValue>> Kinds(IEnumerable<PileValue> values)
+        {
+            var kinds = new List<List<PileValue>>();
+            foreach (PileValue pile in values.OrderBy(v => v.Value))
+            {
+                if (kinds.Count > 0 && pile.Value - kinds[kinds.Count - 1][0].Value <= Tol) kinds[kinds.Count - 1].Add(pile);
+                else kinds.Add(new List<PileValue> { pile });
+            }
+            return kinds;
+        }
+
+        /// <summary>
+        /// The data of P-07 and C-04: the type, the number of kinds under <paramref name="countKey"/>, then each kind from
+        /// the smallest as <paramref name="valueKey"/>N, its first value, and pilesN, its number of piles.
+        /// </summary>
+        private static List<KeyValuePair<string, string>> KindsData(TypeState type, string countKey, string valueKey,
+                                                                    List<List<PileValue>> kinds)
+        {
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair(countKey, (long)kinds.Count),
+            };
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                data.Add(IssueText.Pair(valueKey + IssueText.Integer(i + 1), kinds[i][0].Value));
+                data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
+            }
+            return data;
         }
 
         // ---- One pile type -------------------------------------------------------------------------------------
@@ -1495,32 +1500,21 @@ namespace mbi.rebarx.core
 
         private static string Trim(string text) => PileMarks.Normalize(text);
 
-        /// <summary>A pile's row and the thickness of the cap it stands under, mm (C-04).</summary>
-        private struct PileThickness
+        /// <summary>
+        /// A pile's row and one value of it, mm: its length, cut-off − toe (P-07), or the thickness of the cap it stands
+        /// under (C-04).
+        /// </summary>
+        private struct PileValue
         {
-            internal PileThickness(int row, double thickness)
+            internal PileValue(int row, double value)
             {
                 Row = row;
-                Thickness = thickness;
+                Value = value;
             }
 
             internal int Row { get; }
 
-            internal double Thickness { get; }
-        }
-
-        /// <summary>A pile's row and its length, cut-off − toe, mm (P-07).</summary>
-        private struct PileLength
-        {
-            internal PileLength(int row, double length)
-            {
-                Row = row;
-                Length = length;
-            }
-
-            internal int Row { get; }
-
-            internal double Length { get; }
+            internal double Value { get; }
         }
 
         private sealed class TypeState
@@ -1545,10 +1539,10 @@ namespace mbi.rebarx.core
             internal string Mark { get; }
 
             /// <summary>The lengths of the type's piles, in the order of their rows (P-07).</summary>
-            internal List<PileLength> Lengths { get; } = new List<PileLength>();
+            internal List<PileValue> Lengths { get; } = new List<PileValue>();
 
             /// <summary>The thicknesses of the caps the type's piles stand under, in the order of their rows (C-04).</summary>
-            internal List<PileThickness> Caps { get; } = new List<PileThickness>();
+            internal List<PileValue> Caps { get; } = new List<PileValue>();
 
             /// <summary>The pile's diameter and the cover it takes are valid.</summary>
             internal bool SectionOk { get; set; }
