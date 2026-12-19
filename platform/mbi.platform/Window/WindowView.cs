@@ -34,6 +34,8 @@ namespace mbi.platform.window
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         private WindowTheme _theme;
         private IShellContent _content;
+        // The content the window shows: Show's, then the product's own at each Redraw.
+        private WindowContent _shown;
         private string _openPage;
         private bool _disposed;
 
@@ -96,6 +98,7 @@ namespace mbi.platform.window
             if (bodies == null) throw new ArgumentNullException(nameof(bodies));
             if (info == null) throw new ArgumentNullException(nameof(info));
             _content = bodies;
+            _shown = content;
             _sidebar.Pages.Fill(content);
             OpenPage(FirstPage(content));
             Name(info);
@@ -116,6 +119,7 @@ namespace mbi.platform.window
             if (_content != null)
             {
                 WindowContent content = _content.Content;
+                _shown = content;
                 var held = new HashSet<string>(PagesOf(content));
                 foreach (string gone in _bodies.Keys.Where(id => !held.Contains(id)).ToList())
                 {
@@ -211,7 +215,7 @@ namespace mbi.platform.window
                 }
                 // Only the open page is in C: its banners, then its body, empty state or skeleton (W-S6 part 3, #903).
                 // The other bodies wait, made, until their page opens again.
-                _page.Show(_content.Content.Page(pageId), body);
+                _page.Show(_shown?.Page(pageId), body);
                 _openPage = pageId;
             }
             _sidebar.Pages.ShowOpen(pageId);
@@ -319,6 +323,7 @@ namespace mbi.platform.window
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);
             _width.ApplyDpi(dpi);
+            _page.ApplyDpi(dpi);
         }
 
         private void TakeFrame()

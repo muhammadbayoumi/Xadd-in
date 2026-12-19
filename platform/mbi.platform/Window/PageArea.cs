@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
+using mbi.platform.drawing;
 using mbi.platform.hosting;
 using mbi.window.core;
 using Oxygen.Tokens;
@@ -91,6 +92,8 @@ namespace mbi.platform.window
         private readonly Panel _content;
         private WindowPage _page;
         private Control _body;
+        private Font _font;
+        private int _dpi = DpiScale.Default;
 
         internal PageArea(WindowTheme theme, PageColours colours)
         {
@@ -119,12 +122,12 @@ namespace mbi.platform.window
             _banners.RowStyles.Clear();
             if (page != null)
             {
-                int padding = DpiScale.ToPixels(Gap, DeviceDpi);
+                int padding = DpiScale.ToPixels(Gap, _dpi);
                 _banners.Padding = page.Banners.Count > 0 ? new Padding(padding, padding, padding, 0) : Padding.Empty;
                 foreach (PageBanner banner in page.Banners)
                 {
-                    var bar = new BannerBar(_theme, _colours, banner, CloseBanner) { Dock = DockStyle.Top };
-                    bar.Margin = new Padding(0, 0, 0, DpiScale.ToPixels(8, DeviceDpi));
+                    var bar = new BannerBar(_theme, _colours, banner, CloseBanner, _dpi) { Dock = DockStyle.Top };
+                    bar.Margin = new Padding(0, 0, 0, DpiScale.ToPixels(8, _dpi));
                     _banners.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                     _banners.Controls.Add(bar);
                 }
@@ -136,15 +139,42 @@ namespace mbi.platform.window
                 if (c is EmptyState || c is Skeleton) c.Dispose();
             }
             PageState state = page?.State ?? PageState.Content;
-            if (page != null && state == PageState.Loading) _content.Controls.Add(new Skeleton(_colours) { Dock = DockStyle.Fill });
+            if (page != null && state == PageState.Loading) _content.Controls.Add(new Skeleton(_colours, _dpi) { Dock = DockStyle.Fill });
             else if (page != null && (state == PageState.Empty || body == null))
-                _content.Controls.Add(new EmptyState(_theme, page) { Dock = DockStyle.Fill });
+                _content.Controls.Add(new EmptyState(_theme, page, _dpi) { Dock = DockStyle.Fill });
             else if (body != null)
             {
                 body.Dock = DockStyle.Fill;
                 _content.Controls.Add(body);
             }
             ResumeLayout(true);
+        }
+
+        // C's words are Supabase's text-sm, 14 (admonition.mdx@86c813ec; Fluent InfoBar's message is 14 too), in the profile's
+        // typeface; the banners, the empty state and their buttons take it from here.
+        /// <summary>Draws C at the window's DPI, which the view gives, as it gives the other parts theirs.</summary>
+        internal void ApplyDpi(int dpi)
+        {
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            Font old = _font;
+            _font = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, _dpi), FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = _font;
+            old?.Dispose();
+            Show(_page, _body);
+        }
+
+        /// <summary>The DPI C draws at: the window's, from the nearest C a control is in.</summary>
+        internal static int DpiOf(Control control)
+        {
+            for (Control c = control; c != null; c = c.Parent)
+                if (c is PageArea area) return area._dpi;
+            return DpiScale.Default;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _font?.Dispose();
+            base.Dispose(disposing);
         }
 
         /// <summary>Draws C in other colours.</summary>
@@ -182,6 +212,7 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class BannerBar : Control
     {
+        private readonly int _dpi;
         private readonly PageColours _colours;
         private readonly PageBanner _banner;
         private readonly List<Button> _buttons = new List<Button>();
@@ -189,8 +220,9 @@ namespace mbi.platform.window
         private Bitmap _icon;
         private Rectangle _textBox;
 
-        internal BannerBar(WindowTheme theme, PageColours colours, PageBanner banner, Action<string> close)
+        internal BannerBar(WindowTheme theme, PageColours colours, PageBanner banner, Action<string> close, int dpi)
         {
+            _dpi = dpi;
             _colours = colours;
             _banner = banner;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
@@ -211,12 +243,12 @@ namespace mbi.platform.window
                 _close = new ToolStrip
                 {
                     GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.None, AutoSize = true, BackColor = BackColor,
-                    Renderer = new WindowRenderer(theme, () => DeviceDpi), Padding = Padding.Empty,
+                    Renderer = new WindowRenderer(theme, () => _dpi), Padding = Padding.Empty,
                 };
                 var x = new ToolStripButton
                 {
                     DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = "Close", AccessibleName = "Close",
-                    Image = LucideIcons.Draw("x", colours.Text(banner.Kind), DeviceDpi), ImageScaling = ToolStripItemImageScaling.None,
+                    Image = LucideIcons.Draw("x", colours.Text(banner.Kind), _dpi), ImageScaling = ToolStripItemImageScaling.None,
                 };
                 string id = banner.Id;
                 x.Click += (s, e) => close(id);
@@ -225,7 +257,7 @@ namespace mbi.platform.window
             }
         }
 
-        private int Px(int logical) => DpiScale.ToPixels(logical, DeviceDpi);
+        private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
 
         private string IconName => _banner.Kind == BannerKind.Info ? "info"
             : _banner.Kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
@@ -266,7 +298,7 @@ namespace mbi.platform.window
             base.OnPaint(e);
             var g = e.Graphics;
             using (var pen = new Pen(_colours.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-            if (_icon == null) _icon = LucideIcons.Draw(IconName, _colours.Icon(_banner.Kind), DeviceDpi);
+            if (_icon == null) _icon = LucideIcons.Draw(IconName, _colours.Icon(_banner.Kind), _dpi);
             int iconTop = _textBox.Top + Math.Max(0, (TextRenderer.MeasureText("Ag", Font).Height - _icon.Height) / 2);
             g.DrawImageUnscaled(_icon, Px(16), iconTop);
             TextRenderer.DrawText(g, _banner.Text, Font, _textBox, _colours.Text(_banner.Kind),
@@ -287,11 +319,13 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class EmptyState : Panel
     {
-        private readonly Label _words;
+        private readonly int _dpi;
+        private readonly System.Windows.Forms.Label _words;
         private readonly FlowLayoutPanel _row;
 
-        internal EmptyState(WindowTheme theme, WindowPage page)
+        internal EmptyState(WindowTheme theme, WindowPage page, int dpi)
         {
+            _dpi = dpi;
             BackColor = theme.Background;
             _row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = theme.Background };
             if (page.EmptyChoice != null)
@@ -315,7 +349,7 @@ namespace mbi.platform.window
                 _row.Controls.Add(action);
             }
             if (page.EmptyText != null)
-                _words = new Label { Text = page.EmptyText, AutoSize = true, ForeColor = theme.MutedForeground, BackColor = theme.Background };
+                _words = new System.Windows.Forms.Label { Text = page.EmptyText, AutoSize = true, ForeColor = theme.MutedForeground, BackColor = theme.Background };
             if (_words != null) Controls.Add(_words);
             Controls.Add(_row);
         }
@@ -323,7 +357,7 @@ namespace mbi.platform.window
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
-            int gap = DpiScale.ToPixels(12, DeviceDpi), pad = DpiScale.ToPixels(PageArea.Gap, DeviceDpi);
+            int gap = DpiScale.ToPixels(12, _dpi), pad = DpiScale.ToPixels(PageArea.Gap, _dpi);
             _row.MaximumSize = new Size(Math.Max(1, Width - 2 * pad), 0);
             int wordsH = 0;
             if (_words != null)
@@ -346,11 +380,13 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class Skeleton : Control
     {
+        private readonly int _dpi;
         private static readonly int[] Widths = { 100, 92, 96, 70, 88, 60 };
         private readonly PageColours _colours;
 
-        internal Skeleton(PageColours colours)
+        internal Skeleton(PageColours colours, int dpi)
         {
+            _dpi = dpi;
             _colours = colours;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                 | ControlStyles.ResizeRedraw, true);
@@ -363,8 +399,8 @@ namespace mbi.platform.window
             var g = e.Graphics;
             g.Clear(Parent?.BackColor ?? BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int pad = DpiScale.ToPixels(PageArea.Gap, DeviceDpi), h = DpiScale.ToPixels(16, DeviceDpi);
-            int step = h + DpiScale.ToPixels(12, DeviceDpi), r = DpiScale.ToPixels(6, DeviceDpi), full = Width - 2 * pad;
+            int pad = DpiScale.ToPixels(PageArea.Gap, _dpi), h = DpiScale.ToPixels(16, _dpi);
+            int step = h + DpiScale.ToPixels(12, _dpi), r = DpiScale.ToPixels(6, _dpi), full = Width - 2 * pad;
             using (var brush = new SolidBrush(_colours.Skeleton))
             {
                 for (int i = 0; i < Widths.Length; i++)

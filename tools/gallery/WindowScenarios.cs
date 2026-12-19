@@ -81,7 +81,10 @@ namespace mbi.gallery
             foreach (Control part in Descendants(form))
             {
                 if (part.Name != "C1.choice") continue;
-                ((Button)part).PerformClick();
+                // A menu opens over a shown window only: pressed once the window has shown, as a user presses it.
+                var choice = (Button)part;
+                if (form.Visible) choice.PerformClick();
+                else form.Shown += (s, e) => form.BeginInvoke((Action)choice.PerformClick);
                 return;
             }
             throw new InvalidOperationException("The page has no choice to open.");
