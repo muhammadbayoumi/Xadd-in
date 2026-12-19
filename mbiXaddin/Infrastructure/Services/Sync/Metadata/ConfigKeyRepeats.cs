@@ -17,7 +17,8 @@
  *
  * Keys are compared ignoring case, as the registry looks them up. Each repeated key gives one Warn line
  * ([GUIDE] Log.md §2.4: a config mistake the owner fixes in the sheet), named with ConfigCell.Name and
- * ending (CFG_DUPLICATE_KEY). A row with an empty key part is not checked: it cannot be saved anyway.
+ * ending (CFG_DUPLICATE_KEY). A row with an empty key part is not checked: the Critical-row rule that runs
+ * just before has already left it out (a blank key is a Critical finding).
  * ======================================================================================================== */
 
 using System;
@@ -30,17 +31,11 @@ namespace mbiXaddin.Infrastructure.Services
 {
     public static class ConfigKeyRepeats
     {
-        /// <summary>
-        /// How many repeated keys get a line each; the rest are counted in one more line. This session's own
-        /// number, the same as #951's PrimaryKeyRepeatTracker.MaxKeysNamed.
-        /// </summary>
-        public const int MaxKeysNamed = 20;
+        /// <summary>How many repeated keys get a line each; the rest are counted in one more line. #951's cap.</summary>
+        public const int MaxKeysNamed = PrimaryKeyRepeatTracker.MaxKeysNamed;
 
-        /// <summary>
-        /// How many sheet rows one key's line lists before it counts the rest. This session's own number, the
-        /// same as #951's PrimaryKeyRepeatTracker.MaxRowsListed.
-        /// </summary>
-        public const int MaxRowsListed = 10;
+        /// <summary>How many sheet rows one key's line lists before it counts the rest. #951's cap.</summary>
+        public const int MaxRowsListed = PrimaryKeyRepeatTracker.MaxRowsListed;
 
         // The SQLite primary keys, in key order (a guard test holds them to the DDL).
         public static readonly string[] SchemaRulesKey = { "ENTITY_KEY", "ATTRIBUTE_KEY" };
@@ -48,17 +43,18 @@ namespace mbiXaddin.Infrastructure.Services
         public static readonly string[] ExportViewsKey = { "VIEW_KEY" };
         public static readonly string[] RibbonControlsKey = { "ITEM_KEY" };
 
-        public static IReadOnlyList<string> KeepFirst(FetchResult<SchemaRuleEntity> tab, string label) =>
-            KeepFirst(tab, label, SchemaRulesKey, r => new[] { r.ENTITY_KEY, r.ATTRIBUTE_KEY });
+        // Each tab's overload names its own tab, as LogFetchErrors names it, so a test can pin the name.
+        public static IReadOnlyList<string> KeepFirst(FetchResult<SchemaRuleEntity> tab) =>
+            KeepFirst(tab, "SYS_SCHEMA_RULES", SchemaRulesKey, r => new[] { r.ENTITY_KEY, r.ATTRIBUTE_KEY });
 
-        public static IReadOnlyList<string> KeepFirst(FetchResult<DataMapEntity> tab, string label) =>
-            KeepFirst(tab, label, DataMapKey, r => new[] { r.PROFILE_KEY, r.TARGET_ATTRIBUTE_KEY });
+        public static IReadOnlyList<string> KeepFirst(FetchResult<DataMapEntity> tab) =>
+            KeepFirst(tab, "SYS_DATA_MAP", DataMapKey, r => new[] { r.PROFILE_KEY, r.TARGET_ATTRIBUTE_KEY });
 
-        public static IReadOnlyList<string> KeepFirst(FetchResult<ExportViewEntity> tab, string label) =>
-            KeepFirst(tab, label, ExportViewsKey, r => new[] { r.VIEW_KEY });
+        public static IReadOnlyList<string> KeepFirst(FetchResult<ExportViewEntity> tab) =>
+            KeepFirst(tab, "SYS_EXPORT_VIEWS", ExportViewsKey, r => new[] { r.VIEW_KEY });
 
-        public static IReadOnlyList<string> KeepFirst(FetchResult<RibbonControlEntity> tab, string label) =>
-            KeepFirst(tab, label, RibbonControlsKey, r => new[] { r.ITEM_KEY });
+        public static IReadOnlyList<string> KeepFirst(FetchResult<RibbonControlEntity> tab) =>
+            KeepFirst(tab, "SYS_RIBBON_CONTROLS", RibbonControlsKey, r => new[] { r.ITEM_KEY });
 
         private sealed class Repeat
         {

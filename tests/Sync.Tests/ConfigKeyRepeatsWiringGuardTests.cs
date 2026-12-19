@@ -30,14 +30,31 @@ namespace Sync.Tests
                 "mbiXaddin", "Infrastructure", "Services", "Sync", "Metadata", "MetadataOrchestrator.cs"));
             string body = SourceTextGuard.Body(code, "privateasyncTaskRunOnlinePipeline(");
 
+            // Each tab's Critical rule, then each tab's key rule: no key rule may come before any Critical rule.
             InOrder(body, "RunOnlinePipeline",
+                "KeepRowsWithoutCriticalFindings(rawCols.Valid,",
+                "KeepRowsWithoutCriticalFindings(rawMaps.Valid,",
+                "KeepRowsWithoutCriticalFindings(rawViews.Valid,",
                 "KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid,",
-                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols,",
-                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps,",
-                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews,",
-                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls,",
+                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols));",
+                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps));",
+                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews));",
+                "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls));",
                 "PersistTier1ToSqlite(",
                 "BuildAndRegister(");
+            int firstKeyRule = body.IndexOf("ConfigKeyRepeats.KeepFirst(", StringComparison.Ordinal);
+            int lastCritical = body.LastIndexOf("KeepRowsWithoutCriticalFindings(", StringComparison.Ordinal);
+            Assert.True(lastCritical < firstKeyRule, "a Critical rule runs after a key rule.");
+        }
+
+        [Fact]
+        public void TheKeyLinesAreLoggedAtWarn_OneByOne()
+        {
+            string code = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed(
+                "mbiXaddin", "Infrastructure", "Services", "Sync", "Metadata", "MetadataOrchestrator.cs"));
+            string body = SourceTextGuard.Body(code, "privatevoidLogKeyRepeats(IReadOnlyList<string>lines)");
+
+            InOrder(body, "LogKeyRepeats", "foreach(varlineinlines)", "_log.LogWarning(line,SourceName);");
         }
 
         [Fact]

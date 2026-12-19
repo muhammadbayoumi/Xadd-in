@@ -323,10 +323,10 @@ namespace mbiXaddin.Infrastructure.Services
                 // built, so memory, SQLite and the next offline start all hold the same row (the owner,
                 // 2026-12-19: «First row, everywhere»). After the Critical-row rule, so a left-out first row
                 // does not take a good later row with it.
-                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols, "SYS_SCHEMA_RULES"));
-                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps, "SYS_DATA_MAP"));
-                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews, "SYS_EXPORT_VIEWS"));
-                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls, "SYS_RIBBON_CONTROLS"));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls));
 
                 // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). Saved beside
                 // the cache with the freshness marker below, and read back by LoadFromSqlite.
