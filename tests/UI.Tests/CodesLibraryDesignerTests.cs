@@ -259,11 +259,11 @@ namespace UI.Tests
                 .Where(o => (string)o["ControlName"] == "mnuSbc")
                 .ToList();
             Assert.Single(entries);
-            Assert.Equal("mnuSbc/saudi-flag.png", (string)entries[0]["FileName"]);
+            Assert.Equal("mnuSbc/kingdom-of-saudi-arabia.png", (string)entries[0]["FileName"]);
             // A new file under an unchanged manifest Version reaches clients only through ForceRefresh
             // (docs/RELEASE-AUTOMATION.md, "Change or add an icon").
             Assert.True((bool?)entries[0]["ForceRefresh"] == true);
-            Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuSbc", "saudi-flag.png")));
+            Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuSbc", "kingdom-of-saudi-arabia.png")));
         }
     }
 }
