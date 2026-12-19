@@ -107,6 +107,16 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void Group_names_do_not_reorder_the_views()
+        {
+            var history = new ViewMenuItem { ViewKey = "History", SortOrder = 20, GroupName = "B" };
+            var latest = new ViewMenuItem { ViewKey = "Latest", SortOrder = 10, GroupName = "A" };
+            var p = ViewSplitPlanner.Plan(new[] { history, latest }, 5);
+            Assert.Same(history, p.ClickView);
+            Assert.Same(latest, Assert.Single(p.MenuViews));
+        }
+
+        [Fact]
         public void A_negative_menu_size_is_refused()
         {
             var ex = Assert.Throws<ArgumentOutOfRangeException>(() => ViewSplitPlanner.Plan(new[] { V("Latest") }, -1));
