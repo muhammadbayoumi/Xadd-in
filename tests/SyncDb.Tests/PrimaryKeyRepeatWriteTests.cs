@@ -26,7 +26,7 @@ namespace mbiXaddin.SyncDb.Tests
                 new Dictionary<string, object> { ["CodeKey"] = "EC0-GEN-2002", ["ID"] = 2 },
                 new Dictionary<string, object> { ["CodeKey"] = "EC0-GEN-2002", ["ID"] = 3 },
             };
-            var tracker = new PrimaryKeyRepeatTracker("CODES", new[] { "CodeKey" }, replace);
+            var tracker = new PrimaryKeyRepeatTracker("CODES", new[] { "CodeKey" }, replace, tableEmptiedFirst: true);
             for (int i = 0; i < rows.Length; i++)
                 tracker.Observe(rows[i], "SRC_CODES", i + 2);   // sheet rows 2, 3, 4
 
@@ -50,6 +50,40 @@ namespace mbiXaddin.SyncDb.Tests
             Assert.Contains("Sync keeps " + named, tracker.BuildWarnings()[0]);
             Assert.Equal(replace ? 0 : 1, tracker.RowsSkipped);
             Assert.Equal(replace ? 1 : 0, tracker.RowsReplaced);
+        }
+
+        [Fact]
+        public void AppendWrite_AnEarlierSyncsRowBeatsEverySheetRow_AsTheWarningSays()
+        {
+            using (var db = new TemporaryLocalDb())
+            {
+                Assert.True(db.Manager.CreateTable(Ddl));
+                using (var seed = db.Manager.BeginSourceWrite("CODES", truncateFirst: true, replaceOnConflict: false))
+                {
+                    Assert.True(seed.WriteBatch(new[] { new Dictionary<string, object> { ["CodeKey"] = "EC0-GEN-2002", ["ID"] = 1 } }));
+                    Assert.True(seed.Commit(allowEmptySnapshot: false).Committed);
+                }
+
+                var rows = new[]
+                {
+                    new Dictionary<string, object> { ["CodeKey"] = "EC0-GEN-2002", ["ID"] = 2 },
+                    new Dictionary<string, object> { ["CodeKey"] = "EC0-GEN-2002", ["ID"] = 3 },
+                };
+                PrimaryKeyRepeatTracker tracker;
+                using (var s = db.Manager.BeginSourceWrite("CODES", truncateFirst: false, replaceOnConflict: false))
+                {
+                    Assert.True(s.Started);
+                    tracker = new PrimaryKeyRepeatTracker("CODES", new[] { "CodeKey" }, s.ReplaceOnConflict, s.TruncatesFirst);
+                    for (int i = 0; i < rows.Length; i++) tracker.Observe(rows[i], "SRC_CODES", i + 3);
+                    Assert.True(s.WriteBatch(rows));
+                    Assert.True(s.Commit(allowEmptySnapshot: false).Committed);
+                }
+
+                // The earlier sync's row (ID 1) is kept; neither sheet row is loaded.
+                Assert.Equal(1L, System.Convert.ToInt64(
+                    db.Manager.ExecuteScalar("SELECT [ID] FROM [CODES] WHERE [CodeKey]='EC0-GEN-2002';")));
+                Assert.Contains("unless an earlier sync already loaded this key", tracker.BuildWarnings()[0]);
+            }
         }
     }
 }

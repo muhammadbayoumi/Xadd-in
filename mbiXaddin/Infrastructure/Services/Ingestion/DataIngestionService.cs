@@ -393,7 +393,7 @@ namespace mbiXaddin.Infrastructure.Services
             var writerCounts = new Dictionary<string, (int mapped, int skipped)>(StringComparer.OrdinalIgnoreCase);
 
             // #951: one tracker for the whole rebuild, so a key repeated across two sources is named too.
-            var pkRepeats = NewPkRepeatTracker(context, replaceOnConflict: false);
+            PrimaryKeyRepeatTracker pkRepeats;
 
             using (var session = _db.BeginSourceWrite(context.EntityKey, truncateFirst: true, replaceOnConflict: false))
             {
@@ -405,6 +405,8 @@ namespace mbiXaddin.Infrastructure.Services
                     return FinishAbortedRebuild(prepared, results, context.EntityKey,
                         "Rebuild not started (transaction conflict).");
                 }
+
+                pkRepeats = NewPkRepeatTracker(context, session);
 
                 foreach (var p in writers)
                 {
@@ -484,13 +486,16 @@ namespace mbiXaddin.Infrastructure.Services
             return results;
         }
 
-        // #951: a tracker over the table's IS_PK columns, in key order, for one write. A table with no
-        // key gets a tracker that tracks nothing.
-        private static PrimaryKeyRepeatTracker NewPkRepeatTracker(TableMetadataContext context, bool replaceOnConflict)
+        // #951: a tracker over the table's IS_PK columns, in key order, for one write. It takes the conflict
+        // mode from the open session itself, so the mode the warning describes is the mode the SQL ran. A
+        // table with no key gets a tracker that tracks nothing.
+        private static PrimaryKeyRepeatTracker NewPkRepeatTracker(
+            TableMetadataContext context, LocalDbManager.SourceWriteSession session)
             => new PrimaryKeyRepeatTracker(
                 context.EntityKey,
                 context.PersistedColumns.Where(c => c.IS_PK).OrderBy(c => c.ORDINAL_POS).Select(c => c.ATTRIBUTE_KEY),
-                replaceOnConflict);
+                session.ReplaceOnConflict,
+                session.TruncatesFirst);
 
         // #951: after a committed write, one Warning per repeated key and a summary line with the counts.
         private void LogPkRepeats(PrimaryKeyRepeatTracker pkRepeats)
@@ -976,7 +981,8 @@ namespace mbiXaddin.Infrastructure.Services
                                 batch[i][LocalDbManager.ProvenanceColumn] = sourceKey;
                             return session.WriteBatch(batch);
                         },
-                        pkRepeats);
+                        pkRepeats,
+                        () => reader.LastRowNumber);
 
                     // Every row seen was either mapped or skipped, so this equals the old parsed-row count.
                     prep.TotalRowsParsed = result.totalMapped + result.skipped;
@@ -1018,7 +1024,7 @@ namespace mbiXaddin.Infrastructure.Services
                 int totalMapped = 0, skipped = 0;
                 bool writeFailed = false;
                 WriteOutcome outcome = WriteOutcome.Failed(WriteFailureCode.WriteFailed);
-                var pkRepeats = NewPkRepeatTracker(context, replaceOnConflict);
+                PrimaryKeyRepeatTracker pkRepeats;
 
                 using (var writeSession = _db.BeginSourceWrite(context.EntityKey, truncateFirst, replaceOnConflict))
                 {
@@ -1031,6 +1037,8 @@ namespace mbiXaddin.Infrastructure.Services
                         prep.Scope?.Complete("Sync failed");
                         return IngestionResult.Fail(sourceKey, context.EntityKey, "Write not started (transaction conflict).");
                     }
+
+                    pkRepeats = NewPkRepeatTracker(context, writeSession);
 
                     // Map the parsed rows and stream them into the open transaction in batches (shared
                     // with the multi-source entity rebuild via StreamSourceIntoSession).

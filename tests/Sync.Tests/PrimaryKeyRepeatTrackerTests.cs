@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.Threading;
 using System.Linq;
 using Xunit;
 using mbiXaddin.Infrastructure.Services;
@@ -18,9 +20,13 @@ namespace Sync.Tests
         private static Dictionary<string, object> Row(string codeKey, int id)
             => new Dictionary<string, object> { ["CodeKey"] = codeKey, ["ID"] = id };
 
+        // A ReplaceAll write empties the table first; that is the CodeLibrary case.
         private static PrimaryKeyRepeatTracker Track(bool replace, params (string key, int sheetRow)[] rows)
+            => TrackIn(replace, true, rows);
+
+        private static PrimaryKeyRepeatTracker TrackIn(bool replace, bool emptiedFirst, params (string key, int sheetRow)[] rows)
         {
-            var t = new PrimaryKeyRepeatTracker(Table, new[] { "CodeKey" }, replace);
+            var t = new PrimaryKeyRepeatTracker(Table, new[] { "CodeKey" }, replace, emptiedFirst);
             int id = 1;
             foreach (var (key, sheetRow) in rows)
                 t.Observe(Row(key, id++), Source, sheetRow);
@@ -118,7 +124,7 @@ namespace Sync.Tests
         [Fact]
         public void KeyComparedAsSqliteDoes_CaseMatters_NullIsNotTracked()
         {
-            var t = new PrimaryKeyRepeatTracker(Table, new[] { "CodeKey" }, false);
+            var t = new PrimaryKeyRepeatTracker(Table, new[] { "CodeKey" }, false, true);
             t.Observe(Row("ec0-gen-2002", 1), Source, 2);
             t.Observe(Row("EC0-GEN-2002", 2), Source, 3);   // the PK has no COLLATE: two keys
             t.Observe(new Dictionary<string, object> { ["CodeKey"] = null }, Source, 4);
@@ -130,7 +136,7 @@ namespace Sync.Tests
         [Fact]
         public void CompositeKeyAndTwoSources_NamesTheKeyPartsAndEachRowsSource()
         {
-            var t = new PrimaryKeyRepeatTracker("T_RATES", new[] { "Country", "Item" }, false);
+            var t = new PrimaryKeyRepeatTracker("T_RATES", new[] { "Country", "Item" }, false, true);
             t.Observe(new Dictionary<string, object> { ["Country"] = "EG", ["Item"] = 7 }, "SRC_A", 2);
             t.Observe(new Dictionary<string, object> { ["Country"] = "EG", ["Item"] = 8 }, "SRC_A", 3);
             t.Observe(new Dictionary<string, object> { ["Country"] = "EG", ["Item"] = 7 }, "SRC_B", 2);
@@ -145,12 +151,97 @@ namespace Sync.Tests
         [Fact]
         public void TableWithoutPrimaryKey_TracksNothing()
         {
-            var t = new PrimaryKeyRepeatTracker(Table, new string[0], false);
+            var t = new PrimaryKeyRepeatTracker(Table, new string[0], false, true);
             t.Observe(Row("A", 1), Source, 2);
             t.Observe(Row("A", 2), Source, 3);
 
             Assert.False(t.IsTracking);
             Assert.Empty(t.BuildWarnings());
+        }
+
+        [Fact]
+        public void AppendWrite_SaysAnEarlierSyncsRowWins()
+        {
+            // Append: OR IGNORE with no truncate, so a row an earlier sync wrote beats every sheet row.
+            var t = TrackIn(false, false, ("EC0-GEN-2002", 3), ("EC0-GEN-2002", 4));
+
+            Assert.Contains(
+                "Sync keeps sheet row 3, unless an earlier sync already loaded this key: " +
+                "then it keeps that row and loads none of these; sheet row 4 is not loaded.",
+                t.BuildWarnings()[0]);
+        }
+
+        [Fact]
+        public void OneKeyOnManyRows_ListsTheFirstRowsAndTheLast_NotEveryRow()
+        {
+            var rows = Enumerable.Range(2, 500).Select(r => ("SAME", r)).ToArray();
+
+            var ignore = Track(false, rows).BuildWarnings()[0];
+            Assert.Contains(
+                "is on 500 rows of source 'SRC_CODES': sheet rows 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 ... sheet row 501 (500 in all). " +
+                "Sync keeps sheet row 2; the other 499 rows are not loaded.", ignore);
+            Assert.True(ignore.Length < 400, $"one line is {ignore.Length} characters");
+
+            var replace = Track(true, rows).BuildWarnings()[0];
+            Assert.Contains("Sync keeps sheet row 501; the other 499 rows are overwritten by a later row.", replace);
+        }
+
+        [Fact]
+        public void TenRowsListsAll_ElevenRowsCuts()
+        {
+            var ten = Track(false, Enumerable.Range(2, 10).Select(r => ("K", r)).ToArray()).BuildWarnings()[0];
+            Assert.Contains("sheet rows 2, 3, 4, 5, 6, 7, 8, 9, 10, 11. Sync keeps sheet row 2; sheet rows 3, 4, 5, 6, 7, 8, 9, 10, 11 are not loaded.", ten);
+
+            var eleven = Track(false, Enumerable.Range(2, 11).Select(r => ("K", r)).ToArray()).BuildWarnings()[0];
+            Assert.Contains("... sheet row 12 (11 in all). Sync keeps sheet row 2; the other 10 rows are not loaded.", eleven);
+        }
+
+        [Fact]
+        public void DecimalKeys_ComparedByValue_AsSqliteNumericDoes()
+        {
+            // The mapper's decimal keeps its scale: 2m prints "2", 2.0m prints "2.0". A NUMERIC key column
+            // stores both as INTEGER 2, so SQLite drops one: the tracker must see one key.
+            var t = new PrimaryKeyRepeatTracker("T_RATES", new[] { "Rate" }, false, true);
+            t.Observe(new Dictionary<string, object> { ["Rate"] = 2m }, Source, 2);
+            t.Observe(new Dictionary<string, object> { ["Rate"] = 2.0m }, Source, 3);
+            t.Observe(new Dictionary<string, object> { ["Rate"] = 1200.00m }, Source, 4);
+            t.Observe(new Dictionary<string, object> { ["Rate"] = 1200m }, Source, 5);
+            t.Observe(new Dictionary<string, object> { ["Rate"] = 2.5 }, Source, 6);
+            t.Observe(new Dictionary<string, object> { ["Rate"] = 2.50 }, Source, 7);
+
+            Assert.Equal(new[] { "2", "1200", "2.5" }, t.Repeats.Select(r => r.Key));
+            Assert.Equal(3, t.RowsSkipped);
+        }
+
+        [Fact]
+        public void KeyText_DoesNotDependOnTheMachinesCulture()
+        {
+            var before = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");   // decimal comma
+                var t = new PrimaryKeyRepeatTracker("T_RATES", new[] { "Rate" }, false, true);
+                t.Observe(new Dictionary<string, object> { ["Rate"] = 2.5m }, Source, 2);
+                t.Observe(new Dictionary<string, object> { ["Rate"] = 2.5m }, Source, 3);
+                Assert.Equal("2.5", Assert.Single(t.Repeats).Key);
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = before;
+            }
+        }
+
+        [Fact]
+        public void CompositeKeyWithAnEmptyPart_IsNotTracked()
+        {
+            // Every key column is NOT NULL, so such a row fails its own insert and meets no other row.
+            var t = new PrimaryKeyRepeatTracker("T_RATES", new[] { "Country", "Item" }, false, true);
+            t.Observe(new Dictionary<string, object> { ["Country"] = "EG", ["Item"] = null }, Source, 2);
+            t.Observe(new Dictionary<string, object> { ["Country"] = "EG", ["Item"] = null }, Source, 3);
+            t.Observe(new Dictionary<string, object> { ["Country"] = "EG" }, Source, 4);
+            t.Observe(new Dictionary<string, object> { ["Country"] = "EG" }, Source, 5);
+
+            Assert.Empty(t.Repeats);
         }
     }
 }

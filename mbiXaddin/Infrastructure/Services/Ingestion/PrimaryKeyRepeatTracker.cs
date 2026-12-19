@@ -13,7 +13,8 @@
  * are counted as skipped (OR IGNORE) or replaced (OR REPLACE).
  *
  * Scope: rows of ONE write. A key that matches a row already in the table from an earlier sync is not a
- * repeat in the source: MergeUpsert overwrites it on purpose.
+ * repeat in the source: MergeUpsert overwrites it on purpose. But on a write that did not empty the table
+ * first (Append), that earlier row also wins over the sheet's first row, and the line says so.
  *
  * The lines follow [GUIDE] Log.md: Warn (the owner fixes the sheet, sync goes on, §2.4), the table first so the
  * Log Viewer's Table filter finds it, and the code once at the end (§2.6).
@@ -31,7 +32,7 @@ using mbiXaddin.Core.Logging;
 namespace mbiXaddin.Infrastructure.Services
 {
     /// <summary>One sheet row that carries a key: the source it came from and its row number in the sheet.</summary>
-    public readonly struct PrimaryKeyRowRef
+    public readonly struct PrimaryKeyRowRef : IEquatable<PrimaryKeyRowRef>
     {
         public string SourceKey { get; }
         public int SheetRow { get; }
@@ -41,32 +42,65 @@ namespace mbiXaddin.Infrastructure.Services
             SourceKey = sourceKey;
             SheetRow = sheetRow;
         }
+
+        public bool Equals(PrimaryKeyRowRef other)
+            => SheetRow == other.SheetRow && string.Equals(SourceKey, other.SourceKey, StringComparison.Ordinal);
+
+        public override bool Equals(object obj) => obj is PrimaryKeyRowRef o && Equals(o);
+
+        public override int GetHashCode() => (SourceKey ?? "").GetHashCode() * 31 + SheetRow;
     }
 
-    /// <summary>A key that appears on more than one row of the write, with every row that carries it, in order.</summary>
+    /// <summary>
+    /// A key that appears on more than one row of the write. Only the first rows are kept for the message
+    /// (<see cref="PrimaryKeyRepeatTracker.MaxRowsListed"/>), plus the last one, which OR REPLACE keeps.
+    /// </summary>
     public sealed class PrimaryKeyRepeat
     {
         public string Key { get; }
+
+        /// <summary>How many rows of the write carry this key.</summary>
+        public int Count { get; private set; }
+
+        /// <summary>The first rows that carry the key, in order, at most MaxRowsListed of them.</summary>
         public IReadOnlyList<PrimaryKeyRowRef> Rows => _rows;
+
+        /// <summary>The last row that carries the key.</summary>
+        public PrimaryKeyRowRef Last { get; private set; }
+
         private readonly List<PrimaryKeyRowRef> _rows;
 
         internal PrimaryKeyRepeat(string key, PrimaryKeyRowRef first)
         {
             Key = key;
             _rows = new List<PrimaryKeyRowRef> { first };
+            Count = 1;
+            Last = first;
         }
 
-        internal void Add(PrimaryKeyRowRef row) => _rows.Add(row);
+        internal void Add(PrimaryKeyRowRef row)
+        {
+            Count++;
+            Last = row;
+            if (_rows.Count < PrimaryKeyRepeatTracker.MaxRowsListed) _rows.Add(row);
+        }
     }
 
     public sealed class PrimaryKeyRepeatTracker
     {
         /// <summary>
         /// How many repeated keys are named one by one; the rest are counted in the summary line. This
-        /// session's own number (#951), not from a reference: it keeps a sheet whose key column is mapped
-        /// wrong (every row the same key) from writing thousands of warnings.
+        /// session's own number (#951), not from a reference: a sheet with many repeated keys writes at most
+        /// this many lines.
         /// </summary>
         public const int MaxKeysNamed = 20;
+
+        /// <summary>
+        /// How many sheet rows one key's line lists; the rest are counted. This session's own number (#951):
+        /// a key column mapped wrong gives every row the same key, and one line must not list them all
+        /// (the merge gate measured 118,000 characters at 10,000 rows without it).
+        /// </summary>
+        public const int MaxRowsListed = 10;
 
         // Separates the parts of a composite key. U+001F (unit separator) does not occur in sheet text.
         private const char PartSeparator = '\u001F';
@@ -74,6 +108,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly string _entityKey;
         private readonly string[] _pkColumns;
         private readonly bool _replaceOnConflict;
+        private readonly bool _tableEmptiedFirst;
 
         // First row seen for every key, and the repeats in the order their key first repeated.
         private readonly Dictionary<string, PrimaryKeyRowRef> _firstSeen = new Dictionary<string, PrimaryKeyRowRef>(StringComparer.Ordinal);
@@ -82,14 +117,16 @@ namespace mbiXaddin.Infrastructure.Services
 
         /// <param name="entityKey">The local table, for the messages.</param>
         /// <param name="pkColumns">The table's IS_PK columns, in key order. Empty or null: the table has no key and nothing is tracked.</param>
-        /// <param name="replaceOnConflict">True when the write is "INSERT OR REPLACE" (MergeUpsert): the last row wins. False: "OR IGNORE", the first row wins.</param>
-        public PrimaryKeyRepeatTracker(string entityKey, IEnumerable<string> pkColumns, bool replaceOnConflict)
+        /// <param name="replaceOnConflict">True when the write is "INSERT OR REPLACE" (MergeUpsert): the last row wins. False: "OR IGNORE".</param>
+        /// <param name="tableEmptiedFirst">True when the write emptied the table first (ReplaceAll), so under OR IGNORE the sheet's first row wins. False (Append): a row an earlier sync wrote wins over all of them.</param>
+        public PrimaryKeyRepeatTracker(string entityKey, IEnumerable<string> pkColumns, bool replaceOnConflict, bool tableEmptiedFirst)
         {
             _entityKey = entityKey ?? "";
             _pkColumns = (pkColumns ?? Enumerable.Empty<string>())
                 .Where(c => !string.IsNullOrWhiteSpace(c))
                 .ToArray();
             _replaceOnConflict = replaceOnConflict;
+            _tableEmptiedFirst = tableEmptiedFirst;
         }
 
         /// <summary>True when the table has a primary key, so rows are tracked.</summary>
@@ -146,16 +183,34 @@ namespace mbiXaddin.Infrastructure.Services
             string column = string.Join(" + ", _pkColumns);
             foreach (var r in _repeats.Take(MaxKeysNamed))
             {
-                var kept = _replaceOnConflict ? r.Rows[r.Rows.Count - 1] : r.Rows[0];
-                var lost = r.Rows.Where(x => !x.Equals(kept)).ToList();
-                bool oneSource = r.Rows.Select(x => x.SourceKey ?? "").Distinct(StringComparer.Ordinal).Count() == 1;
+                // Rows only lists the first MaxRowsListed; Last is kept apart, so all sources are known only
+                // for the listed rows plus the last. That is enough to word the line.
+                var known = r.Rows.Concat(new[] { r.Last }).ToList();
+                bool oneSource = known.Select(x => x.SourceKey ?? "").Distinct(StringComparer.Ordinal).Count() == 1;
                 string where = oneSource ? $" of source '{r.Rows[0].SourceKey}'" : "";
+
+                var kept = _replaceOnConflict ? r.Last : r.Rows[0];
+                int lostCount = r.Count - 1;
+                string lost;
+                if (r.Count <= MaxRowsListed)
+                {
+                    var lostRows = r.Rows.Where(x => !x.Equals(kept)).ToList();
+                    lost = $"{Rows(lostRows, oneSource)} {(lostCount == 1 ? "is" : "are")}";
+                }
+                else
+                {
+                    lost = $"the other {lostCount} rows are";
+                }
+
+                string keeps = _replaceOnConflict || _tableEmptiedFirst
+                    ? $"Sync keeps {Rows(new[] { kept }, oneSource)}"
+                    : $"Sync keeps {Rows(new[] { kept }, oneSource)}, unless an earlier sync already loaded this key: " +
+                      "then it keeps that row and loads none of these";
                 string verb = _replaceOnConflict ? "overwritten by a later row" : "not loaded";
 
                 lines.Add(
-                    $"[{_entityKey}] Key '{r.Key}' ({column}) is on {r.Rows.Count} rows{where}: " +
-                    $"{Rows(r.Rows, oneSource)}. Sync keeps {Rows(new[] { kept }, oneSource)}; " +
-                    $"{Rows(lost, oneSource)} {(lost.Count == 1 ? "is" : "are")} {verb}. " +
+                    $"[{_entityKey}] Key '{r.Key}' ({column}) is on {r.Count} rows{where}: " +
+                    $"{ListedRows(r, oneSource)}. {keeps}; {lost} {verb}. " +
                     $"Fix: give each row its own {column} in the sheet" +
                     FindingCodes.Suffix(FindingCodes.IngDuplicateKey));
             }
@@ -191,16 +246,33 @@ namespace mbiXaddin.Infrastructure.Services
             return sb.ToString();
         }
 
-        // The value as SQLite compares it: the PRIMARY KEY has no COLLATE clause (SqlBuilderService), so
-        // "A" and "a" are two keys. Numbers are written invariantly so 2 and 2.0 of the same type agree.
-        private static string Part(IReadOnlyDictionary<string, object> row, string column)
+        /// <summary>
+        /// The value as SQLite compares it. Text: as written, case and all, because the PRIMARY KEY has no
+        /// COLLATE clause (SqlBuilderService). Numbers: by value, because a NUMERIC column stores 2 and 2.0
+        /// as the same INTEGER 2, and the mapper's decimal keeps its scale ("2.0"). Invariant culture, so the
+        /// key does not depend on the machine's settings.
+        /// </summary>
+        internal static string Part(IReadOnlyDictionary<string, object> row, string column)
         {
             if (!row.TryGetValue(column, out var v) || v == null || v is DBNull) return null;
-            string s = v is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture) : v.ToString();
-            return s;
+            switch (v)
+            {
+                case decimal d: return d.ToString("G29", CultureInfo.InvariantCulture);
+                case double x: return x.ToString("R", CultureInfo.InvariantCulture);
+                case float x: return ((double)x).ToString("R", CultureInfo.InvariantCulture);
+                case IFormattable f: return f.ToString(null, CultureInfo.InvariantCulture);
+                default: return v.ToString();
+            }
         }
 
         private static string DisplayKey(string key) => key.Replace(PartSeparator, '|');
+
+        // The key's rows as the line lists them: all when few, else the first MaxRowsListed, "...", the last.
+        private static string ListedRows(PrimaryKeyRepeat r, bool oneSource)
+        {
+            if (r.Count <= MaxRowsListed) return Rows(r.Rows, oneSource);
+            return Rows(r.Rows, oneSource) + $" ... {Rows(new[] { r.Last }, oneSource)} ({r.Count} in all)";
+        }
 
         // "sheet row 4", "sheet rows 3, 4", or, across sources, "sheet row 3 of 'A', sheet row 5 of 'B'".
         private static string Rows(IReadOnlyList<PrimaryKeyRowRef> rows, bool oneSource)
