@@ -34,6 +34,11 @@ namespace Gallery.Tests
                     "clay-dark-kinds", "clay-dark-read-only-later", "clay-dark-close-hover", "clay-dark-close-focus",
                     "clay-dark-arabic", "clay-dark-kinds-scrolled", "clay-dark-kinds-scrolled-then-fits",
                     "clay-light-empty-text", "clay-light-side-pane", "clay-dark-side-pane", "contrast-kinds",
+                    // D and D5 (W-S6 part 4, #900), as a user reaches each state, in each Clay pack.
+                    "clay-light-pane", "clay-light-tab-menu", "clay-light-move-menu", "clay-light-pane-left",
+                    "clay-light-expanded", "clay-light-activity",
+                    "clay-dark-pane", "clay-dark-tab-menu", "clay-dark-move-menu", "clay-dark-pane-left",
+                    "clay-dark-expanded", "clay-dark-activity",
                 },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
@@ -53,14 +58,56 @@ namespace Gallery.Tests
                 Assert.False(window.Visible);
                 // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at
                 // 701, where B1a shows its icons and B1b is not shown; over the page both show. The open page has no body, so C
-                // draws its empty state (W-S6 part 3, #903).
-                string[] parts = { "CaptionButtons", "EmptyState", "StatusLine", "The window", "TopRow", "WidthRoot" };
+                // draws its empty state (W-S6 part 3, #903). D1.end's toggles stay at the row's end with the pane closed (#900).
+                string[] parts = { "CaptionButtons", "D1.end", "EmptyState", "StatusLine", "The window", "TopRow", "WidthRoot" };
                 if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B2" }).ToArray();
                 if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b", "B2" }).ToArray();
                 Assert.Equal(
                     parts.OrderBy(e => e, StringComparer.Ordinal).ToArray(),
                     scenario.Markers(form).Select(m => m.Element).OrderBy(e => e, StringComparer.Ordinal).ToArray());
             }
+        }
+
+        // D's states hold D1, D2 and D3 in the pane, and D5's its runs in the pane's place (W-S6 part 4, #900); built, never
+        // shown, so the menus' states, which open on Shown, are pictured only.
+        [Theory]
+        [InlineData("clay-light-pane", true, false)]
+        [InlineData("clay-dark-pane", true, false)]
+        [InlineData("clay-light-pane-left", true, false)]
+        [InlineData("clay-dark-expanded", true, false)]
+        [InlineData("clay-light-activity", false, true)]
+        [InlineData("clay-dark-activity", false, true)]
+        public void Each_part_4_state_shows_the_pane_or_the_Activity_panel(string state, bool pane, bool activity)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                using (Form form = ScenarioHost.Build(scenario, scenario.Sizes[scenario.Sizes.Count - 1]))
+                {
+                    string[] marked = scenario.Markers(form).Select(m => m.Element).ToArray();
+                    foreach (string part in new[] { "D1", "D2", "D3" })
+                        Assert.Equal(pane, marked.Contains(part));
+                    Assert.Equal(activity, marked.Contains("D5"));
+                    Assert.Contains("D1.end", marked);
+                    if (pane)
+                    {
+                        Control d1 = scenario.Markers(form).Single(m => m.Element == "D1").Control;
+                        Control d2 = scenario.Markers(form).Single(m => m.Element == "D2").Control;
+                        Assert.Same(d1.Parent, d2.Parent);
+                        Assert.True(d1.Bottom <= d2.Top);
+                        Control root = scenario.Markers(form).Single(m => m.Element == "WidthRoot").Control;
+                        Control place = d1.Parent.Parent;
+                        // The expanded pane takes the window beside the sidebar; otherwise it sits on its side of the page.
+                        if (state.EndsWith("-expanded")) Assert.True(place.Width > root.ClientSize.Width / 2);
+                        else Assert.Equal(state.EndsWith("-pane-left"), place.Left < root.ClientSize.Width / 2);
+                    }
+                    if (activity)
+                    {
+                        Control d5 = scenario.Markers(form).Single(m => m.Element == "D5").Control;
+                        Assert.Equal(2, d5.Controls["D5.rows"].Controls.Count);
+                    }
+                }
+            });
         }
 
         // ShellHost makes the window and its parts inside a Per Monitor v2 block (#545); the gallery pictures the same window.

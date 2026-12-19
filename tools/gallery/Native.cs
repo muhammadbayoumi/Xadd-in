@@ -100,10 +100,13 @@ namespace mbi.gallery
         /// </summary>
         private static bool IsOurs(IntPtr window) => IsGalleryClass(ClassOf(window));
 
-        /// <summary>Whether a window class is the gallery's own: WinForms' windows, the shadow under their menus, and native dialogs.</summary>
+        /// <summary>
+        /// Whether a window class is the gallery's own: WinForms' windows and native dialogs. The shadow under a menu
+        /// (<c>SysShadow</c>) is not: PrintWindow draws that layered window solid black, and the composed path draws no
+        /// shadow (#648, #918).
+        /// </summary>
         internal static bool IsGalleryClass(string className) =>
-            className != null && (className.StartsWith("WindowsForms10.", StringComparison.Ordinal) || className == "SysShadow"
-                                   || className == "#32770");
+            className != null && (className.StartsWith("WindowsForms10.", StringComparison.Ordinal) || className == "#32770");
 
         /// <summary>
         /// Where a window goes in the picture of <paramref name="area"/>: <paramref name="source"/> is its visible

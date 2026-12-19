@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using mbi.window.core;
+using Xunit;
+
+namespace Window.Core.Tests
+{
+    /// <summary>
+    /// The selection channel (W-S6 part 4, #900; the contract #306 -7749705805, with SH-4's amendments -7749950693): one
+    /// selection per page, shared by the page, the side pane and Excel. A repeat of the current selection is dropped, so
+    /// the three never echo one another; keys arrive canonical and are compared ordinally.
+    /// </summary>
+    public class SelectionChannelTests
+    {
+        private static List<SelectionChangedEventArgs> Watch(SelectionChannel channel)
+        {
+            var seen = new List<SelectionChangedEventArgs>();
+            channel.Changed += (s, e) => seen.Add(e);
+            return seen;
+        }
+
+        [Fact]
+        public void A_page_holds_one_channel_with_nothing_selected()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+
+            Assert.NotNull(page.Selection);
+            Assert.Same(page.Selection, page.Selection);
+            Assert.Null(page.Selection.Current);
+            Assert.Null(page.Selection.Source);
+        }
+
+        [Fact]
+        public void A_repeat_of_the_current_selection_is_dropped_whoever_sends_it()
+        {
+            var channel = new SelectionChannel();
+            List<SelectionChangedEventArgs> seen = Watch(channel);
+
+            Assert.True(channel.Select(new PageSelection("rebarx.zones", "PC|3"), SelectionSource.Page));
+            // Excel answers with the same row, as SH-4 maps its SelectionChange: the same value, a new object.
+            Assert.False(channel.Select(new PageSelection("rebarx.zones", "PC|3"), SelectionSource.Excel));
+            Assert.False(channel.Select(new PageSelection("rebarx.zones", "PC|3"), SelectionSource.Pane));
+
+            Assert.Single(seen);
+            Assert.Equal(SelectionSource.Page, seen[0].Source);
+            Assert.Equal(new PageSelection("rebarx.zones", "PC|3"), seen[0].Selection);
+            Assert.Equal(SelectionSource.Page, channel.Source);
+        }
+
+        [Fact]
+        public void Another_row_or_column_or_table_is_not_a_repeat()
+        {
+            var channel = new SelectionChannel();
+            List<SelectionChangedEventArgs> seen = Watch(channel);
+
+            channel.Select(new PageSelection("rebarx.zones", "PC|3"), SelectionSource.Page);
+            channel.Select(new PageSelection("rebarx.zones", "PC|3", column: "Length"), SelectionSource.Page);
+            channel.Select(new PageSelection("rebarx.zones", "PC|4", column: "Length"), SelectionSource.Pane);
+            channel.Select(new PageSelection("rebarx.piles", "PC|4", column: "Length"), SelectionSource.Excel);
+
+            Assert.Equal(4, seen.Count);
+            Assert.Equal(SelectionSource.Excel, channel.Source);
+        }
+
+        [Fact]
+        public void Keys_are_compared_ordinally_so_the_caller_makes_them_canonical()
+        {
+            // The core stays BCL-only and knows no key comparer: SH-4 puts every key in its canonical form first.
+            Assert.NotEqual(new PageSelection("rebarx.zones", "pc|3"), new PageSelection("rebarx.zones", "PC|3"));
+            Assert.NotEqual(new PageSelection("Rebarx.zones", "PC|3"), new PageSelection("rebarx.zones", "PC|3"));
+            Assert.NotEqual(
+                new PageSelection("rebarx.zones", "PC|3", column: "length"),
+                new PageSelection("rebarx.zones", "PC|3", column: "Length"));
+        }
+
+        [Fact]
+        public void A_renumbered_zone_is_a_new_selection_once_re_pointed()
+        {
+            // SH-2's Rekeyed list re-points the selection after a renumbering: zone 3 becomes zone 2.
+            var channel = new SelectionChannel();
+            List<SelectionChangedEventArgs> seen = Watch(channel);
+            var before = new PageSelection("rebarx.zones", "PC|3", column: "Length");
+            channel.Select(before, SelectionSource.Page);
+
+            PageSelection after = before.Rekeyed("PC|2");
+
+            Assert.Equal("rebarx.zones", after.TableId);
+            Assert.Equal("PC|2", after.Key);
+            Assert.Equal("Length", after.Column);
+            Assert.Null(after.SheetRow);
+            Assert.NotEqual(before, after);
+            Assert.True(channel.Select(after, SelectionSource.Excel));
+            Assert.False(channel.Select(before.Rekeyed("PC|2"), SelectionSource.Page));
+            Assert.Equal(2, seen.Count);
+            Assert.Equal("PC|2", channel.Current.Key);
+        }
+
+        [Fact]
+        public void A_blank_key_falls_back_to_the_sheet_row()
+        {
+            var blank = new PageSelection("rebarx.zones", "  ", sheetRow: 12);
+            var none = new PageSelection("rebarx.zones", null, sheetRow: 12);
+
+            Assert.Null(blank.Key);
+            Assert.Equal(12, blank.SheetRow);
+            Assert.Equal(blank, none);
+            Assert.Equal(blank.GetHashCode(), none.GetHashCode());
+            Assert.NotEqual(blank, new PageSelection("rebarx.zones", null, sheetRow: 13));
+
+            var channel = new SelectionChannel();
+            Assert.True(channel.Select(blank, SelectionSource.Excel));
+            Assert.False(channel.Select(none, SelectionSource.Page));
+
+            // A blank key needs its sheet row: it has nothing else to point at the row.
+            Assert.Throws<ArgumentException>(() => new PageSelection("rebarx.zones", " "));
+        }
+
+        [Fact]
+        public void A_repeated_key_is_told_apart_by_its_sheet_row()
+        {
+            var first = new PageSelection("rebarx.zones", "PC|3", sheetRow: 5);
+            var second = new PageSelection("rebarx.zones", "PC|3", sheetRow: 9);
+
+            Assert.NotEqual(first, second);
+            Assert.NotEqual(first, new PageSelection("rebarx.zones", "PC|3"));
+            Assert.Equal(first, new PageSelection("rebarx.zones", "PC|3", sheetRow: 5));
+        }
+
+        [Fact]
+        public void Clearing_the_selection_is_a_change_once()
+        {
+            var channel = new SelectionChannel();
+            List<SelectionChangedEventArgs> seen = Watch(channel);
+            channel.Select(new PageSelection("rebarx.zones", "PC|3"), SelectionSource.Page);
+
+            Assert.True(channel.Select(null, SelectionSource.Excel));
+            Assert.False(channel.Select(null, SelectionSource.Page));
+
+            Assert.Equal(2, seen.Count);
+            Assert.Null(seen[1].Selection);
+            Assert.Null(channel.Current);
+        }
+
+        [Fact]
+        public void What_cannot_be_a_selection_is_refused()
+        {
+            Assert.Throws<ArgumentNullException>(() => new PageSelection(null, "PC|3"));
+            Assert.Throws<ArgumentException>(() => new PageSelection(" ", "PC|3"));
+            Assert.Throws<ArgumentException>(() => new PageSelection("rebarx.zones", "PC|3", column: " "));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new PageSelection("rebarx.zones", "PC|3", sheetRow: 0));
+            Assert.Throws<ArgumentException>(() => new PageSelection("rebarx.zones", "PC|3").Rekeyed(" "));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new SelectionChannel().Select(new PageSelection("rebarx.zones", "PC|3"), (SelectionSource)7));
+        }
+    }
+}

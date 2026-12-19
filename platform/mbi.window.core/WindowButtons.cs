@@ -8,8 +8,10 @@ namespace mbi.window.core
     /// the row the owner added the same day for a product's own in the account menu (issuecomment-7651630187) and the
     /// owner's answer of 2026-12-14 that each of the 32 buttons the nine multi-button rows name has a place of its own
     /// (issuecomment-7689255565), and the row A2.5, ⋯ More, the owner added on 2026-12-16 for a page's further actions
-    /// (#526, issuecomment-7750097586). It stands as the table does: 81 rows, 38 fixed and 43 per product, 46 whose use
-    /// is decided and 35 that wait, naming 78 places, 33 fixed and 45 per product. The core holds this one copy of it, so
+    /// (#526, issuecomment-7750097586). W-S6 part 4 decided D1.4 Move, G6.1's left and right and G6.2 Expand (#900,
+    /// the owner's «يمين ويسار (مُوصى به)» and Expand's decision). It stands as the table does: 81 rows, 38 fixed and 43
+    /// per product, 49 whose use is decided and 32 that wait, naming 78 places, 33 fixed and 45 per product. The core
+    /// holds this one copy of it, so
     /// a change to it is the owner's, and the tests hold it to the table.
     /// <para>
     /// The table's columns are here row by row: the row, its scope and its state, and the buttons it names. What else a
@@ -79,7 +81,7 @@ namespace mbi.window.core
             Fixed("D1.1", decided: true),
             PerProduct("D1.2", decided: false),
             Fixed("D1.3", decided: true, Button("d1.open-tab", "plus")),
-            Fixed("D1.4", decided: false, Button("d1.move", "maximize-2")),
+            Fixed("D1.4", decided: true, Button("d1.move", "maximize-2")),
             Fixed("D1.5", decided: true, Button("d1.side-pane-toggle", "panel-right")),
             PerProduct("D2.1", decided: true, Button("d2.title", "chevron-down")),
             Own("D2.2"),
@@ -142,9 +144,9 @@ namespace mbi.window.core
             PerProduct("G5.5", decided: false, Button("g5.terminal", "terminal")),
             PerProduct("G5.6", decided: false, Button("g5.side-chat", "messages-square")),
             PerProduct("G5.7", decided: false, Button("g5.artifacts", "layers-2")),
-            Fixed("G6.1", decided: false,
+            Fixed("G6.1", decided: true,
                 Button("g6.left", "panel-left"), Button("g6.right", "panel-right"), Button("g6.top", "panel-top"), Button("g6.bottom", "panel-bottom")),
-            Fixed("G6.2", decided: false, Button("g6.expand", "maximize-2")),
+            Fixed("G6.2", decided: true, Button("g6.expand", "maximize-2")),
             Fixed("G6.3", decided: false, Button("g6.new-window", "app-window")),
             // File, Edit, View, Go, Help: five items, each opening a submenu. The study's chevron-right is the submenu's sign, not a glyph.
             Fixed("G7.1", decided: false, Button("g7.file"), Button("g7.edit"), Button("g7.view"), Button("g7.go"), Button("g7.help")),
