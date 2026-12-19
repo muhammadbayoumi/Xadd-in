@@ -503,10 +503,11 @@ namespace mbi.rebarx.core
     /// </summary>
     public sealed class PileTypeCap
     {
-        internal PileTypeCap(double thickness, double embedment)
+        internal PileTypeCap(double thickness, double embedment, double? cutOff)
         {
             Thickness = thickness;
             Embedment = embedment;
+            CutOff = cutOff;
         }
 
         /// <summary>The cap's thickness, mm.</summary>
@@ -514,5 +515,11 @@ namespace mbi.rebarx.core
 
         /// <summary>How far the pile's head enters the cap, mm: Settings' embedment, 0 when it is blank.</summary>
         public double Embedment { get; }
+
+        /// <summary>
+        /// The cut-off level all the type's piles share, m, so the cap's levels are known (the owner's «Real levels», #788
+        /// issuecomment-7864135860); null when a pile's cut-off is blank, refused (V-01) or differs from another's.
+        /// </summary>
+        public double? CutOff { get; }
     }
 }

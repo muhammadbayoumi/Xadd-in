@@ -73,7 +73,7 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/8"
+SCHEMA = "rebarx-pile-vectors/9"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -420,7 +420,7 @@ def schedule(case):
             issues.append(issue("C-02", "Warning", cap=name, count=n))
 
     by_key = {key(t["mark"]): t for t in case["types"]}
-    rows, coordinates, lengths, under = {}, {}, {}, {}
+    rows, coordinates, lengths, under, cut_offs = {}, {}, {}, {}, {}
     for p in case["piles"]:
         cap = (p.get("cap") or "").strip()
         if cap and key(cap) not in caps:
@@ -433,6 +433,9 @@ def schedule(case):
         t = by_key.get(key(p["type"]))
         type_mark = t["mark"].strip() if t else p["type"].strip()
         cut_off, toe = p.get("cutOff"), p.get("toe")
+        if t:                                           # the cap's levels: the cut-off all the type's piles share
+            ok = cut_off is not None and -1000 <= cut_off <= 10000          # m: V-01's range of a level
+            cut_offs.setdefault(key(p["type"]), []).append(cut_off if ok else None)
         if cut_off is None or toe is None:
             continue
         length = (cut_off - toe) * 1000                 # mm: what P-05 holds against the cage, and P-07 compares
@@ -468,7 +471,10 @@ def schedule(case):
         if len(caps_found) > 1:
             issues.append(issue("C-04", "Warning", **kinds_data(mark, "thicknesses", "thickness", caps_found)))
         drawn = min(caps_found, key=lambda k: (-k[1], k[2])) if caps_found else None
-        cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment)
+        shared = cut_offs.get(key(mark), [])           # the owner's «Real levels» (#788 issuecomment-7864135860)
+        shared = shared[0] if shared and None not in shared and len(set(shared)) == 1 else None
+        cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment,
+                                                                        cutOff=shared)
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
@@ -702,6 +708,21 @@ def cases():
                    spiral=[{"type": "E1", "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0}],
                    ring=[],
                    piles=[dict(p, cap="PC1") for p in grid("E", "E1", 2)],
+                   caps=[dict(cap="PC1", thickness=1500.0)]))
+    yield dict(
+        id="caps-cut-offs",
+        note="The cap's cut-off level (#788 3b2, the owner's «Real levels», issuecomment-7864135860), embedment 75, every "
+             "pile under PC1, 1500: K1's two piles share -1.5, so its cap knows it; K2's differ, -2.5 and -3.0; one of K3's "
+             "is blank, and that pile's levels go unchecked: neither K2 nor K3 knows its cut-off. K2's piles are 11.5 "
+             "and 11.0 m long (P-07).",
+        input=dict(preferences=preferences(embedment=75.0),
+                   types=[dict(mark=k, diameter=900.0, cover=75.0, cageLength=10000.0, piles=None) for k in ("K1", "K2", "K3")],
+                   longitudinal=[{"type": k, "from": 0.0, "to": 10000.0, "count": 12, "bar": 20.0} for k in ("K1", "K2", "K3")],
+                   spiral=[{"type": k, "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0} for k in ("K1", "K2", "K3")],
+                   ring=[],
+                   piles=[dict(p, cap="PC1") for p in grid("K", "K1", 2, cut_off=-1.5, toe=-12.0)]
+                         + [dict(p, cap="PC1", cutOff=c) for p, c in zip(grid("L", "K2", 2, toe=-14.0), [-2.5, -3.0])]
+                         + [dict(p, cap="PC1", cutOff=c) for p, c in zip(grid("M", "K3", 2, toe=-14.0), [-2.5, None])],
                    caps=[dict(cap="PC1", thickness=1500.0)]))
     yield dict(
         id="spiral-sizes-and-ring-zones",
