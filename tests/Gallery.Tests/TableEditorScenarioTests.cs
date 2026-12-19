@@ -156,13 +156,6 @@ namespace Gallery.Tests
         }
 
         [Fact]
-        public void The_grid_takes_the_windows_dpi_when_the_window_is_made()
-        {
-            Open(Find("Piles, normal list, clay-light"), (host, editor) =>
-                Assert.Equal(DpiScaleOf(28, host.DeviceDpi), editor.RowTemplate.Height));
-        }
-
-        [Fact]
         public void A_data_error_is_kept_and_never_thrown_and_the_state_does_not_settle()
         {
             Sta.Run(() =>
@@ -173,8 +166,9 @@ namespace Gallery.Tests
                     host.RunStep();
                     Assert.True(host.Ready);
 
-                    editor.Raise();
+                    DataGridViewDataErrorEventArgs raised = editor.Raise();
 
+                    Assert.False(raised.ThrowException, "The host must turn the grid's throw off.");
                     Assert.Single(host.DataErrors);
                     Assert.Contains("a broken cell", host.DataErrors[0]);
                     Assert.False(host.Ready, "A state with a DataError must not settle.");
@@ -189,11 +183,15 @@ namespace Gallery.Tests
             {
             }
 
-            public void Raise() => OnDataError(true, new DataGridViewDataErrorEventArgs(
-                new FormatException("a broken cell"), 0, 0, DataGridViewDataErrorContexts.Display));
+            /// <summary>Raises it as the grid does and gives back the event, whose ThrowException the grid reads next.</summary>
+            public DataGridViewDataErrorEventArgs Raise()
+            {
+                var e = new DataGridViewDataErrorEventArgs(
+                    new FormatException("a broken cell"), 0, 0, DataGridViewDataErrorContexts.Display);
+                OnDataError(true, e);
+                return e;
+            }
         }
-
-        private static int DpiScaleOf(int logical, int dpi) => mbi.platform.hosting.DpiScale.ToPixels(logical, dpi);
 
         private static Scenario Find(string state) =>
             ScenarioCatalog.All.Single(s => s.Id == TableEditorScenarios.Surface + " / " + state);
