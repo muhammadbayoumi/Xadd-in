@@ -9,38 +9,53 @@ using Xunit;
 namespace Modules.Tests
 {
     /// <summary>
-    /// StationX's entry type (design 2.2.2; H1 task 8, #303). Its "open" command opens StationX's window through the host's
-    /// shell for the press's workbook, the owner's answer of 2026-12-16 on #643 («Open its window (Recommended)»). The
-    /// content stays empty until StationX's screens. The tests name the type by string, as the host does, so nothing here
-    /// compiles against a type that does not exist yet.
+    /// The entry types of StationX and RebarX (design 2.2.2). Each one's "open" command opens its module's window through
+    /// the host's shell for the press's workbook: StationX's on the owner's answer of 2026-12-16 on #643 («Open its window
+    /// (Recommended)», H1 task 8, #303), RebarX's as part R5 of plan #310 (the owner, 2026-12-19, #310 -7864497125). Both
+    /// contents stay empty until the module's screens (RebarX's: part R4). The tests name each type by string, as the host
+    /// does, so nothing here compiles against a module's types.
     /// </summary>
-    public class StationXModuleTests
+    public class EntryModuleTests
     {
-        private const string TypeName = "mbi.stationx.ui.StationXModule, mbi.stationx.ui";
+        private const string StationX = "mbi.stationx.ui.StationXModule, mbi.stationx.ui";
 
-        private static IModule NewModule() => (IModule)Activator.CreateInstance(Type.GetType(TypeName, throwOnError: true));
+        private const string RebarX = "mbi.rebarx.ui.RebarXModule, mbi.rebarx.ui";
+
+        /// <summary>Each entry type, with the id and name its identity must give.</summary>
+        public static TheoryData<string, string, string> Identities => new TheoryData<string, string, string>
+        {
+            { StationX, "stationx", "StationX" },
+            { RebarX, "rebarx", "RebarX" },
+        };
+
+        /// <summary>Each entry type by the name the host constructs it by.</summary>
+        public static TheoryData<string> TypeNames => new TheoryData<string> { StationX, RebarX };
+
+        private static IModule NewModule(string typeName) => (IModule)Activator.CreateInstance(Type.GetType(typeName, throwOnError: true));
 
         private static EntryContext Press(WorkbookRef workbook) => new EntryContext("open", workbook, new IntPtr(42));
 
-        [Fact]
-        public void The_host_can_construct_it_by_name_and_it_says_who_it_is()
+        [Theory]
+        [MemberData(nameof(Identities))]
+        public void The_host_can_construct_it_by_name_and_it_says_who_it_is(string typeName, string id, string name)
         {
-            Type type = Type.GetType(TypeName, throwOnError: true);
+            Type type = Type.GetType(typeName, throwOnError: true);
             Assert.True(type.IsPublic && !type.IsAbstract && type.IsSealed);
 
-            ModuleIdentity identity = NewModule().Identity;
-            Assert.Equal("stationx", identity.Id);
-            Assert.Equal("StationX", identity.DisplayName);
+            ModuleIdentity identity = NewModule(typeName).Identity;
+            Assert.Equal(id, identity.Id);
+            Assert.Equal(name, identity.DisplayName);
             Assert.Equal(type.Assembly.GetName().Version, identity.Version);
             Assert.Equal(new[] { ModuleContract.Major, ModuleContract.Minor }, new[] { identity.ContractMajor, identity.ContractMinor });
-            Assert.Equal(new[] { "stationx.core" }, identity.CapabilityIds);
+            Assert.Equal(new[] { id + ".core" }, identity.CapabilityIds);
         }
 
-        [Fact]
-        public async Task Open_asks_the_shell_for_StationXs_window_on_the_presss_workbook()
+        [Theory]
+        [MemberData(nameof(TypeNames))]
+        public async Task Open_asks_the_shell_for_the_modules_window_on_the_presss_workbook(string typeName)
         {
             var shell = new RecordingShell();
-            IModule module = NewModule();
+            IModule module = NewModule(typeName);
             module.Initialize(new FakeHost { Shell = shell });
             var book = new WorkbookRef("wb-1", "Book1");
 
@@ -49,15 +64,16 @@ namespace Modules.Tests
 
             Assert.Equal(2, shell.Opens.Count);
             Assert.All(shell.Opens, open => Assert.Same(book, open.Workbook));
-            Assert.All(shell.Opens, open => Assert.Equal("stationx", open.Factory.ContentId));
+            Assert.All(shell.Opens, open => Assert.Equal(module.Identity.Id, open.Factory.ContentId));
             Assert.Null(shell.Opens[0].Factory.Glyph);
         }
 
-        [Fact]
-        public async Task The_content_is_empty_until_StationXs_screens()
+        [Theory]
+        [MemberData(nameof(TypeNames))]
+        public async Task The_content_is_empty_until_the_modules_screens(string typeName)
         {
             var shell = new RecordingShell();
-            IModule module = NewModule();
+            IModule module = NewModule(typeName);
             module.Initialize(new FakeHost { Shell = shell });
             await module.RunEntryAsync(Press(new WorkbookRef("wb-1", "Book1")), CancellationToken.None);
 
@@ -74,22 +90,24 @@ namespace Modules.Tests
             }
         }
 
-        [Fact]
-        public async Task A_refusal_or_a_failure_of_the_shell_reaches_the_runtime()
+        [Theory]
+        [MemberData(nameof(TypeNames))]
+        public async Task A_refusal_or_a_failure_of_the_shell_reaches_the_runtime(string typeName)
         {
             // The runtime contains an entry's failure (ring 1); the module neither swallows nor rewords it.
             var refusal = new AnchorRefusedException(AnchorRefusal.ProtectedView);
-            IModule module = NewModule();
+            IModule module = NewModule(typeName);
             module.Initialize(new FakeHost { Shell = new RecordingShell { Throw = refusal } });
 
             var thrown = await Assert.ThrowsAsync<AnchorRefusedException>(() => module.RunEntryAsync(Press(null), CancellationToken.None));
             Assert.Same(refusal, thrown);
         }
 
-        [Fact]
-        public async Task A_press_needs_a_context_a_host_and_a_known_command()
+        [Theory]
+        [MemberData(nameof(TypeNames))]
+        public async Task A_press_needs_a_context_a_host_and_a_known_command(string typeName)
         {
-            IModule module = NewModule();
+            IModule module = NewModule(typeName);
             Assert.Throws<ArgumentNullException>(() => module.Initialize(null));
             await Assert.ThrowsAsync<InvalidOperationException>(() => module.RunEntryAsync(Press(null), CancellationToken.None));
 

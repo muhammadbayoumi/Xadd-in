@@ -8,8 +8,9 @@ using Xunit;
 namespace RebarX.UI.Tests
 {
     /// <summary>
-    /// RebarX's entry type (plan #310, part R1). The host's descriptor that names it, with the same id and capability,
-    /// comes with part R5, where guard G6 holds the two halves to each other (design 2.1, 2.2.5).
+    /// RebarX's entry type (plan #310, part R1). The host's descriptor that names it, with the same id and capability, came
+    /// with part R5; guard G6 (Modules.Tests' CatalogueResolutionTests) holds the two halves to each other (design 2.1,
+    /// 2.2.5), and Modules.Tests' EntryModuleTests holds what "open" does with the host's shell.
     /// </summary>
     public class ModuleTests
     {
@@ -35,12 +36,14 @@ namespace RebarX.UI.Tests
             Assert.IsAssignableFrom<IModule>(Activator.CreateInstance(type));
         }
 
+        /// <summary>The button's command is "open", the one the host's descriptor names; R4 gives the others.</summary>
         [Fact]
-        public async Task A_press_is_refused_until_RebarX_has_its_button()
+        public async Task Open_is_the_buttons_command_and_a_press_before_the_host_is_refused()
         {
             var module = new RebarXModule();
 
-            await Assert.ThrowsAsync<NotSupportedException>(() => module.RunEntryAsync(new EntryContext("open", null, IntPtr.Zero), CancellationToken.None));
+            Assert.Equal("open", RebarXModule.OpenCommand);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => module.RunEntryAsync(new EntryContext("open", null, IntPtr.Zero), CancellationToken.None));
             await Assert.ThrowsAsync<ArgumentNullException>(() => module.RunEntryAsync(null, CancellationToken.None));
             Assert.Throws<ArgumentNullException>(() => module.Initialize(null));
         }

@@ -590,6 +590,14 @@
       <Name>mbi.stationx.ui</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\modules\rebarx\mbi.rebarx.core\mbi.rebarx.core.csproj">
+      <Name>mbi.rebarx.core</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj">
+      <Name>mbi.rebarx.ui</Name>
+      <Private>True</Private>
+    </ProjectReference>
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>

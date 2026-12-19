@@ -87,6 +87,8 @@ namespace mbiXaddin
             this.tabModule = this.Factory.CreateRibbonTab();
             this.grpStationX = this.Factory.CreateRibbonGroup();
             this.btnStationX = this.Factory.CreateRibbonButton();
+            this.grpRebarX = this.Factory.CreateRibbonGroup();
+            this.btnRebarX = this.Factory.CreateRibbonButton();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
             this.mnuAashto = this.Factory.CreateRibbonMenu();
             this.group11 = this.Factory.CreateRibbonGroup();
@@ -132,6 +134,7 @@ namespace mbiXaddin
             this.grpCodesLibrary.SuspendLayout();
             this.tabModule.SuspendLayout();
             this.grpStationX.SuspendLayout();
+            this.grpRebarX.SuspendLayout();
             this.group11.SuspendLayout();
             this.grpSaudiArabia.SuspendLayout();
             this.grpUnitedArabEmirates.SuspendLayout();
@@ -533,6 +536,7 @@ namespace mbiXaddin
             // tabModule
             // 
             this.tabModule.Groups.Add(this.grpStationX);
+            this.tabModule.Groups.Add(this.grpRebarX);
             this.tabModule.Label = "Module";
             this.tabModule.Name = "tabModule";
             this.tabModule.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
@@ -551,6 +555,20 @@ namespace mbiXaddin
             this.btnStationX.Label = "StationX";
             this.btnStationX.Name = "btnStationX";
             this.btnStationX.ShowImage = true;
+            // 
+            // grpRebarX
+            // 
+            this.grpRebarX.Items.Add(this.btnRebarX);
+            this.grpRebarX.Label = "RebarX";
+            this.grpRebarX.Name = "grpRebarX";
+            this.grpRebarX.Visible = false;
+            // 
+            // btnRebarX
+            // 
+            this.btnRebarX.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnRebarX.Label = "RebarX";
+            this.btnRebarX.Name = "btnRebarX";
+            this.btnRebarX.ShowImage = true;
             // 
             // group8
             // 
@@ -817,6 +835,8 @@ namespace mbiXaddin
             this.tabModule.PerformLayout();
             this.grpStationX.ResumeLayout(false);
             this.grpStationX.PerformLayout();
+            this.grpRebarX.ResumeLayout(false);
+            this.grpRebarX.PerformLayout();
             this.group11.ResumeLayout(false);
             this.group11.PerformLayout();
             this.grpSaudiArabia.ResumeLayout(false);
@@ -879,6 +899,8 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabModule;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpStationX;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnStationX;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpRebarX;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnRebarX;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpCodesLibrary;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEurocode;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuAashto;
