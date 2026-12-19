@@ -327,9 +327,9 @@ namespace mbi.platform.hosting
         // window has been read restored, the first reading with a client stands in. WinForms keeps the sizes from
         // GetWindowRect and GetClientRect after every move, resize and frame change (WM_WINDOWPOSCHANGED). A DPI change
         // asks for this before Windows resizes the frame, so the old DPI's frame holds until the next resize.
+        // Called only from WM_GETMINMAXINFO, which Windows sends to a live handle.
         private Size ReadFrame()
         {
-            if (!IsHandleCreated || _destroyed) return _frame;
             Size client = ClientSize;
             if (client.Width <= 0 || client.Height <= 0) return _frame;
             Rectangle normal;
