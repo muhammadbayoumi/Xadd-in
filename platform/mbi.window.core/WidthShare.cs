@@ -34,6 +34,8 @@ namespace mbi.window.core
         private bool _sidebarOverPage;
         private bool _sidePaneOpen;
         private bool _activityPanelOpen;
+        private bool _paneOnLeft;
+        private bool _expanded;
 
         /// <summary>Starts a window with its sidebar on and both panels closed.</summary>
         /// <param name="width">The window's width now.</param>
@@ -92,8 +94,38 @@ namespace mbi.window.core
         /// </summary>
         public bool SidebarCompact => !_sidebarOn && _width > WindowSizes.SidebarHiddenUpTo;
 
-        /// <summary>The page's width: what the parts beside it leave.</summary>
-        public int PageWidth => _width - SidebarBeside() - SidePane() - ActivityPanel();
+        /// <summary>The page's width: what the parts beside it leave; 0 while the pane is expanded (G6.2).</summary>
+        public int PageWidth => _expanded ? 0 : _width - SidebarBeside() - SidePane() - ActivityPanel();
+
+        /// <summary>
+        /// Whether the side pane sits on the page's left, between the sidebar and the page (G6.1, the owner's
+        /// «يمين ويسار (مُوصى به)», #900): it takes the same width either side.
+        /// </summary>
+        public bool PaneOnLeft => _paneOnLeft;
+
+        /// <summary>
+        /// Whether the side pane is expanded (G6.2, #306 -7749688133): it takes the window beside the sidebar and the page
+        /// is hidden, the one place the page goes under <see cref="WindowSizes.PageFloor"/>. Pressed again, or the pane
+        /// closed, the three parts come back at the widths the user had.
+        /// </summary>
+        public bool Expanded => _expanded;
+
+        /// <summary>Puts the side pane on the page's left or right (G6.1).</summary>
+        public void PlacePane(bool left)
+        {
+            _paneOnLeft = left;
+            Settle();
+        }
+
+        /// <summary>Expands the open side pane, or restores the three parts (G6.2, Ctrl+Shift+\).</summary>
+        /// <exception cref="InvalidOperationException">The side pane is closed.</exception>
+        public void ToggleExpand()
+        {
+            if (!_sidePaneOpen)
+                throw new InvalidOperationException("The side pane is closed, so it has nothing to expand.");
+            _expanded = !_expanded;
+            Settle();
+        }
 
         /// <summary>The side pane's width as drawn, or 0 while it is closed.</summary>
         public int SidePaneWidth => SidePane();
@@ -157,6 +189,7 @@ namespace mbi.window.core
         public void CloseSidePane()
         {
             _sidePaneOpen = false;
+            _expanded = false;
             Settle();
         }
 
@@ -165,6 +198,7 @@ namespace mbi.window.core
         {
             _activityPanelOpen = true;
             _sidePaneOpen = false;
+            _expanded = false;
             Settle();
         }
 
@@ -234,6 +268,8 @@ namespace mbi.window.core
         {
             if (!_sidePaneOpen)
                 return 0;
+            if (_expanded)
+                return Math.Max(0, _width - SidebarBeside());
             int pane = Math.Max(WindowSizes.SidePaneNarrowest,
                 Math.Min(_sidePaneWidth, _width - SidebarBeside() - WindowSizes.PageFloor));
             return Math.Min(_width, pane);

@@ -29,6 +29,9 @@ namespace mbi.platform.window
         /// <summary>F6 (true) or Shift+F6 (false): whether the focus moved to another pane.</summary>
         public Func<bool, bool> MovePane { get; set; }
 
+        /// <summary>Ctrl+Shift+\: expands the open side pane, or restores the three parts (G6.2, #900).</summary>
+        public Func<bool> Expand { get; set; }
+
         /// <summary>
         /// The pane F6 (<paramref name="forward"/>) or Shift+F6 moves to: the next of <paramref name="count"/> panes in
         /// reading order after <paramref name="current"/> that can take the focus, round from the last to the first; the
@@ -59,6 +62,9 @@ namespace mbi.platform.window
                     return MovePane?.Invoke(false) ?? false;
                 case Keys.Escape:
                     return Escape?.Invoke() ?? false;
+                case Keys.Control | Keys.Shift | Keys.OemBackslash:
+                case Keys.Control | Keys.Shift | Keys.OemPipe:
+                    return Expand?.Invoke() ?? false;
                 default:
                     return false;
             }

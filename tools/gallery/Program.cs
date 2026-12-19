@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
@@ -19,7 +20,12 @@ namespace mbi.gallery
                 using (var picker = new PickerForm(ScenarioCatalog.All)) Application.Run(picker);
                 return 0;
             }
-            return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
+            // The mock's capture of one surface only (W-S6 part 4's stage 4, a branch that never merges).
+            string only = Environment.GetEnvironmentVariable("MBI_GALLERY_ONLY");
+            var scenarios = string.IsNullOrEmpty(only) ? ScenarioCatalog.All : ScenarioCatalog.All.Where(x => x.Surface == only).ToList();
+            string state = Environment.GetEnvironmentVariable("MBI_GALLERY_STATE");
+            if (!string.IsNullOrEmpty(state)) scenarios = scenarios.Where(x => x.State.Contains(state)).ToList();
+            return RunCommand(parsed, scenarios, Console.Error);
         }
 
         /// <summary>

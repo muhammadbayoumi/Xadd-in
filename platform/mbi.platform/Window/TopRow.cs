@@ -33,6 +33,17 @@ namespace mbi.platform.window
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private bool _sidebarOpen = true;
+        // D1 (W-S6 part 4, #900): the pane's tabs, Open a tab and Move, over the open pane; and at the row's end, just
+        // before A3, A2.4's Activity toggle and D1.5's pane toggle, which stay there when the pane is closed (oxygen#7,
+        // buttons.md, row D1: "It sits just before A3 and stays there when the pane is closed").
+        private readonly ToolStrip _tabs;
+        private readonly ToolStrip _end;
+        private readonly List<ToolStripButton> _tabButtons = new List<ToolStripButton>();
+        private bool _paneOpen;
+        private bool _activityOpen;
+        private bool _expanded;
+        private int _paneLeft;
+        private int _paneWidth;
 
         /// <param name="theme">The colours.</param>
         /// <param name="a1">The window's part A1, whose places the row draws.</param>
@@ -82,11 +93,75 @@ namespace mbi.platform.window
                 _a1.Items.Add(button);
             }
 
+            _tabs = NewStrip("D1", "Side pane tabs");
+            _end = NewStrip("D1.end", "Panels");
             _caption = new CaptionButtons(theme, api);
+            Controls.Add(_tabs);
+            Controls.Add(_end);
             Controls.Add(_a1);
             Controls.Add(_caption);
             ApplyTheme(theme);
             ApplyDpi(DpiScale.Default);
+        }
+
+        /// <summary>D1's strip over the pane: its tabs, Open a tab and Move.</summary>
+        public ToolStrip Tabs => _tabs;
+
+        /// <summary>The row's end before A3: A2.4's Activity toggle and D1.5's pane toggle.</summary>
+        public ToolStrip End => _end;
+
+        /// <summary>
+        /// Puts the pane's buttons in the row: <paramref name="openTab"/> and <paramref name="move"/> after the tabs, and
+        /// <paramref name="activity"/> and <paramref name="toggle"/> at the end, each drawn in its place's state.
+        /// </summary>
+        public void PutPaneButtons(ButtonSlot activity, ButtonSlot openTab, ButtonSlot move, ButtonSlot toggle)
+        {
+            foreach (ButtonSlot slot in new[] { openTab, move })
+            {
+                ToolStripItem item = SlotButton(slot);
+                item.Alignment = ToolStripItemAlignment.Right;
+                _tabs.Items.Add(item);
+            }
+            _end.Items.Add(SlotButton(activity));
+            _end.Items.Add(SlotButton(toggle));
+            DrawButtons();
+        }
+
+        /// <summary>The tab buttons over the pane: one for each tab, its title only, the open one raised (checked).</summary>
+        public void ShowTabs(IReadOnlyList<SideTab> tabs, string open, Action<string> pick)
+        {
+            foreach (ToolStripButton old in _tabButtons) { _tabs.Items.Remove(old); old.Dispose(); }
+            _tabButtons.Clear();
+            int at = 0;
+            foreach (SideTab tab in tabs)
+            {
+                // A tab whose use is not decided is not drawn in the row: it waits in G5 (RebarX's Drawing).
+                if (!tab.IsActive) continue;
+                string id = tab.Id;
+                var button = new ToolStripButton(tab.Title)
+                {
+                    Name = id,
+                    DisplayStyle = ToolStripItemDisplayStyle.Text,
+                    Checked = id == open,
+                    AccessibleRole = AccessibleRole.PageTab,
+                    AutoToolTip = false,
+                };
+                button.Click += (s, e) => pick(id);
+                _tabButtons.Add(button);
+                _tabs.Items.Insert(at++, button);
+            }
+            DrawButtons();
+        }
+
+        /// <summary>Where the pane is, in the row's pixels, and which panels are open: the tabs follow the pane.</summary>
+        public void SetPane(bool open, int left, int width, bool activityOpen, bool expanded)
+        {
+            _paneOpen = open;
+            _paneLeft = left;
+            _paneWidth = width;
+            _activityOpen = activityOpen;
+            _expanded = expanded;
+            DrawButtons();
         }
 
         /// <summary>A3, the caption buttons.</summary>
@@ -121,6 +196,12 @@ namespace mbi.platform.window
             BackColor = theme.Background;
             _a1.BackColor = theme.Background;
             _a1.Renderer = new WindowRenderer(theme, () => _dpi);
+            foreach (ToolStrip strip in new[] { _tabs, _end })
+            {
+                strip.BackColor = theme.Background;
+                strip.ForeColor = theme.Foreground;
+                strip.Renderer = new WindowRenderer(theme, () => _dpi);
+            }
             _caption.ApplyTheme(theme);
             DrawButtons();
         }
@@ -148,9 +229,10 @@ namespace mbi.platform.window
                 CaptionPart part = _caption.PartAt(new Point(p.X - _caption.Left, p.Y - _caption.Top));
                 return part == CaptionPart.Maximize ? DrawnFrame.HTMAXBUTTON : DrawnFrame.HTCLIENT;
             }
-            if (_a1.Bounds.Contains(p))
+            foreach (ToolStrip strip in new[] { _a1, _tabs, _end })
             {
-                ToolStripItem item = _a1.GetItemAt(new Point(p.X - _a1.Left, p.Y - _a1.Top));
+                if (!strip.Visible || !strip.Bounds.Contains(p)) continue;
+                ToolStripItem item = strip.GetItemAt(new Point(p.X - strip.Left, p.Y - strip.Top));
                 if (item != null && item.Visible) return DrawnFrame.HTCLIENT;
             }
             return DrawnFrame.HTCAPTION;
@@ -165,6 +247,14 @@ namespace mbi.platform.window
             _caption.Bounds = new Rectangle(Math.Max(0, ClientSize.Width - width), 0, width, height);
             int a1 = Math.Min(_a1.PreferredSize.Width, Math.Max(0, ClientSize.Width - width));
             _a1.Bounds = new Rectangle(0, 0, a1, height);
+            int endWidth = _end.Items.Count == 0 ? 0 : _end.PreferredSize.Width;
+            int endLeft = Math.Max(a1, _caption.Left - endWidth);
+            _end.Bounds = new Rectangle(endLeft, 0, endWidth, height);
+            // The tabs lie over the pane, and stop at the row's end where the pane reaches it.
+            int tabsLeft = Math.Max(a1, _paneLeft);
+            int tabsRight = Math.Min(_paneLeft + _paneWidth, endLeft);
+            _tabs.Visible = _paneOpen && tabsRight > tabsLeft;
+            _tabs.Bounds = new Rectangle(tabsLeft, 0, Math.Max(0, tabsRight - tabsLeft), height);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -198,13 +288,63 @@ namespace mbi.platform.window
                 ButtonSlot slot = pair.Value;
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
-                _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, _sidebarOpen), _theme, _dpi));
+                _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, OpenOf(slot.Id)), _theme, _dpi));
             }
+            foreach (ToolStripButton tab in _tabButtons)
+            {
+                tab.AutoSize = true;
+                tab.Padding = new Padding(Scale(6), 0, Scale(6), 0);
+                tab.Margin = new Padding(0, margin, Scale(ItemGap), margin);
+                tab.Font = Font;
+            }
+            _tabs.Padding = new Padding(Scale(8), 0, Scale(4), 0);
+            _end.Padding = new Padding(0, 0, Scale(4), 0);
             PerformLayout();
             Invalidate(true);
             foreach (Image old in previous) old.Dispose();
         }
 
         private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        // Whether a toggle's part is open, for its words: each toggle names what its next press does.
+        private bool OpenOf(string id)
+        {
+            switch (id)
+            {
+                case WindowButtons.SidebarToggleId: return _sidebarOpen;
+                case "a2.activity-toggle": return _activityOpen;
+                case "d1.side-pane-toggle": return _paneOpen;
+                default: return false;
+            }
+        }
+
+        private ToolStripButton SlotButton(ButtonSlot slot)
+        {
+            var button = new ToolStripButton
+            {
+                Name = slot.Id,
+                DisplayStyle = ToolStripItemDisplayStyle.Image,
+                AutoSize = false,
+                ImageScaling = ToolStripItemImageScaling.None,
+                AutoToolTip = false,
+            };
+            ButtonSlot pressed = slot;
+            button.Click += (s, e) => pressed.Press();
+            _slots[button] = slot;
+            return button;
+        }
+
+        private static ToolStrip NewStrip(string name, string accessibleName) => new ToolStrip
+        {
+            Name = name,
+            Dock = DockStyle.None,
+            GripStyle = ToolStripGripStyle.Hidden,
+            CanOverflow = false,
+            AutoSize = false,
+            LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow,
+            TabStop = true,
+            AccessibleName = accessibleName,
+            ShowItemToolTips = true,
+        };
     }
 }

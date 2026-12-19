@@ -131,6 +131,30 @@ namespace mbi.platform.window
         public override Color ButtonPressedBorder => _t.Pressed;
         public override Color ButtonPressedHighlightBorder => _t.Pressed;
 
+        // D1's open tab is raised, as Claude's pill is (oxygen#7, buttons.md, row D1): the pressed fill, held.
+        public override Color ButtonCheckedHighlight => _t.Pressed;
+        public override Color ButtonCheckedGradientBegin => _t.Pressed;
+        public override Color ButtonCheckedGradientMiddle => _t.Pressed;
+        public override Color ButtonCheckedGradientEnd => _t.Pressed;
+        public override Color ButtonCheckedHighlightBorder => _t.Pressed;
+        public override Color CheckBackground => _t.Pressed;
+        public override Color CheckSelectedBackground => _t.Pressed;
+        public override Color CheckPressedBackground => _t.Pressed;
+
+        // The menus G5 and G6 (W-S6 part 4): the pack's surface, its border, and the strips' hover and pressed fills.
+        public override Color ToolStripDropDownBackground => _t.Background;
+        public override Color ImageMarginGradientBegin => _t.Background;
+        public override Color ImageMarginGradientMiddle => _t.Background;
+        public override Color ImageMarginGradientEnd => _t.Background;
+        public override Color MenuBorder => _t.Border;
+        public override Color MenuItemBorder => _t.Hover;
+        public override Color MenuItemSelected => _t.Hover;
+        public override Color MenuItemSelectedGradientBegin => _t.Hover;
+        public override Color MenuItemSelectedGradientEnd => _t.Hover;
+        public override Color MenuItemPressedGradientBegin => _t.Pressed;
+        public override Color MenuItemPressedGradientMiddle => _t.Pressed;
+        public override Color MenuItemPressedGradientEnd => _t.Pressed;
+
         public override Color GripDark => _t.Background;
         public override Color GripLight => _t.Background;
         public override Color SeparatorDark => _t.Border;
