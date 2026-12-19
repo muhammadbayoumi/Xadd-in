@@ -25,6 +25,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - Excel no longer records a false start-up error in the add-in's log, and start-up does a little less work.
 - A settings row with a serious error is now left out every time, whether Excel starts online or offline. Before, it showed up online and disappeared offline.
 - A table whose data has not arrived yet now says so on its sheet, and how to get it, instead of opening empty.
+- Diesel on the RateX tab is now a split button: a click opens each country's latest price, and its arrow lists the table's other views, starting with History.
 
 ## 1.0.1.86
 
