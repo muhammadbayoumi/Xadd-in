@@ -45,7 +45,6 @@ namespace mbi.platform.window
             { "panel-top", new[] { "rect 3 3 18 18 2", "path M3 9h18" } },
             { "panel-bottom", new[] { "rect 3 3 18 18 2", "path M3 15h18" } },
             { "app-window", new[] { "rect 2 4 20 16 2", "path M10 4v4", "path M2 8h20", "path M6 4v4" } },
-            { "x", new[] { "path M18 6 6 18", "path m6 6 12 12" } },
             { "external-link", new[] { "path M15 3h6v6", "path M10 14 21 3", "path M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" } },
             { "diff", new[] { "path M12 3v14", "path M5 10h14", "path M5 21h14" } },
             { "globe", new[] { "circle 12 12 10", "path M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "path M2 12h20" } },
