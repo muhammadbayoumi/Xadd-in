@@ -73,6 +73,31 @@ namespace mbiXaddin.Core.UI
         public const string GlobalLabel = "Global";
 
         /// <summary>
+        /// A _SYS_REGIONS row as the local database returns it: the key as text, ORDER and IS_ACTIVE as
+        /// numbers (SQLite keeps a bool as 1 or 0; TRUE or FALSE as text is read too), any of them possibly
+        /// DBNull. A value that is neither gives ORDER 0 and an active row, as a blank cell does in the tab.
+        /// </summary>
+        public static RegionEntity Row(object countryKey, object order, object isActive)
+        {
+            return new RegionEntity
+            {
+                CountryKey = countryKey == null || countryKey is DBNull ? null : countryKey.ToString(),
+                ORDER = AsLong(order) is long o && o >= int.MinValue && o <= int.MaxValue ? (int)o : 0,
+                IS_ACTIVE = !(AsLong(isActive) is long a) || a != 0,
+            };
+        }
+
+        private static long? AsLong(object value)
+        {
+            if (value == null || value is DBNull) return null;
+            if (value is bool b) return b ? 1 : 0;
+            if (value is string t && bool.TryParse(t.Trim(), out bool tb)) return tb ? 1 : 0;
+            return long.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture,
+                out long n) ? n : (long?)null;
+        }
+
+        /// <summary>
         /// Builds the Region dropdown's entries. When <paramref name="regions"/> (the Regions tab) has any
         /// row, its active rows decide the list, by ORDER and then by their place in the tab. When it has
         /// none, the list is the codes of <paramref name="ribbonRows"/>' REGION cells plus

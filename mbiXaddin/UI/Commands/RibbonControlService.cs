@@ -13,7 +13,7 @@
  * ARCHITECTURE:
  *   Section 1:  Public API          — FillMenu, BindButton, RebindAllButtons, Refresh, CurrentRegion
  *   Section 2:  Data Loading        — LoadFromDb, ParseRow, Group by CONTROL_KEY
- *   Section 3:  Region Management   — Populate dropdown, load labels from DB
+ *   Section 3:  Region Management   — Populate dropdown from RegionList (Regions tab + countries asset)
  *   Section 4:  Menu Construction   — BuildSubMenu, BuildButton (in-menu)
  *   Section 5:  Button Binding      — ApplySingleRowToButton, region-aware row picker
  *   Section 6:  Display Resolution  — ResolveDisplay (3-layer inheritance)
@@ -47,6 +47,7 @@
  *   - Multiple rows on a BUTTON-type control → uses first, logs a warning
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Infrastructure.Database;
@@ -88,17 +89,13 @@ namespace mbiXaddin.UI.Commands
         private readonly IActionRouter _router;
         private readonly ILoggerService _log;
         private readonly ExportRegion _exportRegion;   // the Region shared with the export (#836); may be null
+        private readonly Func<CountryCatalog> _getCountries;   // the countries asset (#854); may be null
 
         // ── State ──
         private List<RibbonControlEntity> _items;
-        private List<RegionEntry> _regions;
+        private List<RegionChoice> _regions;
         private string _currentRegion = "ALL";
         private readonly object _lock = new object();
-
-        // ── Configuration ──
-        private string _regionTableName;
-        private string _regionCodeColumn;
-        private string _regionLabelColumn;
 
         // Tracking: which buttons were registered via BindButton (for RebindAllButtons)
         private readonly Dictionary<string, RibbonButton> _boundButtons =
@@ -141,7 +138,8 @@ namespace mbiXaddin.UI.Commands
             IIconService iconService,
             IActionRouter router,
             ILoggerService log = null,
-            ExportRegion exportRegion = null)
+            ExportRegion exportRegion = null,
+            Func<CountryCatalog> getCountries = null)
         {
             _getDb = getDb ?? throw new ArgumentNullException(nameof(getDb));
             _getRegistry = getRegistry ?? throw new ArgumentNullException(nameof(getRegistry));
@@ -149,19 +147,20 @@ namespace mbiXaddin.UI.Commands
             _router = router ?? throw new ArgumentNullException(nameof(router));
             _log = log;
             _exportRegion = exportRegion;
+            _getCountries = getCountries;
         }
 
         // ════════════════════════════════════════════════════════════
         // SECTION 1: PUBLIC API
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>The Region list's name for a code, or null when the list has no such code. Never throws.</summary>
-        private string RegionLabel(string code)
+        /// <summary>The Region list's entry for a code, or null when the list has no such code. Never throws.</summary>
+        private RegionChoice RegionChoiceFor(string code)
         {
             try
             {
                 return GetRegions().FirstOrDefault(
-                    r => string.Equals(r.Code, code, StringComparison.OrdinalIgnoreCase))?.DisplayName;
+                    r => string.Equals(r.Code, code, StringComparison.OrdinalIgnoreCase));
             }
             catch (Exception)
             {
@@ -182,7 +181,8 @@ namespace mbiXaddin.UI.Commands
                 if (string.Equals(_currentRegion, value, StringComparison.OrdinalIgnoreCase))
                     return;
                 _currentRegion = value ?? "ALL";
-                _exportRegion?.Set(_currentRegion, RegionLabel(_currentRegion));
+                var choice = RegionChoiceFor(_currentRegion);
+                _exportRegion?.Set(_currentRegion, choice?.Label, choice?.Key);
                 _log?.LogDebug($"Region changed to: {_currentRegion}", SourceName);
             }
         }
@@ -514,8 +514,9 @@ namespace mbiXaddin.UI.Commands
             foreach (var region in _regions)
             {
                 var item = factory.CreateRibbonDropDownItem();
-                item.Label = region.DisplayName;
+                item.Label = region.Label;
                 item.Tag = region.Code;
+                if (!string.IsNullOrEmpty(region.ArabicName)) item.ScreenTip = region.ArabicName;
                 dropdown.Items.Add(item);
             }
 
@@ -565,24 +566,9 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
-        /// Configures region labels to be read from a database table.
-        /// If not called, built-in labels are used (GetDefaultRegionLabel).
-        ///
-        /// Example:
-        ///   _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
-        /// </summary>
-        public void UseRegionTable(string tableName, string codeColumn, string labelColumn)
-        {
-            _regionTableName = tableName;
-            _regionCodeColumn = codeColumn;
-            _regionLabelColumn = labelColumn;
-            _regions = null; // force reload
-        }
-
-        /// <summary>
         /// Returns the current list of available regions.
         /// </summary>
-        public IReadOnlyList<RegionEntry> GetRegions()
+        public IReadOnlyList<RegionChoice> GetRegions()
         {
             EnsureLoaded();
             return _regions.AsReadOnly();
@@ -666,27 +652,23 @@ namespace mbiXaddin.UI.Commands
 
         private void LoadRegions()
         {
-            // Extract unique region codes from all rows (HashSet prevents duplicates)
-            var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALL" };
-
-            if (_items != null)
-            {
-                foreach (var item in _items)
-                {
-                    if (item.IsGlobal) continue;
-                    foreach (var code in item.REGION.Split(','))
-                    {
-                        string trimmed = code.Trim().ToUpperInvariant();
-                        if (trimmed.Length >= 2 && trimmed != "GLOBAL")
-                            codes.Add(trimmed);
-                    }
-                }
-            }
-
-            // Also extract from SYS_DATA_SOURCES (if available)
+            // The Regions tab (#854): when it has rows, they alone decide the list. Read whole, inactive rows
+            // included, in the tab's order, so a tab whose rows are all inactive still decides (Global alone).
+            var regions = new List<RegionEntity>();
+            // The data sources' regions: part of the list only while the Regions tab has no rows.
+            var sourceRegions = new List<string>();
             try
             {
                 var db = _getDb();
+                if (db != null && db.TableExists("_SYS_REGIONS"))
+                {
+                    var dt = db.ExecuteDataTable(
+                        "SELECT CountryKey, [ORDER], IS_ACTIVE FROM [_SYS_REGIONS] ORDER BY rowid;");
+                    if (dt != null)
+                        foreach (DataRow row in dt.Rows)
+                            regions.Add(RegionList.Row(row[0], row[1], row[2]));
+                }
+
                 if (db != null && db.TableExists("_SYS_DATA_SOURCES"))
                 {
                     var dt = db.ExecuteDataTable(
@@ -695,105 +677,36 @@ namespace mbiXaddin.UI.Commands
 
                     if (dt != null)
                         foreach (DataRow row in dt.Rows)
-                        {
-                            string r = row[0]?.ToString()?.Trim()?.ToUpperInvariant();
-                            if (!string.IsNullOrEmpty(r) && r != "GLOBAL" && r.Length >= 2)
-                                codes.Add(r);
-                        }
+                            sourceRegions.Add(row[0]?.ToString());
                 }
-            }
-            catch { /* intentional: region discovery is best-effort; an empty list disables region filtering */ }
-
-            // Resolve display names
-            var labelMap = LoadRegionLabelsFromDb();
-
-            _regions = codes
-                .OrderBy(c => c == "ALL" ? "" : c)
-                .Select(c => new RegionEntry
-                {
-                    Code = c,
-                    DisplayName = ResolveRegionLabel(c, labelMap)
-                })
-                .ToList();
-
-            _log?.LogDebug(
-                $"Loaded {_regions.Count} regions: {string.Join(", ", _regions.Select(r => r.Code))}",
-                SourceName);
-        }
-
-        private Dictionary<string, string> LoadRegionLabelsFromDb()
-        {
-            var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            if (string.IsNullOrEmpty(_regionTableName))
-                return labels;
-
-            try
-            {
-                var db = _getDb();
-                if (db == null || !db.TableExists(_regionTableName))
-                    return labels;
-
-                string codeCol = _regionCodeColumn ?? "CountryCode";
-                string labelCol = _regionLabelColumn ?? "CountryName";
-
-                var dt = db.ExecuteDataTable(
-                    $"SELECT [{codeCol}], [{labelCol}] FROM [{_regionTableName}];");
-
-                if (dt == null) return labels;
-
-                foreach (DataRow row in dt.Rows)
-                {
-                    string code = row[codeCol]?.ToString()?.Trim()?.ToUpperInvariant();
-                    string label = row[labelCol]?.ToString()?.Trim();
-                    if (!string.IsNullOrEmpty(code) && !string.IsNullOrEmpty(label))
-                        labels[code] = label;
-                }
-
-                _log?.LogDebug($"Loaded {labels.Count} region labels from {_regionTableName}.", SourceName);
             }
             catch (Exception ex)
             {
-                _log?.LogDebug($"Region labels from DB failed: {ex.Message}", SourceName);
+                // Best-effort: the list then holds what was read before the failure, at least Global.
+                _log?.LogDebug($"Region discovery from the local database failed: {ex.Message}", SourceName);
             }
 
-            return labels;
+            // Never blocks: Empty until the asset has been read in the background (CountryCatalogSource).
+            var countries = _getCountries?.Invoke() ?? CountryCatalog.Empty;
+            var result = RegionList.Build(regions, _items, sourceRegions, countries);
+            _regions = result.Choices.ToList();
+
+            if (result.Unknown.Count > 0 && countries.Count == 0)
+                _log?.LogDebug("Countries asset not read yet: the Region list names no country until it is.",
+                    SourceName);
+            else if (result.Unknown.Count > 0)
+                _log?.LogWarning(
+                    (result.FromTab
+                        ? "Regions tab keys the countries asset does not know, left out of the Region list: "
+                        : "Region codes the countries asset does not know, shown as codes: ") +
+                    string.Join(", ", result.Unknown) + ".", SourceName);
+
+            _log?.LogDebug(
+                $"Loaded {_regions.Count} regions " +
+                (result.FromTab ? "from the Regions tab: " : "from the ribbon rows and data sources: ") +
+                string.Join(", ", _regions.Select(r => r.Code)),
+                SourceName);
         }
-
-        private static string ResolveRegionLabel(string code, Dictionary<string, string> dbLabels)
-        {
-            if (dbLabels != null && dbLabels.TryGetValue(code, out string dbLabel))
-                return dbLabel;
-            return GetDefaultRegionLabel(code);
-        }
-
-        // Built-in fallback region labels (used when no UseRegionTable mapping is provided).
-        private static readonly Dictionary<string, string> DefaultRegionLabels =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["ALL"] = "Global",
-                ["EG"] = "Egypt",
-                ["SA"] = "Saudi Arabia",
-                ["AE"] = "United Arab Emirates",
-                ["IQ"] = "Iraq",
-                ["LY"] = "Libya",
-                ["JO"] = "Jordan",
-                ["KW"] = "Kuwait",
-                ["QA"] = "Qatar",
-                ["BH"] = "Bahrain",
-                ["OM"] = "Oman",
-                ["YE"] = "Yemen",
-                ["SD"] = "Sudan",
-                ["TN"] = "Tunisia",
-                ["DZ"] = "Algeria",
-                ["MA"] = "Morocco",
-                ["LB"] = "Lebanon",
-                ["SY"] = "Syria",
-                ["PS"] = "Palestine",
-            };
-
-        private static string GetDefaultRegionLabel(string code)
-            => code != null && DefaultRegionLabels.TryGetValue(code, out var label) ? label : (code ?? "?");
 
         // ════════════════════════════════════════════════════════════
         // SECTION 4: MENU CONSTRUCTION (for multi-row CONTROL_KEY entries)
@@ -1670,16 +1583,6 @@ namespace mbiXaddin.UI.Commands
             public bool IsComplete =>
                 Label != null && ScreenTip != null &&
                 SuperTip != null && Icon != null;
-        }
-
-        /// <summary>
-        /// A region entry for the dropdown.
-        /// </summary>
-        public sealed class RegionEntry
-        {
-            public string Code { get; set; }
-            public string DisplayName { get; set; }
-            public override string ToString() => $"{Code} — {DisplayName}";
         }
     }
 }

@@ -1,0 +1,192 @@
+using mbiXaddin.Core.Assets;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace UI.Tests
+{
+    /// <summary>
+    /// <see cref="CountryCatalogSource"/>: the countries asset for the Region list (#854), read once per file
+    /// and off the caller's thread, Empty, never an exception, when it is missing, unreadable or still being
+    /// read, and Changed raised when a read ends.
+    /// </summary>
+    public class CountryCatalogSourceTests
+    {
+        private sealed class FakeAssets : IAssetService
+        {
+            public string Path;          // null: not downloaded
+            public string AskedKey;
+            public Task InitializeAsync(CancellationToken ct = default) => Task.CompletedTask;
+            public Task<AssetSyncResult> CheckAndDownloadAsync(bool force = false, CancellationToken ct = default)
+                => Task.FromResult(new AssetSyncResult());
+            public bool TryGetAssetPath(string key, out string fullPath)
+            {
+                AskedKey = key;
+                fullPath = Path;
+                return Path != null;
+            }
+            public string LocalVersion => null;
+        }
+
+        /// <summary>Holds each background job until the test runs it, as Task.Run would later.</summary>
+        private sealed class HeldRunner
+        {
+            public readonly List<Action> Jobs = new List<Action>();
+            public void Run(Action job) => Jobs.Add(job);
+            public void RunAll() { var jobs = Jobs.ToArray(); Jobs.Clear(); foreach (var j in jobs) j(); }
+        }
+
+        private static readonly Action<Action> AtOnce = job => job();
+
+        private static readonly CountryCatalog One = CountryCatalog.Read(new StringReader(
+            "[{\"cca2\":\"AE\",\"cca3\":\"ARE\",\"name\":{\"common\":\"United Arab Emirates\"}}]"));
+
+        [Fact]
+        public void Asks_the_manifest_for_the_countries_key_and_reads_that_file()
+        {
+            var assets = new FakeAssets { Path = "a/countriesV4.json" };
+            string readPath = null;
+            var source = new CountryCatalogSource(assets, null, p => { readPath = p; return One; }, AtOnce);
+
+            Assert.Same(One, source.Get());
+            Assert.Equal("countries", assets.AskedKey);
+            Assert.Equal("a/countriesV4.json", readPath);
+        }
+
+        [Fact]
+        public void The_read_runs_in_the_background_and_Get_answers_Empty_until_it_ends()
+        {
+            var runner = new HeldRunner();
+            int reads = 0, changed = 0;
+            var source = new CountryCatalogSource(new FakeAssets { Path = "a.json" }, null,
+                p => { reads++; return One; }, runner.Run);
+            source.Changed += () => changed++;
+
+            Assert.Same(CountryCatalog.Empty, source.Get());
+            Assert.Equal(0, reads);                 // nothing was read on the caller's thread
+            Assert.Single(runner.Jobs);
+
+            runner.RunAll();
+
+            Assert.Equal(1, reads);
+            Assert.Equal(1, changed);
+            Assert.Same(One, source.Get());
+        }
+
+        [Fact]
+        public void A_second_ask_while_the_file_is_read_starts_no_second_read()
+        {
+            var runner = new HeldRunner();
+            var source = new CountryCatalogSource(new FakeAssets { Path = "a.json" }, null, p => One, runner.Run);
+
+            source.Get();
+            source.Get();
+
+            Assert.Single(runner.Jobs);
+        }
+
+        [Fact]
+        public void The_file_is_read_once()
+        {
+            int reads = 0;
+            var source = new CountryCatalogSource(new FakeAssets { Path = "a.json" }, null,
+                p => { reads++; return One; }, AtOnce);
+
+            source.Get();
+            source.Get();
+
+            Assert.Equal(1, reads);
+        }
+
+        [Fact]
+        public void A_new_file_in_the_manifest_is_read_again()
+        {
+            var assets = new FakeAssets { Path = "countriesV4.json" };
+            int reads = 0;
+            var source = new CountryCatalogSource(assets, null, p => { reads++; return One; }, AtOnce);
+
+            source.Get();
+            assets.Path = "countriesV5.json";
+            source.Get();
+
+            Assert.Equal(2, reads);
+        }
+
+        [Fact]
+        public void Not_downloaded_gives_Empty_and_the_next_ask_tries_again()
+        {
+            var assets = new FakeAssets();
+            var source = new CountryCatalogSource(assets, null, p => One, AtOnce);
+
+            Assert.Same(CountryCatalog.Empty, source.Get());
+            assets.Path = "a.json";
+            Assert.Same(One, source.Get());
+        }
+
+        [Fact]
+        public void An_unreadable_file_gives_Empty_raises_nothing_and_the_next_ask_tries_again()
+        {
+            bool fail = true;
+            int changed = 0;
+            var source = new CountryCatalogSource(new FakeAssets { Path = "a.json" }, null,
+                p => fail ? throw new IOException("locked") : One, AtOnce);
+            source.Changed += () => changed++;
+
+            Assert.Same(CountryCatalog.Empty, source.Get());
+            Assert.Equal(0, changed);
+            fail = false;
+            Assert.Same(One, source.Get());
+            Assert.Equal(1, changed);
+        }
+
+        [Fact]
+        public void A_failing_Changed_handler_does_not_escape_the_background_read()
+        {
+            var source = new CountryCatalogSource(new FakeAssets { Path = "a.json" }, null, p => One, AtOnce);
+            source.Changed += () => throw new InvalidOperationException("handler");
+
+            Assert.Same(One, source.Get());
+        }
+
+        [Fact]
+        public void The_shipped_constructor_reads_the_file_off_the_caller_thread()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "countries-" + Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(file,
+                "[{\"cca2\":\"AE\",\"cca3\":\"ARE\",\"name\":{\"common\":\"United Arab Emirates\"}}]");
+            try
+            {
+                int caller = Environment.CurrentManagedThreadId, reader = -1;
+                using (var ended = new ManualResetEventSlim())
+                {
+                    var source = new CountryCatalogSource(new FakeAssets { Path = file });
+                    source.Changed += () => { reader = Environment.CurrentManagedThreadId; ended.Set(); };
+
+                    source.Get();
+
+                    Assert.True(ended.Wait(TimeSpan.FromSeconds(10)), "The background read never ended.");
+                    Assert.NotEqual(caller, reader);
+                    Assert.Equal("ARE", source.Get().Find("AE")?.Key);
+                }
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void No_asset_service_gives_Empty()
+            => Assert.Same(CountryCatalog.Empty, new CountryCatalogSource(null, null, p => One, AtOnce).Get());
+
+        [Fact]
+        public void A_null_read_or_runner_is_refused()
+        {
+            Assert.Throws<ArgumentNullException>(() => new CountryCatalogSource(new FakeAssets(), null, null, AtOnce));
+            Assert.Throws<ArgumentNullException>(() => new CountryCatalogSource(new FakeAssets(), null, p => One, null));
+        }
+    }
+}
