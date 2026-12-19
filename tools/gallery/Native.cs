@@ -94,16 +94,18 @@ namespace mbi.gallery
 
         /// <summary>
         /// Whether a window is one the gallery made: a WinForms window, the shadow Windows draws under its menus, or a
-        /// native dialog (#32770), which only the confirmation's fallback scenarios open (ConfirmScenarios, SX-367).
+        /// native dialog (#32770), which only the confirmation's fallback scenarios open (ConfirmScenarios, SX-367), and the
+        /// open list of a combo box (ComboLBox), which the TableEditor's "choice list open" opens (#932): left out, only
+        /// its shadow was drawn, as a black box.
         /// The process also owns windows Windows makes for it, such as the input indicator's overlay
         /// (UAC_InputIndicatorOverlayWnd), which PrintWindow draws as a black square (round 2, should 9).
         /// </summary>
         private static bool IsOurs(IntPtr window) => IsGalleryClass(ClassOf(window));
 
-        /// <summary>Whether a window class is the gallery's own: WinForms' windows, the shadow under their menus, and native dialogs.</summary>
+        /// <summary>Whether a window class is the gallery's own: WinForms' windows, the shadow under their menus, native dialogs and a combo box's open list.</summary>
         internal static bool IsGalleryClass(string className) =>
             className != null && (className.StartsWith("WindowsForms10.", StringComparison.Ordinal) || className == "SysShadow"
-                                   || className == "#32770");
+                                   || className == "#32770" || className == "ComboLBox");
 
         /// <summary>
         /// Where a window goes in the picture of <paramref name="area"/>: <paramref name="source"/> is its visible
