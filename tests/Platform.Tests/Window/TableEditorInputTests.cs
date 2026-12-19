@@ -428,5 +428,142 @@ namespace Platform.Tests.Window
                 Assert.Empty(editor.Batches);
             });
         }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // #932's gate, round 1
+
+        [Fact]
+        public void Ctrl_0_that_clears_one_cell_sends_it_alone_as_one_edit()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                Assert.True(editor.Press(Keys.Control | Keys.D0));
+                CellEditedEventArgs edit = Assert.Single(editor.Edited);
+                Assert.Equal("Length", edit.Header);
+                Assert.Equal(N(12), edit.Before);
+                Assert.Equal(CellValue.Empty, edit.After);
+                Assert.Empty(editor.Batches);
+                Assert.True(editor.FindRow("A-01")["Length"].IsBlank);
+            });
+        }
+
+        [Fact]
+        public void A_pasted_line_past_the_last_row_is_not_checked_on_its_blank_cells()
+        {
+            With(editor =>
+            {
+                // C-01's Type is blank. A row Excel holds may not leave it blank, but a row the paste adds is checked only
+                // on the values it is given (#555).
+                editor.CurrentCell = editor.Rows[2].Cells["Pile"];
+                Assert.True(editor.PasteText("B-01\tP2\t7\r\nC-01\t\t5\r\n"));
+                Assert.Empty(editor.Refused);
+                TableEditorRow c01 = Assert.Single(Assert.Single(editor.Batches).Inserted);
+                Assert.True(c01["Type"].IsBlank);
+                Assert.Equal(N(5), c01["Easting"]);
+            });
+        }
+
+        [Fact]
+        public void The_row_menu_turns_Delete_row_off_with_the_x_s_reason_and_has_no_image_margin()
+        {
+            With(editor =>
+            {
+                Assert.False(editor.RowMenu.ShowImageMargin);
+                Assert.True(editor.PrepareMenu(0));
+                ToolStripItem delete = editor.RowMenu.Items[0];
+                Assert.False(delete.Enabled);
+                Assert.Equal(TableEditorWords.Pending, delete.ToolTipText);
+                Assert.Equal(TableEditorWords.Pending, editor.DeleteOffReason(0));
+            }, Settings, Read(Settings, new[] { N(50) }));
+        }
+
+        [Fact]
+        public void A_blank_cell_that_shows_its_fallback_opens_an_empty_editor()
+        {
+            With(editor =>
+            {
+                editor.SetFallback(new BlankFallback("Length", r => N(30), "From Preferences"));
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                Assert.True(editor.BeginEdit(true));
+                Assert.Equal(string.Empty, editor.EditingControl.Text);
+                Assert.Equal(HorizontalAlignment.Right, ((TextBox)editor.EditingControl).TextAlign);
+                editor.Press(Keys.Escape);
+            });
+        }
+
+        [Fact]
+        public void An_added_row_closes_the_open_editor_without_committing_what_it_holds()
+        {
+            With(editor =>
+            {
+                editor.Type(1, "Easting", "99");
+                editor.InsertRow(new Dictionary<string, CellValue> { ["Pile"] = T("C-01") });
+                Assert.False(editor.IsCurrentCellInEditMode);
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(1234.5), editor.FindRow("A-02")["Easting"]);
+            });
+        }
+
+        [Fact]
+        public void A_TRUE_cell_s_editor_sits_in_the_middle_as_the_cell_shows_it()
+        {
+            With(editor =>
+            {
+                editor.Type(0, "Cover", "FALSE");
+                Assert.Equal(HorizontalAlignment.Center, ((TextBox)editor.EditingControl).TextAlign);
+                editor.Press(Keys.Escape);
+            }, Settings, Read(Settings, new[] { CellValue.FromBoolean(true) }));
+        }
+
+        [Theory]
+        [InlineData("a\tb\r\nc\td\r\n", "a|b/c|d")]
+        [InlineData("a\tb\nc\td", "a|b/c|d")]
+        [InlineData("\"x\r\ny\"\tz\r\n", "x\r\ny|z")]                 // Excel quotes a cell with a line break
+        [InlineData("\"say \"\"hi\"\"\"\t1\r\n", "say \"hi\"|1")]       // and doubles its quotes
+        [InlineData("\"a\tb\"\r\n", "a\tb")]                           // a quoted tab stays in its cell
+        [InlineData("\"A\tB\r\n", "\"A|B")]                            // a quote with no closing quote is text
+        [InlineData("5\" pipe\r\n", "5\" pipe")]                       // and so is a quote inside a cell
+        [InlineData("a\r\n\r\n", "a/")]                               // a blank last line is a line
+        [InlineData("", "")]
+        public void Excel_s_clipboard_text_is_read_as_its_cells(string text, string cells)
+        {
+            List<string[]> block = TableEditor.ClipboardBlock(text);
+            Assert.Equal(cells, string.Join("/", block.Select(l => string.Join("|", l))));
+        }
+
+        [Fact]
+        public void A_quoted_cell_with_a_line_break_is_pasted_as_one_value_and_adds_no_row()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[2].Cells["Pile"];
+                Assert.True(editor.PasteText("\"B\n01\"\r\n"));
+                Assert.Empty(Assert.Single(editor.Batches).Inserted);
+                Assert.Equal(3, editor.Rows.Count);
+                Assert.Equal(T("B\n01"), editor.EditorRows.Last()["Pile"]);
+            });
+        }
+
+        [Fact]
+        public void A_clipboard_another_program_holds_refuses_the_paste_on_the_current_cell_and_throws_nothing()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[1].Cells["Easting"];
+                Assert.False(editor.PasteFromClipboard(() => throw new System.Runtime.InteropServices.ExternalException("Requested Clipboard operation did not succeed.")));
+                PasteRefusedEventArgs refused = Assert.Single(editor.Refused);
+                Assert.Equal("Easting", refused.Header);
+                Assert.Same(editor.FindRow("A-02"), refused.Row);
+                Assert.Equal(TableEditorWords.Pending, refused.Message);
+                Assert.Equal("Error: " + TableEditorWords.Pending, editor.Rows[1].Cells["Easting"].ErrorText);
+                Assert.Empty(editor.Batches);
+
+                // A clipboard with no text pastes nothing and says nothing.
+                editor.Press(Keys.Escape);
+                Assert.False(editor.PasteFromClipboard(() => null));
+                Assert.Single(editor.Refused);
+            });
+        }
     }
 }

@@ -31,6 +31,9 @@ namespace mbi.platform.window
 
         /// <summary>A paste that reaches a column the window derives, when the column says nothing of its own.</summary>
         public string PasteOverDerived { get; set; } = Pending;
+
+        /// <summary>A paste Windows refused because another program holds the clipboard.</summary>
+        public string ClipboardBusy { get; set; } = Pending;
     }
 
     /// <summary>
@@ -279,7 +282,10 @@ namespace mbi.platform.window
         /// <summary>The line of the pasted block it came from, counted from 1.</summary>
         public int Line { get; }
 
-        /// <summary>Why, in words, "Error:" first.</summary>
+        /// <summary>
+        /// Why, in words, without a prefix. The cell's glyph shows it with "Error:" first (<see cref="TableEditorWords.ErrorPrefix"/>);
+        /// a window that shows it elsewhere puts that prefix first too.
+        /// </summary>
         public string Message { get; }
     }
 }

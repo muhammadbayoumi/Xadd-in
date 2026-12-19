@@ -278,6 +278,15 @@ namespace mbi.platform.window
         /// <summary>Why a row's × is off, or <c>null</c> when the row can be deleted.</summary>
         internal string DeleteOffReason(int rowIndex) => Keyed ? null : _words.OneRowRule;
 
+        /// <summary>
+        /// Where a value of this kind sits in its cell, and in the editor that opens on it: a number to the right, TRUE,
+        /// FALSE and an error in the middle, as Excel shows them, and the rest to the left.
+        /// </summary>
+        internal static DataGridViewContentAlignment AlignmentOf(CellKind kind) =>
+            kind == CellKind.Number ? DataGridViewContentAlignment.MiddleRight
+            : kind == CellKind.Boolean || kind == CellKind.Error ? DataGridViewContentAlignment.MiddleCenter
+            : DataGridViewContentAlignment.MiddleLeft;
+
         /// <summary>The ×'s words: "Delete row" and the row's key (#147 item 3).</summary>
         internal string DeleteName(int rowIndex)
         {
@@ -322,9 +331,7 @@ namespace mbi.platform.window
 
             e.Value = Shown(value, FormatOf(column.Name));
             e.FormattingApplied = true;
-            e.CellStyle.Alignment = value.Kind == CellKind.Number ? DataGridViewContentAlignment.MiddleRight
-                                  : value.Kind == CellKind.Boolean || value.Kind == CellKind.Error ? DataGridViewContentAlignment.MiddleCenter
-                                  : DataGridViewContentAlignment.MiddleLeft;
+            e.CellStyle.Alignment = AlignmentOf(value.Kind);
             if (italic) e.CellStyle.Font = Italic();
         }
 

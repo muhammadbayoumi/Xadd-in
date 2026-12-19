@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
 using mbi.platform.editing;
 
@@ -53,6 +55,8 @@ namespace mbi.platform.window
         private void SetUpInput()
         {
             EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2;
+            // No image margin: the items carry no icon, and the window's own menu sets none either (PageArea, #932 gate).
+            _menu.ShowImageMargin = false;
             _menuDelete.Click += (s, e) => { if (_menuRow != null) RequestDelete(new[] { _menuRow }); };
             _menuShow.Click += (s, e) => { if (_menuRow != null) ShowInSheetRequested?.Invoke(this, new RowEventArgs(_menuRow)); };
             _menu.Items.Add(_menuDelete);
@@ -108,9 +112,7 @@ namespace mbi.platform.window
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
             ClearRefusal();
 
-            string[] lines = text.Replace("\r\n", "\n").Split('\n');
-            int count = lines.Length > 1 && lines[lines.Length - 1].Length == 0 ? lines.Length - 1 : lines.Length;
-            List<string[]> block = lines.Take(count).Select(l => l.Split('\t')).ToList();
+            List<string[]> block = ClipboardBlock(text);
             int width = block.Max(l => l.Length);
             int startRow = CurrentCell.RowIndex;
 
@@ -191,6 +193,102 @@ namespace mbi.platform.window
             return CellValue.FromText(text);
         }
 
+        /// <summary>
+        /// The block a text from Excel's clipboard holds: lines of tab-separated cells. A cell Excel quotes, because it
+        /// holds a line break, a tab or a quote, is one cell, with its doubled quotes made single. The line break that ends
+        /// the last line makes no line of its own.
+        /// </summary>
+        internal static List<string[]> ClipboardBlock(string text)
+        {
+            var block = new List<string[]>();
+            var line = new List<string>();
+            var cell = new StringBuilder();
+            int i = 0;
+            bool ended = false;
+            while (i < text.Length)
+            {
+                ended = false;
+                if (cell.Length == 0 && text[i] == '"' && QuotedCellEnds(text, i))
+                {
+                    // A quoted cell: up to the quote that is not doubled.
+                    for (i++; i < text.Length; i++)
+                    {
+                        if (text[i] != '"') cell.Append(text[i]);
+                        else if (i + 1 < text.Length && text[i + 1] == '"') cell.Append(text[++i]);
+                        else { i++; break; }
+                    }
+                    continue;
+                }
+                char c = text[i];
+                if (c == '\t')
+                {
+                    line.Add(cell.ToString());
+                    cell.Clear();
+                    i++;
+                }
+                else if (c == '\r' || c == '\n')
+                {
+                    line.Add(cell.ToString());
+                    cell.Clear();
+                    block.Add(line.ToArray());
+                    line.Clear();
+                    i += c == '\r' && i + 1 < text.Length && text[i + 1] == '\n' ? 2 : 1;
+                    ended = true;
+                }
+                else
+                {
+                    cell.Append(c);
+                    i++;
+                }
+            }
+            if (!ended || block.Count == 0)
+            {
+                line.Add(cell.ToString());
+                block.Add(line.ToArray());
+            }
+            return block;
+        }
+
+        /// <summary>
+        /// Whether the quote at <paramref name="start"/> opens a cell Excel quoted: its closing quote, the one not doubled,
+        /// is followed by a tab, a line break or the end. Otherwise the quote is the cell's own text, as a typed «"A» is.
+        /// </summary>
+        private static bool QuotedCellEnds(string text, int start)
+        {
+            for (int i = start + 1; i < text.Length; i++)
+            {
+                if (text[i] != '"') continue;
+                if (i + 1 < text.Length && text[i + 1] == '"') { i++; continue; }
+                return i + 1 == text.Length || text[i + 1] == '\t' || text[i + 1] == '\r' || text[i + 1] == '\n';
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Ctrl+V: pastes the clipboard's text. Another program may hold the clipboard: Windows then refuses it, and the
+        /// paste is refused on the current cell with the words for it, never thrown on Excel's UI thread (Rule 6, #932 gate).
+        /// <paramref name="read"/> gives the text, or null when the clipboard holds none.
+        /// </summary>
+        internal bool PasteFromClipboard(Func<string> read)
+        {
+            if (CurrentCell == null || _loading) return false;
+            string text;
+            try
+            {
+                text = read();
+            }
+            catch (ExternalException)
+            {
+                DataGridViewCell at = CurrentCell;
+                string header = Columns[at.ColumnIndex].Name;
+                return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
+            }
+            return text != null && PasteText(text);
+        }
+
+        /// <summary>The clipboard's text, or null when it holds none; Windows' refusal is thrown as it comes.</summary>
+        private static string ReadClipboard() => Clipboard.ContainsText() ? Clipboard.GetText() : null;
+
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="rowIndex"/> is not a row of the grid.</exception>
         public void OpenRowMenu(int rowIndex)
@@ -233,9 +331,8 @@ namespace mbi.platform.window
             // reuses one editor for every cell and applies this style to it after this event, so each cell sets it here.
             if (!(e.Control is TextBox) || CurrentCell == null) return;
             ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
-            bool number = _editBefore.Kind == CellKind.Number
-                          || (_editBefore.IsBlank && spec != null && (spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer));
-            e.CellStyle.Alignment = number ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
+            bool blankNumber = _editBefore.IsBlank && spec != null && (spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer);
+            e.CellStyle.Alignment = AlignmentOf(blankNumber ? CellKind.Number : _editBefore.Kind);
         }
 
         /// <summary>
@@ -352,7 +449,7 @@ namespace mbi.platform.window
         {
             if (keyData == (Keys.Control | Keys.V) && !IsCurrentCellInEditMode)
             {
-                if (Clipboard.ContainsText()) PasteText(Clipboard.GetText());
+                PasteFromClipboard(ReadClipboard);
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -396,7 +493,11 @@ namespace mbi.platform.window
         // ---------------------------------------------------------------------------------------------------------------
         // The inside
 
-        private bool IsTyped(DataGridViewColumn column) => column.Name != DeleteColumnName && !_derived.ContainsKey(column.Name);
+        /// <summary>
+        /// Whether a column takes input: the one rule Windows' editor, paste and clear all follow. The × and a derived
+        /// column are read-only; nothing else decides it a second time.
+        /// </summary>
+        private bool IsTyped(DataGridViewColumn column) => !column.ReadOnly;
 
         /// <summary>Asks to delete the rows whose × is on; the rest stay, and nothing is asked when none is on.</summary>
         private void RequestDelete(IReadOnlyList<TableEditorRow> rows)
