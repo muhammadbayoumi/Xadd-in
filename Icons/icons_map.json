@@ -90,6 +90,11 @@
       "ForceRefresh": false
     },
     {
+      "ControlName": "mnuSbc",
+      "FileName": "mnuSbc/saudi-flag.png",
+      "ForceRefresh": true
+    },
+    {
       "ControlName": "mnuRepository",
       "FileName": "mnuRepository/folder.png"
     },
