@@ -19,6 +19,7 @@ namespace mbi.platform.window
     {
         private readonly WindowTheme _theme;
         private readonly Func<int> _dpi;
+        private readonly bool _dropDownEdge;
 
         /// <param name="theme">The colours.</param>
         /// <param name="dpi">
@@ -26,20 +27,29 @@ namespace mbi.platform.window
         /// Excel (SP-S2, #131; IShellWindowApi), so the renderer never reads it.
         /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="theme"/> or <paramref name="dpi"/> is null.</exception>
-        public WindowRenderer(WindowTheme theme, Func<int> dpi) : base(new WindowColorTable(theme))
+        public WindowRenderer(WindowTheme theme, Func<int> dpi) : this(theme, dpi, new WindowColorTable(theme), false)
+        {
+        }
+
+        // A drop-down whose fills are another table's, as C's choice menu (W-S6 part 3, #903): the same words, icons and
+        // focus, and the table's MenuBorder as its edge (Supabase DropdownMenu's border; #940's gate, adversary SHOULD-1).
+        internal WindowRenderer(WindowTheme theme, Func<int> dpi, ProfessionalColorTable table) : this(theme, dpi, table, true)
+        {
+        }
+
+        private WindowRenderer(WindowTheme theme, Func<int> dpi, ProfessionalColorTable table, bool dropDownEdge) : base(table)
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _dpi = dpi ?? throw new ArgumentNullException(nameof(dpi));
+            _dropDownEdge = dropDownEdge;
             RoundedEdges = false;
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
-            // The strips draw no border of their own: the parts' edges are their places'. A menu has no place, so it draws a
-            // 1 px edge in the border role, or it would sit in the page's colour with no edge (#900 stage 4).
-            if (e.ToolStrip is ToolStripDropDown)
-                using (var pen = new Pen(_theme.Border))
-                    e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            // The window's strips draw no border of their own: the parts' edges are their places'. A drop-down drawn from
+            // another table, as C's choice menu, draws its edge in that table's MenuBorder.
+            if (_dropDownEdge && e.ToolStrip is ToolStripDropDown) base.OnRenderToolStripBorder(e);
         }
 
         // D1's overflow button (#900 stage 4): the professional renderer fills it with its own gradient, white on a dark
@@ -82,6 +92,14 @@ namespace mbi.platform.window
             // (Supabase's CollapseButton), or HighlightText over Highlight in a contrast theme (WCAG 2.2, 1.4.11).
             Image image = e.Item.Image;
             if (image == null) return;
+            if (e.Item is AccountButton account)
+            {
+                // B2's avatar is a picture of who is signed in, not an icon: it keeps its own colours under the pointer, and
+                // its place tells the renderer where the words start.
+                account.AvatarPlace = e.ImageRectangle;
+                e.Graphics.DrawImage(image, e.ImageRectangle);
+                return;
+            }
             if (e.Item.Enabled && (e.Item.Selected || e.Item.Pressed))
             {
                 Color c = _theme.IconHover;
@@ -106,6 +124,11 @@ namespace mbi.platform.window
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
+            if (e.Item is AccountButton account)
+            {
+                DrawAccountWords(e, account);
+                return;
+            }
             if (!e.Item.Enabled)
             {
                 // WinForms' base renderer swaps a disabled item's words to SystemColors.GrayText whatever TextColor says
@@ -118,6 +141,45 @@ namespace mbi.platform.window
             // over Highlight in a contrast theme, decided once in WindowTheme (#823's gate, architecture round 1).
             e.TextColor = e.Item.Selected || e.Item.Pressed ? _theme.HoverForeground : _theme.Foreground;
             base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            if (!(e.Item is AccountButton account))
+            {
+                base.OnRenderArrow(e);
+                return;
+            }
+            // B2's ⌄ (#807): Lucide's chevron-down, B2.1's glyph in #267's list, at the row's end (Supabase's example puts it
+            // ml-auto, sidebar.mdx@86c813ec:620), in the colour of the button's state like every icon here.
+            Rectangle place = ChevronPlace(account);
+            Color colour = !account.Enabled ? _theme.IconDisabled
+                : account.Selected || account.Pressed ? _theme.IconHover : _theme.IconForeground;
+            using (Bitmap chevron = LucideIcons.Draw("chevron-down", colour, _dpi()))
+                e.Graphics.DrawImage(chevron, place.X, place.Y, chevron.Width, chevron.Height);
+        }
+
+        // B2's words, one line, ending in an ellipsis before the ⌄ when they do not fit; the tooltip holds them whole. Inactive,
+        // they take the pack's inactive colour, as every inactive item's words do here (#691).
+        private void DrawAccountWords(ToolStripItemTextRenderEventArgs e, AccountButton account)
+        {
+            if (account.Compact) return;
+            int left = account.AvatarPlace.Right + DpiScale.ToPixels(AccountButton.WordsGap, _dpi());
+            int right = ChevronPlace(account).Left - DpiScale.ToPixels(AccountButton.ChevronGap, _dpi());
+            var bounds = new Rectangle(left, 0, Math.Max(0, right - left), account.Height);
+            Color colour = !account.Enabled ? _theme.InactiveForeground
+                : account.Selected || account.Pressed ? _theme.HoverForeground : _theme.Foreground;
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, colour,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis
+                | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        }
+
+        // The ⌄'s square: an icon's 16, its right edge the button's right padding in from the end, centred in the height.
+        private Rectangle ChevronPlace(AccountButton account)
+        {
+            int size = DpiScale.ToPixels(LucideIcons.Size, _dpi());
+            int x = account.Width - account.Padding.Right - size;
+            return new Rectangle(x, (account.Height - size) / 2, size, size);
         }
     }
 

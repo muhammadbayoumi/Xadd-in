@@ -10,7 +10,8 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's six input tables, as the platform creates and reads them (plan #310, part R1). The owner chose them on the
+    /// RebarX's seven input tables, as the platform creates and reads them (plan #310, part R1; the seventh, the pile caps,
+    /// the owner's «جدول Pile caps (مُوصى به)», #788 issuecomment-7836615841). The owner chose them on the
     /// input tables' page, 2026-12-10, and the record quotes the four answers word for word (#310 issuecomment-7584260191):
     /// - each table and its key, the zone tables keyed by Type and From (answer 4);
     /// - headers in words with no unit, the units in the sheet's description line (answer 2);
@@ -88,6 +89,9 @@ namespace mbi.rebarx.ui
                 [PileTables.Y] = ("Northing", Metres),
                 [PileTables.CutOff] = ("Cut-off", Metres),
                 [PileTables.Toe] = ("Toe", Metres),
+                [PileTables.Embedment] = ("Embedment", Millimetres),
+                [PileTables.Cap] = ("Cap", null),
+                [PileTables.Thickness] = ("Thickness", Millimetres),
             };
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
@@ -104,7 +108,8 @@ namespace mbi.rebarx.ui
         {
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
                                                       + " unless it gives its own. The longitudinal bars that reach the cut-off run "
-                                                      + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none.",
+                                                      + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
+                                                      + Header(PileTables.Embedment) + "; a blank one by none.",
                            new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
@@ -125,6 +130,8 @@ namespace mbi.rebarx.ui
                 // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»
                 // on #660 issuecomment-7834487602); the engineer types the project's own, or clears it.
                 Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
+                // A new project starts with 75 mm, the example the owner approved (#788 item 3; #344 issuecomment-7759859077).
+                Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -150,7 +157,8 @@ namespace mbi.rebarx.ui
             Piles = Add(PileTables.Piles, "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its "
                                           + Header(PileTables.PileCount) + ". Its " + Words(PileTables.OnKeyPlan)
                                           + " is Yes for each pile the key plan shows when Settings' " + Words(PileTables.KeyPlanPiles)
-                                          + " is " + Words(nameof(KeyPlanPiles.ChosenPiles)) + ".", new[]
+                                          + " is " + Words(nameof(KeyPlanPiles.ChosenPiles)) + ". Its " + Header(PileTables.Cap)
+                                          + " names the pile cap it stands under, one of RebarX " + Words(PileTables.Caps) + "'; a blank one, none.", new[]
             {
                 Mark(PileTables.Pile),
                 Mark(PileTables.Type),
@@ -159,9 +167,17 @@ namespace mbi.rebarx.ui
                 Number(PileTables.CutOff, required: false, format: Level),
                 Number(PileTables.Toe, required: false, format: Level),
                 Option<OnKeyPlan>(PileTables.OnKeyPlan),
+                Mark(PileTables.Cap, required: false),
             }, PileTables.Pile);
 
-            All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles });
+            PileCaps = Add(PileTables.Caps, "One row for each pile cap: its " + Header(PileTables.Cap) + ", which Piles names, and its "
+                                            + Header(PileTables.Thickness) + ", typed once for every pile under it.", new[]
+            {
+                Mark(PileTables.Cap),
+                Number(PileTables.Thickness),
+            }, PileTables.Cap);
+
+            All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles, PileCaps });
         }
 
         /// <summary>The project's values and options, one row with no key: <c>RebarX_Settings</c>.</summary>
@@ -182,7 +198,10 @@ namespace mbi.rebarx.ui
         /// <summary>The piles, keyed by Pile: <c>RebarX_Piles</c>.</summary>
         public static TableSchema Piles { get; }
 
-        /// <summary>The six, in the order they are created.</summary>
+        /// <summary>The pile caps, keyed by Cap: <c>RebarX_PileCaps</c> (#788).</summary>
+        public static TableSchema PileCaps { get; }
+
+        /// <summary>The seven, in the order they are created.</summary>
         public static IReadOnlyList<TableSchema> All { get; }
 
         /// <summary>The table the core names so, such as <see cref="PileTables.Types"/>, or <c>null</c> when there is none.</summary>
@@ -203,8 +222,8 @@ namespace mbi.rebarx.ui
         public static string HeaderOf(string table, string column) => Spec(table, column).Header;
 
         /// <summary>
-        /// The Settings row creation writes, by header: the stock length, the bars' projection into the pile cap, the
-        /// minimum clear spacing and the cover at the core's defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by
+        /// The Settings row creation writes, by header: the stock length, the bars' projection into the pile cap, the piles'
+        /// embedment in it, the minimum clear spacing and the cover at the core's defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by
         /// the project's code (the owner's answer 1 on the input tables' page). No other table gets a row.
         /// </summary>
         public static IReadOnlyDictionary<string, CellValue> StartingSettingsRow()
@@ -270,7 +289,7 @@ namespace mbi.rebarx.ui
         /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>
         private static string Header(string core) => Named[core].Header;
 
-        private static Column Mark(string core) => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: true));
+        private static Column Mark(string core, bool required = true) => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required));
 
         private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);

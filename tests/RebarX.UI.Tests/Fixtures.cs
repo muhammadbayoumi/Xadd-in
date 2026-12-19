@@ -81,8 +81,9 @@ namespace RebarX.UI.Tests
     }
 
     /// <summary>
-    /// The example pile type P1 of the RebarX model, case example-p1 (tools/rebarx/pile_model.py), typed into the six
-    /// tables, and the same project built in code. Its 24 piles stand on a grid of the test's own.
+    /// The example pile type P1 of the RebarX model, case example-p1 (tools/rebarx/pile_model.py), typed into the seven
+    /// tables, and the same project built in code. Its 24 piles stand on a grid of the test's own, all under the pile cap
+    /// PC1, 1500 mm thick (#788), and the embedment is blank.
     /// </summary>
     internal static class Example
     {
@@ -91,7 +92,7 @@ namespace RebarX.UI.Tests
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
-                                                          "Twenty five mm", "BS 8666:2005", "Type", null);
+                                                          "Twenty five mm", "BS 8666:2005", "Type", null, null);
 
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()
@@ -104,6 +105,7 @@ namespace RebarX.UI.Tests
                 [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 15000, 12, 150) },
                 [PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 20, 2000) },
                 [PileTables.Piles] = PileCells().ToArray(),
+                [PileTables.Caps] = new[] { Sheet.Row("PC1", 1500) },
             };
         }
 
@@ -112,7 +114,7 @@ namespace RebarX.UI.Tests
 
         public static TableSnapshot Table(string table) => Sheet.Read(RebarXTables.Find(table), Rows()[table]);
 
-        /// <summary>The six tables; a table given replaces the example's of its id.</summary>
+        /// <summary>The seven tables; a table given replaces the example's of its id.</summary>
         public static WorkbookSnapshot Workbook(params TableSnapshot[] instead)
         {
             return Sheet.Workbook(RebarXTables.All.Select(t => instead.FirstOrDefault(i => i.TableId == t.TableId) ?? Table(t.TableId)).ToArray());
@@ -127,10 +129,11 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) },
-                Enumerable.Range(0, 24).Select(i => new PileRow(i, Mark(i), "P1", X(i), Y(i), -2.5, -20.5)));
+                Enumerable.Range(0, 24).Select(i => new PileRow(i, Mark(i), "P1", X(i), Y(i), -2.5, -20.5, cap: "PC1")),
+                new[] { new PileCapRow(0, "PC1", 1500) });
         }
 
-        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5, null));
+        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5, null, "PC1"));
 
         private static string Mark(int i) => "P" + (i + 1).ToString(CultureInfo.InvariantCulture);
 
@@ -171,11 +174,12 @@ namespace RebarX.UI.Tests
             var lines = new List<string> { "kg " + G(schedule.KgTotal) };
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                lines.Add("type " + type.Mark + " piles " + type.Piles + " kg/pile " + G(type.KgPerPile) + " kg " + G(type.KgTotal));
+                lines.Add("type " + type.Mark + " piles " + type.Piles + " kg/pile " + G(type.KgPerPile) + " kg " + G(type.KgTotal)
+                          + (type.Cap == null ? " no cap" : " cap " + G(type.Cap.Thickness) + " embedment " + G(type.Cap.Embedment)));
                 lines.AddRange(type.Bars.Select(b => "  " + b.Mark + " " + b.ShapeCode + " " + BarShapes.SteelLetter(b.ShapeReference) + G(b.Bar) + " L" + b.Length + " x" + b.PerPile
                                                      + " from " + G(b.From) + " to " + G(b.To) + " kg " + G(b.KgTotal)));
             }
-            lines.AddRange(schedule.Piles.Select(p => "pile " + p.Row.Row + " " + p.Row.Mark + " of " + p.TypeMark));
+            lines.AddRange(schedule.Piles.Select(p => "pile " + p.Row.Row + " " + p.Row.Mark + " of " + p.TypeMark + " under " + p.Row.Cap));
             lines.AddRange(schedule.Issues.Select(Issue));
             return string.Join("\n", lines);
         }

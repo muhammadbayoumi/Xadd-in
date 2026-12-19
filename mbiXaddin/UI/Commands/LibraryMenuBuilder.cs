@@ -59,6 +59,9 @@ namespace mbiXaddin.UI.Commands
         /// release to every user. The shape is a property of the CONTENT, so it belongs on the row that
         /// supplies the content, exactly as ACTION_CLASS already is.
         /// </param>
+        /// <param name="footer">
+        /// The source and latest-edition cells of the button's row, drawn under the count (#707).
+        /// </param>
         public static void Fill(
             RibbonMenu menu,
             IMetadataRegistry registry,
@@ -70,7 +73,8 @@ namespace mbiXaddin.UI.Commands
             ILoggerService logger = null,
             MenuLayout layout = MenuLayout.Nested,
             IReadOnlyCollection<string> facetState = null,
-            Action<string> onToggleFacet = null)
+            Action<string> onToggleFacet = null,
+            LibraryFooterCells footer = null)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -194,9 +198,12 @@ namespace mbiXaddin.UI.Commands
                     $"{menu.Items.OfType<RibbonButton>().Count()} buttons.", SourceName);
 
                 // Kept for every shape but Tiles, where it would render as one more tile and read as
-                // another document rather than a status line.
+                // another document rather than a status line. The newest edition is taken from every row
+                // read (`rows`), not only the rows the facets let through (`facets.Rows`): hiding a facet
+                // must not make the library look behind (#707).
                 if (MenuLayoutParser.ShowsFooter(layout))
-                    AddFooter(menu, factory, LibraryMenuFooter.Text(tree));
+                    AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,
+                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));
             }
             catch (Exception ex)
             {
@@ -223,6 +230,7 @@ namespace mbiXaddin.UI.Commands
                 ActionCol = ByRole(SemanticRole.MENU_ACTION),
                 UrlCol = ByRole(SemanticRole.MENU_URL) ?? ByRole(SemanticRole.MENU_DRIVE_URL),
                 OrderCol = ByRole(SemanticRole.MENU_ORDER),
+                EditionYearCol = ByRole(SemanticRole.MENU_EDITION_YEAR),
 
                 // The ONLY multi-column role: every MENU_GROUP column becomes one nested level,
                 // ordered by ORDINAL_POS → arbitrary depth, driven purely by data.
@@ -253,7 +261,7 @@ namespace mbiXaddin.UI.Commands
             var cols = new[]
             {
                 roles.KeyCol, roles.LabelCol, roles.ScreenTipCol, roles.SuperTipCol,
-                roles.IconCol, roles.ActionCol, roles.UrlCol, roles.OrderCol
+                roles.IconCol, roles.ActionCol, roles.UrlCol, roles.OrderCol, roles.EditionYearCol
             }
             .Concat(roles.GroupCols ?? Enumerable.Empty<string>())
             // Facet columns must be SELECTed or the facet pass sees null for every row and draws
@@ -368,7 +376,7 @@ namespace mbiXaddin.UI.Commands
             var btn = factory.CreateRibbonButton();
             btn.Label = node.Label ?? node.Key ?? "(untitled)";
             if (!string.IsNullOrEmpty(node.ScreenTip)) btn.ScreenTip = node.ScreenTip;
-            if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.Clamp(node.SuperTip);
+            if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.SheetTip(node.SuperTip);
 
             IconRef.Apply(btn, node.Icon, icons, logger: null,
                 context: $"library '{entityKey}': node '{node.Key}' icon", isLarge: isLarge);
@@ -464,11 +472,13 @@ namespace mbiXaddin.UI.Commands
             return n;
         }
 
-        private static void AddFooter(RibbonMenu menu, RibbonFactory factory, string text)
+        /// <summary>One separator, then each line as a disabled (grey) item.</summary>
+        private static void AddFooter(RibbonMenu menu, RibbonFactory factory, IReadOnlyList<string> lines)
         {
-            if (string.IsNullOrEmpty(text)) return;
+            if (lines == null || lines.Count == 0) return;
             menu.Items.Add(factory.CreateRibbonSeparator());
-            AddDisabled(menu, factory, text);
+            foreach (var line in lines)
+                AddDisabled(menu, factory, line);
         }
     }
 }

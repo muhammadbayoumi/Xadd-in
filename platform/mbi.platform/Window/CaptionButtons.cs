@@ -267,7 +267,7 @@ namespace mbi.platform.window
 
                 public override AccessibleRole Role => AccessibleRole.PushButton;
 
-                public override string DefaultAction => "Press";
+                public override string DefaultAction => WindowWords.Press;
 
                 public override AccessibleObject Parent => _owner.AccessibilityObject;
 

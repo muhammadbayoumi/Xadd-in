@@ -5,6 +5,10 @@
 // rendering the default badge). Referencing these consts makes the set discoverable and compiler-checked.
 // Values are the persisted DB strings — DO NOT change them without a data migration.
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace mbiXaddin.Core.Constants
 {
     public static class SyncStatus
@@ -22,5 +26,17 @@ namespace mbiXaddin.Core.Constants
         public const string LicenseProof = "LICENSE_PROOF";
         public const string LicenseCheck = "LICENSE_CHECK";
         public const string RegionCheck = "REGION_CHECK";
+
+        /// <summary>
+        /// Has a table's data ever arrived? True when any of its _SYS_SYNC_STATE statuses is Synced or
+        /// Teaser, the two that data ingestion writes when a sync lands (#279).
+        /// </summary>
+        public static bool DataArrived(IEnumerable<string> statuses)
+        {
+            if (statuses == null) return false;
+            return statuses.Any(s =>
+                string.Equals(s, Synced, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s, Teaser, StringComparison.OrdinalIgnoreCase));
+        }
     }
 }

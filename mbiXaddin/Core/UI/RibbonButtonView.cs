@@ -82,6 +82,34 @@ namespace mbiXaddin.Core.UI
             if (cut > 0 && char.IsHighSurrogate(text[cut - 1])) cut--;
             return text.Substring(0, cut) + "…";
         }
+
+        /// <summary>
+        /// The line marker in a sheet's tooltip cell: two spaces, a bar, two spaces (#948). The add-in reads
+        /// the sheets as published TSV, and Google writes a line break inside a cell as a space
+        /// (<c>TsvParser</c>), so a cell cannot carry a real line break to Excel. Decided 2026-12-19 on #707
+        /// as the permanent marker; the CodeLibrary <c>supertip</c> cells hold it.
+        /// </summary>
+        public const string LineMarker = "  |  ";
+
+        /// <summary>
+        /// Turns a tooltip read from a sheet into the text a ribbon control shows: the cell is split on
+        /// <see cref="LineMarker"/>, each part trimmed, empty parts dropped, and the parts joined with a line
+        /// break; then the result is clamped (<see cref="Clamp"/>), so the clamp counts the final text.
+        /// A cell without the marker is only clamped, as before. Null and empty pass through.
+        /// </summary>
+        public static string SheetTip(string cell)
+        {
+            if (string.IsNullOrEmpty(cell)) return cell;
+            if (cell.IndexOf(LineMarker, StringComparison.Ordinal) < 0) return Clamp(cell);
+
+            var lines = new System.Collections.Generic.List<string>();
+            foreach (var part in cell.Split(new[] { LineMarker }, StringSplitOptions.None))
+            {
+                string line = part.Trim();
+                if (line.Length > 0) lines.Add(line);
+            }
+            return Clamp(string.Join(Environment.NewLine, lines));
+        }
     }
 
     // ==============================================================================
@@ -200,6 +228,31 @@ namespace mbiXaddin.Core.UI
     /// </summary>
     public static class LicenseButtonView
     {
+        /// <summary>
+        /// The licence button's view from one snapshot: the one mapping of the snapshot's licence facts, which the ribbon's
+        /// licence button and the window's account button (B2, #807) both read, so the two never word a plan differently.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="snap"/> is null.</exception>
+        public static RibbonButtonView Of(AddinSnapshot snap)
+        {
+            if (snap == null) throw new ArgumentNullException(nameof(snap));
+            var user = snap.User ?? new Licensing.UserProfile();
+            var status = snap.LicenseCheck.Status;
+            return From(
+                blocked: snap.IsBlockedByRequiredUpdate,
+                pending: snap.IsLicensePending,
+                online: snap.IsOnline,
+                licenseActive: snap.IsLicenseActive,
+                verified: status == LicenseSyncStatus.Succeeded,
+                grace: status == LicenseSyncStatus.CachedGrace,
+                failed: status == LicenseSyncStatus.Failed,
+                suspended: user.Status == Licensing.LicenseStatus.Suspended,
+                expired: user.Status == Licensing.LicenseStatus.Expired,
+                tierName: user.Tier.ToString(),
+                registeredName: user.RegisteredName,
+                enabled: snap.CanUseLicense);
+        }
+
         /// <param name="blocked">A required add-in update is blocking the whole UI.</param>
         /// <param name="pending">License lane is still determining its first result (see AddinSnapshot.IsLicensePending).</param>
         /// <param name="online">Connectivity is Online.</param>
@@ -294,6 +347,31 @@ namespace mbiXaddin.Core.UI
             }
 
             return new RibbonButtonView(label, screenTip, enabled);
+        }
+    }
+
+    /// <summary>
+    /// Who the window's account button (B2, #807) shows as signed in: the licence's registered name, and as the plan the
+    /// same label the ribbon's licence button shows (<see cref="LicenseButtonView.Of"/>), so the window says nothing the
+    /// ribbon does not. Nobody is signed in while the licence holds no registration (its status None): the button then
+    /// shows the product's mark and name (the window study's B2 row).
+    /// </summary>
+    public static class LicenseAccountLine
+    {
+        /// <summary>Reads the account from <paramref name="snap"/>.</summary>
+        /// <param name="snap">The add-in's state now, or null before there is one.</param>
+        /// <param name="name">The registered name, or null where nobody is signed in.</param>
+        /// <param name="plan">The licence button's label, or null where nobody is signed in.</param>
+        /// <returns>Whether someone is signed in.</returns>
+        public static bool TryRead(AddinSnapshot snap, out string name, out string plan)
+        {
+            name = null;
+            plan = null;
+            Licensing.UserProfile user = snap?.User;
+            if (user == null || user.Status == Licensing.LicenseStatus.None) return false;
+            name = user.RegisteredName;
+            plan = LicenseButtonView.Of(snap).Label;
+            return true;
         }
     }
 

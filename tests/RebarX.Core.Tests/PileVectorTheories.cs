@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/7): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/9): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/7";
+        private const string Schema = "rebarx-pile-vectors/9";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -61,28 +61,32 @@ namespace RebarX.Core.Tests
         {
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                { "workbook-spiral", 60 },
-                { "example-p1", 140 },
-                { "example-p1-whole-mm", 140 },
-                { "example-p1-projection", 156 },
-                { "projection-reaches-the-cut-off", 345 },
-                { "stock-off-the-step", 13 },
-                { "stock-off-the-step-size-change", 14 },
-                { "stock-off-the-25-step-at-1-mm", 140 },
-                { "spiral-sizes-and-ring-zones", 261 },
-                { "curtailment-at-the-bottom", 92 },
-                { "long-cage", 92 },
-                { "zones-that-do-not-cover", 68 },
-                { "clear-spacing", 77 },
-                { "counts-and-levels", 213 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
-                { "lengths-in-a-type", 78 },      // #592: P-07 beside P-05's toe above the cut-off
-                { "rising-count", 124 },
-                { "size-change", 109 },
-                { "size-change-options", 166 },
-                { "laps-and-spacing", 353 },
-                { "laps-each-bar-alone", 353 },
-                { "rings-even", 197 },
-                { "rings-from-top", 197 },
+                { "workbook-spiral", 61 },
+                { "example-p1", 141 },
+                { "example-p1-whole-mm", 141 },
+                { "example-p1-projection", 157 },
+                { "projection-reaches-the-cut-off", 349 },
+                { "caps-example-p1", 143 },      // #788: the pile caps
+                { "caps-embedment-refused", 62 },
+                { "caps-checks", 187 },
+                { "caps-cut-offs", 184 },
+                { "stock-off-the-step", 14 },
+                { "stock-off-the-step-size-change", 15 },
+                { "stock-off-the-25-step-at-1-mm", 141 },
+                { "spiral-sizes-and-ring-zones", 263 },
+                { "curtailment-at-the-bottom", 93 },
+                { "long-cage", 93 },
+                { "zones-that-do-not-cover", 71 },
+                { "clear-spacing", 78 },
+                { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
+                { "lengths-in-a-type", 79 },      // #592: P-07 beside P-05's toe above the cut-off
+                { "rising-count", 125 },
+                { "size-change", 110 },
+                { "size-change-options", 168 },
+                { "laps-and-spacing", 356 },
+                { "laps-each-bar-alone", 356 },
+                { "rings-even", 199 },
+                { "rings-from-top", 199 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -136,7 +140,8 @@ namespace RebarX.Core.Tests
                                             Option<CutLengthRounding>(s, "cutLengthRounding"),
                                             Option<BarShapeReference>(s, "barShapeReference"),
                                             cover: (double)s["cover"],
-                                            projection: s["projection"].Type == JTokenType.Null ? double.NaN : (double)s["projection"]);
+                                            projection: Blank(s["projection"]) ? double.NaN : (double)s["projection"],
+                                            embedment: Blank(s["embedment"]) ? double.NaN : (double)s["embedment"]);
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"]));
@@ -148,8 +153,17 @@ namespace RebarX.Core.Tests
                 new RingZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["spacing"]));
             var piles = Rows(input, "piles").Select((p, i) =>
                 new PileRow(i, (string)p["mark"], (string)p["type"], (double?)p["x"], (double?)p["y"], (double?)p["cutOff"],
-                            (double?)p["toe"]));
-            return new PileProject(preferences, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList());
+                            (double?)p["toe"], cap: (string)p["cap"]));
+            var caps = input["caps"] == null ? Enumerable.Empty<PileCapRow>()
+                : Rows(input, "caps").Select((c, i) => new PileCapRow(i, (string)c["cap"], (double)c["thickness"]));
+            return new PileProject(preferences, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList(),
+                                   caps.ToList());
+        }
+
+        /// <summary>A value the model leaves blank: absent, or null.</summary>
+        private static bool Blank(JToken value)
+        {
+            return value == null || value.Type == JTokenType.Null;
         }
 
         private static T Option<T>(JObject settings, string name)
@@ -182,6 +196,7 @@ namespace RebarX.Core.Tests
                 check.Exact(at + ".computed.spiral", !a.IsBlocked(BarRole.Spiral), (bool)computed["spiral"]);
                 check.Exact(at + ".computed.ring", !a.IsBlocked(BarRole.Ring), (bool)computed["ring"]);
                 check.Optional(at + ".spiralInsideDiameter", a.SpiralInsideDiameter, e["spiralInsideDiameter"]);
+                CompareCap(a.Cap, e["cap"], at + ".cap", check);
                 check.Number(at + ".kgPerPile", a.KgPerPile, e["kgPerPile"]);
                 check.Number(at + ".kgTotal", a.KgTotal, e["kgTotal"]);
 
@@ -192,6 +207,22 @@ namespace RebarX.Core.Tests
             }
 
             CompareIssues(actual.Issues, (JArray)expect["issues"], check);
+        }
+
+        /// <summary>The type's cap (#788): none where the model has none, else its thickness, embedment and shared cut-off level.</summary>
+        private static void CompareCap(PileTypeCap a, JToken e, string at, Check check)
+        {
+            if (Blank(e) || a == null)
+            {
+                check.Exact(at, a == null ? "none" : "a cap", Blank(e) ? "none" : "a cap");
+                return;
+            }
+            check.Number(at + ".thickness", a.Thickness, e["thickness"]);
+            check.Number(at + ".embedment", a.Embedment, e["embedment"]);
+            if (Blank(e["cutOff"]) || !a.CutOff.HasValue)
+                check.Exact(at + ".cutOff", a.CutOff.HasValue ? "a level" : "none", Blank(e["cutOff"]) ? "none" : "a level");
+            else
+                check.Number(at + ".cutOff", a.CutOff.Value, e["cutOff"]);
         }
 
         private static void CompareBar(ScheduleBar a, JObject e, string at, Check check)

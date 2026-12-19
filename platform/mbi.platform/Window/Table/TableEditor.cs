@@ -1,0 +1,837 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.Linq;
+using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// The window's grid of one table of a module (W-S7, #147; design-shell.md's component list, <c>TableEditor</c>). It is
+    /// Windows' own <see cref="DataGridView"/>, customised and never rebuilt (D16): Windows draws its cells, headers, focus,
+    /// scrollbars and drop-down lists; the editor sets their colours from <see cref="TableEditorColours"/> and draws only
+    /// the loading skeleton (W-S5's approved exception, Oxygen rule <c>app-window-loading-skeleton</c>) and the flat ×
+    /// (Oxygen rule <c>app-window-table-delete-flat</c>, decision 0036).
+    /// <para>
+    /// This is the read view, the first of W-S7's four parts: it shows a read of the table, and the cells take no typing.
+    /// The × raises <see cref="DeleteRequested"/>, and the window sends it on; the editor never writes to Excel. Typing,
+    /// paste and the row menu are the input part; what Excel answers, the answers part; findings and what a screen reader
+    /// hears, the access part (#147 -7838374561).
+    /// </para>
+    /// <para>The owner's decisions on #147 it keeps: rows 28 px high; headers in words, the description in their tooltip;
+    /// derived values read-only and in italics; one × per row, frozen right after the key (the owner's «(a) After the key,
+    /// fixed», #147 -7768873517); numbers in the column's format, right-aligned, and text left-aligned, as Excel's
+    /// General; left to right only (#566).</para>
+    /// </summary>
+    public class TableEditor : DataGridView
+    {
+        /// <summary>A row's height, in logical pixels at 100 % (#147).</summary>
+        public const int RowHeight = 28;
+
+        /// <summary>The width of the delete column and of the row headers, in logical pixels.</summary>
+        private const int GlyphColumnWidth = 32;
+
+        /// <summary>The delete button's text (#147: «one × per row»).</summary>
+        private const string DeleteText = "×";
+
+        private const string DeleteColumnName = "mbi.delete";
+
+        /// <summary>The flat ×'s block: Supabase's tiny button, 26 px high (packages/ui/src/lib/constants.ts@86c813ec:61), rounded-md.</summary>
+        private const int FlatBlock = 26;
+
+        /// <summary>Tailwind 4.2's rounded-md, 0.375rem (Supabase pins tailwindcss ^4.2.4 and does not override it).</summary>
+        private const int RoundedMd = 6;
+
+        private readonly TableSchema _schema;
+        private readonly List<TableEditorRow> _rows = new List<TableEditorRow>();
+        private readonly Dictionary<TableEditorRow, DataGridViewRow> _gridRowOf = new Dictionary<TableEditorRow, DataGridViewRow>();
+        private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
+        private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
+        private TableEditorColours _colours;
+        private TableEditorWords _words = new TableEditorWords();
+        private NumberFormatInfo _numbers = CultureInfo.CurrentCulture.NumberFormat;
+        private Font _italic;
+        private Font _text;
+        private float _textPoints;
+        private FontFamily _textFamily;
+        private int _deleteHoverRow = -1;
+        private int _deletePressedRow = -1;
+        private bool _loading;
+        private int _dpi = DpiScale.Default;
+
+        /// <summary>Creates an editor for one table, with no rows, in the window's colours.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> or <paramref name="colours"/> is null.</exception>
+        public TableEditor(TableSchema schema, TableEditorColours colours)
+        {
+            _schema = schema ?? throw new ArgumentNullException(nameof(schema));
+            _colours = colours ?? throw new ArgumentNullException(nameof(colours));
+
+            DoubleBuffered = true;
+            AutoGenerateColumns = false;
+            // Rows come from a read; the page's own button adds one ("Add pile", #147 stage 3), never Windows' new-row
+            // line (#147 item 9).
+            AllowUserToAddRows = false;
+            AllowUserToDeleteRows = false;
+            AllowUserToOrderColumns = false;
+            AllowUserToResizeRows = false;
+            // The read view takes no typing; the input part opens the cells.
+            ReadOnly = true;
+            // The row header selects its row (#147 item 11); a click in a cell selects cells.
+            SelectionMode = Keyed ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.CellSelect;
+            MultiSelect = true;
+            RightToLeft = RightToLeft.No;
+            // A table of one row has no row to pick, so it shows no row header (#147 item 17).
+            RowHeadersVisible = Keyed;
+            RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
+            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            ShowCellToolTips = true;
+
+            foreach (ColumnSpec spec in schema.Columns) Columns.Add(DataColumn(spec));
+            Columns.Add(NewDeleteColumn());
+            PlaceDelete();
+            ApplyColours();
+            // Sized at 96 until the window passes its DPI (ApplyDpi); no handle is needed, so a grid is the same size shown or not.
+            ApplySizes();
+        }
+
+        /// <summary>The table the editor is bound to.</summary>
+        public TableSchema Schema => _schema;
+
+        /// <summary>The rows shown, in the grid's order.</summary>
+        public IReadOnlyList<TableEditorRow> EditorRows => _rows.AsReadOnly();
+
+        /// <summary>The column of each row's ×: the one place its identity is decided.</summary>
+        public DataGridViewColumn DeleteColumn => Columns[DeleteColumnName];
+
+        /// <summary>Whether the skeleton covers the grid while the table is read.</summary>
+        public bool IsLoading => _loading;
+
+        /// <summary>The colours. Setting them while the grid is shown redraws it in the new theme (#147 item 15).</summary>
+        /// <exception cref="ArgumentNullException">The value is null.</exception>
+        public TableEditorColours Colours
+        {
+            get => _colours;
+            set
+            {
+                _colours = value ?? throw new ArgumentNullException(nameof(value));
+                ApplyColours();
+                if (IsHandleCreated) AskForNativeParts();
+                Invalidate();
+            }
+        }
+
+        /// <summary>The words the editor says.</summary>
+        /// <exception cref="ArgumentNullException">The value is null.</exception>
+        public TableEditorWords Words
+        {
+            get => _words;
+            set
+            {
+                _words = value ?? throw new ArgumentNullException(nameof(value));
+                ApplyTips();
+                Invalidate();
+            }
+        }
+
+        /// <summary>The separators numbers are shown with: Excel's. Defaults to the current culture's.</summary>
+        /// <exception cref="ArgumentNullException">The value is null.</exception>
+        public NumberFormatInfo NumberFormat
+        {
+            get => _numbers;
+            set
+            {
+                _numbers = value ?? throw new ArgumentNullException(nameof(value));
+                Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// The host's seam for the dark look of Windows' own parts of the grid (<c>NativeControlThemeApi</c>), or <c>null</c>
+        /// to leave them in Windows' default. Set it before the grid's handle is made, or the next theme change applies it.
+        /// </summary>
+        public IControlThemeApi ThemeApi { get; set; }
+
+        /// <summary>Raised when the user asks to delete a row the table allows to be deleted.</summary>
+        public event EventHandler<RowDeleteEventArgs> DeleteRequested;
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Setting the grid up
+
+        /// <summary>Sets a column's description, the header's tooltip: the same words as Excel's input message.</summary>
+        /// <exception cref="ArgumentException">The editor has no such column.</exception>
+        public void SetTip(string header, ColumnTip tip)
+        {
+            DataGridViewColumn column = ColumnOf(header) ?? throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
+            column.ToolTipText = tip?.Text ?? string.Empty;
+        }
+
+        /// <summary>Adds a column the window derives, right after the table's column it follows.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="derived"/> is null.</exception>
+        /// <exception cref="ArgumentException">The editor has a column of that header, or the table lacks the one it follows.</exception>
+        public void AddDerived(DerivedColumn derived)
+        {
+            if (derived == null) throw new ArgumentNullException(nameof(derived));
+            if (_schema.FindColumn(derived.Header) != null || _derived.ContainsKey(derived.Header))
+                throw new ArgumentException("The editor already has a column '" + derived.Header + "'.", nameof(derived));
+            DataGridViewColumn after = _schema.FindColumn(derived.After) == null ? null : ColumnOf(derived.After);
+            if (after == null) throw new ArgumentException("The table has no column '" + derived.After + "'.", nameof(derived));
+
+            DataGridViewTextBoxColumn column = TextColumn(derived.Header);
+            column.ReadOnly = true;
+            column.ToolTipText = derived.Tip?.Text ?? string.Empty;
+            int before = _derived.Values.Count(d => TableHeaders.Comparer.Equals(d.After, derived.After));
+            Columns.Insert(after.Index + 1 + before, column);
+            _derived.Add(derived.Header, derived);
+            PlaceDelete();
+            Recompute();
+            ApplyTips();
+        }
+
+        /// <summary>Sets the italic value a blank cell of a table's column shows.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public void SetFallback(BlankFallback fallback)
+        {
+            if (fallback == null) throw new ArgumentNullException(nameof(fallback));
+            ColumnSpec spec = _schema.FindColumn(fallback.Header) ?? throw new ArgumentException("The table has no column '" + fallback.Header + "'.", nameof(fallback));
+            _fallbacks[spec.Header] = fallback;
+            ApplyTips();
+            Invalidate();
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Reading
+
+        /// <summary>Covers the grid with the skeleton while the table is read; the column headers stay.</summary>
+        public void BeginLoading()
+        {
+            ClearRows();
+            _loading = true;
+            ScrollBars = ScrollBars.None;
+            Invalidate();
+        }
+
+        /// <summary>
+        /// Shows a read of the table: its rows in the read's order. A read keeps the current cell on the same row, found by
+        /// its key, or, for a row whose key is blank, by its sheet row (#147 N8), and keeps the scroll position (design
+        /// 3.6.6, #147 item 13).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
+        /// <exception cref="ArgumentException">The read is of another table.</exception>
+        public void Bind(TableSnapshot snapshot)
+        {
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            if (!string.Equals(snapshot.TableId, _schema.TableId, StringComparison.Ordinal))
+                throw new ArgumentException("The read is of '" + snapshot.TableId + "', not '" + _schema.TableId + "'.", nameof(snapshot));
+
+            Kept kept = Keep();
+            ClearRows();
+            _loading = false;
+            ScrollBars = ScrollBars.Both;
+            foreach (RowSnapshot read in snapshot.Rows)
+            {
+                var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+                foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = read[spec.Header];
+                AddRow(new TableEditorRow(read.Key ?? string.Empty, read.SheetRow, values));
+            }
+            Recompute();
+            ApplyTips();
+            FitColumns();
+            Restore(kept);
+        }
+
+        /// <summary>The row the table holds under this key, or <c>null</c>.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
+        public TableEditorRow FindRow(string key)
+        {
+            if (key == null) throw new ArgumentNullException(nameof(key));
+            return _rows.FirstOrDefault(r => r.Key.Length > 0 && TableReading.KeyComparer.Equals(r.Key, key));
+        }
+
+        /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
+        public string Shown(CellValue value, string numberFormat)
+        {
+            switch (value.Kind)
+            {
+                case CellKind.Number:
+                    return value.Number.ToString(string.IsNullOrEmpty(numberFormat) ? "0.##########" : numberFormat, _numbers);
+                case CellKind.Empty:
+                    return string.Empty;
+                default:
+                    return value.ToString();
+            }
+        }
+
+        /// <summary>Why a row's × is off, or <c>null</c> when the row can be deleted.</summary>
+        internal string DeleteOffReason(int rowIndex) => Keyed ? null : _words.OneRowRule;
+
+        /// <summary>The ×'s words: "Delete row" and the row's key (#147 item 3).</summary>
+        internal string DeleteName(int rowIndex)
+        {
+            TableEditorRow row = TableRowAt(rowIndex);
+            string key = row == null || !Keyed ? string.Empty : TableReading.DisplayKey(TableReading.KeyOf(_schema, row.Values));
+            return key.Length == 0 ? _words.DeleteRow : _words.DeleteRow + " " + key;
+        }
+
+        /// <summary>Runs the editor's formatting for a cell Windows does not format through <see cref="OnCellFormatting"/>.</summary>
+        internal DataGridViewCellFormattingEventArgs FormatCell(int columnIndex, int rowIndex, object value, DataGridViewCellStyle style)
+        {
+            var e = new DataGridViewCellFormattingEventArgs(columnIndex, rowIndex, value, typeof(string), style);
+            OnCellFormatting(e);
+            if (!e.FormattingApplied) e.Value = value is CellValue ? Shown((CellValue)value, FormatOf(Columns[columnIndex].Name)) : value?.ToString();
+            return e;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Windows' events
+
+        /// <inheritdoc />
+        protected override void OnCellFormatting(DataGridViewCellFormattingEventArgs e)
+        {
+            base.OnCellFormatting(e);
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.RowIndex >= Rows.Count) return;
+            DataGridViewColumn column = Columns[e.ColumnIndex];
+            TableEditorRow row = TableRowAt(e.RowIndex);
+            if (row == null || column.Name == DeleteColumnName) return;
+
+            CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
+            bool italic = _derived.ContainsKey(column.Name);
+            BlankFallback fallback;
+            if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback))
+            {
+                CellValue shown = fallback.Value(row);
+                if (!shown.IsBlank)
+                {
+                    value = shown;
+                    italic = true;
+                }
+            }
+
+            e.Value = Shown(value, FormatOf(column.Name));
+            e.FormattingApplied = true;
+            e.CellStyle.Alignment = value.Kind == CellKind.Number ? DataGridViewContentAlignment.MiddleRight
+                                  : value.Kind == CellKind.Boolean || value.Kind == CellKind.Error ? DataGridViewContentAlignment.MiddleCenter
+                                  : DataGridViewContentAlignment.MiddleLeft;
+            if (italic) e.CellStyle.Font = Italic();
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellContentClick(DataGridViewCellEventArgs e)
+        {
+            base.OnCellContentClick(e);
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name != DeleteColumnName) return;
+            TableEditorRow row = TableRowAt(e.RowIndex);
+            if (row != null && DeleteOffReason(e.RowIndex) == null) DeleteRequested?.Invoke(this, new RowDeleteEventArgs(new[] { row }));
+        }
+
+        /// <summary>
+        /// A cell's own tooltip, or <c>null</c> to keep Windows': the × says what it does, or why it is off (#147 item 3);
+        /// an italic value says where it comes from (#147 item 24).
+        /// </summary>
+        internal string ToolTipOf(int columnIndex, int rowIndex) =>
+            Columns[columnIndex].Name == DeleteColumnName ? DeleteOffReason(rowIndex) ?? DeleteName(rowIndex) : ItalicDescription(columnIndex, rowIndex);
+
+        /// <summary>
+        /// Puts each cell's own tooltip on the cell: the × of each row, and the cells of a derived column or of a column with
+        /// a fallback. WinForms asks for a cell's tooltip through <see cref="DataGridView.CellToolTipTextNeeded"/> only when
+        /// the grid has a <see cref="DataGridView.DataSource"/> or <see cref="DataGridView.VirtualMode"/> is on, and this
+        /// grid has neither, so the words are set on the cells (#849's gate, MUST-1).
+        /// </summary>
+        private void ApplyTips()
+        {
+            var columns = new List<int>();
+            foreach (DataGridViewColumn column in Columns)
+            {
+                if (column.Name == DeleteColumnName || _derived.ContainsKey(column.Name) || _fallbacks.ContainsKey(column.Name)) columns.Add(column.Index);
+            }
+            foreach (DataGridViewRow row in Rows)
+            {
+                foreach (int column in columns) row.Cells[column].ToolTipText = ToolTipOf(column, row.Index) ?? string.Empty;
+            }
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
+        {
+            base.OnCellPainting(e);
+            if (e.RowIndex < 0)
+            {
+                // A pack that draws the headers itself parts them from the rows with an edge (#147 item 29).
+                if (_colours.HeaderEdge.HasValue && !HighContrast)
+                {
+                    e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+                    using (var line = new SolidBrush(_colours.HeaderEdge.Value))
+                        e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
+                    e.Handled = true;
+                }
+                return;
+            }
+            if (e.ColumnIndex >= 0 && Columns[e.ColumnIndex].Name == DeleteColumnName) PaintDelete(e);
+        }
+
+        /// <summary>
+        /// The ×'s state on a row: turned off, pressed, under the pointer or normal. The editor tracks the pointer itself; a
+        /// gallery may show a state without one.
+        /// </summary>
+        /// <param name="rowIndex">The row's index in the grid.</param>
+        protected virtual PushButtonState DeleteState(int rowIndex)
+        {
+            if (DeleteOffReason(rowIndex) != null) return PushButtonState.Disabled;
+            if (rowIndex == _deletePressedRow) return PushButtonState.Pressed;
+            return rowIndex == _deleteHoverRow ? PushButtonState.Hot : PushButtonState.Normal;
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseEnter(DataGridViewCellEventArgs e)
+        {
+            base.OnCellMouseEnter(e);
+            if (IsDelete(e.ColumnIndex, e.RowIndex)) TrackDelete(e.RowIndex, _deletePressedRow);
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseLeave(DataGridViewCellEventArgs e)
+        {
+            base.OnCellMouseLeave(e);
+            if (IsDelete(e.ColumnIndex, e.RowIndex)) TrackDelete(-1, -1);
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseDown(DataGridViewCellMouseEventArgs e)
+        {
+            base.OnCellMouseDown(e);
+            if (e.Button == MouseButtons.Left && IsDelete(e.ColumnIndex, e.RowIndex)) TrackDelete(e.RowIndex, e.RowIndex);
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellMouseUp(DataGridViewCellMouseEventArgs e)
+        {
+            base.OnCellMouseUp(e);
+            TrackDelete(_deleteHoverRow, -1);
+        }
+
+        /// <inheritdoc />
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (_loading) PaintSkeleton(e.Graphics);
+        }
+
+        /// <summary>
+        /// Sizes the grid for the window's DPI, as every part of the window is sized (design-shell 4.3): the window passes
+        /// its DPI in, since .NET Framework's <see cref="Control.DeviceDpi"/> stays 96 in Excel and
+        /// <see cref="Graphics.DpiX"/> gives the system's DPI on every monitor. Until then the grid is drawn at 96.
+        /// </summary>
+        /// <param name="dpi">The window's DPI; zero or less means 96.</param>
+        public void ApplyDpi(int dpi)
+        {
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            ApplyText();
+            ApplySizes();
+            if (IsHandleCreated) FitColumns();
+            Invalidate();
+        }
+
+        /// <summary>
+        /// The text at the window's DPI by pixel size, pt x dpi / 72 (design-shell 4.3 rule 4): a point-sized font resolves
+        /// against the system's DPI, not the window's. The size and family are the window's text, read once from the font
+        /// the editor inherits before it sets its own; the font made for the last DPI is disposed.
+        /// </summary>
+        private void ApplyText()
+        {
+            if (_textFamily == null)
+            {
+                _textPoints = Font.SizeInPoints;
+                _textFamily = Font.FontFamily;
+            }
+            Font old = _text;
+            _text = new Font(_textFamily, _textPoints * _dpi / 72f, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = _text;
+            old?.Dispose();
+        }
+
+        /// <inheritdoc />
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            AskForNativeParts();
+            FitColumns();
+        }
+
+        /// <inheritdoc />
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            _italic?.Dispose();
+            _italic = null;
+            if (IsHandleCreated) FitColumns();
+        }
+
+        /// <inheritdoc />
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _italic?.Dispose();
+                _text?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// Whether the editor draws in a Windows contrast theme's colours (#147 N4): no pack colour, no flat ×, no dark
+        /// native parts; the × is Windows' own push button. The window decides it, as it decides its own theme, and passes it
+        /// in through <see cref="Colours"/> (<see cref="TableEditorColours.For"/>): one signal source (design-shell 4.5; the
+        /// owner's answer on #147, 2026-12-19).
+        /// </summary>
+        private bool HighContrast => _colours.IsContrast;
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // The inside
+
+        private bool Keyed => _schema.KeyHeaders.Count > 0;
+
+        /// <summary>Where the user was when a read came, to be found again on the new rows.</summary>
+        private sealed class Kept
+        {
+            public string Key;
+            public int SheetRow;
+            public string Column;
+            public int FirstRow = -1;
+            public int FirstColumn = -1;
+        }
+
+        private Kept Keep()
+        {
+            var kept = new Kept();
+            if (Rows.Count > 0)
+            {
+                kept.FirstRow = FirstDisplayedScrollingRowIndex;
+                kept.FirstColumn = FirstDisplayedScrollingColumnIndex;
+            }
+            TableEditorRow row = CurrentCell == null ? null : TableRowAt(CurrentCell.RowIndex);
+            if (row == null) return kept;
+            kept.Key = row.Key;
+            kept.SheetRow = row.SheetRow;
+            kept.Column = Columns[CurrentCell.ColumnIndex].Name;
+            return kept;
+        }
+
+        /// <summary>The row the user was on, after a read: the row under its key, or, for a row with a blank key, the row on its sheet row (#147 N8).</summary>
+        private void Restore(Kept kept)
+        {
+            if (kept.FirstRow >= 0 && kept.FirstRow < Rows.Count) FirstDisplayedScrollingRowIndex = kept.FirstRow;
+            if (kept.FirstColumn >= 0 && kept.FirstColumn < Columns.Count && Columns[kept.FirstColumn].Visible && !Columns[kept.FirstColumn].Frozen)
+                FirstDisplayedScrollingColumnIndex = kept.FirstColumn;
+            if (kept.Column == null) return;
+
+            TableEditorRow row = kept.Key.Length > 0 ? FindRow(kept.Key) : _rows.FirstOrDefault(r => r.Key.Length == 0 && r.SheetRow == kept.SheetRow);
+            DataGridViewColumn column = Columns[kept.Column];
+            if (row == null || column == null) return;
+            CurrentCell = _gridRowOf[row].Cells[column.Index];
+        }
+
+        /// <summary>What an italic cell says besides its value: its derived column's words, or its fallback's.</summary>
+        private string ItalicDescription(int columnIndex, int rowIndex)
+        {
+            string name = Columns[columnIndex].Name;
+            DerivedColumn derived;
+            if (_derived.TryGetValue(name, out derived)) return derived.Description;
+            BlankFallback fallback;
+            TableEditorRow row = TableRowAt(rowIndex);
+            if (row == null || !_fallbacks.TryGetValue(name, out fallback) || !row[name].IsBlank) return null;
+            return fallback.Value(row).IsBlank ? null : fallback.Description;
+        }
+
+        private bool IsDelete(int columnIndex, int rowIndex) =>
+            rowIndex >= 0 && columnIndex >= 0 && Columns[columnIndex].Name == DeleteColumnName;
+
+        /// <summary>Logical pixels at the window's DPI (<see cref="ApplyDpi"/>), rounded as the window rounds them.</summary>
+        private int Scaled(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        private Font Italic() => _italic ?? (_italic = new Font(Font, FontStyle.Italic));
+
+        private void TrackDelete(int hover, int pressed)
+        {
+            if (hover == _deleteHoverRow && pressed == _deletePressedRow) return;
+            int[] changed = { _deleteHoverRow, _deletePressedRow, hover, pressed };
+            _deleteHoverRow = hover;
+            _deletePressedRow = pressed;
+            DataGridViewColumn delete = Columns[DeleteColumnName];
+            foreach (int rowIndex in changed.Where(r => r >= 0 && r < Rows.Count).Distinct()) InvalidateCell(delete.Index, rowIndex);
+        }
+
+        /// <summary>
+        /// The × in its state, with the focus cue when it is the current cell (#147 item 19): a 26-px block, rounded-md, in
+        /// the pack's colours under the pointer or pressed. Under a contrast theme, Windows' push button
+        /// (<c>ButtonRenderer</c>), the cell less 1 px each side, so 29 × 25 at 100 % (#147 item 27).
+        /// </summary>
+        private void PaintDelete(DataGridViewCellPaintingEventArgs e)
+        {
+            e.PaintBackground(e.ClipBounds, false);
+            e.Handled = true;
+            PushButtonState state = DeleteState(e.RowIndex);
+            bool focused = ContainsFocus && CurrentCell != null && CurrentCell.RowIndex == e.RowIndex && CurrentCell.ColumnIndex == e.ColumnIndex;
+            var cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
+
+            if (HighContrast)
+            {
+                ButtonRenderer.DrawButton(e.Graphics, Rectangle.Inflate(cell, -Scaled(1), -Scaled(1)), DeleteText, Font, focused, state);
+                return;
+            }
+
+            int side = Math.Min(Scaled(FlatBlock), Math.Min(cell.Width, cell.Height));
+            var block = new Rectangle(cell.X + (cell.Width - side) / 2, cell.Y + (cell.Height - side) / 2, side, side);
+            if (state == PushButtonState.Hot || state == PushButtonState.Pressed)
+            {
+                using (var fill = new SolidBrush(state == PushButtonState.Pressed ? _colours.DeletePressed : _colours.DeleteHover))
+                using (GraphicsPath path = Rounded(block, Scaled(RoundedMd)))
+                {
+                    SmoothingMode before = e.Graphics.SmoothingMode;
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    e.Graphics.FillPath(fill, path);
+                    e.Graphics.SmoothingMode = before;
+                }
+            }
+            Color mark = state == PushButtonState.Disabled ? _colours.DeleteOff : _colours.DeleteFore;
+            TextRenderer.DrawText(e.Graphics, DeleteText, Font, block, mark,
+                                  TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            if (focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(block, -Scaled(2), -Scaled(2)), mark, e.CellStyle.BackColor);
+        }
+
+        /// <summary>
+        /// Asks Windows for the theme's look of its own parts of the grid, through the host's <see cref="ThemeApi"/>: in a
+        /// dark pack, Explorer's dark theme for the grid's scrollbars and corner; otherwise Windows' default again. Without
+        /// a host's seam the parts keep Windows' default.
+        /// </summary>
+        private void AskForNativeParts()
+        {
+            if (ThemeApi == null || !IsHandleCreated) return;
+            bool dark = _colours.Dark && !HighContrast;
+            ThemeApi.SetDarkParts(Handle, dark);
+            foreach (Control child in Controls)
+            {
+                if (child is ScrollBar) ThemeApi.SetDarkParts(child.Handle, dark);
+            }
+        }
+
+        /// <summary>
+        /// The colours: the pack's, or, under a Windows contrast theme, Windows' own (#147 N4). Selection is Windows'
+        /// highlight in every theme, set here so it is not left to chance: Clay defines no role for a selection, and D16
+        /// keeps selection and focus native (class T, #147 N3).
+        /// </summary>
+        private void ApplyColours()
+        {
+            Color back = _colours.Background;
+            BackgroundColor = back;
+            GridColor = _colours.GridLine;
+            DefaultCellStyle.BackColor = back;
+            DefaultCellStyle.ForeColor = _colours.Foreground;
+            DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
+            DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
+            DefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            RowsDefaultCellStyle.BackColor = back;
+
+            // A light pack leaves the headers to Windows; a pack that colours them draws them flat in its colours; a
+            // contrast theme draws them flat in Windows' own. A selected row's header keeps its colours (#147 N3).
+            Color? headerBack = _colours.HeaderBack;
+            Color? headerFore = _colours.HeaderFore;
+            EnableHeadersVisualStyles = !headerBack.HasValue;
+            foreach (DataGridViewCellStyle style in new[] { ColumnHeadersDefaultCellStyle, RowHeadersDefaultCellStyle })
+            {
+                style.BackColor = headerBack ?? SystemColors.Control;
+                style.ForeColor = headerFore ?? SystemColors.WindowText;
+                style.SelectionBackColor = headerBack ?? SystemColors.Control;
+                style.SelectionForeColor = headerFore ?? SystemColors.WindowText;
+            }
+            ColumnHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+            RowHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+        }
+
+        private void ApplySizes()
+        {
+            RowTemplate.Height = Scaled(RowHeight);
+            foreach (DataGridViewRow row in Rows) row.Height = RowTemplate.Height;
+            if (RowHeadersVisible) RowHeadersWidth = Scaled(GlyphColumnWidth);
+            Columns[DeleteColumnName].Width = Scaled(GlyphColumnWidth);
+        }
+
+        /// <summary>A column of the table: a drop-down for a choice column (#147 item 10; map row 7), else a text column.</summary>
+        private static DataGridViewColumn DataColumn(ColumnSpec spec)
+        {
+            if (spec.Type != ColumnType.Choice) return TextColumn(spec.Header);
+            var column = new DataGridViewComboBoxColumn
+            {
+                CellTemplate = new TableChoiceCell(),
+                Name = spec.Header,
+                HeaderText = spec.Header,
+                ValueType = typeof(object),
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                // Windows' combo box cell: its arrow on the current cell only, so the other cells read as text (WCT: "in
+                // display mode it looks like text"), and F4 or Alt+Down opens the list (DGV-K).
+                DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox,
+                DisplayStyleForCurrentCellOnly = true,
+                FlatStyle = FlatStyle.Standard,
+                MinimumWidth = 40,
+            };
+            column.Items.AddRange(spec.Choices.Cast<object>().ToArray());
+            return column;
+        }
+
+        private static DataGridViewTextBoxColumn TextColumn(string header)
+        {
+            return new DataGridViewTextBoxColumn
+            {
+                Name = header,
+                HeaderText = header,
+                ValueType = typeof(object),
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                MinimumWidth = 40,
+            };
+        }
+
+        private static DataGridViewButtonColumn NewDeleteColumn()
+        {
+            return new DataGridViewButtonColumn
+            {
+                Name = DeleteColumnName,
+                HeaderText = string.Empty,
+                Text = DeleteText,
+                UseColumnTextForButtonValue = true,
+                FlatStyle = FlatStyle.Standard,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                Resizable = DataGridViewTriState.False,
+                Width = GlyphColumnWidth,
+                MinimumWidth = 20,
+            };
+        }
+
+        private DataGridViewColumn ColumnOf(string header)
+        {
+            if (header == null) return null;
+            ColumnSpec spec = _schema.FindColumn(header);
+            string name = spec != null ? spec.Header : _derived.Keys.FirstOrDefault(k => TableHeaders.Comparer.Equals(k, header.Trim()));
+            return name == null ? null : Columns[name];
+        }
+
+        private string FormatOf(string columnName)
+        {
+            DerivedColumn derived;
+            if (_derived.TryGetValue(columnName, out derived)) return derived.NumberFormat;
+            return _schema.FindColumn(columnName)?.NumberFormat;
+        }
+
+        private TableEditorRow TableRowAt(int rowIndex) => rowIndex >= 0 && rowIndex < Rows.Count ? Rows[rowIndex].Tag as TableEditorRow : null;
+
+        private void AddRow(TableEditorRow row)
+        {
+            int index = Rows.Add();
+            _rows.Add(row);
+            DataGridViewRow gridRow = Rows[index];
+            gridRow.Tag = row;
+            gridRow.Height = RowTemplate.Height;
+            _gridRowOf[row] = gridRow;
+            foreach (ColumnSpec spec in _schema.Columns) gridRow.Cells[spec.Header].Value = row[spec.Header];
+        }
+
+        /// <summary>
+        /// Lays the columns out on screen in the collection's order, a derived column right after the column it follows,
+        /// and the × frozen right after the key columns, so it stays in view at every width (the owner's «(a) After the
+        /// key, fixed», #147 -7768873517); a table without keys keeps it last. The whole order is set each time: a column
+        /// inserted after the × was moved puts its index and its place on screen apart (#147 third review).
+        /// </summary>
+        private void PlaceDelete()
+        {
+            DataGridViewColumn delete = Columns[DeleteColumnName];
+            List<DataGridViewColumn> order = Columns.Cast<DataGridViewColumn>().Where(c => c != delete).OrderBy(c => c.Index).ToList();
+            DataGridViewColumn lastKey = _schema.KeyHeaders.Select(h => Columns[_schema.FindColumn(h).Header])
+                                                .OrderBy(c => order.IndexOf(c)).LastOrDefault();
+            order.Insert(lastKey != null ? order.IndexOf(lastKey) + 1 : order.Count, delete);
+            foreach (DataGridViewColumn column in order) column.Frozen = false;
+            for (int i = 0; i < order.Count; i++) order[i].DisplayIndex = i;
+            // Freezing a column freezes every column before it on screen.
+            if (lastKey != null) delete.Frozen = true;
+        }
+
+        private void ClearRows()
+        {
+            Rows.Clear();
+            _rows.Clear();
+            _gridRowOf.Clear();
+        }
+
+        /// <summary>Computes every derived column again from the rows as the window holds them.</summary>
+        /// <exception cref="InvalidOperationException">A derived column gave no value for each row.</exception>
+        private void Recompute()
+        {
+            if (_derived.Count == 0 || _rows.Count == 0) return;
+            IReadOnlyList<TableEditorRow> rows = _rows.AsReadOnly();
+            foreach (DerivedColumn derived in _derived.Values)
+            {
+                IReadOnlyList<CellValue> values = derived.Values(rows);
+                if (values == null || values.Count != rows.Count)
+                    throw new InvalidOperationException("The derived column '" + derived.Header + "' gave no value for each row.");
+                int column = Columns[derived.Header].Index;
+                for (int i = 0; i < rows.Count; i++) _gridRowOf[rows[i]].Cells[column].Value = values[i];
+            }
+        }
+
+        /// <summary>Each column as wide as its header and its widest value; the delete column stays narrow.</summary>
+        private void FitColumns()
+        {
+            foreach (DataGridViewColumn column in Columns)
+            {
+                if (column.Name == DeleteColumnName) continue;
+                AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
+            }
+        }
+
+        /// <summary>
+        /// The skeleton (W-S5, #181; for the grid, #147 issuecomment-7748702806): one block in each column of each row that
+        /// fits, under the headers, in Supabase's skeleton colour (bg-muted), 16 px high (h-4, the skeleton's own example,
+        /// apps/design-system/registry/default/example/skeleton-demo.tsx@86c813ec:8), rounded-md (skeleton.tsx@86c813ec:4,
+        /// 6 px in Tailwind 4.2), 8 px in from the column's edge (p-2, Grid.tsx@86c813ec:288).
+        /// </summary>
+        private void PaintSkeleton(Graphics graphics)
+        {
+            int top = ColumnHeadersVisible ? ColumnHeadersHeight : 0;
+            int height = RowTemplate.Height;
+            int inset = Scaled(8);
+            int bar = Scaled(16);
+            int radius = Scaled(RoundedMd);
+
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var fill = new SolidBrush(_colours.Skeleton))
+            {
+                for (int y = top; y + height <= ClientSize.Height; y += height)
+                {
+                    foreach (DataGridViewColumn column in Columns)
+                    {
+                        if (!column.Visible || column.Name == DeleteColumnName) continue;
+                        Rectangle header = GetColumnDisplayRectangle(column.Index, true);
+                        if (header.Width <= inset * 2) continue;
+                        var block = new Rectangle(header.X + inset, y + (height - bar) / 2, Math.Max(bar, (header.Width - inset * 2) * 3 / 4), bar);
+                        using (GraphicsPath path = Rounded(block, radius)) graphics.FillPath(fill, path);
+                    }
+                }
+            }
+        }
+
+        private static GraphicsPath Rounded(Rectangle r, int radius)
+        {
+            var path = new GraphicsPath();
+            int d = Math.Max(1, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+}

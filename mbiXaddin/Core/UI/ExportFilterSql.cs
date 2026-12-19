@@ -101,23 +101,48 @@ namespace mbiXaddin.Core.UI
         /// <summary>The Region list's code for Global, which keeps every row.</summary>
         public const string GlobalCode = "ALL";
 
-        // The region list: the table the Region list takes its names from, and through which an
-        // export maps a 2-letter code to the 3-letter keys that a table's rows carry.
-        public const string ListTable = "mbiXaddin_Country_Reference";
-        public const string CodeColumn = "CountryCode";
-        public const string NameColumn = "CountryName";
-        public const string KeyColumn = "CountryKey";
-        public const string ActiveColumn = "IsActive";
-
+        /// <summary>The Region list's two-letter code (ISO alpha-2, "AE"), or GlobalCode.</summary>
         public string Code { get; private set; } = GlobalCode;
         public string Label { get; private set; } = "";
+
+        /// <summary>
+        /// The key a table's country column holds for the chosen country: ISO alpha-3 from the countries
+        /// asset ("ARE"), upper case (#854). Null for Global, and for a country whose key is not known.
+        /// </summary>
+        public string Key { get; private set; }
+
         public bool IsGlobal => IsGlobalCode(Code);
 
-        /// <summary>Stores a choice: every Global code as GlobalCode, a country trimmed and upper-cased.</summary>
-        public void Set(string code, string label)
+        /// <summary>
+        /// True when an export must keep only the chosen country's rows: a country whose key is known. The
+        /// one place that decides it (#854). Global keeps every row; so does a country the countries asset
+        /// does not know (a typo in the Region row, or the asset not downloaded yet), because a filter
+        /// with no key would match nothing and wrongly tell the user the country has no rows. The Region
+        /// list logs such a code when it loads.
+        /// </summary>
+        public bool Filters => Key != null;   // Set never gives Global a key
+
+        /// <summary>
+        /// The column an export filters by (#865): the table's COUNTRY column when the chosen Region
+        /// filters, else null. Null for Global, for a country whose key is not known, and for a table with
+        /// no COUNTRY column (a null or blank name): each keeps every row.
+        /// </summary>
+        public string FilterColumn(string countryColumn)
+            => Filters && !string.IsNullOrWhiteSpace(countryColumn) ? countryColumn : null;
+
+        /// <summary>The line a sheet shows when the chosen country has no row (the owner's words, #836).</summary>
+        public string NoRowsLine()
+            => "\u26A0 No rows for " + Label + ". Choose Global in Region, then open this table again.";
+
+        /// <summary>
+        /// Stores a choice: every Global code as GlobalCode, with no key; a country's code and key trimmed
+        /// and upper-cased, a blank key as null.
+        /// </summary>
+        public void Set(string code, string label, string key = null)
         {
             Code = IsGlobalCode(code) ? GlobalCode : code.Trim().ToUpperInvariant();
             Label = string.IsNullOrWhiteSpace(label) ? Code : label.Trim();
+            Key = IsGlobal || string.IsNullOrWhiteSpace(key) ? null : key.Trim().ToUpperInvariant();
         }
 
         /// <summary>True for a blank code and for ALL or GLOBAL, ignoring case and surrounding spaces.</summary>

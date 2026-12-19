@@ -16,6 +16,12 @@ namespace mbi.platform.window
         /// </summary>
         public const string NotDecided = "Not available yet";
 
+        /// <summary>A banner's × (W-S6 part 3, #903): Fluent InfoBar's close button, named "Close".</summary>
+        public const string CloseBanner = "Close";
+
+        /// <summary>The default action UI Automation names for a drawn button (MSAA's "Press", as a Button reports).</summary>
+        public const string Press = "Press";
+
         /// <summary>The window's name for one of its own buttons, by its id in the button list (#267).</summary>
         /// <param name="id">The button's id.</param>
         /// <param name="open">For the sidebar toggle: whether the sidebar shows open now, so a press closes it.</param>
@@ -36,6 +42,9 @@ namespace mbi.platform.window
                 case WindowButtons.ArtifactsId: return "Artifacts";
                 case WindowButtons.PluginsId: return "Plugins";
                 case WindowButtons.SidebarMoreId: return "More";
+                // B2: the account button, as #181's map names the row and Supabase's sidebar footer names its first item
+                // (sidebar.mdx@86c813ec:629).
+                case WindowButtons.AccountId: return "Account";
                 // D1, A2.4 and the menus G5 and G6 (W-S6 part 4, #900): Claude's own words, as the owner's screenshot shows
                 // them (#306 -7749688133) and the study lists them (oxygen#7, buttons.md, rows D1, G5, G6).
                 case "a2.activity-toggle": return open ? "Hide activity" : "Show activity";

@@ -8,8 +8,8 @@ namespace mbi.platform.window
     /// <summary>
     /// How a strip's item draws the place it holds (#267's button list): shown unless its place is hidden or left out,
     /// pressable only while active, named by the window's words, and, while inactive, telling its reason in its tooltip and
-    /// accessible description (#262). A1 (<see cref="TopRow"/>) and B1a (<see cref="Sidebar"/>) both put their places
-    /// through it, so the rule is decided once. UI thread only.
+    /// accessible description (#262). A1 (<see cref="TopRow"/>), B1a (<see cref="Sidebar"/>) and B2 (<see cref="AccountButton"/>)
+    /// all put their places through it, so the rule is decided once. UI thread only.
     /// </summary>
     internal static class SlotLook
     {
@@ -24,16 +24,43 @@ namespace mbi.platform.window
         /// <param name="dpi">The strip's DPI, as its owner holds it.</param>
         public static Bitmap Put(ToolStripItem item, ButtonSlot slot, string words, WindowTheme theme, int dpi)
         {
-            bool active = slot.State == ButtonState.Active;
-            item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
-            item.Enabled = active;
-            string reason = slot.ReasonText ?? WindowWords.NotDecided;
-            item.ToolTipText = active ? words : words + ": " + reason;
-            item.AccessibleName = words;
-            item.AccessibleDescription = active ? null : reason;
+            bool active = PutState(item, slot, words);
             Bitmap image = LucideIcons.Draw(slot.Glyph, active ? theme.IconForeground : theme.IconDisabled, dpi);
             item.Image = image;
             return image;
         }
+
+        /// <summary>
+        /// Puts the place's state and name on its item, without its icon: shown unless hidden or left out, pressable only
+        /// while active, and, while inactive, its reason on its own line under the name in the tooltip (the name may hold a
+        /// colon of its own, as B2's "Account: name") and as the accessible description.
+        /// </summary>
+        /// <param name="item">The strip's item that holds the place.</param>
+        /// <param name="slot">The place.</param>
+        /// <param name="name">What the item is called: the window's words for the place, with what it shows where it shows one.</param>
+        /// <returns>Whether the place is active.</returns>
+        public static bool PutState(ToolStripItem item, ButtonSlot slot, string name)
+        {
+            bool active = slot.State == ButtonState.Active;
+            item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
+            item.Enabled = active;
+            item.ToolTipText = Tip(slot, name, active);
+            item.AccessibleName = name;
+            item.AccessibleDescription = active ? null : Reason(slot);
+            return active;
+        }
+
+        /// <summary>Why an inactive place cannot act: its own words, else the window's "Not available yet".</summary>
+        /// <param name="slot">The place.</param>
+        public static string Reason(ButtonSlot slot) => slot.ReasonText ?? WindowWords.NotDecided;
+
+        /// <summary>
+        /// A place's tooltip: its name while active; while inactive, the name, a new line, then its reason. C's text buttons
+        /// (<see cref="ActionButton"/>) take the same words (W-S6 part 3, #903).
+        /// </summary>
+        /// <param name="slot">The place.</param>
+        /// <param name="name">What the place is called.</param>
+        /// <param name="active">Whether the place is active.</param>
+        public static string Tip(ButtonSlot slot, string name, bool active) => active ? name : name + "\n" + Reason(slot);
     }
 }

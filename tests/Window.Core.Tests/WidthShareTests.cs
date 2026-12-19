@@ -70,8 +70,9 @@ namespace Window.Core.Tests
             foreach (int pane in new[] { 280, 300, 520 })
             foreach (string open in new[] { "none", "pane", "activity" })
             foreach (bool sidebarOn in new[] { true, false })
+            foreach (SidebarCollapse collapse in new[] { SidebarCollapse.Hidden, SidebarCollapse.Icons })
             {
-                var share = new WidthShare(2400, sidebar, pane);
+                var share = new WidthShare(2400, sidebar, pane) { Collapse = collapse };
                 if (!sidebarOn)
                     share.ToggleSidebar();
                 if (open == "pane")
@@ -84,12 +85,13 @@ namespace Window.Core.Tests
                 {
                     share.Resize(width);
                     string at = width + " wide, sidebar " + sidebar + (sidebarOn ? " on" : " off") + ", pane " + pane
-                                + ", " + open + " open";
+                                + ", " + open + " open, " + collapse;
                     int beside = share.SidebarWidth;
                     bool panelFits = !sidebarOn || width - sidebar - 320 >= 320;
                     bool room = width > 700 && width - sidebar - (open == "pane" ? pane : 0) >= 320;
-                    // Off, the sidebar leaves its icons, 48 wide, wherever the window is wider than 700 (#807).
-                    bool rail = !sidebarOn && width > 700;
+                    // Off, the sidebar leaves its icons, 48 wide, where the settings choose them and the window is wider
+                    // than 700 (#807); otherwise nothing.
+                    bool rail = !sidebarOn && collapse == SidebarCollapse.Icons && width > 700;
 
                     Assert.False(share.SidebarOverPage, at);
                     Assert.True(beside + share.PageWidth + share.SidePaneWidth + share.ActivityPanelWidth == width, at);
@@ -283,6 +285,7 @@ namespace Window.Core.Tests
         public void Where_the_sidebar_has_room_the_toggle_turns_it_to_its_icons_and_back()
         {
             var share = new WidthShare(1280, 280, 280);
+            share.Collapse = SidebarCollapse.Icons;
 
             share.ToggleSidebar();
             Assert.False(share.SidebarOn);
@@ -337,7 +340,7 @@ namespace Window.Core.Tests
         [Fact]
         public void The_toggle_s_latest_press_decides_whether_the_sidebar_shows_once_there_is_room()
         {
-            var opened = new WidthShare(1280, 280, 280);
+            var opened = new WidthShare(1280, 280, 280) { Collapse = SidebarCollapse.Icons };
             opened.ToggleSidebar();
             opened.Resize(700);
             opened.ToggleSidebar();
@@ -351,7 +354,7 @@ namespace Window.Core.Tests
             Assert.False(opened.SidebarOverPage);
             Assert.Equal(0, opened.SidebarWidth);
 
-            var closed = new WidthShare(1280, 280, 280);
+            var closed = new WidthShare(1280, 280, 280) { Collapse = SidebarCollapse.Icons };
             closed.Resize(700);
             closed.ToggleSidebar();
             closed.ToggleSidebar();
@@ -369,6 +372,7 @@ namespace Window.Core.Tests
         public void The_Activity_panel_gives_way_to_a_sidebar_that_is_on_so_no_part_comes_back_as_the_window_narrows()
         {
             var share = Open(1100, 420, 280, "activity");
+            share.Collapse = SidebarCollapse.Icons;
             Assert.Equal(420, share.SidebarWidth);
             Assert.Equal(320, share.ActivityPanelWidth);
             Assert.Equal(360, share.PageWidth);
@@ -560,12 +564,90 @@ namespace Window.Core.Tests
             Assert.Equal(1680, share.SidePaneWidth);
             Assert.Equal(320, share.PageWidth);
         }
+        // The owner's decision of 2026-12-18 (#807 -7846441125, -7846513733): a sidebar turned off hides fully, as Claude's
+        // does, unless the window's settings choose its icons. Hidden is the default.
+        [Fact]
+        public void Off_the_sidebar_hides_fully_by_default_as_Claude_s_does()
+        {
+            var share = new WidthShare(1280, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            Assert.Equal(SidebarCollapse.Hidden, share.Collapse);
+
+            share.ToggleSidebar();
+            Assert.False(share.SidebarCompact);
+            Assert.False(share.SidebarOpen);
+            Assert.Equal(0, share.SidebarWidth);
+            Assert.Equal(1280, share.PageWidth);
+
+            share.Resize(701);
+            Assert.Equal(0, share.SidebarWidth);
+            Assert.Equal(701, share.PageWidth);
+
+            share.Resize(1280);
+            share.ToggleSidebar();
+            Assert.True(share.SidebarOpen);
+            Assert.Equal(WindowSizes.SidebarWidth, share.SidebarWidth);
+            Assert.Equal(960, share.PageWidth);
+        }
+
+        [Fact]
+        public void The_collapse_mode_changes_what_a_sidebar_turned_off_leaves_and_nothing_else()
+        {
+            var share = new WidthShare(1280, WindowSizes.SidebarWidth, 320);
+            share.OpenSidePane();
+            share.ToggleSidebar();
+            Assert.Equal(0, share.SidebarWidth);
+            Assert.Equal(960, share.PageWidth);
+
+            share.Collapse = SidebarCollapse.Icons;
+            Assert.True(share.SidebarCompact);
+            Assert.Equal(48, share.SidebarWidth);
+            Assert.Equal(912, share.PageWidth);
+            Assert.Equal(320, share.SidePaneWidth);
+            Assert.False(share.SidebarOn);
+
+            share.Collapse = SidebarCollapse.Hidden;
+            Assert.False(share.SidebarCompact);
+            Assert.Equal(0, share.SidebarWidth);
+
+            // On, the mode does not show.
+            share.ToggleSidebar();
+            share.Collapse = SidebarCollapse.Icons;
+            Assert.True(share.SidebarOpen);
+            Assert.Equal(WindowSizes.SidebarWidth, share.SidebarWidth);
+        }
+
+        // At 700 or narrower the sidebar has no room in either mode: the toggle opens it over the page and closes it.
+        [Theory]
+        [InlineData(SidebarCollapse.Hidden)]
+        [InlineData(SidebarCollapse.Icons)]
+        public void At_700_the_toggle_opens_the_sidebar_over_the_page_in_either_mode(SidebarCollapse mode)
+        {
+            var share = new WidthShare(700, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth) { Collapse = mode };
+            Assert.Equal(0, share.SidebarWidth);
+            share.ToggleSidebar();
+            Assert.True(share.SidebarOverPage);
+            Assert.Equal(WindowSizes.SidebarWidth, share.SidebarWidth);
+            Assert.Equal(700, share.PageWidth);
+            share.ToggleSidebar();
+            Assert.False(share.SidebarOverPage);
+            Assert.Equal(0, share.SidebarWidth);
+        }
+
+        [Fact]
+        public void A_collapse_mode_that_is_not_one_of_the_two_is_refused()
+        {
+            var share = new WidthShare(1280, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            Assert.Throws<ArgumentOutOfRangeException>(() => share.Collapse = (SidebarCollapse)7);
+            Assert.Equal(SidebarCollapse.Hidden, share.Collapse);
+        }
+
             // The sidebar's icons, 48 wide: NavigationView's CompactPaneLength in Left mode, which its menu button closes the
         // open pane to (#181 -7741202976, Oxygen's mandate; #807). The width rule stays the owner's 700.
         [Fact]
         public void Off_the_sidebar_leaves_its_icons_48_wide_wider_than_700_and_nothing_at_700_or_narrower()
         {
             var share = new WidthShare(1280, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            share.Collapse = SidebarCollapse.Icons;
             share.ToggleSidebar();
 
             share.Resize(701);
@@ -587,6 +669,7 @@ namespace Window.Core.Tests
         public void The_icons_keep_their_48_beside_an_open_side_pane_which_narrows_for_the_page_s_floor()
         {
             var share = new WidthShare(1280, WindowSizes.SidebarWidth, 520);
+            share.Collapse = SidebarCollapse.Icons;
             share.ToggleSidebar();
             share.OpenSidePane();
 
@@ -611,6 +694,7 @@ namespace Window.Core.Tests
         {
             // 760 - 320 - 320 leaves 120: no room for the open sidebar beside the side pane.
             var share = new WidthShare(1280, WindowSizes.SidebarWidth, 320);
+            share.Collapse = SidebarCollapse.Icons;
             share.ToggleSidebar();
             share.OpenSidePane();
             share.Resize(760);
@@ -642,6 +726,7 @@ namespace Window.Core.Tests
         public void The_sidebar_is_open_only_where_it_shows_at_its_full_width()
         {
             var share = new WidthShare(1000, WindowSizes.SidebarWidth, WindowSizes.SidePaneWidth);
+            share.Collapse = SidebarCollapse.Icons;
             Assert.True(share.SidebarOpen);
             share.ToggleSidebar();
             Assert.True(share.SidebarCompact);

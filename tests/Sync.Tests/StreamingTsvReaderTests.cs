@@ -249,5 +249,22 @@ namespace Sync.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new StreamingTsvReader(new StringReader("H\n1"), skipRows: -1));
         }
+
+        [Fact]
+        public void LastRowNumber_IsTheSheetRow_CountingBlankLinesTheReaderDrops()
+        {
+            // #951 gate: a blank sheet row exports as a line of tabs only, which the reader drops. The row
+            // under it must still be named by its own sheet row, not one row too high.
+            string tsv = "meta\nH1\tH2\nA\t1\n\t\nA\t2\n\nB\t3";
+            using (var reader = StreamingTsvReader.FromStream(
+                new MemoryStream(Encoding.UTF8.GetBytes(tsv)), skipRows: 1))
+            {
+                var seen = new List<(string, int)>();
+                foreach (var cells in reader.ReadDataRows())
+                    seen.Add((cells[1], reader.LastRowNumber));
+
+                Assert.Equal(new[] { ("1", 3), ("2", 5), ("3", 7) }, seen);
+            }
+        }
     }
 }

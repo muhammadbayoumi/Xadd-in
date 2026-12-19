@@ -149,14 +149,23 @@ namespace mbi.platform.editing
     }
 
     /// <summary>
+    /// Reads a module's tables where they live, and changes nothing (design 3.6.3). It is the read half of
+    /// <see cref="ITableStore"/>, on its own so a window can show the tables before the store's writes exist (SH-4's read
+    /// slice, #139; RebarX R4, #310). Every member runs on the host's thread.
+    /// </summary>
+    public interface ITableReader
+    {
+        /// <summary>Reads a table: one header read, one body read, one formula flag (design 3.6.3).</summary>
+        ReadResult Read(TableSchema schema);
+    }
+
+    /// <summary>
     /// Where a module's tables live: the workbook for the host, memory for the gallery and the tests (design 3.6.1). Each
     /// write is proved before it is made, and a call that cannot prove all of it changes nothing (3.6.4 step 3). Every
     /// member runs on the host's thread.
     /// </summary>
-    public interface ITableStore
+    public interface ITableStore : ITableReader
     {
-        /// <summary>Reads a table: one header read, one body read, one formula flag (design 3.6.3).</summary>
-        ReadResult Read(TableSchema schema);
 
         /// <summary>
         /// Writes cells, all or none. Each row must still have its key at its sheet row (else <see cref="WriteOutcome.Moved"/>),

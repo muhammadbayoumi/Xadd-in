@@ -12,7 +12,7 @@ namespace mbiXaddin.Core
     /// --- Where the values come from ---
     /// Every member below is read from the embedded Core/endpoints.json via <see cref="EndpointCatalog"/>.
     /// Edit that file to change an endpoint; a rebuild is required, which is the deliberate trade for
-    /// keeping the six Google Sheet URLs out of any file on disk (the same stance SchemaGuard takes by
+    /// keeping the Google Sheet tab URLs out of any file on disk (the same stance SchemaGuard takes by
     /// excluding SOURCE_URI from _SYS_DATA_SOURCES, and SqlBuilderService by keeping it RAM-only).
     ///
     /// Any value that is missing or malformed falls back INDIVIDUALLY to the compiled literal in
@@ -46,6 +46,7 @@ namespace mbiXaddin.Core
         public static readonly Uri SysDataMapUri = Catalog.SysDataMap;
         public static readonly Uri SysExportViewsUri = Catalog.SysExportViews;
         public static readonly Uri SysRibbonControlsUri = Catalog.SysRibbonControls;
+        public static readonly Uri SysRegionsUri = Catalog.SysRegions;
 
         // ===========================================================
         // Assets

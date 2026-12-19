@@ -80,7 +80,7 @@ namespace mbi.gallery
                 record.Bounds = Native.VisibleFrame(form.Handle, form.Bounds);
 
                 List<Marker> markers = scenario.Markers(form).ToList();
-                var placed = markers.Select(m => ScreenBounds(m.Control)).ToList();
+                var placed = markers.Select(Place).ToList();
                 record.Markers.AddRange(markers.Select(m => new MarkerRow(m.Element, m.Type)));
 
                 string path;
@@ -150,6 +150,10 @@ namespace mbi.gallery
         private const int ErrorAccessDenied = 5;
 
         private static string Describe(Exception ex) => ex.GetType().Name + ": " + ex.Message;
+
+        /// <summary>Where a marker points on the screen: its part of the control, or the whole control.</summary>
+        internal static Rectangle Place(Marker marker) =>
+            marker.Area != null ? marker.Control.RectangleToScreen(marker.Area()) : ScreenBounds(marker.Control);
 
         private static Rectangle ScreenBounds(Control control)
         {

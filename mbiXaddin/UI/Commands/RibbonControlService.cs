@@ -13,7 +13,7 @@
  * ARCHITECTURE:
  *   Section 1:  Public API          — FillMenu, BindButton, RebindAllButtons, Refresh, CurrentRegion
  *   Section 2:  Data Loading        — LoadFromDb, ParseRow, Group by CONTROL_KEY
- *   Section 3:  Region Management   — Populate dropdown, load labels from DB
+ *   Section 3:  Region Management   — Populate dropdown from RegionList (Regions tab + countries asset)
  *   Section 4:  Menu Construction   — BuildSubMenu, BuildButton (in-menu)
  *   Section 5:  Button Binding      — ApplySingleRowToButton, region-aware row picker
  *   Section 6:  Display Resolution  — ResolveDisplay (3-layer inheritance)
@@ -47,6 +47,7 @@
  *   - Multiple rows on a BUTTON-type control → uses first, logs a warning
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Infrastructure.Database;
@@ -88,21 +89,40 @@ namespace mbiXaddin.UI.Commands
         private readonly IActionRouter _router;
         private readonly ILoggerService _log;
         private readonly ExportRegion _exportRegion;   // the Region shared with the export (#836); may be null
+        private readonly Func<CountryCatalog> _getCountries;   // the countries asset (#854); may be null
 
         // ── State ──
         private List<RibbonControlEntity> _items;
-        private List<RegionEntry> _regions;
+        private List<RegionChoice> _regions;
         private string _currentRegion = "ALL";
         private readonly object _lock = new object();
-
-        // ── Configuration ──
-        private string _regionTableName;
-        private string _regionCodeColumn;
-        private string _regionLabelColumn;
 
         // Tracking: which buttons were registered via BindButton (for RebindAllButtons)
         private readonly Dictionary<string, RibbonButton> _boundButtons =
             new Dictionary<string, RibbonButton>(StringComparer.OrdinalIgnoreCase);
+
+        // Tracking: which menus were registered via BindMenu, with the label and tips each was built with,
+        // so a region whose row gives none puts the built ones back (#705, #707).
+        private readonly Dictionary<string, BoundMenu> _boundMenus =
+            new Dictionary<string, BoundMenu>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class BoundMenu
+        {
+            public RibbonMenu Menu;
+            public string BuiltLabel;
+            public string BuiltScreenTip;
+            public string BuiltSuperTip;
+        }
+
+        // Tracking: which split buttons were registered via BindSplitButton, with their menu buttons (#863)
+        private sealed class BoundSplit
+        {
+            public RibbonSplitButton Split;
+            public IReadOnlyList<RibbonButton> Slots;
+        }
+
+        private readonly Dictionary<string, BoundSplit> _boundSplits =
+            new Dictionary<string, BoundSplit>(StringComparer.OrdinalIgnoreCase);
 
         // ════════════════════════════════════════════════════════════
         // CONSTRUCTOR
@@ -119,7 +139,8 @@ namespace mbiXaddin.UI.Commands
             IIconService iconService,
             IActionRouter router,
             ILoggerService log = null,
-            ExportRegion exportRegion = null)
+            ExportRegion exportRegion = null,
+            Func<CountryCatalog> getCountries = null)
         {
             _getDb = getDb ?? throw new ArgumentNullException(nameof(getDb));
             _getRegistry = getRegistry ?? throw new ArgumentNullException(nameof(getRegistry));
@@ -127,19 +148,20 @@ namespace mbiXaddin.UI.Commands
             _router = router ?? throw new ArgumentNullException(nameof(router));
             _log = log;
             _exportRegion = exportRegion;
+            _getCountries = getCountries;
         }
 
         // ════════════════════════════════════════════════════════════
         // SECTION 1: PUBLIC API
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>The Region list's name for a code, or null when the list has no such code. Never throws.</summary>
-        private string RegionLabel(string code)
+        /// <summary>The Region list's entry for a code, or null when the list has no such code. Never throws.</summary>
+        private RegionChoice RegionChoiceFor(string code)
         {
             try
             {
                 return GetRegions().FirstOrDefault(
-                    r => string.Equals(r.Code, code, StringComparison.OrdinalIgnoreCase))?.DisplayName;
+                    r => string.Equals(r.Code, code, StringComparison.OrdinalIgnoreCase));
             }
             catch (Exception)
             {
@@ -160,9 +182,19 @@ namespace mbiXaddin.UI.Commands
                 if (string.Equals(_currentRegion, value, StringComparison.OrdinalIgnoreCase))
                     return;
                 _currentRegion = value ?? "ALL";
-                _exportRegion?.Set(_currentRegion, RegionLabel(_currentRegion));
+                ShareCurrentRegion();
                 _log?.LogDebug($"Region changed to: {_currentRegion}", SourceName);
             }
+        }
+
+        /// <summary>
+        /// Writes the current region, with the label and key the loaded list gives it, to the region the
+        /// export shares (#836, #854).
+        /// </summary>
+        private void ShareCurrentRegion()
+        {
+            var choice = RegionChoiceFor(_currentRegion);
+            _exportRegion?.Set(_currentRegion, choice?.Label, choice?.Key);
         }
 
         /// <summary>
@@ -200,11 +232,9 @@ namespace mbiXaddin.UI.Commands
             {
                 EnsureLoaded();
 
-                // Filter: only rows targeting this control + active
-                var forThisControl = _items
-                    .Where(x => x.IS_ACTIVE &&
-                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                // Filter: only rows targeting this control + active. The filters live in MenuRootTips so the
+                // menu's hover tooltip reads the same rows (#705).
+                var forThisControl = MenuRootTips.ForControl(_items, controlKey);
 
                 if (forThisControl.Count == 0)
                 {
@@ -213,9 +243,7 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // Filter by region
-                var visible = forThisControl
-                    .Where(x => x.IsVisibleInRegion(_currentRegion))
-                    .ToList();
+                var visible = MenuRootTips.VisibleIn(forThisControl, _currentRegion);
 
                 if (visible.Count == 0)
                 {
@@ -228,34 +256,35 @@ namespace mbiXaddin.UI.Commands
                 WarnAboutMisplacedLayouts(visible);
 
                 // Build top-level items
-                var topLevel = visible
-                    .Where(x => x.IsTopLevel)
-                    .OrderBy(x => x.ORDER)
-                    .ToList();
+                var topLevel = MenuRootTips.TopLevel(visible);
 
                 var registry = _getRegistry();
+
+                // The row that stands for the whole control, if any. MenuRootTips.RootRow is the one place
+                // that rule lives: the menu's hover tooltip comes from the same row (#705).
+                var root = MenuRootTips.RootRow(topLevel);
 
                 // Flat single-library (per design): when the ONLY top-level node is a Library action,
                 // render its data-tree DIRECTLY into the control — no wrapper folder. Preserves the flat
                 // Eurocode/Repository menus. Mixed/multiple nodes → each Library becomes a folder sub-menu.
-                if (topLevel.Count == 1 && topLevel[0].IsLibraryNode)
+                if (root != null && root.IsLibraryNode)
                 {
-                    FillLibraryInto(menu, topLevel[0], registry);
+                    FillLibraryInto(menu, root, registry);
                     return;
                 }
 
                 // Same rule for an export tree: sole node → render it flat into the control.
-                if (topLevel.Count == 1 && topLevel[0].IsExportTreeNode)
+                if (root != null && root.IsExportTreeNode)
                 {
-                    FillExportTreeInto(menu, topLevel[0], registry);
+                    FillExportTreeInto(menu, root, registry);
                     return;
                 }
 
                 // …and for a view list. This is the case the feature exists for: ONE row replacing a
                 // container plus one hand-written button per view.
-                if (topLevel.Count == 1 && topLevel[0].IsViewListNode)
+                if (root != null && root.IsViewListNode)
                 {
-                    FillViewListInto(menu, topLevel[0], registry);
+                    FillViewListInto(menu, root, registry);
                     return;
                 }
 
@@ -364,12 +393,33 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
+        /// Binds a split button and its menu buttons to its _SYS_RIBBON_CONTROLS row (ACTION_CLASS ViewList):
+        /// the click opens the table's first view, the menu buttons its other views (#836). Remembered for
+        /// RebindAllButtons. The menu buttons are fixed, because Office freezes a split button's items once
+        /// the ribbon has loaded.
+        /// </summary>
+        public void BindSplitButton(RibbonSplitButton split, IReadOnlyList<RibbonButton> slots)
+        {
+            if (split == null) return;
+            if (string.IsNullOrWhiteSpace(split.Name))
+            {
+                _log?.LogWarning("BindSplitButton called with null/empty Name.", SourceName);
+                return;
+            }
+
+            slots = slots ?? Array.Empty<RibbonButton>();
+            _boundSplits[split.Name] = new BoundSplit { Split = split, Slots = slots };
+            ApplyRowToSplitButton(split, slots);
+        }
+
+        /// <summary>
         /// Re-applies configuration to ALL previously registered buttons.
         /// Call this after CurrentRegion changes to refresh button labels/actions per the new region.
         /// </summary>
         public void RebindAllButtons()
         {
-            if (_boundButtons.Count == 0) return;
+            RebindAllMenus();
+            if (_boundButtons.Count == 0 && _boundSplits.Count == 0) return;
 
             foreach (var kvp in _boundButtons)
             {
@@ -384,8 +434,84 @@ namespace mbiXaddin.UI.Commands
                 }
             }
 
+            foreach (var kvp in _boundSplits)
+            {
+                try
+                {
+                    ApplyRowToSplitButton(kvp.Value.Split, kvp.Value.Slots);
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogWarning(
+                        $"Rebinding split button '{kvp.Key}' failed: {ex.Message}", SourceName);
+                }
+            }
+
             _log?.LogDebug(
-                $"Rebound {_boundButtons.Count} button(s) for region '{_currentRegion}'.", SourceName);
+                $"Rebound {_boundButtons.Count} button(s) and {_boundSplits.Count} split button(s) " +
+                $"for region '{_currentRegion}'.", SourceName);
+        }
+
+        /// <summary>
+        /// Registers a data-driven menu so its own button shows the name (LABEL, else its view's LABEL, #707),
+        /// SCREEN_TIP and SUPER_TIP of the row that stands for it (see <see cref="MenuRootTips"/>), from the
+        /// moment the ribbon loads. FillMenu
+        /// reads the rows only when the menu opens, too late for a tooltip. Re-applied by
+        /// RebindAllButtons on a region change or a refresh.
+        /// </summary>
+        public void BindMenu(RibbonMenu menu)
+        {
+            if (menu == null || string.IsNullOrWhiteSpace(menu.Name)) return;
+
+            if (!_boundMenus.ContainsKey(menu.Name))
+                _boundMenus[menu.Name] = new BoundMenu
+                {
+                    Menu = menu,
+                    BuiltLabel = menu.Label,
+                    BuiltScreenTip = menu.ScreenTip,
+                    BuiltSuperTip = menu.SuperTip,
+                };
+
+            try
+            {
+                ApplyMenuTips(_boundMenus[menu.Name]);
+            }
+            catch (Exception ex)
+            {
+                // The rows may not be readable yet on a first run; RebindAllButtons applies them later.
+                _log?.LogWarning($"Binding menu tips for '{menu.Name}' failed: {ex.Message}", SourceName);
+            }
+        }
+
+        private void RebindAllMenus()
+        {
+            foreach (var bound in _boundMenus.Values)
+            {
+                try
+                {
+                    ApplyMenuTips(bound);
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogWarning($"Rebinding menu tips for '{bound.Menu?.Name}' failed: {ex.Message}", SourceName);
+                }
+            }
+        }
+
+        private void ApplyMenuTips(BoundMenu bound)
+        {
+            EnsureLoaded();
+            var tips = MenuRootTips.Resolve(_items, bound.Menu.Name, _currentRegion,
+                                            bound.BuiltScreenTip, bound.BuiltSuperTip);
+            bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);
+            bound.Menu.SuperTip = RibbonText.SheetTip(tips.SuperTip);
+
+            // The name: the row's LABEL, else its view's LABEL, else the Designer's (#707, owner 2026-12-19).
+            var registry = _getRegistry();
+            string label = MenuRootTips.ResolveLabel(_items, bound.Menu.Name, _currentRegion,
+                                                     row => FindView(row, registry)?.LABEL, bound.BuiltLabel);
+            if (!string.Equals(bound.Menu.Label, label, StringComparison.Ordinal))
+                bound.Menu.Label = label;
         }
 
         /// <summary>
@@ -407,8 +533,9 @@ namespace mbiXaddin.UI.Commands
             foreach (var region in _regions)
             {
                 var item = factory.CreateRibbonDropDownItem();
-                item.Label = region.DisplayName;
+                item.Label = region.Label;
                 item.Tag = region.Code;
+                if (!string.IsNullOrEmpty(region.ArabicName)) item.ScreenTip = region.ArabicName;
                 dropdown.Items.Add(item);
             }
 
@@ -419,6 +546,9 @@ namespace mbiXaddin.UI.Commands
                     _currentRegion, StringComparison.OrdinalIgnoreCase))
                 {
                     dropdown.SelectedItemIndex = i;
+                    // The code is unchanged, but the reload may have named it: a region picked before the
+                    // countries were read had no key, so the export would not filter on it (#854).
+                    ShareCurrentRegion();
                     return;
                 }
             }
@@ -458,24 +588,9 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
-        /// Configures region labels to be read from a database table.
-        /// If not called, built-in labels are used (GetDefaultRegionLabel).
-        ///
-        /// Example:
-        ///   _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
-        /// </summary>
-        public void UseRegionTable(string tableName, string codeColumn, string labelColumn)
-        {
-            _regionTableName = tableName;
-            _regionCodeColumn = codeColumn;
-            _regionLabelColumn = labelColumn;
-            _regions = null; // force reload
-        }
-
-        /// <summary>
         /// Returns the current list of available regions.
         /// </summary>
-        public IReadOnlyList<RegionEntry> GetRegions()
+        public IReadOnlyList<RegionChoice> GetRegions()
         {
             EnsureLoaded();
             return _regions.AsReadOnly();
@@ -549,6 +664,9 @@ namespace mbiXaddin.UI.Commands
                 SCREEN_TIP = SafeStr(row, "SCREEN_TIP"),
                 SUPER_TIP = SafeStr(row, "SUPER_TIP"),
                 ICON = SafeStr(row, "ICON"),
+                SOURCE = SafeStr(row, "SOURCE"),
+                LATEST_EDITION = SafeStr(row, "LATEST_EDITION"),
+                LATEST_YEAR = SafeStr(row, "LATEST_YEAR"),
                 IS_ACTIVE = true
             };
         }
@@ -559,27 +677,23 @@ namespace mbiXaddin.UI.Commands
 
         private void LoadRegions()
         {
-            // Extract unique region codes from all rows (HashSet prevents duplicates)
-            var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALL" };
-
-            if (_items != null)
-            {
-                foreach (var item in _items)
-                {
-                    if (item.IsGlobal) continue;
-                    foreach (var code in item.REGION.Split(','))
-                    {
-                        string trimmed = code.Trim().ToUpperInvariant();
-                        if (trimmed.Length >= 2 && trimmed != "GLOBAL")
-                            codes.Add(trimmed);
-                    }
-                }
-            }
-
-            // Also extract from SYS_DATA_SOURCES (if available)
+            // The Regions tab (#854): when it has rows, they alone decide the list. Read whole, inactive rows
+            // included, in the tab's order, so a tab whose rows are all inactive still decides (Global alone).
+            var regions = new List<RegionEntity>();
+            // The data sources' regions: part of the list only while the Regions tab has no rows.
+            var sourceRegions = new List<string>();
             try
             {
                 var db = _getDb();
+                if (db != null && db.TableExists("_SYS_REGIONS"))
+                {
+                    var dt = db.ExecuteDataTable(
+                        "SELECT CountryKey, [ORDER], IS_ACTIVE FROM [_SYS_REGIONS] ORDER BY rowid;");
+                    if (dt != null)
+                        foreach (DataRow row in dt.Rows)
+                            regions.Add(RegionList.Row(row[0], row[1], row[2]));
+                }
+
                 if (db != null && db.TableExists("_SYS_DATA_SOURCES"))
                 {
                     var dt = db.ExecuteDataTable(
@@ -588,105 +702,36 @@ namespace mbiXaddin.UI.Commands
 
                     if (dt != null)
                         foreach (DataRow row in dt.Rows)
-                        {
-                            string r = row[0]?.ToString()?.Trim()?.ToUpperInvariant();
-                            if (!string.IsNullOrEmpty(r) && r != "GLOBAL" && r.Length >= 2)
-                                codes.Add(r);
-                        }
+                            sourceRegions.Add(row[0]?.ToString());
                 }
-            }
-            catch { /* intentional: region discovery is best-effort; an empty list disables region filtering */ }
-
-            // Resolve display names
-            var labelMap = LoadRegionLabelsFromDb();
-
-            _regions = codes
-                .OrderBy(c => c == "ALL" ? "" : c)
-                .Select(c => new RegionEntry
-                {
-                    Code = c,
-                    DisplayName = ResolveRegionLabel(c, labelMap)
-                })
-                .ToList();
-
-            _log?.LogDebug(
-                $"Loaded {_regions.Count} regions: {string.Join(", ", _regions.Select(r => r.Code))}",
-                SourceName);
-        }
-
-        private Dictionary<string, string> LoadRegionLabelsFromDb()
-        {
-            var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            if (string.IsNullOrEmpty(_regionTableName))
-                return labels;
-
-            try
-            {
-                var db = _getDb();
-                if (db == null || !db.TableExists(_regionTableName))
-                    return labels;
-
-                string codeCol = _regionCodeColumn ?? "CountryCode";
-                string labelCol = _regionLabelColumn ?? "CountryName";
-
-                var dt = db.ExecuteDataTable(
-                    $"SELECT [{codeCol}], [{labelCol}] FROM [{_regionTableName}];");
-
-                if (dt == null) return labels;
-
-                foreach (DataRow row in dt.Rows)
-                {
-                    string code = row[codeCol]?.ToString()?.Trim()?.ToUpperInvariant();
-                    string label = row[labelCol]?.ToString()?.Trim();
-                    if (!string.IsNullOrEmpty(code) && !string.IsNullOrEmpty(label))
-                        labels[code] = label;
-                }
-
-                _log?.LogDebug($"Loaded {labels.Count} region labels from {_regionTableName}.", SourceName);
             }
             catch (Exception ex)
             {
-                _log?.LogDebug($"Region labels from DB failed: {ex.Message}", SourceName);
+                // Best-effort: the list then holds what was read before the failure, at least Global.
+                _log?.LogDebug($"Region discovery from the local database failed: {ex.Message}", SourceName);
             }
 
-            return labels;
+            // Never blocks: Empty until the asset has been read in the background (CountryCatalogSource).
+            var countries = _getCountries?.Invoke() ?? CountryCatalog.Empty;
+            var result = RegionList.Build(regions, _items, sourceRegions, countries);
+            _regions = result.Choices.ToList();
+
+            if (result.Unknown.Count > 0 && countries.Count == 0)
+                _log?.LogDebug("Countries asset not read yet: the Region list names no country until it is.",
+                    SourceName);
+            else if (result.Unknown.Count > 0)
+                _log?.LogWarning(
+                    (result.FromTab
+                        ? "Regions tab keys the countries asset does not know, left out of the Region list: "
+                        : "Region codes the countries asset does not know, shown as codes: ") +
+                    string.Join(", ", result.Unknown) + ".", SourceName);
+
+            _log?.LogDebug(
+                $"Loaded {_regions.Count} regions " +
+                (result.FromTab ? "from the Regions tab: " : "from the ribbon rows and data sources: ") +
+                string.Join(", ", _regions.Select(r => r.Code)),
+                SourceName);
         }
-
-        private static string ResolveRegionLabel(string code, Dictionary<string, string> dbLabels)
-        {
-            if (dbLabels != null && dbLabels.TryGetValue(code, out string dbLabel))
-                return dbLabel;
-            return GetDefaultRegionLabel(code);
-        }
-
-        // Built-in fallback region labels (used when no UseRegionTable mapping is provided).
-        private static readonly Dictionary<string, string> DefaultRegionLabels =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["ALL"] = "Global",
-                ["EG"] = "Egypt",
-                ["SA"] = "Saudi Arabia",
-                ["AE"] = "United Arab Emirates",
-                ["IQ"] = "Iraq",
-                ["LY"] = "Libya",
-                ["JO"] = "Jordan",
-                ["KW"] = "Kuwait",
-                ["QA"] = "Qatar",
-                ["BH"] = "Bahrain",
-                ["OM"] = "Oman",
-                ["YE"] = "Yemen",
-                ["SD"] = "Sudan",
-                ["TN"] = "Tunisia",
-                ["DZ"] = "Algeria",
-                ["MA"] = "Morocco",
-                ["LB"] = "Lebanon",
-                ["SY"] = "Syria",
-                ["PS"] = "Palestine",
-            };
-
-        private static string GetDefaultRegionLabel(string code)
-            => code != null && DefaultRegionLabels.TryGetValue(code, out var label) ? label : (code ?? "?");
 
         // ════════════════════════════════════════════════════════════
         // SECTION 4: MENU CONSTRUCTION (for multi-row CONTROL_KEY entries)
@@ -722,7 +767,7 @@ namespace mbiXaddin.UI.Commands
 
             sub.Label = display.Label ?? menuItem.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.SheetTip(display.SuperTip);
             ApplyIcon(sub, display.Icon, display.IconCell);
 
             // An AUTHORED menu takes its shape from the same column a data-driven one does. Round one
@@ -937,7 +982,7 @@ namespace mbiXaddin.UI.Commands
 
             btn.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) btn.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.SheetTip(display.SuperTip);
             // In a Large menu the parent forces big tiles; the item's own ControlSize stays
             // Regular, so the icon size must be passed explicitly instead of derived.
             ApplyIcon(btn, display.Icon, display.IconCell, largeIcon);
@@ -999,7 +1044,7 @@ namespace mbiXaddin.UI.Commands
             var display = ResolveDisplay(item, registry);
             sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(views)";
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.SheetTip(display.SuperTip);
             ApplyIcon(sub, display.Icon, display.IconCell);
 
             FillViewListInto(sub, item, registry);
@@ -1034,7 +1079,8 @@ namespace mbiXaddin.UI.Commands
                 _router.Execute, _iconService, viewKey: item.ViewKeyFromTag, logger: _log,
                 layout: ResolveLayout(item),
                 facetState: _facets.HiddenFor(controlKey),
-                onToggleFacet: key => ToggleFacet(controlKey, key));
+                onToggleFacet: key => ToggleFacet(controlKey, key),
+                footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));
         }
 
         /// <summary>
@@ -1139,7 +1185,7 @@ namespace mbiXaddin.UI.Commands
             var display = ResolveDisplay(item, registry);
             sub.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.SheetTip(display.SuperTip);
             ApplyIcon(sub, display.Icon ?? "Mso:Folder", display.IconCell);
 
             FillLibraryInto(sub, item, registry);
@@ -1214,7 +1260,7 @@ namespace mbiXaddin.UI.Commands
 
                 button.Label = display.Label ?? pick.ITEM_KEY;
                 button.ScreenTip = display.ScreenTip ?? button.ScreenTip;
-                button.SuperTip = RibbonText.Clamp(display.SuperTip ?? button.SuperTip);
+                button.SuperTip = RibbonText.SheetTip(display.SuperTip ?? button.SuperTip);
                 ApplyOwnedIcon(button, display);
 
                 // Action via Tag (reuse OnDynamicButtonClick)
@@ -1279,6 +1325,20 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
+        /// The SYS_EXPORT_VIEWS row a row's ACTION_TAG names ("ENTITY|VIEW"), or null when the tag names no
+        /// view or the view is unknown. Layer 2 of ResolveDisplay, and the second source of a menu's name.
+        /// </summary>
+        private static ExportViewEntity FindView(RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            string entityKey = item?.EntityKeyFromTag;
+            string viewKey = item?.ViewKeyFromTag;
+            if (viewKey == null || entityKey == null || registry == null) return null;
+
+            return registry.Get(entityKey)?.ExportViews?.FirstOrDefault(v =>
+                string.Equals(v.VIEW_KEY, viewKey, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
         /// Resolves Label, ScreenTip, SuperTip, Icon using inheritance chain:
         ///   1. SYS_RIBBON_CONTROLS (explicit values)
         ///   2. SYS_EXPORT_VIEWS (if ACTION_TAG contains "|")
@@ -1305,9 +1365,7 @@ namespace mbiXaddin.UI.Commands
             // Layer 2: ExportView (if tag contains "|")
             if (viewKey != null && entityKey != null && registry != null)
             {
-                var ctx = registry.Get(entityKey);
-                var view = ctx?.ExportViews?.FirstOrDefault(v =>
-                    string.Equals(v.VIEW_KEY, viewKey, StringComparison.OrdinalIgnoreCase));
+                var view = FindView(item, registry);
 
                 if (view != null)
                 {
@@ -1379,11 +1437,109 @@ namespace mbiXaddin.UI.Commands
         /// Ownership is released when the row carries no icon, because then the manifest default IS the
         /// right answer and the audit should keep maintaining it.
         /// </summary>
-        private void ApplyOwnedIcon(RibbonButton button, DisplayInfo display)
+        private void ApplyOwnedIcon(RibbonComponent button, DisplayInfo display)
         {
             // The line names the picked row's cell; ownership is by the control's name.
             ApplyIcon(button, display.Icon, display.IconCell);
             _iconService?.SetIconOwnedByData(button.Name, !string.IsNullOrWhiteSpace(display.Icon));
+        }
+
+        /// <summary>
+        /// Applies a split button's ViewList row (#863): the click opens the table's first active view, the
+        /// menu buttons its next views, in the table's order. No row for the region, or no view: hidden.
+        /// </summary>
+        private void ApplyRowToSplitButton(RibbonSplitButton split, IReadOnlyList<RibbonButton> slots)
+        {
+            try
+            {
+                EnsureLoaded();
+
+                var candidates = _items
+                    .Where(x => x.IS_ACTIVE && x.IsViewListNode &&
+                                string.Equals(x.EffectiveControlKey, split.Name,
+                                    StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var pick = candidates.Count == 0 ? null : PickRowForCurrentRegion(candidates, split.Name);
+                if (pick == null)
+                {
+                    HideSplit(split, slots);
+                    _log?.LogDebug(
+                        $"Split button '{split.Name}' has no ViewList row for region '{_currentRegion}'. Hidden.",
+                        SourceName);
+                    return;
+                }
+
+                var entityKey = pick.EntityKeyFromTag;
+                var registry = _getRegistry();
+                var views = (registry?.Get(entityKey)?.ExportViews ?? new List<ExportViewEntity>())
+                    .Where(v => v != null && v.IS_ACTIVE)
+                    .Select(ViewListMenuBuilder.Map)
+                    .ToList();
+
+                var plan = ViewSplitPlanner.Plan(views, slots.Count);
+                if (!plan.Visible)
+                {
+                    HideSplit(split, slots);
+                    _log?.LogWarning(
+                        $"Split button '{split.Name}': table '{entityKey}' has no active view. Hidden.", SourceName);
+                    return;
+                }
+
+                var display = ResolveDisplay(pick, registry);
+                split.Label = display.Label ?? pick.ITEM_KEY;
+                split.ScreenTip = display.ScreenTip ?? split.ScreenTip;
+                split.SuperTip = RibbonText.SheetTip(display.SuperTip ?? split.SuperTip);
+                ApplyOwnedIcon(split, display);
+                split.Tag = "Export|" + entityKey + "|" + plan.ClickView.ViewKey;
+                split.Click -= OnDynamicButtonClick;
+                split.Click += OnDynamicButtonClick;
+                split.Enabled = true;
+                split.Visible = true;
+
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var slot = slots[i];
+                    if (i >= plan.MenuViews.Count)
+                    {
+                        slot.Visible = false;
+                        continue;
+                    }
+
+                    var v = plan.MenuViews[i];
+                    slot.ScreenTip = null;
+                    slot.SuperTip = null;
+                    // A slot is reused across rebinds: its icon is the current view's or none (#901 SHOULD-1).
+                    slot.Image = null;
+                    slot.OfficeImageId = string.Empty;
+                    slot.ShowImage = false;
+                    ViewListMenuBuilder.ApplyView(slot, v, entityKey, _iconService, isLarge: false);
+                    slot.Tag = "Export|" + entityKey + "|" + v.ViewKey;
+                    slot.Click -= OnDynamicButtonClick;
+                    slot.Click += OnDynamicButtonClick;
+                    slot.Enabled = true;
+                    slot.Visible = true;
+                }
+
+                if (plan.Overflow.Count > 0)
+                {
+                    string keys = string.Join(", ", plan.Overflow.Select(v => v.ViewKey));
+                    _log?.LogWarning(
+                        $"Split button '{split.Name}' shows {plan.MenuViews.Count} of " +
+                        $"{plan.MenuViews.Count + plan.Overflow.Count} other views of '{entityKey}'. " +
+                        $"Not shown: {keys}.", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"ApplyRowToSplitButton failed for '{split.Name}': {ex.Message}", SourceName);
+                HideSplit(split, slots);
+            }
+        }
+
+        private static void HideSplit(RibbonSplitButton split, IReadOnlyList<RibbonButton> slots)
+        {
+            split.Visible = false;
+            foreach (var slot in slots) slot.Visible = false;
         }
 
         private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
@@ -1406,8 +1562,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         private void OnDynamicButtonClick(object sender, RibbonControlEventArgs e)
         {
-            var btn = sender as RibbonButton;
-            string tag = btn?.Tag?.ToString() ?? "";
+            string tag = (sender as RibbonComponent)?.Tag?.ToString() ?? "";
 
             int sep = tag.IndexOf('|');
             string actionClass = sep > 0 ? tag.Substring(0, sep) : "Export";
@@ -1466,16 +1621,6 @@ namespace mbiXaddin.UI.Commands
             public bool IsComplete =>
                 Label != null && ScreenTip != null &&
                 SuperTip != null && Icon != null;
-        }
-
-        /// <summary>
-        /// A region entry for the dropdown.
-        /// </summary>
-        public sealed class RegionEntry
-        {
-            public string Code { get; set; }
-            public string DisplayName { get; set; }
-            public override string ToString() => $"{Code} — {DisplayName}";
         }
     }
 }

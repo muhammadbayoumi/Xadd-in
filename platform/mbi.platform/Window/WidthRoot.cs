@@ -15,7 +15,8 @@ namespace mbi.platform.window
     /// (<see cref="DpiScale.ToPixels"/>), and the page takes the rest, so the parts tile the width; the page keeps its
     /// floor within a pixel of that rounding. The sidebar over the page (<see cref="WidthShare.SidebarOverPage"/>) is
     /// drawn on top of the page, which keeps its width. A part with no width is hidden, so it is neither drawn nor read.
-    /// B is 320 open, 48 with its icons only, or hidden (W-S6 part 2a, #807). B, D and D5 are empty places until W-S6
+    /// B is 320 open, 48 with its icons only where <see cref="WindowView.SidebarCollapse"/> chooses them, or hidden (W-S6 part 2a, #807;
+    /// hidden when turned off by default, the owner's decision of 2026-12-18, #807 -7846441125). B, D and D5 are empty places until W-S6
     /// parts 2b, 2c and 4 put their contents in them; each draws its 1-pixel edge on the page's side, which its width
     /// counts. UI thread only.
     /// </summary>
@@ -83,6 +84,9 @@ namespace mbi.platform.window
 
         /// <summary>Whether the sidebar shows its icons only (<see cref="WidthShare.SidebarCompact"/>).</summary>
         public bool SidebarCompact => _share.SidebarCompact;
+
+        /// <summary>What a sidebar turned off leaves beside the page (<see cref="WidthShare.Collapse"/>).</summary>
+        public SidebarCollapse SidebarCollapse => _share.Collapse;
 
         /// <summary>Whether the side pane is open (<see cref="WidthShare.SidePaneOpen"/>).</summary>
         public bool SidePaneOpen => _share.SidePaneOpen;

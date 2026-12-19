@@ -2,7 +2,7 @@
   "_comment": [
     "Authored source of truth for every remote endpoint the add-in talks to.",
     "Shipped as an EmbeddedResource inside the signed assembly - NOT a loose file. Two reasons:",
-    "  1. The six Google Sheet URLs are deliberately kept off disk (SchemaGuard excludes SOURCE_URI from",
+    "  1. The Google Sheet tab URLs are deliberately kept off disk (SchemaGuard excludes SOURCE_URI from",
     "     _SYS_DATA_SOURCES and SqlBuilderService states it is RAM-only). A loose JSON listing them would",
     "     quietly reverse that decision.",
     "  2. The first read happens on Excel's UI thread during a boot step documented as doing no I/O.",
@@ -29,7 +29,8 @@
     "sysDataSources": "434807667",
     "sysDataMap": "2085184385",
     "sysExportViews": "756534895",
-    "sysRibbonControls": "1089316777"
+    "sysRibbonControls": "1089316777",
+    "sysRegions": "1266685082"
   },
 
   "_pathsComment": "Appended to githubRaw. iconsBase keeps its trailing slash - IconService concatenates onto it. These follow the mbiX-hub ecosystem layout, where the add-in is one product of four.",

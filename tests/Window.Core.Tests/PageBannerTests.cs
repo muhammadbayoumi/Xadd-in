@@ -194,6 +194,55 @@ namespace Window.Core.Tests
             Assert.Same(create, page.EmptyAction);
         }
 
+        // A page's banners and its empty state run their actions at once; only A2 and ⋯ More's actions are asked first,
+        // by the window's confirm (W-S6 part 3, #903).
+        private static PageAction AsksFirst(string id)
+        {
+            return new PageAction(id, "Overwrite the schedule", null, new ButtonAction(() => { }, confirmText: "Overwrite the schedule?"));
+        }
+
+        [Fact]
+        public void A_banner_refuses_an_action_that_asks_first()
+        {
+            var retry = new PageAction("rebarx.retry", "Try again", null, Job());
+
+            var error = Assert.Throws<ArgumentException>(
+                () => new PageBanner("area.failed", "The area failed.", BannerKind.StopsWork, new[] { retry, AsksFirst("rebarx.overwrite") }));
+
+            Assert.Equal("actions", error.ParamName);
+            Assert.StartsWith("A banner runs its actions at once, and 'rebarx.overwrite' asks first", error.Message);
+        }
+
+        [Fact]
+        public void A_banner_keeps_an_action_whose_use_is_not_decided()
+        {
+            var later = new PageAction("rebarx.later", "Later", null, null);
+
+            var banner = new PageBanner("area.failed", "The area failed.", BannerKind.Warning, new[] { later });
+
+            Assert.Same(later, banner.Actions[0]);
+        }
+
+        [Fact]
+        public void A_page_refuses_an_empty_action_that_asks_first()
+        {
+            var error = Assert.Throws<ArgumentException>(
+                () => new WindowPage("rebarx.piles", "Piles", emptyAction: AsksFirst("rebarx.overwrite")));
+
+            Assert.Equal("emptyAction", error.ParamName);
+            Assert.StartsWith("A page's empty state runs its actions at once, and 'rebarx.overwrite' asks first", error.Message);
+        }
+
+        [Fact]
+        public void A_page_keeps_an_action_that_asks_first_in_its_own_actions()
+        {
+            PageAction overwrite = AsksFirst("rebarx.overwrite");
+
+            var page = new WindowPage("rebarx.piles", "Piles", actions: new[] { overwrite });
+
+            Assert.Equal(new[] { overwrite }, page.OtherActions);
+        }
+
         [Fact]
         public void A_page_refuses_an_empty_action_with_another_action_s_id()
         {

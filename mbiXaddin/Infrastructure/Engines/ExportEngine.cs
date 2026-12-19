@@ -33,6 +33,7 @@
  *   SOURCE_URI is never exposed. SYS_CONFIG.AllowEdit controls sheet protection.
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
@@ -57,6 +58,7 @@ namespace mbiXaddin.Infrastructure.Engines
     public class ExportEngine
     {
         private const string SourceName = "ExportEngine";
+        private const string NoDataYetText = "\u26A0 No data yet. Sync the data from the ribbon, then open this table again.";
 
         // Enabling Range.WrapText auto-fits the height of EVERY row — an O(rows) pass with no property-set
         // workaround (an explicit pre-set row height does NOT prevent it; measured). It is honored for
@@ -82,19 +84,22 @@ namespace mbiXaddin.Infrastructure.Engines
         private readonly LocalDbManager _db;
         private readonly ISecurityContext _security;
         private readonly MetadataOrchestrator _metaOrchestrator;
+        private readonly ExportRegion _region;
 
         public ExportEngine(
             ILoggerService log,
             IMetadataRegistry registry,
             LocalDbManager db,
             ISecurityContext security,
-            MetadataOrchestrator metaOrchestrator)
+            MetadataOrchestrator metaOrchestrator,
+            ExportRegion region)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _security = security ?? throw new ArgumentNullException(nameof(security));
             _metaOrchestrator = metaOrchestrator ?? throw new ArgumentNullException(nameof(metaOrchestrator));
+            _region = region;
         }
 
         // ════════════════════════════════════════════════════════════
@@ -108,9 +113,9 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             var ctx = ResolveContext(entityKey);
             var view = !string.IsNullOrEmpty(viewKey) ? ctx.GetExportView(viewKey) : null;
-            var data = LoadFromSqlite(entityKey, view);
+            var data = LoadFromSqlite(ctx, view);
             var sheet = CreateSheet(ctx, view);
-            RenderInternal(sheet, ctx, data, view);
+            RenderInternal(sheet, ctx, data, view, fromStore: true);
 
             if (includeLinked)
                 RenderLinkedEntities(ctx, view);
@@ -132,9 +137,9 @@ namespace mbiXaddin.Infrastructure.Engines
             string entityKey, ExportFilterQuery filter, bool includeLinked = false)
         {
             var ctx = ResolveContext(entityKey);
-            var data = LoadFromSqlite(entityKey, view: null, filter: filter);
+            var data = LoadFromSqlite(ctx, view: null, filter: filter);
             var sheet = CreateSheet(ctx, null);
-            RenderInternal(sheet, ctx, data);
+            RenderInternal(sheet, ctx, data, fromStore: true);
 
             if (includeLinked) RenderLinkedEntities(ctx, null);
             return sheet;
@@ -153,7 +158,7 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             var ctx = ResolveContext(entityKey);
-            RenderInternal(sheet, ctx, LoadFromSqlite(entityKey));
+            RenderInternal(sheet, ctx, LoadFromSqlite(ctx), fromStore: true);
         }
 
         /// <summary>Renders external DataTable using entity metadata for formatting.</summary>
@@ -247,7 +252,7 @@ namespace mbiXaddin.Infrastructure.Engines
         // CORE RENDER PIPELINE
         // ════════════════════════════════════════════════════════════
 
-        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data, ExportViewEntity view = null)
+        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data, ExportViewEntity view = null, bool fromStore = false)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             string entityKey = ctx.EntityKey;
@@ -303,6 +308,18 @@ namespace mbiXaddin.Infrastructure.Engines
                         ApplyTruncationNotice(sheet, entityKey, visibleCols.Count, rowsWritten);
                         Mark("Truncated");
                     }
+                    // #279: a table whose data never arrived says so where its rows would be, instead of opening empty.
+                    if (fromStore && rowsWritten == 0 && !DataArrived(entityKey))
+                    {
+                        ApplyNoDataNotice(sheet, entityKey, visibleCols.Count);
+                        Mark("NoData");
+                    }
+                    // #865: the chosen Region left no row; say so instead of opening an empty sheet.
+                    else if (fromStore && rowsWritten == 0 && !data.ReadFailed && RegionColumn(ctx) != null)
+                    {
+                        ApplyNoRowsNotice(sheet, entityKey, visibleCols.Count);
+                        Mark("NoRows");
+                    }
                     // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
                     // footer down), so it must run before protection (insert fails on a locked sheet) and
                     // before freeze (which is then offset to keep tracking the real column-header row).
@@ -356,7 +373,7 @@ namespace mbiXaddin.Infrastructure.Engines
                             "exporting the full table. Check IS_ACTIVE/ENTITY_KEY in SYS_EXPORT_VIEWS (or refresh metadata if just added).",
                             SourceName);
                     var linkedSheet = CreateSheet(linkedCtx, linkedView);
-                    RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(link.EntityKey, linkedView), linkedView);
+                    RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(linkedCtx, linkedView), linkedView, fromStore: true);
                     _log.LogInfo($"[{ctx.EntityKey}] Linked entity '{link.EntityKey}' rendered.", SourceName);
                 }
                 catch (Exception ex)
@@ -1094,6 +1111,53 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         /// <summary>
+        /// #279: writes a warning line in row 2, under the column headers, when a table read from the local
+        /// store has no rows and its data has never arrived. With no rows no Excel table is made, so the row
+        /// is free; the footer starts below it.
+        /// </summary>
+        private void ApplyNoDataNotice(Worksheet sheet, string entityKey, int colCount)
+        {
+            _log.LogInfo($"[{entityKey}] No data yet: the table's data has never arrived.", SourceName);
+            TryApply(entityKey, "NoDataNotice", () =>
+                WriteBannerLine(sheet, 2, Math.Max(colCount, 1), NoDataYetText,
+                    "Warning", baseSize: 9, center: false));
+        }
+
+        /// <summary>
+        /// #865: writes the owner's line in row 2 when the Region chosen on the RateX tab leaves no row,
+        /// mirroring ApplyNoDataNotice.
+        /// </summary>
+        private void ApplyNoRowsNotice(Worksheet sheet, string entityKey, int colCount)
+        {
+            _log.LogInfo($"[{entityKey}] No rows for region '{_region.Code}'.", SourceName);
+            TryApply(entityKey, "NoRowsNotice", () =>
+                WriteBannerLine(sheet, 2, Math.Max(colCount, 1), _region.NoRowsLine(),
+                    "Warning", baseSize: 9, center: false));
+        }
+
+        /// <summary>The table's country column when the chosen Region filters it: null for Global, or for a
+        /// table with no COUNTRY column.</summary>
+        private string RegionColumn(TableMetadataContext ctx)
+        {
+            if (_region == null || ctx == null) return null;
+            ctx.ColumnByRole.TryGetValue(SemanticRole.COUNTRY, out var col);
+            return _region.FilterColumn(col?.ATTRIBUTE_KEY);
+        }
+
+        private bool DataArrived(string entityKey)
+        {
+            try
+            {
+                return SyncStatus.DataArrived(_db.GetEntitySyncStates(entityKey)?.Select(s => s.SyncStatus));
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[{entityKey}] Could not read the sync state: {ex.Message}", SourceName);
+                return true;   // unsure: say nothing rather than something that may be wrong
+            }
+        }
+
+        /// <summary>
         /// Splits banner text into one entry per line (\n, CRLF or CR). Each line is written to its own
         /// worksheet row — the author controls every line break with \n in the config text.
         /// </summary>
@@ -1260,8 +1324,9 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         private UnifiedData LoadFromSqlite(
-            string entityKey, ExportViewEntity view = null, ExportFilterQuery filter = null)
+            TableMetadataContext ctx, ExportViewEntity view = null, ExportFilterQuery filter = null)
         {
+            string entityKey = ctx.EntityKey;
             try
             {
                 // A generated filter and an authored view filter are mutually exclusive by construction:
@@ -1271,6 +1336,10 @@ namespace mbiXaddin.Infrastructure.Engines
                     ? filter.Where
                     : (view != null && view.HasFilter ? view.WHERE_FILTER : null);
                 string sortBy = view != null && view.HasSortBy ? view.SORT_BY : null;
+                // #865: with a country chosen in Region, keep only its rows in a table that has a COUNTRY column.
+                string country = RegionColumn(ctx);
+                if (country != null)
+                    whereFilter = ExportQuerySql.WithRegion(whereFilter, country);
                 // Cap the read at MaxExportRows so the DataTable can never grow unbounded. The +1 is a
                 // truncation probe: if the table has more than the cap, one extra row comes back and
                 // WriteDataRows (which stops at MaxExportRows) leaves rowsWritten < data.RowCount, which
@@ -1279,9 +1348,14 @@ namespace mbiXaddin.Infrastructure.Engines
 
                 // The generated fragment references only parameter NAMES; the values are bound here and
                 // never touch the SQL text.
-                var dt = (filter != null && filter.Parameters != null && filter.Parameters.Count > 0)
-                    ? _db.ExecuteDataTable(sql, filter.Parameters.Select(
-                          kv => new System.Data.SQLite.SQLiteParameter(kv.Key, kv.Value)).ToArray())
+                var parameters = new List<System.Data.SQLite.SQLiteParameter>();
+                if (filter != null && filter.Parameters != null)
+                    parameters.AddRange(filter.Parameters.Select(
+                        kv => new System.Data.SQLite.SQLiteParameter(kv.Key, kv.Value)));
+                if (country != null)
+                    parameters.Add(new System.Data.SQLite.SQLiteParameter(ExportQuerySql.RegionParameter, _region.Key));
+                var dt = parameters.Count > 0
+                    ? _db.ExecuteDataTable(sql, parameters.ToArray())
                     : _db.ExecuteDataTable(sql);
                 // Defect #8: BuildSelect is SELECT *, so drop the hidden row-provenance column before it
                 // can leak into the exported sheet — it is bookkeeping, not user data.
@@ -1292,7 +1366,7 @@ namespace mbiXaddin.Infrastructure.Engines
             catch (Exception ex)
             {
                 _log.LogWarning($"[{entityKey}] Failed to load from SQLite: {ex.Message}", SourceName);
-                return UnifiedData.Empty;
+                return UnifiedData.Failed;
             }
         }
 
@@ -1377,6 +1451,15 @@ namespace mbiXaddin.Infrastructure.Engines
 
             public int RowCount => _table?.Rows.Count ?? _rows?.Count ?? 0;
             public static UnifiedData Empty => new UnifiedData();
+
+            /// <summary>
+            /// #952 review: a read that threw. It has no rows like Empty, but no notice may read it as
+            /// "the country has no rows": the error is in the log, and the sheet must not tell the user to
+            /// choose Global for it.
+            /// </summary>
+            public static UnifiedData Failed => new UnifiedData { ReadFailed = true };
+
+            public bool ReadFailed { get; private set; }
 
             private UnifiedData() { }
             public UnifiedData(System.Data.DataTable dt) { _table = dt ?? throw new ArgumentNullException(nameof(dt)); }

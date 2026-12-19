@@ -58,7 +58,12 @@ namespace mbiXaddin
             this.mnuSubContractor = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
-            this.btnDiesel = this.Factory.CreateRibbonButton();
+            this.splitDiesel = this.Factory.CreateRibbonSplitButton();
+            this.splitDieselView1 = this.Factory.CreateRibbonButton();
+            this.splitDieselView2 = this.Factory.CreateRibbonButton();
+            this.splitDieselView3 = this.Factory.CreateRibbonButton();
+            this.splitDieselView4 = this.Factory.CreateRibbonButton();
+            this.splitDieselView5 = this.Factory.CreateRibbonButton();
             this.mnuFuel = this.Factory.CreateRibbonMenu();
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
@@ -82,8 +87,11 @@ namespace mbiXaddin
             this.tabModule = this.Factory.CreateRibbonTab();
             this.grpStationX = this.Factory.CreateRibbonGroup();
             this.btnStationX = this.Factory.CreateRibbonButton();
+            this.grpRebarX = this.Factory.CreateRibbonGroup();
+            this.btnRebarX = this.Factory.CreateRibbonButton();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
             this.mnuAashto = this.Factory.CreateRibbonMenu();
+            this.mnuSbc = this.Factory.CreateRibbonMenu();
             this.group11 = this.Factory.CreateRibbonGroup();
             this.mnuEgypt = this.Factory.CreateRibbonMenu();
             this.grpSaudiArabia = this.Factory.CreateRibbonGroup();
@@ -127,6 +135,7 @@ namespace mbiXaddin
             this.grpCodesLibrary.SuspendLayout();
             this.tabModule.SuspendLayout();
             this.grpStationX.SuspendLayout();
+            this.grpRebarX.SuspendLayout();
             this.group11.SuspendLayout();
             this.grpSaudiArabia.SuspendLayout();
             this.grpUnitedArabEmirates.SuspendLayout();
@@ -313,7 +322,7 @@ namespace mbiXaddin
             // group5
             // 
             this.group5.Items.Add(this.btnLiquidBitumen);
-            this.group5.Items.Add(this.btnDiesel);
+            this.group5.Items.Add(this.splitDiesel);
             this.group5.Items.Add(this.mnuFuel);
             this.group5.Label = "Hydrocarbon and Energy Hub";
             this.group5.Name = "group5";
@@ -325,12 +334,52 @@ namespace mbiXaddin
             this.btnLiquidBitumen.Name = "btnLiquidBitumen";
             this.btnLiquidBitumen.ShowImage = true;
             // 
-            // btnDiesel
+            // splitDiesel
             // 
-            this.btnDiesel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.btnDiesel.Label = "Diesel";
-            this.btnDiesel.Name = "btnDiesel";
-            this.btnDiesel.ShowImage = true;
+            this.splitDiesel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.splitDiesel.Items.Add(this.splitDieselView1);
+            this.splitDiesel.Items.Add(this.splitDieselView2);
+            this.splitDiesel.Items.Add(this.splitDieselView3);
+            this.splitDiesel.Items.Add(this.splitDieselView4);
+            this.splitDiesel.Items.Add(this.splitDieselView5);
+            this.splitDiesel.Label = "Diesel";
+            this.splitDiesel.Name = "splitDiesel";
+            this.splitDiesel.Visible = false;
+            // 
+            // splitDieselView1
+            // 
+            this.splitDieselView1.Label = "View 1";
+            this.splitDieselView1.Name = "splitDieselView1";
+            this.splitDieselView1.ShowImage = true;
+            this.splitDieselView1.Visible = false;
+            // 
+            // splitDieselView2
+            // 
+            this.splitDieselView2.Label = "View 2";
+            this.splitDieselView2.Name = "splitDieselView2";
+            this.splitDieselView2.ShowImage = true;
+            this.splitDieselView2.Visible = false;
+            // 
+            // splitDieselView3
+            // 
+            this.splitDieselView3.Label = "View 3";
+            this.splitDieselView3.Name = "splitDieselView3";
+            this.splitDieselView3.ShowImage = true;
+            this.splitDieselView3.Visible = false;
+            // 
+            // splitDieselView4
+            // 
+            this.splitDieselView4.Label = "View 4";
+            this.splitDieselView4.Name = "splitDieselView4";
+            this.splitDieselView4.ShowImage = true;
+            this.splitDieselView4.Visible = false;
+            // 
+            // splitDieselView5
+            // 
+            this.splitDieselView5.Label = "View 5";
+            this.splitDieselView5.Name = "splitDieselView5";
+            this.splitDieselView5.ShowImage = true;
+            this.splitDieselView5.Visible = false;
             // 
             // mnuFuel
             // 
@@ -488,6 +537,7 @@ namespace mbiXaddin
             // tabModule
             // 
             this.tabModule.Groups.Add(this.grpStationX);
+            this.tabModule.Groups.Add(this.grpRebarX);
             this.tabModule.Label = "Module";
             this.tabModule.Name = "tabModule";
             this.tabModule.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
@@ -506,6 +556,20 @@ namespace mbiXaddin
             this.btnStationX.Label = "StationX";
             this.btnStationX.Name = "btnStationX";
             this.btnStationX.ShowImage = true;
+            // 
+            // grpRebarX
+            // 
+            this.grpRebarX.Items.Add(this.btnRebarX);
+            this.grpRebarX.Label = "RebarX";
+            this.grpRebarX.Name = "grpRebarX";
+            this.grpRebarX.Visible = false;
+            // 
+            // btnRebarX
+            // 
+            this.btnRebarX.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnRebarX.Label = "RebarX";
+            this.btnRebarX.Name = "btnRebarX";
+            this.btnRebarX.ShowImage = true;
             // 
             // group8
             // 
@@ -526,6 +590,7 @@ namespace mbiXaddin
             // 
             this.grpCodesLibrary.Items.Add(this.mnuEurocode);
             this.grpCodesLibrary.Items.Add(this.mnuAashto);
+            this.grpCodesLibrary.Items.Add(this.mnuSbc);
             this.grpCodesLibrary.Label = "Codes Library";
             this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
@@ -546,6 +611,15 @@ namespace mbiXaddin
             this.mnuAashto.Name = "mnuAashto";
             this.mnuAashto.ShowImage = true;
             this.mnuAashto.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuSbc
+            // 
+            this.mnuSbc.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuSbc.Dynamic = true;
+            this.mnuSbc.Label = "SBC";
+            this.mnuSbc.Name = "mnuSbc";
+            this.mnuSbc.ShowImage = true;
+            this.mnuSbc.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // group11
             // 
@@ -772,6 +846,8 @@ namespace mbiXaddin
             this.tabModule.PerformLayout();
             this.grpStationX.ResumeLayout(false);
             this.grpStationX.PerformLayout();
+            this.grpRebarX.ResumeLayout(false);
+            this.grpRebarX.PerformLayout();
             this.group11.ResumeLayout(false);
             this.group11.PerformLayout();
             this.grpSaudiArabia.ResumeLayout(false);
@@ -819,7 +895,12 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuExport;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDiesel;
+        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitDiesel;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView1;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView2;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView3;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView5;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLiquidBitumen;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDataExplorer;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
@@ -829,9 +910,12 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabModule;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpStationX;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnStationX;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpRebarX;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnRebarX;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpCodesLibrary;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEurocode;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuAashto;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSbc;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group8;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuMaterial;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuLabor;

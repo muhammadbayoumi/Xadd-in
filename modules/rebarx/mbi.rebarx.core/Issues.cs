@@ -248,6 +248,36 @@ namespace mbi.rebarx.core
         /// so on. A new id, since an id never takes another meaning (#512).
         /// </summary>
         public const string PileLengthsDiffer = "P-07";
+
+        /// <summary>
+        /// C-01, Warning: a row of the pile caps table has no name; the row is left out, its thickness unread, and no pile can
+        /// stand under it. The cell is the row's Cap. The pile caps are the owner's table (#788 issuecomment-7836615841).
+        /// </summary>
+        public const string CapWithoutName = "C-01";
+
+        /// <summary>
+        /// C-02, Warning: two or more rows of the pile caps table share a name, trimmed and ignoring case as a pile names
+        /// it; the first row counts, the later ones' thicknesses are checked and unused (data: cap, count). The cells are
+        /// each row's Cap, in the order of the rows.
+        /// </summary>
+        public const string CapNameRepeated = "C-02";
+
+        /// <summary>
+        /// C-03, Warning: a pile names a cap the pile caps table does not hold, so it stands under none (data: pile, cap). The
+        /// cell is the pile's Cap.
+        /// </summary>
+        public const string UnknownCap = "C-03";
+
+        /// <summary>
+        /// C-04, Warning: a pile type's piles stand under caps of different thickness, so one elevation does not suit them
+        /// all; it draws the thickness most of them have, and of two as common the one whose first pile comes first (the
+        /// owner's answer, #788 issuecomment-7836615841). Raised once per type, as P-07 is (data: type; thicknesses, how
+        /// many; thickness1, piles1, thickness2, piles2 …, from the thinnest, each with its number of piles). Only thicknesses
+        /// within the core's tolerance (1e-6 mm) are one, each the thinnest of its kind. A pile that stands under no cap, or
+        /// under one whose thickness V-01 refused, is in no kind. The cells are the piles' Cap, the piles of thickness1 in
+        /// the order of their rows, then those of thickness2, and so on.
+        /// </summary>
+        public const string CapThicknessesDiffer = "C-04";
     }
 
     /// <summary>Builds issue data written in the invariant culture.</summary>

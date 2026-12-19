@@ -76,6 +76,7 @@ namespace mbiXaddin
         private LocalDbManager _db;
         private ExportEngine _export;
         private RibbonControlService _ribbon;
+        private mbiXaddin.Core.Assets.CountryCatalogSource _countries;   // the Region list's names (#854)
         private IActionRouter _actionRouter;
 
         // ─── Commands ───
@@ -250,9 +251,13 @@ namespace mbiXaddin
             if (_iconCommand != null) _iconCommand.RefreshRequested += OnIconRefreshRequested;
 
             // Dynamic Ribbon control service (menus + buttons)
+            // The Region list's names and keys come from the countries asset (#854), not a database table.
+            // The asset is read in the background; its Changed is subscribed in SubscribeToStateChanges,
+            // once the UI context it marshals to has been captured.
+            _countries = new mbiXaddin.Core.Assets.CountryCatalogSource(
+                AddinServices.Get<mbiXaddin.Core.Assets.IAssetService>(), _logger);
             _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
-                AddinServices.Get<ExportRegion>());
-            _ribbon.UseRegionTable(ExportRegion.ListTable, ExportRegion.CodeColumn, ExportRegion.NameColumn);
+                AddinServices.Get<ExportRegion>(), _countries.Get);
 
             // ── Populate region dropdown immediately ──
             try
@@ -272,8 +277,16 @@ namespace mbiXaddin
             // here ONCE. Label/ScreenTip/SuperTip/Icon/Action all come from the data row (region-aware);
             // on region change they refresh automatically via RebindAllButtons (ddRegion_SelectionChanged
             // and RefreshDynamicRibbon). Add a BindButton line for any further data-driven single button.
-            _ribbon.BindButton(this.btnDiesel);
+            _ribbon.BindSplitButton(this.splitDiesel, new[] { this.splitDieselView1, this.splitDieselView2,
+                this.splitDieselView3, this.splitDieselView4, this.splitDieselView5 });
             _ribbon.BindButton(this.btnLiquidBitumen);
+
+            // ── Bind the library menus' own tooltips the same way (#705) ──
+            // A menu reads its rows only when it opens, too late for the tooltip on its button. Each
+            // menu listed here shows the SCREEN_TIP/SUPER_TIP of the row that stands for it.
+            _ribbon.BindMenu(this.mnuEurocode);
+            _ribbon.BindMenu(this.mnuAashto);
+            _ribbon.BindMenu(this.mnuSbc);
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -574,6 +587,12 @@ namespace mbiXaddin
             // on cached-only ("frozen") data.
             if (_registry != null) _registry.OnRegistryRebuilt += HandleRegistryRebuilt;
 
+            // #854: a finished read of the countries asset refreshes the same way, so the Region list gains
+            // its names. Subscribed here, after _uiContext, so the handler always marshals. A read that ended
+            // before this line is picked up by the refresh at the end of InitializeRibbonCore, or by the
+            // next registry rebuild.
+            if (_countries != null) _countries.Changed += HandleRegistryRebuilt;
+
             // Notifications: hand the control to its presenter and start it. Attach renders once, so a
             // notice posted during startup — before anything was listening — still shows.
             if (_notifications != null && _actionRouter != null)
@@ -634,6 +653,11 @@ namespace mbiXaddin
                 // which fires after BOTH an online sync and an offline cache load. It is no
                 // longer driven from DataSync.Succeeded here, because that transition never
                 // occurs offline and left the ribbon empty on cached-only ("frozen") data.
+
+                // #854: an asset download does not rebuild the registry, so the countries file it brings
+                // (first install; the asset lane's first download) is read here, and the read's Changed
+                // refreshes the Region list.
+                _countries?.AssetsSynced(snap.AssetSync);
 
                 _staleNotifier?.OnStateChanged(snap);
             }
@@ -700,7 +724,7 @@ namespace mbiXaddin
                 // Gated on the LATCH, not on IsBlockedByRequiredUpdate. The sweep below engages on the
                 // latch, and the raw flag drops for the whole Checking / Installing / Error / Idle
                 // window while the lock is still engaged — so this re-assert was skipped in exactly the
-                // window where a rebind had just handed the buttons back, leaving btnDiesel and
+                // window where a rebind had just handed the buttons back, leaving splitDiesel and
                 // btnLiquidBitumen clickable inside an engaged lock.
                 var snap = _state?.Snapshot;
                 if (snap != null && _requiredUpdateLock.IsLocked) ApplyStateToControls(snap);
@@ -730,7 +754,7 @@ namespace mbiXaddin
             || item == this.btnSyncIcons         // IconCommand          (IconButtonPolicy)
             || item == this.btnSyncAssets        // AssetCommand         (AssetButtonView)
             || item == this.mnuNotifications     // NotificationPresenter
-            || item == this.btnDiesel            // RibbonControlService.RebindAllButtons
+            || item == this.splitDiesel          // RibbonControlService.RebindAllButtons
             || item == this.btnLiquidBitumen     //   ""  (re-asserted by RefreshDynamicRibbon)
             || ModuleCatalog.OwnsControl(item.Name);   // ModuleCommand, by its descriptor (design 2.5.5, G4)
 
@@ -753,8 +777,8 @@ namespace mbiXaddin
                 // honour `blocked` themselves; the blocked-loop below still hard-locks every OTHER control
                 // on a required update.
 
-                // NOTE: btnDiesel / btnLiquidBitumen are now data-driven single buttons. Their Enabled
-                // state is owned by RibbonControlService.BindButton (enabled once their _SYS_RIBBON_CONTROLS
+                // NOTE: splitDiesel / btnLiquidBitumen are now data-driven controls. Their Enabled
+                // state is owned by RibbonControlService.BindSplitButton / BindButton (enabled once their _SYS_RIBBON_CONTROLS
                 // row loads after the registry rebuild; disabled when no row matches the region). Clicks are
                 // additionally gated by ActionRouter (no-op until SystemBootState==Ready), and the
                 // blocked-loop below still hard-locks them (and every other control) on a required update.
@@ -802,7 +826,7 @@ namespace mbiXaddin
                     //
                     // It used to write Enabled = true for everything the sweep had recorded, then call
                     // RefreshDynamicRibbon and call that the mitigation. It is not: RefreshDynamicRibbon
-                    // re-asserts only the BindButton-registered controls (btnDiesel, btnLiquidBitumen).
+                    // re-asserts only the bound controls (splitDiesel, btnLiquidBitumen).
                     // The five owner-managed controls were simply force-enabled on a state their owner
                     // never chose — and because the commands subscribe to _state.Changed BEFORE the
                     // ribbon does, the owner had already rendered the CORRECT value earlier in this very
@@ -1188,6 +1212,7 @@ namespace mbiXaddin
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
                 if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A
+                if (_countries != null) _countries.Changed -= HandleRegistryRebuilt;   // #854
                 _notificationUi?.Detach();
                 if (_iconCommand != null) _iconCommand.RefreshRequested -= OnIconRefreshRequested;
 
@@ -1271,9 +1296,10 @@ namespace mbiXaddin
         private IMetadataRegistry GetRegistry() => _registry;
         private LocalDbManager GetDb() => _db;
 
-        // NOTE: btnDiesel / btnLiquidBitumen are no longer hard-coded. They bind to _SYS_RIBBON_CONTROLS
-        // rows (CONTROL_KEY=btnDiesel|btnLiquidBitumen, ACTION_CLASS=ExportService, ACTION_TAG=T_DIESEL|
-        // T_BITUMEN) via _ribbon.BindButton in InitializeCommands. Renaming the table = edit the row.
+        // NOTE: splitDiesel / btnLiquidBitumen are no longer hard-coded. They bind to _SYS_RIBBON_CONTROLS
+        // rows (CONTROL_KEY=splitDiesel, ACTION_CLASS=ViewList, ACTION_TAG=T_DIESEL, via
+        // _ribbon.BindSplitButton; CONTROL_KEY=btnLiquidBitumen, ACTION_CLASS=ExportService,
+        // ACTION_TAG=T_BITUMEN, via _ribbon.BindButton) in InitializeCommands. Renaming the table = edit the row.
 
         private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)
         {

@@ -300,6 +300,7 @@
     <Compile Include="Core\Entities\ConfigKeyAttribute.cs" />
     <Compile Include="Core\Entities\DisplayModels.cs" />
     <Compile Include="Core\Entities\RibbonControlEntity.cs" />
+    <Compile Include="Core\Entities\RegionEntity.cs" />
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
     <Compile Include="Core\Entities\TableDefinitionEntity.cs" />
     <Compile Include="Core\Models\TableMetadataContext.cs" />
@@ -344,6 +345,7 @@
     <Compile Include="UI\TaskPane\Views\EtlInspectorView.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="UI\Commands\MenuRootTips.cs" />
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />
@@ -353,6 +355,8 @@
     <Compile Include="UI\Commands\MenuRowReader.cs" />
     <Compile Include="Core\Assets\Assets.cs" />
     <Compile Include="Core\Assets\AssetHistory.cs" />
+    <Compile Include="Core\Assets\CountryCatalog.cs" />
+    <Compile Include="Core\Assets\CountryCatalogSource.cs" />
     <Compile Include="Infrastructure\Assets\AssetService.cs" />
     <Compile Include="UI\Commands\AssetCommand.cs" />
     <Compile Include="UI\Commands\ModuleCommand.cs" />
@@ -389,6 +393,7 @@
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataOrchestrator.Tier1Schema.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\TsvParser.cs" />
+    <Compile Include="Infrastructure\Services\Sync\Metadata\ConfigKeyRepeats.cs" />
     <Compile Include="Core\Entities\ExportViewEntity.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncManager.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncResults.cs" />
@@ -401,6 +406,7 @@
     <Compile Include="Infrastructure\Services\Ingestion\DecisionFingerprint.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncRequest.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\BatchAccumulator.cs" />
+    <Compile Include="Infrastructure\Services\Ingestion\PrimaryKeyRepeatTracker.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\StreamingTsvReader.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\StagedSourceFile.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\IngestionResult.cs" />
@@ -428,6 +434,7 @@
     <Compile Include="Core\UI\LibraryMenuTree.cs" />
     <Compile Include="Core\UI\ExportTreeBuilder.cs" />
     <Compile Include="Core\UI\ExportFilterSql.cs" />
+    <Compile Include="Core\UI\RegionList.cs" />
     <Compile Include="Core\UI\RequiredUpdateLock.cs" />
     <Compile Include="Core\BootLane.cs" />
     <Compile Include="Core\BootLimits.cs" />
@@ -453,6 +460,9 @@
     <Compile Include="PlatformBridge\ModuleHostAdapter.cs" />
     <Compile Include="PlatformBridge\ModuleBridge.cs" />
     <Compile Include="PlatformBridge\ExcelTables.cs" />
+    <Compile Include="PlatformBridge\ExcelTableRead.cs" />
+    <Compile Include="PlatformBridge\TableReadMap.cs" />
+    <Compile Include="PlatformBridge\ExcelWorkbookTables.cs" />
     <Compile Include="PlatformBridge\ExcelTableSheet.cs" />
     <Compile Include="PlatformBridge\ExcelTableCreation.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetReader.cs" />
@@ -466,6 +476,7 @@
     <Compile Include="PlatformBridge\ShellSettingsFile.cs" />
     <Compile Include="PlatformBridge\ExcelAnchorSource.cs" />
     <Compile Include="PlatformBridge\NativeShellWindowApi.cs" />
+    <Compile Include="PlatformBridge\NativeControlThemeApi.cs" />
     <Compile Include="PlatformBridge\NativeWindowFrameApi.cs" />
     <Compile Include="PlatformBridge\ShellHostServices.cs" />
     <Compile Include="UI\Modules\ModuleSession.cs" />
@@ -585,6 +596,14 @@
     </ProjectReference>
     <ProjectReference Include="..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj">
       <Name>mbi.stationx.ui</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\modules\rebarx\mbi.rebarx.core\mbi.rebarx.core.csproj">
+      <Name>mbi.rebarx.core</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj">
+      <Name>mbi.rebarx.ui</Name>
       <Private>True</Private>
     </ProjectReference>
   </ItemGroup>

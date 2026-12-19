@@ -358,7 +358,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Stores the fetched TIER-1 lists in SQLite — ALL-OR-NOTHING inside one transaction, so a
         /// mid-persist crash/failure can never leave a table truncated-but-empty for the next
         /// offline boot (the previous generation stays intact on rollback).
-        /// Pass NULL for an optional list (views/ribbon) to leave its cached table untouched.
+        /// Pass NULL for an optional list (views/ribbon/regions) to leave its cached table untouched.
         /// SOURCE_URI is excluded from _SYS_DATA_SOURCES (security).
         /// Returns true only when the transaction COMMITTED.
         /// </summary>
@@ -368,7 +368,8 @@ namespace mbiXaddin.Infrastructure.Services
             List<DataSourceEntity> sources,
             List<DataMapEntity> maps,
             List<ExportViewEntity> views,
-            List<RibbonControlEntity> ribbonControls = null)
+            List<RibbonControlEntity> ribbonControls = null,
+            List<RegionEntity> regions = null)
         {
             // Never proceed non-transactionally: if another component holds the shared connection's
             // transaction, skipping this persist keeps the cache last-known-good — strictly better
@@ -396,6 +397,8 @@ namespace mbiXaddin.Infrastructure.Services
                     PersistTable("_SYS_EXPORT_VIEWS", views.Select(e => EntityToRow(e)).ToList());
                 if (ribbonControls != null)
                     PersistTable("_SYS_RIBBON_CONTROLS", ribbonControls.Select(e => EntityToRow(e)).ToList());
+                if (regions != null)
+                    PersistTable("_SYS_REGIONS", regions.Select(e => EntityToRow(e)).ToList());
 
                 if (!_db.Commit())
                     throw new InvalidOperationException("SQLite commit failed (already rolled back).");
@@ -404,7 +407,8 @@ namespace mbiXaddin.Infrastructure.Services
                     $"TIER-1 persisted: Defs={defs.Count} Cols={cols.Count} " +
                     $"Sources={sources.Count} Maps={maps.Count} " +
                     $"Views={(views == null ? "cached" : views.Count.ToString())} " +
-                    $"RibbonControls={(ribbonControls == null ? "cached" : ribbonControls.Count.ToString())}",
+                    $"RibbonControls={(ribbonControls == null ? "cached" : ribbonControls.Count.ToString())} " +
+                    $"Regions={(regions == null ? "cached" : regions.Count.ToString())}",
                     SourceName);
                 return true;
             }

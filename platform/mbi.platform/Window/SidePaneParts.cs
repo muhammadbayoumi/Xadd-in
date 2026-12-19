@@ -302,9 +302,10 @@ namespace mbi.platform.window
         {
             AccessibleName = name,
             ShowItemToolTips = true,
-            BackColor = theme.Background,
+            // C's choice menu's look (W-S6 part 3, #940): the popover fill and the border-role edge (Supabase DropdownMenu).
+            BackColor = theme.Page.Popover,
             ForeColor = theme.Foreground,
-            Renderer = new WindowRenderer(theme, () => dpi),
+            Renderer = new WindowRenderer(theme, () => dpi, new MenuColours(theme, theme.Page)),
         };
 
         private static ToolStripMenuItem Slot(ButtonSlot slot, bool open, WindowTheme theme, int dpi, List<Image> images)

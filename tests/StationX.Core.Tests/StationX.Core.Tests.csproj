@@ -33,6 +33,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\ModuleProjectMentions.cs" Link="Shared\ModuleProjectMentions.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The study's ten vector files (schema stationx-geometry-vectors/1), committed unchanged. -->
     <None Include="vectors\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

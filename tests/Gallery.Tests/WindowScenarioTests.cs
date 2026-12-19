@@ -17,10 +17,24 @@ namespace Gallery.Tests
     public class WindowScenarioTests
     {
         [Fact]
-        public void The_window_is_captured_in_Clay_light_and_Clay_dark_open_with_its_icons_and_over_the_page()
+        public void The_window_is_captured_in_Clay_light_and_Clay_dark_open_hidden_with_its_icons_over_the_page_and_in_C_s_states()
         {
             Assert.Equal(
-                new[] { "clay-light", "clay-dark", "clay-light-icons", "clay-dark-icons", "clay-light-over-page", "clay-dark-over-page" },
+                new[]
+                {
+                    "clay-light", "clay-dark", "clay-light-hidden", "clay-dark-hidden", "clay-light-icons", "clay-dark-icons",
+                    "clay-light-over-page", "clay-dark-over-page",
+                    "clay-light-account-long", "clay-dark-account-long", "clay-light-account-arabic",
+                    "clay-light-no-account", "clay-dark-no-account", "contrast",
+                    // C's banners and states (W-S6 part 3, #903), in each Clay pack.
+                    "clay-light-empty-menu", "clay-light-loading", "clay-light-banners", "clay-light-banners-loading",
+                    "clay-light-kinds", "clay-light-read-only-later", "clay-light-close-hover", "clay-light-close-focus",
+                    "clay-light-arabic", "clay-light-kinds-scrolled", "clay-light-kinds-scrolled-then-fits",
+                    "clay-dark-empty-menu", "clay-dark-loading", "clay-dark-banners", "clay-dark-banners-loading",
+                    "clay-dark-kinds", "clay-dark-read-only-later", "clay-dark-close-hover", "clay-dark-close-focus",
+                    "clay-dark-arabic", "clay-dark-kinds-scrolled", "clay-dark-kinds-scrolled-then-fits",
+                    "clay-light-empty-text", "clay-light-side-pane", "clay-dark-side-pane", "contrast-kinds",
+                },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
 
@@ -38,10 +52,11 @@ namespace Gallery.Tests
                 Assert.NotNull(window.Frame);
                 Assert.False(window.Visible);
                 // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at
-                // 701, where B1a shows its icons and B1b is not shown; over the page both show.
-                string[] parts = { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" };
-                if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a" }).ToArray();
-                if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b" }).ToArray();
+                // 701, where B1a shows its icons and B1b is not shown; over the page both show. The open page has no body, so C
+                // draws its empty state (W-S6 part 3, #903).
+                string[] parts = { "CaptionButtons", "EmptyState", "StatusLine", "The window", "TopRow", "WidthRoot" };
+                if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B2" }).ToArray();
+                if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b", "B2" }).ToArray();
                 Assert.Equal(
                     parts.OrderBy(e => e, StringComparer.Ordinal).ToArray(),
                     scenario.Markers(form).Select(m => m.Element).OrderBy(e => e, StringComparer.Ordinal).ToArray());
@@ -163,6 +178,30 @@ namespace Gallery.Tests
             });
         }
 
+        // Turned off by the toggle wider than 700, the sidebar hides fully by default, and the page takes the whole width
+        // (#807 -7846441125).
+        [Theory]
+        [InlineData("clay-light-hidden")]
+        [InlineData("clay-dark-hidden")]
+        public void The_hidden_state_is_pictured_wider_than_700_with_the_page_taking_the_whole_width(string state)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                Assert.Equal(new[] { "701x480", "1100x600" }, scenario.Sizes.Select(z => z.Name).ToArray());
+                foreach (ScenarioSize size in scenario.Sizes)
+                {
+                    using (Form form = ScenarioHost.Build(scenario, size))
+                    {
+                        Assert.DoesNotContain(scenario.Markers(form), m => m.Element == "Sidebar");
+                        Control root = scenario.Markers(form).Single(m => m.Element == "WidthRoot").Control;
+                        // A window never shown reads every part as not visible, so the page is found by its bounds.
+                        Assert.Contains(root.Controls.Cast<Control>(), c => c.Left == 0 && c.Width == root.Width);
+                    }
+                }
+            });
+        }
+
         [Theory]
         [InlineData("clay-light-over-page")]
         [InlineData("clay-dark-over-page")]
@@ -186,6 +225,111 @@ namespace Gallery.Tests
                     Assert.Equal(new[] { "RebarX" }, pages.Nodes.Cast<TreeNode>().Select(n => n.Text));
                 }
             });
+        }
+
+        // B2 (part 2c, #807): every state shows the fixture account; its own states, at 701 where the sidebar first shows,
+        // show the longest words, a right-to-left name, the product where nobody is signed in, and Windows' contrast colours.
+        [Theory]
+        [InlineData("clay-light", "Fixture User \u00B7 Premium")]
+        [InlineData("clay-dark-over-page", "Fixture User \u00B7 Premium")]
+        [InlineData("clay-light-account-long", "Fixture: a registered name long enough to need the ellipsis \u00B7 Premium (Unverified)")]
+        [InlineData("clay-dark-account-long", "Fixture: a registered name long enough to need the ellipsis \u00B7 Premium (Unverified)")]
+        [InlineData("clay-light-account-arabic", "\u0645\u0633\u062A\u062E\u062F\u0645 \u062A\u062C\u0631\u064A\u0628\u064A \u00B7 Standard")]
+        [InlineData("clay-light-no-account", "RebarX")]
+        [InlineData("clay-dark-no-account", "RebarX")]
+        [InlineData("contrast", "Fixture User \u00B7 Premium")]
+        public void B2_shows_each_state_s_account_at_the_sidebar_s_foot(string state, string line)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                // At 701, where the sidebar first shows; the over-page state is pictured at 700 only, the sidebar over the page.
+                ScenarioSize size = scenario.Sizes.FirstOrDefault(z => z.Name == "701x480") ?? scenario.Sizes.Single();
+                if (!state.EndsWith("-over-page")) Assert.Equal("701x480", size.Name);
+                using (Form form = ScenarioHost.Build(scenario, size))
+                {
+                    var foot = (ToolStrip)scenario.Markers(form).Single(m => m.Element == "B2").Control;
+                    ToolStripItem account = Assert.Single(foot.Items.Cast<ToolStripItem>());
+                    Assert.Equal(line, account.Text);
+                    if (state == "contrast") Assert.Equal(SystemColors.Window, foot.BackColor);
+                }
+            });
+        }
+
+        // C's states (W-S6 part 3, #903): the banners the state shows, pinned first, then the empty state or the skeleton under
+        // them. The skeleton is built still: the gallery reads Windows' animation as off, so a capture never catches a pulse.
+        [Theory]
+        [InlineData("clay-light-empty-menu", "", "EmptyState")]
+        [InlineData("clay-light-loading", "", "Skeleton")]
+        [InlineData("clay-dark-banners", "The workbook is read-only|Fixture: 2 choice lists", "EmptyState")]
+        [InlineData("clay-dark-banners-loading", "The workbook is read-only|Fixture: 2 choice lists", "Skeleton")]
+        [InlineData("clay-light-kinds", "Fixture: Excel is busy|Fixture: 3 piles|Fixture: 2 choice lists", "EmptyState")]
+        [InlineData("contrast-kinds", "Fixture: Excel is busy|Fixture: 3 piles|Fixture: 2 choice lists", "EmptyState")]
+        public void C_s_states_show_their_banners_then_the_empty_state_or_the_skeleton(string state, string banners, string under)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                using (Form form = ScenarioHost.Build(scenario, scenario.Sizes[0]))
+                {
+                    Marker[] markers = scenario.Markers(form).ToArray();
+                    // Each banner is named by its words, read top to bottom; the one that stops the work comes first.
+                    string[] shown = markers.Where(m => m.Element == "BannerBar").OrderBy(m => TopIn(form, m.Control))
+                        .Select(m => m.Control.AccessibleName).ToArray();
+                    string[] wanted = banners.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+                    Assert.Equal(wanted.Length, shown.Length);
+                    for (int i = 0; i < wanted.Length; i++) Assert.StartsWith(wanted[i], shown[i], StringComparison.Ordinal);
+                    Assert.Single(markers, m => m.Element == under);
+                    Control skeleton = markers.SingleOrDefault(m => m.Element == "Skeleton")?.Control;
+                    if (skeleton != null) Assert.False(Pulses(skeleton));
+                }
+            });
+        }
+
+        // A part's top in the window: a window never shown has no screen place, so its parents' tops are added.
+        private static int TopIn(Form form, Control part)
+        {
+            int top = 0;
+            for (Control c = part; c != null && c != form; c = c.Parent) top += c.Top;
+            return top;
+        }
+
+        // The platform's own part, read by its internal property: whether its bars pulse.
+        private static bool Pulses(Control skeleton) => (bool)skeleton.GetType()
+            .GetProperty("Pulses", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(skeleton);
+
+        // The empty state holds RebarX's choice then its action (6e2, #497); the action reads its place, so it is inactive
+        // while a banner stops the work, with its reason on its own line under its name (W-S6 part 3, #903).
+        [Fact]
+        public void The_empty_state_s_action_is_inactive_while_a_banner_stops_the_work()
+        {
+            Sta.Run(() =>
+            {
+                Scenario open = Scenario("clay-light-empty-menu");
+                using (Form form = ScenarioHost.Build(open, open.Sizes[0]))
+                {
+                    Control action = Descendants(form).Single(c => c.Name == "C1.action");
+                    Assert.True(action.Enabled);
+                    Assert.Equal("Choose element", Descendants(form).Single(c => c.Name == "C1.choice").AccessibleName);
+                }
+                Scenario banners = Scenario("clay-light-banners");
+                using (Form form = ScenarioHost.Build(banners, banners.Sizes[0]))
+                {
+                    Control action = Descendants(form).Single(c => c.Name == "C1.action");
+                    Assert.False(action.Enabled);
+                    // The fixture gives no reason, so the window says its own: "Not available yet" (WindowWords.NotDecided).
+                    Assert.Equal("Not available yet", action.AccessibleDescription);
+                }
+            });
+        }
+
+        private static System.Collections.Generic.IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control grandchild in Descendants(child)) yield return grandchild;
+            }
         }
 
         private static Scenario Scenario(string state) =>

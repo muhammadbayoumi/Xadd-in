@@ -253,6 +253,23 @@ namespace mbiXaddin.Core.Entities
         [JsonProperty("ICON")]
         public string ICON { get; set; }
 
+        // ── A library menu's footer (#707, owner 2026-12-19) ──
+        // Read only from the row that stands for the whole menu (MenuRootTips.RootRow). Under the count the
+        // menu shows "Source: <SOURCE>" and "Latest edition: <LATEST_EDITION> (<LATEST_YEAR>)", and adds
+        // " · not in this library" when LATEST_YEAR is newer than every MENU_EDITION_YEAR in its rows.
+
+        /// <summary>Who publishes the documents, e.g. "European Committee for Standardization (CEN)".</summary>
+        [JsonProperty("SOURCE")]
+        public string SOURCE { get; set; }
+
+        /// <summary>The name of the newest edition the publisher has issued, e.g. "10th Edition".</summary>
+        [JsonProperty("LATEST_EDITION")]
+        public string LATEST_EDITION { get; set; }
+
+        /// <summary>The newest edition's year, e.g. "2024". Text, read by LibraryMenuFooter.Year.</summary>
+        [JsonProperty("LATEST_YEAR")]
+        public string LATEST_YEAR { get; set; }
+
         // ============================================================
         // SECTION 6: CONTROL
         // ============================================================

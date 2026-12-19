@@ -116,7 +116,7 @@ namespace mbiXaddin.PlatformBridge
         {
             if (_shell != null) return _shell;
             ILoggerService logger = Resolve<ILoggerService>();
-            var services = new ShellHostServices(logger, () => Globals.ThisAddIn.Application);
+            var services = new ShellHostServices(logger, () => Globals.ThisAddIn.Application, () => Resolve<IAddinState>()?.Snapshot);
             _shellServices = services;
             _anchors = services.ExcelAnchors;
             SynchronizationContext uiContext = Bootstrapper.UiContext;
@@ -126,6 +126,10 @@ namespace mbiXaddin.PlatformBridge
             _shell = new ShellHost(
                 services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
                 createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
+            // B2's account follows the licence as the ribbon's button does (#922 gate): Changed already arrives on the UI
+            // thread (AddinState.Notify), and the shell redraws only when the account it shows has changed.
+            IAddinState state = Resolve<IAddinState>();
+            if (state != null) state.Changed += _ => _shell?.AccountChanged();
             return _shell;
         }
 
@@ -245,9 +249,14 @@ namespace mbiXaddin.PlatformBridge
                 // (made on Excel's thread) only inside Write, after its thread check (#638).
                 var resultSheets = new ExcelResultSheets(
                     () => { Shell(); return _shellServices; }, logger, Thread.CurrentThread.ManagedThreadId);
+                // One IWorkbookTables for every module, made and checked the same way: SH-4's read slice (#139), which a
+                // module's window shows its tables through (RebarX R4, #310).
+                var workbookTables = new ExcelWorkbookTables(
+                    () => { Shell(); return _shellServices; }, Thread.CurrentThread.ManagedThreadId);
                 _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>
                 {
                     { typeof(IResultSheets), () => resultSheets },
+                    { typeof(IWorkbookTables), () => workbookTables },
                 });
             }
 

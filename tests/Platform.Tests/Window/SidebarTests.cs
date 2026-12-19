@@ -44,7 +44,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void B1a_draws_the_list_s_six_places_in_order_each_inactive_with_its_reason()
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 ToolStripItem[] items = sidebar.TopBlock.Items.Cast<ToolStripItem>().ToArray();
                 Assert.Equal(new[] { "b1a.new", "b1a.search", "b1a.projects", "b1a.artifacts", "b1a.plugins", "b1a.more" },
@@ -53,7 +53,7 @@ namespace Platform.Tests.Window
                 Assert.All(items, item => Assert.False(item.Enabled));
                 // New to Plugins: their use is not decided (#267). More is decided, and has no item to show yet.
                 Assert.All(items.Take(5), item => Assert.Equal(WindowWords.NotDecided, item.AccessibleDescription));
-                Assert.Equal(item(items, "b1a.more").AccessibleName + ": " + item(items, "b1a.more").AccessibleDescription,
+                Assert.Equal(item(items, "b1a.more").AccessibleName + "\n" + item(items, "b1a.more").AccessibleDescription,
                     item(items, "b1a.more").ToolTipText);
                 Assert.IsType<ToolStripDropDownButton>(item(items, "b1a.more"));
                 Assert.All(items, item => Assert.NotNull(item.Image));
@@ -65,7 +65,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void B1a_shows_its_words_while_open_and_its_icons_only_at_48_where_B1b_is_not_shown()
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 sidebar.Bounds = new Rectangle(0, 0, 320, 600);
                 sidebar.PerformLayout();
@@ -101,7 +101,7 @@ namespace Platform.Tests.Window
         [InlineData(192, 64, 6 * 64 + 32)]
         public void The_sidebar_s_rows_are_32_tall_at_the_DPI(int dpi, int row, int block)
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 sidebar.Bounds = new Rectangle(0, 0, 480, 900);
                 sidebar.ApplyDpi(dpi);
@@ -242,15 +242,15 @@ namespace Platform.Tests.Window
                 Assert.Equal("rebarx.schedule", view.OpenPageId);
                 Assert.Same(tree.Find("rebarx.schedule"), tree.SelectedNode);
                 Assert.Equal(new[] { "rebarx.schedule" }, bodies.Asked);
-                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.PageContent.Controls.Cast<Control>());
 
                 tree.SelectedNode = tree.Find("rebarx.inputs");
                 Assert.Equal("rebarx.inputs", view.OpenPageId);
-                Assert.Equal(new[] { bodies.Made["rebarx.inputs"] }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { bodies.Made["rebarx.inputs"] }, view.PageContent.Controls.Cast<Control>());
 
                 tree.SelectedNode = tree.Find("rebarx.schedule");
                 Assert.Equal(new[] { "rebarx.schedule", "rebarx.inputs" }, bodies.Asked);
-                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { bodies.Made["rebarx.schedule"] }, view.PageContent.Controls.Cast<Control>());
             }
             Assert.All(bodies.Made.Values, body => Assert.True(body.IsDisposed));
         }
@@ -279,6 +279,7 @@ namespace Platform.Tests.Window
             using (WindowView view = OpenRebarX(window, 1000, new PageBodies()))
             {
                 Sidebar sidebar = SidebarOf(view);
+                view.SidebarCollapse = SidebarCollapse.Icons;
                 Assert.False(sidebar.Compact);
                 Top(view).A1.Items[WindowButtons.SidebarToggleId].PerformClick();
                 Assert.True(view.WidthRoot.SidebarCompact);
@@ -294,7 +295,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void F6_takes_the_sidebar_by_its_pages()
         {
-            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null)))
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
             {
                 Assert.Null(WindowView.FirstActing(sidebar.TopBlock));
                 // A strip that is a tab stop can be selected: B1a is one only while an item of it acts.
@@ -425,7 +426,7 @@ namespace Platform.Tests.Window
                 Assert.Null(tree.Find("rebarx.schedule"));
                 Assert.True(schedule.IsDisposed);
                 Assert.False(inputs.IsDisposed);
-                Assert.Equal(new[] { inputs }, view.Page.Controls.Cast<Control>());
+                Assert.Equal(new[] { inputs }, view.PageContent.Controls.Cast<Control>());
 
                 bodies.Drawn = RebarX(issues: 5);
                 view.Redraw(info);
@@ -447,7 +448,7 @@ namespace Platform.Tests.Window
                 bodies.Drawn = new WindowContent(new PageGroup[0]);
                 view.Redraw(info);
                 Assert.Null(view.OpenPageId);
-                Assert.Empty(view.Page.Controls);
+                Assert.Empty(view.PageContent.Controls);
                 Assert.Null(tree.SelectedNode);
             }
         }
@@ -510,7 +511,7 @@ namespace Platform.Tests.Window
         {
             int pressed = 0;
             var b1a = new ButtonPart("B1a", id => id == WindowButtons.SidebarMoreId ? new ButtonAction(() => pressed++) : null);
-            using (var sidebar = new Sidebar(Dark, b1a))
+            using (var sidebar = new Sidebar(Dark, b1a, new ButtonPart("B2", id => null)))
             {
                 ToolStripItem more = sidebar.TopBlock.Items[WindowButtons.SidebarMoreId];
                 Assert.True(more.Enabled);

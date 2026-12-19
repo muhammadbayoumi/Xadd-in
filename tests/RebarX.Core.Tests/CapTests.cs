@@ -1,0 +1,311 @@
+using System.Globalization;
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// The pile caps (#788, the owner's «جدول Pile caps (مُوصى به)», issuecomment-7836615841): the piles table names each
+    /// pile's cap, the pile caps table gives each cap its thickness, typed once, and Settings the embedment of the piles'
+    /// heads in the cap. A type's cap is the thickness most of its piles stand under, with the embedment; piles under caps
+    /// of different thickness are warned (C-04). No cap input stops a bar.
+    /// </summary>
+    public class CapTests
+    {
+        private static double Number(Issue issue, string key)
+        {
+            return double.Parse(issue.Data[key], CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The example's two piles, A1 and A2 of P1, each under the cap named, and the caps table given.</summary>
+        private static Input Capped(string a1, string a2, double embedment = 75, params PileCapRow[] caps)
+        {
+            var input = new Input { Preferences = Input.With(embedment: embedment) };
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.5, cap: a1);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5, cap: a2);
+            input.Caps.AddRange(caps);
+            return input;
+        }
+
+        [Fact]
+        public void A_type_whose_piles_stand_under_no_cap_has_no_cap()
+        {
+            PileSchedule schedule = new Input().Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Null(Expect.Type(schedule, "P1").Cap);
+        }
+
+        [Fact]
+        public void A_type_takes_the_thickness_of_its_piles_cap_and_the_embedment_in_settings()
+        {
+            PileSchedule schedule = Capped("PC1", " pc1 ", 75, new PileCapRow(0, "PC1", 1500)).Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeCap cap = Expect.Type(schedule, "P1").Cap;
+            Assert.NotNull(cap);
+            Assert.Equal(1500.0, cap.Thickness);
+            Assert.Equal(75.0, cap.Embedment);
+            Assert.Equal(-2.5, cap.CutOff);          // both piles' cut-off: the cap's levels are known
+        }
+
+        [Theory]
+        [InlineData(-3.0, false)]          // the piles' cut-offs differ
+        [InlineData(-2.5000001, false)]    // by a hair: no tolerance
+        [InlineData(null, false)]          // a blank cut-off
+        [InlineData(-1500.0, true)]        // refused (V-01, below -1000 m)
+        [InlineData(double.NaN, true)]     // both piles refused at one level, -1500: a refused level is no shared cut-off
+        public void A_type_whose_piles_do_not_share_one_known_cut_off_has_none_on_its_cap(double? a2, bool refused)
+        {
+            // The owner's «Real levels» (#788 issuecomment-7864135860): a type whose piles differ is drawn with depths.
+            Input input = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", 1500));
+            if (double.IsNaN(a2 ?? 0)) input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -1500.0, -14.5, cap: "PC1");
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, double.IsNaN(a2 ?? 0) ? -1500.0 : a2, -14.5, cap: "PC1");
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(refused, schedule.Issues.Any(issue => issue.RuleId == "V-01"));
+            PileTypeCap cap = Expect.Type(schedule, "P1").Cap;
+            Assert.Equal(1500.0, cap.Thickness);
+            Assert.Null(cap.CutOff);
+        }
+
+        [Fact]
+        public void A_blank_embedment_is_none()
+        {
+            PileSchedule schedule = Capped("PC1", "PC1", double.NaN, new PileCapRow(0, "PC1", 1500)).Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(0.0, Expect.Type(schedule, "P1").Cap.Embedment);
+        }
+
+        [Fact]
+        public void The_embedment_a_new_project_starts_with_is_75_mm()
+        {
+            Assert.Equal(75, PilePreferences.DefaultEmbedment);
+            Assert.True(double.IsNaN(new PilePreferences(12000, 40, 60, 40, 100).Embedment));
+        }
+
+        [Theory]
+        [InlineData(-1.0)]
+        [InlineData(1000.5)]
+        [InlineData(double.PositiveInfinity)]
+        public void An_impossible_embedment_is_refused_and_stops_no_bar_but_every_cap(double embedment)
+        {
+            PileSchedule schedule = Capped("PC1", "PC1", embedment, new PileCapRow(0, "PC1", 1500)).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Embedment);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal("0", issue.Data["min"]);
+            Assert.Equal("1000", issue.Data["max"]);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Empty(p1.Blocked);
+            Assert.Null(p1.Cap);
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(-1500.0)]
+        [InlineData(10000.5)]
+        [InlineData(double.NaN)]
+        public void An_impossible_thickness_is_refused_on_its_cell_and_its_cap_gives_none(double thickness)
+        {
+            PileSchedule schedule = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", thickness)).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Caps, 0, PileTables.Thickness);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal("true", issue.Data["above"]);
+            Assert.Equal("10000", issue.Data["max"]);
+            Assert.Null(Expect.Type(schedule, "P1").Cap);
+        }
+
+        [Fact]
+        public void A_thickness_of_10000_mm_is_taken()
+        {
+            PileSchedule schedule = Capped("PC1", "PC1", 1000, new PileCapRow(0, "PC1", 10000)).Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(10000.0, Expect.Type(schedule, "P1").Cap.Thickness);
+            Assert.Equal(1000.0, Expect.Type(schedule, "P1").Cap.Embedment);
+        }
+
+        [Fact]
+        public void A_cap_row_with_no_name_is_warned_and_left_out_unchecked()
+        {
+            // Its thickness is impossible, but the row is left out, so V-01 does not read it.
+            PileSchedule schedule = Capped("PC1", "PC1", 75, new PileCapRow(0, "  ", -1), new PileCapRow(1, "PC1", 1500)).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.CapWithoutName);
+            Expect.Only(schedule, PileRules.CapWithoutName);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Data);
+            Expect.Cell(issue.Cells.Single(), PileTables.Caps, 0, PileTables.Cap);
+            Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void Cap_rows_that_share_a_name_are_warned_and_the_first_counts()
+        {
+            PileSchedule schedule = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC2", 1200),
+                                           new PileCapRow(2, " pc1", 1800), new PileCapRow(3, "PC1 ", 2100)).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.CapNameRepeated);
+            Expect.Only(schedule, PileRules.CapNameRepeated);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal(2, issue.Data.Count);
+            Assert.Equal("PC1", issue.Data["cap"]);
+            Assert.Equal("3", issue.Data["count"]);
+            Assert.Equal(new[] { 0, 2, 3 }, issue.Cells.Select(c => c.Row).ToArray());
+            Assert.All(issue.Cells, c => Assert.Equal(PileTables.Caps, c.Table));
+            Assert.All(issue.Cells, c => Assert.Equal(PileTables.Cap, c.Column));
+            Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void A_repeated_cap_row_with_an_impossible_thickness_is_still_checked()
+        {
+            PileSchedule schedule = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC1", 0)).Build();
+
+            Expect.Single(schedule, PileRules.CapNameRepeated);
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Caps, 1, PileTables.Thickness);
+            Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void A_pile_that_names_a_cap_the_table_lacks_is_warned_and_stands_under_none()
+        {
+            PileSchedule schedule = Capped("PC9", "PC1", 75, new PileCapRow(0, "PC1", 1500)).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.UnknownCap);
+            Expect.Only(schedule, PileRules.UnknownCap);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal(2, issue.Data.Count);
+            Assert.Equal("A1", issue.Data["pile"]);
+            Assert.Equal("PC9", issue.Data["cap"]);
+            Expect.Cell(issue.Cells.Single(), PileTables.Piles, 0, PileTables.Cap);
+            Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void A_pile_that_names_a_cap_whose_thickness_was_refused_is_not_warned_again()
+        {
+            PileSchedule schedule = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", -5), new PileCapRow(1, "PC2", 1200)).Build();
+
+            Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.Equal(1200.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void A_pile_with_a_blank_cap_stands_under_none_and_is_not_warned()
+        {
+            PileSchedule schedule = Capped(null, "  ", 75, new PileCapRow(0, "PC1", 1500)).Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Null(Expect.Type(schedule, "P1").Cap);
+        }
+
+        [Fact]
+        public void Piles_of_a_type_under_caps_of_one_thickness_are_not_warned()
+        {
+            PileSchedule schedule = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", 1500),
+                                           new PileCapRow(1, "PC2", 1500.0000000001)).Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void A_kind_is_held_to_its_thinnest_cap_not_to_the_last_it_took()
+        {
+            // 1500 mm, then 0.0000006 mm and 0.0000012 mm thicker, then 1800 mm, as P-07 holds lengths. The second is within
+            // the 1e-6 mm tolerance of the first; the third of the second, not of the first, so it starts a kind of its own.
+            var input = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC2", 1500.0000006),
+                               new PileCapRow(2, "PC3", 1500.0000012), new PileCapRow(3, "PC4", 1800));
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.5, cap: "PC3"));
+            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -14.5, cap: "PC4"));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.CapThicknessesDiffer);
+            Assert.Equal("3", issue.Data["thicknesses"]);
+            Assert.Equal(1500.0, Number(issue, "thickness1"));     // the kind's thinnest, not PC2's
+            Assert.Equal("2", issue.Data["piles1"]);
+            Assert.Equal(1500.0000012, Number(issue, "thickness2"));
+            Assert.Equal("1", issue.Data["piles2"]);
+            Assert.Equal(1800.0, Number(issue, "thickness3"));
+            Assert.Equal("1", issue.Data["piles3"]);
+        }
+
+        [Fact]
+        public void A_type_under_caps_of_different_thickness_is_warned_and_takes_the_one_most_of_its_piles_have()
+        {
+            // A1 under PC1, 1800 mm; A2 and A3 under PC2, 1500 mm; A4 under no cap.
+            var input = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", 1800), new PileCapRow(1, "PC2", 1500));
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.5, cap: "pc2"));
+            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -14.5));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.CapThicknessesDiffer);
+            Expect.Only(schedule, PileRules.CapThicknessesDiffer, PileRules.TypedCountDiffers);
+            Assert.True(schedule.IsComplete);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal(6, issue.Data.Count);
+            Assert.Equal("P1", issue.Data["type"]);
+            Assert.Equal("2", issue.Data["thicknesses"]);
+            Assert.Equal(1500.0, Number(issue, "thickness1"));
+            Assert.Equal("2", issue.Data["piles1"]);
+            Assert.Equal(1800.0, Number(issue, "thickness2"));
+            Assert.Equal("1", issue.Data["piles2"]);
+            Assert.Equal(new[] { 1, 2, 0 }, issue.Cells.Select(c => c.Row).ToArray());
+            Assert.All(issue.Cells, c => Assert.Equal(PileTables.Piles, c.Table));
+            Assert.All(issue.Cells, c => Assert.Equal(PileTables.Cap, c.Column));
+            Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void A_tie_takes_the_thickness_whose_first_pile_comes_first()
+        {
+            // A1 under PC2, 1800 mm, and A2 under PC1, 1500 mm: one pile each, so A1's cap, the first row, is drawn.
+            PileSchedule schedule = Capped("PC2", "PC1", 75, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC2", 1800)).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.CapThicknessesDiffer);
+            Assert.Equal(1500.0, Number(issue, "thickness1"));
+            Assert.Equal(1800.0, Expect.Type(schedule, "P1").Cap.Thickness);
+        }
+
+        [Fact]
+        public void Each_type_takes_its_own_piles_caps()
+        {
+            var input = Capped("PC1", "PC1", 50, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC2", 2000));
+            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, null));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
+            input.Piles.Add(new PileRow(2, "B1", "P2", 1007.2, 2000.0, -2.5, -14.5, cap: "PC2"));
+            input.Piles.Add(new PileRow(3, "B2", "P9", 1010.8, 2000.0, -2.5, -14.5, cap: "PC1"));
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Only(schedule, PileRules.UnknownType);
+            Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
+            Assert.Equal(2000.0, Expect.Type(schedule, "P2").Cap.Thickness);
+            Assert.Equal(50.0, Expect.Type(schedule, "P2").Cap.Embedment);
+        }
+
+        [Fact]
+        public void The_piles_carry_the_cap_they_name()
+        {
+            PileSchedule schedule = Capped("PC1", null, 75, new PileCapRow(0, "PC1", 1500)).Build();
+
+            Assert.Equal(new[] { "PC1", null }, schedule.Piles.Select(p => p.Row.Cap).ToArray());
+        }
+    }
+}

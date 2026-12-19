@@ -38,6 +38,9 @@
          (defect #13). File-links into net8 to test the batch-sizing / stop-on-failure / partial-flush
          contract directly, without the heavy DataIngestionService pipeline. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\BatchAccumulator.cs" Link="BatchAccumulator.cs" />
+    <!-- PrimaryKeyRepeatTracker (#951): names a primary key that repeats inside one sync write. Pure. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\PrimaryKeyRepeatTracker.cs" Link="PrimaryKeyRepeatTracker.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\FindingCodes.cs" Link="FindingCodes.cs" />
     <!-- StreamingTsvReader is the pure, dependency-free lazy TSV parser behind end-to-end streaming
          (defect #7). File-links into net8 to test the header/skip/whitespace/BOM semantics directly with a
          StringReader/MemoryStream, including leading metadata rows before the real header. -->
