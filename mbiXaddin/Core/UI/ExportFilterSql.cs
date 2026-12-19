@@ -126,7 +126,7 @@ namespace mbiXaddin.Core.UI
         /// with no key would match nothing and wrongly tell the user the country has no rows. The Region
         /// list logs such a code when it loads.
         /// </summary>
-        public bool Filters => !IsGlobal && Key != null;
+        public bool Filters => Key != null;   // Set never gives Global a key
 
         /// <summary>
         /// Stores a choice: every Global code as GlobalCode, with no key; a country's code and key trimmed
