@@ -53,7 +53,16 @@ The rules of v0.1, as this model and the core both apply them:
 - the longitudinal bars project into the pile cap (#788 item 3, the owner's «اوافق على الموصى» on #660
   issuecomment-7834487602): each run that starts at the top of the cage, the cut-off, starts the project's projection,
   in its own bar's diameters, above it, and the longer run is cut from stock bars again (#344, "split that run into
-  stock pieces again"); a projection left blank projects nothing. The cage's top stays the zones' origin.
+  stock pieces again"); a projection left blank projects nothing. The cage's top stays the zones' origin;
+- the pile caps (#788, the owner's «جدول Pile caps (مُوصى به)», issuecomment-7836615841): the piles table names each
+  pile's cap, the caps table gives each cap its thickness once, and Settings the embedment of the piles' heads in their
+  caps (blank is none). A cap row with no name is warned and left out (C-01); rows that share a name, trimmed and
+  ignoring case, are warned once and the first counts (C-02); each named row's thickness must be above 0 and at most
+  10000 mm, and the embedment 0 to 1000 mm (V-01, the session's own ranges), a refused value stopping no bar; a pile
+  naming a cap the table lacks is warned and stands under none (C-03). A type's piles under caps of more than one
+  thickness are warned, each thickness with its piles, from the thinnest (C-04, P-07's shape); the type's cap is the
+  thickness most of its piles stand under, of two as common the one whose first pile comes first, with the embedment;
+  none when no pile has a thickness, or the embedment is refused.
 """
 import json
 import math
@@ -64,7 +73,7 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/7"
+SCHEMA = "rebarx-pile-vectors/8"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -118,6 +127,27 @@ def has_coordinates(pile):
     """P-04 counts a pile's coordinates when its x and y are both given and finite."""
     x, y = pile.get("x"), pile.get("y")
     return x is not None and y is not None and math.isfinite(x) and math.isfinite(y)
+
+
+def kinds(values):
+    """P-07's and C-04's kinds of a type's per-pile values: from the smallest, a value within TOL of the first, smallest,
+    of the current kind is that kind. Each kind is [first value, piles, index of its first pile in values]."""
+    found = []
+    for first, value in sorted(enumerate(values), key=lambda f: f[1]):
+        if found and value - found[-1][0] <= TOL:
+            found[-1][1] += 1
+            found[-1][2] = min(found[-1][2], first)
+        else:
+            found.append([value, 1, first])
+    return found
+
+
+def kinds_data(mark, count_key, value_key, found):
+    """The data of P-07 and C-04: the type, the number of kinds, then each kind's first value and piles."""
+    data = {"type": mark, count_key: len(found)}
+    for i, (value, n, _) in enumerate(found, 1):
+        data["%s%d" % (value_key, i)], data["piles%d" % i] = value, n
+    return data
 
 
 def issue(rule, severity, **data):
@@ -365,9 +395,38 @@ def schedule(case):
     if not stock_on_step:
         issues.append(issue("V-01", "Error", field="StockLength", value=stock, step=step))
 
+    embedment = s.get("embedment")
+    if embedment is None:
+        embedment = 0.0                                 # a blank embedment is none
+    elif not 0.0 <= embedment <= 1000.0:
+        issues.append(issue("V-01", "Error", field="Embedment", value=embedment, min=0.0, max=1000.0))
+        embedment = None                                # refused: no type has a cap
+
+    caps, named = {}, {}                                # cap -> thickness or None (refused); cap -> [name, rows]
+    for c in case.get("caps", []):
+        name = c["cap"].strip()
+        if not name:
+            issues.append(issue("C-01", "Warning"))
+            continue
+        ok = 0.0 < c["thickness"] <= 10000.0
+        if not ok:
+            issues.append(issue("V-01", "Error", field="Thickness", value=c["thickness"], min=0.0, max=10000.0, above="true"))
+        if key(name) not in caps:
+            caps[key(name)] = c["thickness"] if ok else None
+            named[key(name)] = [name, 0]
+        named[key(name)][1] += 1
+    for name, n in named.values():
+        if n > 1:
+            issues.append(issue("C-02", "Warning", cap=name, count=n))
+
     by_key = {key(t["mark"]): t for t in case["types"]}
-    rows, coordinates, lengths = {}, {}, {}
+    rows, coordinates, lengths, under = {}, {}, {}, {}
     for p in case["piles"]:
+        cap = (p.get("cap") or "").strip()
+        if cap and key(cap) not in caps:
+            issues.append(issue("C-03", "Warning", pile=p["mark"].strip(), cap=cap))
+        elif cap and caps[key(cap)] is not None and key(p["type"]) in by_key:
+            under.setdefault(key(p["type"]), []).append(caps[key(cap)])
         rows[key(p["type"])] = rows.get(key(p["type"]), 0) + 1
         if has_coordinates(p):
             coordinates[key(p["type"])] = coordinates.get(key(p["type"]), 0) + 1
@@ -402,17 +461,14 @@ def schedule(case):
             issues.append(issue("P-04", "Warning", type=mark, count=piles, coordinates=n_coordinates))
         if counted and typed is not None and int(typed) != counted:
             issues.append(issue("P-06", "Warning", type=mark, count=int(typed), piles=counted))
-        kinds = []                                      # P-07: [shortest length, piles], from the shortest
-        for length in sorted(lengths.get(key(mark), [])):
-            if kinds and length - kinds[-1][0] <= TOL:
-                kinds[-1][1] += 1
-            else:
-                kinds.append([length, 1])
-        if len(kinds) > 1:
-            data = dict(type=mark, lengths=len(kinds))
-            for i, (length, n) in enumerate(kinds, 1):
-                data["length%d" % i], data["piles%d" % i] = length, n
-            issues.append(issue("P-07", "Warning", **data))
+        lengths_found = kinds(lengths.get(key(mark), []))     # P-07, from the shortest
+        if len(lengths_found) > 1:
+            issues.append(issue("P-07", "Warning", **kinds_data(mark, "lengths", "length", lengths_found)))
+        caps_found = kinds(under.get(key(mark), []))          # C-04, from the thinnest
+        if len(caps_found) > 1:
+            issues.append(issue("C-04", "Warning", **kinds_data(mark, "thicknesses", "thickness", caps_found)))
+        drawn = min(caps_found, key=lambda k: (-k[1], k[2])) if caps_found else None
+        cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment)
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
@@ -475,7 +531,7 @@ def schedule(case):
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
-                              spiralInsideDiameter=Di, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
+                              spiralInsideDiameter=Di, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 
 
@@ -488,11 +544,11 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
-                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None):
+                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
-                cutLengthRounding=rounding, barShapeReference=shapes, projection=projection)
+                cutLengthRounding=rounding, barShapeReference=shapes, projection=projection, embedment=embedment)
 
 
 def cases():
@@ -600,6 +656,53 @@ def cases():
                    ring=[{"type": "K1", "from": 0.0, "to": 9000.0, "bar": 16.0, "spacing": 2500.0},
                          {"type": "K2", "from": 0.0, "to": 12000.0, "bar": 20.0, "spacing": 2500.0}],
                    piles=grid("K", "K1", 2) + grid("J", "K2", 3) + grid("H", "K3", 2) + grid("G", "K4", 2)))
+    yield dict(
+        id="caps-example-p1",
+        note="The study's example pile P1 under four pile caps of one thickness, 1500 mm, with the embedment the owner "
+             "approved, 75 mm (#788 item 3; the Pile caps table, issuecomment-7836615841): its cap is 1500 thick, the "
+             "soffit 75 below the cut-off. The bars are example-p1's.",
+        input=dict(preferences=preferences(embedment=75.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                 {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                           {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=[dict(p, cap="PC%d" % (i // 6 + 1)) for i, p in enumerate(grid("P", "P1", 24))],
+                   caps=[dict(cap="PC%d" % n, thickness=1500.0) for n in range(1, 5)]))
+    yield dict(
+        id="caps-checks",
+        note="The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name and an "
+             "impossible thickness, -1, left out unchecked (C-01, no V-01), PC2 1800, ' pc1' again at 2000 and 'PC1 ' a third "
+             "time at 2100 (C-02 count 3, PC1's 1500 counts), PC3 at 0 (V-01), PC4 1200, PC5 1800.0000005, a hair above "
+             "PC2. C1: two piles under PC2, one under pc1 and one under PC5, so 1500 x 1 and 1800 x 3, PC5 within the "
+             "tolerance of 1800 (C-04) and the cap is 1800; one under PC9, which the table lacks (C-03); one under none. "
+             "C2: one under PC1, then one under PC4: a tie, so the first pile's 1500 is drawn, though 1200 is listed "
+             "first. C3: its one pile under PC3, whose thickness was refused: no cap.",
+        input=dict(preferences=preferences(),
+                   types=[dict(mark="C1", diameter=900.0, cover=75.0, cageLength=10000.0, piles=None),
+                          dict(mark="C2", diameter=900.0, cover=75.0, cageLength=10000.0, piles=None),
+                          dict(mark="C3", diameter=900.0, cover=75.0, cageLength=10000.0, piles=None)],
+                   longitudinal=[{"type": t, "from": 0.0, "to": 10000.0, "count": 12, "bar": 20.0} for t in ("C1", "C2", "C3")],
+                   spiral=[{"type": t, "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0} for t in ("C1", "C2", "C3")],
+                   ring=[],
+                   piles=[dict(p, cap=c) for p, c in zip(grid("C", "C1", 6), ["PC2", "pc1 ", "PC2", "PC9", None, "PC5"])]
+                         + [dict(p, cap=c) for p, c in zip(grid("D", "C2", 2), ["PC1", "PC4"])]
+                         + [dict(p, cap="PC3") for p in grid("E", "C3", 1)],
+                   caps=[dict(cap="PC1", thickness=1500.0), dict(cap="  ", thickness=-1.0), dict(cap="PC2", thickness=1800.0),
+                         dict(cap=" pc1", thickness=2000.0), dict(cap="PC3", thickness=0.0), dict(cap="PC4", thickness=1200.0),
+                         dict(cap="PC1 ", thickness=2100.0), dict(cap="PC5", thickness=1800.0000005)]))
+    yield dict(
+        id="caps-embedment-refused",
+        note="An embedment of 1200 mm is refused (V-01, 0 to 1000 the session's own range): it stops no bar, and the "
+             "type has no cap, since no soffit is known.",
+        input=dict(preferences=preferences(embedment=1200.0),
+                   types=[dict(mark="E1", diameter=900.0, cover=75.0, cageLength=10000.0, piles=None)],
+                   longitudinal=[{"type": "E1", "from": 0.0, "to": 10000.0, "count": 12, "bar": 20.0}],
+                   spiral=[{"type": "E1", "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0}],
+                   ring=[],
+                   piles=[dict(p, cap="PC1") for p in grid("E", "E1", 2)],
+                   caps=[dict(cap="PC1", thickness=1500.0)]))
     yield dict(
         id="spiral-sizes-and-ring-zones",
         note="Two types, laps 40/48/30. Q1: two spiral sizes (the T16 sets the cage), rings at 2 m then 3 m sharing "
@@ -841,7 +944,7 @@ if __name__ == "__main__":
         r = schedule(case["input"])
         print("==", case["id"])
         for t in r["types"]:
-            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "inside", t["spiralInsideDiameter"],
+            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "inside", t["spiralInsideDiameter"], "cap", t["cap"],
                   "kg/pile %.1f kg %.1f" % (t["kgPerPile"], t["kgTotal"]))
             for b in t["bars"]:
                 print("  %-6s %-12s %-4s T%-4g L=%-6d x%-4d tot %-5d C=%s" % (

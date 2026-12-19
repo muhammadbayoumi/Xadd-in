@@ -18,6 +18,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 - The add-in's message boxes now show their coloured border all the way round, including beside the buttons.
 
+- Hovering over the AASHTO button now shows the full name of the body that issues the code: American Association of State Highway and Transportation Officials.
 - The Repository tab has a new AASHTO button beside Eurocodes, with the AASHTO LRFD Bridge Design Specifications: the 2024, 2020 and 2007 editions.
 - Every library menu now ends with a line saying how many documents and folders it holds, for example "3 documents in 1 folder". Small menus used to show nothing.
 - If a library download brings back a web page instead of the file, the add-in now says so and keeps nothing. A library file saved broken before this release is downloaded again the next time you open it.
@@ -25,6 +26,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - Excel no longer records a false start-up error in the add-in's log, and start-up does a little less work.
 - A settings row with a serious error is now left out every time, whether Excel starts online or offline. Before, it showed up online and disappeared offline.
 - A table whose data has not arrived yet now says so on its sheet, and how to get it, instead of opening empty.
+- Diesel on the RateX tab is now a split button: a click opens each country's latest price, and its arrow lists the table's other views, starting with History.
 
 ## 1.0.1.86
 

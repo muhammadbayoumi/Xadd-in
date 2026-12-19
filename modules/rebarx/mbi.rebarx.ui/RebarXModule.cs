@@ -39,7 +39,7 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Refuses every command for now. The press creates and reads the six tables (the platform's P2 and P2b), writes
+        /// Refuses every command for now. The press creates and reads the seven tables (the platform's P2 and P2b), writes
         /// the BBS sheet (P3 and R3) and opens the drawing (R4); R5 gives RebarX its button. Until then no button calls this.
         /// </summary>
         public Task RunEntryAsync(EntryContext context, CancellationToken cancellationToken)

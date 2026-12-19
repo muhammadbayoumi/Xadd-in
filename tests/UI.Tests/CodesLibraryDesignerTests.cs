@@ -48,6 +48,79 @@ namespace UI.Tests
                 designer, StringComparison.Ordinal);
         }
 
+        // The body of the method that opens with signature, up to its closing brace at the method's own
+        // indent (8 spaces). Read() has removed every \r.
+        private static string MethodBody(string source, string signature)
+        {
+            int start = source.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(start >= 0, signature + " is gone.");
+            int end = source.IndexOf("\n        }\n", start, StringComparison.Ordinal);
+            Assert.True(end > start, signature + " has no closing brace at its own indent.");
+            return source.Substring(start, end - start + 1);
+        }
+
+        // A whole line of live code: its indent, the statement, the line break. A line that is commented
+        // out ("// ...") or guarded on the same line ("if (false) ...") does not match.
+        private static string Line(string indent, string statement) => "\n" + indent + statement + "\n";
+
+        [Theory]
+        [InlineData("mnuEurocode")]
+        [InlineData("mnuAashto")]
+        public void Codes_Library_menus_take_their_tooltip_from_their_row_at_load(string menu)
+        {
+            string init = MethodBody(Read("mbiXaddin", "mbiXRibbon.cs"), "private void InitializeCommands()");
+            Assert.Contains(Line("            ", "_ribbon.BindMenu(this." + menu + ");"), init, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_region_change_or_refresh_reapplies_the_menu_tooltips()
+        {
+            // RebindAllButtons is what the region dropdown and the post-sync refresh call; its first statement
+            // reaches the menus, before any early return.
+            string body = MethodBody(Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs"),
+                                     "public void RebindAllButtons()");
+            Assert.StartsWith("public void RebindAllButtons()\n        {" +
+                              Line("            ", "RebindAllMenus();"), body, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_bound_menu_shows_the_resolved_tips_clamped_and_falls_back_to_the_tips_it_was_built_with()
+        {
+            // MenuRootTips.Resolve decides the tips (tested in Core.Tests); these lines are the wiring no test
+            // can run, because they write to a VSTO RibbonMenu.
+            string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
+
+            string apply = MethodBody(service, "private void ApplyMenuTips(BoundMenu bound)");
+            const string In = "            ";
+            Assert.Contains(Line(In, "var tips = MenuRootTips.Resolve(_items, bound.Menu.Name, _currentRegion,") +
+                            "                                            bound.BuiltScreenTip, bound.BuiltSuperTip);\n",
+                            apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);"), apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);"), apply, StringComparison.Ordinal);
+
+            // The built tips are the ones the menu had before its first bind; a second bind must not replace
+            // them with tips a row already wrote.
+            string bind = MethodBody(service, "public void BindMenu(RibbonMenu menu)");
+            Assert.Contains(Line(In, "if (!_boundMenus.ContainsKey(menu.Name))"), bind, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "        ", "BuiltScreenTip = menu.ScreenTip,"), bind, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "        ", "BuiltSuperTip = menu.SuperTip,"), bind, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void FillMenu_reads_its_rows_and_picks_its_root_row_where_the_tooltip_does()
+        {
+            // MenuRootTips holds the row filters and the rule for the row that stands for the whole control;
+            // the menu's contents (FillMenu) and its hover tooltip (MenuRootTips.For) both take them from there.
+            string body = MethodBody(Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs"),
+                                     "public void FillMenu(RibbonMenu menu, string controlKey)");
+            const string In = "                ";
+            Assert.Contains(Line(In, "var forThisControl = MenuRootTips.ForControl(_items, controlKey);"), body, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "var visible = MenuRootTips.VisibleIn(forThisControl, _currentRegion);"), body, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "var topLevel = MenuRootTips.TopLevel(visible);"), body, StringComparison.Ordinal);
+            Assert.Contains(Line(In, "var root = MenuRootTips.RootRow(topLevel);"), body, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "    ", "FillLibraryInto(menu, root, registry);"), body, StringComparison.Ordinal);
+        }
+
         [Fact]
         public void Aashto_is_labelled_AASHTO()
             => Assert.Contains("this.mnuAashto.Label = \"AASHTO\";", Designer(), StringComparison.Ordinal);
