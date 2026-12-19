@@ -68,17 +68,31 @@ namespace Core.Tests
         }
 
         [Fact]
-        public void Definitions_AnInactiveFirstRow_IsStillTheRowKept()
+        public void Definitions_AnInactiveFirstRow_GivesWayToTheFirstActiveRow()
         {
-            // Before #967 the registry skipped inactive rows before it looked for repeats, so online it registered
-            // row 3 while SQLite kept row 2 and a cache boot registered nothing. Now both keep row 2.
+            // The registry has always registered the first ACTIVE row (no change in behaviour, the owner, #967).
+            // Before, SQLite kept row 2, so a cache boot registered nothing and a fresh sync's orphan cleanup could
+            // drop the table. Now memory and SQLite both keep row 3.
             var tab = TsvParser.Parse<TableDefinitionEntity>(
-                "ENTITY_KEY\tDISPLAY_NAME\tIS_ACTIVE\nT_A\tOff\tFALSE\nT_A\tOn\tTRUE");
+                "ENTITY_KEY\tDISPLAY_NAME\tIS_ACTIVE\nT_A\tOff\tFALSE\nT_A\tOn\tTRUE\nT_A\tOn2\tTRUE");
 
-            Assert.Single(ConfigKeyRepeats.KeepFirst(tab));
+            var line = Assert.Single(ConfigKeyRepeats.KeepFirst(tab));
+
+            Assert.StartsWith("SYS_DEFINITIONS: 'T_A' ENTITY_KEY → the key is on 3 rows: sheet rows 2, 3, 4. " +
+                              "Row 3 is kept; rows 2, 4 are left out", line);
             var kept = Assert.Single(tab.Valid);
-            Assert.Equal("Off", kept.DISPLAY_NAME);
-            Assert.False(kept.IS_ACTIVE);
+            Assert.Equal("On", kept.DISPLAY_NAME);
+            Assert.True(kept.IS_ACTIVE);
+        }
+
+        [Fact]
+        public void Definitions_NoActiveRow_KeepsTheFirstRow()
+        {
+            var tab = TsvParser.Parse<TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tIS_ACTIVE\nT_A\tOff1\tFALSE\nT_A\tOff2\tFALSE");
+
+            Assert.Contains("Row 2 is kept; row 3 is left out", Assert.Single(ConfigKeyRepeats.KeepFirst(tab)));
+            Assert.Equal("Off1", Assert.Single(tab.Valid).DISPLAY_NAME);
         }
 
         // ── Tab 3: SYS_DATA_SOURCES ─────────────────────────────────────────────────────────────────────
@@ -102,10 +116,39 @@ namespace Core.Tests
 
             Assert.Equal(
                 "SYS_DATA_SOURCES: 'SRC_A' SOURCE_KEY → the key is on 2 rows: sheet rows 2, 4. " +
-                "Row 2 is kept; row 4 is left out (not saved, not fetched). " +
+                "Row 2 is kept; row 4 is left out (not saved, not fetched; rows it downloaded before are kept). " +
                 "Fix: give each row its own SOURCE_KEY in the sheet (CFG_DUPLICATE_KEY)", line);
             Assert.Equal(new[] { "First", "B" }, tab.Valid.Select(s => s.DISPLAY_LABEL).ToArray());
             Assert.DoesNotContain(tab.Valid, s => s.TARGET_ENTITY_KEY == "T_OTHER");
+        }
+
+        [Fact]
+        public void Sources_LeftOut_KeepTheRowsTheyDownloaded()
+        {
+            // The repeat of SRC_A targets T_OTHER, and is T_OTHER's only source. Left out of the registry, its sync
+            // state and rows would be orphans to a fresh sync's cleanup. Handed to LeftOutConfigKeys, they are kept
+            // as #729 keeps a Critical row's («left out is not removed»).
+            var tab = Sources("SRC_A\tT_A\tP\tFirst", "SRC_A\tT_OTHER\tP\tSecond", "SRC_B\tT_B\tP\tB");
+            var leftOut = new List<DataSourceEntity>();
+
+            ConfigKeyRepeats.KeepFirst(tab, leftOut);
+
+            Assert.Equal("Second", Assert.Single(leftOut).DISPLAY_LABEL);
+            var keys = new LeftOutConfigKeys(null, leftOut.Select(s => (s.TARGET_ENTITY_KEY, s.SOURCE_KEY)));
+            Assert.True(keys.KeepsState("T_OTHER", "SRC_A"));
+            Assert.True(keys.HasSourcesLeftOutFor("T_OTHER"));
+            Assert.False(keys.KeepsState("T_B", "SRC_B"));
+        }
+
+        [Fact]
+        public void Sources_NoRepeat_LeavesNothingOut()
+        {
+            var tab = Sources("SRC_A\tT_A\tP\tA", "SRC_B\tT_B\tP\tB");
+            var leftOut = new List<DataSourceEntity>();
+
+            ConfigKeyRepeats.KeepFirst(tab, leftOut);
+
+            Assert.Empty(leftOut);
         }
 
         [Fact]
@@ -118,7 +161,7 @@ namespace Core.Tests
 
             Assert.Equal(2, lines.Count);
             Assert.StartsWith("SYS_DATA_SOURCES: 'SRC_A' SOURCE_KEY → the key is on 3 rows: sheet rows 2, 4, 6. " +
-                              "Row 2 is kept; rows 4, 6 are left out (not saved, not fetched)", lines[0]);
+                              "Row 2 is kept; rows 4, 6 are left out (not saved, not fetched; rows it downloaded before are kept)", lines[0]);
             Assert.StartsWith("SYS_DATA_SOURCES: 'SRC_B' SOURCE_KEY → the key is on 2 rows: sheet rows 3, 5.", lines[1]);
             Assert.Equal(new[] { "A1", "B1" }, tab.Valid.Select(s => s.DISPLAY_LABEL).ToArray());
             Assert.Equal(new[] { "T_A", "T_B" }, tab.Valid.Select(s => s.TARGET_ENTITY_KEY).ToArray());

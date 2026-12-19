@@ -322,20 +322,22 @@ namespace mbiXaddin.Infrastructure.Services
                 // A key that repeats in any config tab keeps its first row, here, before anything is saved or
                 // built, so memory, SQLite and the next offline start all hold the same row (the owner,
                 // 2026-12-19: «First row, everywhere»). After the Critical-row rule, so a left-out first row
-                // does not take a good later row with it. Tab 3 logs at Error: SOURCE_KEY keys the sync state
+                // does not take a good later row with it. Tab 1 keeps the first active row. Tab 3 logs at Error: SOURCE_KEY keys the sync state
                 // and each row's _SRC provenance, and the source left out is not fetched (the owner, #967).
                 LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawDefs));
                 LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols));
-                LogSourceKeyRepeats(ConfigKeyRepeats.KeepFirst(rawSources));
+                var sourceRepeatsLeftOut = new List<DataSourceEntity>();
+                LogSourceKeyRepeats(ConfigKeyRepeats.KeepFirst(rawSources, sourceRepeatsLeftOut));
                 LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps));
                 LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews));
                 LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls));
 
-                // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). Saved beside
+                // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). A source left out
+                // as a repeated SOURCE_KEY is kept the same way (#967). Saved beside
                 // the cache with the freshness marker below, and read back by LoadFromSqlite.
                 LastLeftOut = new LeftOutConfigKeys(
                     defsLeftOut.Select(d => (d.ENTITY_KEY, d.DISPLAY_NAME)),
-                    sourcesLeftOut.Select(src => (src.TARGET_ENTITY_KEY, src.SOURCE_KEY)));
+                    sourcesLeftOut.Concat(sourceRepeatsLeftOut).Select(src => (src.TARGET_ENTITY_KEY, src.SOURCE_KEY)));
 
                 // ═══════════ PHASE 1.1: COMPLETENESS GATE (D3/D6) ═══════════
                 // One coherent generation or none: the 4 REGISTRY-CRITICAL sheets must all be

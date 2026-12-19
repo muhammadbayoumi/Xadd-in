@@ -40,7 +40,7 @@ namespace Sync.Tests
                 "KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid,",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawDefs));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols));",
-                "LogSourceKeyRepeats(ConfigKeyRepeats.KeepFirst(rawSources));",
+                "LogSourceKeyRepeats(ConfigKeyRepeats.KeepFirst(rawSources,sourceRepeatsLeftOut));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews));",
                 "LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls));",
@@ -59,6 +59,22 @@ namespace Sync.Tests
             string body = SourceTextGuard.Body(code, "privatevoidLogKeyRepeats(IReadOnlyList<string>lines)");
 
             InOrder(body, "LogKeyRepeats", "foreach(varlineinlines)", "_log.LogWarning(line,SourceName);");
+        }
+
+        // #967: a source left out as a repeat keeps its downloaded rows: it joins LastLeftOut, which the orphan
+        // cleanup and the sync read (#729's rule).
+        [Fact]
+        public void TheSourcesLeftOutAsRepeats_JoinLastLeftOut()
+        {
+            string code = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed(
+                "mbiXaddin", "Infrastructure", "Services", "Sync", "Metadata", "MetadataOrchestrator.cs"));
+            string body = SourceTextGuard.Body(code, "privateasyncTaskRunOnlinePipeline(");
+
+            InOrder(body, "RunOnlinePipeline",
+                "ConfigKeyRepeats.KeepFirst(rawSources,sourceRepeatsLeftOut)",
+                "LastLeftOut=newLeftOutConfigKeys(",
+                "sourcesLeftOut.Concat(sourceRepeatsLeftOut)",
+                "PersistTier1ToSqlite(");
         }
 
         // #967: tab 3's repeated SOURCE_KEY is Error (the owner): it keys the sync state and the _SRC provenance.
