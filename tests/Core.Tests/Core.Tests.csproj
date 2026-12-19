@@ -138,6 +138,9 @@
          Needs its FetchResult DTOs (MetadataFetch) + SmartConverter (already linked here). -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\TsvParser.cs" Link="TsvParser.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" Link="MetadataFetch.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\ConfigKeyRepeats.cs" Link="ConfigKeyRepeats.cs" />
+    <!-- ConfigKeyRepeats takes its two caps from #951's tracker. Pure. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\PrimaryKeyRepeatTracker.cs" Link="PrimaryKeyRepeatTracker.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\DecisionFingerprint.cs" Link="DecisionFingerprint.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs" Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Interop\InteropConstants.cs" Link="InteropConstants.cs" />

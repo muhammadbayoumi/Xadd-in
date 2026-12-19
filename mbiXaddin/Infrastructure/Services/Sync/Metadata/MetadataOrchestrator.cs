@@ -318,6 +318,16 @@ namespace mbiXaddin.Infrastructure.Services
                 KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
                 KeepRowsWithoutCriticalFindings(rawRegions.Valid, "SYS_REGIONS");
 
+                // ═══════════ PHASE 1.06: ONE ROW PER KEY (#702) ═══════════
+                // A key that repeats in tab 2, 4, 5 or 6 keeps its first row, here, before anything is saved or
+                // built, so memory, SQLite and the next offline start all hold the same row (the owner,
+                // 2026-12-19: «First row, everywhere»). After the Critical-row rule, so a left-out first row
+                // does not take a good later row with it.
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls));
+
                 // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). Saved beside
                 // the cache with the freshness marker below, and read back by LoadFromSqlite.
                 LastLeftOut = new LeftOutConfigKeys(
@@ -844,6 +854,13 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogWarning($"Fetch failed for '{typeof(T).Name}': {ex.Message}", SourceName);
                 return FetchResult<T>.Empty($"Network error: {ex.Message}");
             }
+        }
+
+        // A config mistake the owner fixes in the sheet is Warn ([GUIDE] Log.md §2.4).
+        private void LogKeyRepeats(IReadOnlyList<string> lines)
+        {
+            foreach (var line in lines)
+                _log.LogWarning(line, SourceName);
         }
 
         private void LogFetchErrors<T>(string label, FetchResult<T> result)
