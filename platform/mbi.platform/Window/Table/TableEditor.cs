@@ -56,6 +56,9 @@ namespace mbi.platform.window
         private TableEditorWords _words = new TableEditorWords();
         private NumberFormatInfo _numbers = CultureInfo.CurrentCulture.NumberFormat;
         private Font _italic;
+        private Font _text;
+        private float _textPoints;
+        private FontFamily _textFamily;
         private int _deleteHoverRow = -1;
         private int _deletePressedRow = -1;
         private bool _loading;
@@ -424,9 +427,28 @@ namespace mbi.platform.window
         public void ApplyDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            ApplyText();
             ApplySizes();
             if (IsHandleCreated) FitColumns();
             Invalidate();
+        }
+
+        /// <summary>
+        /// The text at the window's DPI by pixel size, pt x dpi / 72 (design-shell 4.3 rule 4): a point-sized font resolves
+        /// against the system's DPI, not the window's. The size and family are the window's text, read once from the font
+        /// the editor inherits before it sets its own; the font made for the last DPI is disposed.
+        /// </summary>
+        private void ApplyText()
+        {
+            if (_textFamily == null)
+            {
+                _textPoints = Font.SizeInPoints;
+                _textFamily = Font.FontFamily;
+            }
+            Font old = _text;
+            _text = new Font(_textFamily, _textPoints * _dpi / 72f, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = _text;
+            old?.Dispose();
         }
 
         /// <inheritdoc />
@@ -434,7 +456,6 @@ namespace mbi.platform.window
         {
             base.OnHandleCreated(e);
             AskForNativeParts();
-            ApplySizes();
             FitColumns();
         }
 
@@ -450,7 +471,11 @@ namespace mbi.platform.window
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _italic?.Dispose();
+            if (disposing)
+            {
+                _italic?.Dispose();
+                _text?.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -598,12 +623,11 @@ namespace mbi.platform.window
         /// </summary>
         private void ApplyColours()
         {
-            bool system = HighContrast;
-            Color back = system ? SystemColors.Window : _colours.Background;
+            Color back = _colours.Background;
             BackgroundColor = back;
-            GridColor = system ? SystemColors.WindowText : _colours.GridLine;
+            GridColor = _colours.GridLine;
             DefaultCellStyle.BackColor = back;
-            DefaultCellStyle.ForeColor = system ? SystemColors.WindowText : _colours.Foreground;
+            DefaultCellStyle.ForeColor = _colours.Foreground;
             DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
             DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
             DefaultCellStyle.WrapMode = DataGridViewTriState.False;
@@ -612,8 +636,8 @@ namespace mbi.platform.window
 
             // A light pack leaves the headers to Windows; a pack that colours them draws them flat in its colours; a
             // contrast theme draws them flat in Windows' own. A selected row's header keeps its colours (#147 N3).
-            Color? headerBack = system ? SystemColors.Control : _colours.HeaderBack;
-            Color? headerFore = system ? SystemColors.ControlText : _colours.HeaderFore;
+            Color? headerBack = _colours.HeaderBack;
+            Color? headerFore = _colours.HeaderFore;
             EnableHeadersVisualStyles = !headerBack.HasValue;
             foreach (DataGridViewCellStyle style in new[] { ColumnHeadersDefaultCellStyle, RowHeadersDefaultCellStyle })
             {
@@ -779,7 +803,7 @@ namespace mbi.platform.window
             int radius = Scaled(RoundedMd);
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var fill = new SolidBrush(HighContrast ? SystemColors.GrayText : _colours.Skeleton))
+            using (var fill = new SolidBrush(_colours.Skeleton))
             {
                 for (int y = top; y + height <= ClientSize.Height; y += height)
                 {

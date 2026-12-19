@@ -97,10 +97,10 @@ namespace mbi.platform.window
             return From(pack);
         }
 
-        /// <summary>The pack's id ("clay.light").</summary>
+        /// <summary>The pack's id ("clay.light"), or "contrast" for Windows' own colours.</summary>
         public string Name { get; }
 
-        /// <summary>Whether the pack is dark: Windows' own parts of the grid are then asked for their dark look.</summary>
+        /// <summary>Whether the colours are a dark pack's: Windows' own parts of the grid are then asked for their dark look.</summary>
         public bool Dark { get; }
 
         /// <summary>Whether these are Windows' own colours, for a contrast theme (<see cref="Contrast"/>).</summary>

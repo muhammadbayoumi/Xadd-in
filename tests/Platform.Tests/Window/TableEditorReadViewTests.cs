@@ -507,5 +507,24 @@ namespace Platform.Tests.Window
                 Assert.Equal(28, editor.Rows[0].Height);
             });
         }
+
+        [Fact]
+        public void The_text_follows_the_window_s_DPI_by_pixel_size()
+        {
+            // design-shell 4.3 rule 4: pt x dpi / 72, in pixels, from the window's text; the last DPI's font is let go.
+            With(Piles, editor =>
+            {
+                float points = editor.Font.SizeInPoints;
+                string family = editor.Font.FontFamily.Name;
+                editor.ApplyDpi(192);
+                Font at192 = editor.Font;
+                Assert.Equal(GraphicsUnit.Pixel, at192.Unit);
+                Assert.Equal(points * 192 / 72f, at192.Size, 3);
+                Assert.Equal(family, at192.FontFamily.Name);
+                editor.ApplyDpi(96);
+                Assert.Equal(points * 96 / 72f, editor.Font.Size, 3);
+                Assert.NotSame(at192, editor.Font);
+            });
+        }
     }
 }
