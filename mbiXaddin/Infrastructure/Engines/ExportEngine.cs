@@ -33,6 +33,7 @@
  *   SOURCE_URI is never exposed. SYS_CONFIG.AllowEdit controls sheet protection.
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
@@ -57,6 +58,7 @@ namespace mbiXaddin.Infrastructure.Engines
     public class ExportEngine
     {
         private const string SourceName = "ExportEngine";
+        private const string NoDataYetText = "\u26A0 No data yet. Sync the data from the ribbon, then open this table again.";
 
         // Enabling Range.WrapText auto-fits the height of EVERY row — an O(rows) pass with no property-set
         // workaround (an explicit pre-set row height does NOT prevent it; measured). It is honored for
@@ -110,7 +112,7 @@ namespace mbiXaddin.Infrastructure.Engines
             var view = !string.IsNullOrEmpty(viewKey) ? ctx.GetExportView(viewKey) : null;
             var data = LoadFromSqlite(entityKey, view);
             var sheet = CreateSheet(ctx, view);
-            RenderInternal(sheet, ctx, data, view);
+            RenderInternal(sheet, ctx, data, view, fromStore: true);
 
             if (includeLinked)
                 RenderLinkedEntities(ctx, view);
@@ -134,7 +136,7 @@ namespace mbiXaddin.Infrastructure.Engines
             var ctx = ResolveContext(entityKey);
             var data = LoadFromSqlite(entityKey, view: null, filter: filter);
             var sheet = CreateSheet(ctx, null);
-            RenderInternal(sheet, ctx, data);
+            RenderInternal(sheet, ctx, data, fromStore: true);
 
             if (includeLinked) RenderLinkedEntities(ctx, null);
             return sheet;
@@ -153,7 +155,7 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             var ctx = ResolveContext(entityKey);
-            RenderInternal(sheet, ctx, LoadFromSqlite(entityKey));
+            RenderInternal(sheet, ctx, LoadFromSqlite(entityKey), fromStore: true);
         }
 
         /// <summary>Renders external DataTable using entity metadata for formatting.</summary>
@@ -247,7 +249,7 @@ namespace mbiXaddin.Infrastructure.Engines
         // CORE RENDER PIPELINE
         // ════════════════════════════════════════════════════════════
 
-        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data, ExportViewEntity view = null)
+        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data, ExportViewEntity view = null, bool fromStore = false)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             string entityKey = ctx.EntityKey;
@@ -303,6 +305,12 @@ namespace mbiXaddin.Infrastructure.Engines
                         ApplyTruncationNotice(sheet, entityKey, visibleCols.Count, rowsWritten);
                         Mark("Truncated");
                     }
+                    // #279: a table whose data never arrived says so where its rows would be, instead of opening empty.
+                    if (fromStore && rowsWritten == 0 && !DataArrived(entityKey))
+                    {
+                        ApplyNoDataNotice(sheet, entityKey, visibleCols.Count);
+                        Mark("NoData");
+                    }
                     // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
                     // footer down), so it must run before protection (insert fails on a locked sheet) and
                     // before freeze (which is then offset to keep tracking the real column-header row).
@@ -356,7 +364,7 @@ namespace mbiXaddin.Infrastructure.Engines
                             "exporting the full table. Check IS_ACTIVE/ENTITY_KEY in SYS_EXPORT_VIEWS (or refresh metadata if just added).",
                             SourceName);
                     var linkedSheet = CreateSheet(linkedCtx, linkedView);
-                    RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(link.EntityKey, linkedView), linkedView);
+                    RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(link.EntityKey, linkedView), linkedView, fromStore: true);
                     _log.LogInfo($"[{ctx.EntityKey}] Linked entity '{link.EntityKey}' rendered.", SourceName);
                 }
                 catch (Exception ex)
@@ -1091,6 +1099,32 @@ namespace mbiXaddin.Infrastructure.Engines
                     "Refine the view filter to narrow the export.",
                     "Warning", baseSize: 9, center: false);
             });
+        }
+
+        /// <summary>
+        /// #279: writes a warning line in row 2, under the column headers, when a table read from the local
+        /// store has no rows and its data has never arrived. With no rows no Excel table is made, so the row
+        /// is free; the footer starts below it.
+        /// </summary>
+        private void ApplyNoDataNotice(Worksheet sheet, string entityKey, int colCount)
+        {
+            _log.LogInfo($"[{entityKey}] No data yet: the table's data has never arrived.", SourceName);
+            TryApply(entityKey, "NoDataNotice", () =>
+                WriteBannerLine(sheet, 2, Math.Max(colCount, 1), NoDataYetText,
+                    "Warning", baseSize: 9, center: false));
+        }
+
+        private bool DataArrived(string entityKey)
+        {
+            try
+            {
+                return SyncStatus.DataArrived(_db.GetEntitySyncStates(entityKey)?.Select(s => s.SyncStatus));
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[{entityKey}] Could not read the sync state: {ex.Message}", SourceName);
+                return true;   // unsure: say nothing rather than something that may be wrong
+            }
         }
 
         /// <summary>
