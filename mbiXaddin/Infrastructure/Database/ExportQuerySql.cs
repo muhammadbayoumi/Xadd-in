@@ -15,7 +15,7 @@
  * view-aware). This builder covers the distinct "SELECT * + view filter/sort" read used by ExportEngine
  * and is deliberately dependency-free so it can be unit-tested (string shape + a real in-memory SQLite).
  *
- * WithRegion adds the region clause, and the region's code is bound, never written into the text (#859).
+ * WithRegion adds the region clause, and the country's key is bound, never written into the text (#859, #854).
  * ======================================================================================================== */
 
 using System;
@@ -25,33 +25,22 @@ namespace mbiXaddin.Infrastructure.Database
 {
     public static class ExportQuerySql
     {
-        /// <summary>The bound parameter that carries the chosen region's code, for example "SA".</summary>
+        /// <summary>
+        /// The bound parameter that carries the chosen country's key, ISO alpha-3 from the countries asset,
+        /// for example "ARE" (ExportRegion.Key, #854).
+        /// </summary>
         public const string RegionParameter = "@region";
 
         /// <summary>
-        /// The WHERE fragment that keeps only the rows whose country is an active key of the chosen region.
-        /// The region's code is never written into the text: the caller binds it as RegionParameter.
+        /// The WHERE fragment that keeps only the rows whose country column holds the chosen country's key.
+        /// The key is never written into the text: the caller binds it as RegionParameter.
         /// </summary>
-        public static string WithRegion(string whereFilter, string countryColumn, string regionTable,
-            string codeColumn, string keyColumn, string activeColumn)
+        public static string WithRegion(string whereFilter, string countryColumn)
         {
-            if (string.IsNullOrWhiteSpace(regionTable))
-                throw new ArgumentException("regionTable is required.", nameof(regionTable));
-            if (string.IsNullOrWhiteSpace(codeColumn))
-                throw new ArgumentException("codeColumn is required.", nameof(codeColumn));
-            if (string.IsNullOrWhiteSpace(keyColumn))
-                throw new ArgumentException("keyColumn is required.", nameof(keyColumn));
-            if (string.IsNullOrWhiteSpace(activeColumn))
-                throw new ArgumentException("activeColumn is required.", nameof(activeColumn));
-
             string filter = CleanFragment(whereFilter);
             if (string.IsNullOrWhiteSpace(countryColumn)) return filter;
 
-            string clause = SqlIdentifier.BracketQuote(countryColumn)
-                + " IN (SELECT " + SqlIdentifier.BracketQuote(keyColumn)
-                + " FROM " + SqlIdentifier.BracketQuote(regionTable)
-                + " WHERE " + SqlIdentifier.BracketQuote(codeColumn) + " = " + RegionParameter
-                + " AND " + SqlIdentifier.BracketQuote(activeColumn) + " = 1)";
+            string clause = SqlIdentifier.BracketQuote(countryColumn) + " = " + RegionParameter;
 
             return filter.Length == 0 ? clause : "(" + filter + ") AND " + clause;
         }
