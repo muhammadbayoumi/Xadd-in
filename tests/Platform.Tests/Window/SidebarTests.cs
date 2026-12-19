@@ -279,6 +279,7 @@ namespace Platform.Tests.Window
             using (WindowView view = OpenRebarX(window, 1000, new PageBodies()))
             {
                 Sidebar sidebar = SidebarOf(view);
+                view.SidebarCollapse = SidebarCollapse.Icons;
                 Assert.False(sidebar.Compact);
                 Top(view).A1.Items[WindowButtons.SidebarToggleId].PerformClick();
                 Assert.True(view.WidthRoot.SidebarCompact);

@@ -13,7 +13,9 @@ namespace mbi.window.core
     /// page would fall under <see cref="WindowSizes.PageFloor"/>;</description></item>
     /// <item><description>then the side pane narrows, down to <see cref="WindowSizes.SidePaneNarrowest"/>.</description></item>
     /// </list>
-    /// A sidebar the user turned off leaves its icons beside the page, <see cref="WindowSizes.SidebarCompactWidth"/>
+    /// A sidebar the user turned off hides fully by default, as Claude's does (<see cref="SidebarCollapse.Hidden"/>, the
+    /// owner's decision of 2026-12-18, #807 -7846441125). Where the window's settings choose its icons
+    /// (<see cref="SidebarCollapse.Icons"/>), it leaves them beside the page, <see cref="WindowSizes.SidebarCompactWidth"/>
     /// wide, wherever the window is wider than <see cref="WindowSizes.SidebarHiddenUpTo"/>: NavigationView's menu button
     /// closes its open pane to its compact one in <c>Left</c> mode (#807, settled by the source on #181 -7741202976). A
     /// sidebar that is on and has no room hides, as the owner approved it on 2026-12-09, beside a side pane too.
@@ -34,6 +36,7 @@ namespace mbi.window.core
         private bool _sidebarOverPage;
         private bool _sidePaneOpen;
         private bool _activityPanelOpen;
+        private SidebarCollapse _collapse = SidebarCollapse.Hidden;
 
         /// <summary>Starts a window with its sidebar on and both panels closed.</summary>
         /// <param name="width">The window's width now.</param>
@@ -87,10 +90,27 @@ namespace mbi.window.core
         public int SidebarWidth => _sidebarOverPage ? _sidebarWidth : SidebarBeside();
 
         /// <summary>
-        /// Whether the sidebar is drawn with its icons only, <see cref="WindowSizes.SidebarCompactWidth"/> wide, beside
-        /// the page: while it is off and the window is wider than <see cref="WindowSizes.SidebarHiddenUpTo"/>.
+        /// What a sidebar turned off leaves beside the page: nothing (the default, as Claude) or its icons. The window's
+        /// settings set it; it changes nothing while the sidebar is on.
         /// </summary>
-        public bool SidebarCompact => !_sidebarOn && _width > WindowSizes.SidebarHiddenUpTo;
+        /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SidebarCollapse"/>'s.</exception>
+        public SidebarCollapse Collapse
+        {
+            get => _collapse;
+            set
+            {
+                if (value != SidebarCollapse.Hidden && value != SidebarCollapse.Icons)
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "The sidebar collapses to nothing or to its icons.");
+                _collapse = value;
+            }
+        }
+
+        /// <summary>
+        /// Whether the sidebar is drawn with its icons only, <see cref="WindowSizes.SidebarCompactWidth"/> wide, beside
+        /// the page: while it is off, its <see cref="Collapse"/> is <see cref="SidebarCollapse.Icons"/>, and the window is
+        /// wider than <see cref="WindowSizes.SidebarHiddenUpTo"/>.
+        /// </summary>
+        public bool SidebarCompact => !_sidebarOn && _collapse == SidebarCollapse.Icons && _width > WindowSizes.SidebarHiddenUpTo;
 
         /// <summary>The page's width: what the parts beside it leave.</summary>
         public int PageWidth => _width - SidebarBeside() - SidePane() - ActivityPanel();
@@ -126,7 +146,7 @@ namespace mbi.window.core
 
         /// <summary>
         /// A1's sidebar toggle, whose latest press decides whether the sidebar shows. Where the sidebar has room, it
-        /// turns the sidebar on or off, and off leaves its icons (<see cref="SidebarCompact"/>). Where it has none, it
+        /// turns the sidebar on or off, and off leaves what <see cref="Collapse"/> says. Where it has none, it
         /// opens the sidebar over the page, or closes it, as
         /// Supabase's and Microsoft's do; once there is room, the sidebar shows beside the page if that press opened it,
         /// as Microsoft's NavigationView does. The owner chose this on 2026-12-09 (#281); it stays provisional until

@@ -46,13 +46,44 @@ namespace Platform.Tests.Window
         private static Point InRoot(WindowView view, Control part, Point inPart) =>
             view.Root.PointToClient(part.PointToScreen(inPart));
 
+        // The owner's decision of 2026-12-18 (#807 -7846441125): turned off, the sidebar hides fully, as Claude's does.
         [Fact]
-        public void Wider_than_700_the_toggle_turns_the_open_sidebar_to_its_48_icons_and_back()
+        public void Wider_than_700_the_toggle_hides_the_open_sidebar_fully_by_default_and_shows_it_again()
         {
             using (var window = new TestWindow())
             using (WindowView view = OpenView(window, 1000))
             {
                 ToolStripItem toggle = Top(view).A1.Items["a1.sidebar-toggle"];
+                Assert.Equal(SidebarCollapse.Hidden, view.SidebarCollapse);
+
+                toggle.PerformClick();
+                Assert.False(view.WidthRoot.SidebarCompact);
+                Assert.False(view.WidthRoot.Sidebar.Visible);
+                Assert.Equal(0, view.WidthRoot.PageColumn.Left);
+                Assert.Equal(1000, view.WidthRoot.PageColumn.Width);
+                Assert.Equal("Expand navigation", toggle.AccessibleName);
+
+                toggle.PerformClick();
+                Assert.Equal(320, view.WidthRoot.Sidebar.Width);
+                Assert.Equal(320, view.WidthRoot.PageColumn.Left);
+                Assert.Equal("Collapse navigation", toggle.AccessibleName);
+            }
+        }
+
+        // The window's settings may choose the icons instead (F's Window section, #807 -7846513733); the choice lays the
+        // window out again at once.
+        [Fact]
+        public void Wider_than_700_the_toggle_turns_the_open_sidebar_to_its_48_icons_and_back_where_the_settings_choose_them()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1000))
+            {
+                ToolStripItem toggle = Top(view).A1.Items["a1.sidebar-toggle"];
+                toggle.PerformClick();
+                view.SidebarCollapse = SidebarCollapse.Icons;
+                Assert.True(view.WidthRoot.SidebarCompact);
+                Assert.Equal(WindowSizes.SidebarCompactWidth, view.WidthRoot.Sidebar.Width);
+                toggle.PerformClick();
                 Assert.Equal(320, view.WidthRoot.Sidebar.Width);
                 Assert.Equal("Collapse navigation", toggle.AccessibleName);
 

@@ -37,7 +37,7 @@ namespace mbi.gallery
             ScenarioSize.Logical(1100, 600),
         };
 
-        /// <summary>Wider than 700, where the toggle turns the open sidebar to its icons.</summary>
+        /// <summary>Wider than 700, where the toggle hides the open sidebar, or turns it to its icons where the settings say.</summary>
         public static readonly ScenarioSize[] IconSizes = { Sizes[1], Sizes[2] };
 
         /// <summary>At 700, where the toggle opens the sidebar over the page.</summary>
@@ -47,20 +47,24 @@ namespace mbi.gallery
         {
             yield return Create("clay-light", PackRegistry.ClayLight, Sizes, pressToggle: false);
             yield return Create("clay-dark", PackRegistry.ClayDark, Sizes, pressToggle: false);
-            yield return Create("clay-light-icons", PackRegistry.ClayLight, IconSizes, pressToggle: true);
-            yield return Create("clay-dark-icons", PackRegistry.ClayDark, IconSizes, pressToggle: true);
+            // Turned off, the sidebar hides fully by default, as Claude's does (#807 -7846441125).
+            yield return Create("clay-light-hidden", PackRegistry.ClayLight, IconSizes, pressToggle: true);
+            yield return Create("clay-dark-hidden", PackRegistry.ClayDark, IconSizes, pressToggle: true);
+            yield return Create("clay-light-icons", PackRegistry.ClayLight, IconSizes, pressToggle: true, SidebarCollapse.Icons);
+            yield return Create("clay-dark-icons", PackRegistry.ClayDark, IconSizes, pressToggle: true, SidebarCollapse.Icons);
             yield return Create("clay-light-over-page", PackRegistry.ClayLight, OverPageSizes, pressToggle: true);
             yield return Create("clay-dark-over-page", PackRegistry.ClayDark, OverPageSizes, pressToggle: true);
         }
 
-        private static Scenario Create(string state, Pack pack, ScenarioSize[] sizes, bool pressToggle)
+        private static Scenario Create(string state, Pack pack, ScenarioSize[] sizes, bool pressToggle,
+            SidebarCollapse collapse = SidebarCollapse.Hidden)
         {
             return new Scenario(
                 Surface,
                 state,
                 sizes,
                 ShowMode.Modeless,
-                () => Open(pack),
+                () => Open(pack, collapse),
                 form => form.Visible,
                 Markers,
                 pressToggle ? PressToggle : (Action<Form>)null);
@@ -80,7 +84,7 @@ namespace mbi.gallery
             throw new InvalidOperationException("The window has no sidebar toggle to press.");
         }
 
-        private static Form Open(Pack pack)
+        private static Form Open(Pack pack, SidebarCollapse collapse)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -96,6 +100,8 @@ namespace mbi.gallery
                     view = new WindowView(window, WindowTheme.From(pack), NativeWindowFrameApi.Instance);
                     ShellViews.Mount(window, view, RebarX(), new NoBodies(),
                         new ShellViewInfo("RebarX", null, "Piles.xlsx"));
+                    // What the window's settings chose (F's Window section, #807 -7846513733).
+                    view.SidebarCollapse = collapse;
                 }
                 WindowView shown = view;
                 window.Disposed += (s, e) =>
