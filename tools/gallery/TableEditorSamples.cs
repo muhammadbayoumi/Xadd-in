@@ -2,13 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbiXaddin.Core;
 
 namespace mbi.gallery
 {
@@ -159,21 +158,12 @@ namespace mbi.gallery
 
         private static CellValue T(string value) => CellValue.FromText(value);
 
-        /// <summary>SHA-256, as the add-in's HashUtility gives it to the platform.</summary>
+        /// <summary>The add-in's own hashing, HashUtility, as the host gives it to the platform (ShellHostServices).</summary>
         private sealed class Hasher : IContentHasher
         {
             public static readonly Hasher Instance = new Hasher();
 
-            public string Sha256Hex(string text)
-            {
-                using (SHA256 sha = SHA256.Create())
-                {
-                    byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
-                    var hex = new StringBuilder(64);
-                    foreach (byte b in hash) hex.Append(b.ToString("x2", CultureInfo.InvariantCulture));
-                    return hex.ToString();
-                }
-            }
+            public string Sha256Hex(string text) => HashUtility.Sha256Hex(text);
         }
     }
 }

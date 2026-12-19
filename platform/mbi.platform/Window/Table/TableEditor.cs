@@ -92,7 +92,7 @@ namespace mbi.platform.window
             ShowCellToolTips = true;
 
             foreach (ColumnSpec spec in schema.Columns) Columns.Add(DataColumn(spec));
-            Columns.Add(DeleteColumn());
+            Columns.Add(NewDeleteColumn());
             PlaceDelete();
             ApplyColours();
             // Sized at 96 until the window passes its DPI (ApplyDpi); no handle is needed, so a grid is the same size shown or not.
@@ -104,6 +104,9 @@ namespace mbi.platform.window
 
         /// <summary>The rows shown, in the grid's order.</summary>
         public IReadOnlyList<TableEditorRow> EditorRows => _rows.AsReadOnly();
+
+        /// <summary>The column of each row's ×: the one place its identity is decided.</summary>
+        public DataGridViewColumn DeleteColumn => Columns[DeleteColumnName];
 
         /// <summary>Whether the skeleton covers the grid while the table is read.</summary>
         public bool IsLoading => _loading;
@@ -692,7 +695,7 @@ namespace mbi.platform.window
             };
         }
 
-        private static DataGridViewButtonColumn DeleteColumn()
+        private static DataGridViewButtonColumn NewDeleteColumn()
         {
             return new DataGridViewButtonColumn
             {

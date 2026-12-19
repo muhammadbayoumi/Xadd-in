@@ -61,6 +61,8 @@
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Shipped\NativeDpiApi.cs" />
     <!-- The TableEditor (W-S7, #147): Windows' dark look of the grid's own parts. -->
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeControlThemeApi.cs" Link="Shipped\NativeControlThemeApi.cs" />
+    <!-- Its samples hash a read as the host does (Conventions Rule 2: SHA-256 only through HashUtility). -->
+    <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="Shipped\HashUtility.cs" />
   </ItemGroup>
 
   <ItemGroup>

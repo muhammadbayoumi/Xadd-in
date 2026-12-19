@@ -25,11 +25,14 @@ namespace mbi.gallery
     {
         public const string Surface = "TableEditor";
 
-        /// <summary>The page's height in the pictures: the window's minimum height, 400 DIP (<see cref="WindowSizes.MinimumHeight"/>).</summary>
-        private const int PageHeight = WindowSizes.MinimumHeight;
+        /// <summary>
+        /// The page's height in the pictures: the shortest the window gives it, its minimum height less the top row and the
+        /// status line, 400 - 45 - 40 = 315 DIP (WindowSizes.cs: "at it the page keeps 315").
+        /// </summary>
+        public const int PageHeight = WindowSizes.MinimumHeight - WindowSizes.TopRowHeight - WindowSizes.StatusLineHeight;
 
         /// <summary>
-        /// The page's width at the window's minimum, 600 DIP, with the side pane open (the page's floor), and at 1,040 DIP
+        /// The page's width at the window's minimum, 600 DIP, with the side pane open (the page's floor, 320 DIP), and at 1,040 DIP
         /// with the sidebar on and both panels closed, as a new window opens (<see cref="WidthShare"/>).
         /// </summary>
         public static IReadOnlyList<ScenarioSize> Sizes()
@@ -225,7 +228,7 @@ namespace mbi.gallery
             Area(host, element, e => e.GetCellDisplayRectangle(e.Columns[header].Index, row, false));
 
         private static Marker Delete(TableEditorHost host, int row, string element) =>
-            Area(host, element, e => e.GetCellDisplayRectangle(TableEditorHost.DeleteColumnOf(e).Index, row, false));
+            Area(host, element, e => e.GetCellDisplayRectangle(e.DeleteColumn.Index, row, false));
 
         private static Marker RowHeaderOf(TableEditorHost host, int row, string element) =>
             Area(host, element, e => e.GetCellDisplayRectangle(-1, row, false));

@@ -42,11 +42,11 @@ namespace Gallery.Tests
         }
 
         [Fact]
-        public void The_sizes_are_the_pages_floor_and_a_new_windows_page_and_fit_a_1080p_screen()
+        public void The_sizes_are_the_pages_floor_and_a_new_windows_page_at_its_shortest_height_and_fit_a_1080p_screen()
         {
             IReadOnlyList<ScenarioSize> sizes = TableEditorScenarios.Sizes();
 
-            Assert.Equal(new[] { "320x400", "720x400" }, sizes.Select(s => s.Name));
+            Assert.Equal(new[] { "320x315", "720x315" }, sizes.Select(s => s.Name));
             Assert.All(sizes, s => Assert.True(s.LogicalSize.Value.Width * 2 <= 1920 && s.LogicalSize.Value.Height * 2 <= 1080,
                                                s.Name + " does not fit a 1080p screen at 200 %."));
         }
@@ -86,7 +86,7 @@ namespace Gallery.Tests
             Open(Find("Piles, normal list, clay-light"), (host, editor) =>
             {
                 Assert.Equal(new[] { "A-01", "A-02", "A-03", "B-01", "B-02" }, editor.EditorRows.Select(r => r.Key));
-                DataGridViewColumn delete = TableEditorHost.DeleteColumnOf(editor);
+                DataGridViewColumn delete = editor.DeleteColumn;
                 Assert.True(delete.Frozen);
                 Assert.Equal(editor.Columns["Pile"].DisplayIndex + 1, delete.DisplayIndex);
             });
@@ -126,12 +126,74 @@ namespace Gallery.Tests
             {
                 Assert.Single(editor.EditorRows);
                 Assert.False(editor.RowHeadersVisible);
-                DataGridViewColumn delete = TableEditorHost.DeleteColumnOf(editor);
+                DataGridViewColumn delete = editor.DeleteColumn;
                 Assert.Equal(editor.Columns.Count - 1, delete.DisplayIndex);
                 Assert.False(delete.Frozen);
                 Assert.IsType<DataGridViewComboBoxColumn>(editor.Columns["Ring distribution"]);
             });
         }
+
+        /// <summary>
+        /// The capture puts a part's marker on that part, never on the whole grid. A grid that is never shown lays out no
+        /// displayed cell (DataGridView counts displayed columns only while visible), so whether each part is in view is the
+        /// pictures' check (check_table.py and the marker sheet), not this one.
+        /// </summary>
+        [Fact]
+        public void The_capture_places_each_parts_marker_on_its_area()
+        {
+            foreach (Scenario scenario in ScenarioCatalog.All.Where(s => s.Surface == TableEditorScenarios.Surface))
+            {
+                Open(scenario, (host, editor) =>
+                {
+                    List<Marker> parts = scenario.Markers(host).Where(m => m.Area != null).ToList();
+                    Assert.NotEmpty(parts);
+                    foreach (Marker marker in parts)
+                        Assert.Equal(editor.RectangleToScreen(marker.Area()), CaptureRun.Place(marker));
+                    Marker whole = scenario.Markers(host).Single(m => m.Area == null);
+                    Assert.Same(editor, whole.Control);
+                });
+            }
+        }
+
+        [Fact]
+        public void The_grid_takes_the_windows_dpi_when_the_window_is_made()
+        {
+            Open(Find("Piles, normal list, clay-light"), (host, editor) =>
+                Assert.Equal(DpiScaleOf(28, host.DeviceDpi), editor.RowTemplate.Height));
+        }
+
+        [Fact]
+        public void A_data_error_is_kept_and_never_thrown_and_the_state_does_not_settle()
+        {
+            Sta.Run(() =>
+            {
+                var editor = new ErringEditor();
+                using (var host = new TableEditorHost(WindowTheme.From(Oxygen.Tokens.PackRegistry.ClayLight), editor))
+                {
+                    host.RunStep();
+                    Assert.True(host.Ready);
+
+                    editor.Raise();
+
+                    Assert.Single(host.DataErrors);
+                    Assert.Contains("a broken cell", host.DataErrors[0]);
+                    Assert.False(host.Ready, "A state with a DataError must not settle.");
+                }
+            });
+        }
+
+        /// <summary>An editor that raises a DataError as a broken cell would, through the grid's own path.</summary>
+        private sealed class ErringEditor : TableEditor
+        {
+            public ErringEditor() : base(RebarXTables.Piles, TableEditorColours.From(Oxygen.Tokens.PackRegistry.ClayLight))
+            {
+            }
+
+            public void Raise() => OnDataError(true, new DataGridViewDataErrorEventArgs(
+                new FormatException("a broken cell"), 0, 0, DataGridViewDataErrorContexts.Display));
+        }
+
+        private static int DpiScaleOf(int logical, int dpi) => mbi.platform.hosting.DpiScale.ToPixels(logical, dpi);
 
         private static Scenario Find(string state) =>
             ScenarioCatalog.All.Single(s => s.Id == TableEditorScenarios.Surface + " / " + state);

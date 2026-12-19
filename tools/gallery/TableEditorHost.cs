@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.window;
@@ -61,13 +60,15 @@ namespace mbi.gallery
         /// <summary>The step ran, the state it reaches holds, and the grid raised no DataError.</summary>
         public bool Ready => _stepped && _dataErrors.Count == 0 && (_done == null || _done(this));
 
-        /// <summary>The × column: the grid's one button column.</summary>
-        public static DataGridViewColumn DeleteColumnOf(TableEditor editor) =>
-            editor.Columns.OfType<DataGridViewButtonColumn>().Single();
-
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            RunStep();
+        }
+
+        /// <summary>Runs the scenario's step, as showing the window does; the tests run it on a window never shown.</summary>
+        internal void RunStep()
+        {
             Editor.ClearSelection();
             _step?.Invoke(this);
             _stepped = true;
