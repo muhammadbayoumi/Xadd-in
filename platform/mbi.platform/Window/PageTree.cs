@@ -162,10 +162,20 @@ namespace mbi.platform.window
         // A pick opens a page; the arrow keys only move to a row, and Enter or Space opens it, as NavigationView's items
         // are invoked [NV]: moving through the tree opens nothing, so it never makes a body on the way or closes the
         // sidebar over the page before the user reaches the row (#872's gate, architecture MUST-1, quality SHOULD-1).
+        // A click opens the page it lands on through OnNodeMouseClick, which Windows raises on the row the keyboard left
+        // selected too, where it reports no selection change (#872 round 1, quality SHOULD-1). A selection made by code,
+        // as UI Automation's Select makes it for a screen reader, is a pick.
         protected override void OnAfterSelect(TreeViewEventArgs e)
         {
             base.OnAfterSelect(e);
-            if (e.Action != TreeViewAction.ByKeyboard) Choose(e.Node);
+            if (e.Action == TreeViewAction.Unknown) Choose(e.Node);
+        }
+
+        protected override void OnNodeMouseClick(TreeNodeMouseClickEventArgs e)
+        {
+            base.OnNodeMouseClick(e);
+            // On the row's words only: a click on its fold glyph folds the row and opens nothing.
+            if (e.Button == MouseButtons.Left && e.Node != null && e.Node.Bounds.Contains(e.Location)) Choose(e.Node);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -178,11 +188,20 @@ namespace mbi.platform.window
             e.SuppressKeyPress = true;
         }
 
-        // The keyboard may leave the selection on a row it only passed; the tree then shows the open page's row again.
+        // The keyboard may leave the selection on a row it only passed; the tree then selects the open page's row again,
+        // while it shows: selecting a row inside a folded group would unfold it (#872 round 1, quality SHOULD-2).
         protected override void OnLeave(EventArgs e)
         {
             base.OnLeave(e);
-            if (_shown != null) ShowOpen(_shown);
+            TreeNode open = _shown == null ? null : Find(_shown);
+            if (open != null && Unfolded(open)) ShowOpen(_shown);
+        }
+
+        private static bool Unfolded(TreeNode node)
+        {
+            for (TreeNode parent = node.Parent; parent != null; parent = parent.Parent)
+                if (!parent.IsExpanded) return false;
+            return true;
         }
 
         private void Choose(TreeNode node)

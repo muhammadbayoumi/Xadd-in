@@ -522,6 +522,134 @@ namespace Platform.Tests.Window
             }
         }
 
+        private static void Click(PageTree tree, TreeNode node, Point at, MouseButtons button = MouseButtons.Left) =>
+            typeof(TreeView).GetMethod("OnNodeMouseClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(tree, new object[] { new TreeNodeMouseClickEventArgs(node, button, 1, at.X, at.Y) });
+
+        // Windows raises no selection change for a click on the row the keyboard left selected; the click opens it all the
+        // same. A click on a row's fold glyph, or with the right button, opens nothing (#872 round 1, quality SHOULD-1).
+        [Fact]
+        public void A_click_on_a_page_s_words_opens_it_even_on_the_row_the_keyboard_selected()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                var chosen = new List<string>();
+                tree.PageChosen += chosen.Add;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                Press(tree, Keys.Down);
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                Assert.Same(inputs, tree.SelectedNode);
+
+                Click(tree, inputs, new Point(inputs.Bounds.Left - 8, inputs.Bounds.Top + 4));
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4), MouseButtons.Right);
+                Assert.Empty(chosen);
+                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4));
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+                TreeNode piles = tree.Find("rebarx.piles");
+                Click(tree, piles, new Point(piles.Bounds.Left + 4, piles.Bounds.Top + 4));
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+            }
+        }
+
+        // Leaving the tree selects the open page's row again only while it shows: a group the user folded stays folded
+        // (#872 round 1, quality SHOULD-2).
+        [Fact]
+        public void Leaving_the_tree_leaves_a_folded_group_folded()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                TreeNode piles = tree.Find("rebarx.piles");
+                tree.SelectedNode = piles;
+                piles.Collapse();
+
+                typeof(Control).GetMethod("OnLeave", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { EventArgs.Empty });
+                Assert.False(piles.IsExpanded);
+                Assert.Same(piles, tree.SelectedNode);
+                Assert.True(tree.IsOpenRow(tree.Find("rebarx.schedule")));
+            }
+        }
+
+        // OnDrawNode onto a bitmap, with no window shown: the open page's row keeps its fill while another row is selected,
+        // and its sign is drawn in its box (#872 round 1, tests SHOULD-1; the reviewer's probe).
+        [Fact]
+        public void The_open_page_s_row_is_drawn_with_its_fill_and_its_sign()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                tree.SelectedNode = tree.Find("rebarx.inputs");
+                TreeNode schedule = tree.Find("rebarx.schedule");
+                TreeNode inputs = tree.Find("rebarx.inputs");
+                System.Reflection.MethodInfo draw = typeof(TreeView).GetMethod("OnDrawNode",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                using (var bitmap = new Bitmap(320, 300))
+                using (Graphics graphics = Graphics.FromImage(bitmap))
+                {
+                    draw.Invoke(tree, new object[] { new DrawTreeNodeEventArgs(graphics, schedule, schedule.Bounds, TreeNodeStates.Default) });
+                    draw.Invoke(tree, new object[] { new DrawTreeNodeEventArgs(graphics, inputs, inputs.Bounds, TreeNodeStates.Selected) });
+                    Assert.Equal(Dark.Hover.ToArgb(), bitmap.GetPixel(schedule.Bounds.Left + 1, schedule.Bounds.Top + 1).ToArgb());
+                    // The selected row without the focus takes no fill: only the open page is marked.
+                    Assert.Equal(Dark.Background.ToArgb(), bitmap.GetPixel(inputs.Bounds.Left + 1, inputs.Bounds.Top + 1).ToArgb());
+
+                    Rectangle box = tree.SignBox(new Rectangle(0, schedule.Bounds.Top, tree.ClientSize.Width, tree.ItemHeight));
+                    bool inked = false;
+                    for (int x = box.Left; x < box.Right; x++)
+                        for (int y = box.Top; y < box.Bottom; y++)
+                            inked |= bitmap.GetPixel(x, y).ToArgb() != Dark.Background.ToArgb();
+                    Assert.True(inked);
+                }
+            }
+        }
+
+        // Wider than 700 a pick leaves the sidebar beside the page as it is; only the sidebar over the page closes on a pick
+        // (#872 round 1, tests SHOULD-2).
+        [Fact]
+        public void A_page_picked_in_the_sidebar_beside_the_page_leaves_it_open()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenRebarX(window, 1000, new PageBodies()))
+            {
+                PageTree tree = SidebarOf(view).Pages;
+                IntPtr unused = tree.Handle;
+                tree.SelectedNode = tree.Find("rebarx.inputs");
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.True(view.WidthRoot.SidebarOpen);
+                Assert.Equal(320, view.WidthRoot.Sidebar.Width);
+            }
+        }
+
+        // A page the window opens itself, after a redraw, leaves the sidebar over the page open: only the user's pick
+        // closes it (#872 round 1, tests SHOULD-3).
+        [Fact]
+        public void A_redraw_that_opens_another_page_leaves_the_sidebar_over_the_page_open()
+        {
+            var bodies = new PageBodies();
+            using (var window = new TestWindow())
+            using (WindowView view = OpenRebarX(window, 700, bodies))
+            {
+                Top(view).A1.Items[WindowButtons.SidebarToggleId].PerformClick();
+                Assert.True(view.WidthRoot.SidebarOverPage);
+                bodies.Drawn = new WindowContent(new[]
+                {
+                    new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+                    {
+                        new PageElement("rebarx.piles", "Piles", new[] { new WindowPage("rebarx.inputs", "Inputs") }),
+                    }),
+                });
+                view.Redraw(new ShellViewInfo("RebarX", null, "Piles.xlsx"));
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.True(view.WidthRoot.SidebarOverPage);
+            }
+        }
+
         /// <summary>A body per page, made on asking, in the order asked.</summary>
         private sealed class PageBodies : IShellContent
         {
