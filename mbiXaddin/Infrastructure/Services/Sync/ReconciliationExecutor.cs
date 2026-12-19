@@ -233,11 +233,12 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                 {
-                    // Its definition or source is left out for a Critical finding, not removed: keep it (#729).
+                    // Its definition or source is left out (a Critical finding, #729, or a repeated SOURCE_KEY, #967),
+                    // not removed: keep it.
                     if (leftOut.KeepsState(state.EntityKey, state.SourceKey))
                     {
                         _log.LogInfo($"Rows of '{state.EntityKey}' from source '{state.SourceKey}' kept: its config " +
-                                     "row is left out for a critical finding this sync.", SourceName);
+                                     "row is left out this sync (a critical finding or a repeated SOURCE_KEY).", SourceName);
                         continue;
                     }
 

@@ -604,19 +604,19 @@ namespace mbiXaddin.Infrastructure.Services
 
             // ── Per-entity sync (diagnostics go to the developer log) ──
             {
-                // ── A table whose only sources were left out for a critical finding (#729) ──
+                // ── A table whose only sources were left out: a critical finding (#729) or a repeated SOURCE_KEY (#967) ──
                 // The owner's answer on #729 keeps a left-out row's data. Ingestion would empty a registered table
                 // with no sources, so such a table is left as it is until the sheet is fixed.
                 if (!context.HasActiveSources && _metaOrchestrator.LastLeftOut.HasSourcesLeftOutFor(context.EntityKey))
                 {
                     _log.LogInfo(
-                        $"'{context.EntityKey}' not synced: its sources are left out for a critical finding this " +
-                        "sync, so its rows are kept as they are until the sheet is fixed.", SourceName);
+                        $"'{context.EntityKey}' not synced: its sources are left out this sync (a critical finding or a " +
+                        "repeated SOURCE_KEY), so its rows are kept as they are until the sheet is fixed.", SourceName);
                     return new EntitySyncResult
                     {
                         EntityKey = context.EntityKey,
                         Skipped = true,
-                        FailReason = "Its sources are left out for a critical finding."
+                        FailReason = "Its sources are left out (a critical finding or a repeated SOURCE_KEY)."
                     };
                 }
 

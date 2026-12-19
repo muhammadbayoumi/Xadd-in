@@ -172,6 +172,8 @@ namespace Core.Tests
         }
 
         [Theory]
+        [InlineData("_SYS_DEFINITIONS", "ENTITY_KEY")]
+        [InlineData("_SYS_DATA_SOURCES", "SOURCE_KEY")]
         [InlineData("_SYS_SCHEMA_RULES", "ENTITY_KEY, ATTRIBUTE_KEY")]
         [InlineData("_SYS_DATA_MAP", "PROFILE_KEY, TARGET_ATTRIBUTE_KEY")]
         [InlineData("_SYS_EXPORT_VIEWS", "VIEW_KEY")]
@@ -188,7 +190,9 @@ namespace Core.Tests
                 : Regex.Match(body, @"^\s*(\w+)\s+TEXT PRIMARY KEY", RegexOptions.Multiline).Groups[1].Value;
             Assert.Equal(expected, pk);
 
-            string[] ours = table == "_SYS_SCHEMA_RULES" ? ConfigKeyRepeats.SchemaRulesKey
+            string[] ours = table == "_SYS_DEFINITIONS" ? ConfigKeyRepeats.DefinitionsKey
+                : table == "_SYS_DATA_SOURCES" ? ConfigKeyRepeats.DataSourcesKey
+                : table == "_SYS_SCHEMA_RULES" ? ConfigKeyRepeats.SchemaRulesKey
                 : table == "_SYS_DATA_MAP" ? ConfigKeyRepeats.DataMapKey
                 : table == "_SYS_EXPORT_VIEWS" ? ConfigKeyRepeats.ExportViewsKey
                 : ConfigKeyRepeats.RibbonControlsKey;
