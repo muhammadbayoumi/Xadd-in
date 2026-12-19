@@ -170,8 +170,22 @@ namespace mbiXaddin.Core.Modules
             capabilities: new[] { new CapabilityDescriptor("stationx.core", LicenseTier.Free) },
             stage: ModuleReleaseStage.Dark, sizeBudgetBytes: 1500000);
 
-        /// <summary>Every module, in ribbon order.</summary>
-        public static readonly IReadOnlyList<ModuleDescriptor> All = Array.AsReadOnly(new[] { StationX });
+        /// <summary>
+        /// RebarX, reinforcement shop drawings, piles first (plan #310, part R5). Dark until R4 gives the window its content
+        /// (the owner, 2026-12-19, #310 -7864497125). Its budget is StationX's phase-1 budget, D-M9's one figure for a
+        /// module's own DLLs (design 2.3.2).
+        /// </summary>
+        public static readonly ModuleDescriptor RebarX = new ModuleDescriptor(
+            id: "rebarx", displayName: "RebarX", purposePhrase: "for reinforcement shop drawings of piles",
+            assemblyName: "mbi.rebarx.ui", entryTypeName: "mbi.rebarx.ui.RebarXModule",
+            otherAssemblies: new[] { "mbi.rebarx.core" },
+            contractMajor: 1, groupControl: "grpRebarX",
+            commands: new[] { new EntryCommandDescriptor("open", "btnRebarX", "rebarx.core") },
+            capabilities: new[] { new CapabilityDescriptor("rebarx.core", LicenseTier.Free) },
+            stage: ModuleReleaseStage.Dark, sizeBudgetBytes: 1500000);
+
+        /// <summary>Every module, in ribbon order: RebarX's group stands beside StationX's.</summary>
+        public static readonly IReadOnlyList<ModuleDescriptor> All = Array.AsReadOnly(new[] { StationX, RebarX });
 
         /// <summary>Whether a module owns the control with this designer name; it feeds the ribbon's HasOwner.</summary>
         public static bool OwnsControl(string controlName)
