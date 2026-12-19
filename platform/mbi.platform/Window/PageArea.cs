@@ -319,7 +319,14 @@ namespace mbi.platform.window
         internal static ButtonSlot SlotOf(PageAction action) =>
             new ButtonSlot(ButtonScope.PerProduct, action.Id, action.Glyph, AsksFirst(action) ? null : action.Action);
 
-        private static bool AsksFirst(PageAction action) => action.Action?.ConfirmText != null;
+        // Only a product's bug reaches here; stage 7's Window.Core refusal removes the state. It is never silent: the action's
+        // id is traced (round 4, S3).
+        private static bool AsksFirst(PageAction action)
+        {
+            if (action.Action?.ConfirmText == null) return false;
+            System.Diagnostics.Trace.TraceWarning("C drew the action '{0}' inactive: it asks first, and C has no confirm.", action.Id);
+            return true;
+        }
 
         /// <summary>Whether two actions are drawn the same: id, words and glyph.</summary>
         internal static bool SameShape(PageAction a, PageAction b) =>
@@ -439,6 +446,13 @@ namespace mbi.platform.window
                 int h = bar.HeightFor(width);
                 bar.SetBounds(pad, py, width, h);
                 py += h + gap;
+            }
+            // An area that stops scrolling (a × or a taller C) drops the offset it held first, so its bars start at 0 and a
+            // later scroll starts from the top (round 4, S1).
+            if (!scrolls && _scroll.AutoScroll)
+            {
+                _scroll.AutoScrollPosition = Point.Empty;
+                _scroll.AutoScroll = false;
             }
             int top = scrolls ? _scroll.AutoScrollPosition.Y : 0;
             foreach (BannerBar bar in rest)

@@ -68,6 +68,8 @@ namespace mbi.gallery
                 yield return Part3(pack.Item1 + "-arabic", pack.Item2, ShowArabic, null);
                 // The banners that scroll, scrolled to their end (round 3, R3-S2), at 700: the one that stops the work stays pinned.
                 yield return Part3(pack.Item1 + "-kinds-scrolled", pack.Item2, ShowKinds, ScrollToEnd, new[] { Sizes[0] });
+                // Scrolled to the end, then the Warning closed, so the rest fits: the bars start at the top again (round 4, S1).
+                yield return Part3(pack.Item1 + "-kinds-scrolled-then-fits", pack.Item2, ShowKinds, ScrollThenFit, new[] { Sizes[0] });
             }
             yield return Part3("clay-light-empty-text", PackRegistry.ClayLight, page => { }, null, null, emptyText: true);
             yield return Part3("clay-light-side-pane", PackRegistry.ClayLight, ShowKinds, OpenSidePane, WideSize);
@@ -158,6 +160,17 @@ namespace mbi.gallery
                     if (part is ScrollableControl area && area.AutoScroll && part.Parent?.GetType().Name == "BannerStack")
                         area.AutoScrollPosition = new Point(0, 100000);
             });
+        }
+
+        private static void ScrollThenFit(Form form)
+        {
+            ScrollToEnd(form);
+            var held = (Held)form.Tag;
+            OnShown(form, () => form.BeginInvoke((Action)(() =>
+            {
+                held.Page.Close("fixture.lists-left-out");
+                held.View.Redraw(Info);
+            })));
         }
 
         private static BannerCloseHandle Close(Form form)
