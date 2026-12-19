@@ -300,7 +300,8 @@ namespace mbi.platform.window
             // The gallery keeps a menu open on a desktop that is never active, where a menu closes as the window loses focus.
             _menu.AutoClose = !stayOpen;
             if (button != null && _top.Tabs.Visible)
-                _menu.Show(_top.Tabs, new Point(button.Bounds.Left, button.Bounds.Bottom));
+                // + and Move sit at D1's right end, so their menus open leftward under the button, inside the window.
+                _menu.Show(_top.Tabs, new Point(button.Bounds.Right, button.Bounds.Bottom), ToolStripDropDownDirection.BelowLeft);
             return _menu;
         }
 

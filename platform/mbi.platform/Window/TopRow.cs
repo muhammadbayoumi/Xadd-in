@@ -173,7 +173,7 @@ namespace mbi.platform.window
         /// Mock only (#900, the owner's question on D1 at the right): where D1 goes. "row" over the pane (stage 4), "pane"
         /// in the pane above D2, "end-left" with D1.end moved left of the pane, "move-overflow" with Move in the overflow.
         /// </summary>
-        internal static readonly string D1Place = Environment.GetEnvironmentVariable("MBI_D1_PLACE") ?? "row";
+        internal static readonly string D1Place = Environment.GetEnvironmentVariable("MBI_D1_PLACE") ?? "pane";
 
         /// <summary>A3, the caption buttons.</summary>
         public CaptionButtons Caption => _caption;
