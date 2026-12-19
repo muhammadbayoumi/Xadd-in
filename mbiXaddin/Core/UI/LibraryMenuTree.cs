@@ -309,12 +309,31 @@ namespace mbiXaddin.Core.UI
             return text;
         }
 
-        /// <summary>The year a cell holds: its first run of exactly four digits ("2024", "EN 2023-1"), or null.</summary>
+        /// <summary>
+        /// The year a cell holds: its first run of exactly four ASCII digits ("2024", "EN 2023-1"), or null.
+        /// [0-9], not \d: .NET's \d also matches other scripts' digits (e.g. Arabic-Indic), which int.Parse
+        /// with the invariant culture rejects; a year typed that way reads as no year instead of throwing.
+        /// </summary>
         public static int? Year(string cell)
         {
             if (string.IsNullOrWhiteSpace(cell)) return null;
-            var m = System.Text.RegularExpressions.Regex.Match(cell, @"(?<!\d)\d{4}(?!\d)");
+            var m = System.Text.RegularExpressions.Regex.Match(cell, @"(?<![0-9])[0-9]{4}(?![0-9])");
             return m.Success ? int.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture) : (int?)null;
+        }
+
+        /// <summary>
+        /// The newest edition year among a library's rows: the <paramref name="yearCol"/> cell of each
+        /// (MENU_EDITION_YEAR). Null when no column is tagged or no cell reads as a year. Pass every row read
+        /// for the menu, not only the rows the facets let through: hiding a facet must not make the library
+        /// look behind (#707).
+        /// </summary>
+        public static int? NewestYear(
+            System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyDictionary<string, string>> rows,
+            string yearCol)
+        {
+            if (rows == null || string.IsNullOrEmpty(yearCol)) return null;
+            return NewestYear(System.Linq.Enumerable.Select(rows,
+                r => r != null && r.TryGetValue(yearCol, out var v) ? v : null));
         }
 
         /// <summary>The newest year among the cells, or null when none reads as a year.</summary>

@@ -109,10 +109,28 @@ namespace UI.Tests
         [InlineData("2004.0", 2004)]
         [InlineData("EN 1992-1-1:2004", 1992)]
         [InlineData("12345", null)]
+        [InlineData("\u0662\u0660\u0662\u0664", null)]   // Arabic-Indic digits: no year, and no throw (#939 review)
         [InlineData("", null)]
         [InlineData(null, null)]
         public void Year_reads_the_first_four_digit_run(string cell, int? expected)
             => Assert.Equal(expected, LibraryMenuFooter.Year(cell));
+
+        [Fact]
+        public void NewestYear_of_rows_reads_the_tagged_column_of_every_row()
+        {
+            var rows = new List<IReadOnlyDictionary<string, string>>
+            {
+                new Dictionary<string, string> { ["EditionYear"] = "2004", ["Other"] = "2099" },
+                new Dictionary<string, string> { ["EditionYear"] = "2023" },
+                new Dictionary<string, string> { ["Other"] = "2050" },
+                null,
+            };
+
+            Assert.Equal(2023, LibraryMenuFooter.NewestYear(rows, "EditionYear"));
+            Assert.Null(LibraryMenuFooter.NewestYear(rows, null));        // no MENU_EDITION_YEAR column
+            Assert.Null(LibraryMenuFooter.NewestYear(rows, "Missing"));
+            Assert.Null(LibraryMenuFooter.NewestYear((IEnumerable<IReadOnlyDictionary<string, string>>)null, "EditionYear"));
+        }
 
         [Fact]
         public void NewestYear_is_the_largest_year_that_reads()

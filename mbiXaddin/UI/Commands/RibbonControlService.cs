@@ -666,6 +666,9 @@ namespace mbiXaddin.UI.Commands
                 SCREEN_TIP = SafeStr(row, "SCREEN_TIP"),
                 SUPER_TIP = SafeStr(row, "SUPER_TIP"),
                 ICON = SafeStr(row, "ICON"),
+                SOURCE = SafeStr(row, "SOURCE"),
+                LATEST_EDITION = SafeStr(row, "LATEST_EDITION"),
+                LATEST_YEAR = SafeStr(row, "LATEST_YEAR"),
                 IS_ACTIVE = true
             };
         }
@@ -1397,13 +1400,6 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Resolves Label, ScreenTip, SuperTip, Icon using inheritance chain:
-        ///   1. SYS_RIBBON_CONTROLS (explicit values)
-        ///   2. SYS_EXPORT_VIEWS (if ACTION_TAG contains "|")
-        ///   3. SYS_DEFINITIONS.RIBBON_CONFIG (fallback)
-        ///   4. SYS_DEFINITIONS.DISPLAY_NAME (last resort for LABEL)
-        /// </summary>
-        /// <summary>
         /// The SYS_EXPORT_VIEWS row a row's ACTION_TAG names ("ENTITY|VIEW"), or null when the tag names no
         /// view or the view is unknown. Layer 2 of ResolveDisplay, and the second source of a menu's name.
         /// </summary>
@@ -1417,6 +1413,13 @@ namespace mbiXaddin.UI.Commands
                 string.Equals(v.VIEW_KEY, viewKey, StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>
+        /// Resolves Label, ScreenTip, SuperTip, Icon using inheritance chain:
+        ///   1. SYS_RIBBON_CONTROLS (explicit values)
+        ///   2. SYS_EXPORT_VIEWS (if ACTION_TAG contains "|")
+        ///   3. SYS_DEFINITIONS.RIBBON_CONFIG (fallback)
+        ///   4. SYS_DEFINITIONS.DISPLAY_NAME (last resort for LABEL)
+        /// </summary>
         private static DisplayInfo ResolveDisplay(RibbonControlEntity item, IMetadataRegistry registry)
         {
             var result = new DisplayInfo

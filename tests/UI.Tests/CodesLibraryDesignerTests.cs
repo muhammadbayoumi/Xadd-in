@@ -114,6 +114,31 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void A_library_menu_draws_its_footer_from_its_row_and_its_newest_edition()
+        {
+            // LibraryMenuFooter decides the lines (tested in LibraryMenuFooterTests); these are the lines that
+            // feed it, in files no test can run because they build VSTO menus (#707, #939 review).
+            string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
+            string fillInto = MethodBody(service, "private void FillLibraryInto(");
+            Assert.Contains(Line("                ", "footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));"),
+                            fillInto, StringComparison.Ordinal);
+
+            string builder = Read("mbiXaddin", "UI", "Commands", "LibraryMenuBuilder.cs");
+
+            // The newest year over every row read (`rows`), never the facet-filtered `facets.Rows`.
+            string fill = MethodBody(builder, "public static void Fill(");
+            Assert.Contains(Line("                        ", "LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));"),
+                            fill, StringComparison.Ordinal);
+
+            // The year column is resolved by its role and SELECTed with the rest.
+            string roles = MethodBody(builder, "private static LibraryRoleMap ResolveRoles(TableMetadataContext ctx)");
+            Assert.Contains(Line("                ", "EditionYearCol = ByRole(SemanticRole.MENU_EDITION_YEAR),"),
+                            roles, StringComparison.Ordinal);
+            string read = MethodBody(builder, "private static List<IReadOnlyDictionary<string, string>> ReadRows(");
+            Assert.Contains("roles.OrderCol, roles.EditionYearCol\n", read, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void FillMenu_reads_its_rows_and_picks_its_root_row_where_the_tooltip_does()
         {
             // MenuRootTips holds the row filters and the rule for the row that stands for the whole control;

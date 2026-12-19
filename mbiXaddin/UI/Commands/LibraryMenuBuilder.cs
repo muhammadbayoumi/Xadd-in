@@ -199,11 +199,11 @@ namespace mbiXaddin.UI.Commands
 
                 // Kept for every shape but Tiles, where it would render as one more tile and read as
                 // another document rather than a status line. The newest edition is taken from every row
-                // read, not only the rows the facets let through: hiding a facet must not make the
-                // library look behind (#707).
+                // read (`rows`), not only the rows the facets let through (`facets.Rows`): hiding a facet
+                // must not make the library look behind (#707).
                 if (MenuLayoutParser.ShowsFooter(layout))
                     AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,
-                        NewestEditionYear(rows, roles.EditionYearCol)));
+                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));
             }
             catch (Exception ex)
             {
@@ -470,13 +470,6 @@ namespace mbiXaddin.UI.Commands
                     ? (string.IsNullOrWhiteSpace(node.Action) ? 1 : 0)
                     : CountActionless(node.Children);
             return n;
-        }
-
-        /// <summary>The newest edition year among the rows, or null when no column is tagged or none reads.</summary>
-        private static int? NewestEditionYear(IEnumerable<IReadOnlyDictionary<string, string>> rows, string yearCol)
-        {
-            if (string.IsNullOrEmpty(yearCol)) return null;
-            return LibraryMenuFooter.NewestYear(rows.Select(r => r.TryGetValue(yearCol, out var v) ? v : null));
         }
 
         /// <summary>One separator, then each line as a disabled (grey) item.</summary>
