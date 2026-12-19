@@ -282,8 +282,8 @@ private void InitializeCommands()
 {
     // ... other commands ...
 
-    _ribbon = new RibbonControlService(GetDb, GetRegistry, _logger);
-    _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+    _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
+        AddinServices.Get<ExportRegion>(), countries.Get);   // countries: a CountryCatalogSource
     _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
 
     // Bind buttons to SYS_RIBBON_CONTROLS rows
@@ -378,24 +378,21 @@ _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
 
 ### Where Regions Come From
 
-Regions are extracted from **two sources** automatically:
+`RegionList.Build` decides the list (#854). **Global** (`ALL`) is always first.
 
-1. **SYS_RIBBON_CONTROLS**: unique REGION values from all rows
-2. **SYS_DATA_SOURCES**: unique SOURCE_REGION values
-
-Plus a hardcoded **"ALL"** entry always at the top.
+1. **The Region list row**: the `_SYS_RIBBON_CONTROLS` row whose `CONTROL_KEY` is `ddRegion`. Its
+   `REGION` cell lists two-letter codes, and the dropdown shows them in that order. The row is the
+   list, not an action: it needs no `ACTION_CLASS` or `ACTION_TAG`.
+2. **Without that row**, the list is every other row's `REGION` codes plus the active data sources'
+   `SOURCE_REGION`, A to Z.
 
 ### Display Labels
 
-Region codes (EG, SA, AE) are resolved to display names via:
-
-1. **Priority 1**: Configurable DB table (via `UseRegionTable()`)
-2. **Priority 2**: Built-in fallback labels (EG→Egypt, SA→Saudi Arabia, etc.)
-
-```csharp
-// Configure region labels from your own table
-_ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
-```
+Names come from the countries asset (`countries` in `Assets/assets_map.json`), read by
+`CountryCatalogSource`: the English name is the label, the Arabic name the item's tip, and the ISO
+three-letter key (`ARE`) goes to the export with the chosen Region. A code the asset does not know
+shows as its code, and a warning names it. Before the asset is downloaded, every country shows its
+code.
 
 ### Duplicate Fix (v2)
 
@@ -496,9 +493,10 @@ public partial class mbiXRibbon
     {
         // ... ActivatorUtilities commands ...
 
-        // Create service
-        _ribbon = new RibbonControlService(GetDb, GetRegistry, _logger);
-        _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+        // Create service (names and keys from the countries asset, #854)
+        var countries = new CountryCatalogSource(AddinServices.Get<IAssetService>(), _logger);
+        _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
+            AddinServices.Get<ExportRegion>(), countries.Get);
 
         // Populate region dropdown
         try { _ribbon.PopulateRegionDropdown(ddRegion, this.Factory); } catch { }
