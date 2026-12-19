@@ -222,8 +222,23 @@ Library 'T_EUROCODE_LIB': layout=Flat, tree depth=3, top-level nodes=10, groups=
 
 ---
 
+## A library menu's name and footer (#707)
+
+The row that fills a menu (its sole top-level Library row) also names it and writes its footer:
+
+| Cell | Where | What it does |
+|---|---|---|
+| `LABEL` | the row | The menu button's name. Blank: the view's `LABEL` (`SYS_EXPORT_VIEWS`, `ACTION_TAG`'s second half); blank too: the name typed in the Designer |
+| `SOURCE` | the row | A grey line under the count: `Source: <SOURCE>` |
+| `LATEST_EDITION`, `LATEST_YEAR` | the row | A grey line: `Latest edition: <LATEST_EDITION> (<LATEST_YEAR>)` |
+| `SEMANTIC_ROLE = MENU_EDITION_YEAR` | `SYS_SCHEMA_RULES`, the table's year column | The newest year among the menu's rows. When `LATEST_YEAR` is newer, the line ends ` · not in this library` |
+
+An empty cell draws no line. With no `MENU_EDITION_YEAR` column the line is never marked.
+
+---
+
 ## Rollout rule
 
 **Ship the reader first, fill the cell second.** A value the installed build does not recognise is dropped,
 and for `SEMANTIC_ROLE` it takes the whole column rule with it. Do not tag `MENU_FACET` on the live sheet
-until the build carrying it has reached everyone.
+until the build carrying it has reached everyone. The same holds for `MENU_EDITION_YEAR`.

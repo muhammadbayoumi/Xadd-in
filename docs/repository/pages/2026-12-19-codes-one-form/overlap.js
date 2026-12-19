@@ -1,0 +1,3 @@
+// Layout check for an HTML page: a cascade wider than its card, or a card wider than the page.
+function checkLayout(){const f=[];document.querySelectorAll('.opt,.row3').forEach((c,i)=>{const b=c.getBoundingClientRect();c.querySelectorAll('.casc,.menu,.tip,.ribbon,table').forEach(x=>{const r=x.getBoundingClientRect();if(r.right>b.right+0.5)f.push(`block ${i}: ${x.className||x.tagName} runs past its card by ${Math.round(r.right-b.right)}px`)})});if(document.documentElement.scrollWidth>document.documentElement.clientWidth+1)f.push('page scrolls sideways');return f}
+window.addEventListener('load',()=>console.log('layout',JSON.stringify(checkLayout())));

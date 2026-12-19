@@ -98,10 +98,17 @@ namespace UI.Tests
             Assert.Contains(Line(In, "bound.Menu.ScreenTip = RibbonText.Clamp(tips.ScreenTip);"), apply, StringComparison.Ordinal);
             Assert.Contains(Line(In, "bound.Menu.SuperTip = RibbonText.Clamp(tips.SuperTip);"), apply, StringComparison.Ordinal);
 
+            // The name (#707): the row's LABEL, else its view's, else the Designer's (MenuRootTips.ResolveLabel).
+            Assert.Contains(Line(In, "string label = MenuRootTips.ResolveLabel(_items, bound.Menu.Name, _currentRegion,") +
+                            "                                                     row => FindView(row, registry)?.LABEL, bound.BuiltLabel);\n",
+                            apply, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "    ", "bound.Menu.Label = label;"), apply, StringComparison.Ordinal);
+
             // The built tips are the ones the menu had before its first bind; a second bind must not replace
             // them with tips a row already wrote.
             string bind = MethodBody(service, "public void BindMenu(RibbonMenu menu)");
             Assert.Contains(Line(In, "if (!_boundMenus.ContainsKey(menu.Name))"), bind, StringComparison.Ordinal);
+            Assert.Contains(Line(In + "        ", "BuiltLabel = menu.Label,"), bind, StringComparison.Ordinal);
             Assert.Contains(Line(In + "        ", "BuiltScreenTip = menu.ScreenTip,"), bind, StringComparison.Ordinal);
             Assert.Contains(Line(In + "        ", "BuiltSuperTip = menu.SuperTip,"), bind, StringComparison.Ordinal);
         }

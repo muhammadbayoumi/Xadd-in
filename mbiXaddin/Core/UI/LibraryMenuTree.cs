@@ -54,6 +54,12 @@ namespace mbiXaddin.Core.UI
         public string OrderCol { get; set; }
 
         /// <summary>
+        /// Column for the row's edition year (MENU_EDITION_YEAR). Never shapes the tree: the footer takes
+        /// the newest year from it to say whether the latest edition is in the library (#707).
+        /// </summary>
+        public string EditionYearCol { get; set; }
+
+        /// <summary>
         /// Facet columns (MENU_FACET), ordered by ORDINAL_POS. These are ATTRIBUTES, not levels: they
         /// never shape the tree, they only decide which rows reach it. Empty is the normal state.
         /// </summary>
@@ -213,13 +219,37 @@ namespace mbiXaddin.Core.UI
 namespace mbiXaddin.Core.UI
 {
     /// <summary>
-    /// The status line at the foot of a library menu. Owner, 2026-12-17: shown on every library menu,
-    /// however few documents it holds (the old rule hid it at 5 or fewer), and worded by its numbers:
+    /// The three cells a library menu's button row gives its footer (#707): who publishes the documents,
+    /// and the name and year of the newest edition published. Any may be null.
+    /// </summary>
+    public sealed class LibraryFooterCells
+    {
+        public LibraryFooterCells(string source, string latestEdition, string latestYear)
+        {
+            Source = source;
+            LatestEdition = latestEdition;
+            LatestYear = latestYear;
+        }
+
+        public string Source { get; }
+        public string LatestEdition { get; }
+        public string LatestYear { get; }
+    }
+
+    /// <summary>
+    /// The status lines at the foot of a library menu. Owner, 2026-12-17: the count, shown on every library
+    /// menu, however few documents it holds (the old rule hid it at 5 or fewer), and worded by its numbers:
     /// "1 document", "3 documents", "63 documents in 10 folders". Folders are the top-level sub-menus,
     /// the ones the reader sees beside the line.
+    /// Owner, 2026-12-19 (#707, «Two lines, auto mark»): under it, "Source: …" and "Latest edition: <name>
+    /// (<year>)", with " · not in this library" when that year is newer than every edition in the menu, so
+    /// the reader remembers a newer edition exists.
     /// </summary>
     public static class LibraryMenuFooter
     {
+        /// <summary>The mark added to the latest-edition line when the library is behind.</summary>
+        public const string NotInLibrary = " · not in this library";
+
         /// <summary>The line's text, or null when the menu holds no document (nothing to report).</summary>
         public static string Text(int documents, int folders)
         {
@@ -236,6 +266,71 @@ namespace mbiXaddin.Core.UI
                 ? null
                 : Text(System.Linq.Enumerable.Sum(tree, n => n.LeafCount),
                        System.Linq.Enumerable.Count(tree, n => !n.IsLeaf));
+
+        /// <summary>
+        /// Every footer line, in order: the count, then the source and the latest edition when the button's
+        /// row gives them. Empty when the menu holds no document. <paramref name="newestInLibrary"/> is the
+        /// newest edition year among the menu's rows (see <see cref="NewestYear"/>); null means unknown, and
+        /// an unknown library is never marked as behind.
+        /// </summary>
+        public static System.Collections.Generic.List<string> Lines(
+            System.Collections.Generic.IReadOnlyList<MenuNode> tree, LibraryFooterCells cells, int? newestInLibrary)
+        {
+            var lines = new System.Collections.Generic.List<string>();
+            string count = Text(tree);
+            if (count == null) return lines;
+            lines.Add(count);
+
+            string source = Clean(cells?.Source);
+            if (source != null) lines.Add("Source: " + source);
+
+            string latest = LatestEditionLine(cells?.LatestEdition, cells?.LatestYear, newestInLibrary);
+            if (latest != null) lines.Add(latest);
+
+            return lines;
+        }
+
+        /// <summary>
+        /// "Latest edition: <name> (<year>)", or with only one of them, or null with neither. Adds
+        /// <see cref="NotInLibrary"/> when the year reads and is newer than <paramref name="newestInLibrary"/>.
+        /// </summary>
+        public static string LatestEditionLine(string name, string year, int? newestInLibrary)
+        {
+            name = Clean(name);
+            year = Clean(year);
+            if (name == null && year == null) return null;
+
+            string text = "Latest edition: " +
+                          (name == null ? year : year == null ? name : name + " (" + year + ")");
+
+            int? latest = Year(year);
+            if (latest.HasValue && newestInLibrary.HasValue && latest.Value > newestInLibrary.Value)
+                text += NotInLibrary;
+            return text;
+        }
+
+        /// <summary>The year a cell holds: its first run of exactly four digits ("2024", "EN 2023-1"), or null.</summary>
+        public static int? Year(string cell)
+        {
+            if (string.IsNullOrWhiteSpace(cell)) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(cell, @"(?<!\d)\d{4}(?!\d)");
+            return m.Success ? int.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture) : (int?)null;
+        }
+
+        /// <summary>The newest year among the cells, or null when none reads as a year.</summary>
+        public static int? NewestYear(System.Collections.Generic.IEnumerable<string> cells)
+        {
+            int? newest = null;
+            if (cells == null) return null;
+            foreach (var cell in cells)
+            {
+                int? y = Year(cell);
+                if (y.HasValue && (!newest.HasValue || y.Value > newest.Value)) newest = y;
+            }
+            return newest;
+        }
+
+        private static string Clean(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
         private static string Count(int n, string one, string many)
             => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);

@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- The Codes menus (Eurocode, AASHTO) can now take their button name from the library's settings, and show where their documents come from and their latest edition under the document count, with a note when that edition is not yet in the library.
 - The add-in's message boxes now show their coloured border all the way round, including beside the buttons.
 
 - Hovering over the AASHTO button now shows the full name of the body that issues the code: American Association of State Highway and Transportation Officials.
