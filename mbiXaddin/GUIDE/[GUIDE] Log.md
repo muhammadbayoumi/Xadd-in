@@ -240,7 +240,6 @@ public interface IStatusBarService        // Infrastructure/UI/StatusBarService.
 |---|---|---|
 | **Log Viewer** | ملفات الـ log في `Paths.LogsDir`، مع تصفية بالمستوى (`UI/TaskPane/Views/LogViewerPanel.cs`) | Developer فقط (`mbiXRibbon.cs:135`) |
 | **مفتش ETL** | تبويبان: `console` (حالة كل جدول وملاحظاته، تُحسب حيّة) و`info` (التعريف والأعمدة والمصادر والربط) (`EtlInspectorView.cs:16-17, 49`) | Developer فقط |
-| **Schema Guide** | شرح جداول النظام (`SchemaGuidePanel.cs`) | — |
 | **الملف نفسه** | `Paths.LogsDir\mbiXaddin_yyyyMMdd.log` | النسختان (User: Error فأعلى) |
 
 ملاحظات مفتش ETL تُحسب عند الفتح من `TableMetadataContext.ValidateCompleteness`؛ لا تُخزَّن في قاعدة البيانات.

@@ -370,6 +370,11 @@ namespace Platform.Tests.Window
                 Assert.Equal(DpiScale.ToPixels(WindowSizes.TopRowHeight, 168), view.Root.Controls.OfType<TopRow>().Single().Height);
                 Assert.Equal(DpiScale.ToPixels(WindowSizes.StatusLineHeight, 168), view.WidthRoot.PageColumn.Controls.OfType<StatusLine>().Single().Height);
                 Assert.Equal(DpiScale.ToLogical(view.WidthRoot.ClientSize.Width, 168), view.WidthRoot.LogicalWidth);
+                // B's rows follow (#872's gate, tests SHOULD-1).
+                Sidebar sidebar = view.WidthRoot.Sidebar.Controls.OfType<Sidebar>().Single();
+                Assert.Equal(DpiScale.ToPixels(PageTree.RowHeight, 168), sidebar.Pages.ItemHeight);
+                Assert.All(sidebar.TopBlock.Items.Cast<ToolStripItem>(),
+                    item => Assert.Equal(DpiScale.ToPixels(PageTree.RowHeight, 168), item.Height));
             }
         }
 

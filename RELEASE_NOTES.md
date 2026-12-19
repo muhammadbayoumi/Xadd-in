@@ -24,6 +24,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - A library file larger than about 100 MB on Google Drive now downloads as the file itself, instead of a Google warning page saved under its name. Library files you opened before download once more the next time you open them.
 - Excel no longer records a false start-up error in the add-in's log, and start-up does a little less work.
 - A settings row with a serious error is now left out every time, whether Excel starts online or offline. Before, it showed up online and disappeared offline.
+- A table whose data has not arrived yet now says so on its sheet, and how to get it, instead of opening empty.
 
 ## 1.0.1.86
 

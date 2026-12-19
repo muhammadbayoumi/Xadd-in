@@ -28,6 +28,14 @@ namespace mbi.platform.window
                 case WindowButtons.SidebarToggleId: return open ? "Collapse navigation" : "Expand navigation";
                 case NavigationButtons.BackId: return "Back";
                 case NavigationButtons.ForwardId: return "Forward";
+                // B1a's top block: Claude's own sidebar words, as the window study lists them (oxygen#7,
+                // drafts/mbi-window/parts/buttons.md, rows B1a).
+                case WindowButtons.NewId: return "New";
+                case WindowButtons.SearchId: return "Search";
+                case WindowButtons.ProjectsId: return "Projects";
+                case WindowButtons.ArtifactsId: return "Artifacts";
+                case WindowButtons.PluginsId: return "Plugins";
+                case WindowButtons.SidebarMoreId: return "More";
                 default: return id;
             }
         }

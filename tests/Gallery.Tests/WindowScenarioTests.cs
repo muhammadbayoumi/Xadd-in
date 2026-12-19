@@ -17,10 +17,14 @@ namespace Gallery.Tests
     public class WindowScenarioTests
     {
         [Fact]
-        public void The_window_is_captured_in_Clay_light_and_Clay_dark_open_with_its_icons_and_over_the_page()
+        public void The_window_is_captured_in_Clay_light_and_Clay_dark_open_hidden_with_its_icons_and_over_the_page()
         {
             Assert.Equal(
-                new[] { "clay-light", "clay-dark", "clay-light-icons", "clay-dark-icons", "clay-light-over-page", "clay-dark-over-page" },
+                new[]
+                {
+                    "clay-light", "clay-dark", "clay-light-hidden", "clay-dark-hidden", "clay-light-icons", "clay-dark-icons",
+                    "clay-light-over-page", "clay-dark-over-page",
+                },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
 
@@ -37,9 +41,11 @@ namespace Gallery.Tests
                 var window = Assert.IsType<ShellWindow>(form);
                 Assert.NotNull(window.Frame);
                 Assert.False(window.Visible);
-                // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at 701.
+                // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at
+                // 701, where B1a shows its icons and B1b is not shown; over the page both show.
                 string[] parts = { "CaptionButtons", "StatusLine", "The window", "TopRow", "WidthRoot" };
-                if (state.EndsWith("-over-page") || state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar" }).ToArray();
+                if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a" }).ToArray();
+                if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b" }).ToArray();
                 Assert.Equal(
                     parts.OrderBy(e => e, StringComparer.Ordinal).ToArray(),
                     scenario.Markers(form).Select(m => m.Element).OrderBy(e => e, StringComparer.Ordinal).ToArray());
@@ -161,6 +167,30 @@ namespace Gallery.Tests
             });
         }
 
+        // Turned off by the toggle wider than 700, the sidebar hides fully by default, and the page takes the whole width
+        // (#807 -7846441125).
+        [Theory]
+        [InlineData("clay-light-hidden")]
+        [InlineData("clay-dark-hidden")]
+        public void The_hidden_state_is_pictured_wider_than_700_with_the_page_taking_the_whole_width(string state)
+        {
+            Sta.Run(() =>
+            {
+                Scenario scenario = Scenario(state);
+                Assert.Equal(new[] { "701x480", "1100x600" }, scenario.Sizes.Select(z => z.Name).ToArray());
+                foreach (ScenarioSize size in scenario.Sizes)
+                {
+                    using (Form form = ScenarioHost.Build(scenario, size))
+                    {
+                        Assert.DoesNotContain(scenario.Markers(form), m => m.Element == "Sidebar");
+                        Control root = scenario.Markers(form).Single(m => m.Element == "WidthRoot").Control;
+                        // A window never shown reads every part as not visible, so the page is found by its bounds.
+                        Assert.Contains(root.Controls.Cast<Control>(), c => c.Left == 0 && c.Width == root.Width);
+                    }
+                }
+            });
+        }
+
         [Theory]
         [InlineData("clay-light-over-page")]
         [InlineData("clay-dark-over-page")]
@@ -179,6 +209,9 @@ namespace Gallery.Tests
                     // Drawn on top, and the page under it keeps the whole width.
                     Assert.Equal(0, root.Controls.GetChildIndex(sidebar));
                     Assert.Contains(root.Controls.Cast<Control>(), c => c != sidebar && c.Left == 0 && c.Width == root.Width);
+                    // B1b holds RebarX's pages, as the core's tests hold its first version.
+                    var pages = (TreeView)scenario.Markers(form).Single(m => m.Element == "B1b").Control;
+                    Assert.Equal(new[] { "RebarX" }, pages.Nodes.Cast<TreeNode>().Select(n => n.Text));
                 }
             });
         }

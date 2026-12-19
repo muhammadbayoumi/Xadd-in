@@ -250,8 +250,9 @@ namespace mbiXaddin
             if (_iconCommand != null) _iconCommand.RefreshRequested += OnIconRefreshRequested;
 
             // Dynamic Ribbon control service (menus + buttons)
-            _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger);
-            _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+            _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger,
+                AddinServices.Get<ExportRegion>());
+            _ribbon.UseRegionTable(ExportRegion.ListTable, ExportRegion.CodeColumn, ExportRegion.NameColumn);
 
             // ── Populate region dropdown immediately ──
             try
@@ -1228,16 +1229,6 @@ namespace mbiXaddin
         // ═══════════════════════════════════════════════════════════
         // TaskPane Views
         // ═══════════════════════════════════════════════════════════
-
-        private void btnUserGuide_Click(object sender, RibbonControlEventArgs e)
-        {
-            _taskPaneManager?.Toggle("guide", () =>
-            {
-                var view = new UserGuideView();
-                view.AddPage("schema", "📋 Schema Reference (System Tables)", () => new SchemaGuidePanel());
-                return view;
-            });
-        }
 
         // Developer-only (button is hidden outside a Developer build). Live config review — no pipeline DB.
         private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)

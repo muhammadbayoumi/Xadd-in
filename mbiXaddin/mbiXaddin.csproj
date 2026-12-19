@@ -412,9 +412,6 @@
     <Compile Include="UI\TaskPane\Views\DataExplorerPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="UI\TaskPane\Views\SchemaGuidePanel.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
     <Compile Include="UI\TaskPane\TaskPaneManager.cs" />
     <Compile Include="UI\Commands\DataCommand.cs" />
     <Compile Include="UI\Commands\RibbonButtonApplier.cs" />
@@ -422,9 +419,6 @@
     <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\Update\UpdateService.cs" />
     <Compile Include="UI\TaskPane\Views\UpdateRequiredView.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="UI\TaskPane\Views\UserGuideView.cs">
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Infrastructure\Interop\ComInterop.cs" />
@@ -472,6 +466,7 @@
     <Compile Include="PlatformBridge\ShellSettingsFile.cs" />
     <Compile Include="PlatformBridge\ExcelAnchorSource.cs" />
     <Compile Include="PlatformBridge\NativeShellWindowApi.cs" />
+    <Compile Include="PlatformBridge\NativeControlThemeApi.cs" />
     <Compile Include="PlatformBridge\NativeWindowFrameApi.cs" />
     <Compile Include="PlatformBridge\ShellHostServices.cs" />
     <Compile Include="UI\Modules\ModuleSession.cs" />

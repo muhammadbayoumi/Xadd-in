@@ -65,6 +65,9 @@ namespace Platform.Tests.Window
             }
             public void SystemCommand(IntPtr hwnd, int command) => Commands.Add(command);
             public void TrackNonClientLeave(IntPtr hwnd) => TrackAsked++;
+            // Each call: "off", "light" or "dark".
+            public readonly List<string> ExplorerLooks = new List<string>();
+            public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) => ExplorerLooks.Add(!on ? "off" : dark ? "dark" : "light");
         }
 
         private sealed class FakeCaption : ICaptionSurface
