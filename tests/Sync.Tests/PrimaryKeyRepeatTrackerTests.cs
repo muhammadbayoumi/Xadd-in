@@ -187,6 +187,21 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void OverTheCap_ARowOfAnotherSourcePastTheListedRows_DropsTheOneSourceWording()
+        {
+            // Round 2 of the gate: rows 2-11 of A, then row 2 of B (not listed), then row 12 of A (the last).
+            var t = new PrimaryKeyRepeatTracker(Table, new[] { "CodeKey" }, false, true);
+            int id = 1;
+            foreach (int r in Enumerable.Range(2, 10)) t.Observe(Row("K", id++), "SRC_A", r);
+            t.Observe(Row("K", id++), "SRC_B", 2);
+            t.Observe(Row("K", id++), "SRC_A", 12);
+
+            var line = t.BuildWarnings()[0];
+            Assert.DoesNotContain("of source 'SRC_A'", line);
+            Assert.Contains("is on 12 rows: sheet row 2 of 'SRC_A',", line);
+        }
+
+        [Fact]
         public void TenRowsListsAll_ElevenRowsCuts()
         {
             var ten = Track(false, Enumerable.Range(2, 10).Select(r => ("K", r)).ToArray()).BuildWarnings()[0];

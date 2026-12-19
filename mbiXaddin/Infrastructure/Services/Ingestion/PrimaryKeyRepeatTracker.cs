@@ -68,6 +68,12 @@ namespace mbiXaddin.Infrastructure.Services
         /// <summary>The last row that carries the key.</summary>
         public PrimaryKeyRowRef Last { get; private set; }
 
+        /// <summary>
+        /// True when the rows come from more than one source. Set from every row, the unlisted ones too:
+        /// Rows lists only the first rows, so it cannot tell.
+        /// </summary>
+        public bool ManySources { get; private set; }
+
         private readonly List<PrimaryKeyRowRef> _rows;
 
         internal PrimaryKeyRepeat(string key, PrimaryKeyRowRef first)
@@ -82,6 +88,8 @@ namespace mbiXaddin.Infrastructure.Services
         {
             Count++;
             Last = row;
+            if (!string.Equals(row.SourceKey ?? "", _rows[0].SourceKey ?? "", StringComparison.Ordinal))
+                ManySources = true;
             if (_rows.Count < PrimaryKeyRepeatTracker.MaxRowsListed) _rows.Add(row);
         }
     }
@@ -183,10 +191,8 @@ namespace mbiXaddin.Infrastructure.Services
             string column = string.Join(" + ", _pkColumns);
             foreach (var r in _repeats.Take(MaxKeysNamed))
             {
-                // Rows only lists the first MaxRowsListed; Last is kept apart, so all sources are known only
-                // for the listed rows plus the last. That is enough to word the line.
-                var known = r.Rows.Concat(new[] { r.Last }).ToList();
-                bool oneSource = known.Select(x => x.SourceKey ?? "").Distinct(StringComparer.Ordinal).Count() == 1;
+                // From every row, not only the listed ones: a row of another source past the cap counts too.
+                bool oneSource = !r.ManySources;
                 string where = oneSource ? $" of source '{r.Rows[0].SourceKey}'" : "";
 
                 var kept = _replaceOnConflict ? r.Last : r.Rows[0];

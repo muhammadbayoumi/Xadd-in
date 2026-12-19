@@ -75,6 +75,7 @@ namespace Sync.Tests
                 "pkRepeats=NewPkRepeatTracker(context,session);",
                 "StreamSourceIntoSession(context,p,session,pkRepeats)",
                 "session.Commit(",
+                "if(!outcome.Committed)",
                 "LogPkRepeats(pkRepeats);");
         }
 
