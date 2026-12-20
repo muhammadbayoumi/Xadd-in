@@ -12,7 +12,7 @@ namespace Platform.Tests.Drawing.Pdf
     /// </summary>
     public class TrueTypeFontTests
     {
-        // Windows 11's Segoe UI (960,076 bytes on 2026-12-20), read from the fonts folder and nowhere else: no test
+        // The machine's Segoe UI (Windows 11's is 960,076 bytes on 2026-12-20), read from the fonts folder and nowhere else: no test
         // writes or installs a font (#1084).
         private static byte[] SegoeUiBytes()
             => File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
@@ -25,14 +25,17 @@ namespace Platform.Tests.Drawing.Pdf
             TrueTypeFont font = SegoeUi();
 
             Assert.Equal(2048, font.UnitsPerEm);
-            Assert.Equal(5395, font.GlyphCount);
             Assert.Equal(2210, font.Ascent);
             Assert.Equal(-514, font.Descent);
             Assert.Equal(1434, font.CapHeight);
-            Assert.Equal(-1173, font.XMin);
-            Assert.Equal(-842, font.YMin);
-            Assert.Equal(4094, font.XMax);
-            Assert.Equal(2659, font.YMax);
+            // The glyph count and the box change from one Segoe UI to the next (Windows 11 has 5,395 glyphs, CI's Windows
+            // Server 5,344), so they are read here from the raw tables: maxp's numGlyphs, and head's xMin..yMax.
+            Assert.Equal(U16(font.Table("maxp"), 4), font.GlyphCount);
+            Assert.Equal(S16(font.Table("head"), 36), font.XMin);
+            Assert.Equal(S16(font.Table("head"), 38), font.YMin);
+            Assert.Equal(S16(font.Table("head"), 40), font.XMax);
+            Assert.Equal(S16(font.Table("head"), 42), font.YMax);
+            Assert.True(font.GlyphCount > 5000, "Segoe UI has " + font.GlyphCount + " glyphs.");
             Assert.Equal(8, font.EmbeddingFlags);
             Assert.Equal(1, font.IndexToLocFormat);
         }
@@ -66,8 +69,10 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal(561, font.Advance(3));
             Assert.Equal(1071, font.Advance(112));
 
-            // Glyph 5394 is the last one, past numberOfHMetrics (5393): it takes the last advance in the table.
-            Assert.Equal(font.Advance(5392), font.Advance(5394));
+            // The last glyph is past numberOfHMetrics (hhea's, at 34): it takes the last advance in the table.
+            int metrics = U16(font.Table("hhea"), 34);
+            Assert.True(metrics < font.GlyphCount, "numberOfHMetrics " + metrics + " of " + font.GlyphCount + " glyphs.");
+            Assert.Equal(U16(font.Table("hmtx"), 4 * (metrics - 1)), font.Advance(font.GlyphCount - 1));
         }
 
         [Fact]
@@ -233,6 +238,10 @@ namespace Platform.Tests.Drawing.Pdf
 
         /// <summary>The int16 at a glyph's first byte: numberOfContours, below 0 for a composite glyph.</summary>
         private static int Contours(byte[] glyph) => (short)((glyph[0] << 8) | glyph[1]);
+
+        private static int U16(byte[] table, int at) => (table[at] << 8) | table[at + 1];
+
+        private static int S16(byte[] table, int at) => (short)U16(table, at);
 
         /// <summary>
         /// A TrueType font of four glyphs and seven tables, in the shapes Segoe UI has not: signed "true", loca in short
