@@ -57,12 +57,12 @@ The probe (§4) wrote the owner's three sheets as a real vector PDF. Zooming int
 | Hatch | concrete and laps are flat tints on screen; on paper they become empty | **#141 phase 2, D1** `FillStyle(Solid \| Hatch45)`. The owner answered «أضف الثلاث» (#141 -7885742378). The session is `drawing-core-phase2` (local_f8ce3289). |
 | Halo | the CUT-OFF text is crossed by its level line | **#141 phase 2, D2** `Label.Halo` |
 | Dimensions | dimensions are lines plus text, composed by each module | **#141 phase 2, D3** `Dimension`, which a DXF/DWG `DIMENSION` maps to |
-| Line weights on paper | the screen palette's widths | **this plan, T2**: a print palette mapping each role to black and to an ISO 128-20 weight (group 0.5: thin 0.25, thick 0.5). `StrokeStyle` already takes `SizeUnit.Paper`. |
+| Line weights on paper | the screen palette's widths | **T2, the drawing lane's** (coordinator's ruling, #1106 -7886177562): a print palette mapping each role to black and to an ISO 128-20 weight (group 0.5: thin 0.25, thick 0.5). Which role is thick follows ISO 3766, the standard for drawing concrete reinforcement: **the bars thick, the concrete outline thin** (coordinator's ruling, #1106 -7886184799). The probe (§4) drew the concrete outline thick; that was the probe's own reading, and only its file sizes are used here. `StrokeStyle` already takes `SizeUnit.Paper`. |
 | Text style on paper | the screen draws Segoe UI in DIPs | **this plan, T3/T4**: the same face, sized in paper mm (`SizeUnit.Paper` exists) |
 | Glyph coverage | the standard PDF font has no U+2212, so every level below datum printed as `?2.500` | **this plan, T3**: embed a subset of the screen font (Q3) |
-| Paper transform | no scene can yet be placed on paper at a scale | **this plan, T1** (it was SH-11 in the design, #141 "Not in this piece") |
+| Paper transform | no scene can yet be placed on paper at a scale | **#1108**, the drawing lane's (SH-11 in the design, #141 "Not in this piece"); this plan's T1 composes the sheet on it |
 
-**Coordination.** On 2026-12-20 this session asked `drawing-core-phase2` which of these its tasks take. Its scope is fixed by the owner's answer on #141: D1, D2 and D3. This plan takes none of those. It takes only T1 to T7 below, and builds the writers so that they draw hatch, halo and `Dimension` once #141's phase 2 lands. If that session's tasks also cover the paper transform or the print palette, T1 or T2 moves there. The question was sent to it, and its reply is to be recorded on the plan issue.
+**Coordination.** On 2026-12-20 this session asked `drawing-core-phase2` which of these its tasks take. Its scope is fixed by the owner's answer on #141: D1, D2 and D3. This plan takes none of those. It takes only T1 to T7 below, and builds the writers so that they draw hatch, halo and `Dimension` once #141's phase 2 lands. By the coordinator's rulings (#1106 -7886177562, -7886184799), the paper transform (#1108) and the print palette (T2) are the drawing lane's; T1, the sheet composer, stays with this plan.
 
 ## 4. The PDF path, measured
 
@@ -137,8 +137,8 @@ These tasks follow the owner's answers in §8. Each is one PR, sized for one bui
 
 | Task | Builds | Depends on | Size (estimate) |
 |---|---|---|---|
-| T1 | `mbi.platform.drawing` sheet composer: `Sheet` (paper size, frame), `Viewport` (scene, clip, scale 1:n or an NTS factor), paper-space primitives; pure, with tests and SVG pictures | none | 500–700 |
-| T2 | the print palette: role → black, ISO 128-20 weight; with tests | T1 | 150–250 |
+| T1 | `mbi.platform.drawing` sheet composer, new files under `platform/mbi.platform/Drawing`: `Sheet` (paper size, frame), `Viewport` (scene, clip, scale 1:n or an NTS factor), paper-space primitives; pure, with tests and SVG pictures | #1108 (`PaperTransform`) | 500–700 |
+| T2 | the print palette: role → black, ISO 128-20 weight, the bars thick and the concrete outline thin (ISO 3766); with tests. **The drawing lane's task**, not this plan's | T1 | 150–250 |
 | T3a | the PDF writer: page tree, paths, arcs as Béziers, dashes in paper mm, Flate | T1, T2 | 400–600 |
 | T3b | the PDF writer's text: TrueType subset (CIDFontType2, Identity-H, ToUnicode), with a test that U+2212 and Ø round-trip | T3a | 400–600 |
 | T4 | the CAD writer through ACadSharp: DWG AC1032 and DXF, layers, lineweights, text style, mm; NOTICE line (#625) | T1, T2 | 400–600 |
@@ -147,3 +147,5 @@ These tasks follow the owner's answers in §8. Each is one PR, sized for one bui
 | T7 | round-trip tests: the PDF reopened (page size, embedded fonts, extractable text); DWG and DXF reopened with ACadSharp's reader (layers, units) | T3, T4 | 200–400 |
 
 Hatch, halo and `Dimension` are #141's (D1–D3). The writers draw them as they land, and no task here builds them.
+
+**Order** (coordinator's ruling, #1106 -7886184799): #1108 → T1 → T3/T4 → T7 → T6. T5a–d are filed once #736, #755, #788 and #681 merge.
