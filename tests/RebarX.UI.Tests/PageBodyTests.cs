@@ -18,9 +18,10 @@ using Xunit;
 namespace RebarX.UI.Tests
 {
     /// <summary>
-    /// RebarX's page bodies in a real window's tables (R4 step 1, #310; #987's gate, tests MUST-1), and the press that joins
-    /// RebarX's window to the workbook's tables (tests MUST-2). No window is shown: the view's tables are made in a form whose
-    /// handle is made and which is never shown, as Platform.Tests' TableViewTests do.
+    /// RebarX's page bodies in a real window's tables (R4 step 1, #310; #987's gate, tests MUST-1), the press that joins
+    /// RebarX's window to the workbook's tables (tests MUST-2), and Recognize again, which fills the bodies again (R4 step
+    /// 2a). No window is shown: the view's tables are made in a form whose handle is made and which is never shown, as
+    /// Platform.Tests' TableViewTests do.
     /// </summary>
     public class PageBodyTests
     {
@@ -29,9 +30,11 @@ namespace RebarX.UI.Tests
         {
             WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
             {
-                TableView piles = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.PilesPage));
-                form.Controls.Add(piles);
+                Panel body = Body(content, RebarXContent.PilesPage);
+                form.Controls.Add(body);
                 IntPtr made = form.Handle;
+                Assert.Equal(DockStyle.Fill, body.Dock);
+                TableView piles = Child<TableView>(body);
                 Assert.Equal(DockStyle.Fill, piles.Dock);
                 Assert.Null(piles.Caption);
                 Assert.False(piles.ShowsEmpty);
@@ -44,13 +47,15 @@ namespace RebarX.UI.Tests
         {
             WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
             {
-                Panel page = Assert.IsType<Panel>(content.CreatePageBody(RebarXContent.CagePage));
-                form.Controls.Add(page);
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
                 IntPtr made = form.Handle;
+                Assert.Equal(DockStyle.Fill, body.Dock);
+                Panel page = Child<Panel>(body);
                 Assert.Equal(DockStyle.Fill, page.Dock);
                 Assert.True(page.AutoScroll);
 
-                TableLayoutPanel stack = Assert.IsType<TableLayoutPanel>(Assert.Single(page.Controls.Cast<Control>()));
+                TableLayoutPanel stack = Child<TableLayoutPanel>(page);
                 Assert.True(stack.AutoSize);
                 Assert.Equal(DockStyle.Top, stack.Dock);
                 TableView[] views = Enumerable.Range(0, 3).Select(row => Assert.IsType<TableView>(stack.GetControlFromPosition(0, row))).ToArray();
@@ -76,10 +81,10 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null));
             WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes ? types : Example.Table(t.TableId))), (content, form) =>
             {
-                Panel page = Assert.IsType<Panel>(content.CreatePageBody(RebarXContent.CagePage));
-                form.Controls.Add(page);
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
                 IntPtr made = form.Handle;
-                TableLayoutPanel stack = Assert.IsType<TableLayoutPanel>(Assert.Single(page.Controls.Cast<Control>()));
+                TableLayoutPanel stack = CageStack(body);
                 PileProject project = PileInput.Read(Example.Workbook()).Project;
                 var zones = new IReadOnlyList<PileZoneRow>[] { project.Longitudinal, project.Spiral, project.Rings };
                 for (int t = 0; t < 3; t++)
@@ -93,8 +98,9 @@ namespace RebarX.UI.Tests
                     }
                 }
 
-                TableView typesView = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.PileTypesPage));
-                form.Controls.Add(typesView);
+                Panel types = Body(content, RebarXContent.PileTypesPage);
+                TableView typesView = Child<TableView>(types);
+                form.Controls.Add(types);
                 DataGridViewRow p1 = Grid(typesView).Rows[0];
                 Assert.Equal("75", p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)].FormattedValue);
                 Assert.Equal("24", p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].FormattedValue);
@@ -106,14 +112,126 @@ namespace RebarX.UI.Tests
         {
             WithWindow(Reader.Of(new[] { Example.Table(PileTables.Piles) }), (content, form) =>
             {
-                TableView caps = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.PileCapsPage));
-                form.Controls.Add(caps);
+                Panel body = Body(content, RebarXContent.PileCapsPage);
+                TableView caps = Child<TableView>(body);
+                form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 Assert.True(caps.ShowsEmpty);
                 Assert.Equal(0, Grid(caps).RowCount);
                 string words = RebarXContent.Unread(RebarXTables.PileCaps, ReadResult.Fail(WriteOutcome.Missing, null));
                 // The empty state is the shell's; its words are a label in it, found through the controls alone.
                 Assert.Contains(words, Descendants(caps).OfType<Label>().Select(l => l.Text));
+            });
+        }
+
+        [Fact]
+        public void Recognize_again_refills_the_open_pages_body_with_the_new_read()
+        {
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(reader, (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PilesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView before = Child<TableView>(body);
+                Assert.Equal(Example.Rows()[PileTables.Piles].Length, Grid(before).RowCount);
+
+                // The workbook keeps one pile of its 24 while the page's body stays the window's.
+                reader.Add(new[] { OnePile() });
+                RecognizeAgain(content, RebarXContent.PilesPage);
+
+                TableView after = Child<TableView>(body);
+                Assert.Equal(1, Grid(after).RowCount);
+                Assert.True(before.IsDisposed);
+            });
+        }
+
+        [Fact]
+        public void Recognize_again_refills_Cage_with_its_three_tables()
+        {
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(reader, (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView[] before = CageTables(body);
+
+                // The longitudinal zones fall from two to one.
+                reader.Add(new[] { Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 20, 25)) });
+                RecognizeAgain(content, RebarXContent.CagePage);
+
+                Assert.True(Child<Panel>(body).AutoScroll);
+                TableView[] after = CageTables(body);
+                Assert.Equal(new[] { "Longitudinal", "Spiral", "Rings" }, after.Select(v => v.Caption));
+                Assert.Equal(new[] { 1, 2, 1 }, after.Select(v => Grid(v).RowCount));
+                Assert.All(before, view => Assert.True(view.IsDisposed));
+            });
+        }
+
+        [Fact]
+        public void Recognize_again_skips_a_body_the_window_has_disposed()
+        {
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(reader, (content, form) =>
+            {
+                Control gone = Body(content, RebarXContent.PilesPage);
+                gone.Dispose();
+                reader.Add(new[] { OnePile() });
+                PageAction again = Assert.Single(content.Content.Page(RebarXContent.PilesPage).OtherActions);
+
+                // No exception reaches the press, and the disposed body is left as it is.
+                Press(again);
+                Assert.Empty(gone.Controls);
+
+                // The page's next body is a new container, holding the new read's table.
+                Panel body = Body(content, RebarXContent.PilesPage);
+                Assert.NotSame(gone, body);
+                Assert.Equal(1, Grid(Child<TableView>(body)).RowCount);
+            });
+        }
+
+        [Fact]
+        public void Recognize_again_leaves_to_the_window_a_body_whose_page_is_gone()
+        {
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(reader, (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PilesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView before = Child<TableView>(body);
+
+                // Every table gone: the content returns to the first open, which has no Piles page.
+                reader.Clear();
+                RecognizeAgain(content, RebarXContent.PilesPage);
+
+                Assert.Equal(RebarXContent.NoElementPage, content.Content.Groups.Single().Elements.Single().Pages.Single().Id);
+                // The content neither fills the body nor disposes it: the window does, when it redraws.
+                Assert.False(body.IsDisposed);
+                Assert.Same(before, Child<TableView>(body));
+            });
+        }
+
+        [Fact]
+        public void Settings_keeps_its_record_after_Recognize_again()
+        {
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SettingsPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView before = Child<TableView>(body);
+
+                RecognizeAgain(content, RebarXContent.SettingsPage);
+
+                TableView settings = Child<TableView>(body);
+                Assert.True(before.IsDisposed);
+                // TableView.Record is the platform's own internal, out of this project's reach: the record is found as the
+                // two tests above find it, by the grids of its three sections, over the table's own grid.
+                DataGridView table = Grid(settings);
+                Assert.Equal(new[] { "From the code", "Bars", "Project specs" },
+                             Descendants(settings).OfType<DataGridView>().Where(g => g != table).Select(g => g.AccessibleName));
             });
         }
 
@@ -160,8 +278,9 @@ namespace RebarX.UI.Tests
             // #1022: v26's sections (review-v26.html:599-613) and the owner's placement of four columns (#986 -7882466896).
             WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
             {
-                TableView settings = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.SettingsPage));
-                form.Controls.Add(settings);
+                Panel body = Body(content, RebarXContent.SettingsPage);
+                TableView settings = Child<TableView>(body);
+                form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 Assert.False(settings.ShowsEmpty);
                 DataGridView table = Grid(settings);
@@ -200,8 +319,9 @@ namespace RebarX.UI.Tests
             var tables = RebarXTables.All.Select(t => t.TableId == PileTables.Settings ? blank : Example.Table(t.TableId));
             WithWindow(Reader.Of(tables), (content, form) =>
             {
-                TableView settings = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.SettingsPage));
-                form.Controls.Add(settings);
+                Panel body = Body(content, RebarXContent.SettingsPage);
+                TableView settings = Child<TableView>(body);
+                form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 DataGridView table = Grid(settings);
                 List<DataGridView> sections = Descendants(settings).OfType<DataGridView>().Where(g => g != table).ToList();
@@ -289,6 +409,35 @@ namespace RebarX.UI.Tests
 
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();
 
+        // A page's body as the window gets it from the content (RebarXContent.CreatePageBody): the container the window
+        // keeps, which holds the page's tables as its one control.
+        private static Panel Body(RebarXContent content, string pageId) => Assert.IsType<Panel>(content.CreatePageBody(pageId));
+
+        // The one control a container holds.
+        private static T Child<T>(Control container) where T : Control =>
+            Assert.IsType<T>(Assert.Single(container.Controls.Cast<Control>()));
+
+        // Cage's stack of its three zone tables, in the page that scrolls.
+        private static TableLayoutPanel CageStack(Control body) => Child<TableLayoutPanel>(Child<Panel>(body));
+
+        // Cage's three zone tables, in the order its page stacks them.
+        private static TableView[] CageTables(Control body)
+        {
+            TableLayoutPanel stack = CageStack(body);
+            return Enumerable.Range(0, 3).Select(row => Assert.IsType<TableView>(stack.GetControlFromPosition(0, row))).ToArray();
+        }
+
+        // The Piles table with one pile, as a workbook holds it after the example's 24 were cut to one.
+        private static TableSnapshot OnePile() => Sheet.Read(RebarXTables.Piles, Sheet.Row("P1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1"));
+
+        // Presses Recognize again on a page, as the window does.
+        private static void RecognizeAgain(RebarXContent content, string pageId) =>
+            Press(Assert.Single(content.Content.Page(pageId).OtherActions));
+
+        // Presses a page's action as the window does: the place holds the action, and a press runs its job.
+        private static void Press(PageAction action) =>
+            Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
+
         // RebarX's content over a window's view whose handle is never made, with a form, never shown, for the page's body.
         private static void WithWindow(ITableReader reader, Action<RebarXContent, Form> act)
         {
@@ -335,9 +484,20 @@ namespace RebarX.UI.Tests
             public static Reader Of(IEnumerable<TableSnapshot> tables)
             {
                 var reader = new Reader();
-                foreach (TableSnapshot table in tables) reader._tables[table.TableId] = table;
+                reader.Add(tables);
                 return reader;
             }
+
+            /// <summary>
+            /// The tables as the workbook holds them now: each given takes the place of the one of its id, and the rest stay.
+            /// </summary>
+            public void Add(IEnumerable<TableSnapshot> tables)
+            {
+                foreach (TableSnapshot table in tables) _tables[table.TableId] = table;
+            }
+
+            /// <summary>The workbook without a table.</summary>
+            public void Clear() => _tables.Clear();
 
             public ReadResult Read(TableSchema schema)
             {
