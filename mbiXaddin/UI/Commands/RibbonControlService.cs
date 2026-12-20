@@ -664,9 +664,7 @@ namespace mbiXaddin.UI.Commands
                 SCREEN_TIP = SafeStr(row, "SCREEN_TIP"),
                 SUPER_TIP = SafeStr(row, "SUPER_TIP"),
                 ICON = SafeStr(row, "ICON"),
-                SOURCE = SafeStr(row, "SOURCE"),
-                LATEST_EDITION = SafeStr(row, "LATEST_EDITION"),
-                LATEST_YEAR = SafeStr(row, "LATEST_YEAR"),
+                CONTROL_CONFIG_RAW = SafeStr(row, "CONTROL_CONFIG"),
                 IS_ACTIVE = true
             };
         }
@@ -1080,7 +1078,7 @@ namespace mbiXaddin.UI.Commands
                 layout: ResolveLayout(item),
                 facetState: _facets.HiddenFor(controlKey),
                 onToggleFacet: key => ToggleFacet(controlKey, key),
-                footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));
+                footerSource: item.CONTROL_CONFIG.Source);
         }
 
         /// <summary>

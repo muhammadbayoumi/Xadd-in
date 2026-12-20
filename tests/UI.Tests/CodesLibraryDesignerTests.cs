@@ -122,22 +122,20 @@ namespace UI.Tests
         }
 
         [Fact]
-        public void A_library_menu_draws_its_footer_from_its_row_and_its_newest_edition()
+        public void A_library_menu_draws_its_footer_from_its_row()
         {
             // LibraryMenuFooter decides the lines (tested in LibraryMenuFooterTests); these are the lines that
             // feed it, in files no test can run because they build VSTO menus (#707, #939 review).
             string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
             string fillInto = MethodBody(service, "private void FillLibraryInto(");
-            Assert.Contains(Line("                ", "footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));"),
+            Assert.Contains(Line("                ", "footerSource: item.CONTROL_CONFIG.Source);"),
                             fillInto, StringComparison.Ordinal);
 
             string builder = Read("mbiXaddin", "UI", "Commands", "LibraryMenuBuilder.cs");
 
-            // The newest year over every row read (`rows`), never the facet-filtered `facets.Rows`.
             string fill = MethodBody(builder, "public static void Fill(");
-            // The whole statement: the row's cells reach Lines (not null), and its result reaches AddFooter.
-            Assert.Contains(Line("                    ", "AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,") +
-                            "                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));\n",
+            // The whole statement: the button's CONTROL_CONFIG source reaches Lines, and its result reaches AddFooter.
+            Assert.Contains(Line("                    ", "AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footerSource));"),
                             fill, StringComparison.Ordinal);
 
             // Every line is drawn, not only the count (#939 review, round 2).

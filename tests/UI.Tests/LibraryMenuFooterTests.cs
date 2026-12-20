@@ -54,27 +54,16 @@ namespace UI.Tests
             Assert.Null(LibraryMenuFooter.Text(new List<MenuNode>()));
         }
 
-        // ── The source and latest-edition lines (#707, owner 2026-12-19: «Two lines, auto mark») ──
+        // ── The menu's own footer: the count, then the source (#707) ──
 
         private static readonly List<MenuNode> Three =
             new List<MenuNode> { Folder("LRFD", Leaf("2024"), Leaf("2020"), Leaf("2007")) };
 
         [Fact]
-        public void Lines_are_the_count_then_the_source_then_the_latest_edition()
+        public void Lines_are_the_count_then_the_source()
         {
-            var cells = new LibraryFooterCells("AASHTO", "10th Edition", "2024");
-
-            Assert.Equal(new[] { "3 documents in 1 folder", "Source: AASHTO", "Latest edition: 10th Edition (2024)" },
-                         LibraryMenuFooter.Lines(Three, cells, newestInLibrary: 2024));
-        }
-
-        [Fact]
-        public void A_latest_year_newer_than_every_edition_in_the_menu_is_marked()
-        {
-            var cells = new LibraryFooterCells("CEN", "Second-generation Eurocodes", "2023");
-
-            Assert.Equal("Latest edition: Second-generation Eurocodes (2023) · not in this library",
-                         LibraryMenuFooter.Lines(Three, cells, newestInLibrary: 2007)[2]);
+            Assert.Equal(new[] { "3 documents in 1 folder", "Source: AASHTO" }, LibraryMenuFooter.Lines(Three, "AASHTO"));
+            Assert.Equal(new[] { "3 documents in 1 folder", "Source: CEN" }, LibraryMenuFooter.Lines(Three, "  CEN  "));
         }
 
         [Theory]
@@ -96,11 +85,10 @@ namespace UI.Tests
         [Fact]
         public void Blank_cells_draw_no_line_and_no_documents_draw_nothing()
         {
-            Assert.Equal(new[] { "3 documents in 1 folder" },
-                         LibraryMenuFooter.Lines(Three, new LibraryFooterCells(" ", null, ""), 2024));
-            Assert.Equal(new[] { "3 documents in 1 folder" }, LibraryMenuFooter.Lines(Three, null, null));
-            Assert.Empty(LibraryMenuFooter.Lines(new List<MenuNode>(),
-                                                 new LibraryFooterCells("CEN", "X", "2030"), 2000));
+            Assert.Equal(new[] { "3 documents in 1 folder" }, LibraryMenuFooter.Lines(Three, " "));
+            Assert.Equal(new[] { "3 documents in 1 folder" }, LibraryMenuFooter.Lines(Three, ""));
+            Assert.Equal(new[] { "3 documents in 1 folder" }, LibraryMenuFooter.Lines(Three, null));
+            Assert.Empty(LibraryMenuFooter.Lines(new List<MenuNode>(), "CEN"));
         }
 
         [Theory]
