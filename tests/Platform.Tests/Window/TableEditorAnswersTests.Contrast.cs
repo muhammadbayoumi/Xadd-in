@@ -15,7 +15,8 @@ namespace Platform.Tests.Window
     /// has a 2-px WindowText edge and a waiting cell a 2-px WindowText frame set 2 px in from the grid lines, HighlightText
     /// when it is selected, and no fill; a deleted row and a row with a finding have no edge. The contrast path is the
     /// editor's colours' (<see cref="TableEditorColours.Contrast"/>), so the pixels are this machine's <see cref="SystemColors"/>.
-    /// No window is shown: a form's handle is made, and the grid is drawn into a bitmap.
+    /// One test stays in the light pack, where the contrast frame must change nothing: a waiting cell is framed only when it
+    /// is selected (#147 N3). No window is shown: a form's handle is made, and the grid is drawn into a bitmap.
     /// </summary>
     public partial class TableEditorAnswersTests
     {
@@ -81,6 +82,9 @@ namespace Platform.Tests.Window
                 {
                     Assert.Equal(SystemColors.WindowText.ToArgb(), Pixel(drawn, pile.Left, middle));
                     Assert.Equal(SystemColors.WindowText.ToArgb(), Pixel(drawn, pile.Left + 1, middle));
+                    // The edge stands on a gutter 2 × its width (#147 N3), in Window and not in the selection's Highlight.
+                    Assert.Equal(SystemColors.Window.ToArgb(), Pixel(drawn, pile.Left + 2, middle));
+                    Assert.Equal(SystemColors.Window.ToArgb(), Pixel(drawn, pile.Left + 3, middle));
                 }
             });
         }
@@ -122,6 +126,41 @@ namespace Platform.Tests.Window
                 // BackColor alone tells nothing: the waiting fill is Window itself under a contrast theme. A fill would take
                 // the selection's colour too, so that is what tells one.
                 Assert.Equal(SystemColors.Highlight.ToArgb(), editor.Format(length).SelectionBackColor.ToArgb());
+            });
+        }
+
+        [Fact]
+        public void Outside_a_contrast_theme_a_waiting_cell_is_framed_only_when_selected()
+        {
+            // The packs' own frame stays as it was (#147 N3): the contrast theme's, drawn selected or not, must not have
+            // reached the light pack.
+            With(editor =>
+            {
+                IntPtr own = editor.Handle;
+                Assert.True(editor.SetPending(editor.FindRow("A-02"), "Length", true));
+                editor.ClearSelection();
+                DataGridViewCell length = editor.Cell("A-02", "Length");
+                Rectangle at = Place(editor, length);
+                int middle = at.Top + at.Height / 2;
+                int frame = editor.SelectionFrame().ToArgb();
+                using (Bitmap drawn = Drawn(editor))
+                {
+                    // A-02's Length is blank, so its centre shows the waiting fill, which reaches the grid lines unframed.
+                    int fill = Pixel(drawn, at.Left + at.Width / 2, middle);
+                    Assert.NotEqual(frame, fill);
+                    Assert.Equal(fill, Pixel(drawn, at.Left, middle));
+                    Assert.Equal(fill, Pixel(drawn, at.Left + 1, middle));
+                }
+
+                editor.CurrentCell = length;
+                length.Selected = true;
+                using (Bitmap drawn = Drawn(editor))
+                {
+                    // Selected, the cell takes a 2-px frame on its edge and keeps its fill inside it.
+                    Assert.Equal(frame, Pixel(drawn, at.Left, middle));
+                    Assert.Equal(frame, Pixel(drawn, at.Left + 1, middle));
+                    Assert.Equal(editor.Colours.WaitingBack.ToArgb(), Pixel(drawn, at.Left + at.Width / 2, middle));
+                }
             });
         }
 
