@@ -247,7 +247,9 @@ namespace Platform.Tests.Window
                 int two = table.GetPreferredSize(wide).Height;
                 int rows = table.Editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
                 Assert.True(rows > 0);
-                Assert.Equal(table.Editor.ColumnHeadersHeight + rows + (table.Editor.Height - table.Editor.ClientSize.Height), two);
+                Assert.Equal(table.Editor.ColumnHeadersHeight + rows + TableView.FrameHeight(table.Editor.BorderStyle), two);
+                Assert.Equal(2, TableView.FrameHeight(BorderStyle.FixedSingle));
+                Assert.Equal(0, TableView.FrameHeight(BorderStyle.None));
 
                 table.Caption = "Spiral";
                 Assert.Equal(two + table.CaptionControl.Height, table.GetPreferredSize(wide).Height);

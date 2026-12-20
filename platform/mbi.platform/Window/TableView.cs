@@ -53,7 +53,13 @@ namespace mbi.platform.window
             // Rows change only through Bind and BeginLoading, which show or hide the empty state themselves (#975's gate: the
             // grid's own row events fire mid-read, before its loading flag is set). The input part, which adds rows of its
             // own, wires its rows to ShowEmpty with its tests. A new header height (a DPI, a font) moves the empty state.
-            _editor.ColumnHeadersHeightChanged += (s, e) => PlaceEmpty();
+            _editor.ColumnHeadersHeightChanged += (s, e) =>
+            {
+                PlaceEmpty();
+                Parent?.PerformLayout();
+            };
+            // A row that grows (a font, a DPI, the grid sizing its rows once shown) changes the height a page gives the table.
+            _editor.RowHeightChanged += (s, e) => Parent?.PerformLayout();
             ApplyDpi(dpi);
         }
 
@@ -141,8 +147,8 @@ namespace mbi.platform.window
             int columns = _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
                           + (_editor.RowHeadersVisible ? _editor.RowHeadersWidth : 0);
             if (columns > width) height += SystemInformation.HorizontalScrollBarHeight;
-            // The grid's frame, if it draws one.
-            height += _editor.Height - _editor.ClientSize.Height;
+            // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.
+            height += FrameHeight(_editor.BorderStyle);
             return new Size(width, height);
         }
 
@@ -251,6 +257,10 @@ namespace mbi.platform.window
                     return;
                 }
         }
+
+        /// <summary>The height a grid's frame takes, top and bottom.</summary>
+        internal static int FrameHeight(BorderStyle style) =>
+            style == BorderStyle.FixedSingle ? 2 : style == BorderStyle.Fixed3D ? 2 * SystemInformation.Border3DSize.Height : 0;
 
         // The heading in the window's colours and at its DPI: the table's font in semibold, with a gap above and below.
         private void LookCaption()
