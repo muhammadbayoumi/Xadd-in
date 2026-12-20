@@ -261,9 +261,9 @@ namespace Platform.Tests.Window
         [Fact]
         public void A_title_longer_than_its_room_ends_in_an_ellipsis_and_its_tooltip_holds_it_whole()
         {
-            string title = "Bar bending schedule for the piles of the north abutment, second stage, revision C";
+            string title = "Bar bending schedule for the piles of the north abutment";
             using (var window = new TestWindow())
-            using (WindowView view = OpenView(window, 700, Content(new WindowPage("rebarx.schedule", title))))
+            using (WindowView view = OpenView(window, 600, Content(new WindowPage("rebarx.schedule", title))))
             {
                 TopRow top = Top(view);
                 ToolStripItem words = top.A2.Items[WindowButtons.TitleTextName];
@@ -274,7 +274,9 @@ namespace Platform.Tests.Window
                 // The title stops before the room to drag by, and the actions keep theirs.
                 Assert.True(top.A2.Right <= top.A2End.Left);
                 Assert.True(top.A2End.Right <= top.End.Left);
-                window.ClientSize = new Size(1400, 600);
+                // 1000 px, not more: Windows keeps a window within the screen's track size, and CI's screen is small.
+                window.ClientSize = new Size(1000, 600);
+                Assert.Equal(1000, window.ClientSize.Width);
                 Assert.Equal(title, words.Text);
             }
         }
