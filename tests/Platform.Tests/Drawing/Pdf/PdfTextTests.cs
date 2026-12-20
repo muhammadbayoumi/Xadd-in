@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using mbi.platform.drawing.pdf;
 using Xunit;
@@ -18,8 +19,27 @@ namespace Platform.Tests.Drawing.Pdf
         private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
 
         // The machine's Segoe UI, read from the fonts folder and nowhere else: no test writes or installs a font (#1084).
-        private static readonly TrueTypeFont SegoeUI = new TrueTypeFont(
-            File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+        private static readonly byte[] SegoeUIBytes =
+            File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
+
+        private static readonly TrueTypeFont SegoeUI = new TrueTypeFont(SegoeUIBytes);
+
+        // The Segoe UI whose subset bytes the issue measured, as FontSubsetTests names it. CI's Windows Server has
+        // another Segoe UI (#1158's gate), whose subset has other bytes, so another tag and another length.
+        private const string MeasuredSegoeUI = "704eada12961a27fd271f7d3b09e2066520e758390c1776744eff430fee30f6e";
+
+        private static bool IsMeasuredSegoeUI()
+        {
+            using (var sha = SHA256.Create())
+                return string.Concat(sha.ComputeHash(SegoeUIBytes).Select(b => b.ToString("x2"))) == MeasuredSegoeUI;
+        }
+
+        // The subset tag as the issue defines it: each of the first six bytes of the data's SHA-256, mod 26, after 'A'.
+        private static string TagOf(byte[] data)
+        {
+            using (var sha = SHA256.Create())
+                return new string(sha.ComputeHash(data).Take(6).Select(b => (char)('A' + b % 26)).ToArray());
+        }
 
         private static string Text(params int[] codePoints) => string.Concat(codePoints.Select(char.ConvertFromUtf32));
 
@@ -56,13 +76,16 @@ namespace Platform.Tests.Drawing.Pdf
         [Fact]
         public void The_font_s_objects_follow_the_pages()
         {
-            byte[] bytes = TheFile(Subset());
+            FontSubset subset = Subset();
+            byte[] bytes = TheFile(subset);
             string text = Latin1.GetString(bytes);
 
             Assert.Contains("/Resources << /Font << /F1 5 0 R >> >>", text);
             string type0 = ObjectOf(text, 5);
             Assert.Contains("/Subtype /Type0", type0);
-            Assert.Contains("/BaseFont /UFITAX+SegoeUI", type0);
+            Assert.Contains("/BaseFont /" + TagOf(subset.Data) + "+SegoeUI", type0);
+            if (IsMeasuredSegoeUI())
+                Assert.Contains("/BaseFont /UFITAX+SegoeUI", type0);
             Assert.Contains("/Encoding /Identity-H", type0);
             Assert.Contains("/DescendantFonts [6 0 R]", type0);
             Assert.Contains("/ToUnicode 9 0 R", type0);
@@ -92,7 +115,9 @@ namespace Platform.Tests.Drawing.Pdf
             FontSubset subset = Subset();
             byte[] bytes = TheFile(subset);
 
-            Assert.Contains("/Length1 51736 ", ObjectOf(Latin1.GetString(bytes), 8));
+            Assert.Contains("/Length1 " + subset.Data.Length + " ", ObjectOf(Latin1.GetString(bytes), 8));
+            if (IsMeasuredSegoeUI())
+                Assert.Equal(51736, subset.Data.Length);
             Assert.Equal(subset.Data, Inflate(StreamOf(bytes, 8)));
         }
 
