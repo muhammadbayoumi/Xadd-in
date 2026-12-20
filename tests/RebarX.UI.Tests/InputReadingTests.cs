@@ -351,7 +351,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_column_the_table_lacks_reads_as_blank_cells()
         {
-            object[] headers = { "Type", "Diameter", "Cover", "Pile count", "Drawing number" };
+            object[] headers = { "Type", "Diameter", "Cover", "Pile count" };
             TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers, Sheet.Row("P1", 1200, 75, 24));
             PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
 
@@ -741,34 +741,24 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// The drawing sheet's title block values typed once in Settings (#755, the owner's answer on #610 step 8) reach the
-        /// title block trimmed, each read as a mark is.
+        /// A number in a kept drawing sheet cell reads as its text (#1188, reshaped -7891746058): the project's notes are
+        /// read as a mark is, so 123 is the note "123".
         /// </summary>
-        [Fact]
-        public void The_title_block_values_typed_in_settings_reach_the_title_block()
-        {
-            TitleBlock block = PileInput.Read(Example.Workbook(Example.Settings(FullSettings(
-                (RebarXTables.LegalOwner, " Firm "), (RebarXTables.ProjectName, "Tower A"), (RebarXTables.Client, "Owner Co"),
-                (RebarXTables.DrawnBy, "AB"), (RebarXTables.CheckedBy, "CD"), (RebarXTables.ApprovedBy, "EF"),
-                (RebarXTables.Status, "FOR APPROVAL"), (RebarXTables.DrawingNumberPrefix, "PRJ-RX"))))).TitleBlock;
-
-            Assert.Equal(new[] { "Firm", "Tower A", "Owner Co", "AB", "CD", "EF", "FOR APPROVAL", "PRJ-RX" }, Values(block));
-        }
-
         [Fact]
         public void A_number_in_a_title_block_cell_reads_as_its_text()
         {
-            TitleBlock block = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Client, 123))))).TitleBlock;
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Notes, 123)))));
 
-            Assert.Equal("123", block.Client);
+            Assert.Equal(new[] { "123" }, input.ProjectNotes);
         }
 
+        /// <summary>An error in the notes cell, such as #N/A, reads blank: no note.</summary>
         [Fact]
         public void An_error_in_a_title_block_cell_reads_blank()
         {
-            TitleBlock block = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Client, Sheet.Error(2042)))))).TitleBlock;
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Notes, Sheet.Error(2042))))));
 
-            Assert.Equal("", block.Client);
+            Assert.Empty(input.ProjectNotes);
         }
 
         [Fact]
@@ -776,13 +766,12 @@ namespace RebarX.UI.Tests
         {
             PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Settings)));
 
-            Assert.Equal(Enumerable.Repeat("", 8), Values(input.TitleBlock));
             Assert.Empty(input.ProjectNotes);
         }
 
         /// <summary>
-        /// A Settings table made before the drawing sheet's columns: each reads blank, and the platform reports each missing
-        /// column as a Warning alone, since every one of them is optional.
+        /// A Settings table made before the drawing sheet's columns: the notes read as none, the core's values read as
+        /// before, and the platform reports each missing column as a Warning alone, since every one of them is optional.
         /// </summary>
         [Fact]
         public void A_settings_table_without_the_new_columns_reads_blank()
@@ -792,9 +781,15 @@ namespace RebarX.UI.Tests
             TableSnapshot settings = Sheet.ReadUnder(RebarXTables.Settings, headers.Take(embedment + 1).ToArray(), Example.SettingsRow());
             PileInput input = PileInput.Read(Example.Workbook(settings));
 
-            Assert.Equal(Enumerable.Repeat("", 8), Values(input.TitleBlock));
             Assert.Empty(input.ProjectNotes);
-            Assert.NotEmpty(settings.Problems);
+            Assert.Equal(12000, input.Project.Preferences.StockLength);
+            Assert.Equal(new object[] { RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes) },
+                         headers.Skip(embedment + 1));
+            Assert.Equal(5, settings.Problems.Count);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 
@@ -807,52 +802,17 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "First note", "Second note" }, input.ProjectNotes);
         }
 
-        [Fact]
-        public void A_typed_drawing_number_is_the_types()
-        {
-            TitleBlock block = WithDrawingNumber("S-100");
-
-            Assert.Equal("S-100", block.DrawingNumber(ExampleType, 2));
-        }
-
-        [Fact]
-        public void A_blank_drawing_number_is_made_from_the_prefix()
-        {
-            TitleBlock block = WithDrawingNumber(null);
-
-            Assert.Equal("PRJ-" + ExampleType + "-01", block.DrawingNumber(ExampleType, 1));
-        }
-
-        /// <summary>The example's one pile type.</summary>
-        private const string ExampleType = "P1";
-
-        /// <summary>The title block read with Settings' prefix "PRJ" and the example's type holding <paramref name="number"/> in Drawing number.</summary>
-        private static TitleBlock WithDrawingNumber(object number)
-        {
-            object[] type = Full(PileTables.Types, Example.Rows()[PileTables.Types].Single(), (RebarXTables.DrawingNumber, number));
-            Assert.Equal(ExampleType, type[0]);
-            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, type);
-            TableSnapshot settings = Example.Settings(FullSettings((RebarXTables.DrawingNumberPrefix, "PRJ")));
-            return PileInput.Read(Example.Workbook(settings, types)).TitleBlock;
-        }
-
         /// <summary>The example's Settings row as long as the table, with the cells given set by the core's column names.</summary>
-        private static object[] FullSettings(params (string Column, object Value)[] cells) => Full(PileTables.Settings, Example.SettingsRow(), cells);
-
-        /// <summary>A row of a table as long as the table: <paramref name="start"/> copied into it, then the cells given set by the core's column names.</summary>
-        private static object[] Full(string table, object[] start, params (string Column, object Value)[] cells)
+        private static object[] FullSettings(params (string Column, object Value)[] cells)
         {
-            List<string> columns = RebarXTables.CoreColumns(table).ToList();
+            List<string> columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            object[] start = Example.SettingsRow();
             var row = new object[columns.Count];
             Array.Copy(start, row, start.Length);
             foreach (var cell in cells)
                 row[columns.IndexOf(cell.Column)] = cell.Value;
             return row;
         }
-
-        /// <summary>The title block's eight values in its constructor's order.</summary>
-        private static string[] Values(TitleBlock block)
-            => new[] { block.LegalOwner, block.Project, block.Client, block.DrawnBy, block.CheckedBy, block.ApprovedBy, block.Status, block.DrawingNumberPrefix };
 
         private static object[] SettingsWith(string column, object value)
         {

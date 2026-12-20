@@ -73,14 +73,10 @@ namespace RebarX.UI.Tests
                     "Key plan piles | Choice | optional |  | Type; Project; Chosen piles",
                     "Bar projection | Number | optional | Ø",
                     "Embedment | Number | optional | mm",
-                    "Legal owner | Text | optional | ",
                     "Project | Text | optional | ",
-                    "Client | Text | optional | ",
                     "Drawn by | Text | optional | ",
                     "Checked by | Text | optional | ",
                     "Approved by | Text | optional | ",
-                    "Status | Text | optional | ",
-                    "Drawing number prefix | Text | optional | ",
                     "Project notes | Text | optional | ",
                 },
                 [PileTables.Types] = new[]
@@ -90,7 +86,6 @@ namespace RebarX.UI.Tests
                     "Cover | Number | optional | mm",
                     "Cage length | Number | required | mm",
                     "Pile count | Number | optional | ",
-                    "Drawing number | Text | optional | ",
                 },
                 [PileTables.Longitudinal] = new[]
                 {
@@ -155,21 +150,16 @@ namespace RebarX.UI.Tests
                     + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Embedment)
                     + "; a blank one by none. The drawing sheets' title block prints "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.LegalOwner) + ", "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Client) + ", "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy) + ", "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + ", "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + " and "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Status) + ". Each line of "
+                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
+                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)
                     + " prints as one note under the sheet's own notes. Units: millimetres; laps and the projection in bar diameters (Ø).",
                 "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
                     + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
-                    + " is counted from Piles. A blank " + RebarXTables.HeaderOf(PileTables.Types, RebarXTables.DrawingNumber)
-                    + " is made from Settings' " + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawingNumberPrefix)
-                    + ", the type and the sheet, such as PRJ-RX-P1-01. Units: millimetres.",
+                    + " is counted from Piles. Units: millimetres.",
                 Zones(PileTables.Longitudinal, "longitudinal bars"),
                 Zones(PileTables.Spiral, "spiral"),
                 Zones(PileTables.Rings, "rings"),
@@ -212,9 +202,8 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.ProjectName, RebarXTables.Client,
-                    RebarXTables.DrawnBy, RebarXTables.CheckedBy, RebarXTables.ApprovedBy, RebarXTables.Status,
-                    RebarXTables.DrawingNumberPrefix, RebarXTables.Notes, RebarXTables.DrawingNumber,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.ProjectName, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.ApprovedBy, RebarXTables.Notes,
                 }));
             }
 
@@ -277,10 +266,8 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
                 CellValue.FromNumber(PilePreferences.DefaultProjection),     // 40 bar diameters into the cap (#788, #660)
                 CellValue.FromNumber(PilePreferences.DefaultEmbedment),      // 75 mm into the cap (#788, #344, #660)
-                // The drawing sheet's values (#755, #681): blank but the status.
-                CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
-                CellValue.FromText(TitleBlock.DefaultStatus),
-                CellValue.Empty, CellValue.Empty,
+                // The drawing sheet's values (#755, #681), all blank.
+                CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

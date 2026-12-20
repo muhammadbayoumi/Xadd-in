@@ -326,8 +326,7 @@ namespace RebarX.UI.Tests
                 // The drawing sheet's values, its title block and notes (#755, #681).
                 Assert.Equal(new[]
                 {
-                    H(RebarXTables.LegalOwner), H(RebarXTables.ProjectName), H(RebarXTables.Client), H(RebarXTables.DrawnBy),
-                    H(RebarXTables.CheckedBy), H(RebarXTables.ApprovedBy), H(RebarXTables.Status), H(RebarXTables.DrawingNumberPrefix),
+                    H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy), H(RebarXTables.ApprovedBy),
                     H(RebarXTables.Notes),
                 }, Column(sections[3]));
                 // The values are the table's one row's: the stock length as the grid shows it, with its unit.

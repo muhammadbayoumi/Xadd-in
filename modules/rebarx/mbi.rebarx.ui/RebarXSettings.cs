@@ -76,14 +76,10 @@ namespace mbi.rebarx.ui
             }),
             new RecordSection(SheetTitle, SheetLine, new[]
             {
-                Row(RebarXTables.LegalOwner),
                 Row(RebarXTables.ProjectName),
-                Row(RebarXTables.Client),
                 Row(RebarXTables.DrawnBy),
                 Row(RebarXTables.CheckedBy),
                 Row(RebarXTables.ApprovedBy),
-                Row(RebarXTables.Status),
-                Row(RebarXTables.DrawingNumberPrefix),
                 Row(RebarXTables.Notes),
             }),
         };
