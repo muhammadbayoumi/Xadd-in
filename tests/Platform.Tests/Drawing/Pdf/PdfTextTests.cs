@@ -180,6 +180,175 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.DoesNotContain("/Font", text);
         }
 
+        [Fact]
+        public void A_character_outside_the_BMP_is_one_glyph_and_eight_hex_digits()
+        {
+            // Segoe UI draws nothing past U+FFFF, so this case reads Segoe UI Symbol, also in every Windows' fonts folder,
+            // and takes the first code point past U+FFFF it draws, so the test holds on any version of it.
+            var symbol = new TrueTypeFont(
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "seguisym.ttf")));
+            int wide = Enumerable.Range(0x10000, 0x10000).FirstOrDefault(c => symbol.GlyphOf(c) != 0);
+            Assert.True(wide != 0, "Segoe UI Symbol draws no code point past U+FFFF");
+            string pair = char.ConvertFromUtf32(wide);
+            FontSubset subset = FontSubset.Of(symbol, "0" + pair);
+            int glyph = subset.GlyphOf[wide];
+            Assert.NotEqual(0, subset.GlyphOf[0x30]);
+            string g = glyph.ToString("X4"), zero = subset.GlyphOf[0x30].ToString("X4");
+
+            // One glyph for the pair: four hex digits, not eight.
+            string content = new PdfContent(subset).ShowText(0, 0, 3.5, 0, "0" + pair).Text;
+            Assert.Contains("\n<" + zero + g + "> Tj\n", content);
+
+            var file = new PdfFile(symbol, subset, "SegoeUISymbol");
+            file.AddPage(841, 594, new PdfContent(subset).ShowText(0, 0, 3.5, 0, "0" + pair));
+            string cmap = Latin1.GetString(Inflate(StreamOf(file.ToBytes(), 9)));
+            string utf16 = ((int)pair[0]).ToString("X4") + ((int)pair[1]).ToString("X4");
+            Assert.Equal(8, utf16.Length);
+            Assert.Contains("\n<" + g + "> <" + utf16 + ">\n", cmap);
+        }
+
+        [Fact]
+        public void A_carriage_return_and_an_angle_or_y_not_finite_are_refused()
+        {
+            var content = new PdfContent(Subset());
+
+            var cr = Assert.Throws<ArgumentException>(() => content.ShowText(0, 0, 3.5, 0, "0" + "\r" + "5"));
+            Assert.Equal("text", cr.ParamName);
+            Assert.StartsWith("One line of text at a time: the sheet writer splits the lines.", cr.Message);
+            Assert.Equal("y", Assert.Throws<ArgumentOutOfRangeException>(() => content.ShowText(0, double.NaN, 3.5, 0, Levels)).ParamName);
+            Assert.Equal("y", Assert.Throws<ArgumentOutOfRangeException>(() => content.ShowText(0, double.PositiveInfinity, 3.5, 0, Levels)).ParamName);
+            Assert.Equal("angle", Assert.Throws<ArgumentOutOfRangeException>(() => content.ShowText(0, 0, 3.5, double.NaN, Levels)).ParamName);
+            Assert.Equal("angle", Assert.Throws<ArgumentOutOfRangeException>(() => content.ShowText(0, 0, 3.5, double.PositiveInfinity, Levels)).ParamName);
+            Assert.Equal("angle", Assert.Throws<ArgumentOutOfRangeException>(() => content.ShowText(0, 0, 3.5, double.NegativeInfinity, Levels)).ParamName);
+        }
+
+        [Fact]
+        public void A_file_of_two_pages_names_the_font_after_both()
+        {
+            FontSubset subset = Subset();
+            var file = new PdfFile(SegoeUI, subset, "SegoeUI");
+            file.AddPage(841, 594, new PdfContent(subset).ShowText(20, 30, 3.5, 0, Levels));
+            file.AddPage(594, 420, new PdfContent(subset).ShowText(10, 10, 2.5, 0, Levels));
+            string text = Latin1.GetString(file.ToBytes());
+
+            Assert.Contains("/Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >>", ObjectOf(text, 3));
+            Assert.Contains("/Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>", ObjectOf(text, 5));
+            Assert.DoesNotContain("/F1 5 0 R", text);
+            string type0 = ObjectOf(text, 7);
+            Assert.Contains("/Subtype /Type0", type0);
+            Assert.Contains("/DescendantFonts [8 0 R] /ToUnicode 11 0 R", type0);
+            Assert.Contains("/FontDescriptor 9 0 R", ObjectOf(text, 8));
+            Assert.Contains("/FontFile2 10 0 R", ObjectOf(text, 9));
+            Assert.Equal(subset.Data, Inflate(StreamOf(Latin1.GetBytes(text), 10)));
+            Assert.Contains("beginbfchar", Latin1.GetString(Inflate(StreamOf(Latin1.GetBytes(text), 11))));
+            Assert.Contains("trailer\n<< /Size 12 ", text);
+            Assert.Contains("xref\n0 12\n", text);
+        }
+
+        [Fact]
+        public void A_code_point_the_font_lacks_has_no_cmap_line()
+        {
+            // U+10FFFD is a private use code point of plane 16, which no Segoe UI draws.
+            Assert.Equal(0, SegoeUI.GlyphOf(0x10FFFD));
+            FontSubset subset = FontSubset.Of(SegoeUI, "0" + char.ConvertFromUtf32(0x10FFFD));
+            string zero = subset.GlyphOf[0x30].ToString("X4");
+
+            string cmap = CMapOf(subset);
+            Assert.Contains("\n1 beginbfchar\n<" + zero + "> <0030>\nendbfchar\n", cmap);
+            Assert.DoesNotContain("<0000>", cmap.Substring(cmap.IndexOf("endcodespacerange", StringComparison.Ordinal)));
+        }
+
+        [Fact]
+        public void A_glyph_two_code_points_share_is_written_for_the_first()
+        {
+            // Two code points the machine's Segoe UI draws with one glyph, found rather than named, so the test holds on
+            // any version of it; the later one goes first in the text, so "first" is the text's order, not the lower one.
+            int[] pair = Enumerable.Range(0x20, 0x3000)
+                .Where(c => c < 0xD800 || c > 0xDFFF)
+                .GroupBy(c => SegoeUI.GlyphOf(c))
+                .Where(group => group.Key != 0 && group.Count() > 1)
+                .Select(group => group.Take(2).ToArray())
+                .First();
+            FontSubset subset = FontSubset.Of(SegoeUI, Text(pair[1], pair[0]));
+            string g = subset.GlyphOf[pair[0]].ToString("X4");
+
+            string cmap = CMapOf(subset);
+            Assert.Contains("\n1 beginbfchar\n<" + g + "> <" + pair[1].ToString("X4") + ">\nendbfchar\n", cmap);
+            Assert.DoesNotContain("<" + pair[0].ToString("X4") + ">", cmap);
+        }
+
+        [Fact]
+        public void More_than_a_hundred_lines_are_split_into_blocks_of_a_hundred()
+        {
+            int[] codePoints = Enumerable.Range(0x21, 0x5E).Concat(Enumerable.Range(0xC0, 0x40))
+                .Where(c => SegoeUI.GlyphOf(c) != 0).ToArray();
+            FontSubset subset = FontSubset.Of(SegoeUI, Text(codePoints));
+            var lines = subset.CodePoints
+                .GroupBy(c => subset.GlyphOf[c])
+                .Where(group => group.Key != 0)
+                .OrderBy(group => group.Key)
+                .Select(group => "<" + group.Key.ToString("X4") + "> <" + group.First().ToString("X4") + ">")
+                .ToList();
+            Assert.InRange(lines.Count, 101, 200);
+
+            string cmap = CMapOf(subset);
+            string blocks = "100 beginbfchar\n" + string.Concat(lines.Take(100).Select(line => line + "\n")) + "endbfchar\n"
+                + (lines.Count - 100) + " beginbfchar\n" + string.Concat(lines.Skip(100).Select(line => line + "\n")) + "endbfchar\n";
+            Assert.Contains("endcodespacerange\n" + blocks + "endcmap\n", cmap);
+        }
+
+        [Fact]
+        public void A_subset_with_no_line_writes_no_block()
+        {
+            FontSubset subset = FontSubset.Of(SegoeUI, char.ConvertFromUtf32(0x10FFFD));
+            Assert.Equal(0, subset.GlyphOf[0x10FFFD]);
+
+            string cmap = CMapOf(subset);
+            Assert.DoesNotContain("bfchar", cmap);
+            Assert.Contains("endcodespacerange\nendcmap\n", cmap);
+        }
+
+        [Fact]
+        public void A_file_s_font_and_its_name_are_checked()
+        {
+            FontSubset subset = Subset();
+
+            foreach (string name in new[] { "", null, "Segoe-UI", "SegoeUI\u00E9" })
+                Assert.Equal("fontName", Assert.Throws<ArgumentException>(() => new PdfFile(SegoeUI, subset, name)).ParamName);
+            Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => new PdfFile(null, subset, "SegoeUI")).ParamName);
+            Assert.Equal("subset", Assert.Throws<ArgumentNullException>(() => new PdfFile(SegoeUI, null, "SegoeUI")).ParamName);
+            new PdfFile(SegoeUI, subset, "AZaz09");
+        }
+
+        [Fact]
+        public void Each_font_object_s_dictionary_is_written_whole()
+        {
+            FontSubset subset = Subset();
+            byte[] bytes = TheFile(subset);
+            string text = Latin1.GetString(bytes), name = "/" + TagOf(subset.Data) + "+SegoeUI";
+            string widths = string.Join(" ", subset.Glyphs.Select(g => g + " [" + subset.Width(g) + "]"));
+
+            Assert.Equal("5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont " + name
+                + " /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 9 0 R >>\n", ObjectOf(text, 5));
+            Assert.Equal("6 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont " + name
+                + " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R /W ["
+                + widths + "] /CIDToGIDMap /Identity >>\n", ObjectOf(text, 6));
+            Assert.Equal("7 0 obj\n<< /Type /FontDescriptor /FontName " + name
+                + " /Flags 32 /FontBBox [-573 -411 1999 1298] /ItalicAngle 0 /Ascent 1079 /Descent -251 /CapHeight 700"
+                + " /StemV 80 /FontFile2 8 0 R >>\n", ObjectOf(text, 7));
+            Assert.Contains("\n8 0 obj\n<< /Length " + StreamOf(bytes, 8).Length + " /Length1 " + subset.Data.Length
+                + " /Filter /FlateDecode >>\nstream\n", text);
+            Assert.Contains("\n9 0 obj\n<< /Length " + StreamOf(bytes, 9).Length + " /Filter /FlateDecode >>\nstream\n", text);
+        }
+
+        // The ToUnicode CMap of a one-page file in the subset, whose page writes no text.
+        private static string CMapOf(FontSubset subset)
+        {
+            var file = new PdfFile(SegoeUI, subset, "SegoeUI");
+            file.AddPage(841, 594, new PdfContent(subset));
+            return Latin1.GetString(Inflate(StreamOf(file.ToBytes(), 9)));
+        }
+
         // Object k's text, from its "k 0 obj" line to its "endobj". Each object starts a line, so the line feed before
         // its number keeps "15 0 obj" from being taken for "5 0 obj".
         private static string ObjectOf(string text, int k)
