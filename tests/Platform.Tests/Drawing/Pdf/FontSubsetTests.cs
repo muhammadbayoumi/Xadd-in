@@ -142,6 +142,42 @@ namespace Platform.Tests.Drawing.Pdf
         }
 
         [Fact]
+        public void The_subset_s_header_and_directory_hold_on_any_Segoe_UI()
+        {
+            // Read from the source font's own tables and the subset's bytes, never from measured numbers, so that this
+            // holds on CI's Segoe UI too, where case 3's exact bytes are not checked (#1240's gate).
+            TrueTypeFont font = SegoeUi();
+            FontSubset subset = FontSubset.Of(font, Levels);
+            byte[] data = subset.Data;
+
+            Assert.Equal(0x00010000u, U32(data, 0));
+            int count = U16(data, 4), power = 1, log = 0;
+            Assert.Equal(9, count);
+            while (power * 2 <= count) { power *= 2; log++; }
+            Assert.Equal(16 * power, U16(data, 6));
+            Assert.Equal(log, U16(data, 8));
+            Assert.Equal(count * 16 - 16 * power, U16(data, 10));
+
+            int glyfLength = subset.Glyphs.Sum(glyph => Padded(font.GlyphData(glyph)).Length);
+            int locaAt = -1, expectedOffset = 12 + 16 * count;
+            for (int i = 0; i < count; i++)
+            {
+                int record = 12 + 16 * i;
+                string tag = new string(Enumerable.Range(0, 4).Select(k => (char)data[record + k]).ToArray());
+                int offset = (int)U32(data, record + 8), length = (int)U32(data, record + 12);
+                int expected = tag == "glyf" ? glyfLength
+                    : tag == "loca" ? 4 * (font.GlyphCount + 1)
+                    : font.Table(tag).Length;
+                Assert.Equal(expected, length);
+                Assert.Equal(expectedOffset, offset);
+                expectedOffset += (length + 3) / 4 * 4;
+                if (tag == "loca") locaAt = offset;
+            }
+            Assert.Equal(data.Length, expectedOffset);
+            Assert.Equal((uint)glyfLength, U32(data, locaAt + 4 * font.GlyphCount));
+        }
+
+        [Fact]
         public void Widths_are_in_thousandths_of_an_em()
         {
             FontSubset subset = FontSubset.Of(SegoeUi(), Levels);
@@ -174,7 +210,17 @@ namespace Platform.Tests.Drawing.Pdf
             ArgumentException lone = Assert.Throws<ArgumentException>(() => FontSubset.Of(font, ((char)0xD800).ToString()));
             Assert.Equal("text", lone.ParamName);
             Assert.Contains("index 0", lone.Message);
+            // A lone low surrogate, past the start, is refused at its own index.
+            ArgumentException low = Assert.Throws<ArgumentException>(() => FontSubset.Of(font, "a" + (char)0xDC00));
+            Assert.Equal("text", low.ParamName);
+            Assert.Contains("index 1", low.Message);
             Assert.Equal(new[] { 0 }, FontSubset.Of(font, string.Empty).Glyphs);
+
+            // Data is a copy each call: writing into one leaves the next as it was.
+            FontSubset subset = FontSubset.Of(font, Levels);
+            byte[] first = subset.Data;
+            first[0] ^= 0xFF;
+            Assert.NotEqual(first, subset.Data);
         }
 
         [Fact]
@@ -195,7 +241,10 @@ namespace Platform.Tests.Drawing.Pdf
                 bytes[fsType] = (byte)(flags >> 8);
                 bytes[fsType + 1] = (byte)flags;
                 var font = new TrueTypeFont(bytes);
-                Assert.Throws<InvalidOperationException>(() => FontSubset.Of(font, Levels));
+                string message = Assert.Throws<InvalidOperationException>(() => FontSubset.Of(font, Levels)).Message;
+                Assert.Equal(flags == 0x0100
+                    ? "The font's licence does not allow a subset."
+                    : "The font's licence does not allow embedding its outlines.", message);
             }
             foreach (int flags in new[] { 0x0004, 0x0000 })
             {
