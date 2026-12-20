@@ -14,11 +14,11 @@ namespace Window.Core.Tests
     {
         // Settings other than Install's in every value.
         private static readonly WindowSettings Other = new WindowSettings(
-            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseAfterEightSeconds, false, true);
+            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
 
         // Settings whose sidebar is on and whose side pane is open: the two booleans alike, where Install's differ.
         private static readonly WindowSettings BothOn = new WindowSettings(
-            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseAfterEightSeconds, true, true);
+            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, true, true, SidebarCollapse.Icons);
 
         // The ArgumentOutOfRangeException that a constructor or method called by reflection threw.
         private static ArgumentOutOfRangeException RefusalOf(Action call)
@@ -43,6 +43,8 @@ namespace Window.Core.Tests
                     return settings.WithSidebarAtStart(Other.SidebarAtStart);
                 case "SidePaneAtStart":
                     return settings.WithSidePaneAtStart(Other.SidePaneAtStart);
+                case "Collapse":
+                    return settings.WithCollapse(Other.Collapse);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(value), value,
                         "No value of the settings has this name.");
@@ -50,7 +52,7 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Install_is_Clay_System_banners_stay_sidebar_on_side_pane_closed()
+        public void Install_is_Clay_System_banners_stay_sidebar_on_side_pane_closed_collapse_hidden()
         {
             WindowSettings install = WindowSettings.Install;
 
@@ -59,6 +61,7 @@ namespace Window.Core.Tests
             Assert.Equal(BannerTime.StayUntilClosed, install.Banners);
             Assert.True(install.SidebarAtStart);
             Assert.False(install.SidePaneAtStart);
+            Assert.Equal(SidebarCollapse.Hidden, install.Collapse);
         }
 
         // The arguments are the first test's in WidthShareTests: the first of the six windows the parts page draws.
@@ -69,34 +72,44 @@ namespace Window.Core.Tests
 
             Assert.Equal(WindowSettings.Install.SidebarAtStart, share.SidebarOn);
             Assert.Equal(WindowSettings.Install.SidePaneAtStart, share.SidePaneOpen);
+            Assert.Equal(WindowSettings.Install.Collapse, share.Collapse);
         }
 
         [Fact]
         public void The_constructor_keeps_each_value()
         {
             var settings = new WindowSettings(
-                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseAfterEightSeconds, false, true);
+                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
 
             Assert.Equal(WindowLook.Mint, settings.Look);
             Assert.Equal(WindowThemeChoice.Dark, settings.Theme);
-            Assert.Equal(BannerTime.CloseAfterEightSeconds, settings.Banners);
+            Assert.Equal(BannerTime.CloseByItself, settings.Banners);
             Assert.False(settings.SidebarAtStart);
             Assert.True(settings.SidePaneAtStart);
+            Assert.Equal(SidebarCollapse.Icons, settings.Collapse);
         }
 
         // An undefined value is one that no enum has, as (WindowLook)7. The constructor is called by reflection, so
-        // that one case can make any of its three enum arguments undefined.
+        // that one case can make any of its four enum arguments undefined.
         [Theory]
         [InlineData(0, "look")]
         [InlineData(1, "theme")]
         [InlineData(2, "banners")]
+        [InlineData(5, "collapse")]
         public void The_constructor_refuses_an_undefined_value(int argument, string parameter)
         {
             ConstructorInfo constructor = typeof(WindowSettings).GetConstructor(new[]
-                { typeof(WindowLook), typeof(WindowThemeChoice), typeof(BannerTime), typeof(bool), typeof(bool) });
+            {
+                typeof(WindowLook), typeof(WindowThemeChoice), typeof(BannerTime), typeof(bool), typeof(bool),
+                typeof(SidebarCollapse)
+            });
             Assert.NotNull(constructor);
             // Install's values, with the enum argument at one place made undefined.
-            object[] args = { WindowLook.Clay, WindowThemeChoice.System, BannerTime.StayUntilClosed, true, false };
+            object[] args =
+            {
+                WindowLook.Clay, WindowThemeChoice.System, BannerTime.StayUntilClosed, true, false,
+                SidebarCollapse.Hidden
+            };
             args[argument] = Enum.ToObject(constructor.GetParameters()[argument].ParameterType, 7);
 
             ArgumentOutOfRangeException error = RefusalOf(() => constructor.Invoke(args));
@@ -110,6 +123,7 @@ namespace Window.Core.Tests
         [InlineData("Banners")]
         [InlineData("SidebarAtStart")]
         [InlineData("SidePaneAtStart")]
+        [InlineData("Collapse")]
         public void Each_With_changes_its_value_and_keeps_the_others(string changed)
         {
             WindowSettings install = WindowSettings.Install;
@@ -123,6 +137,7 @@ namespace Window.Core.Tests
                 settings.SidebarAtStart);
             Assert.Equal(changed == "SidePaneAtStart" ? Other.SidePaneAtStart : install.SidePaneAtStart,
                 settings.SidePaneAtStart);
+            Assert.Equal(changed == "Collapse" ? Other.Collapse : install.Collapse, settings.Collapse);
         }
 
         // From Install the theory above cannot tell a With... that sets both booleans from one that sets its own:
@@ -147,11 +162,12 @@ namespace Window.Core.Tests
         }
 
         // Each With... method of an enum value refuses an undefined one, as the constructor does. The methods are
-        // called by reflection, so that one case can give any of the three an undefined value of its own type.
+        // called by reflection, so that one case can give any of the four an undefined value of its own type.
         [Theory]
         [InlineData("WithLook", "look")]
         [InlineData("WithTheme", "theme")]
         [InlineData("WithBanners", "banners")]
+        [InlineData("WithCollapse", "collapse")]
         public void Each_With_refuses_an_undefined_value(string method, string parameter)
         {
             MethodInfo with = typeof(WindowSettings).GetMethod(method);
@@ -168,7 +184,7 @@ namespace Window.Core.Tests
         public void Reset_gives_the_install_values_back()
         {
             var changed = new WindowSettings(
-                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseAfterEightSeconds, false, true);
+                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
 
             Assert.Equal(WindowSettings.Install, changed.Reset());
         }
@@ -177,9 +193,9 @@ namespace Window.Core.Tests
         public void Settings_with_the_same_values_are_equal_and_hash_alike()
         {
             var first = new WindowSettings(
-                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseAfterEightSeconds, false, true);
+                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
             var second = new WindowSettings(
-                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseAfterEightSeconds, false, true);
+                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
 
             Assert.Equal(first, second);
             Assert.True(first.Equals((object)second));
@@ -194,6 +210,7 @@ namespace Window.Core.Tests
         [InlineData("Banners")]
         [InlineData("SidebarAtStart")]
         [InlineData("SidePaneAtStart")]
+        [InlineData("Collapse")]
         public void Settings_that_differ_in_one_value_are_not_equal(string changed)
         {
             WindowSettings settings = Changed(WindowSettings.Install, changed);
@@ -208,9 +225,11 @@ namespace Window.Core.Tests
         public void Null_is_equal_only_to_null()
         {
             Assert.False(WindowSettings.Install == null);
+            Assert.False(null == WindowSettings.Install);
             Assert.True(null == (WindowSettings)null);
             Assert.False(WindowSettings.Install.Equals(null));
             Assert.True(WindowSettings.Install != null);
+            Assert.True(null != WindowSettings.Install);
             Assert.False(null != (WindowSettings)null);
         }
 

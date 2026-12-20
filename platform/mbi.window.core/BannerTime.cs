@@ -15,6 +15,6 @@ namespace mbi.window.core
         /// <summary>
         /// A banner closes by itself after <see cref="WindowSettings.BannerCloseSeconds"/> seconds.
         /// </summary>
-        CloseAfterEightSeconds
+        CloseByItself
     }
 }
