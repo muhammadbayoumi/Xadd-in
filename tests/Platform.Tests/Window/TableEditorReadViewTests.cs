@@ -543,6 +543,13 @@ namespace Platform.Tests.Window
                     editor.CurrentCell = editor.Rows[1].Cells["Type"];
                     Assert.True(editor.BeginEdit(false));
                     Assert.Equal(new KeyValuePair<IntPtr, bool>(editor.EditingControl.Handle, true), api.FieldCalls.Last());
+
+                    // A handle Windows makes anew, as a property such as RightToLeft does, has lost its theme: it is asked again.
+                    Control open = editor.EditingControl;
+                    IntPtr first = open.Handle;
+                    open.RightToLeft = RightToLeft.Yes;
+                    Assert.NotEqual(first, open.Handle);
+                    Assert.Equal(new KeyValuePair<IntPtr, bool>(open.Handle, true), api.FieldCalls.Last());
                     editor.CancelEdit();
                     editor.EndEdit();
                     Assert.Empty(editor.DataErrors);

@@ -716,7 +716,7 @@ namespace mbi.platform.window
         private void AskForNativeParts()
         {
             if (ThemeApi == null || !IsHandleCreated) return;
-            bool dark = _colours.Dark && !HighContrast;
+            bool dark = DarkNativeLook;
             ThemeApi.SetDarkParts(Handle, dark);
             foreach (Control child in Controls)
             {
@@ -738,8 +738,11 @@ namespace mbi.platform.window
                 _choiceEditor = editor;
                 editor.HandleCreated += OnChoiceEditorHandleCreated;
             }
-            if (ThemeApi != null && editor.IsHandleCreated) ThemeApi.SetDarkField(editor.Handle, _colours.Dark && !HighContrast);
+            if (ThemeApi != null && editor.IsHandleCreated) ThemeApi.SetDarkField(editor.Handle, DarkNativeLook);
         }
+
+        /// <summary>Whether Windows' own parts and fields are asked for their dark look: in a dark pack, never a contrast theme.</summary>
+        private bool DarkNativeLook => _colours.Dark && !HighContrast;
 
         private void OnChoiceEditorHandleCreated(object sender, EventArgs e) => AskForNativeField((ComboBox)sender);
 
