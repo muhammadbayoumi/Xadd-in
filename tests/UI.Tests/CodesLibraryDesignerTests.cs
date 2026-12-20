@@ -211,7 +211,7 @@ namespace UI.Tests
                 "this.grpCodesLibrary.Items.Add(this.mnuEurocode);\n" +
                 "            this.grpCodesLibrary.Items.Add(this.mnuAashto);\n" +
                 "            this.grpCodesLibrary.Items.Add(this.mnuSbc);\n" +
-                "            this.grpCodesLibrary.Label = \"Codes Library\";",
+                "            this.grpCodesLibrary.Label = \"Codes && Standards\";",
                 designer, StringComparison.Ordinal);
             Assert.Equal(3, designer.Split(new[] { "this.grpCodesLibrary.Items.Add(" }, StringSplitOptions.None).Length - 1);
         }
