@@ -49,7 +49,7 @@ namespace mbi.stationx.core
         /// <param name="value">What the cell holds afterwards: null to clear it, a string, or a finite number.</param>
         public CellChange(SourceRef cell, object value)
         {
-            if (string.IsNullOrEmpty(cell.Table) || cell.Row < 0 || string.IsNullOrEmpty(cell.Column))
+            if (!cell.IsOneCell)
                 throw new ArgumentException("A change needs one cell: a table, a row and a column.", nameof(cell));
             if (value != null && !(value is string)
                 && (!(value is double) || double.IsNaN((double)value) || double.IsInfinity((double)value)))

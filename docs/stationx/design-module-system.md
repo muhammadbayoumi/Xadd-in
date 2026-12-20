@@ -601,7 +601,8 @@ a Debug build (judge.md A12). Proposed budget, for the owner to set (decision D7
 |---|---|
 | StationX's own assemblies (`mbi.stationx.core` + `mbi.stationx.ui`), phase 1 | 1.5 MB (the descriptor's `SizeBudgetBytes`) |
 | `mbi.platform` | 0.75 MB |
-| The release package after the first module | at most 15 % larger than 6,006,604 bytes |
+| The release package after the first module | at most 15 % larger than 6,006,604 bytes; rebaselined by the owner at 1.0.1.89's 6,447,911 bytes, still 15 % (#1182) |
+| `mbi.cad` + `ACadSharp`, RebarX's DWG and DXF export (#1181) | 2,000,000 bytes (the owner's choice on #1182) |
 
 The release step of G12 warns at 80 % of a budget and fails above it. All figures are estimates; spike S1 gives the first
 real sizes. A user who never presses StationX pays disk space only, because an assembly is loaded only when required

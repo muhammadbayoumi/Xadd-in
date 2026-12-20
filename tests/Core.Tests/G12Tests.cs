@@ -32,12 +32,17 @@ namespace Core.Tests
         // D-M9's budget for mbi.platform, which no catalogue descriptor carries (design 2.3.2).
         private const long PlatformBudget = 750000;
 
-        // D-M9: the package grows at most 15 % over the 1.0.1.78 release zip, which MS 2.5 records as 6,006,604 bytes.
-        private const long PackageBaseline = 6006604;
+        // D-M9's budget for mbi.cad and ACadSharp, RebarX's DWG and DXF export (#1181): the owner's choice on #1182.
+        private const long CadBudget = 2000000;
+
+        // D-M9: the package grows at most 15 % over a measured release zip: 1.0.1.89's 6,447,911 bytes since the owner
+        // rebaselined it, «Rebaseline at 1.0.1.89 (Recommended)» (#1182). It was 1.0.1.78's 6,006,604 bytes (MS 2.5).
+        private const long PackageBaseline = 6447911;
+        private const string PackageRelease = "1.0.1.89";
         private const double PackageGrowth = 0.15;
 
-        // The 1.0.1.79 dry run's package (#308), 1.1 % over the baseline.
-        private const long HealthyPackage = 6071053;
+        // 1.0.1.89's own package: no growth over the baseline.
+        private const long HealthyPackage = 6447911;
 
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -458,13 +463,14 @@ namespace Core.Tests
             }
         }
 
-        // 12 % of the baseline is 720,792.48 bytes and 15 % is 900,990.6, so each size is a byte from a line.
+        // 12 % of the baseline is 773,749.32 bytes and 15 % is 967,186.65, so each size is a byte from a line. The last
+        // two are the cap #1182 names: 7,415,097 bytes passes and a byte more fails.
         public static IEnumerable<object[]> PackageSizes()
         {
-            yield return new object[] { PackageBaseline + 720792, Outcome.Plain };
-            yield return new object[] { PackageBaseline + 720793, Outcome.Warning };
-            yield return new object[] { PackageBaseline + 900990, Outcome.Warning };
-            yield return new object[] { PackageBaseline + 900991, Outcome.Failure };
+            yield return new object[] { PackageBaseline + 773749, Outcome.Plain };
+            yield return new object[] { PackageBaseline + 773750, Outcome.Warning };
+            yield return new object[] { 7415097L, Outcome.Warning };
+            yield return new object[] { 7415098L, Outcome.Failure };
         }
 
         private sealed class Row
@@ -474,11 +480,13 @@ namespace Core.Tests
             public long Budget;
         }
 
-        // What G12 must check: a row per catalogue module, with its assemblies and its descriptor's budget, and the platform's.
+        // What G12 must check: a row per catalogue module, with its assemblies and its descriptor's budget, the platform's,
+        // and the CAD export's (#1182).
         private static Row[] ExpectedRows()
             => ModuleCatalog.All
                 .Select(m => new Row { Name = m.Id, Assemblies = m.Assemblies.ToArray(), Budget = m.SizeBudgetBytes })
                 .Concat(new[] { new Row { Name = ModuleCatalog.PlatformAssembly, Assemblies = ModuleCatalog.PlatformAssemblies.ToArray(), Budget = PlatformBudget } })
+                .Concat(new[] { new Row { Name = "mbi.cad", Assemblies = new[] { "mbi.cad", "ACadSharp" }, Budget = CadBudget } })
                 .ToArray();
 
         private static long TotalOf(Row row, List<Entry> entries) => row.Assemblies.Sum(a => entries.Single(e => e.Name == a).Size);
@@ -487,8 +495,8 @@ namespace Core.Tests
             => string.Format(Invariant, "{0}: {1:N0} of {2:N0} bytes", row.Name, total, row.Budget);
 
         private static string PackageLine(long size)
-            => string.Format(Invariant, "the package: {0:N0} bytes, {1:P1} over 1.0.1.78's {2:N0}, of at most {3:P0}",
-                size, (double)(size - PackageBaseline) / PackageBaseline, PackageBaseline, PackageGrowth);
+            => string.Format(Invariant, "the package: {0:N0} bytes, {1:P1} over {2}'s {3:N0}, of at most {4:P0}",
+                size, (double)(size - PackageBaseline) / PackageBaseline, PackageRelease, PackageBaseline, PackageGrowth);
 
         private static string[] Sorted(IEnumerable<string> lines) => lines.OrderBy(l => l, StringComparer.Ordinal).ToArray();
 

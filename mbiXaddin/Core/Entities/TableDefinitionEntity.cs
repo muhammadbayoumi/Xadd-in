@@ -38,7 +38,7 @@ namespace mbiXaddin.Core.Entities
 
     /// <summary>
     /// The kind of table (SYS_DEFINITIONS.ENTITY_TYPE). A kind exists only because the add-in treats it
-    /// differently (#829). Names written before the four kinds are read through EntityTypeNames.
+    /// differently (#829).
     /// </summary>
     public enum EntityType
     {
@@ -53,29 +53,14 @@ namespace mbiXaddin.Core.Entities
     }
 
     /// <summary>
-    /// Reads ENTITY_TYPE names (#829). The one list of the names written before the four kinds:
-    /// TsvParser (the config sheet) and EntityTypeConverter (the local cache) both read it.
+    /// Reads an ENTITY_TYPE name (#829): TsvParser (the config sheet) and EntityTypeConverter (the local
+    /// cache) both read through it, so the two accept exactly the same names.
     /// </summary>
     public static class EntityTypeNames
     {
-        /// <summary>Each old name and the kind it is read as. CONVERSION kept its name, so it is not here.</summary>
-        public static readonly IReadOnlyDictionary<string, EntityType> Legacy =
-            new Dictionary<string, EntityType>(StringComparer.OrdinalIgnoreCase)
-            {
-                { "COST", EntityType.PRICE_LIST },
-                { "COST_ENG", EntityType.PRICE_LIST },
-                { "LIBRARY", EntityType.DOCUMENT_LIBRARY },
-                { "REF", EntityType.REFERENCE },
-                { "SYSTEM", EntityType.REFERENCE },
-                { "ASSEMBLY", EntityType.REFERENCE },
-                { "PERF", EntityType.REFERENCE },
-                { "COMP", EntityType.REFERENCE },
-                { "AUDIT", EntityType.REFERENCE }
-            };
-
         /// <summary>
-        /// Reads one name: a kind's own name or an old name, in any letter case, spaces at either end
-        /// ignored. A blank, a number, a comma list or an unknown name returns false.
+        /// Reads one name: a kind's own name, in any letter case, spaces at either end ignored. A blank, a
+        /// number, a comma list or any other name returns false.
         /// </summary>
         public static bool TryRead(string raw, out EntityType kind)
         {
@@ -84,15 +69,13 @@ namespace mbiXaddin.Core.Entities
             string name = raw.Trim();
             if (name.IndexOf(',') >= 0 || char.IsDigit(name[0]) || name[0] == '-' || name[0] == '+')
                 return false;
-            if (Legacy.TryGetValue(name, out kind)) return true;
             return Enum.TryParse(name, true, out kind) && Enum.IsDefined(typeof(EntityType), kind);
         }
     }
 
     /// <summary>
-    /// ENTITY_TYPE in JSON, which is how the local cache is read back. Reads a kind's name or an old
-    /// name through EntityTypeNames.TryRead, so a cache written before the four kinds still loads (#829).
-    /// Writes the kind's name.
+    /// ENTITY_TYPE in JSON, which is how the local cache is read back. Reads a kind's name through
+    /// EntityTypeNames.TryRead. Writes the kind's name.
     /// </summary>
     public sealed class EntityTypeConverter : JsonConverter
     {
@@ -206,7 +189,6 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// The kind of table: PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY or REFERENCE (#829).
-        /// Names written before the four kinds are read too (EntityTypeNames).
         /// </summary>
         [JsonProperty("ENTITY_TYPE")]
         [JsonConverter(typeof(EntityTypeConverter))]
@@ -676,8 +658,7 @@ namespace mbiXaddin.Core.Entities
  * │ ENTITY_TYPE  │ 🔴 CRITICAL                                                                    │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ Role         │ Says which checks the add-in runs on the table (#829). A kind exists only       │
- * │              │ because the add-in treats it differently. Names written before the four kinds   │
- * │              │ are read too (EntityTypeNames.Legacy).                                          │
+ * │              │ because the add-in treats it differently.                                       │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ Kinds        │ PRICE_LIST: prices. Warns when no column has SEMANTIC_ROLE=PRICE.               │
  * │              │ CONVERSION: exchange rates or unit conversions. Fails without CONV_SOURCE,      │

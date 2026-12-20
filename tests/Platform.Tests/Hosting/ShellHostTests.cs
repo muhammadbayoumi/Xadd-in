@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -302,6 +303,8 @@ namespace Platform.Tests.Hosting
             public bool ShowThrows;
             public Action DuringShow;
             public readonly List<TableSchema> TablesAsked = new List<TableSchema>();
+            public readonly List<string> CanvasesAsked = new List<string>();
+            public readonly List<mbi.platform.drawing.DrawingCanvas> CanvasesMade = new List<mbi.platform.drawing.DrawingCanvas>();
             public bool DisposeThrows;
             public int Disposed;
             public WindowContent ShownContent;
@@ -336,6 +339,17 @@ namespace Platform.Tests.Hosting
                 return null;
             }
 
+            // The fake records the ask, as for a table, and makes a canvas of its own: the window's canvas itself is
+            // WindowView's (WindowViewCanvasTests).
+            public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption)
+            {
+                _trail.Add("view-canvas");
+                CanvasesAsked.Add(caption);
+                var canvas = new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
+                CanvasesMade.Add(canvas);
+                return canvas;
+            }
+
             public void Redraw(ShellViewInfo info)
             {
                 if (RedrawThrows) throw new InvalidOperationException("redraw");
@@ -348,6 +362,8 @@ namespace Platform.Tests.Hosting
                 Disposed++;
                 _trail.Add("view-dispose");
                 RootControl.Dispose();
+                // The canvases it made go with it, as a view's do when it is disposed.
+                foreach (var canvas in CanvasesMade) canvas.Dispose();
                 if (DisposeThrows) throw new InvalidOperationException("view dispose failed");
             }
         }
@@ -781,6 +797,44 @@ namespace Platform.Tests.Hosting
             var factory = Open();
 
             Assert.Throws<InvalidOperationException>(() => factory.Context.CreateTable(Piles));
+        }
+
+        [Fact]
+        public void CreateCanvas_forwards_to_the_view()
+        {
+            // The ordering trap, as a table's: the view's Show makes the first page's body, which may ask for a canvas.
+            Factory factory = null;
+            var host = HostWithViews(v => v.DuringShow = () => factory.Context.CreateCanvas("Cage"));
+            factory = new Factory(_f, "rebarx");
+
+            host.ForModule("rebarx", ProductOf("rebarx")).OpenOrActivate(factory, _book);
+
+            View view = _views.Single();
+            Assert.Equal(new[] { "Cage" }, view.CanvasesAsked);
+            Assert.True(_f.Trail.IndexOf("view-canvas") > _f.Trail.IndexOf("view-show"));
+            // The context hands back the view's own canvas, and asks with the caption it was given.
+            DrawingCanvas canvas = factory.Context.CreateCanvas("Piles");
+            Assert.Same(view.CanvasesMade.Last(), canvas);
+            Assert.Equal(new[] { "Cage", "Piles" }, view.CanvasesAsked);
+            Assert.Throws<ArgumentNullException>(() => factory.Context.CreateCanvas(null));
+            Assert.Equal(2, view.CanvasesAsked.Count);
+        }
+
+        [Fact]
+        public void CreateCanvas_without_a_view_throws_InvalidOperationException()
+        {
+            var factory = Open();
+
+            Assert.Throws<InvalidOperationException>(() => factory.Context.CreateCanvas("Cage"));
+
+            // Nor while the content is made, before the view is: a canvas is asked for from a page's or a tab's body.
+            Exception refused = null;
+            var host = HostWithViews();
+            host.ForModule("rebarx", ProductOf("rebarx")).OpenOrActivate(
+                new Factory(_f, "rebarx") { DuringCreate = c => refused = Record.Exception(() => c.CreateCanvas("Cage")) }, _book);
+
+            Assert.IsType<InvalidOperationException>(refused);
+            Assert.Empty(_views.Single().CanvasesAsked);
         }
 
         [Fact]

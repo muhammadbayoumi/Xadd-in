@@ -11,31 +11,25 @@ using Xunit;
 namespace Core.Tests
 {
     /// <summary>
-    /// #829 / #833: ENTITY_TYPE has four kinds (PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY, REFERENCE), and
-    /// the nine names written before them are read still. Both readers go through the one list
-    /// EntityTypeNames.Legacy: the local cache, as JSON, and the config sheet (TsvParserTests). A cache
-    /// written before the four kinds holds the old names, and a cached row that cannot be read is skipped
-    /// whole, so a name the cache read does not know would take its table out of the registry on an
-    /// offline start.
+    /// #829: ENTITY_TYPE has four kinds (PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY, REFERENCE). The local
+    /// cache, as JSON, and the config sheet (TsvParserTests) both read through EntityTypeNames.TryRead, and
+    /// both refuse the nine names that came before the four kinds.
     /// </summary>
     public class EntityTypeNamesTests
     {
-        /// <summary>The 13 names: the four kinds and the nine old names, each with the kind it reads as.</summary>
+        /// <summary>The four kinds, each with the kind it reads as.</summary>
         public static TheoryData<string, EntityType> Names => new TheoryData<string, EntityType>
         {
             { "PRICE_LIST", EntityType.PRICE_LIST },
             { "CONVERSION", EntityType.CONVERSION },
             { "DOCUMENT_LIBRARY", EntityType.DOCUMENT_LIBRARY },
-            { "REFERENCE", EntityType.REFERENCE },
-            { "COST", EntityType.PRICE_LIST },
-            { "COST_ENG", EntityType.PRICE_LIST },
-            { "LIBRARY", EntityType.DOCUMENT_LIBRARY },
-            { "REF", EntityType.REFERENCE },
-            { "SYSTEM", EntityType.REFERENCE },
-            { "ASSEMBLY", EntityType.REFERENCE },
-            { "PERF", EntityType.REFERENCE },
-            { "COMP", EntityType.REFERENCE },
-            { "AUDIT", EntityType.REFERENCE }
+            { "REFERENCE", EntityType.REFERENCE }
+        };
+
+        /// <summary>The nine names that came before the four kinds (#829). None is read any more.</summary>
+        public static TheoryData<string> OldNames => new TheoryData<string>
+        {
+            "COST", "COST_ENG", "LIBRARY", "REF", "SYSTEM", "ASSEMBLY", "PERF", "COMP", "AUDIT"
         };
 
         // A cached row as MetadataOrchestrator.ReadEntities hands it to the entity: one JObject of the row's columns.
@@ -52,20 +46,10 @@ namespace Core.Tests
                 Enum.GetNames(typeof(EntityType)));
         }
 
-        [Fact]
-        public void Legacy_HoldsNineOldNamesAndNoKindName()
-        {
-            Assert.Equal(9, EntityTypeNames.Legacy.Count);
-
-            var kinds = Enum.GetNames(typeof(EntityType));
-            Assert.All(EntityTypeNames.Legacy.Keys, oldName =>
-                Assert.DoesNotContain(kinds, kind => string.Equals(kind, oldName, StringComparison.OrdinalIgnoreCase)));
-        }
-
         [Theory]
         [InlineData("price_list", EntityType.PRICE_LIST)]
-        [InlineData("Cost", EntityType.PRICE_LIST)]
-        [InlineData("  library  ", EntityType.DOCUMENT_LIBRARY)]
+        [InlineData("Reference", EntityType.REFERENCE)]
+        [InlineData("  document_library  ", EntityType.DOCUMENT_LIBRARY)]
         [InlineData("conversion", EntityType.CONVERSION)]
         public void TryRead_IgnoresLetterCaseAndOuterSpaces(string raw, EntityType expected)
         {
@@ -90,8 +74,16 @@ namespace Core.Tests
         }
 
         [Theory]
+        [MemberData(nameof(OldNames))]
+        public void TryRead_RefusesEachOldName(string name)
+        {
+            Assert.False(EntityTypeNames.TryRead(name, out _));
+            Assert.False(EntityTypeNames.TryRead(name.ToLowerInvariant(), out _));
+        }
+
+        [Theory]
         [MemberData(nameof(Names))]
-        public void Json_ReadsEachKindAndEachOldName(string name, EntityType expected)
+        public void Json_ReadsEachKind(string name, EntityType expected)
         {
             var def = ReadBack(CachedRow(name));
 
@@ -113,6 +105,13 @@ namespace Core.Tests
             Assert.Throws<JsonSerializationException>(() => ReadBack(CachedRow("COSTT")));
             Assert.Throws<JsonSerializationException>(() => ReadBack(CachedRow(new JValue(0))));
             Assert.Throws<JsonSerializationException>(() => ReadBack(CachedRow("COST, REF")));
+        }
+
+        [Theory]
+        [MemberData(nameof(OldNames))]
+        public void Json_RefusesEachOldName(string name)
+        {
+            Assert.Throws<JsonSerializationException>(() => ReadBack(CachedRow(name)));
         }
 
         [Fact]

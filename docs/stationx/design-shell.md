@@ -1218,11 +1218,12 @@ namespace mbi.platform.drawing
         public Bounds Bounds { get; }                  // world bounds, computed once
     }
     public sealed class Polyline : Primitive { /* IReadOnlyList<Point2> Points; bool Closed; StrokeStyle Stroke */ }
-    public sealed class Polygon : Primitive { /* outer loop, holes (voids, ruling 11); fill role; stroke */ }
+    public sealed class Polygon : Primitive { /* outer loop, holes (voids, ruling 11); fill role; stroke; pattern (Solid, Hatch45) */ }
     public sealed class Arc : Primitive { /* centre, radius, start and sweep in radians; stroke */ }
     public sealed class Marker : Primitive { /* point, kind (dot, cross, ring), size and unit, role */ }
-    public sealed class Label : Primitive { /* anchor, text, size and unit, alignment, angle, role */ }
+    public sealed class Label : Primitive { /* anchor, text, size and unit, alignment, angle, role; halo */ }
     public sealed class Symbol : Primitive { /* NorthArrow or ScaleBar, anchor, size in DIPs */ }
+    public sealed class Dimension : Primitive { /* from, to, signed offset in metres, text, size and unit, textAt, role; Parts(view) */ }
 
     public sealed class Layer
     {
@@ -1251,6 +1252,13 @@ namespace mbi.platform.drawing
   among Oxygen v0.1's 47 colour roles (`OXYGEN-BLUEPRINT.md` 3.2). By Oxygen's rule a role enters only when a product
   consumes it, so StationX's drawing design raises them as an Oxygen need then; the shell never types a colour.
 - **Built off the UI thread** from results, as pure data, cached by the input fingerprint.
+- **Phase 2's additions (#141, owner «أضف الثلاث», 2026-12-20).** Sizes are in DIPs, from the additions page
+  (`docs/platform/pages/2026-12-10-drawing-additions/build.py`). A label's halo is a band of the background colour,
+  2 DIP each side, under the text (#1121). `Hatch45` draws lines rising at 45° on the device, 6 DIP apart and 1 DIP
+  wide, in the fill role's colour, in phase with the scene's origin (#1152). A dimension is drawn, picked and
+  pictured through its parts, which `DimensionLayout.Parts` lays out for each view: extension lines, the line, 45°
+  ticks, and the module's text over a halo, on the line or over a leader at `textAt` (#1150, #1208). A highlight
+  draws neither halo nor hatch.
 
 ### 8.2 The view transform
 

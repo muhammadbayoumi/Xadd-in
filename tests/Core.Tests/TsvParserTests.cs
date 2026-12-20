@@ -166,11 +166,10 @@ namespace Core.Tests
             Assert.Contains(r.Errors, e => e.RawValue == "MATERIAL");
         }
 
-        // ENTITY_TYPE has four kinds; the names written before them are read from the sheet too (#829, #833).
-        // The 13 names, each with the kind it reads as, are listed once: EntityTypeNamesTests.Names.
+        // ENTITY_TYPE has four kinds (#829), listed once: EntityTypeNamesTests.Names.
         [Theory]
         [MemberData(nameof(EntityTypeNamesTests.Names), MemberType = typeof(EntityTypeNamesTests))]
-        public void EntityType_EachKindAndOldNameFromTheSheet(string name, mbiXaddin.Core.Entities.EntityType expected)
+        public void EntityType_EachKindFromTheSheet(string name, mbiXaddin.Core.Entities.EntityType expected)
         {
             var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
                 "ENTITY_KEY\tDISPLAY_NAME\tENTITY_TYPE\nT_A\tA\t" + name);
@@ -193,16 +192,15 @@ namespace Core.Tests
             Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == name);
         }
 
-        [Fact]
-        public void OldTypeNameIsRefusedInAnotherEnumColumn()
+        [Theory]
+        [MemberData(nameof(EntityTypeNamesTests.OldNames), MemberType = typeof(EntityTypeNamesTests))]
+        public void EntityType_OldNameFromTheSheetIsRefused(string name)
         {
-            // The old names are read for ENTITY_TYPE only: no other enum column takes them.
             var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
-                "ENTITY_KEY\tDISPLAY_NAME\tSTORAGE_STRATEGY\nT_A\tA\tCOST");
+                "ENTITY_KEY\tDISPLAY_NAME\tENTITY_TYPE\nT_A\tA\t" + name);
 
-            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == "COST");
-            Assert.Equal(new mbiXaddin.Core.Entities.TableDefinitionEntity().STORAGE_STRATEGY,
-                r.Valid.Single().STORAGE_STRATEGY);
+            Assert.Null(r.Valid.Single().ENTITY_TYPE);
+            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == name);
         }
     }
 }

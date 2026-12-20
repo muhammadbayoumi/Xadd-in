@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.window.core;
@@ -53,6 +54,8 @@ namespace mbi.platform.window
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         // The modules' tables it made (CreateTable), drawn again at each theme and DPI until they are disposed.
         private readonly List<TableView> _tables = new List<TableView>();
+        // The modules' drawing canvases it made (CreateCanvas; T6a, #1167), redrawn the same way.
+        private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
@@ -274,10 +277,27 @@ namespace mbi.platform.window
             return table;
         }
 
+        /// <inheritdoc/>
+        public DrawingCanvas CreateCanvas(string caption)
+        {
+            if (caption == null) throw new ArgumentNullException(nameof(caption));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            var canvas = new DrawingCanvas { AccessibleName = caption, Palette = _theme.Drawing };
+            canvas.ApplyDpi(_dpi);
+            _canvases.Add(canvas);
+            canvas.Disposed += OnCanvasDisposed;
+            return canvas;
+        }
+
         /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
         internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
 
+        /// <summary>The drawing canvases the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
+        internal IReadOnlyList<DrawingCanvas> Canvases => _canvases.AsReadOnly();
+
         private void OnTableDisposed(object sender, EventArgs e) => _tables.Remove((TableView)sender);
+
+        private void OnCanvasDisposed(object sender, EventArgs e) => _canvases.Remove((DrawingCanvas)sender);
 
         /// <summary>Shows E1, the line's words.</summary>
         public void ShowLine(LineMessage message) => _status.ShowLine(message);
@@ -298,6 +318,8 @@ namespace mbi.platform.window
             _status.ApplyTheme(theme);
             // The modules' tables, shown or waiting in a body not open now (R4, #310).
             foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
+            // And the modules' drawing canvases, wherever they wait (T6a, #1167).
+            foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Palette = theme.Drawing;
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -317,9 +339,11 @@ namespace mbi.platform.window
             _menu?.Dispose();
             foreach (Image i in _menuImages) i.Dispose();
             _bodies.Clear();
-            // A table the content made and put in no body the view owns goes with the view too.
+            // A table or a canvas the content made and put in no body the view owns goes with the view too.
             foreach (TableView table in _tables.ToList()) table.Dispose();
             _tables.Clear();
+            foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Dispose();
+            _canvases.Clear();
             _root.Dispose();
         }
 
@@ -446,11 +470,20 @@ namespace mbi.platform.window
         }
 
         // A2 for the open page: its title beside A2.1's ⌄, A2.2 its main action and ⋯ More its other ones; none without a page.
+        // E2 follows the page too: the open product's status items after E1 (#1128), read again at each open and redraw.
         private void ShowPageButtons(string pageId)
         {
             WindowPage page = pageId == null ? null : _shown?.Page(pageId);
             if (page == null) _opener.Close(); else _opener.Open(_shown, pageId);
             _top.ShowPage(page?.Title);
+            _status.ShowItems(_opener.StatusItems, OpenStatusItem);
+        }
+
+        // E2: a status item that opens the side pane's tab or a page opens it; one that runs an action is pressed in the line.
+        private void OpenStatusItem(StatusItem item)
+        {
+            if (item.OpensTab != null) OpenTab(item.OpensTab);
+            if (item.OpensPage != null) OpenPage(item.OpensPage);
         }
 
         /// <summary>
@@ -584,9 +617,10 @@ namespace mbi.platform.window
             return HoldsTabStop(pane);
         }
 
-        // SelectNextControl, which enters a pane that is not a strip, never selects a strip nested in it (one is never
-        // CanSelect), so a nested strip's items do not count: the page column's status line holds only a label (#824's
-        // round-1 re-review, architecture SHOULD-1).
+        // The status line's buttons do count toward F6 (#1128): while the line holds a button it sets TabStop, which makes a
+        // ToolStrip CanSelect, so the line is counted here and the page column takes F6 through it, onto that button. With
+        // no button the line is no tab stop, and F6 reaches the page column only by what its body holds (#824's round-1
+        // re-review, architecture SHOULD-1).
         private static bool HoldsTabStop(Control parent)
         {
             foreach (Control child in parent.Controls)
@@ -627,6 +661,7 @@ namespace mbi.platform.window
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             foreach (TableView table in _tables.ToList()) table.ApplyDpi(_dpi);
+            foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.ApplyDpi(_dpi);
             _top.ApplyDpi(dpi);
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);

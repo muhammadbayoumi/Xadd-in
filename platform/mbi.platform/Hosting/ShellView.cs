@@ -1,5 +1,6 @@
 using System;
 using System.Windows.Forms;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.window.core;
@@ -41,6 +42,15 @@ namespace mbi.platform.hosting
         /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
         /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
         TableView CreateTable(TableSchema schema);
+
+        /// <summary>
+        /// Makes a module's drawing canvas in the window's drawing palette and at its DPI, and draws it again whenever
+        /// they change, until it is disposed (<see cref="IShellContext.CreateCanvas"/>; T6a, #1167). The caller puts it
+        /// in a body, which the view owns.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="caption"/> is null.</exception>
+        /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
+        DrawingCanvas CreateCanvas(string caption);
     }
 
     /// <summary>

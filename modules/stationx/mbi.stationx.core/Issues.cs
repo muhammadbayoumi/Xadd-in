@@ -47,6 +47,9 @@ namespace mbi.stationx.core
 
         /// <summary>The column's header; null for the whole row.</summary>
         public string Column { get; }
+
+        /// <summary>Whether this names one cell: a table, a row of 0 or more, and a column.</summary>
+        internal bool IsOneCell => !string.IsNullOrEmpty(Table) && Row >= 0 && !string.IsNullOrEmpty(Column);
     }
 
     /// <summary>
@@ -160,6 +163,10 @@ namespace mbi.stationx.core
     internal static class Rules
     {
         internal const string ValueImpossible = "C-04";
+        internal const string TextForNumber = "C-01";
+        internal const string RequiredBlank = "C-02";
+        internal const string ErrorValue = "C-03";
+        internal const string UnknownChoice = "C-06";
         internal const string ElementFieldsDoNotFit = "H-02";
         internal const string ElementLength = "H-03";
         internal const string ClothoidJointRadius = "H-04";
