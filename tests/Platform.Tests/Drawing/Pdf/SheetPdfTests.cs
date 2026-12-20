@@ -1,0 +1,385 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
+using Xunit;
+
+namespace Platform.Tests.Drawing.Pdf
+{
+    /// <summary>
+    /// SheetPdf (#1199, #1106 T3c): a sheet written into a PDF page, its frame, its viewports' scenes taken through their
+    /// PaperTransform and cut to their rectangles, hatches from Hatching.Lines, dimensions and text. The content stream is
+    /// checked operator by operator, and the file the way PdfFile's own tests read it. Nothing opens a window.
+    /// </summary>
+    public class SheetPdfTests
+    {
+        private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
+
+        // The machine's Segoe UI, read from the fonts folder and nowhere else, as PdfTextTests reads it (#1084).
+        private static readonly TrueTypeFont SegoeUI = new TrueTypeFont(
+            File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
+        // The model viewport: 100 × 100 mm at (20, 20), 1:50 (20 mm a metre), the scene's (0, 0) at its centre (70, 70).
+        // It shows the scene from -2.5 m to 2.5 m on both axes.
+        private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
+
+        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+
+        // A DIP on paper: 25.4 / 96 mm.
+        private const double Dip = 25.4 / 96;
+
+        private static string N(double value) => PdfContent.Number(value);
+
+        private static Point2[] Square(double x0, double y0, double x1, double y1)
+            => new[] { new Point2(x0, y0), new Point2(x1, y0), new Point2(x1, y1), new Point2(x0, y1) };
+
+        private static StrokeStyle Stroke(string role, LineKind kind = LineKind.Solid) => new StrokeStyle(role, kind, 1, SizeUnit.Device);
+
+        // The issue's sheet: an A4 with its frame in paper space, and one viewport holding a hatch, a dimension and a label.
+        private static readonly Polygon Hatch = new Polygon(default(EntityRef), Square(1, 1, 1.2, 1.2), null, Bars, null, FillPattern.Hatch45);
+
+        private static Sheet TheSheet()
+        {
+            SheetSize size = SheetSize.A4;
+            var paper = new Scene(new Point2(0, 0), new[] { SheetFrame.Build(size, SheetFrame.DefaultMarginMm) }, 1, "paper");
+            var model = new Scene(new Point2(0, 0), new[]
+            {
+                new Layer("bars", Bars, new Primitive[] { Hatch }, 0),
+                new Layer("dims", Dimensions, new Primitive[]
+                {
+                    new Dimension(default(EntityRef), new Point2(-1, -1), new Point2(1, -1), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions),
+                    new Label(default(EntityRef), new Point2(-2, 2), "P1", 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions),
+                }, 1),
+            }, 1, "model");
+            return new Sheet(size, new[]
+            {
+                Viewport.PaperSpace("paper", paper, size),
+                new Viewport("model", model, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
+            });
+        }
+
+        // A sheet of one model viewport holding the given primitives on one layer of `role`, at an exaggeration.
+        private static Sheet ModelOnly(string role, double exaggeration, params Primitive[] primitives)
+        {
+            var scene = new Scene(new Point2(0, 0), new[] { new Layer("layer", role, primitives, 0) }, exaggeration, "model");
+            return new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, exaggeration, new Point2(0, 0))) });
+        }
+
+        private static string ContentOf(Sheet sheet)
+            => SheetPdf.Content(sheet, SegoeUI, FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet))).Text;
+
+        // The glyph numbers ShowText writes for a text, and its advance in millimetres at `em`.
+        private static string Glyphs(FontSubset subset, string text)
+            => string.Concat(text.Select(c => subset.GlyphOf[c].ToString("X4", CultureInfo.InvariantCulture)));
+
+        private static double Advance(FontSubset subset, string text, double em)
+            => text.Sum(c => subset.Width(subset.GlyphOf[c])) / 1000.0 * em;
+
+        [Fact]
+        public void The_sheet_writes_exactly_its_operators()
+        {
+            Sheet sheet = TheSheet();
+            FontSubset subset = FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet));
+            PaperTransform model = sheet.Find("model").Transform;
+
+            double em = 3.5, upm = SegoeUI.UnitsPerEm;
+            double up = SegoeUI.Ascent / upm * em, down = -SegoeUI.Descent / upm * em, line = up + down;
+            double halo = 2 * Dip;
+
+            var expected = new StringBuilder();
+            expected.Append("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\n");
+
+            // Paper space: the frame, 10 mm inside the A4's edge, thick, solid and black.
+            expected.Append("0.5 w\n[] 0 d\n0 G\n10 10 m\n287 10 l\n287 200 l\n10 200 l\nh\nS\n");
+
+            // The hatch: Hatching.Lines over the viewport's window, each end taken to paper, thin.
+            IReadOnlyList<(Point2 From, Point2 To)> lines = Hatching.Lines(Hatch, model.View, model.VisibleWorld(0));
+            Assert.True(lines.Count >= 2, "the hatch has lines");
+            expected.Append("0.25 w\n");
+            foreach ((Point2 From, Point2 To) segment in lines)
+            {
+                Point2 a = model.ToPaper(segment.From), b = model.ToPaper(segment.To);
+                expected.Append(N(a.X)).Append(' ').Append(N(a.Y)).Append(" m\n").Append(N(b.X)).Append(' ').Append(N(b.Y)).Append(" l\n");
+            }
+            expected.Append("S\n");
+
+            // The dimension, from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40. Each extension line starts
+            // 2 DIP off its point and runs 6 DIP past the line; each tick reaches 4 DIP along both axes from its end.
+            expected.Append("50 ").Append(N(50 - 2 * Dip)).Append(" m\n50 ").Append(N(40 - 6 * Dip)).Append(" l\nS\n");
+            expected.Append("90 ").Append(N(50 - 2 * Dip)).Append(" m\n90 ").Append(N(40 - 6 * Dip)).Append(" l\nS\n");
+            expected.Append("50 40 m\n90 40 l\nS\n");
+            expected.Append(N(50 - 4 * Dip)).Append(' ').Append(N(40 - 4 * Dip)).Append(" m\n")
+                    .Append(N(50 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
+            expected.Append(N(90 - 4 * Dip)).Append(' ').Append(N(40 - 4 * Dip)).Append(" m\n")
+                    .Append(N(90 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
+
+            // Its text, centred on the line's middle (70, 40) over a white halo 2 DIP round its box.
+            double width = Advance(subset, "2000", em);
+            double left = 70 - width / 2, right = 70 + width / 2, top = 40 + line / 2, bottom = 40 - line / 2;
+            expected.Append("1 g\n")
+                    .Append(N(left - halo)).Append(' ').Append(N(top + halo)).Append(" m\n")
+                    .Append(N(right + halo)).Append(' ').Append(N(top + halo)).Append(" l\n")
+                    .Append(N(right + halo)).Append(' ').Append(N(bottom - halo)).Append(" l\n")
+                    .Append(N(left - halo)).Append(' ').Append(N(bottom - halo)).Append(" l\nh\nf\n");
+            expected.Append("0 g\nBT\n/F1 3.5 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(top - up)).Append(" Tm\n<")
+                    .Append(Glyphs(subset, "2000")).Append("> Tj\nET\n");
+
+            // The label: its box's bottom left corner on (30, 110), so its baseline the descent above it.
+            expected.Append("BT\n/F1 3.5 Tf\n1 0 0 1 30 ").Append(N(110 + down)).Append(" Tm\n<")
+                    .Append(Glyphs(subset, "P1")).Append("> Tj\nET\n");
+
+            Assert.Equal(expected.ToString(), SheetPdf.Content(sheet, SegoeUI, subset).Text);
+        }
+
+        [Fact]
+        public void The_file_parses_one_page_of_the_sheet_s_size_with_its_font()
+        {
+            Sheet sheet = TheSheet();
+            byte[] bytes = SheetPdf.Write(sheet, SegoeUI);
+            string text = Latin1.GetString(bytes);
+
+            Assert.StartsWith("%PDF-1.7\n", text);
+            Assert.EndsWith("%%EOF\n", text);
+            Assert.Contains("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", text);
+            Assert.Contains("/Kids [3 0 R] /Count 1", text);
+            // A4, 297 × 210 mm, in points.
+            Assert.Contains("/MediaBox [0 0 841.8898 595.2756] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R", text);
+            Assert.Contains("/Subtype /Type0 /BaseFont /", text);
+            Assert.Contains("+" + SheetPdf.FontName + " /Encoding /Identity-H", text);
+
+            // Every object is where the cross-reference table says: the catalog, the tree, the page, its content and the
+            // font's five objects.
+            int xref = int.Parse(text.Substring(text.LastIndexOf("startxref\n", StringComparison.Ordinal) + 10).Split('\n')[0], CultureInfo.InvariantCulture);
+            Assert.Equal("xref\n", text.Substring(xref, 5));
+            string[] table = text.Substring(xref + 5).Split('\n');
+            Assert.Equal("0 10", table[0]);
+            for (int k = 1; k <= 9; k++)
+            {
+                int offset = int.Parse(table[k + 1].Substring(0, 10), CultureInfo.InvariantCulture);
+                Assert.Equal(k + " 0 obj", text.Substring(offset, (k + " 0 obj").Length));
+            }
+            Assert.Contains("/Size 10 /Root 1 0 R", text);
+
+            // The page's stream inflates to the content SheetPdf writes, with the subset of every text on the sheet.
+            Assert.Equal("2000P1", SheetPdf.TextOf(sheet));
+            Assert.Equal(ContentOf(sheet), Latin1.GetString(Inflate(StreamOf(bytes, 4))));
+        }
+
+        [Fact]
+        public void The_same_sheet_makes_the_same_bytes()
+            => Assert.Equal(SheetPdf.Write(TheSheet(), SegoeUI), SheetPdf.Write(TheSheet(), SegoeUI));
+
+        [Fact]
+        public void A_line_is_cut_at_the_viewport_s_edge_and_dashed_in_millimetres()
+        {
+            // From (0, 2) to (4, 2) m: the viewport ends at x = 2.5 m, which is 120 mm on paper.
+            string content = ContentOf(ModelOnly(Concrete, 1,
+                new Polyline(default(EntityRef), new[] { new Point2(0, 2), new Point2(4, 2) }, false, Stroke(Concrete, LineKind.Dashed))));
+
+            Assert.Contains("0.25 w\n[" + N(6 * Dip) + " " + N(4 * Dip) + "] 0 d\n0 G\n70 110 m\n120 110 l\nS\n", content);
+        }
+
+        [Fact]
+        public void A_line_wholly_outside_its_viewport_writes_nothing()
+        {
+            string content = ContentOf(ModelOnly(Concrete, 1,
+                new Polyline(default(EntityRef), new[] { new Point2(3, 3), new Point2(4, 4) }, false, Stroke(Concrete))));
+
+            Assert.Equal("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\n", content);
+        }
+
+        [Fact]
+        public void Each_line_prints_at_its_role_s_weight()
+        {
+            string content = ContentOf(ModelOnly(Bars, 1,
+                new Polyline(default(EntityRef), new[] { new Point2(0, 0), new Point2(1, 0) }, false, Stroke(Bars)),
+                new Polyline(default(EntityRef), new[] { new Point2(0, 1), new Point2(1, 1) }, false, Stroke(Concrete))));
+
+            Assert.Contains("0.5 w\n[] 0 d\n0 G\n70 70 m\n90 70 l\nS\n0.25 w\n70 90 m\n90 90 l\nS\n", content);
+        }
+
+        [Fact]
+        public void A_whole_arc_at_no_exaggeration_is_written_as_curves()
+        {
+            // A circle of 1 m round (0, 0): 20 mm round (70, 70), four quarters.
+            string content = ContentOf(ModelOnly(Bars, 1,
+                new Arc(default(EntityRef), new Point2(0, 0), 1, 0, 2 * Math.PI, Stroke("drawing.ring"))));
+
+            double k = 4.0 / 3 * Math.Tan(Math.PI / 8) * 20;
+            Assert.Contains("0.5 w\n[] 0 d\n0 G\n90 70 m\n90 " + N(70 + k) + " " + N(70 + k) + " 90 70 90 c\n", content);
+            Assert.Equal(4, Count(content, " c\n"));
+            Assert.Contains(" c\nh\nS\n", content);
+        }
+
+        [Fact]
+        public void An_arc_cut_by_its_viewport_or_exaggerated_is_written_as_chords()
+        {
+            string cut = ContentOf(ModelOnly(Bars, 1,
+                new Arc(default(EntityRef), new Point2(0, 0), 3, 0, Math.PI, Stroke(Bars))));
+            string exaggerated = ContentOf(ModelOnly(Bars, 2,
+                new Arc(default(EntityRef), new Point2(0, 0), 0.5, 0, Math.PI, Stroke(Bars))));
+
+            foreach (string content in new[] { cut, exaggerated })
+            {
+                Assert.DoesNotContain(" c\n", content);
+                Assert.True(Count(content, " l\n") > 4, "chords");
+            }
+
+            // No chord of the cut arc passes the viewport's rectangle.
+            foreach (string line in cut.Split('\n').Where(l => l.EndsWith(" l", StringComparison.Ordinal) || l.EndsWith(" m", StringComparison.Ordinal)))
+            {
+                string[] xy = line.Split(' ');
+                Assert.True(ModelPaper.Inflate(1e-4, 1e-4).Contains(new Point2(double.Parse(xy[0], CultureInfo.InvariantCulture), double.Parse(xy[1], CultureInfo.InvariantCulture))), line);
+            }
+        }
+
+        [Fact]
+        public void A_solid_fill_is_its_colour_at_the_fill_opacity_and_the_concrete_s_white_is_left_to_the_paper()
+        {
+            string bar = ContentOf(ModelOnly(Bars, 1,
+                new Polygon(default(EntityRef), Square(0, 0, 1, 1), new[] { (IReadOnlyList<Point2>)Square(0.25, 0.25, 0.75, 0.75) }, Bars, null)));
+            string concrete = ContentOf(ModelOnly(Concrete, 1,
+                new Polygon(default(EntityRef), Square(0, 0, 1, 1), null, DrawingPalettes.ConcreteArea, Stroke(Concrete))));
+
+            Assert.Contains(N(1 - Polygon.FillOpacity) + " g\n70 70 m\n90 70 l\n90 90 l\n70 90 l\nh\n75 75 m\n85 75 l\n85 85 l\n75 85 l\nh\nf*\n", bar);
+            Assert.DoesNotContain(" g\n", concrete);
+            Assert.Contains("0.25 w\n[] 0 d\n0 G\n70 70 m\n90 70 l\n90 90 l\n70 90 l\nh\nS\n", concrete);
+        }
+
+        [Fact]
+        public void A_fill_cut_by_its_viewport_is_filled_inside_it()
+        {
+            string content = ContentOf(ModelOnly(Bars, 1,
+                new Polygon(default(EntityRef), Square(2, 2, 4, 4), null, Bars, null)));
+
+            // The square from 110 to 160 mm keeps its corner inside the viewport, from 110 to 120: one closed loop of the
+            // four corners, in the order the clip gives them.
+            string fill = content.Substring(content.IndexOf("0.65 g\n", StringComparison.Ordinal) + "0.65 g\n".Length);
+            string[] path = fill.Substring(0, fill.IndexOf("h\nf*\n", StringComparison.Ordinal)).TrimEnd('\n').Split('\n');
+            Assert.Equal(4, path.Length);
+            Assert.EndsWith(" m", path[0]);
+            Assert.All(path.Skip(1), op => Assert.EndsWith(" l", op));
+            Assert.Equal(new[] { "110 110", "110 120", "120 110", "120 120" }, path.Select(op => op.Substring(0, op.Length - 2)).OrderBy(p => p, StringComparer.Ordinal));
+            Assert.EndsWith("h\nf*\n", content);
+        }
+
+        [Fact]
+        public void Text_whose_anchor_lies_outside_its_viewport_is_left_out()
+        {
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(3, 0), "OUT", 3.5, SizeUnit.Paper, LabelAlignment.Centre, 0, Dimensions),
+                new Dimension(default(EntityRef), new Point2(0, 0), new Point2(3, 0), 0.5, "3000", 3.5, SizeUnit.Paper, null, Dimensions));
+
+            Assert.Equal("", SheetPdf.TextOf(sheet));
+            Assert.DoesNotContain("BT", ContentOf(sheet));
+        }
+
+        [Fact]
+        public void Each_line_of_a_label_is_written_a_line_below_the_one_before()
+        {
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(0, 0), "P1\n\u00D81000", 3.5, SizeUnit.Paper, LabelAlignment.TopLeft, 0, Dimensions));
+            double up = SegoeUI.Ascent * 3.5 / SegoeUI.UnitsPerEm, line = (SegoeUI.Ascent - SegoeUI.Descent) * 3.5 / SegoeUI.UnitsPerEm;
+
+            string content = ContentOf(sheet);
+
+            Assert.Equal("P1\u00D81000", SheetPdf.TextOf(sheet));
+            Assert.Equal(2, Count(content, "BT\n"));
+            Assert.Contains("1 0 0 1 70 " + N(70 - up) + " Tm\n", content);
+            Assert.Contains("1 0 0 1 70 " + N(70 - up - line) + " Tm\n", content);
+        }
+
+        [Fact]
+        public void A_turned_label_writes_its_paper_angle()
+        {
+            // 45° in the scene, drawn at an exaggeration of 2: atan(2) on paper.
+            string content = ContentOf(ModelOnly(Dimensions, 2,
+                new Label(default(EntityRef), new Point2(0, 0), "A", 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, Math.PI / 4, Dimensions)));
+            double angle = Math.Atan(2);
+
+            Assert.Contains("\n" + N(Math.Cos(angle)) + " " + N(Math.Sin(angle)) + " " + N(-Math.Sin(angle)) + " " + N(Math.Cos(angle)) + " ", content);
+        }
+
+        [Fact]
+        public void Markers_and_symbols_are_drawn_whole_in_black()
+        {
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Marker(default(EntityRef), new Point2(0, 0), MarkerKind.Cross, 2, SizeUnit.Paper, Dimensions),
+                new Marker(default(EntityRef), new Point2(1, 0), MarkerKind.Dot, 2, SizeUnit.Paper, Dimensions),
+                new Symbol(default(EntityRef), SymbolKind.NorthArrow, new Point2(-2, -2), 40),
+                new Symbol(default(EntityRef), SymbolKind.ScaleBar, new Point2(-2, 2), 40));
+            double s = 40 * Dip;
+
+            string content = ContentOf(sheet);
+
+            Assert.Contains("0.25 w\n[] 0 d\n0 G\n69 70 m\n71 70 l\n70 69 m\n70 71 l\nS\n", content);
+            Assert.Contains("0 g\n91 70 m\n", content);
+            Assert.Contains(" c\nh\nf\n", content);
+            // The north arrow's head, its tip half its size above the anchor (30, 30).
+            Assert.Contains("30 " + N(30 + s / 2) + " m\n" + N(30 + s / 4) + " " + N(30 - s / 2) + " l\n30 " + N(30 - s / 4) + " l\n"
+                            + N(30 - s / 4) + " " + N(30 - s / 2) + " l\nh\nf\n", content);
+            // The scale bar says how many metres of the scene its length is: 40 DIP at 20 mm a metre.
+            string metres = Math.Round(s / 20, 3, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture) + " m";
+            Assert.Equal("N" + metres, SheetPdf.TextOf(sheet));
+            Assert.Contains("30 110 m\n" + N(30 + s) + " 110 l\n", content);
+        }
+
+        [Fact]
+        public void A_sheet_s_viewports_are_drawn_in_order()
+        {
+            string content = ContentOf(TheSheet());
+
+            Assert.True(content.IndexOf("10 10 m", StringComparison.Ordinal) < content.IndexOf("50 40 m", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void What_is_missing_is_refused()
+        {
+            Sheet sheet = TheSheet();
+            FontSubset subset = FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet));
+
+            Assert.Equal("sheet", Assert.Throws<ArgumentNullException>(() => SheetPdf.TextOf(null)).ParamName);
+            Assert.Equal("sheet", Assert.Throws<ArgumentNullException>(() => SheetPdf.Write(null, SegoeUI)).ParamName);
+            Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => SheetPdf.Write(sheet, null)).ParamName);
+            Assert.Equal("sheet", Assert.Throws<ArgumentNullException>(() => SheetPdf.Content(null, SegoeUI, subset)).ParamName);
+            Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => SheetPdf.Content(sheet, null, subset)).ParamName);
+            Assert.Equal("subset", Assert.Throws<ArgumentNullException>(() => SheetPdf.Content(sheet, SegoeUI, null)).ParamName);
+            // A subset made without the sheet's text cannot write it.
+            Assert.Throws<ArgumentException>(() => SheetPdf.Content(sheet, SegoeUI, FontSubset.Of(SegoeUI, "2")));
+        }
+
+        private static int Count(string text, string part)
+        {
+            int count = 0;
+            for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + 1, StringComparison.Ordinal)) count++;
+            return count;
+        }
+
+        // Object k's zlib stream: the bytes between its "stream\n" and "\nendstream", read as #1119's tests read it.
+        private static byte[] StreamOf(byte[] bytes, int k)
+        {
+            string text = Latin1.GetString(bytes);
+            int at = text.IndexOf("\n" + k + " 0 obj\n", StringComparison.Ordinal);
+            int start = text.IndexOf("stream\n", at, StringComparison.Ordinal) + "stream\n".Length;
+            int end = text.IndexOf("\nendstream", start, StringComparison.Ordinal);
+            return bytes.Skip(start).Take(end - start).ToArray();
+        }
+
+        // A zlib stream without its wrapper: 2 bytes of header before and an Adler-32 of 4 bytes after.
+        private static byte[] Inflate(byte[] zlib)
+        {
+            using (var deflate = new DeflateStream(new MemoryStream(zlib, 2, zlib.Length - 6), CompressionMode.Decompress))
+            using (var plain = new MemoryStream())
+            {
+                deflate.CopyTo(plain);
+                return plain.ToArray();
+            }
+        }
+    }
+}
