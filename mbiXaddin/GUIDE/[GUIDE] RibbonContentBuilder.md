@@ -204,8 +204,8 @@ RibbonContentBuilder.FillCustom(menu, items, DoSomething, groupByGroup: true);
 | Preset | Filter |
 |--------|--------|
 | `EntityFilter.All` | All active entities |
-| `EntityFilter.CostTables` | ENTITY_TYPE = COST |
-| `EntityFilter.RefTables` | ENTITY_TYPE = REF |
+| `EntityFilter.CostTables` | ENTITY_TYPE = PRICE_LIST |
+| `EntityFilter.RefTables` | ENTITY_TYPE = REFERENCE |
 | `EntityFilter.FreeTables` | LICENSE_TIER = Free |
 | `EntityFilter.PremiumTables` | LICENSE_TIER != Free |
 | `EntityFilter.WithData` | Has rows in SQLite |
@@ -228,7 +228,7 @@ RibbonContentBuilder.FillCustom(menu, items, DoSomething, groupByGroup: true);
 var filter = new EntityFilter
 {
     Title = "Big Cost Tables",
-    Type = EntityType.COST,
+    Type = EntityType.PRICE_LIST,
     RequireData = true,
     Custom = ctx => ctx.Columns.Count > 10,
     GroupBy = GroupBy.Domain,
