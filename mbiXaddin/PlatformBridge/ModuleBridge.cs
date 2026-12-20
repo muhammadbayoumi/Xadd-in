@@ -32,7 +32,8 @@ namespace mbiXaddin.PlatformBridge
         // No field initializers (rule L5): created lazily on first activation.
         private static Dictionary<string, ModuleEntry> _entries;
         private static IModuleLoader _loader;
-        // What TryGetService answers, by type: IResultSheets from #638 (#303; #354 issuecomment-7699413750).
+        // What TryGetService answers, by type: IResultSheets from #638 (#303; #354 issuecomment-7699413750), and IContentHasher,
+        // the host's SHA-256 for a module's snapshot fingerprints (RebarX's Calculate, #1095).
         private static IReadOnlyDictionary<Type, Func<object>> _services;
         // The shell's services, made with the shell (Shell()).
         private static ShellHostServices _shellServices;
@@ -253,10 +254,15 @@ namespace mbiXaddin.PlatformBridge
                 // module's window shows its tables through (RebarX R4, #310).
                 var workbookTables = new ExcelWorkbookTables(
                     () => { Shell(); return _shellServices; }, Thread.CurrentThread.ManagedThreadId);
+                // One IContentHasher for every module, the host's HashUtility behind the platform's interface: the fingerprint of
+                // a module's input snapshot goes through it before a result sheet is stamped with it (RebarX's Calculate, #1095).
+                // It holds no state and touches no Excel object, so any thread may use it.
+                var hasher = new ShellHostServices.HashUtilityHasher();
                 _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>
                 {
                     { typeof(IResultSheets), () => resultSheets },
                     { typeof(IWorkbookTables), () => workbookTables },
+                    { typeof(IContentHasher), () => hasher },
                 });
             }
 
