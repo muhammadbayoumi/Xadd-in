@@ -33,11 +33,10 @@ namespace mbi.platform.window
 
             public override string Help => TableCellWords.Description(Owner) ?? base.Help;
 
-            /// <summary>What the cell shows; a blank cell is "", where Windows' own reads "(null)".</summary>
             public override string Value
             {
-                get => Owner?.RowIndex >= 0 ? Owner.FormattedValue as string ?? string.Empty : base.Value;
-                set => base.Value = value;
+                get => TableCellWords.Value(Owner) ?? base.Value;
+                set { } // changes nothing: see TableCellWords.Value
             }
         }
     }
@@ -52,6 +51,15 @@ namespace mbi.platform.window
         /// <summary>What the cell says besides its value, or <c>null</c> to keep Windows'.</summary>
         internal static string Description(DataGridViewCell cell) =>
             cell?.DataGridView is TableEditor editor ? editor.DescribeCell(cell.ColumnIndex, cell.RowIndex) : null;
+
+        /// <summary>
+        /// What the cell shows, a blank cell "", where Windows' own reads "(null)"; or <c>null</c> to keep Windows' (a cell
+        /// outside a row). A value UI Automation sets changes nothing (the cells' empty setters): Windows' own would write
+        /// it into the cell past the editor's checks (no parse, no validation, no commit), so Excel would never get it; a
+        /// screen reader user edits through the editor, as anyone else does (F2 or typing).
+        /// </summary>
+        internal static string Value(DataGridViewCell cell) =>
+            cell?.RowIndex >= 0 ? cell.FormattedValue as string ?? string.Empty : null;
     }
 
     /// <summary>
@@ -280,7 +288,7 @@ namespace mbi.platform.window
 
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
 
-        /// <summary>The cell to a screen reader: "Type, B-01" and what it says besides its value.</summary>
+        /// <summary>The cell to a screen reader: "Type, B-01", what it says besides its value, and its value as shown.</summary>
         private sealed class Accessible : DataGridViewComboBoxCellAccessibleObject
         {
             public Accessible(DataGridViewCell owner) : base(owner)
@@ -292,6 +300,12 @@ namespace mbi.platform.window
             public override string Description => TableCellWords.Description(Owner) ?? base.Description;
 
             public override string Help => TableCellWords.Description(Owner) ?? base.Help;
+
+            public override string Value
+            {
+                get => TableCellWords.Value(Owner) ?? base.Value;
+                set { } // changes nothing: see TableCellWords.Value
+            }
         }
     }
 

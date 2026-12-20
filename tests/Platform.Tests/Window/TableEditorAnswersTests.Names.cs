@@ -69,10 +69,13 @@ namespace Platform.Tests.Window
                 Assert.Equal(type.Help, type.Description);
                 AccessibleObject header = editor.Cell("B-01", "Pile").OwningRow.HeaderCell.AccessibilityObject;
                 Assert.Equal(editor.Cell("B-01", "Pile").OwningRow.ErrorText, header.Help);
+                Assert.Equal(header.Help, header.Description);
                 Assert.StartsWith("Error: ", header.Help);
 
                 Assert.True(editor.SetPending(b01, "Easting", true));
-                Assert.Equal("Waiting for Excel", editor.Cell("B-01", "Easting").AccessibilityObject.Help);
+                AccessibleObject easting = editor.Cell("B-01", "Easting").AccessibilityObject;
+                Assert.Equal("Waiting for Excel", easting.Help);
+                Assert.Equal(easting.Help, easting.Description);
                 Assert.True(editor.SetPending(b01, "Type", true));
                 Assert.Equal(editor.Cell("B-01", "Type").ErrorText + " Waiting for Excel", type.Help);
             });
@@ -87,9 +90,55 @@ namespace Platform.Tests.Window
                 AccessibleObject length = editor.Columns["Length"].HeaderCell.AccessibilityObject;
                 Assert.Equal("Length", length.Name);
                 Assert.Equal(editor.Columns["Length"].HeaderCell.ErrorText, length.Help);
+                Assert.Equal(length.Help, length.Description);
                 Assert.StartsWith("Warning: ", length.Help);
                 Assert.NotEqual(length.Help, editor.Columns["Easting"].HeaderCell.AccessibilityObject.Help);
             }, read);
+        }
+
+        [Fact]
+        public void The_choice_column_s_header_says_its_glyph_s_words()
+        {
+            TableSnapshot read = Read(new[] { "Pile", "Easting", "Length" }, new[] { T("A-01"), N(1), N(12) });
+            With(editor =>
+            {
+                DataGridViewColumnHeaderCell cell = editor.Columns["Type"].HeaderCell;
+                Assert.False(string.IsNullOrEmpty(cell.ErrorText));
+                AccessibleObject type = cell.AccessibilityObject;
+                Assert.Equal("Type", type.Name);
+                Assert.Equal(cell.ErrorText, type.Help);
+                Assert.Equal(type.Help, type.Description);
+            }, read);
+        }
+
+        [Fact]
+        public void A_blank_choice_cell_reads_empty_not_null()
+        {
+            With(editor =>
+            {
+                editor.InsertRow(new Dictionary<string, CellValue> { { "Pile", T("Z-09") } }, 0);
+                Assert.Equal(string.Empty, editor.Rows[0].Cells["Type"].AccessibilityObject.Value);
+            });
+        }
+
+        [Theory]
+        [InlineData("Easting", "abc")]
+        [InlineData("Type", "P1")]
+        public void A_value_set_through_UI_Automation_changes_nothing(string column, string value)
+        {
+            // Windows' own setter writes the cell past the editor's checks, and Excel never gets it (#1030's gate).
+            With(editor =>
+            {
+                int committed = 0;
+                editor.EditsCommitted += (s, e) => committed++;
+                DataGridViewCell cell = editor.Cell("A-02", column);
+                object before = cell.Value;
+                string shown = cell.AccessibilityObject.Value;
+                cell.AccessibilityObject.Value = value;
+                Assert.Equal(before, cell.Value);
+                Assert.Equal(shown, cell.AccessibilityObject.Value);
+                Assert.Equal(0, committed);
+            });
         }
 
         [Fact]
