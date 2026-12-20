@@ -32,7 +32,9 @@ namespace Platform.Tests.Drawing
                 new Marker(Entity("dot"), P(0, 0), MarkerKind.Dot, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Marker(Entity("cross"), P(0, 0), MarkerKind.Cross, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Label(Entity("label"), P(0, 0), "P1\n20T25", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomLeft, 0.5, "drawing.annotation"),
-                new Label(Entity("halo-label"), P(0, 0), "A", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.Centre, 0, "drawing.annotation", true),
+                // Its box lies above its anchor: PickTests probes each label straight down from its anchor, and from the
+                // middle of a centred label's box that probe never leaves the box.
+                new Label(Entity("halo-label"), P(0, 0), "A", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomCentre, 0, "drawing.annotation", true),
                 new Symbol(Entity("symbol"), SymbolKind.NorthArrow, P(0, 0), 24),
                 new Symbol(Entity("scale-bar"), SymbolKind.ScaleBar, P(0, 0), 24),
             };
