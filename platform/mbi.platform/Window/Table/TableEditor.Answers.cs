@@ -342,17 +342,13 @@ namespace mbi.platform.window
         private void RestoreWaits(Waits waits)
         {
             foreach (TableEditorRow gone in _answers.Keys.Where(r => !_gridRowOf.ContainsKey(r)).ToList()) _answers.Remove(gone);
-            foreach (KeyValuePair<TableEditorRow, List<string>> row in waits.Cells)
-            {
-                if (!_gridRowOf.ContainsKey(row.Key)) continue;
-                foreach (string header in row.Value)
-                {
-                    DataGridViewCell cell = CellOf(row.Key, header);
-                    _pending.Add(cell);
-                    RoomForColumn(cell.OwningColumn, takeBack: false);
-                    PadCell(cell);
-                }
-            }
+            // Every wait first, then each column's room once, then each cell's own padding, as RefreshCells does it: a column's room
+            // looks at all its rows (#984's gate: 5,000 waits on 5,000 rows would cost 25 M row visits).
+            List<DataGridViewCell> restored = waits.Cells.Where(row => _gridRowOf.ContainsKey(row.Key))
+                                                .SelectMany(row => row.Value.Select(header => CellOf(row.Key, header))).ToList();
+            foreach (DataGridViewCell cell in restored) _pending.Add(cell);
+            foreach (DataGridViewColumn column in restored.Select(c => c.OwningColumn).Distinct()) RoomForColumn(column, takeBack: false);
+            foreach (DataGridViewCell cell in restored) PadCell(cell);
             foreach (KeyValuePair<TableEditorRow, Dictionary<string, Mark>> answers in _answers)
             {
                 foreach (string header in answers.Value.Keys.Where(h => h != RowAnswer)) RefreshCell(CellOf(answers.Key, header));
