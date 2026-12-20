@@ -160,6 +160,10 @@ namespace mbi.stationx.core
     internal static class Rules
     {
         internal const string ValueImpossible = "C-04";
+        internal const string TextForNumber = "C-01";
+        internal const string RequiredBlank = "C-02";
+        internal const string ErrorValue = "C-03";
+        internal const string UnknownChoice = "C-06";
         internal const string ElementFieldsDoNotFit = "H-02";
         internal const string ElementLength = "H-03";
         internal const string ClothoidJointRadius = "H-04";
