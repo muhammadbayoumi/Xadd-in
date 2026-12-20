@@ -498,8 +498,8 @@ namespace Platform.Tests.Window
         }
 
         private static WindowPage Empty(string id = "rebarx.schedule", string words = "No bars yet.", PageAction action = null,
-            PageChoice choice = null, PageState state = PageState.Content) =>
-            new WindowPage(id, "Bar schedule", emptyText: words, emptyAction: action, emptyChoice: choice) { State = state };
+            PageChoice choice = null, PageState state = PageState.Content, string detail = null) =>
+            new WindowPage(id, "Bar schedule", emptyText: words, emptyDetail: detail, emptyAction: action, emptyChoice: choice) { State = state };
 
         private static PageAction Counting(string id, System.Action pressed, bool can = true) =>
             new PageAction(id, "Recognize this workbook", null, new ButtonAction(pressed, () => can, () => "Not now."));
@@ -546,6 +546,29 @@ namespace Platform.Tests.Window
                 Assert.Same(body, Only(area.Content));
             }
         }
+
+        // #1236 gate, tests SHOULD-1: a page's sentence reaches C's empty state through the page, and a change to the
+        // sentence alone, on the same page, makes the state anew with the new sentence; the same sentence keeps it.
+        [Fact]
+        public void A_page_s_empty_detail_is_shown_kept_while_it_stays_and_made_anew_when_it_changes()
+        {
+            using (PageArea area = NewPage())
+            {
+                area.Show(Empty(detail: "Recognize the workbook to list its bars."), null);
+                Control first = Only(area.Content);
+                Assert.Equal("Recognize the workbook to list its bars.", DetailOf(first));
+                area.Show(Empty(detail: "Recognize the workbook to list its bars."), null);
+                Assert.Same(first, Only(area.Content));
+
+                area.Show(Empty(detail: "Fill the inputs table to list its bars."), null);
+                Control second = Only(area.Content);
+                Assert.NotSame(first, second);
+                Assert.Equal("Fill the inputs table to list its bars.", DetailOf(second));
+            }
+        }
+
+        private static string DetailOf(Control state) =>
+            Descendants(state).Single(c => c.Name == "C1.detail").Text;
 
         // #940 gate, tests SHOULD-3: the same page in the same empty shape keeps its empty state (and its focus); another
         // page, other words or another choice item make it anew; a Loading page shown again keeps its skeleton.

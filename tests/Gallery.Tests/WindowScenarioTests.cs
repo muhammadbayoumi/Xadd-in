@@ -34,7 +34,7 @@ namespace Gallery.Tests
                     "clay-dark-empty-menu", "clay-dark-loading", "clay-dark-banners", "clay-dark-banners-loading",
                     "clay-dark-kinds", "clay-dark-read-only-later", "clay-dark-close-hover", "clay-dark-close-focus",
                     "clay-dark-arabic", "clay-dark-kinds-scrolled", "clay-dark-kinds-scrolled-then-fits",
-                    "clay-light-empty-text", "clay-light-side-pane", "clay-dark-side-pane", "contrast-kinds",
+                    "clay-light-empty-text", "clay-light-empty-detail", "clay-dark-empty-detail", "clay-light-side-pane", "clay-dark-side-pane", "contrast-kinds",
                     // D and D5 (W-S6 part 4, #900), as a user reaches each state, in each Clay pack.
                     "clay-light-pane", "clay-light-tab-menu", "clay-light-move-menu", "clay-light-pane-left",
                     "clay-light-expanded", "clay-light-activity",

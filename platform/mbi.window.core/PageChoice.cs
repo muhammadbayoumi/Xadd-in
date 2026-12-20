@@ -19,15 +19,21 @@ namespace mbi.window.core
         /// <param name="items">
         /// The items the drop-down lists, in the order it lists them: at least one, each with an id of its own.
         /// </param>
+        /// <param name="emphasis">
+        /// How strongly the empty state draws the choice's button: Secondary, the window's plain button, by default;
+        /// Primary for the page's first step (RebarX's concept, v5).
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="id"/>, <paramref name="label"/> or <paramref name="items"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/>, <paramref name="label"/> or <paramref name="glyph"/> is empty or only white space;
         /// <paramref name="id"/> is one of the window's list; or <paramref name="items"/> is empty, holds a null
-        /// entry, or holds two items with one id.
+        /// entry, or holds two items with one id; or <paramref name="emphasis"/> is neither Secondary nor Primary.
         /// </exception>
-        public PageChoice(string id, string label, string glyph, IEnumerable<PageAction> items)
+        public PageChoice(
+            string id, string label, string glyph, IEnumerable<PageAction> items,
+            ButtonEmphasis emphasis = ButtonEmphasis.Secondary)
         {
             ButtonSlot.RequireButton(id, glyph);
             CoreText.Require(label, nameof(label), "A page's choice needs words that are not empty.");
@@ -55,10 +61,17 @@ namespace mbi.window.core
             }
             if (copy.Count == 0)
                 throw new ArgumentException("A page's choice lists at least one item.", nameof(items));
+            if (emphasis != ButtonEmphasis.Secondary && emphasis != ButtonEmphasis.Primary)
+            {
+                throw new ArgumentException(
+                    "A page's choice is drawn Secondary or Primary: a drop-down removes nothing itself.",
+                    nameof(emphasis));
+            }
 
             Id = id;
             Label = label;
             Glyph = glyph;
+            Emphasis = emphasis;
             Items = copy.AsReadOnly();
         }
 
@@ -70,6 +83,12 @@ namespace mbi.window.core
 
         /// <summary>The choice's glyph, or null where it has none.</summary>
         public string Glyph { get; }
+
+        /// <summary>
+        /// How strongly the empty state draws the choice's button: Secondary, the window's plain button, by default;
+        /// Primary for the page's first step (RebarX's concept, v5).
+        /// </summary>
+        public ButtonEmphasis Emphasis { get; }
 
         /// <summary>
         /// The items the drop-down lists, in the order given, which is the product's: choosing one runs its

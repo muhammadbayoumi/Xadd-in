@@ -109,6 +109,9 @@ namespace mbi.gallery
                 yield return Part3(pack.Item1 + "-kinds-scrolled-then-fits", pack.Item2, ShowKinds, ScrollThenFit, new[] { Sizes[0] });
             }
             yield return Part3("clay-light-empty-text", PackRegistry.ClayLight, page => { }, null, null, emptyText: true);
+            // The empty state's heading, sentence and Primary choice, as RebarX's concept draws its first open (v5, #1224).
+            yield return Part3("clay-light-empty-detail", PackRegistry.ClayLight, page => { }, null, null, emptyDetail: true);
+            yield return Part3("clay-dark-empty-detail", PackRegistry.ClayDark, page => { }, null, null, emptyDetail: true);
             yield return Part3("clay-light-side-pane", PackRegistry.ClayLight, ShowKinds, OpenSidePane, WideSize);
             yield return Part3("clay-dark-side-pane", PackRegistry.ClayDark, ShowKinds, OpenSidePane, WideSize);
             yield return new Scenario(Surface, "contrast-kinds", Sizes, ShowMode.Modeless,
@@ -225,9 +228,10 @@ namespace mbi.gallery
         private static readonly ScenarioSize[] WideSize = { Sizes[2] };
 
         private static Scenario Part3(string state, Pack pack, Action<WindowPage> arrange, Action<Form> press,
-            ScenarioSize[] sizes = null, bool emptyText = false)
+            ScenarioSize[] sizes = null, bool emptyText = false, bool emptyDetail = false)
         {
-            return new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, () => Open(WindowTheme.From(pack), arrange, emptyText, SidebarCollapse.Hidden, FixtureAccount),
+            return new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless,
+                () => Open(WindowTheme.From(pack), arrange, emptyText, SidebarCollapse.Hidden, FixtureAccount, emptyDetail: emptyDetail),
                 form => form.Visible, Markers, press);
         }
 
@@ -394,7 +398,7 @@ namespace mbi.gallery
         }
 
         private static Form Open(WindowTheme theme, Action<WindowPage> arrange, bool emptyText, SidebarCollapse collapse,
-            ShellAccount account, bool pageActions = false)
+            ShellAccount account, bool pageActions = false, bool emptyDetail = false)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -409,7 +413,7 @@ namespace mbi.gallery
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, theme, StillFrameApi.Instance);
                     WindowPage schedule;
-                    WindowContent content = RebarX(arrange, emptyText, out schedule, pageActions);
+                    WindowContent content = RebarX(arrange, emptyText, out schedule, pageActions, emptyDetail);
                     var info = new ShellViewInfo("RebarX", null, "Piles.xlsx", account);
                     ShellViews.Mount(window, view, content, new NoBodies(content), info);
                     // The scenario's collapse mode; F's Window row will set it in the add-in (#807 -7846513733, -7861734826).
@@ -437,10 +441,12 @@ namespace mbi.gallery
         /// <summary>
         /// RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body. The open
         /// page carries its empty state's choice and action, as 6e2 holds them (#497). The part 5 states give the open page
-        /// three fixture actions, a main one and two for ⋯ More (W-S6 part 5, #961).
+        /// three fixture actions, a main one and two for ⋯ More (W-S6 part 5, #961). With <paramref name="emptyDetail"/>,
+        /// the empty state draws a heading, a sentence under it and a Primary choice, as RebarX's concept's first open (v5,
+        /// #1224).
         /// </summary>
         private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText, out WindowPage schedule,
-            bool pageActions = false)
+            bool pageActions = false, bool emptyDetail = false)
         {
             // The empty state's choice and action, as RebarXFirstVersionTests holds them: Choose element (Pile, Footing), then
             // Recognize this workbook (6e2, #497).
@@ -449,7 +455,7 @@ namespace mbi.gallery
             {
                 new PageAction("rebarx.element.pile", "Pile", null, none),
                 new PageAction("rebarx.element.footing", "Footing", null, none),
-            });
+            }, emptyDetail ? ButtonEmphasis.Primary : ButtonEmphasis.Secondary);
             // Recognize this workbook cannot act while a banner stops the work: a fixture of what a product's CanRun says.
             WindowPage page = null;
             var recognize = new ButtonAction(() => { }, () => !page.Banners.Any(b => b.Kind == BannerKind.StopsWork));
@@ -465,9 +471,12 @@ namespace mbi.gallery
                 };
             page = new WindowPage("rebarx.schedule", "Bar schedule",
                 actions: actions,
-                emptyText: emptyText ? "Fixture: This workbook has no RebarX tables yet. Choose an element, then recognize the workbook." : null,
+                emptyText: emptyDetail ? "Fixture: No RebarX element in this workbook"
+                    : emptyText ? "Fixture: This workbook has no RebarX tables yet. Choose an element, then recognize the workbook." : null,
                 opensWithTab: "rebarx.issues",
-                emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, recognize), emptyChoice: choose) { Count = 3 };
+                emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, recognize), emptyChoice: choose,
+                emptyDetail: emptyDetail
+                    ? "Fixture: Choose an element to create its tables, or recognize a workbook that RebarX made before." : null) { Count = 3 };
             arrange?.Invoke(page);
             schedule = page;
             var inputs = new WindowPage("rebarx.inputs", "Inputs");
