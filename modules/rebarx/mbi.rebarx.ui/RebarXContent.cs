@@ -13,14 +13,17 @@ using mbi.window.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's window content, R4 step 1 of plan #310: the tree and a read view of each input table. The seven tables are
-    /// read once, when the window opens (UI thread). With none of them in the workbook the window shows the concept's first
-    /// open, "No RebarX element in this workbook" (v26); choosing an element and recognising a workbook come with step 2.
+    /// RebarX's window content, R4 steps 1 and 2a of plan #310: the tree and a read view of each input table. The seven
+    /// tables are read when the window opens (UI thread) and again at each Recognize, since pressing RebarX again only
+    /// brings the window forward (#992): "Recognize this workbook" on the first open's page, and "Recognize again" in each
+    /// page's ⋯ More (A2.5). With none of them in the workbook the window shows the concept's first open, "No RebarX
+    /// element in this workbook" (v26); choosing an element and creating the tables come with step 2e.
     /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
     /// Pile caps after #788, Settings last as v22 has it). Cage holds the three zone tables whole, every type's zones, one
     /// under the other (the owner's choice over v26's per-type switch, which a later step adds as a filter of these tables: #310 -7881533718). A page's
     /// tables are made when the shell asks for its body, never at <see cref="IShellContentFactory.Create"/>, when the window
-    /// has no view yet (#975). The window disposes the tables it made, so the content holds nothing to dispose.
+    /// has no view yet (#975), in a container the content keeps and fills again at a Recognize. The window disposes the
+    /// bodies it made, and the content the tables it replaces in them, so the content holds nothing more to dispose.
     /// </summary>
     internal sealed class RebarXContent : IShellContent
     {
@@ -34,6 +37,14 @@ namespace mbi.rebarx.ui
         internal const string PilesPage = "piles";
         internal const string PileCapsPage = "pile-caps";
         internal const string SettingsPage = "settings";
+
+        // Recognize reads the seven tables again (#992): the first open's action, "Recognize this workbook", whose id is the
+        // window core's tests' (RebarXFirstVersionTests), and each page's action in ⋯ More, "Recognize again" (concept v26,
+        // review-v26.html line 133).
+        internal const string RecognizeAction = "rebarx.recognize";
+        internal const string RecognizeText = "Recognize this workbook";
+        internal const string RecognizeAgainAction = "rebarx.recognize-again";
+        internal const string RecognizeAgainText = "Recognize again";
 
         /// <summary>The first open's words, the concept's (v26).</summary>
         internal const string NoElementText = "No RebarX element in this workbook";
@@ -63,42 +74,73 @@ namespace mbi.rebarx.ui
             };
 
         private readonly IShellContext _context;
-        private readonly IReadOnlyDictionary<TableSchema, ReadResult> _reads;
+        private readonly ITableReader _reader;
+        // The seven tables as they were read last: at the open, then at each Recognize.
+        private IReadOnlyDictionary<TableSchema, ReadResult> _reads;
+        // Each body the window asked for, by page id: the container the window keeps, whose tables a Recognize fills again.
+        private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
 
         /// <summary>
-        /// Reads RebarX's seven tables through <paramref name="reader"/>; a null reader (a host without one) finds none.
-        /// <paramref name="context"/> makes the pages' tables, and is null only where no window is (tests).
+        /// Reads RebarX's seven tables through <paramref name="reader"/>, as each Recognize does again; a null reader (a host
+        /// without one) finds none. <paramref name="context"/> makes the pages' tables, and is null only where no window is
+        /// (tests).
         /// </summary>
         internal RebarXContent(IShellContext context, ITableReader reader)
         {
             _context = context;
+            _reader = reader;
+            _reads = ReadAll();
+            BuildContent();
+        }
+
+        // The seven tables as the workbook holds them now.
+        private IReadOnlyDictionary<TableSchema, ReadResult> ReadAll()
+        {
             var reads = new Dictionary<TableSchema, ReadResult>();
             // Synchronous COM on the press's path (profile §2, #56): bounded at seven tables, each one header, one body and one
             // formula read of its ListObject (ITableReader); Excel in edit mode answers Busy at once instead of waiting (#963).
             foreach (TableSchema schema in RebarXTables.All)
             {
-                ReadResult read = reader?.Read(schema) ?? ReadResult.Fail(WriteOutcome.Missing, null);
+                ReadResult read = _reader?.Read(schema) ?? ReadResult.Fail(WriteOutcome.Missing, null);
                 // Why a table was not read goes to the log: the page says only that it was not (#987's gate, SHOULD-1).
                 if (!read.Found && read.Outcome != WriteOutcome.Missing)
-                    context?.Log?.Warning("RebarX could not read " + schema.DefaultName + " (" + read.Outcome + "): " + (read.Detail ?? "no detail"));
+                    _context?.Log?.Warning("RebarX could not read " + schema.DefaultName + " (" + read.Outcome + "): " + (read.Detail ?? "no detail"));
                 reads[schema] = read;
             }
-            _reads = reads;
-            // Only a workbook that holds none of them is without a RebarX element: a table Excel would not give now (a cell
-            // being edited, say) still opens the tree, whose page says so.
-            Content = reads.Values.All(r => r.Outcome == WriteOutcome.Missing) ? NoElement() : Tree();
+            return reads;
         }
 
-        public WindowContent Content { get; }
+        // The content the reads give: only a workbook that holds none of the tables is without a RebarX element: a table Excel
+        // would not give now (a cell being edited, say) still opens the tree, whose page says so.
+        private void BuildContent()
+        {
+            Content = _reads.Values.All(r => r.Outcome == WriteOutcome.Missing) ? NoElement() : Tree();
+        }
+
+        public WindowContent Content { get; private set; }
 
         /// <summary>
         /// The page's tables, read: one fills the page; Cage's three share it, each under its heading. A table the workbook
-        /// does not hold, or that could not be read, shows its headers and says so under them. Null for a page with no tables.
+        /// does not hold, or that could not be read, shows its headers and says so under them. They sit in a container the
+        /// content keeps, to fill it again at a Recognize; the window owns the container. Null for a page with no tables.
         /// </summary>
         public Control CreatePageBody(string pageId)
         {
             IReadOnlyList<(TableSchema Schema, string Caption)> tables;
             if (pageId == null || !PageTables.TryGetValue(pageId, out tables)) return null;
+            // Made first: outside a window it throws, and no container is kept.
+            Control made = MakeTables(tables);
+            // The container is the window's body, which stays while a Recognize gives it other tables.
+            var container = new Panel { Dock = DockStyle.Fill };
+            container.Controls.Add(made);
+            _bodies[pageId] = container;
+            return container;
+        }
+
+        // What a page's body holds: its one table, which fills the page, or Cage's three, one under the other in a page that
+        // scrolls.
+        private Control MakeTables(IReadOnlyList<(TableSchema Schema, string Caption)> tables)
+        {
             if (tables.Count == 1) return View(tables[0].Schema, tables[0].Caption);
 
             // Each table as high as its rows (the owner's fix, #310 -7881554240), one under the other; the page scrolls when
@@ -135,15 +177,47 @@ namespace mbi.rebarx.ui
         {
         }
 
+        // Recognize, and Recognize again: reads the seven tables once more and shows what the workbook holds now, by the
+        // open's rule. The window's thread, from the press; the reads are synchronous there, as at the open.
+        private void Recognize()
+        {
+            _reads = ReadAll();
+            BuildContent();
+            Refill();
+            // The window reads Content again: it keeps the open page while the new content holds it, and disposes the body of
+            // a page the content no longer holds.
+            _context?.Redraw();
+        }
+
+        // Fills each body the window still holds with the tables of the new reads. The containers are the window's: one whose
+        // page the new content still holds stays where it is, and the window disposes the rest when it redraws. The tables in
+        // a container are the content's to dispose, since it replaces them.
+        private void Refill()
+        {
+            foreach (string pageId in _bodies.Keys.ToList())
+            {
+                Panel container = _bodies[pageId];
+                // The window disposed this body when its page left the content at an earlier Recognize: nothing is left to fill.
+                if (container.IsDisposed)
+                {
+                    _bodies.Remove(pageId);
+                    continue;
+                }
+                if (Content.Page(pageId) == null) continue;
+                foreach (Control old in container.Controls.Cast<Control>().ToArray()) old.Dispose();
+                container.Controls.Add(MakeTables(PageTables[pageId]));
+            }
+        }
+
         /// <summary>
-        /// Why a table shows no rows: the words under its headers when the read found no table. The window reads once, and
-        /// pressing RebarX again only brings it forward, so a refused read says how to read again (re-reading comes with
-        /// step 2's Recognize, #992).
+        /// Why a table shows no rows: the words under its headers when the read found no table. A refused read says only
+        /// that, since the window no longer has to be closed to read again: Recognize again, in each page's ⋯ More, reads
+        /// again (#992).
         /// </summary>
         internal static string Unread(TableSchema schema, ReadResult read) =>
             read.Outcome == WriteOutcome.Missing
                 ? "The table " + schema.DefaultName + " is not in this workbook."
-                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + "). Close RebarX's window and open it again to read it again.";
+                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + ").";
 
         private TableView View(TableSchema schema, string caption)
         {
@@ -200,7 +274,9 @@ namespace mbi.rebarx.ui
         private WindowPage Page(string id, string title = null)
         {
             IReadOnlyList<(TableSchema Schema, string Caption)> tables = PageTables[id];
-            var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId));
+            // Each page makes its own Recognize again. Secondary, so the window puts it in ⋯ More (A2.5) and A2.2 stays empty.
+            var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId),
+                actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) });
             if (tables.Count == 1 && id != SettingsPage)
             {
                 ReadResult read = _reads[tables[0].Schema];
@@ -209,9 +285,12 @@ namespace mbi.rebarx.ui
             return page;
         }
 
-        private static WindowContent NoElement()
+        private WindowContent NoElement()
         {
-            var page = new WindowPage(NoElementPage, NoElementPageTitle, emptyText: NoElementText);
+            // Secondary, the emphasis a button takes by default: not a main action, so A2.2 stays empty. No empty choice:
+            // that comes with step 2e.
+            var page = new WindowPage(NoElementPage, NoElementPageTitle, emptyText: NoElementText,
+                emptyAction: new PageAction(RecognizeAction, RecognizeText, null, new ButtonAction(Recognize)));
             return new WindowContent(new[]
             {
                 new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, NoElementTitle, new[] { page }) }, Glyph),

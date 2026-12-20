@@ -384,6 +384,7 @@
     <Compile Include="Infrastructure\Database\SqlIdentifier.cs" />
     <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
     <Compile Include="Infrastructure\Database\Tier1DdlFingerprint.cs" />
+    <Compile Include="Infrastructure\Database\Tier1RowCarryOver.cs" />
     <Compile Include="Infrastructure\Database\ExportQuerySql.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\DataIngestionService.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\DataIngestionService.Mapping.cs" />
