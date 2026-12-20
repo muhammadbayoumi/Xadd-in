@@ -413,6 +413,45 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_conflict_on_the_cell_being_typed_in_leaves_the_grid_and_the_row_agreeing()
+        {
+            // #984's gate: a conflict can come while the user has the same cell open again; the open typing then measured
+            // itself against a stale "before", and the cell, the row and the glyph disagreed.
+            With(editor =>
+            {
+                TableEditorRow a01 = editor.FindRow("A-01");
+                DataGridViewCell easting = editor.Cell("A-01", "Easting");
+                editor.Type(easting, "5");
+                Assert.True(editor.EndEdit()); // sent: 1 -> 5
+                editor.SetPending(a01, "Easting", true);
+                editor.Type(easting, "5"); // the user opens the cell again
+                Assert.True(editor.ShowConflict(a01, "Easting", N(8), "Changed in Excel."));
+                Assert.True(editor.EndEdit());
+                Assert.Equal(N(8), a01["Easting"]);
+                Assert.Equal(N(8), easting.Value);
+                Assert.Equal("Error: Changed in Excel.", easting.ErrorText);
+                Assert.Single(editor.Edited);
+            });
+        }
+
+        [Fact]
+        public void A_conflict_on_the_cell_being_typed_sends_nothing_when_the_typing_is_cancelled()
+        {
+            With(editor =>
+            {
+                TableEditorRow a01 = editor.FindRow("A-01");
+                DataGridViewCell easting = editor.Cell("A-01", "Easting");
+                editor.Type(easting, "5");
+                Assert.True(editor.ShowConflict(a01, "Easting", N(8), "Changed in Excel."));
+                editor.CancelEdit(); // Escape
+                editor.EndEdit();
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(8), a01["Easting"]);
+                Assert.Equal("Error: Changed in Excel.", easting.ErrorText);
+            });
+        }
+
+        [Fact]
         public void A_refused_delete_ends_the_wait_and_stays_on_the_row_until_it_is_asked_again()
         {
             With(editor =>

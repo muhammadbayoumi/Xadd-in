@@ -205,7 +205,7 @@ namespace mbi.platform.window
         /// <summary>
         /// A cell whose write Excel refused because it no longer held what the window saw (#555's Conflict): the cell shows
         /// Excel's value again, ends its wait, and carries the message as an error until the user next changes that cell
-        /// or a read no longer finds its row (#147 S5).
+        /// or a read no longer finds its row (#147 S5). An edit open on that cell is closed without sending what it holds.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank, or the editor has no such column.</exception>
@@ -215,6 +215,9 @@ namespace mbi.platform.window
             DataGridViewCell cell = ShownCell(row, header);
             if (cell == null) return false;
             string name = Columns[cell.ColumnIndex].Name;
+            // An editor open on the cell measured its typing against the value it replaced: it is closed without sending
+            // it, as SetRowPending does, so the cell, the row and the glyph all hold Excel's value (#984's gate).
+            if (IsCurrentCellInEditMode && CurrentCell == cell) EndEditing();
             row.Set(name, excelValue);
             cell.Value = excelValue;
             _pending.Remove(cell);
