@@ -65,7 +65,8 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        /// <param name="leftOut">Config keys the live fetch left out for a Critical finding (#729): orphan cleanup keeps
+        /// <param name="leftOut">Config keys the live fetch left out for a Critical finding (#729) or as a repeated
+        /// SOURCE_KEY (#967): orphan cleanup keeps
         /// their tables, states and rows. Null: none.</param>
         internal void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome,
             LeftOutConfigKeys leftOut = null)
