@@ -21,7 +21,10 @@ namespace mbi.platform.window
         private readonly Func<int> _dpi;
         private readonly bool _dropDownEdge;
 
-        /// <summary>The tag of a menu item whose words take the pack's destructive colour while it is active (G1's Delete).</summary>
+        /// <summary>
+        /// The tag of a menu item whose words take the pack's destructive colour while it is active; over the hover, the
+        /// lighter red (G1's Delete).
+        /// </summary>
         internal static readonly object Destructive = new object();
 
         /// <param name="theme">The colours.</param>
@@ -164,10 +167,12 @@ namespace mbi.platform.window
             // Over a hovered or pressed fill the words take the theme's hover foreground: the pack's foreground, or HighlightText
             // over Highlight in a contrast theme, decided once in WindowTheme (#823's gate, architecture round 1).
             e.TextColor = e.Item.Selected || e.Item.Pressed ? _theme.HoverForeground : _theme.Foreground;
-            // A menu's line that is not a command (G4.1, who is signed in; G6's «Move to») is muted, and a destructive item
-            // (G1's Delete) keeps the pack's destructive colour over the hover too, as Supabase's DropdownMenu does (#961).
+            // A menu's line that is not a command (G4.1, who is signed in; G6's «Move to») is muted. A destructive item
+            // (G1's Delete) keeps the destructive colour at rest and takes the lighter red over the hover, so its words stay
+            // at 4.5:1 on the menu's fill (#968).
             if (e.Item is ToolStripLabel && e.Item.Owner is ToolStripDropDown) e.TextColor = _theme.MutedForeground;
-            else if (ReferenceEquals(e.Item.Tag, Destructive)) e.TextColor = _theme.Page.StopText;
+            else if (ReferenceEquals(e.Item.Tag, Destructive))
+                e.TextColor = e.Item.Selected || e.Item.Pressed ? _theme.Page.StopTextHover : _theme.Page.StopText;
             base.OnRenderItemText(e);
         }
 
