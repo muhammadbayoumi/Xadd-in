@@ -121,6 +121,122 @@ namespace RebarX.UI.Tests
                 Assert.Equal(RebarXContent.NoElementPage, content.Content.Groups.Single().Elements.Single().Pages.Single().Id);
         }
 
+        // Zones of two types, out of their No.'s order: a mark in another case and with spaces, a Length that is not a number,
+        // a No. that is not one, and a Length past the cage limit, so every rule of the reading's From and To is met (#986).
+        private static readonly object[][] MixedZones =
+        {
+            Sheet.Row("P2", 2, 4000, 10, 25),
+            Sheet.Row("P1", 2, 8000, 10, 25),
+            Sheet.Row(" p1 ", 1, 10000, 20, 25),
+            Sheet.Row("P2", 1, "abc", 10, 25),
+            Sheet.Row("P2", "x", 3000, 10, 25),
+            Sheet.Row("P1", 3, PileTables.MaxCageLength, 10, 25),
+            Sheet.Row("P1", 4, 2000, 10, 25),
+        };
+
+        [Theory]
+        [InlineData(PileTables.Longitudinal, 0)]
+        [InlineData(PileTables.Spiral, 1)]
+        [InlineData(PileTables.Rings, 2)]
+        public void Each_zone_table_shows_the_From_and_To_the_reading_gives_the_core_after_its_Length(string table, int place)
+        {
+            TableSnapshot zones = Sheet.Read(RebarXTables.Find(table), MixedZones);
+            IReadOnlyList<PileZoneRow> read = ZonesOf(PileInput.Read(Example.Workbook(zones)).Project, table);
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => t.TableId == table ? zones : Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel page = Assert.IsType<Panel>(content.CreatePageBody(RebarXContent.CagePage));
+                form.Controls.Add(page);
+                IntPtr made = form.Handle;
+                var stack = (TableLayoutPanel)page.Controls[0];
+                DataGridView grid = Grid((TableView)stack.GetControlFromPosition(0, place));
+
+                string length = RebarXTables.HeaderOf(table, RebarXTables.Length);
+                List<string> order = grid.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList();
+                Assert.Equal(new[] { length, PileTables.From, PileTables.To }, order.Skip(order.IndexOf(length)).Take(3));
+                Assert.True(grid.Columns[PileTables.From].ReadOnly);
+
+                Assert.Equal(MixedZones.Length, grid.RowCount);
+                for (int i = 0; i < grid.RowCount; i++)
+                {
+                    PileZoneRow zone = read.Single(z => z.Row == i);
+                    Assert.Equal(Shown(zone.From), grid.Rows[i].Cells[PileTables.From].Value);
+                    Assert.Equal(Shown(zone.To), grid.Rows[i].Cells[PileTables.To].Value);
+                }
+                // The rules, by hand, on these rows: P1's zones run 0-10000-18000, the one past the limit starts at
+                // 18000 and ends the chain nowhere, so No. 4 starts at 18000 too; P2's "abc" shows no To, and No. 2 starts at 0.
+                Assert.Equal(new[] { 0d, 10000, 0, 0, 4000, 18000, 18000 }, Numbers(grid, PileTables.From));
+                Assert.Equal(new double?[] { 4000, 18000, 10000, null, 7000, 18000 + PileTables.MaxCageLength, 20000 },
+                             Enumerable.Range(0, grid.RowCount).Select(i => Number(grid.Rows[i].Cells[PileTables.To].Value)));
+            });
+        }
+
+        [Fact]
+        public void A_blank_Cover_and_Pile_count_show_what_the_core_takes_and_typed_ones_stay()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes,
+                Sheet.Row("P1", 1200, null, 18000, null),
+                Sheet.Row("p1 ", 1200, 90, 18000, 7),
+                Sheet.Row("P9", 900, null, 12000, null));
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => t.TableId == PileTables.Types ? types : Example.Table(t.TableId))), (content, form) =>
+            {
+                TableView view = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.PileTypesPage));
+                form.Controls.Add(view);
+                IntPtr made = form.Handle;
+                DataGridView grid = Grid(view);
+                string cover = RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover);
+                string count = RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount);
+
+                // The example's Settings say 75 and its 24 piles are all P1's: the core takes the same (R1b).
+                Assert.Equal("75", grid.Rows[0].Cells[cover].FormattedValue);
+                Assert.Equal("24", grid.Rows[0].Cells[count].FormattedValue);
+                Assert.Equal("90", grid.Rows[1].Cells[cover].FormattedValue);
+                Assert.Equal("7", grid.Rows[1].Cells[count].FormattedValue);
+                // A type no pile stands under shows no count: the core refuses its blank, so the window shows none.
+                Assert.Equal("75", grid.Rows[2].Cells[cover].FormattedValue);
+                Assert.Equal(string.Empty, grid.Rows[2].Cells[count].FormattedValue);
+                // The table still holds the blanks.
+                Assert.Equal(CellValue.Empty, grid.Rows[0].Cells[cover].Value);
+            });
+        }
+
+        [Fact]
+        public void Without_a_Settings_row_or_with_a_cover_that_is_not_a_number_a_blank_Cover_shows_nothing()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null));
+            object[] text = Example.SettingsRow();
+            text[Array.FindIndex(RebarXTables.Settings.Columns.ToArray(), c => c.Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover))] = "seventy";
+            foreach (TableSnapshot settings in new[] { Sheet.Read(RebarXTables.Settings), Sheet.Read(RebarXTables.Settings, text) })
+            {
+                WithWindow(Reader.Of(new[] { types, settings, Example.Table(PileTables.Piles) }), (content, form) =>
+                {
+                    TableView view = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.PileTypesPage));
+                    form.Controls.Add(view);
+                    IntPtr made = form.Handle;
+                    Assert.Equal(string.Empty, Grid(view).Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)].FormattedValue);
+                    Assert.True(double.IsNaN(PileInput.Read(Sheet.Workbook(types, settings)).Project.Preferences.Cover));
+                });
+            }
+        }
+
+        [Fact]
+        public void Only_a_zone_table_has_a_From_and_a_To()
+        {
+            Assert.Throws<ArgumentException>(() => PileDerivations.FromTo(PileTables.Types));
+            Assert.Equal(2, PileDerivations.FromTo(PileTables.Rings).Count);
+        }
+
+        private static IReadOnlyList<PileZoneRow> ZonesOf(PileProject project, string table) =>
+            table == PileTables.Longitudinal ? project.Longitudinal.Cast<PileZoneRow>().ToList()
+            : table == PileTables.Spiral ? project.Spiral.Cast<PileZoneRow>().ToList()
+            : project.Rings.Cast<PileZoneRow>().ToList();
+
+        private static CellValue Shown(double value) => double.IsNaN(value) ? CellValue.Empty : CellValue.FromNumber(value);
+
+        private static double? Number(object value) => value is CellValue && ((CellValue)value).Kind == CellKind.Number ? ((CellValue)value).Number : (double?)null;
+
+        private static double[] Numbers(DataGridView grid, string column) =>
+            Enumerable.Range(0, grid.RowCount).Select(i => Number(grid.Rows[i].Cells[column].Value) ?? double.NaN).ToArray();
+
         // The grid under the view: TableView.Editor is the platform's own, so the test finds it among the controls.
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();
 

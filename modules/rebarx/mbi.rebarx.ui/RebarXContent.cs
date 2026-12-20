@@ -8,6 +8,7 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
+using mbi.rebarx.core;
 using mbi.window.core;
 
 namespace mbi.rebarx.ui
@@ -18,7 +19,9 @@ namespace mbi.rebarx.ui
     /// open, "No RebarX element in this workbook" (v26); choosing an element and recognising a workbook come with step 2.
     /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
     /// Pile caps after #788, Settings last as v22 has it). Cage holds the three zone tables whole, every type's zones, one
-    /// under the other (the owner's choice over v26's per-type switch, which a later step adds as a filter of these tables: #310 -7881533718). A page's
+    /// under the other (the owner's choice over v26's per-type switch, which a later step adds as a filter of these tables: #310 -7881533718).
+    /// The values the reading derives show in italics (step 1b, #986): each zone's From and To, and a type's blank Cover and
+    /// Pile count (<see cref="PileDerivations"/>). A page's
     /// tables are made when the shell asks for its body, never at <see cref="IShellContentFactory.Create"/>, when the window
     /// has no view yet (#975). The window disposes the tables it made, so the content holds nothing to dispose.
     /// </summary>
@@ -149,10 +152,32 @@ namespace mbi.rebarx.ui
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
             if (caption != null) view.Caption = caption;
+            Derive(view, schema);
             ReadResult read = _reads[schema];
             if (read.Found) view.Bind(read.Snapshot);
             else view.SetEmpty(Unread(schema, read), null, null);
             return view;
+        }
+
+        /// <summary>
+        /// The values a table shows in italics (#986, <see cref="PileDerivations"/>): Cage's zone tables their From and To,
+        /// and Pile types a blank Cover's and Pile count's, from the Settings and Piles this window read.
+        /// </summary>
+        private void Derive(TableView view, TableSchema schema)
+        {
+            if (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones)
+            {
+                foreach (DerivedColumn column in PileDerivations.FromTo(schema.TableId)) view.AddDerived(column);
+            }
+            else if (schema == RebarXTables.PileTypes)
+            {
+                ReadResult settings = _reads[RebarXTables.Settings], piles = _reads[RebarXTables.Piles];
+                RowSnapshot settingsRow = settings.Found ? settings.Snapshot.Rows.FirstOrDefault() : null;
+                CellValue cover = settingsRow == null ? CellValue.Empty : settingsRow[RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)];
+                IReadOnlyList<Func<string, CellValue>> pileCells = PileDerivations.Cells(PileTables.Piles,
+                    piles.Found ? piles.Snapshot.Rows : (IEnumerable<RowSnapshot>)new RowSnapshot[0]);
+                foreach (BlankFallback fallback in PileDerivations.TypeFallbacks(cover, pileCells)) view.SetFallback(fallback);
+            }
         }
 
         private WindowContent Tree()

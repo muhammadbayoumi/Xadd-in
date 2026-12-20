@@ -174,24 +174,32 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Each zone of a zone table, in the read's order, with its From and To (<see cref="PileInput"/>): a type's zones
-        /// taken in the order of their No., then of their cells, each starting where the last zone before it that ended within
-        /// the cage limit ended. A type is known by its mark as the core knows it (<see cref="PileMarks"/>). Where each From
-        /// came from is kept in <paramref name="before"/>.
+        /// Each zone of a zone table, in the read's order, with its From and To (<see cref="SpansOf"/>).
+        /// Where each From came from is kept in <paramref name="before"/>.
         /// </summary>
         private static IEnumerable<T> Zones<T>(IReadOnlyDictionary<string, TableSnapshot> tables, string table,
                                                Dictionary<string, int[]> before, Func<int, double, double, Func<string, CellValue>, T> build)
         {
             IReadOnlyList<RowSnapshot> rows = RowsOf(tables, table);
-            int count = rows.Count;
-            var cells = new Func<string, CellValue>[count];
+            var cells = rows.Select(row => (Func<string, CellValue>)(column => Cell(row, table, column))).ToList();
+            ZoneSpans spans = SpansOf(table, cells);
+            before[table] = spans.Above;
+            return Enumerable.Range(0, cells.Count).Select(i => build(i, spans.From[i], spans.To[i], cells[i])).ToList();
+        }
+
+        /// <summary>
+        /// The From and To of each zone of a zone table (<see cref="PileInput"/>), its rows given by their cells under the
+        /// core's names, in their order: a type's zones taken in the order of their No., then of their cells, each starting
+        /// where the last zone before it that ended within the cage limit ended. A type is known by its mark as the core knows
+        /// it (<see cref="PileMarks"/>). The reading and the window's italics both call it, so the window shows the From and
+        /// To the core is given (the twin rule, #986).
+        /// </summary>
+        internal static ZoneSpans SpansOf(string table, IReadOnlyList<Func<string, CellValue>> cells)
+        {
+            if (cells == null) throw new ArgumentNullException(nameof(cells));
+            int count = cells.Count;
             var numbers = new double[count];
-            for (int i = 0; i < count; i++)
-            {
-                RowSnapshot row = rows[i];
-                cells[i] = column => Cell(row, table, column);
-                numbers[i] = Number(cells[i](RebarXTables.Zone));
-            }
+            for (int i = 0; i < count; i++) numbers[i] = Number(cells[i](RebarXTables.Zone));
 
             // Ties of No., and the zones without one, are broken by the rows' cells, so the rows' order changes nothing.
             IReadOnlyList<string> columns = RebarXTables.CoreColumns(table);
@@ -213,9 +221,26 @@ namespace mbi.rebarx.ui
                 // Only a zone the core can place ends the chain: one refused (V-01) would blame the correct zones after it.
                 if (length > 0 && to[i] <= PileTables.MaxCageLength) last[type] = i;
             }
-            before[table] = above;
-            return Enumerable.Range(0, count).Select(i => build(i, from[i], to[i], cells[i])).ToList();
+            return new ZoneSpans(from, to, above);
         }
+
+        /// <summary>
+        /// The number of rows of Piles whose Type is <paramref name="type"/>, compared as the core compares marks
+        /// (<see cref="PileMarks"/>): what a type's blank Pile count is counted as (R1b). The piles are given by their cells
+        /// under the core's names.
+        /// </summary>
+        internal static int PilesOfType(string type, IEnumerable<Func<string, CellValue>> piles)
+        {
+            if (piles == null) throw new ArgumentNullException(nameof(piles));
+            string mark = PileMarks.Normalize(type);
+            return piles.Count(pile => PileMarks.Comparer.Equals(PileMarks.Normalize(Mark(pile(PileTables.Type))), mark));
+        }
+
+        /// <summary>A Settings or type cell as the core reads a number: blank or not a number is NaN.</summary>
+        internal static double NumberOf(CellValue cell) => Number(cell);
+
+        /// <summary>A mark as the core reads it: an error is "".</summary>
+        internal static string MarkOf(CellValue cell) => Mark(cell);
 
         /// <summary>
         /// Orders two rows by their cells, column by column: by the cell's kind, then a number by its value and anything else
@@ -223,10 +248,10 @@ namespace mbi.rebarx.ui
         /// </summary>
         private sealed class ByCells : IComparer<int>
         {
-            private readonly Func<string, CellValue>[] _cells;
+            private readonly IReadOnlyList<Func<string, CellValue>> _cells;
             private readonly IReadOnlyList<string> _columns;
 
-            internal ByCells(Func<string, CellValue>[] cells, IReadOnlyList<string> columns)
+            internal ByCells(IReadOnlyList<Func<string, CellValue>> cells, IReadOnlyList<string> columns)
             {
                 _cells = cells;
                 _columns = columns;
@@ -264,6 +289,26 @@ namespace mbi.rebarx.ui
             int? number = RebarXTables.ChoiceNumber(table, column, cell);
             return (T)Enum.ToObject(typeof(T), number ?? NotAChoice);
         }
+    }
+
+    /// <summary>The From and To of each zone of a zone table, by its row's place (<see cref="PileInput.SpansOf"/>).</summary>
+    internal sealed class ZoneSpans
+    {
+        internal ZoneSpans(double[] from, double[] to, int[] above)
+        {
+            From = from;
+            To = to;
+            Above = above;
+        }
+
+        /// <summary>Where each zone starts, mm down from the top of the cage; NaN after a Length that is not a number.</summary>
+        internal double[] From { get; }
+
+        /// <summary>Where each zone ends, mm down from the top of the cage.</summary>
+        internal double[] To { get; }
+
+        /// <summary>The place of the zone whose end is each zone's From, or -1 for a zone that starts at the top of the cage.</summary>
+        internal int[] Above { get; }
     }
 
     /// <summary>
