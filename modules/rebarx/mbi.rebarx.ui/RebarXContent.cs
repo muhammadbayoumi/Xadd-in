@@ -18,7 +18,7 @@ namespace mbi.rebarx.ui
     /// open, "No RebarX element in this workbook" (v26); choosing an element and recognising a workbook come with step 2.
     /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
     /// Pile caps after #788, Settings last as v22 has it). Cage holds the three zone tables whole, every type's zones, one
-    /// under the other (the departure from v26's per-type switch put to the owner through the coordinator, #310). A page's
+    /// under the other (the owner's choice over v26's per-type switch, which a later step adds as a filter of these tables: #310 -7881533718). A page's
     /// tables are made when the shell asks for its body, never at <see cref="IShellContentFactory.Create"/>, when the window
     /// has no view yet (#975). The window disposes the tables it made, so the content holds nothing to dispose.
     /// </summary>
