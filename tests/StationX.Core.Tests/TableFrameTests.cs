@@ -84,10 +84,14 @@ namespace StationX.Core.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => TableFrame.Default.CurvatureFromRadius(radius, Side.Left));
         }
 
-        [Fact]
-        public void A_turn_that_is_neither_side_is_refused()
+        [Theory]
+        [InlineData(300.0, (Side)0)]                             // no side at all
+        [InlineData(300.0, (Side)3)]                             // past Right, which is 2
+        [InlineData(double.PositiveInfinity, (Side)0)]           // a blank radius does not skip the check of the turn
+        public void A_turn_that_is_neither_side_is_refused(double radius, Side turn)
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => TableFrame.Default.CurvatureFromRadius(300.0, (Side)0));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => TableFrame.Default.CurvatureFromRadius(radius, turn));
         }
 
         [Theory]
