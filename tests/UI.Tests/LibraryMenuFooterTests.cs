@@ -298,6 +298,24 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void A_book_spelled_two_ways_is_judged_against_all_its_rows()
+        {
+            // One book in the tree (it groups ignoring case). The 2024 edition is held by the row spelled
+            // "Eurocode 2", so the book holds its latest edition: no mark. Grouped by exact spelling, the
+            // "eurocode 2" rows would look behind (2004 < 2023).
+            var rows = new List<IReadOnlyDictionary<string, string>>
+            {
+                Row("Eurocode 2", "2024", "", ""),
+                Row("eurocode 2", "2004", "New", "2023"),
+            };
+
+            var lines = LibraryMenuFooter.BookLines(rows, Roles());
+
+            Assert.Equal(new[] { "Eurocode 2" }, lines.Keys);
+            Assert.Equal("Latest edition: New (2023)", lines["Eurocode 2"]);
+        }
+
+        [Fact]
         public void A_book_is_the_first_grouping_level_only()
         {
             // Two parts of one book. The parts are not books, and the 2024 edition in the second part counts
