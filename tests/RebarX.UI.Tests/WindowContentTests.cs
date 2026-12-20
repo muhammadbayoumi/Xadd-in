@@ -11,10 +11,11 @@ using Xunit;
 namespace RebarX.UI.Tests
 {
     /// <summary>
-    /// RebarX's window content, R4 steps 1 and 2a (#310): the first open of a workbook without RebarX's tables, the tree of a
-    /// workbook with them, and Recognize, which reads the workbook again and shows what it holds now. The page bodies are the
-    /// window's tables, which only a window makes: PageBodyTests make them in a window never shown, and the gallery's RebarX
-    /// scenarios draw them (tools/gallery/RebarXScenarios.cs).
+    /// RebarX's window content, R4 steps 1, 2a and 2b (#310): the first open of a workbook without RebarX's tables, the tree of
+    /// a workbook with them, Recognize, which reads the workbook again and shows what it holds now, and the tree's one item in
+    /// the status line, Calculate (whose press CalculateTests cover). The page bodies are the window's tables, which only a
+    /// window makes: PageBodyTests make them in a window never shown, and the gallery's RebarX scenarios draw them
+    /// (tools/gallery/RebarXScenarios.cs).
     /// </summary>
     public class WindowContentTests
     {
@@ -61,6 +62,35 @@ namespace RebarX.UI.Tests
                 // A page of one table counts its rows; Cage's three tables and Settings' one row are not counted.
                 Assert.Equal(new int?[] { 1, null, Example.Rows()[PileTables.Piles].Length, 1, null }, element.Pages.Select(p => p.Count));
             }
+        }
+
+        [Fact]
+        public void The_tree_has_Calculate_as_its_one_status_item_and_the_first_open_has_none()
+        {
+            using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            {
+                // Calculate sits in the status bar, the owner's place for it (#310 -7749859719): an item that runs its press and
+                // opens no tab and no page.
+                StatusItem item = Assert.Single(content.Content.StatusItems);
+                Assert.Equal("rebarx.calculate", item.Id);
+                // At an open it always says the inputs changed: a middle dot (U+00B7) between two spaces.
+                Assert.Equal("Calculate " + (char)0xB7 + " inputs changed", item.Text);
+                Assert.Equal(StatusTone.Neutral, item.Tone);
+                Assert.False(item.Opens);
+                Assert.NotNull(item.Action);
+                Assert.Same(item.Action, item.Place.Action);
+                Assert.Equal(ButtonScope.Fixed, item.Place.Scope);
+                Assert.Same(item, content.Content.Status("rebarx.calculate"));
+                // The press is a job on the window's thread, not background work: the write must run there (IResultSheets).
+                Assert.False(item.Action.RunsInBackground);
+                // With none of what Calculate needs, as here where no host gives its services, the item is there and cannot act.
+                Assert.Equal((ButtonState.Inactive, InactiveReason.CannotActNow), (item.Place.State, item.Place.Reason));
+                Assert.False(item.Place.Press());
+            }
+
+            // The first open has no item: it comes with the tree.
+            using (var content = new RebarXContent(null, new Reader()))
+                Assert.Empty(content.Content.StatusItems);
         }
 
         [Fact]
