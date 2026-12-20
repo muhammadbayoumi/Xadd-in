@@ -46,7 +46,7 @@ These are settled, and the study does not ask about them again:
 
 **New on the approval set:**
 - The status field reads `FOR APPROVAL`. It is a Settings value under #755, and needs no new input.
-- Q2 below asks whether the set also carries a revision table and a stamp box.
+- By Q2, the set also carries a revision table above the notes, with no stamp box (§8).
 
 ## 3. What the drawing still lacks, and who builds it
 
@@ -118,22 +118,22 @@ This is settled by the concept, which the owner approved: Drawing is a page unde
   - a Revit add-in that writes native Rebar: exact, but a second program tied to each yearly Revit release;
   - linking the DWG into Revit: 2D only, with no rebar schedules.
 
-## 8. The owner's questions
+## 8. The owner's answers (2026-12-20)
 
-The questions are on the page, each recommended option first. They wait for the owner's answers, which will be recorded here and on the plan issue word for word:
+The owner was asked in this study's session, with the question tool, on 2026-12-20. The page was open, and each option named its section of the page. The labels the owner picked, word for word, are also on #1106:
 
-| | Question | Recommended |
-|---|---|---|
-| Q1 | paper and colour | A1, black, ISO 128-20 weights (an A3 page would print 1.75 mm text and 0.125 mm lines, both below ISO's least) |
-| Q2 | revision table and stamp box | both, above the notes on every sheet (226 mm stay free on sheet 2) |
-| Q3 | the PDF writer | our own, with a Segoe UI subset (about 33 KB for P1) |
-| Q4 | the CAD file | the sheet as drawn in paper mm, DWG and DXF through ACadSharp |
-| Q5 | the Export button | one SplitButton, Export PDF ▾ Export CAD; the open type |
-| Q6 | Revit | later, from the 3D model: IFC4 first, measured in Revit |
+| | Question | The owner picked | So |
+|---|---|---|---|
+| Q1 | paper and colour | «A1 black (Recommended)» | A1, black, ISO 128-20 line group 0.5 (thin 0.25, thick 0.5) |
+| Q2 | revision table and stamp box | «Table, no stamp box» | a five-row revision table above the notes on every sheet, with no stamp box. 312 mm stay free on sheet 2. The status reads FOR APPROVAL (#755). |
+| Q3 | the PDF writer | «Own writer + font subset (Recommended)» | our own vector PDF writer, with a Segoe UI subset embedded (about 33 KB for P1's three sheets) |
+| Q4 | the CAD file | «The sheet, DWG + DXF (Recommended)» | the sheet as drawn, 1 unit = 1 mm of paper, `RX-` layers, DWG and DXF through ACadSharp |
+| Q5 | the Export button | «Export PDF ▾ Export CAD (Recommended)» | one SplitButton on the Drawing page's Sheet tab; it writes the open type |
+| Q6 | Revit | «Later, IFC4 from the 3D model (Recommended)» | the core is kept 3D-ready now; an IFC4 study follows the approval sheet |
 
 ## 9. The plan, split for GLM (to be filed only after the owner approves)
 
-These tasks assume the recommended options. Each is one PR, sized for one builder run. None waits on a temporary piece.
+These tasks follow the owner's answers in §8. Each is one PR, sized for one builder run. None waits on a temporary piece.
 
 | Task | Builds | Depends on | Size (estimate) |
 |---|---|---|---|
@@ -142,7 +142,7 @@ These tasks assume the recommended options. Each is one PR, sized for one builde
 | T3a | the PDF writer: page tree, paths, arcs as Béziers, dashes in paper mm, Flate | T1, T2 | 400–600 |
 | T3b | the PDF writer's text: TrueType subset (CIDFontType2, Identity-H, ToUnicode), with a test that U+2212 and Ø round-trip | T3a | 400–600 |
 | T4 | the CAD writer through ACadSharp: DWG AC1032 and DXF, layers, lineweights, text style, mm; NOTICE line (#625) | T1, T2 | 400–600 |
-| T5a–d | RebarX's sheets from the core: 2 (elevation, sections, cap), 1 (key plan, coordinates), 3 (BBS with sketches), then the revision table, stamp box and numbering | T1; the code needs #736, #755, #788 and #681 (#310's RebarX code session) | 4 × 400–800 |
+| T5a–d | RebarX's sheets from the core: 2 (elevation, sections, cap), 1 (key plan, coordinates), 3 (BBS with sketches), then the revision table (no stamp box, Q2) and numbering | T1; the code needs #736, #755, #788 and #681 (#310's RebarX code session) | 4 × 400–800 |
 | T6 | the window: the Sheet tab's preview and the Export split button; files beside the workbook; status line | T3, T4, T5; the design stages first | 500–800 |
 | T7 | round-trip tests: the PDF reopened (page size, embedded fonts, extractable text); DWG and DXF reopened with ACadSharp's reader (layers, units) | T3, T4 | 200–400 |
 
