@@ -52,18 +52,10 @@ namespace mbi.rebarx.ui
                 : CellValue.Empty;
             if (cover.Kind != CellKind.Number) cover = CellValue.Empty;
 
-            var counts = new Dictionary<string, int>(PileMarks.Comparer);
-            if (piles != null)
-            {
-                string typeHeader = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type);
-                foreach (RowSnapshot pile in piles.Rows)
-                {
-                    string mark = PileInput.MarkOf(pile[typeHeader]);
-                    if (mark.Length == 0) continue;
-                    int count;
-                    counts[mark] = counts.TryGetValue(mark, out count) ? count + 1 : 1;
-                }
-            }
+            // Counted by the core's own count (PileMarks.CountByType), over each pile's Type as the reading gives it the core.
+            string typeHeader = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type);
+            IReadOnlyDictionary<string, int> counts = PileMarks.CountByType(
+                piles == null ? Enumerable.Empty<string>() : piles.Rows.Select(pile => PileInput.MarkOf(pile[typeHeader])));
 
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             return new[]
@@ -73,7 +65,7 @@ namespace mbi.rebarx.ui
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row =>
                 {
                     int count;
-                    string mark = PileInput.MarkOf(row[typeColumn]);
+                    string mark = PileMarks.Normalize(PileInput.MarkOf(row[typeColumn]));
                     return mark.Length > 0 && counts.TryGetValue(mark, out count) ? CellValue.FromNumber(count) : CellValue.Empty;
                 }, TableEditorWords.Pending),
             };

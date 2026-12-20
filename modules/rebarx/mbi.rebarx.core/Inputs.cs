@@ -179,6 +179,26 @@ namespace mbi.rebarx.core
         public static string Normalize(string mark) => mark == null ? string.Empty : mark.Trim();
 
         /// <summary>
+        /// How many of <paramref name="types"/> name each type, by its mark <see cref="Normalize"/>d and compared by
+        /// <see cref="Comparer"/>: what a type's rows in the piles table count as, which a blank Pile count takes. A blank
+        /// mark is counted under "". The schedule and the window's italic Pile count both count with it (#986).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="types"/> is null.</exception>
+        public static IReadOnlyDictionary<string, int> CountByType(IEnumerable<string> types)
+        {
+            if (types == null) throw new ArgumentNullException(nameof(types));
+            var counts = new Dictionary<string, int>(Comparer);
+            foreach (string type in types)
+            {
+                string mark = Normalize(type);
+                int count;
+                counts.TryGetValue(mark, out count);
+                counts[mark] = count + 1;
+            }
+            return counts;
+        }
+
+        /// <summary>
         /// The digits a bar's number has room for in its mark (<see cref="BarMark"/>): seven, for up to 9,999,999 bars in
         /// one type. The core does not check this bound: the most bars come from rings, one mark per ring zone and
         /// longitudinal stretch, so a type passes it only with thousands of rows in both zone tables.

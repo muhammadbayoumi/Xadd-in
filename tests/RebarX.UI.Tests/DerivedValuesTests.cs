@@ -80,13 +80,15 @@ namespace RebarX.UI.Tests
             BlankFallback cover = fallbacks.Single(f => f.Header == RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover));
             BlankFallback count = fallbacks.Single(f => f.Header == RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount));
 
-            Assert.All(rows, row => Assert.Equal(CellValue.FromNumber(75), cover.Value(row)));
+            // The cover the reading gives the core, which a type with a blank Cover takes (PileScheduleBuilder).
+            PileProject project = PileInput.Read(Example.Workbook(read, piles)).Project;
+            Assert.All(rows, row => Assert.Equal(CellValue.FromNumber(project.Preferences.Cover), cover.Value(row)));
             // Marks match as the core matches them: trimmed, ignoring case; a type Piles does not name shows nothing.
             Assert.Equal(new[] { CellValue.FromNumber(2), CellValue.FromNumber(1), CellValue.Empty, CellValue.Empty },
                          rows.Select(count.Value));
-            // The same counts the reading gives each type with a blank Pile count.
-            PileProject project = PileInput.Read(Example.Workbook(read, piles)).Project;
-            Assert.Equal(2, project.Piles.Count(p => PileMarks.Comparer.Equals(PileMarks.Normalize(p.Type), "P1")));
+            // The core's own count of the piles the reading gives it, the one the schedule takes for a blank Pile count.
+            IReadOnlyDictionary<string, int> core = PileMarks.CountByType(project.Piles.Select(p => p.Type));
+            Assert.Equal(new double[] { core["P1"], core["P2"] }, rows.Take(2).Select(r => count.Value(r).Number));
         }
 
         [Fact]
@@ -102,6 +104,27 @@ namespace RebarX.UI.Tests
             BlankFallback cover = RebarXDerived.TypeFallbacks(Example.Settings(blankCover), null)
                                                .Single(f => f.Header == RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover));
             Assert.Equal(CellValue.Empty, cover.Value(rows[0]));
+        }
+
+        [Fact]
+        public void A_Settings_table_with_no_row_or_a_Cover_that_is_not_a_number_gives_no_cover_to_show()
+        {
+            IReadOnlyList<TableEditorRow> rows = Rows(RebarXTables.PileTypes, Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200)));
+            string header = RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover);
+            int at = RebarXTables.Settings.Columns.ToList().FindIndex(c => c.Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover));
+            var settings = new List<TableSnapshot> { Sheet.Read(RebarXTables.Settings) };
+            foreach (object notANumber in new object[] { "seventy", true, Sheet.Error(7) })
+            {
+                object[] row = Example.SettingsRow().ToArray();
+                row[at] = notANumber;
+                settings.Add(Example.Settings(row));
+            }
+            foreach (TableSnapshot read in settings)
+            {
+                // The core reads such a cover as NaN and refuses it (V-01), so the window shows none.
+                Assert.True(double.IsNaN(PileInput.Read(Sheet.Workbook(read)).Project.Preferences.Cover));
+                Assert.Equal(CellValue.Empty, RebarXDerived.TypeFallbacks(read, null).Single(f => f.Header == header).Value(rows[0]));
+            }
         }
 
         private static IReadOnlyList<PileZoneRow> Zones(PileProject project, string table)
