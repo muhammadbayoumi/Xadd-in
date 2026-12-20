@@ -27,6 +27,8 @@ namespace Platform.Tests.Drawing
             {
                 new Polyline(Entity("polyline"), new[] { P(0, 0), P(3, 1), P(1, 4) }, false, stroke),
                 new Polygon(Entity("polygon"), new[] { P(0, 0), P(2, 0), P(2, 2) }, null, "drawing.concrete", stroke),
+                // The same kind with its fill hatched (#141 phase 2): it is drawn inside the area, so it reaches no further.
+                new Polygon(Entity("hatch"), new[] { P(0, 0), P(2, 0), P(2, 2) }, null, "drawing.lap", stroke, FillPattern.Hatch45),
                 new Arc(Entity("arc"), P(0, 0), 1.5, 0.3, 4, stroke),
                 new Marker(Entity("marker"), P(0, 0), MarkerKind.Ring, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Marker(Entity("dot"), P(0, 0), MarkerKind.Dot, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),

@@ -60,7 +60,7 @@ namespace Platform.Tests.Drawing
 
             new XmlDocument().LoadXml(whole);
             new XmlDocument().LoadXml(through);
-            foreach (string key in new[] { "polyline", "polygon", "arc", "marker", "dot", "cross", "label", "halo-label", "symbol", "scale-bar" })
+            foreach (string key in new[] { "polyline", "polygon", "hatch", "arc", "marker", "dot", "cross", "label", "halo-label", "symbol", "scale-bar" })
             {
                 Assert.Contains("sample:" + key, whole);
                 Assert.Contains("sample:" + key, through);
