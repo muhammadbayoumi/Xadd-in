@@ -142,14 +142,7 @@ namespace mbi.rebarx.core
         private List<TypeState> ReadTypes(HashSet<string> unscheduled)
         {
             // Each type's rows in the piles table, by its mark trimmed and ignoring case, as a pile names its type.
-            var rows = new Dictionary<string, int>(PileMarks.Comparer);
-            foreach (PileRow pile in _project.Piles)
-            {
-                string typeMark = Trim(pile.Type);
-                int count;
-                rows.TryGetValue(typeMark, out count);
-                rows[typeMark] = count + 1;
-            }
+            IReadOnlyDictionary<string, int> rows = PileMarks.CountByType(_project.Piles.Select(p => p.Type));
 
             var groups = new Dictionary<string, List<PileTypeRow>>(PileMarks.Comparer);
             var order = new List<string>();

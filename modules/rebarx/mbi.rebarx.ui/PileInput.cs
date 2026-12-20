@@ -174,47 +174,71 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Each zone of a zone table, in the read's order, with its From and To (<see cref="PileInput"/>): a type's zones
-        /// taken in the order of their No., then of their cells, each starting where the last zone before it that ended within
-        /// the cage limit ended. A type is known by its mark as the core knows it (<see cref="PileMarks"/>). Where each From
+        /// Each zone of a zone table, in the read's order, with its From and To (<see cref="ZoneSpans"/>). Where each From
         /// came from is kept in <paramref name="before"/>.
         /// </summary>
         private static IEnumerable<T> Zones<T>(IReadOnlyDictionary<string, TableSnapshot> tables, string table,
                                                Dictionary<string, int[]> before, Func<int, double, double, Func<string, CellValue>, T> build)
         {
             IReadOnlyList<RowSnapshot> rows = RowsOf(tables, table);
+            Func<string, CellValue>[] cells = rows.Select(row => (Func<string, CellValue>)(column => Cell(row, table, column))).ToArray();
+            ZoneSpan[] spans = ZoneSpans(table, cells);
+            before[table] = spans.Select(s => s.Above).ToArray();
+            return Enumerable.Range(0, cells.Length).Select(i => build(i, spans[i].From, spans[i].To, cells[i])).ToList();
+        }
+
+        /// <summary>
+        /// Each zone's From and To, mm down from the top of the cage, in the rows' order: a type's zones taken in the order of
+        /// their No., then of their cells, each starting where the last zone before it that ended within the cage limit ended.
+        /// A type is known by its mark as the core knows it (<see cref="PileMarks"/>). The one reckoning of them: the reading
+        /// and the window's italic From and To (#986) both call it.
+        /// </summary>
+        /// <param name="table">The zone table, as the core names it (<see cref="PileTables.Longitudinal"/>, ...).</param>
+        /// <param name="rows">Each row's cells, by the core's column names (<see cref="RebarXTables.Zone"/> and
+        /// <see cref="RebarXTables.Length"/> included).</param>
+        internal static ZoneSpan[] ZoneSpans(string table, IReadOnlyList<Func<string, CellValue>> rows)
+        {
             int count = rows.Count;
-            var cells = new Func<string, CellValue>[count];
             var numbers = new double[count];
             for (int i = 0; i < count; i++)
-            {
-                RowSnapshot row = rows[i];
-                cells[i] = column => Cell(row, table, column);
-                numbers[i] = Number(cells[i](RebarXTables.Zone));
-            }
+                numbers[i] = Number(rows[i](RebarXTables.Zone));
 
             // Ties of No., and the zones without one, are broken by the rows' cells, so the rows' order changes nothing.
             IReadOnlyList<string> columns = RebarXTables.CoreColumns(table);
             IEnumerable<int> order = Enumerable.Range(0, count).OrderBy(i => double.IsNaN(numbers[i]))
                                                .ThenBy(i => double.IsNaN(numbers[i]) ? 0 : numbers[i])
-                                               .ThenBy(i => i, new ByCells(cells, columns));
-            var from = new double[count];
-            var to = new double[count];
-            var above = new int[count];
+                                               .ThenBy(i => i, new ByCells(rows, columns));
+            var spans = new ZoneSpan[count];
             var last = new Dictionary<string, int>(PileMarks.Comparer);
             foreach (int i in order)
             {
-                string type = PileMarks.Normalize(Mark(cells[i](PileTables.Type)));
+                string type = PileMarks.Normalize(Mark(rows[i](PileTables.Type)));
                 int previous;
-                above[i] = last.TryGetValue(type, out previous) ? previous : -1;
-                from[i] = above[i] < 0 ? 0 : to[above[i]];
-                double length = Number(cells[i](RebarXTables.Length));
-                to[i] = from[i] + length;
+                int above = last.TryGetValue(type, out previous) ? previous : -1;
+                double from = above < 0 ? 0 : spans[above].To;
+                double length = Number(rows[i](RebarXTables.Length));
+                spans[i] = new ZoneSpan(from, from + length, above);
                 // Only a zone the core can place ends the chain: one refused (V-01) would blame the correct zones after it.
-                if (length > 0 && to[i] <= PileTables.MaxCageLength) last[type] = i;
+                if (length > 0 && spans[i].To <= PileTables.MaxCageLength) last[type] = i;
             }
-            before[table] = above;
-            return Enumerable.Range(0, count).Select(i => build(i, from[i], to[i], cells[i])).ToList();
+            return spans;
+        }
+
+        /// <summary>A zone's From and To, mm, and the row whose To its From is (-1 for the top of the cage).</summary>
+        internal struct ZoneSpan
+        {
+            internal ZoneSpan(double from, double to, int above)
+            {
+                From = from;
+                To = to;
+                Above = above;
+            }
+
+            internal double From { get; }
+
+            internal double To { get; }
+
+            internal int Above { get; }
         }
 
         /// <summary>
@@ -223,10 +247,10 @@ namespace mbi.rebarx.ui
         /// </summary>
         private sealed class ByCells : IComparer<int>
         {
-            private readonly Func<string, CellValue>[] _cells;
+            private readonly IReadOnlyList<Func<string, CellValue>> _cells;
             private readonly IReadOnlyList<string> _columns;
 
-            internal ByCells(Func<string, CellValue>[] cells, IReadOnlyList<string> columns)
+            internal ByCells(IReadOnlyList<Func<string, CellValue>> cells, IReadOnlyList<string> columns)
             {
                 _cells = cells;
                 _columns = columns;
@@ -252,6 +276,9 @@ namespace mbi.rebarx.ui
         private static double? Optional(CellValue cell) => cell.IsBlank ? (double?)null : Number(cell);
 
         private static string Mark(CellValue cell) => cell.Kind == CellKind.Error ? string.Empty : cell.ToString();
+
+        /// <summary>A type's mark in a cell as the core matches it (<see cref="PileMarks.Normalize"/>); "" for an error.</summary>
+        internal static string MarkOf(CellValue cell) => PileMarks.Normalize(Mark(cell));
 
         private static T Option<T>(string column, Func<string, CellValue> setting) where T : struct, Enum
             => Option<T>(PileTables.Settings, column, setting);
