@@ -263,6 +263,29 @@ namespace Platform.Tests.Cad
 
         [Theory]
         [MemberData(nameof(Formats))]
+        public void A_solid_fill_is_written_at_the_screens_opacity(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            // Polygon.FillOpacity 0.35: 65 % transparent, read back as the hatch's own value, not ByLayer.
+            Hatch solid = On(read, Concrete, "outline").OfType<Hatch>().Single();
+            Assert.False(solid.Transparency.IsByLayer);
+            Assert.Equal(65, solid.Transparency.Value);
+            // A Hatch45 fill is drawn in its role's full colour, and the north arrow's head is opaque: both ByLayer.
+            Assert.True(On(read, Bars, "bars").OfType<Hatch>().Single().Transparency.IsByLayer);
+            Assert.True(On(read, Dimensions, "dims").OfType<Hatch>().Single().Transparency.IsByLayer);
+        }
+
+        [Fact]
+        public void A_fills_transparency_is_100_less_its_opacity_at_most_90()
+        {
+            Assert.Equal(65, SheetCad.TransparencyPercent(Polygon.FillOpacity));
+            Assert.Equal(0, SheetCad.TransparencyPercent(1));
+            Assert.Equal(90, SheetCad.TransparencyPercent(0));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
         public void A_line_past_the_viewport_is_cut_at_its_edge(string format)
         {
             CadDocument read = RoundTrip(format, Sample());

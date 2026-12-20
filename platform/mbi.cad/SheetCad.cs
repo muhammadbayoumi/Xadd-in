@@ -144,6 +144,14 @@ namespace mbi.cad
                        .OrderBy(w => Math.Abs((short)w - hundredths)).ThenBy(w => (short)w).First();
         }
 
+        /// <summary>
+        /// A fill's transparency in percent, as a CAD entity keeps it: 100 less the opacity's percent, rounded, at most 90,
+        /// the most DWG and DXF hold.
+        /// </summary>
+        /// <param name="opacity">The opacity, 0 to 1.</param>
+        public static short TransparencyPercent(double opacity)
+            => (short)Math.Min(90, Math.Max(0, Math.Round((1 - opacity) * 100, MidpointRounding.AwayFromZero)));
+
         /// <summary>The text of an MTEXT, or of a dimension's text, as it reads: a backslash and braces escaped, a line feed a paragraph.</summary>
         internal static string MTextValue(string text)
             => text.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("\r\n", "\n").Replace("\n", "\\P");
@@ -291,7 +299,8 @@ namespace mbi.cad
                         : loops.Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();
                     if (inside.Count > 0)
                         Fill(inside.Select(loop => (IReadOnlyList<XYZ>)loop.Select(p => XYZ(paper.ToPaper(p))).ToList()).ToList(),
-                             area.Pattern, area.FillRole, layer, paper.ToPaper(new Point2(0, 0)));
+                             area.Pattern, area.FillRole, layer, paper.ToPaper(new Point2(0, 0)),
+                             area.Pattern == FillPattern.Solid ? Polygon.FillOpacity : 1);
                 }
 
                 if (area.Stroke.HasValue)
@@ -299,7 +308,9 @@ namespace mbi.cad
             }
 
             // A HATCH of closed loops on paper, filled by the even-odd rule: SOLID, or RX-HATCH45's lines in phase with `origin`.
-            private void Fill(IReadOnlyList<IReadOnlyList<XYZ>> loops, FillPattern pattern, string role, Layer layer, Point2 origin)
+            // An `opacity` under 1 is written as the hatch's transparency: a Polygon's solid fill is its role's colour at
+            // Polygon.FillOpacity (0.35), so 65 % transparent, as the screen and the PDF draw it.
+            private void Fill(IReadOnlyList<IReadOnlyList<XYZ>> loops, FillPattern pattern, string role, Layer layer, Point2 origin, double opacity)
             {
                 var hatch = new Hatch { Style = HatchStyleType.Normal };
                 for (int i = 0; i < loops.Count; i++)
@@ -336,6 +347,7 @@ namespace mbi.cad
                 }
 
                 hatch.Color = ColourOf(role);
+                if (opacity < 1) hatch.Transparency = new Transparency(TransparencyPercent(opacity));
                 Add(hatch, layer, null, LineKind.Solid);
             }
 
@@ -441,7 +453,7 @@ namespace mbi.cad
                     Fill(new[]
                     {
                         (IReadOnlyList<XYZ>)SymbolLayout.NorthArrowHead.Select(p => new XYZ(x + p.Across * s, y + p.Up * s, 0)).ToList(),
-                    }, FillPattern.Solid, null, layer, at);
+                    }, FillPattern.Solid, null, layer, at, 1);
                     Caption("N", x, y + SymbolLayout.NorthArrowHead[0].Up * s, s * SymbolLayout.NorthEm, layer);
                     return;
                 }
