@@ -66,6 +66,12 @@ namespace mbi.stationx.core
 
         /// <summary>One secondary axis's offsets (subject: the axis's name).</summary>
         AxisOffsets = 3,
+
+        /// <summary>Editing the project in the window: an editable workbook at this build's layout.</summary>
+        Editing = 4,
+
+        /// <summary>Calculating the project: a layout this build knows.</summary>
+        Calculation = 5,
     }
 
     /// <summary>One output an Error blocks directly.</summary>
@@ -157,7 +163,7 @@ namespace mbi.stationx.core
         internal const string ElementFieldsDoNotFit = "H-02";
         internal const string ElementLength = "H-03";
         internal const string ClothoidJointRadius = "H-04";
-        internal const string NoElements = "H-06";             // not in the design's catalogue: #100 item 1
+        internal const string NoElements = "H-06";
         internal const string PviSharedStation = "V-01";
         internal const string CurveAtFirstOrLastPvi = "V-02";
         internal const string CurvePassesPvi = "V-03";
