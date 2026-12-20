@@ -25,6 +25,12 @@ namespace mbi.gallery
 
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
 
+        // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest.
+        private static readonly ScenarioSize[] SettingsSizes =
+        {
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
+        };
+
         public static IEnumerable<Scenario> All()
         {
             foreach (var pack in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
@@ -32,13 +38,15 @@ namespace mbi.gallery
                 WindowTheme theme = WindowTheme.From(pack.Item2);
                 foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage, RebarXContent.SettingsPage })
                     yield return Make(pack.Item1 + "-" + page, () => Open(theme, Samples(all: true)), page);
+                yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
+                yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
                 yield return Make(pack.Item1 + "-pile-caps-missing", () => Open(theme, Samples(all: false)), RebarXContent.PileCapsPage);
             }
         }
 
-        private static Scenario Make(string state, Func<Form> open, string page) =>
-            new Scenario(Surface, state, Sizes, ShowMode.Modeless, open, form => form.Visible, Markers, page == null ? (Action<Form>)null : form => Pick(form, page));
+        private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null) =>
+            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, Markers, page == null ? (Action<Form>)null : form => Pick(form, page));
 
         // Selects the page's row in the tree, as UI Automation's Select would: the tree opens the page.
         private static void Pick(Form form, string pageId)
@@ -51,13 +59,13 @@ namespace mbi.gallery
 
         /// <summary>
         /// The seven tables read from the gallery's samples; without <paramref name="all"/> Pile caps is missing, and with
-        /// <paramref name="none"/> every table is.
+        /// <paramref name="none"/> every table is; without <paramref name="settings"/> Settings is.
         /// </summary>
-        private static Reader Samples(bool all, bool none = false)
+        private static Reader Samples(bool all, bool none = false, bool settings = true)
         {
             var reader = new Reader();
             if (none) return reader;
-            reader.Add(RebarXTables.Settings, TableEditorSamples.SettingsRows());
+            if (settings) reader.Add(RebarXTables.Settings, TableEditorSamples.SettingsRows());
             reader.Add(RebarXTables.PileTypes, TableEditorSamples.PileTypesRows());
             reader.Add(RebarXTables.LongitudinalZones, TableEditorSamples.LongitudinalRows());
             // Type, No., Length, Bar, Pitch.

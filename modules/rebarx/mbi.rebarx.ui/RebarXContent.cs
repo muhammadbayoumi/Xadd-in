@@ -159,6 +159,11 @@ namespace mbi.rebarx.ui
                 foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
                     view.SetFallback(fallback);
             }
+            // Settings, one row, as its record in v26's three sections (#1022).
+            else if (schema == RebarXTables.Settings)
+            {
+                view.ShowAsRecord(RebarXSettings.Sections);
+            }
             ReadResult read = _reads[schema];
             if (read.Found) view.Bind(read.Snapshot);
             else view.SetEmpty(Unread(schema, read), null, null);

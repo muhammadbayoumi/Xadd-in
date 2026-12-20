@@ -40,6 +40,8 @@ namespace mbi.platform.window
         private bool _relayoutPending;
         // ApplyDpi is sizing the grid, and lays the page out once when it is done.
         private bool _applyingDpi;
+        // The table shown as its record (ShowAsRecord), over the grid, which stays hidden and bound; null shows the grid.
+        private TableRecord _record;
 
         /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
         /// <param name="schema">The table.</param>
@@ -146,6 +148,11 @@ namespace mbi.platform.window
         {
             // Visible reads false until the window shows, so a caption counts by its words.
             int height = _caption != null && _caption.Text.Length > 0 ? _caption.Height : 0;
+            if (_record != null)
+            {
+                int record = _emptyShown ? DpiScale.ToPixels(EmptyRoom, _dpi) : _record.ContentHeight;
+                return new Size(proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width, height + record);
+            }
             if (_editor.ColumnHeadersVisible) height += _editor.ColumnHeadersHeight;
             int rows = _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
             height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
@@ -157,6 +164,48 @@ namespace mbi.platform.window
             height += FrameHeight(_editor.BorderStyle);
             return new Size(width, height);
         }
+
+        /// <summary>
+        /// Shows the table as its record (R4 step 1b, #1022): one column of <paramref name="sections"/>, each a heading, a line
+        /// under it, and rows of Column · Value · Unit or other choices · Source, in place of the grid. For a table of one row,
+        /// such as a module's Settings; the values are the first row's, formatted as the grid formats them (italic fallbacks
+        /// included), and the grid's read, empty state, theme and DPI hold as they do for the grid. Call once, before the
+        /// table is shown.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="sections"/> is null.</exception>
+        /// <exception cref="ArgumentException">There is no section, a section is null, a row names a column the table lacks,
+        /// or two rows name the same column.</exception>
+        /// <exception cref="InvalidOperationException">The table is already shown as a record.</exception>
+        public void ShowAsRecord(IReadOnlyList<RecordSection> sections)
+        {
+            if (sections == null) throw new ArgumentNullException(nameof(sections));
+            if (_record != null) throw new InvalidOperationException("The table is already shown as a record.");
+            if (sections.Count == 0) throw new ArgumentException("A record needs at least one section.", nameof(sections));
+            var seen = new HashSet<string>(TableHeaders.Comparer);
+            foreach (RecordSection section in sections)
+            {
+                if (section == null) throw new ArgumentException("The sections hold a null.", nameof(sections));
+                foreach (RecordRow row in section.Rows)
+                {
+                    if (row.IsFixed) continue;
+                    ColumnSpec spec = _editor.Schema.FindColumn(row.Header);
+                    if (spec == null) throw new ArgumentException("The table " + _editor.Schema.TableId + " has no column '" + row.Header + "'.", nameof(sections));
+                    if (!seen.Add(spec.Header)) throw new ArgumentException("Two rows name the column '" + spec.Header + "'.", nameof(sections));
+                }
+            }
+            _record = new TableRecord(_editor, sections, _theme, _dpi) { Dock = DockStyle.Fill };
+            _editor.Visible = false;
+            // Before the caption, so the caption docks first, at the top, and the record fills what is left.
+            Controls.Add(_record);
+            Controls.SetChildIndex(_record, _caption != null ? Controls.GetChildIndex(_caption) + 1 : Controls.Count - 1);
+            if (_empty != null) Controls.SetChildIndex(_empty, 0);
+            _record.Fill();
+            ShowEmpty();
+            Parent?.PerformLayout();
+        }
+
+        /// <summary>The record, for tests and the gallery; null while the table shows its grid.</summary>
+        internal TableRecord Record => _record;
 
         /// <summary>The heading over the grid, for tests and the gallery; null until a caption is set.</summary>
         internal Label CaptionControl => _caption;
@@ -170,6 +219,7 @@ namespace mbi.platform.window
         public void Bind(TableSnapshot snapshot)
         {
             _editor.Bind(snapshot);
+            _record?.Fill();
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -178,6 +228,7 @@ namespace mbi.platform.window
         public void BeginLoading()
         {
             _editor.BeginLoading();
+            _record?.Fill();
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -202,6 +253,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             _editor.Colours = TableEditorColours.For(theme);
+            _record?.ApplyTheme(theme);
             LookCaption();
             RemakeEmpty();
         }
@@ -220,6 +272,7 @@ namespace mbi.platform.window
             try
             {
                 _editor.ApplyDpi(_dpi);
+                _record?.ApplyDpi(_dpi);
                 Font old = _font;
                 _font = PageArea.NewFont(_dpi);
                 LookCaption();
@@ -322,13 +375,15 @@ namespace mbi.platform.window
             PlaceEmpty();
             _emptyShown = show;
             _empty.Visible = show;
+            if (_record != null) _record.Visible = !show;
         }
 
         // Under the headers, over the rest of the grid (#915).
         private void PlaceEmpty()
         {
             if (_empty == null) return;
-            int top = _editor.Top + (_editor.ColumnHeadersVisible ? _editor.ColumnHeadersHeight : 0);
+            // A record has no headers to keep: its empty state takes the body under the caption.
+            int top = _record != null ? _record.Top : _editor.Top + (_editor.ColumnHeadersVisible ? _editor.ColumnHeadersHeight : 0);
             top = Math.Min(top, ClientSize.Height);
             _empty.Bounds = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
         }

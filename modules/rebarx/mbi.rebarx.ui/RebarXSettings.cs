@@ -1,0 +1,67 @@
+using System.Collections.Generic;
+using System.Globalization;
+using mbi.platform.window;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui
+{
+    /// <summary>
+    /// RebarX's Settings page as concept v26 groups it (R4 step 1b part 2, #1022): From the code, Bars, Project specs, each
+    /// row Column · Value · Unit or other choices · Source (docs/rebarx/pages/2026-12-16-piles-module-concept-v26/review-v26.html,
+    /// the v22 layer, :599-613). The owner placed the four columns v26 left out (#986 -7882466896, «شغّل الثلاث بالموصى به»):
+    /// Cut length rounding in Bars, Bar shape reference in From the code, Key plan piles and Projection in Project specs.
+    /// v26's rows that no column holds (Clear space below the cap top, Toe setback, the Project reference block) are not
+    /// shown (#1024).
+    /// </summary>
+    internal static class RebarXSettings
+    {
+        // v26's section headings and the line under each (review-v26.html:606).
+        internal const string CodeTitle = "From the code";
+        internal const string CodeLine = "what the project's reference sets; RebarX checks against it";
+        internal const string BarsTitle = "Bars";
+        internal const string BarsLine = "stock, laps, and how the bars are cut and placed";
+        internal const string SpecsTitle = "Project specs";
+        internal const string SpecsLine = "the project's own values; a pile type may override them";
+
+        // v26's fixed row: the shortest lap the schedule takes, K-03 (PilePreferences.MinimumLap; review-v26.html:607).
+        internal const string MinimumLapLabel = "Minimum lap";
+        internal static readonly string MinimumLapValue = PilePreferences.MinimumLap.ToString(CultureInfo.InvariantCulture);
+        internal const string MinimumLapUnit = "mm";
+        internal const string MinimumLapSource = "ACI 318-19 Table 25.5.2.1 and §25.7.3.6; refused under it (K-03)";
+
+        /// <summary>The three sections, in v26's order, with v26's Source words where it gives them (review-v26.html:601).</summary>
+        internal static IReadOnlyList<RecordSection> Sections { get; } = new[]
+        {
+            new RecordSection(CodeTitle, CodeLine, new[]
+            {
+                RecordRow.Fixed(MinimumLapLabel, MinimumLapValue, MinimumLapUnit, MinimumLapSource),
+                Row(PileTables.MinClearSpacing, "MNL-66 drilled pier detail, the default"),
+                Row(PileTables.LapClearSpacing),
+                Row(PileTables.SpiralEndTurns),
+                Row(PileTables.BarShapeReference),
+            }),
+            new RecordSection(BarsTitle, BarsLine, new[]
+            {
+                Row(PileTables.StockLength, "the supplier"),
+                Row(PileTables.LapLongitudinal, "the engineer; at least 300 mm (K-03)"),
+                Row(PileTables.LapSpiral, "the engineer; at least 300 mm (K-03)"),
+                Row(PileTables.LapRing, "the engineer; a welded ring takes its weld"),
+                Row(PileTables.SizeChangeLapBar),
+                Row(PileTables.SizeChangeLapPosition),
+                Row(PileTables.AddedBarsStart),
+                Row(PileTables.RingDistribution),
+                Row(PileTables.CutLengthRounding),
+            }),
+            new RecordSection(SpecsTitle, SpecsLine, new[]
+            {
+                Row(PileTables.Cover, "decided, #310"),
+                Row(PileTables.Embedment),
+                Row(PileTables.KeyPlanPiles),
+                Row(PileTables.Projection),
+            }),
+        };
+
+        private static RecordRow Row(string core, string source = null) =>
+            RecordRow.Column(RebarXTables.HeaderOf(PileTables.Settings, core), source);
+    }
+}

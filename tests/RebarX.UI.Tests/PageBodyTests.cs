@@ -154,6 +154,52 @@ namespace RebarX.UI.Tests
         }
 
         // The grid under the view: TableView.Editor is the platform's own, so the test finds it among the controls.
+        [Fact]
+        public void Settings_shows_its_one_row_as_v26_s_three_sections_with_the_owner_s_placement()
+        {
+            // #1022: v26's sections (review-v26.html:599-613) and the owner's placement of four columns (#986 -7882466896).
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                TableView settings = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.SettingsPage));
+                form.Controls.Add(settings);
+                IntPtr made = form.Handle;
+                Assert.False(settings.ShowsEmpty);
+                DataGridView table = Grid(settings);
+                List<DataGridView> sections = Descendants(settings).OfType<DataGridView>().Where(g => g != table).ToList();
+                Assert.Equal(new[] { "From the code", "Bars", "Project specs" }, sections.Select(g => g.AccessibleName));
+                string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
+                Assert.Equal(new[] { "Minimum lap", H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing), H(PileTables.SpiralEndTurns), H(PileTables.BarShapeReference) },
+                             Column(sections[0]));
+                Assert.Equal(new[]
+                {
+                    H(PileTables.StockLength), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral), H(PileTables.LapRing),
+                    H(PileTables.SizeChangeLapBar), H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart),
+                    H(PileTables.RingDistribution), H(PileTables.CutLengthRounding),
+                }, Column(sections[1]));
+                Assert.Equal(new[] { H(PileTables.Cover), H(PileTables.Embedment), H(PileTables.KeyPlanPiles), H(PileTables.Projection) },
+                             Column(sections[2]));
+                // The values are the table's one row's: the stock length as the grid shows it, with its unit.
+                int stock = table.Columns[H(PileTables.StockLength)].Index;
+                Assert.Equal(table.Rows[0].Cells[stock].FormattedValue, sections[1].Rows[0].Cells["Value"].Value);
+                Assert.Equal("mm", sections[1].Rows[0].Cells["Unit"].Value);
+                Assert.Equal("the supplier", sections[1].Rows[0].Cells["Source"].Value);
+                // The fixed row is the schedule's own minimum lap (K-03).
+                Assert.Equal(PilePreferences.MinimumLap.ToString(System.Globalization.CultureInfo.InvariantCulture), sections[0].Rows[0].Cells["Value"].Value);
+            });
+        }
+
+        [Fact]
+        public void Every_Settings_column_shows_once_in_the_sections()
+        {
+            List<string> shown = RebarXSettings.Sections.SelectMany(s => s.Rows).Where(r => !r.IsFixed).Select(r => r.Header).ToList();
+            Assert.Equal(shown.Count, shown.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h, StringComparer.Ordinal),
+                         shown.OrderBy(h => h, StringComparer.Ordinal));
+        }
+
+        private static string[] Column(DataGridView grid) =>
+            grid.Rows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Column"].Value).ToArray();
+
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();
 
         // RebarX's content over a window's view whose handle is never made, with a form, never shown, for the page's body.
