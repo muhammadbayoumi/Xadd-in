@@ -95,6 +95,7 @@ namespace mbiXaddin
             this.mnuShc = this.Factory.CreateRibbonMenu();
             this.mnuScd = this.Factory.CreateRibbonMenu();
             this.mnuRics = this.Factory.CreateRibbonMenu();
+            this.mnuGuides = this.Factory.CreateRibbonMenu();
             this.group11 = this.Factory.CreateRibbonGroup();
             this.mnuEgypt = this.Factory.CreateRibbonMenu();
             this.grpSaudiArabia = this.Factory.CreateRibbonGroup();
@@ -597,6 +598,7 @@ namespace mbiXaddin
             this.grpCodesLibrary.Items.Add(this.mnuShc);
             this.grpCodesLibrary.Items.Add(this.mnuScd);
             this.grpCodesLibrary.Items.Add(this.mnuRics);
+            this.grpCodesLibrary.Items.Add(this.mnuGuides);
             this.grpCodesLibrary.Label = "Codes && Standards";
             this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
@@ -653,6 +655,15 @@ namespace mbiXaddin
             this.mnuRics.Name = "mnuRics";
             this.mnuRics.ShowImage = true;
             this.mnuRics.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuGuides
+            // 
+            this.mnuGuides.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuGuides.Dynamic = true;
+            this.mnuGuides.Label = "Guides && Books";
+            this.mnuGuides.Name = "mnuGuides";
+            this.mnuGuides.ShowImage = true;
+            this.mnuGuides.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // group11
             // 
@@ -952,6 +963,7 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuShc;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuScd;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuRics;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuGuides;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group8;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuMaterial;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuLabor;

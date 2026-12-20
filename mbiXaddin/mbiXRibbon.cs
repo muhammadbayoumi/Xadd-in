@@ -290,6 +290,7 @@ namespace mbiXaddin
             _ribbon.BindMenu(this.mnuShc);
             _ribbon.BindMenu(this.mnuScd);
             _ribbon.BindMenu(this.mnuRics);
+            _ribbon.BindMenu(this.mnuGuides);
         }
 
         // ═══════════════════════════════════════════════════════════

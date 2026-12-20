@@ -110,6 +110,11 @@
       "ForceRefresh": true
     },
     {
+      "ControlName": "mnuGuides",
+      "FileName": "mnuGuides/files.png",
+      "ForceRefresh": true
+    },
+    {
       "ControlName": "mnuRepository",
       "FileName": "mnuRepository/folder.png"
     },
