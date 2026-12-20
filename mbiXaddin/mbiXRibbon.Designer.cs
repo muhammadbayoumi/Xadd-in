@@ -591,7 +591,7 @@ namespace mbiXaddin
             this.grpCodesLibrary.Items.Add(this.mnuEurocode);
             this.grpCodesLibrary.Items.Add(this.mnuAashto);
             this.grpCodesLibrary.Items.Add(this.mnuSbc);
-            this.grpCodesLibrary.Label = "Codes Library";
+            this.grpCodesLibrary.Label = "Codes && Standards";
             this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
             // mnuEurocode
