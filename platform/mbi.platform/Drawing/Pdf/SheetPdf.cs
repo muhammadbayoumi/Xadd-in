@@ -13,8 +13,8 @@ namespace mbi.platform.drawing.pdf
     /// <item>The viewports are drawn in the sheet's order, each scene's layers and shapes in theirs. Every point goes through
     /// the viewport's <see cref="PaperTransform.ToPaper"/>, and a line, an arc and a fill are cut to the viewport's
     /// rectangle (<see cref="PaperTransform.VisibleWorld"/>) first. A label, a dimension, a marker and a symbol are
-    /// written whole when its anchor (a dimension's two points) lies in the viewport, and left out when it does not, as
-    /// the CAD writer does (#1200); the page then clips each viewport to its rectangle, so nothing reaches past it.</item>
+    /// written whole when any of it may show in the viewport, as the screen culls it (<see cref="Culling"/>), and left
+    /// out when none can; the page clips each viewport to its rectangle, so nothing reaches past it.</item>
     /// <item>A line prints at <see cref="PrintPalette.WeightMm"/> of its role; a hatch's, a dimension's, a leader's and a
     /// symbol's lines at <see cref="PrintPalette.ThinMm"/>. A stroke's own width is not used on paper. A dashed kind is
     /// <see cref="LinePattern.Dip"/> in millimetres.</item>
@@ -144,21 +144,26 @@ namespace mbi.platform.drawing.pdf
                         Area(area, paper, window);
                         return;
                     case Label label:
-                        if (window.Contains(label.Anchor)) Text(label, paper);
+                        if (Shows(label, paper, window)) Text(label, paper);
                         return;
                     case Dimension dimension:
-                        if (window.Contains(dimension.From) && window.Contains(dimension.To)) Measure(dimension, paper);
+                        if (Shows(dimension, paper, window)) Measure(dimension, paper);
                         return;
                     case Marker marker:
-                        if (window.Contains(marker.Point)) Mark(marker, paper);
+                        if (Shows(marker, paper, window)) Mark(marker, paper);
                         return;
                     case Symbol symbol:
-                        if (window.Contains(symbol.Anchor)) Sign(symbol, paper);
+                        if (Shows(symbol, paper, window)) Sign(symbol, paper);
                         return;
                     default:
                         throw new InvalidOperationException("The PDF writer has no drawing for " + primitive.GetType().Name + ".");
                 }
             }
+
+            // Whether any of a label, a dimension, a marker or a symbol may show in the viewport, as the screen culls it
+            // (Culling.Grown): it is then written whole, and the viewport's clip cuts what reaches past.
+            private static bool Shows(Primitive primitive, PaperTransform paper, Bounds window)
+                => Culling.Grown(primitive, paper.View).Intersects(window);
 
             // A polyline cut to the viewport, stroked as one path: a subpath a piece, closed where the viewport holds a
             // closed one whole.

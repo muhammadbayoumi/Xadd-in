@@ -324,14 +324,31 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal(1, Count(content, "q\n"));
         }
         [Fact]
-        public void Text_whose_anchor_lies_outside_its_viewport_is_left_out()
+        public void Text_wholly_outside_its_viewport_is_left_out()
         {
             Sheet sheet = ModelOnly(Dimensions, 1,
-                new Label(default(EntityRef), new Point2(3, 0), "OUT", 3.5, SizeUnit.Paper, LabelAlignment.Centre, 0, Dimensions),
-                new Dimension(default(EntityRef), new Point2(0, 0), new Point2(3, 0), 0.5, "3000", 3.5, SizeUnit.Paper, null, Dimensions));
+                new Label(default(EntityRef), new Point2(5, 0), "OUT", 3.5, SizeUnit.Paper, LabelAlignment.Centre, 0, Dimensions),
+                new Dimension(default(EntityRef), new Point2(5, 0), new Point2(8, 0), 0.5, "3000", 3.5, SizeUnit.Paper, null, Dimensions));
 
             Assert.Equal("", SheetPdf.TextOf(sheet));
             Assert.DoesNotContain("BT", ContentOf(sheet));
+        }
+
+        [Fact]
+        public void What_reaches_into_its_viewport_from_outside_is_written_and_cut_by_the_clip()
+        {
+            // The viewport ends at 2.5 m (120 mm). A 1.2 m dot centred at 2.6 m spans 110 to 134 mm, and a label anchored at
+            // 2.55 m, aligned on its right, runs back over the edge: both show in part on screen, so both are written.
+            Sheet sheet = ModelOnly(Bars, 1,
+                new Marker(default(EntityRef), new Point2(2.6, 0), MarkerKind.Dot, 1.2, SizeUnit.World, Bars),
+                new Label(default(EntityRef), new Point2(2.55, 0), "P1", 3.5, SizeUnit.Paper, LabelAlignment.TopRight, 0, Bars));
+
+            string content = ContentOf(sheet);
+
+            Assert.Equal("P1", SheetPdf.TextOf(sheet));
+            Assert.Contains("0 g\n134 70 m\n", content);
+            Assert.Contains("BT\n", content);
+            Assert.StartsWith("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\nq\n20 20 100 100 re\nW* n\n", content);
         }
 
         [Fact]
