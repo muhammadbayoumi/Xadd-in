@@ -39,6 +39,10 @@ namespace Platform.Tests.Drawing
                 new Label(Entity("halo-label"), P(0, 0), "A", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomCentre, 0, "drawing.annotation", true),
                 new Symbol(Entity("symbol"), SymbolKind.NorthArrow, P(0, 0), 24),
                 new Symbol(Entity("scale-bar"), SymbolKind.ScaleBar, P(0, 0), 24),
+                // A dimension (#141 phase 2): the distance from (0, 0) to (2, 0) on a line half a metre below it, its
+                // text on the line; and one a tenth of a metre long, whose text hangs half a metre up over a leader.
+                new Dimension(Entity("dimension"), P(0, 0), P(2, 0), -0.5, "2000", Pick(unit, 12, 3, 0.4), unit, null, "drawing.annotation"),
+                new Dimension(Entity("dimension-away"), P(0, 0), P(0.1, 0), 0, "75", Pick(unit, 12, 3, 0.4), unit, P(0.05, 0.5), "drawing.annotation"),
             };
         }
 
@@ -69,6 +73,15 @@ namespace Platform.Tests.Drawing
                     // Measured from the drawing itself, as no rule bounds it, so a letter, tick or label drawn past the
                     // size is seen here.
                     return SymbolDrawn(symbol, view);
+                case Dimension dimension:
+                    // Its lines and ticks reach 6.5 DIP past its points: an extension line's 6 past the dimension line
+                    // and half its 1 DIP; a tick 4 x sqrt(2) and half its 1.6, which is 6.46. Its text follows the
+                    // label's rule, and its halo's band is always there (#141 phase 2), from an anchor among those points.
+                    string[] text = dimension.Text.Split('\n');
+                    double size = Pixels(dimension.Size, dimension.Unit, view);
+                    double across = text.Max(line => line.Length) * 1.36 * size, up = text.Length * 1.33 * size;
+                    return Math.Max(Pixels(6.5, SizeUnit.Device, view),
+                                    Math.Sqrt(across * across + up * up) + Pixels(Label.HaloDip, SizeUnit.Device, view));
                 default:
                     throw new InvalidOperationException("No drawing rule for " + primitive.GetType().Name + ".");
             }
@@ -138,6 +151,19 @@ namespace Platform.Tests.Drawing
                     return Bounds.Of(label.Anchor);
                 case Symbol symbol:
                     return Bounds.Of(symbol.Anchor);
+                case Dimension dimension:
+                    // Its two ends by hand: from and to moved by the offset along the unit normal to the left of
+                    // from -> to. Not through DimensionLayout, which is what the dimension is held to.
+                    double dx = dimension.To.X - dimension.From.X, dy = dimension.To.Y - dimension.From.Y;
+                    double leftX = -dy / Math.Sqrt(dx * dx + dy * dy), leftUp = dx / Math.Sqrt(dx * dx + dy * dy);
+                    var points = new List<Point2>
+                    {
+                        dimension.From, dimension.To,
+                        new Point2(dimension.From.X + dimension.Offset * leftX, dimension.From.Y + dimension.Offset * leftUp),
+                        new Point2(dimension.To.X + dimension.Offset * leftX, dimension.To.Y + dimension.Offset * leftUp),
+                    };
+                    if (dimension.TextAt.HasValue) points.Add(dimension.TextAt.Value);
+                    return Bounds.Of(points);
                 default:
                     throw new InvalidOperationException("No geometry for " + primitive.GetType().Name + ".");
             }

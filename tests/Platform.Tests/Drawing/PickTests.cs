@@ -95,6 +95,7 @@ namespace Platform.Tests.Drawing
                         goesLeft = false;
                         ink = 24;
                         break;
+                    case Dimension _: continue; // picked on its line and its text in DimensionTests
                     default:
                         throw new InvalidOperationException("No probe for " + sample.GetType().Name + ".");
                 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Security;
@@ -179,6 +180,14 @@ namespace Platform.Tests.Drawing
                     return;
                 case Symbol symbol:
                     SymbolAt(svg, f.X(symbol.Anchor.X), f.Y(symbol.Anchor.Y), symbol.Size, symbol.Size / f.K, symbol);
+                    return;
+                case Dimension dimension:
+                    // A picture pixel is one DIP: the parts are laid out for a view of the frame's scale and exaggeration at 96 DPI.
+                    foreach (Primitive part in dimension.Parts(new ViewTransform(f.K, f.Ve, new Point2(0, 0), new Size(1, 1), 96)))
+                    {
+                        Shape(svg, f, part);
+                    }
+
                     return;
                 default:
                     throw new InvalidOperationException("No picture for " + primitive.GetType().Name + ".");

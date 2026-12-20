@@ -267,6 +267,13 @@ namespace mbi.platform.drawing
                 case Symbol symbol:
                     SymbolAt(g, view, symbol, pens, over ?? palette.Ink);
                     return;
+                case Dimension dimension:
+                    foreach (Primitive part in dimension.Parts(view))
+                    {
+                        Shape(g, view, window, part, pens, over, widen);
+                    }
+
+                    return;
                 default:
                     throw new InvalidOperationException("The renderer has no drawing for " + primitive.GetType().Name + ".");
             }
