@@ -142,7 +142,7 @@ namespace mbi.platform.drawing
                 case Polyline line: return PolylineDistance(line, point, view);
                 case Polygon area: return PolygonDistance(area, point, view);
                 case Arc arc: return ArcDistance(arc, point, view, most);
-                case Dimension dimension: return dimension.Parts(view).Min(part => Measure(part, view, point, measure, most));
+                case Dimension dimension: return dimension.Parts(view).Select(part => Measure(part, view, point, measure, most)).DefaultIfEmpty(double.PositiveInfinity).Min();
                 default: throw new InvalidOperationException("No hit test for " + shape.GetType().Name + ".");
             }
         }

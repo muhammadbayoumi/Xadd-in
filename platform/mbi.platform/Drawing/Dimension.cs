@@ -81,6 +81,15 @@ namespace mbi.platform.drawing
         public IReadOnlyList<Primitive> Parts(ViewTransform view)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
+
+            // Zoomed so far out that an overshoot's 6 DIP, the furthest a part reaches past the points in either axis,
+            // carries a point past the scene's edge, or so that the dimension line is shorter on the device than any
+            // tick can take a direction from, the dimension is far under a pixel: it draws nothing (#1208 gate, MUST-1).
+            (Point2 A, Point2 B) ends = DimensionLayout.Ends(From, To, Offset);
+            double reach = DimensionLayout.OvershootDip * view.Dpi / 96 / Math.Min(view.Scale, view.ScaleUp);
+            double far = Math.Max(Math.Max(Far(From), Far(To)), Math.Max(Far(ends.A), Far(ends.B)));
+            double across = Math.Abs(ends.B.X - ends.A.X) * view.Scale, up = Math.Abs(ends.B.Y - ends.A.Y) * view.ScaleUp;
+            if (far + reach > Scene.MostCoordinate || Math.Max(across, up) < LeastDevice) return new Primitive[0];
             return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, Role, view);
         }
 
@@ -88,6 +97,12 @@ namespace mbi.platform.drawing
         // device, squared and rooted in double, and a length that underflows when squared leaves them none: the parts then
         // hold points that are not numbers. At the least scale a view draws (ViewTransform.LeastScale), the square root of
         // double.Epsilon metres is the least whose square is not 0.
+        // The shortest dimension line, in device pixels, that Parts lays out: far under a pixel, and far over the
+        // length whose square underflows.
+        private const double LeastDevice = 1e-100;
+
+        private static double Far(Point2 point) => Math.Max(Math.Abs(point.X), Math.Abs(point.Y));
+
         private static readonly double LeastLength = Math.Sqrt(double.Epsilon) / ViewTransform.LeastScale;
 
         // The checks, each after the ones before it, then the bounds: the rectangle of the two points, the dimension line's
@@ -113,7 +128,7 @@ namespace mbi.platform.drawing
             // when the points are a hair apart: the line then has no length.
             (Point2 A, Point2 B) ends = DimensionLayout.Ends(from, to, offset);
             if (ends.A == ends.B) throw new ArgumentException("A dimension's two ends are different points.", nameof(to));
-            Point2 a = ends.A, b = ends.B;
+            Point2 a = Require.Point(ends.A, nameof(offset)), b = Require.Point(ends.B, nameof(offset));
 
             Require.Text(text, nameof(text));
             Require.Size(size, nameof(size));

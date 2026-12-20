@@ -278,6 +278,33 @@ namespace Platform.Tests.Drawing
             PictureCheck.WriteOrCompare("dimensions", drawn);
         }
 
+        [Fact]
+        public void A_dimension_past_the_scene_s_edge_is_refused_or_laid_out_as_nothing()
+        {
+            // An end moved past the scene's edge by the offset is refused (#1208 gate, SHOULD-1).
+            Assert.Equal("offset", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(0, 9e8), P(1, 9e8), offset: 5e8)).ParamName);
+
+            // Points on the edge take a dimension, but its overshoot and ticks would pass it: nothing is laid out.
+            Dimension edge = Make(P(0, 1e9), P(1, 1e9), offset: 0);
+            Assert.Empty(edge.Parts(View()));
+
+            // Zoomed out to 1e-9 pixels a metre, 6 DIP are more metres than the scene holds (#1208 gate, MUST-1): the
+            // dimension lays out nothing, draws without a throw, and is picked nowhere.
+            var far = new ViewTransform(1e-9, 1, new Point2(0, 0), new Size(100, 100), 96);
+            Dimension dimension = TheDimension();
+            Assert.Empty(dimension.Parts(far));
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = SceneRendererTests.Draw(Scene(dimension), far, renderer))
+            {
+                Assert.False(Inked(picture, 50, 50));
+            }
+            Assert.Equal(double.PositiveInfinity, HitTesting.Distance(dimension, far, new Point2(0, -20), HitTestingTests.Box));
+
+            // A line an ulp or so long, after a huge offset, at the least scale: nothing, not a tick with no direction.
+            Dimension hair = Make(P(5.57232282854849e-150, 0), P(7.928612624962455e-150, 1.898877200520926e-293), offset: 922551175.026658);
+            Assert.Empty(hair.Parts(new ViewTransform(1e-12, 1, new Point2(0, 0), new Size(100, 100), 96)));
+        }
+
         // The additions page's pile with its lap, as HatchTests draws it, and its two dimensions
         // (docs/platform/pages/2026-12-10-drawing-additions/build.py): the lap's length on a line 0.4 m to the right of
         // the pile, and a clear spacing of 75 mm placed a metre above its own line, over a leader.
