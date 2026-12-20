@@ -193,5 +193,30 @@ namespace Platform.Tests.Drawing
             Assert.Equal("size", Assert.Throws<ArgumentNullException>(() => SheetFrame.GridReference(null, 10, new Point2(400, 300))).ParamName);
             Assert.Equal("point", Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.GridReference(SheetSize.A1, 10, new Point2(2e9, 0))).ParamName);
         }
+
+        [Fact]
+        public void The_grid_refuses_what_the_frame_refuses_and_a_margin_narrower_than_its_text()
+        {
+            foreach (double margin in new[] { double.NaN, 297, 3.49 })
+            {
+                Assert.Equal("marginMm", Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.BuildGrid(SheetSize.A1, margin)).ParamName);
+                Assert.Equal("marginMm", Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.GridReference(SheetSize.A1, margin, new Point2(400, 300))).ParamName);
+            }
+
+            Assert.Equal("sheet.grid", SheetFrame.BuildGrid(SheetSize.A1, 3.5).Id);
+            Assert.NotNull(SheetFrame.GridReference(SheetSize.A1, 3.5, new Point2(400, 300)));
+        }
+
+        [Fact]
+        public void A_sheet_with_more_grid_rows_than_letters_is_refused()
+        {
+            // 1300 mm high at a 10 mm margin: 2 * round(1280 / 100) = 26 rows, two more than the 24 letters.
+            var square = new SheetSize("Square", 1300, 1300);
+
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.BuildGrid(square, 10));
+            Assert.Equal("size", error.ParamName);
+            Assert.Contains("The sheet has more grid rows than letters.", error.Message);
+            Assert.Equal("size", Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.GridReference(square, 10, new Point2(400, 300))).ParamName);
+        }
     }
 }

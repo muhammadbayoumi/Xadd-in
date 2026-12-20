@@ -177,5 +177,15 @@ namespace Platform.Tests.Drawing
             var roles = new[] { SheetRoles.Frame, SheetRoles.TableBorder, SheetRoles.TableRule, SheetRoles.Text, SheetRoles.Grid };
             Assert.Equal(5, roles.Distinct().Count());
         }
+
+        [Fact]
+        public void A_table_s_labels_take_its_text_size()
+        {
+            Layer table = SheetTable.Build("rev", new Point2(500, 200), Rows(), 3.5);
+
+            Label[] labels = table.Primitives.OfType<Label>().ToArray();
+            Assert.Equal(5, labels.Length);
+            Assert.All(labels, label => Assert.Equal(3.5, label.Size, Digits));
+        }
     }
 }
