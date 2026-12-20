@@ -14,13 +14,14 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
-## Unreleased
+## 1.0.1.88
 
 - When a settings row is repeated by mistake, the add-in now uses the first copy every time, whether Excel starts online or offline. An export view repeated this way no longer shows twice in its menu.
 - A data source listed twice by mistake under one name is now downloaded once, from its first row, and the add-in uses that same row online and offline. Data the second row downloaded before stays on your device. The mistake is written to the log as an error, so it can be fixed in the settings sheet.
 - The Repository tab has a new SBC button after AASHTO, with the Saudi flag. It holds the Saudi Building Code (the 2024 and 2018 editions) and the building requirements and guides of the Ministry of Municipalities and Housing.
 - The Eurocode button in the Repository tab is now named "Eurocode", the same as in the settings sheet, so it no longer shows "Eurocodes" for a moment while Excel starts.
 - The Repository tab group that holds Eurocode, AASHTO and SBC is now named "Codes & Standards", since it also holds specifications, requirements and guides.
+- Diesel's click and History now show only the country chosen in Region on the RateX tab, and Global shows every country. When that country has no row, the sheet says so.
 
 ## 1.0.1.87
 
@@ -37,7 +38,6 @@ asks for a release. A release fails when its top heading is not its version. The
 - A settings row with a serious error is now left out every time, whether Excel starts online or offline. Before, it showed up online and disappeared offline.
 - A table whose data has not arrived yet now says so on its sheet, and how to get it, instead of opening empty.
 - Diesel on the RateX tab is now a split button: a click opens each country's latest price, and its arrow lists the table's other views, starting with History.
-- Diesel's click and History now show only the country chosen in Region on the RateX tab, and Global shows every country. When that country has no row, the sheet says so.
 
 ## 1.0.1.86
 
