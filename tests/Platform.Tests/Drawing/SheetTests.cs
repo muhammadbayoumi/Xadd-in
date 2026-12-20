@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using mbi.platform;
 using mbi.platform.drawing;
 using Xunit;
 
