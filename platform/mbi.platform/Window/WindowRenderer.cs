@@ -107,6 +107,28 @@ namespace mbi.platform.window
                 e.Graphics.DrawImage(check, r.X + (r.Width - check.Width) / 2, r.Y + (r.Height - check.Height) / 2, check.Width, check.Height);
         }
 
+        // MOCK #1194: A2.3's Export split: Supabase's outline button (1-pixel border, the pack's hover fill under the part
+        // pointed at) with a 1-pixel line between its words and its ▾.
+        protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            var split = (ToolStripSplitButton)e.Item;
+            var all = new Rectangle(0, 0, split.Width - 1, split.Height - 1);
+            if (split.ButtonSelected || split.DropDownButtonSelected || split.ButtonPressed || split.DropDownButtonPressed)
+            {
+                Rectangle part = split.DropDownButtonSelected || split.DropDownButtonPressed ? split.DropDownButtonBounds : split.ButtonBounds;
+                using (var fill = new SolidBrush(split.ButtonPressed || split.DropDownButtonPressed ? _theme.Pressed : _theme.Hover))
+                    e.Graphics.FillRectangle(fill, part);
+            }
+            using (var pen = new Pen(_theme.Border))
+            {
+                e.Graphics.DrawRectangle(pen, all);
+                int x = split.DropDownButtonBounds.Left;
+                e.Graphics.DrawLine(pen, x, 0, x, split.Height - 1);
+            }
+            DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, split, split.DropDownButtonBounds, _theme.IconForeground, ArrowDirection.Down));
+            DrawFocus(e);
+        }
+
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
         {
             base.OnRenderButtonBackground(e);

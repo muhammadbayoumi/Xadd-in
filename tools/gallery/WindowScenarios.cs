@@ -140,6 +140,61 @@ namespace mbi.gallery
                 yield return Part5(pack.Item1 + "-p5-more-menu", pack.Item2, new[] { Sizes[2] }, WindowButtons.MoreId);
             }
             yield return Part5("contrast-p5-account-menu", null, new[] { Sizes[1], Sizes[2] }, WindowButtons.AccountId);
+            // MOCK #1194 (never merges): the split top row, with A2.3 as RebarX's Export split, closed and its menu open,
+            // in Clay (Claude's) and Mint (Supabase's), light and dark.
+            foreach (var pack in new[] { Tuple.Create("clay-light", PackRegistry.ClayLight), Tuple.Create("clay-dark", PackRegistry.ClayDark),
+                Tuple.Create("mint-light", PackRegistry.SupabaseLight), Tuple.Create("mint-dark", PackRegistry.SupabaseDark) })
+            {
+                yield return Mock1194(pack.Item1 + "-m1194-export", pack.Item2, new[] { Sizes[1], Sizes[2] }, false);
+                yield return Mock1194(pack.Item1 + "-m1194-export-menu", pack.Item2, new[] { Sizes[2] }, true);
+            }
+            yield return Mock1194("mint-light-m1194-split", PackRegistry.SupabaseLight, Sizes, false, export: false);
+            yield return Mock1194("mint-dark-m1194-split", PackRegistry.SupabaseDark, Sizes, false, export: false);
+            yield return Mock1194("contrast-m1194-export", null, new[] { Sizes[2] }, false);
+        }
+
+        // MOCK #1194: the window with the split row; A2.3 as the Export split where export is set; its menu opened once
+        // the window shows, as a press on its ▾ opens it.
+        private static Scenario Mock1194(string state, Pack pack, ScenarioSize[] sizes, bool openMenu, bool export = true)
+        {
+            ToolStripSplitButton[] opened = new ToolStripSplitButton[1];
+            return new Scenario(
+                Surface,
+                state,
+                sizes,
+                ShowMode.Modeless,
+                () =>
+                {
+                    WindowView.MockExport = export;
+                    try
+                    {
+                        return Open(pack == null ? WindowTheme.Contrast() : WindowTheme.From(pack), null, false, SidebarCollapse.Hidden,
+                            FixtureAccount, pageActions: true);
+                    }
+                    finally
+                    {
+                        WindowView.MockExport = false;
+                    }
+                },
+                form => form.Visible && (!openMenu || (opened[0] != null && opened[0].DropDown.Visible)),
+                Markers,
+                form =>
+                {
+                    opened[0] = null;
+                    if (!openMenu) return;
+                    form.Shown += (s, e) => form.BeginInvoke((Action)(() =>
+                    {
+                        foreach (Control part in Descendants(form))
+                        {
+                            var split = (part as ToolStrip)?.Items[WindowButtons.ShareId] as ToolStripSplitButton;
+                            if (split == null) continue;
+                            split.ShowDropDown();
+                            opened[0] = split;
+                            return;
+                        }
+                        throw new InvalidOperationException("The window has no Export split.");
+                    }));
+                });
         }
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView> Views =

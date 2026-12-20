@@ -58,6 +58,10 @@ namespace mbi.platform.window
         private string _fullTitle;
         private Font _text;
         private Font _bold;
+        // MOCK #1194 (never merges): the navigation header's width, the open sidebar's, or 0 for one undivided row.
+        private int _navWidth;
+        /// <summary>MOCK #1194: the gallery's switch for A2.3 drawn as RebarX's Export split.</summary>
+        internal static bool MockExport;
 
         /// <param name="theme">The colours.</param>
         /// <param name="a1">The window's part A1, whose places the row draws.</param>
@@ -157,6 +161,17 @@ namespace mbi.platform.window
                         _main.Click += (s, e) => { _mainSlot.Press(); DrawButtons(); };
                         _a2End.Items.Add(_main);
                         break;
+                    case "A2.3" when MockExport:
+                        var export = new ToolStripSplitButton("Export PDF")
+                        {
+                            Name = WindowButtons.ShareId,
+                            DisplayStyle = ToolStripItemDisplayStyle.Text,
+                            AutoToolTip = false,
+                            AccessibleName = "Export PDF",
+                        };
+                        export.DropDownItems.Add(new ToolStripMenuItem("Export CAD (DWG + DXF)"));
+                        _a2End.Items.Add(export);
+                        break;
                     case "A2.3":
                     case "A2.5":
                         _a2End.Items.Add(SlotButton(slot));
@@ -214,6 +229,16 @@ namespace mbi.platform.window
             if (_sidebarOpen == open) return;
             _sidebarOpen = open;
             DrawButtons();
+        }
+
+        /// <summary>MOCK #1194: the open sidebar's width in pixels, edge included, or 0 when it is not open beside the page.</summary>
+        public void SetNavigationWidth(int pixels)
+        {
+            pixels = Math.Max(0, pixels);
+            if (_navWidth == pixels) return;
+            _navWidth = pixels;
+            PerformLayout();
+            Invalidate(true);
         }
 
         /// <summary>Whether a point on the screen lies on the sidebar toggle: a press there is the toggle's, not outside the sidebar.</summary>
@@ -297,7 +322,9 @@ namespace mbi.platform.window
             int width = _caption.PixelWidth;
             _caption.Bounds = new Rectangle(Math.Max(0, ClientSize.Width - width), 0, width, height);
             int a1 = Math.Min(_a1.PreferredSize.Width, Math.Max(0, ClientSize.Width - width));
-            _a1.Bounds = new Rectangle(0, 0, a1, height);
+            _a1.Bounds = new Rectangle(0, 0, _navWidth > 0 ? Math.Min(a1, _navWidth - 1) : a1, height);
+            // MOCK #1194: the content header starts at the sidebar's edge, A2.1's words 16 in from it as A1's are.
+            if (_navWidth > a1) a1 = _navWidth + Scale(StartPad - ItemGap);
             // D1.end sits just before A3, and gives way to A1 where the row is too narrow for both.
             int endWidth = _end.Items.Count == 0 ? 0 : _end.PreferredSize.Width;
             int endLeft = Math.Max(a1, _caption.Left - endWidth);
@@ -316,7 +343,12 @@ namespace mbi.platform.window
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(_theme.Background);
-            using (var line = new SolidBrush(_theme.Border)) e.Graphics.FillRectangle(line, 0, Height - 1, Width, 1);
+            using (var line = new SolidBrush(_theme.Border))
+            {
+                e.Graphics.FillRectangle(line, 0, Height - 1, Width, 1);
+                // MOCK #1194: the sidebar's edge runs up through the row to the window's top.
+                if (_navWidth > 0) e.Graphics.FillRectangle(line, _navWidth - 1, 0, 1, Height);
+            }
         }
 
         protected override void Dispose(bool disposing)
@@ -362,6 +394,13 @@ namespace mbi.platform.window
                 _main.Padding = new Padding(Scale(TextPad), 0, Scale(TextPad), 0);
                 _main.Text = _mainSlot.Label ?? WindowWords.Of(_mainSlot.Id);
                 SlotLook.PutState(_main, _mainSlot, _main.Text);
+            }
+            if (_a2End.Items[WindowButtons.ShareId] is ToolStripSplitButton split)
+            {
+                split.Margin = new Padding(0, margin, Scale(ItemGap), margin);
+                split.Padding = new Padding(Scale(TextPad), 0, Scale(2), 0);
+                split.Height = size;
+                split.ForeColor = _theme.Foreground;
             }
             _title.ForeColor = _theme.Foreground;
             _title.Margin = new Padding(Scale(ItemGap), 0, 0, 0);

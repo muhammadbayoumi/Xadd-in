@@ -143,6 +143,9 @@ namespace mbi.platform.window
             ApplyDpi(window.Dpi);
         }
 
+        /// <summary>MOCK #1194 (never merges): the gallery's switch for A2.3 drawn as RebarX's Export split.</summary>
+        public static bool MockExport { get => TopRow.MockExport; set => TopRow.MockExport = value; }
+
         /// <inheritdoc/>
         public Control Root => _root;
 
@@ -474,6 +477,8 @@ namespace mbi.platform.window
         private void OnShared(object sender, EventArgs e)
         {
             _top.SetSidebarOpen(_width.SidebarOpen);
+            // MOCK #1194: the navigation header is as wide as the sidebar beside the page, at its full width only.
+            _top.SetNavigationWidth(_width.SidebarOpen && !_width.SidebarCompact && !_width.SidebarOverPage ? _width.Sidebar.Width : 0);
             _top.SetPanels(_width.SidePaneOpen, _width.ActivityPanelOpen);
             _sidebar.SetCompact(_width.SidebarCompact);
         }
