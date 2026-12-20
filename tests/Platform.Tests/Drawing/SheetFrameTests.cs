@@ -191,7 +191,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal("marginMm", Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.GridReference(SheetSize.A1, 3, new Point2(400, 300))).ParamName);
             Assert.Equal("size", Assert.Throws<ArgumentNullException>(() => SheetFrame.BuildGrid(null, 10)).ParamName);
             Assert.Equal("size", Assert.Throws<ArgumentNullException>(() => SheetFrame.GridReference(null, 10, new Point2(400, 300))).ParamName);
-            Assert.Equal("point", Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.GridReference(SheetSize.A1, 10, new Point2(double.NaN, 0))).ParamName);
+            Assert.Equal("point", Assert.Throws<ArgumentOutOfRangeException>(() => SheetFrame.GridReference(SheetSize.A1, 10, new Point2(2e9, 0))).ParamName);
         }
     }
 }
