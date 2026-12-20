@@ -31,6 +31,15 @@ namespace mbi.platform.window
         private string _emptyText = TableEditorWords.Pending;
         private PageChoice _emptyChoice;
         private PageAction _emptyAction;
+        // The room, logical px, an empty table keeps for its empty state when a page sizes it to its rows.
+        private const int EmptyRoom = 96;
+        // The heading over the grid, made at the first caption; its font is the table's, in semibold.
+        private Label _caption;
+        private Font _captionFont;
+        // A relayout of the page is posted and not yet run: the rows that change meanwhile need no other.
+        private bool _relayoutPending;
+        // ApplyDpi is sizing the grid, and lays the page out once when it is done.
+        private bool _applyingDpi;
 
         /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
         /// <param name="schema">The table.</param>
@@ -48,7 +57,15 @@ namespace mbi.platform.window
             // Rows change only through Bind and BeginLoading, which show or hide the empty state themselves (#975's gate: the
             // grid's own row events fire mid-read, before its loading flag is set). The input part, which adds rows of its
             // own, wires its rows to ShowEmpty with its tests. A new header height (a DPI, a font) moves the empty state.
-            _editor.ColumnHeadersHeightChanged += (s, e) => PlaceEmpty();
+            _editor.ColumnHeadersHeightChanged += (s, e) =>
+            {
+                PlaceEmpty();
+                Parent?.PerformLayout();
+            };
+            // A row that grows (a font, the grid sizing its rows once shown) changes the height a page gives the table. The
+            // grid sets each row's height in turn, so the page is laid out once, after them, not once a row (#987's gate,
+            // performance MUST-1); a DPI change lays it out itself (ApplyDpi).
+            _editor.RowHeightChanged += (s, e) => RelayoutSoon();
             ApplyDpi(dpi);
         }
 
@@ -94,6 +111,56 @@ namespace mbi.platform.window
         /// <summary>Whether the empty state shows: the table holds no row and is not being read.</summary>
         public bool ShowsEmpty => _emptyShown;
 
+        /// <summary>
+        /// The heading drawn over the grid, in the window's colours, for a page that holds more than one table, such as
+        /// RebarX's Cage and its three zone tables (R4, #310). Null or empty shows none, which is the default.
+        /// </summary>
+        public string Caption
+        {
+            get => _caption != null && _caption.Text.Length > 0 ? _caption.Text : null;
+            set
+            {
+                string text = string.IsNullOrEmpty(value) ? string.Empty : value;
+                if (_caption == null)
+                {
+                    if (text.Length == 0) return;
+                    _caption = new Label { Dock = DockStyle.Top, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+                    // Added after the grid, so it is docked first, at the top, and the grid fills what is left.
+                    Controls.Add(_caption);
+                    LookCaption();
+                }
+                _caption.Text = text;
+                _caption.Visible = text.Length > 0;
+                PlaceEmpty();
+                Parent?.PerformLayout();
+            }
+        }
+
+        /// <summary>
+        /// The height that shows the whole table at the width proposed: its heading, its column headers, every row, and the
+        /// horizontal scroll bar when the columns are wider; with no row, room for the empty state. A page that stacks tables
+        /// gives each this height, so that none runs into the next one's heading and none leaves empty room (RebarX's Cage, the
+        /// owner's fix on #310 -7881554240).
+        /// </summary>
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            // Visible reads false until the window shows, so a caption counts by its words.
+            int height = _caption != null && _caption.Text.Length > 0 ? _caption.Height : 0;
+            if (_editor.ColumnHeadersVisible) height += _editor.ColumnHeadersHeight;
+            int rows = _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+            height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
+            int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
+            int columns = _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
+                          + (_editor.RowHeadersVisible ? _editor.RowHeadersWidth : 0);
+            if (columns > width) height += SystemInformation.HorizontalScrollBarHeight;
+            // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.
+            height += FrameHeight(_editor.BorderStyle);
+            return new Size(width, height);
+        }
+
+        /// <summary>The heading over the grid, for tests and the gallery; null until a caption is set.</summary>
+        internal Label CaptionControl => _caption;
+
         /// <summary>The empty state, for tests and the gallery's markers; null until the view is made.</summary>
         internal Control EmptyStateControl => _empty;
 
@@ -104,6 +171,7 @@ namespace mbi.platform.window
         {
             _editor.Bind(snapshot);
             ShowEmpty();
+            Parent?.PerformLayout();
         }
 
         /// <summary>Covers the grid with the editor's skeleton while the table is read; the empty state waits for the read.</summary>
@@ -111,6 +179,7 @@ namespace mbi.platform.window
         {
             _editor.BeginLoading();
             ShowEmpty();
+            Parent?.PerformLayout();
         }
 
         /// <summary>
@@ -133,6 +202,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             _editor.Colours = TableEditorColours.For(theme);
+            LookCaption();
             RemakeEmpty();
         }
 
@@ -141,11 +211,45 @@ namespace mbi.platform.window
         internal void ApplyDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
-            _editor.ApplyDpi(_dpi);
-            Font old = _font;
-            _font = PageArea.NewFont(_dpi);
-            RemakeEmpty();
-            old?.Dispose();
+            // The grid sets every row's height: the page and the table wait, and are laid out once at the end (#987's gate,
+            // performance MUST-1: once a row was O(rows^2) on the UI thread for a stacked page).
+            Control parent = Parent;
+            parent?.SuspendLayout();
+            SuspendLayout();
+            _applyingDpi = true;
+            try
+            {
+                _editor.ApplyDpi(_dpi);
+                Font old = _font;
+                _font = PageArea.NewFont(_dpi);
+                LookCaption();
+                RemakeEmpty();
+                old?.Dispose();
+            }
+            finally
+            {
+                _applyingDpi = false;
+                ResumeLayout(false);
+                PerformLayout();
+                if (parent != null)
+                {
+                    parent.ResumeLayout(false);
+                    parent.PerformLayout();
+                }
+            }
+        }
+
+        // Posts one relayout of the page for the rows that change now. Before the handle is made nothing is posted: the
+        // table's first layout sizes it.
+        private void RelayoutSoon()
+        {
+            if (_applyingDpi || _relayoutPending || !IsHandleCreated) return;
+            _relayoutPending = true;
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                _relayoutPending = false;
+                if (!IsDisposed) Parent?.PerformLayout();
+            }));
         }
 
         /// <inheritdoc />
@@ -158,7 +262,11 @@ namespace mbi.platform.window
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _font?.Dispose();
+            if (disposing)
+            {
+                _font?.Dispose();
+                _captionFont?.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -188,6 +296,25 @@ namespace mbi.platform.window
                 }
         }
 
+        /// <summary>The height a grid's frame takes, top and bottom.</summary>
+        internal static int FrameHeight(BorderStyle style) =>
+            style == BorderStyle.FixedSingle ? 2 : style == BorderStyle.Fixed3D ? 2 * SystemInformation.Border3DSize.Height : 0;
+
+        // The heading in the window's colours and at its DPI: the table's font in semibold, with a gap above and below.
+        private void LookCaption()
+        {
+            if (_caption == null || _font == null) return;
+            Font old = _captionFont;
+            _captionFont = new Font(_font, FontStyle.Bold);
+            _caption.Font = _captionFont;
+            _caption.ForeColor = _theme.Foreground;
+            _caption.BackColor = _theme.Background;
+            int gap = DpiScale.ToPixels(8, _dpi);
+            _caption.Padding = new Padding(0, gap, 0, gap / 2);
+            _caption.Height = _captionFont.Height + gap + gap / 2;
+            old?.Dispose();
+        }
+
         private void ShowEmpty()
         {
             if (_empty == null) return;
@@ -201,7 +328,8 @@ namespace mbi.platform.window
         private void PlaceEmpty()
         {
             if (_empty == null) return;
-            int top = _editor.ColumnHeadersVisible ? Math.Min(_editor.ColumnHeadersHeight, ClientSize.Height) : 0;
+            int top = _editor.Top + (_editor.ColumnHeadersVisible ? _editor.ColumnHeadersHeight : 0);
+            top = Math.Min(top, ClientSize.Height);
             _empty.Bounds = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
         }
 

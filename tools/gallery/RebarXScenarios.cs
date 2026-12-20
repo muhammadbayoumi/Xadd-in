@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.window;
+using mbi.rebarx.ui;
+using mbi.window.core;
+using mbiXaddin.PlatformBridge;
+using Oxygen.Tokens;
+
+namespace mbi.gallery
+{
+    /// <summary>
+    /// RebarX's window, R4 step 1 (#310): the shipped WindowView mounted as ShellHost mounts it, holding RebarX's own content
+    /// (<see cref="RebarXContent"/>), which reads the gallery's sample tables and makes each page's tables through the
+    /// window. Each page of the tree in Clay light and Clay dark (Cage's three zone tables under their headings), the first
+    /// open of a workbook without RebarX's tables, and a page whose table the workbook does not hold. A page other than
+    /// the first is opened by selecting its row, which the tree takes as a pick (PageTree.OnAfterSelect).
+    /// </summary>
+    public static class RebarXScenarios
+    {
+        public const string Surface = "RebarX";
+
+        private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
+
+        public static IEnumerable<Scenario> All()
+        {
+            foreach (var pack in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
+            {
+                WindowTheme theme = WindowTheme.From(pack.Item2);
+                foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage, RebarXContent.SettingsPage })
+                    yield return Make(pack.Item1 + "-" + page, () => Open(theme, Samples(all: true)), page);
+                yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
+                yield return Make(pack.Item1 + "-pile-caps-missing", () => Open(theme, Samples(all: false)), RebarXContent.PileCapsPage);
+            }
+        }
+
+        private static Scenario Make(string state, Func<Form> open, string page) =>
+            new Scenario(Surface, state, Sizes, ShowMode.Modeless, open, form => form.Visible, Markers, page == null ? (Action<Form>)null : form => Pick(form, page));
+
+        // Selects the page's row in the tree, as UI Automation's Select would: the tree opens the page.
+        private static void Pick(Form form, string pageId)
+        {
+            TreeView tree = Descendants(form).OfType<TreeView>().First();
+            TreeNode[] found = tree.Nodes.Find(pageId, true);
+            if (found.Length != 1) throw new InvalidOperationException("RebarX's tree has no page '" + pageId + "'.");
+            tree.SelectedNode = found[0];
+        }
+
+        /// <summary>
+        /// The seven tables read from the gallery's samples; without <paramref name="all"/> Pile caps is missing, and with
+        /// <paramref name="none"/> every table is.
+        /// </summary>
+        private static Reader Samples(bool all, bool none = false)
+        {
+            var reader = new Reader();
+            if (none) return reader;
+            reader.Add(RebarXTables.Settings, TableEditorSamples.SettingsRows());
+            reader.Add(RebarXTables.PileTypes, TableEditorSamples.PileTypesRows());
+            reader.Add(RebarXTables.LongitudinalZones, TableEditorSamples.LongitudinalRows());
+            // Type, No., Length, Bar, Pitch.
+            reader.Add(RebarXTables.SpiralZones, new[]
+            {
+                Row("P1", 1, 3000, 12, 100), Row("P1", 2, 15000, 12, 150),
+                Row("P2", 1, 14000, 10, 150), Row("P3", 1, 10000, 10, 200),
+            });
+            // Type, No., Length, Bar, Spacing.
+            reader.Add(RebarXTables.RingZones, new[] { Row("P1", 1, 18000, 20, 2000), Row("P2", 1, 14000, 16, 2000) });
+            reader.Add(RebarXTables.Piles, TableEditorSamples.PilesRows());
+            // Cap, Thickness.
+            if (all) reader.Add(RebarXTables.PileCaps, new[] { Row("PC1", 1500), Row("PC2", 1200) });
+            return reader;
+        }
+
+        private static CellValue[] Row(params object[] cells) =>
+            cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();
+
+        private static Form Open(WindowTheme theme, Reader reader)
+        {
+            var owner = new Form { ShowInTaskbar = false };
+            ShellWindow window = null;
+            WindowView view = null;
+            RebarXContent content = null;
+            try
+            {
+                using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+                {
+                    window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
+                    IntPtr unused = window.Handle;
+                    view = new WindowView(window, theme, NativeWindowFrameApi.Instance, NativeControlThemeApi.Instance);
+                    content = new RebarXContent(new Context(view), reader);
+                    ShellViews.Mount(window, view, content.Content, content, new ShellViewInfo("RebarX", null, "Piles.xlsx", WindowScenarios.FixtureAccount));
+                    window.Tag = view;
+                }
+                WindowView shown = view;
+                RebarXContent held = content;
+                window.Disposed += (s, e) =>
+                {
+                    shown.Dispose();
+                    held.Dispose();
+                    owner.Dispose();
+                };
+                return window;
+            }
+            catch
+            {
+                view?.Dispose();
+                content?.Dispose();
+                window?.Dispose();
+                owner.Dispose();
+                throw;
+            }
+        }
+
+        private static IEnumerable<Marker> Markers(Form form)
+        {
+            yield return new Marker("The window", form);
+            foreach (Control part in Descendants(form))
+            {
+                if (part is TableView table)
+                {
+                    yield return new Marker("TableView", table);
+                    foreach (Control child in table.Controls)
+                    {
+                        if (child is Label caption && caption.Visible) yield return new Marker("Caption " + caption.Text, caption);
+                        if (table.ShowsEmpty && child.GetType().Name == "EmptyState") yield return new Marker("EmptyState under the headers", child);
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control grandchild in Descendants(child)) yield return grandchild;
+            }
+        }
+
+        /// <summary>The window's side of RebarX's content: its tables are the view's, as ShellContext makes them.</summary>
+        private sealed class Context : IShellContext
+        {
+            private readonly WindowView _view;
+
+            public Context(WindowView view)
+            {
+                _view = view;
+            }
+
+            public IWorkbookInfo Workbook => null;
+
+            public IShellDispatcher Dispatcher => null;
+
+            public mbi.platform.IDialogs Dialogs => null;
+
+            public mbi.platform.modules.IModuleLog Log => null;
+
+            public void Redraw()
+            {
+            }
+
+            public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);
+        }
+
+        /// <summary>The sample tables by id; a table not added is missing from the workbook.</summary>
+        private sealed class Reader : ITableReader
+        {
+            private readonly Dictionary<string, TableSnapshot> _tables = new Dictionary<string, TableSnapshot>(StringComparer.Ordinal);
+
+            public void Add(TableSchema schema, IEnumerable<IReadOnlyList<CellValue>> rows) => _tables[schema.TableId] = TableEditorSamples.Read(schema, rows);
+
+            public ReadResult Read(TableSchema schema)
+            {
+                TableSnapshot found;
+                return _tables.TryGetValue(schema.TableId, out found) ? ReadResult.Of(found) : ReadResult.Fail(WriteOutcome.Missing, null);
+            }
+        }
+    }
+}

@@ -198,6 +198,167 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_caption_heads_the_grid_in_the_windows_colours_and_the_empty_state_stays_under_the_headers()
+        {
+            // R4 step 1 (#310): RebarX's Cage holds three zone tables, each under its heading.
+            With(Light, (window, view, table) =>
+            {
+                Assert.Null(table.Caption);
+                Assert.Null(table.CaptionControl);
+                table.Caption = null;
+                Assert.Null(table.CaptionControl);
+
+                table.Caption = "Spiral";
+                table.PerformLayout();
+                Label caption = table.CaptionControl;
+                Assert.Equal("Spiral", table.Caption);
+                Assert.Equal(0, caption.Top);
+                Assert.Equal(caption.Bottom, table.Editor.Top);
+                Assert.Equal((Light.Foreground, Light.Background), (caption.ForeColor, caption.BackColor));
+                Assert.True(caption.Font.Bold);
+                Assert.Equal(table.Editor.Top + table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
+                Assert.Equal(table.ClientSize.Height, table.EmptyStateControl.Bottom);
+
+                view.ApplyTheme(Dark);
+                Assert.Equal((Dark.Foreground, Dark.Background), (caption.ForeColor, caption.BackColor));
+                float at96 = caption.Font.Size;
+                ChangeDpi(window, 144);
+                Assert.Equal(at96 * 1.5f, caption.Font.Size, 1);
+                table.PerformLayout();
+                Assert.Equal(caption.Bottom, table.Editor.Top);
+
+                // Cleared, the heading takes no room: the grid moves up to the top, and the height a page gives the table drops by
+                // the heading's (Visible itself reads false on a window never shown, so it proves nothing here).
+                Size wide = new Size(4000, 0);
+                int headed = table.GetPreferredSize(wide).Height;
+                table.Caption = "";
+                Assert.Null(table.Caption);
+                table.PerformLayout();
+                Assert.Equal(0, table.Editor.Top);
+                Assert.Equal(headed - caption.Height, table.GetPreferredSize(wide).Height);
+            });
+        }
+
+        [Fact]
+        public void A_tables_preferred_height_follows_its_rows_so_a_page_can_stack_tables()
+        {
+            // RebarX's Cage stacks three tables, each as high as its rows (the owner's fix, #310 -7881554240).
+            With(Light, (window, view, table) =>
+            {
+                Size wide = new Size(4000, 0);
+                int empty = table.GetPreferredSize(wide).Height;
+                Assert.True(empty >= table.Editor.ColumnHeadersHeight + 96, "an empty table keeps room for its empty state");
+
+                table.Bind(TwoPiles());
+                int two = table.GetPreferredSize(wide).Height;
+                int rows = table.Editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+                Assert.True(rows > 0);
+                Assert.Equal(table.Editor.ColumnHeadersHeight + rows + TableView.FrameHeight(table.Editor.BorderStyle), two);
+                Assert.Equal(2, TableView.FrameHeight(BorderStyle.FixedSingle));
+                Assert.Equal(0, TableView.FrameHeight(BorderStyle.None));
+
+                table.Caption = "Spiral";
+                Assert.Equal(two + table.CaptionControl.Height, table.GetPreferredSize(wide).Height);
+
+                // Stacked as a page stacks it (RebarX's Cage): in an AutoSize row it takes that height, at the row's width.
+                using (var stack = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 1, Width = 4000 })
+                {
+                    stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                    stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    TableView stacked = view.CreateTable(Piles);
+                    stacked.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                    stacked.AutoSize = true;
+                    stacked.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                    stack.Controls.Add(stacked, 0, 0);
+                    stacked.Bind(TwoPiles());
+                    stack.PerformLayout();
+                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
+                    Assert.True(stacked.Height >= table.Editor.ColumnHeadersHeight + rows);
+                }
+
+                // Narrower than its columns: the horizontal scroll bar is counted too.
+                Assert.Equal(two + table.CaptionControl.Height + SystemInformation.HorizontalScrollBarHeight,
+                             table.GetPreferredSize(new Size(10, 0)).Height);
+            });
+        }
+
+        [Fact]
+        public void A_dpi_change_lays_a_stacked_page_out_once_not_once_a_row()
+        {
+            // #987's gate, performance MUST-1: a DPI change sets every row's height, one RowHeightChanged each.
+            With(Light, (window, view, table) =>
+            {
+                using (var stack = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 1, Width = 4000 })
+                {
+                    stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                    stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    table.Parent.Controls.Add(stack);
+                    TableView stacked = view.CreateTable(Piles);
+                    stacked.AutoSize = true;
+                    stacked.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                    stack.Controls.Add(stacked, 0, 0);
+                    IntPtr made = stacked.Handle;
+                    // Bind lays the page out itself (#987's gate, tests SHOULD-2): no PerformLayout here.
+                    stacked.Bind(Read(Enumerable.Range(1, 40).Select(i => new[] { CellValue.FromText("P" + i), CellValue.FromNumber(i) }).ToArray()));
+                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
+                    Application.DoEvents();
+
+                    int layouts = 0;
+                    stack.Layout += (s, e) => layouts++;
+                    int rowEvents = 0;
+                    stacked.Editor.RowHeightChanged += (s, e) => rowEvents++;
+                    int before = stacked.Height;
+                    ChangeDpi(window, 144);
+                    Application.DoEvents();
+
+                    Assert.Equal(40, rowEvents);
+                    Assert.InRange(layouts, 1, 6);
+                    Assert.True(stacked.Height > before, "the rows grew at 144 DPI");
+                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
+                }
+            });
+        }
+
+        [Fact]
+        public void Rows_that_grow_outside_a_dpi_change_lay_the_page_out_once_after_them()
+        {
+            // #987's gate round 2, tests SHOULD-1: the grid sizing its rows once shown raises one RowHeightChanged a row;
+            // the page is laid out once, posted after them, not once a row and not never.
+            With(Light, (window, view, table) =>
+            {
+                using (var stack = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 1, Width = 4000 })
+                {
+                    stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                    stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    table.Parent.Controls.Add(stack);
+                    TableView stacked = view.CreateTable(Piles);
+                    stacked.AutoSize = true;
+                    stacked.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                    stack.Controls.Add(stacked, 0, 0);
+                    IntPtr made = stacked.Handle;
+                    stacked.Bind(Read(Enumerable.Range(1, 40).Select(i => new[] { CellValue.FromText("P" + i), CellValue.FromNumber(i) }).ToArray()));
+                    Application.DoEvents();
+
+                    int layouts = 0;
+                    stack.Layout += (s, e) => layouts++;
+                    int rowEvents = 0;
+                    stacked.Editor.RowHeightChanged += (s, e) => rowEvents++;
+                    int before = stacked.Height;
+                    foreach (DataGridViewRow row in stacked.Editor.Rows)
+                        row.Height += 10;
+
+                    Assert.Equal(40, rowEvents);
+                    Assert.Equal(0, layouts); // posted, not laid out once a row while the rows change
+                    Application.DoEvents();
+
+                    Assert.InRange(layouts, 1, 3);
+                    Assert.True(stacked.Height > before, "the page gave the table its grown rows");
+                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
+                }
+            });
+        }
+
+        [Fact]
         public void A_dpi_change_sizes_every_table_again()
         {
             With(Light, (window, view, table) =>

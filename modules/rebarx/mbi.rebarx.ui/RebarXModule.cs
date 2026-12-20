@@ -1,12 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
-using mbi.platform.validation;
-using mbi.window.core;
 
 namespace mbi.rebarx.ui
 {
@@ -14,7 +11,7 @@ namespace mbi.rebarx.ui
     /// RebarX's entry type, which the host constructs by name, <c>mbi.rebarx.ui.RebarXModule</c> in <c>mbi.rebarx.ui</c>,
     /// at the first press of RebarX's button (design 2.2.2, 2.4.3). Its "open" command opens RebarX's mbi window for the
     /// press's workbook, or brings it to the front, as StationX's does (part R5 of plan #310; the owner moved R5 ahead of
-    /// R4 on 2026-12-19, #310 -7864497125). The window's content is R4's, which fills it.
+    /// R4 on 2026-12-19, #310 -7864497125). The window's content is R4's (<see cref="RebarXContent"/>).
     /// </summary>
     public sealed class RebarXModule : IModule
     {
@@ -29,8 +26,6 @@ namespace mbi.rebarx.ui
 
         private static readonly ModuleIdentity Own = new ModuleIdentity(ModuleId, "RebarX", typeof(RebarXModule).Assembly.GetName().Version,
                                                                          ModuleContract.Major, ModuleContract.Minor, new[] { EntryCapability });
-
-        private static readonly IShellContentFactory Window = new RebarXWindow();
 
         private IModuleHost _host;
 
@@ -63,7 +58,10 @@ namespace mbi.rebarx.ui
             if (!string.Equals(context.CommandId, OpenCommand, StringComparison.Ordinal))
                 throw new NotSupportedException("RebarX's command '" + context.CommandId + "' comes with part R4 of plan #310.");
 
-            _host.Shell.OpenOrActivate(Window, context.Workbook);
+            // The press's workbook's tables, read through the host's reader; a host without one opens the window on the first open.
+            IWorkbookTables tables;
+            ITableReader reader = _host.TryGetService(out tables) && context.Workbook != null ? tables.ReaderFor(context.Workbook) : null;
+            _host.Shell.OpenOrActivate(new RebarXWindow(reader), context.Workbook);
             return Task.CompletedTask;
         }
 
@@ -73,37 +71,23 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Makes RebarX's window content. No glyph: the name the window shows is the host's catalogue name (#594).
+        /// Makes RebarX's window content for one press, which reads the press's workbook (<see cref="RebarXContent"/>).
+        /// No glyph: the name the window shows is the host's catalogue name (#594).
         /// </summary>
         private sealed class RebarXWindow : IShellContentFactory
         {
+            private readonly ITableReader _reader;
+
+            public RebarXWindow(ITableReader reader)
+            {
+                _reader = reader;
+            }
+
             public string ContentId => ModuleId;
 
             public string Glyph => null;
 
-            public IShellContent Create(IShellContext context) => new RebarXContent();
-        }
-
-        /// <summary>
-        /// RebarX's window content: no groups, no side-pane tabs, no status items and no bodies until R4 fills them with the
-        /// tables, the drawing, the bar list and the issues. It holds nothing, so it has nothing to dispose.
-        /// </summary>
-        private sealed class RebarXContent : IShellContent
-        {
-            private static readonly WindowContent Empty = new WindowContent(new PageGroup[0]);
-
-            public WindowContent Content => Empty;
-
-            public Control CreatePageBody(string pageId) => null;
-
-            public Control CreateTabBody(string tabId) => null;
-
-            // RebarX's checks come with R4.
-            public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
-
-            public void Dispose()
-            {
-            }
+            public IShellContent Create(IShellContext context) => new RebarXContent(context, _reader);
         }
     }
 }
