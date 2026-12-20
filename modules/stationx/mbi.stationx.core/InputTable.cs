@@ -9,28 +9,32 @@ namespace mbi.stationx.core
     /// <c>Value2</c> gave them. The reader and the migrations take tables in this shape (design 4.4.4). It holds no COM
     /// object and it is a copy, so nothing that changes in the workbook afterwards reaches it.
     /// </summary>
-    public sealed class RawTable
+    public sealed class InputTable
     {
         private readonly object[,] _body;
 
         /// <summary>
-        /// Creates the raw table. Throws <see cref="ArgumentException"/> when <paramref name="name"/> is null or
-        /// empty, when <paramref name="headers"/> or <paramref name="body"/> is null, or when the body has another
-        /// number of columns than the headers.
+        /// Creates the input table. Throws <see cref="ArgumentException"/> when <paramref name="name"/> is null or
+        /// empty, when <paramref name="headers"/> or <paramref name="body"/> is null, when the body is not counted
+        /// from 0, or when the body has another number of columns than the headers.
         /// </summary>
         /// <param name="name">The Excel table's name.</param>
         /// <param name="headers">The headers, in the sheet's order; a null one is kept as "".</param>
         /// <param name="body">
-        /// The cells under the header row, [row, column] with both counted from 0, and as many columns as headers.
-        /// Each is as <c>Value2</c> gave it: a <c>double</c>, a <c>string</c>, a <c>bool</c>, an <c>int</c> (an Excel
-        /// error code) or null for an empty cell. The array is copied.
+        /// The cells under the header row, [row, column] with both counted from 0, and as many columns as headers. So
+        /// the array is 0-based: <c>Value2</c> gives a 1-based one, and the shell converts it before it builds the
+        /// table. Each is as <c>Value2</c> gave it: a <c>double</c>, a <c>string</c>, a <c>bool</c>, an <c>int</c>
+        /// (an Excel error code) or null for an empty cell. The array is copied.
         /// </param>
         /// <param name="hasFormulas">Whether a cell of the body holds a formula.</param>
-        public RawTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas)
+        public InputTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("A table name is required.", nameof(name));
             if (headers == null) throw new ArgumentException("The headers are required.", nameof(headers));
             if (body == null) throw new ArgumentException("The body is required.", nameof(body));
+            if (body.GetLowerBound(0) != 0 || body.GetLowerBound(1) != 0)
+                throw new ArgumentException("The body starts at [" + body.GetLowerBound(0) + ", "
+                                            + body.GetLowerBound(1) + "], not at [0, 0].", nameof(body));
             if (body.GetLength(1) != headers.Count)
                 throw new ArgumentException("The body has " + body.GetLength(1) + " columns and the headers "
                                             + headers.Count + ".", nameof(body));

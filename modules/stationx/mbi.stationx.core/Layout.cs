@@ -9,7 +9,7 @@ namespace mbi.stationx.core
     /// The kind of value a column holds (design 4.2.3). Which cells the reader accepts for each kind is the reader's
     /// rule, which comes with the table reader.
     /// </summary>
-    public enum ColumnType
+    public enum LayoutColumnType
     {
         /// <summary>Text, such as T1's Project name.</summary>
         Text = 0,
@@ -35,8 +35,8 @@ namespace mbi.stationx.core
     {
         /// <summary>
         /// Creates a column. Throws <see cref="ArgumentException"/> when <paramref name="header"/> is null or empty,
-        /// and when <paramref name="choices"/> is not empty exactly for a <see cref="ColumnType.Choice"/> column. A
-        /// <paramref name="type"/> that is no <see cref="ColumnType"/> throws
+        /// and when <paramref name="choices"/> is not empty exactly for a <see cref="LayoutColumnType.Choice"/> column.
+        /// A <paramref name="type"/> that is no <see cref="LayoutColumnType"/> throws
         /// <see cref="ArgumentOutOfRangeException"/>.
         /// </summary>
         /// <param name="header">The header, as the table's header row writes it.</param>
@@ -48,13 +48,13 @@ namespace mbi.stationx.core
         /// The number format given to the column when its table is created, such as "0.000"; null when it has none.
         /// </param>
         /// <param name="readByStationX">Whether StationX reads the column's values.</param>
-        public LayoutColumn(string header, ColumnType type, string unit, bool required, IReadOnlyList<string> choices,
+        public LayoutColumn(string header, LayoutColumnType type, string unit, bool required, IReadOnlyList<string> choices,
                             string format, bool readByStationX)
         {
             if (string.IsNullOrEmpty(header)) throw new ArgumentException("A header is required.", nameof(header));
-            if (!Enum.IsDefined(typeof(ColumnType), type))
+            if (!Enum.IsDefined(typeof(LayoutColumnType), type))
                 throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown column type.");
-            bool isChoice = type == ColumnType.Choice;
+            bool isChoice = type == LayoutColumnType.Choice;
             bool hasChoices = choices != null && choices.Count > 0;
             if (isChoice && !hasChoices) throw new ArgumentException("A choice column needs its choices.", nameof(choices));
             if (!isChoice && hasChoices) throw new ArgumentException("Only a choice column has choices.", nameof(choices));
@@ -72,7 +72,7 @@ namespace mbi.stationx.core
         public string Header { get; }
 
         /// <summary>The kind of value the column holds.</summary>
-        public ColumnType Type { get; }
+        public LayoutColumnType Type { get; }
 
         /// <summary>The unit of the column's values, such as "m"; null when it has none.</summary>
         public string Unit { get; }
@@ -95,14 +95,14 @@ namespace mbi.stationx.core
 
     /// <summary>
     /// One row of T1: a setting and what its Value cell holds. T1's Value column is
-    /// <see cref="ColumnType.BySetting"/>, so each setting gives the type of its own value.
+    /// <see cref="LayoutColumnType.BySetting"/>, so each setting gives the type of its own value.
     /// </summary>
     public sealed class LayoutSetting
     {
         /// <summary>
         /// Creates a setting. Throws <see cref="ArgumentException"/> when <paramref name="name"/> is null or empty,
-        /// and when <paramref name="type"/> is not <see cref="ColumnType.Text"/>, <see cref="ColumnType.Number"/> or
-        /// <see cref="ColumnType.Integer"/>.
+        /// and when <paramref name="type"/> is not <see cref="LayoutColumnType.Text"/>,
+        /// <see cref="LayoutColumnType.Number"/> or <see cref="LayoutColumnType.Integer"/>.
         /// </summary>
         /// <param name="name">The setting's name, as T1's Setting column writes it; the key of its row.</param>
         /// <param name="type">The kind of value the setting takes: text, a number or an integer.</param>
@@ -113,11 +113,11 @@ namespace mbi.stationx.core
         /// <param name="writtenByStationX">
         /// Whether StationX writes the value itself, as it does the table layout version.
         /// </param>
-        public LayoutSetting(string name, ColumnType type, string unit, bool required, double? defaultValue,
+        public LayoutSetting(string name, LayoutColumnType type, string unit, bool required, double? defaultValue,
                              string format, bool writtenByStationX)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("A setting's name is required.", nameof(name));
-            if (type != ColumnType.Text && type != ColumnType.Number && type != ColumnType.Integer)
+            if (type != LayoutColumnType.Text && type != LayoutColumnType.Number && type != LayoutColumnType.Integer)
                 throw new ArgumentException("A setting is text, a number or an integer.", nameof(type));
 
             Name = name;
@@ -133,7 +133,7 @@ namespace mbi.stationx.core
         public string Name { get; }
 
         /// <summary>The kind of value the setting takes: text, a number or an integer.</summary>
-        public ColumnType Type { get; }
+        public LayoutColumnType Type { get; }
 
         /// <summary>The unit of the setting's value, such as "m"; null when it has none.</summary>
         public string Unit { get; }
@@ -159,8 +159,9 @@ namespace mbi.stationx.core
     {
         /// <summary>
         /// Creates a table's layout. Throws <see cref="ArgumentException"/> when <paramref name="name"/> is null or
-        /// empty, when a header of <paramref name="key"/> is not one of the columns' headers, or when two columns
-        /// share a header.
+        /// empty, when a header of <paramref name="key"/> is not one of the columns' headers, when two columns share a
+        /// header, when a setting of <paramref name="settings"/> is null or two share a name, or when the settings are
+        /// not empty and no column has the type <see cref="LayoutColumnType.BySetting"/>.
         /// </summary>
         /// <param name="name">The Excel table's name, such as <see cref="StationXLayout.ProjectTable"/>.</param>
         /// <param name="title">The table's title, the first line of its sheet.</param>
@@ -169,7 +170,7 @@ namespace mbi.stationx.core
         /// <param name="columns">The columns, in the layout's order.</param>
         /// <param name="settings">
         /// The table's settings, in order; null when it has none. Only a table with a
-        /// <see cref="ColumnType.BySetting"/> column has any, and T1 is that table.
+        /// <see cref="LayoutColumnType.BySetting"/> column has any, and T1 is that table.
         /// </param>
         public LayoutTable(string name, string title, string description, IReadOnlyList<string> key,
                            IReadOnlyList<LayoutColumn> columns, IReadOnlyList<LayoutSetting> settings)
@@ -191,12 +192,23 @@ namespace mbi.stationx.core
                     throw new ArgumentException("The key header '" + header + "' is not one of the columns.", nameof(key));
             }
 
+            var settingsCopy = (settings ?? Enumerable.Empty<LayoutSetting>()).ToList();
+            var settingNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (LayoutSetting setting in settingsCopy)
+            {
+                if (setting == null) throw new ArgumentException("A setting is missing.", nameof(settings));
+                if (!settingNames.Add(setting.Name))
+                    throw new ArgumentException("Two settings share the name '" + setting.Name + "'.", nameof(settings));
+            }
+            if (settingsCopy.Count > 0 && !columns.Any(c => c.Type == LayoutColumnType.BySetting))
+                throw new ArgumentException("Only a table with a BySetting column has settings.", nameof(settings));
+
             Name = name;
             Title = title;
             Description = description;
             Key = new ReadOnlyCollection<string>(key.ToList());
             Columns = new ReadOnlyCollection<LayoutColumn>(columns.ToList());
-            Settings = new ReadOnlyCollection<LayoutSetting>((settings ?? Enumerable.Empty<LayoutSetting>()).ToList());
+            Settings = new ReadOnlyCollection<LayoutSetting>(settingsCopy);
         }
 
         /// <summary>The Excel table's name, such as <see cref="StationXLayout.ProjectTable"/>.</summary>
@@ -218,7 +230,7 @@ namespace mbi.stationx.core
         public IReadOnlyList<LayoutColumn> Columns { get; }
 
         /// <summary>
-        /// The table's settings, in order; empty for a table with no <see cref="ColumnType.BySetting"/> column.
+        /// The table's settings, in order; empty for a table with no <see cref="LayoutColumnType.BySetting"/> column.
         /// </summary>
         public IReadOnlyList<LayoutSetting> Settings { get; }
 
@@ -271,21 +283,21 @@ namespace mbi.stationx.core
                 new[] { "Setting" },
                 new[]
                 {
-                    new LayoutColumn("Setting", ColumnType.Text, null, true, null, null, true),
-                    new LayoutColumn("Value", ColumnType.BySetting, null, false, null, null, true),
-                    new LayoutColumn("Unit", ColumnType.Text, null, false, null, null, false),
+                    new LayoutColumn("Setting", LayoutColumnType.Text, null, true, null, null, true),
+                    new LayoutColumn("Value", LayoutColumnType.BySetting, null, false, null, null, true),
+                    new LayoutColumn("Unit", LayoutColumnType.Text, null, false, null, null, false),
                 },
                 new[]
                 {
-                    new LayoutSetting("Project name", ColumnType.Text, null, false, null, null, false),
-                    new LayoutSetting("Coordinate system", ColumnType.Text, null, false, null, null, false),
-                    new LayoutSetting("Matching tolerance", ColumnType.Number, "m", false, 0.030, "0.000", false),
-                    new LayoutSetting("Alignment name", ColumnType.Text, null, false, null, null, false),
-                    new LayoutSetting("Alignment start station", ColumnType.Number, "m", true, null, "0.000", false),
-                    new LayoutSetting("Alignment start E", ColumnType.Number, "m", true, null, "0.000", false),
-                    new LayoutSetting("Alignment start N", ColumnType.Number, "m", true, null, "0.000", false),
-                    new LayoutSetting("Alignment start azimuth", ColumnType.Number, "°", true, null, "0.000000", false),
-                    new LayoutSetting("Table layout version", ColumnType.Integer, null, true, null, "0", true),
+                    new LayoutSetting("Project name", LayoutColumnType.Text, null, false, null, null, false),
+                    new LayoutSetting("Coordinate system", LayoutColumnType.Text, null, false, null, null, false),
+                    new LayoutSetting("Matching tolerance", LayoutColumnType.Number, "m", false, 0.030, "0.000", false),
+                    new LayoutSetting("Alignment name", LayoutColumnType.Text, null, false, null, null, false),
+                    new LayoutSetting("Alignment start station", LayoutColumnType.Number, "m", true, null, "0.000", false),
+                    new LayoutSetting("Alignment start E", LayoutColumnType.Number, "m", true, null, "0.000", false),
+                    new LayoutSetting("Alignment start N", LayoutColumnType.Number, "m", true, null, "0.000", false),
+                    new LayoutSetting("Alignment start azimuth", LayoutColumnType.Number, "°", true, null, "0.000000", false),
+                    new LayoutSetting("Table layout version", LayoutColumnType.Integer, null, true, null, "0", true),
                 });
         }
 
@@ -298,12 +310,12 @@ namespace mbi.stationx.core
                 new[] { "No." },
                 new[]
                 {
-                    new LayoutColumn("No.", ColumnType.Number, null, true, null, "0.###", true),
-                    new LayoutColumn("Type", ColumnType.Choice, null, true, new[] { "Straight", "Arc", "Clothoid" }, null, true),
-                    new LayoutColumn("Length", ColumnType.Number, "m", true, null, "0.000", true),
-                    new LayoutColumn("Start radius", ColumnType.Number, "m", false, null, "0.000", true),
-                    new LayoutColumn("End radius", ColumnType.Number, "m", false, null, "0.000", true),
-                    new LayoutColumn("Turn", ColumnType.Choice, null, false, new[] { "Left", "Right" }, null, true),
+                    new LayoutColumn("No.", LayoutColumnType.Number, null, true, null, "0.###", true),
+                    new LayoutColumn("Type", LayoutColumnType.Choice, null, true, new[] { "Straight", "Arc", "Clothoid" }, null, true),
+                    new LayoutColumn("Length", LayoutColumnType.Number, "m", true, null, "0.000", true),
+                    new LayoutColumn("Start radius", LayoutColumnType.Number, "m", false, null, "0.000", true),
+                    new LayoutColumn("End radius", LayoutColumnType.Number, "m", false, null, "0.000", true),
+                    new LayoutColumn("Turn", LayoutColumnType.Choice, null, false, new[] { "Left", "Right" }, null, true),
                 },
                 null);
         }
