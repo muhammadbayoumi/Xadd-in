@@ -220,7 +220,7 @@ namespace mbiXaddin.Core.Models
         /// <summary>
         /// True if any column carries a MENU_* role — i.e. this entity feeds a document-library menu.
         /// The menu build, the download/open, and the license file-cleanup are ALL driven by these roles,
-        /// so tagging ENTITY_TYPE=LIBRARY is OPTIONAL (a classifier/filter aid), not a functional switch.
+        /// so tagging ENTITY_TYPE=DOCUMENT_LIBRARY is OPTIONAL (a classifier/filter aid), not a functional switch.
         /// </summary>
         public bool IsMenuSource =>
             ColumnByRole.ContainsKey(SemanticRole.MENU_KEY) ||
@@ -422,7 +422,7 @@ namespace mbiXaddin.Core.Models
                 }
             }
 
-            // 6. COST tables should have a PRICE column
+            // 6. PRICE_LIST tables should have a PRICE column
             if (IsCostRelated && !ColumnByRole.ContainsKey(SemanticRole.PRICE))
                 report.Add(ValidationResult.Warn(
                     "SemanticRoles",
@@ -430,9 +430,9 @@ namespace mbiXaddin.Core.Models
                     $"CostEngine may not be able to calculate costs for this table.",
                     SystemConstants.ErrorCodes.MissingRequired));
 
-            // 7. LIBRARY tables must be able to key rows and (usually) resolve a file URL, or the
+            // 7. DOCUMENT_LIBRARY tables must be able to key rows and (usually) resolve a file URL, or the
             //    data-driven menu / download breaks. Bindings are by MENU_* role, never by column name.
-            if (Definition.ENTITY_TYPE == EntityType.LIBRARY || IsMenuSource)
+            if (Definition.ENTITY_TYPE == EntityType.DOCUMENT_LIBRARY || IsMenuSource)
             {
                 if (!ColumnByRole.ContainsKey(SemanticRole.MENU_KEY) && PrimaryKeyColumn == null)
                     report.Add(ValidationResult.Fail(

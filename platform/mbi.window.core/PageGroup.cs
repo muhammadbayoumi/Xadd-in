@@ -27,7 +27,34 @@ namespace mbi.window.core
         /// <paramref name="kind"/> is not one of <see cref="PageGroupKind"/>.
         /// </exception>
         public PageGroup(string id, string title, PageGroupKind kind, IEnumerable<PageElement> elements)
+            : this(id, title, kind, elements, null)
         {
+        }
+
+        /// <summary>Makes one group of B1b, with the icon its row shows.</summary>
+        /// <param name="id">The group's id.</param>
+        /// <param name="title">The group's title, as B1b shows it.</param>
+        /// <param name="kind">The group's kind.</param>
+        /// <param name="elements">The group's elements, in the order B1b shows them. An empty list is allowed.</param>
+        /// <param name="glyph">
+        /// The name of the window's icon that B1b shows in the row's icon column, as the top block's places name theirs
+        /// (#1027), or null for none.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="id"/>, <paramref name="title"/> or <paramref name="elements"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="id"/> or <paramref name="title"/> is empty or only white space, <paramref name="glyph"/> is
+        /// empty or only white space, or <paramref name="elements"/> holds a null entry, two elements with one id, or two
+        /// pages with one id in two of its elements.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="kind"/> is not one of <see cref="PageGroupKind"/>.
+        /// </exception>
+        public PageGroup(string id, string title, PageGroupKind kind, IEnumerable<PageElement> elements, string glyph)
+        {
+            if (glyph != null && glyph.Trim().Length == 0)
+                throw new ArgumentException("A group's icon is named, or null for none.", nameof(glyph));
             CoreText.Require(id, nameof(id), "A group needs an id that is not empty.");
             CoreText.Require(title, nameof(title), "A group needs a title that is not empty.");
             if (kind != PageGroupKind.Module && kind != PageGroupKind.Tools)
@@ -62,7 +89,11 @@ namespace mbi.window.core
             Title = title;
             Kind = kind;
             Elements = copy.AsReadOnly();
+            Glyph = glyph;
         }
+
+        /// <summary>The name of the icon B1b shows in the group's row, or null for none.</summary>
+        public string Glyph { get; }
 
         /// <summary>The group's id.</summary>
         public string Id { get; }

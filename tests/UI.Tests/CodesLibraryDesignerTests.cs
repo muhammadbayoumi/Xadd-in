@@ -11,6 +11,8 @@ namespace UI.Tests
     /// "Codes Library" group, filled by the shared handler from its <c>6.RibbonControls</c> row, its image from
     /// <c>Icons/icons_map.json</c>. Shown to every build since the owner checked its files in Excel (#705).
     /// The SBC button (#705, #707) follows AASHTO the same way, with the Saudi flag (owner, 2026-12-19).
+    /// SHC, Saudi Civil Defense and RICS (#705, owner 2026-12-20) follow SBC, each with its body's logo,
+    /// then Guides & Books (owner 2026-12-20, «اعمل زر أدلة وكتب لدليل الأسفلت»), a stack of documents.
     /// </summary>
     public class CodesLibraryDesignerTests
     {
@@ -68,6 +70,10 @@ namespace UI.Tests
         [InlineData("mnuEurocode")]
         [InlineData("mnuAashto")]
         [InlineData("mnuSbc")]
+        [InlineData("mnuShc")]
+        [InlineData("mnuScd")]
+        [InlineData("mnuRics")]
+        [InlineData("mnuGuides")]
         public void Codes_Library_menus_take_their_tooltip_from_their_row_at_load(string menu)
         {
             string init = MethodBody(Read("mbiXaddin", "mbiXRibbon.cs"), "private void InitializeCommands()");
@@ -116,22 +122,20 @@ namespace UI.Tests
         }
 
         [Fact]
-        public void A_library_menu_draws_its_footer_from_its_row_and_its_newest_edition()
+        public void A_library_menu_draws_its_footer_from_its_row()
         {
             // LibraryMenuFooter decides the lines (tested in LibraryMenuFooterTests); these are the lines that
             // feed it, in files no test can run because they build VSTO menus (#707, #939 review).
             string service = Read("mbiXaddin", "UI", "Commands", "RibbonControlService.cs");
             string fillInto = MethodBody(service, "private void FillLibraryInto(");
-            Assert.Contains(Line("                ", "footer: new LibraryFooterCells(item.SOURCE, item.LATEST_EDITION, item.LATEST_YEAR));"),
+            Assert.Contains(Line("                ", "footerSource: item.CONTROL_CONFIG.Source);"),
                             fillInto, StringComparison.Ordinal);
 
             string builder = Read("mbiXaddin", "UI", "Commands", "LibraryMenuBuilder.cs");
 
-            // The newest year over every row read (`rows`), never the facet-filtered `facets.Rows`.
             string fill = MethodBody(builder, "public static void Fill(");
-            // The whole statement: the row's cells reach Lines (not null), and its result reaches AddFooter.
-            Assert.Contains(Line("                    ", "AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,") +
-                            "                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));\n",
+            // The whole statement: the button's CONTROL_CONFIG source reaches Lines, and its result reaches AddFooter.
+            Assert.Contains(Line("                    ", "AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footerSource));"),
                             fill, StringComparison.Ordinal);
 
             // Every line is drawn, not only the count (#939 review, round 2).
@@ -145,7 +149,42 @@ namespace UI.Tests
             Assert.Contains(Line("                ", "EditionYearCol = ByRole(SemanticRole.MENU_EDITION_YEAR),"),
                             roles, StringComparison.Ordinal);
             string read = MethodBody(builder, "private static List<IReadOnlyDictionary<string, string>> ReadRows(");
-            Assert.Contains("roles.OrderCol, roles.EditionYearCol\n", read, StringComparison.Ordinal);
+            Assert.Contains("roles.OrderCol, roles.EditionYearCol,\n", read, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_book_sub_menu_ends_with_its_latest_edition()
+        {
+            // LibraryMenuFooter.BookLines decides each book's line (tested in LibraryMenuFooterTests); these are
+            // the lines that resolve its columns, read them and draw it, in a file no test can run because it
+            // builds VSTO menus (#707, owner 2026-12-19: «Foot of book's menu»).
+            string builder = Read("mbiXaddin", "UI", "Commands", "LibraryMenuBuilder.cs");
+
+            // The two columns are resolved by their roles ...
+            string roles = MethodBody(builder, "private static LibraryRoleMap ResolveRoles(TableMetadataContext ctx)");
+            Assert.Contains(Line("                ", "LatestEditionCol = ByRole(SemanticRole.MENU_LATEST_EDITION),"),
+                            roles, StringComparison.Ordinal);
+            Assert.Contains(Line("                ", "LatestYearCol = ByRole(SemanticRole.MENU_LATEST_YEAR),"),
+                            roles, StringComparison.Ordinal);
+
+            // ... and SELECTed with the rest.
+            string read = MethodBody(builder, "private static List<IReadOnlyDictionary<string, string>> ReadRows(");
+            Assert.Contains("roles.LatestEditionCol, roles.LatestYearCol\n", read, StringComparison.Ordinal);
+
+            // Every row read (`rows`), never the facet-filtered `facets.Rows`, and the lines reach the top call
+            // of Render alone.
+            string fill = MethodBody(builder, "public static void Fill(");
+            Assert.Contains("? LibraryMenuFooter.BookLines(rows, roles)", fill, StringComparison.Ordinal);
+            Assert.Contains("bookLines: bookLines);", fill, StringComparison.Ordinal);
+
+            // A top-level folder is a book: its sub-menu ends with its line, after its own items are drawn.
+            // The line is the body of the if, so it sits one level deeper than it.
+            string render = MethodBody(builder, "private static void Render(");
+            Assert.Contains("if (bookLines != null && node.Label != null && bookLines.TryGetValue(node.Label, out var bookLine))" +
+                            Line("                    " + "    ", "AddFooter(sub, factory, new[] { bookLine });"),
+                            render, StringComparison.Ordinal);
+            Assert.Contains(Line("                    ", "Render(sub, factory, node.Children, entityKey, action, icons, isLarge);"),
+                            render, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -204,16 +243,20 @@ namespace UI.Tests
             => Assert.Contains("internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSbc;", Designer(), StringComparison.Ordinal);
 
         [Fact]
-        public void Codes_Library_holds_Eurocode_then_AASHTO_then_SBC_and_nothing_else()
+        public void Codes_Library_holds_Eurocode_AASHTO_SBC_SHC_Civil_Defense_RICS_Guides_and_nothing_else()
         {
             string designer = Designer();
             Assert.Contains(
                 "this.grpCodesLibrary.Items.Add(this.mnuEurocode);\n" +
                 "            this.grpCodesLibrary.Items.Add(this.mnuAashto);\n" +
                 "            this.grpCodesLibrary.Items.Add(this.mnuSbc);\n" +
-                "            this.grpCodesLibrary.Label = \"Codes Library\";",
+                "            this.grpCodesLibrary.Items.Add(this.mnuShc);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuScd);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuRics);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuGuides);\n" +
+                "            this.grpCodesLibrary.Label = \"Codes && Standards\";",
                 designer, StringComparison.Ordinal);
-            Assert.Equal(3, designer.Split(new[] { "this.grpCodesLibrary.Items.Add(" }, StringSplitOptions.None).Length - 1);
+            Assert.Equal(7, designer.Split(new[] { "this.grpCodesLibrary.Items.Add(" }, StringSplitOptions.None).Length - 1);
         }
 
         [Fact]
@@ -264,6 +307,63 @@ namespace UI.Tests
             // (docs/RELEASE-AUTOMATION.md, "Change or add an icon").
             Assert.True((bool?)entries[0]["ForceRefresh"] == true);
             Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuSbc", "saudi-flag.png")));
+        }
+
+        // ── SHC, Saudi Civil Defense, RICS (#705, owner 2026-12-20): three more menus after SBC ──
+        // Names, icons: the owner's choices of 2026-12-20 («Saudi Civil Defense», each body's logo, option A).
+
+        [Theory]
+        [InlineData("mnuShc", "SHC")]
+        [InlineData("mnuScd", "Saudi Civil Defense")]
+        [InlineData("mnuRics", "RICS")]
+        [InlineData("mnuGuides", "Guides && Books")]
+        public void New_codes_menu_is_a_large_dynamic_menu_on_the_shared_handler(string menu, string label)
+        {
+            string designer = Designer();
+            Assert.Contains("internal Microsoft.Office.Tools.Ribbon.RibbonMenu " + menu + ";", designer, StringComparison.Ordinal);
+            Assert.Single(designer.Split(new[] { Line("            ", "this." + menu + " = this.Factory.CreateRibbonMenu();") }, StringSplitOptions.None).Skip(1));
+            Assert.Contains(Line("            ", "this." + menu + ".ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".Dynamic = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".Label = \"" + label + "\";"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".Name = \"" + menu + "\";"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".ShowImage = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(
+                Line("            ", "this." + menu + ".ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);"),
+                designer, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("mnuShc")]
+        [InlineData("mnuScd")]
+        [InlineData("mnuRics")]
+        [InlineData("mnuGuides")]
+        public void New_codes_menu_has_no_designer_tag_image_or_visibility(string menu)
+        {
+            string designer = Designer();
+            Assert.DoesNotContain("this." + menu + ".Tag", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this." + menu + ".Image", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this." + menu + ".OfficeImageId", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain(menu + ".Visible", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain(menu + ".Visible", Read("mbiXaddin", "mbiXRibbon.cs"), StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("mnuShc", "rga-palm.png")]
+        [InlineData("mnuScd", "civil-defense-emblem.png")]
+        [InlineData("mnuRics", "rics-lion.png")]
+        [InlineData("mnuGuides", "files.png")]
+        public void New_codes_menu_icon_is_its_body_logo_mapped_once_and_fetched(string menu, string file)
+        {
+            var map = JObject.Parse(Read("Icons", "icons_map.json"));
+            var entries = map["Icons"].Children<JObject>()
+                .Where(o => (string)o["ControlName"] == menu)
+                .ToList();
+            Assert.Single(entries);
+            Assert.Equal(menu + "/" + file, (string)entries[0]["FileName"]);
+            // A new file under an unchanged manifest Version reaches clients only through ForceRefresh
+            // (docs/RELEASE-AUTOMATION.md, "Change or add an icon").
+            Assert.True((bool?)entries[0]["ForceRefresh"] == true);
+            Assert.True(File.Exists(Path.Combine(Root(), "Icons", menu, file)));
         }
     }
 }

@@ -59,9 +59,7 @@ namespace mbiXaddin.UI.Commands
         /// release to every user. The shape is a property of the CONTENT, so it belongs on the row that
         /// supplies the content, exactly as ACTION_CLASS already is.
         /// </param>
-        /// <param name="footer">
-        /// The source and latest-edition cells of the button's row, drawn under the count (#707).
-        /// </param>
+        /// <param name="footerSource">The Source of the button row's CONTROL_CONFIG, drawn under the count (#707).</param>
         public static void Fill(
             RibbonMenu menu,
             IMetadataRegistry registry,
@@ -74,7 +72,7 @@ namespace mbiXaddin.UI.Commands
             MenuLayout layout = MenuLayout.Nested,
             IReadOnlyCollection<string> facetState = null,
             Action<string> onToggleFacet = null,
-            LibraryFooterCells footer = null)
+            string footerSource = null)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -181,8 +179,14 @@ namespace mbiXaddin.UI.Commands
                 }
                 else
                 {
+                    // Each book's latest edition, read from every row like the newest edition year (#707).
+                    // Drawn only where the menu's own footer is (not in the large shapes).
+                    var bookLines = MenuLayoutParser.ShowsFooter(layout)
+                        ? LibraryMenuFooter.BookLines(rows, roles)
+                        : null;
+
                     Render(menu, factory, tree, ctx.EntityKey, action, iconService,
-                           isLarge: MenuLayoutParser.UsesLargeIcons(layout));
+                           isLarge: MenuLayoutParser.UsesLargeIcons(layout), bookLines: bookLines);
                 }
 
                 // What was DRAWN, not what was decided. The two are different claims and only the
@@ -198,12 +202,9 @@ namespace mbiXaddin.UI.Commands
                     $"{menu.Items.OfType<RibbonButton>().Count()} buttons.", SourceName);
 
                 // Kept for every shape but Tiles, where it would render as one more tile and read as
-                // another document rather than a status line. The newest edition is taken from every row
-                // read (`rows`), not only the rows the facets let through (`facets.Rows`): hiding a facet
-                // must not make the library look behind (#707).
+                // another document rather than a status line.
                 if (MenuLayoutParser.ShowsFooter(layout))
-                    AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,
-                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));
+                    AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footerSource));
             }
             catch (Exception ex)
             {
@@ -231,6 +232,8 @@ namespace mbiXaddin.UI.Commands
                 UrlCol = ByRole(SemanticRole.MENU_URL) ?? ByRole(SemanticRole.MENU_DRIVE_URL),
                 OrderCol = ByRole(SemanticRole.MENU_ORDER),
                 EditionYearCol = ByRole(SemanticRole.MENU_EDITION_YEAR),
+                LatestEditionCol = ByRole(SemanticRole.MENU_LATEST_EDITION),
+                LatestYearCol = ByRole(SemanticRole.MENU_LATEST_YEAR),
 
                 // The ONLY multi-column role: every MENU_GROUP column becomes one nested level,
                 // ordered by ORDINAL_POS → arbitrary depth, driven purely by data.
@@ -261,7 +264,8 @@ namespace mbiXaddin.UI.Commands
             var cols = new[]
             {
                 roles.KeyCol, roles.LabelCol, roles.ScreenTipCol, roles.SuperTipCol,
-                roles.IconCol, roles.ActionCol, roles.UrlCol, roles.OrderCol, roles.EditionYearCol
+                roles.IconCol, roles.ActionCol, roles.UrlCol, roles.OrderCol, roles.EditionYearCol,
+                roles.LatestEditionCol, roles.LatestYearCol
             }
             .Concat(roles.GroupCols ?? Enumerable.Empty<string>())
             // Facet columns must be SELECTed or the facet pass sees null for every row and draws
@@ -282,9 +286,13 @@ namespace mbiXaddin.UI.Commands
         /// click in — which reads as a rendering fault, not a choice. Safe to set on these: every menu
         /// here is created at runtime, so none of them is frozen.
         /// </param>
+        /// <param name="bookLines">
+        /// Each book's latest-edition line, by top-level folder name (LibraryMenuFooter.BookLines). Null draws none.
+        /// </param>
         private static void Render(
             RibbonMenu menu, RibbonFactory factory, IReadOnlyList<MenuNode> nodes,
-            string entityKey, Action<string, string> action, IIconService icons, bool isLarge)
+            string entityKey, Action<string, string> action, IIconService icons, bool isLarge,
+            IReadOnlyDictionary<string, string> bookLines = null)
         {
             foreach (var node in nodes)
             {
@@ -300,6 +308,12 @@ namespace mbiXaddin.UI.Commands
                     // Uniform folder icon on every group sub-menu (see GroupIconMso).
                     IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: "LibraryMenuBuilder.Group", isLarge: isLarge);
                     Render(sub, factory, node.Children, entityKey, action, icons, isLarge);
+
+                    // A top-level folder is a book: its sub-menu ends with its latest edition (#707).
+                    // Only the top call passes bookLines; the call above passes none, so deeper folders get none.
+                    if (bookLines != null && node.Label != null && bookLines.TryGetValue(node.Label, out var bookLine))
+                        AddFooter(sub, factory, new[] { bookLine });
+
                     menu.Items.Add(sub);
                 }
             }

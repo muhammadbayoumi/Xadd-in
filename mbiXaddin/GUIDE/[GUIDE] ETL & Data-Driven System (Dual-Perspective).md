@@ -52,7 +52,7 @@
 | **License-tier gating** | 🟢 Active | Premium data must not leak | Table+column+source tiers; higher-tier columns masked at ingest, teased at render | A Free user sees "Upgrade Required" placeholders, not real premium data |
 | **Region gating** | 🟢 Active | Restrict sources by geography | `SecurityContext.IsRegionMatch(SOURCE_REGION)` | Set `SOURCE_REGION` to an ISO code or `GLOBAL` |
 | **SyncFreq scheduling** | 🟡 Active / Conditional | Only bites non-`Manual` sources | Fingerprint is checked **before** the freq gate, so a version change overrides the schedule (`#4`). ⚠️ The `DataSourceEntity` inline comment "SyncFreq NOT used" is **stale** | `Daily`/`Weekly` skip if recently synced; `Manual` = only on demand |
-| **Duplicate `SOURCE_KEY` alert** | 🟢 Active | `SOURCE_KEY` must be globally unique | Global `GroupBy`; count>1 → persistent Error alert (provenance would be ambiguous) | Never reuse a `SOURCE_KEY` across rows |
+| **Repeated `SOURCE_KEY`** (#967) | 🟢 Active | `SOURCE_KEY` must be globally unique | `ConfigKeyRepeats.KeepFirst` keeps the first row before the save and the build; the later rows are not saved or fetched, the rows they downloaded before are kept (`LeftOutConfigKeys`), and one `CFG_DUPLICATE_KEY` line is logged at Error (provenance would be ambiguous) | Never reuse a `SOURCE_KEY` across rows |
 | **Publish-race version echo** | 🔴 Inactive (cancelled) | Owner dropped it from the plan | Not implemented — publisher discipline covers it | N/A |
 | **`SourceType` = RestApi / LocalSqlite** | 🔴 Declared, not wired | Enum values reserved for the future | Fetch path currently streams HTTP TSV only | Use `GoogleSheetTsv` (published TSV) |
 
@@ -185,7 +185,7 @@ Press **Sync** in the ribbon → the table appears in Excel.
 |---|---|
 | Give every table exactly one `IS_PK=true` column | Leave the PK unmapped in `SYS_DATA_MAP` → **`PK_MISSING`**, sync blocked |
 | Make `SOURCE_EXPRESSION` match the source header **exactly** | Mistype the header → the column comes out empty (`MAP_FAIL`) |
-| Keep `SOURCE_KEY` globally unique | Reuse a `SOURCE_KEY` → **duplicate-key** Error alert |
+| Keep `SOURCE_KEY` globally unique | Reuse a `SOURCE_KEY` → only the first row is fetched, and an Error line ends `(CFG_DUPLICATE_KEY)` |
 | Use `snake_case` for `ATTRIBUTE_KEY` | Put spaces in keys → **`KEY_SPACES`** warning |
 | Write valid JSON in config cells | Malformed JSON (missing quote / trailing comma) → **`INVALID_JSON`** |
 | Reference an existing `ENTITY_KEY` | Point a source at a table that isn't declared → nothing syncs |

@@ -318,11 +318,26 @@ namespace mbiXaddin.Infrastructure.Services
                 KeepRowsWithoutCriticalFindings(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
                 KeepRowsWithoutCriticalFindings(rawRegions.Valid, "SYS_REGIONS");
 
-                // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). Saved beside
+                // ═══════════ PHASE 1.06: ONE ROW PER KEY (#702, #967) ═══════════
+                // A key that repeats in any config tab keeps its first row, here, before anything is saved or
+                // built, so memory, SQLite and the next offline start all hold the same row (the owner,
+                // 2026-12-19: «First row, everywhere»). After the Critical-row rule, so a left-out first row
+                // does not take a good later row with it. Tab 1 keeps the first active row. Tab 3 logs at Error: SOURCE_KEY keys the sync state
+                // and each row's _SRC provenance, and the source left out is not fetched (the owner, #967).
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawDefs));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawCols));
+                var sourceRepeatsLeftOut = new List<DataSourceEntity>();
+                LogSourceKeyRepeats(ConfigKeyRepeats.KeepFirst(rawSources, sourceRepeatsLeftOut));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawMaps));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawViews));
+                LogKeyRepeats(ConfigKeyRepeats.KeepFirst(rawRibbonControls));
+
+                // Left out is not removed: orphan cleanup keeps these rows' local data (owner, #729). A source left out
+                // as a repeated SOURCE_KEY is kept the same way (#967). Saved beside
                 // the cache with the freshness marker below, and read back by LoadFromSqlite.
                 LastLeftOut = new LeftOutConfigKeys(
                     defsLeftOut.Select(d => (d.ENTITY_KEY, d.DISPLAY_NAME)),
-                    sourcesLeftOut.Select(src => (src.TARGET_ENTITY_KEY, src.SOURCE_KEY)));
+                    sourcesLeftOut.Concat(sourceRepeatsLeftOut).Select(src => (src.TARGET_ENTITY_KEY, src.SOURCE_KEY)));
 
                 // ═══════════ PHASE 1.1: COMPLETENESS GATE (D3/D6) ═══════════
                 // One coherent generation or none: the 4 REGISTRY-CRITICAL sheets must all be
@@ -563,26 +578,15 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             // ── Fast-lookup indexes ──
-            // Detect duplicate ENTITY_KEYs before building the dictionary.
-            // Without this check, ToDictionary throws on duplicates (or last-wins silently).
-            // We log which rows are dropped so the data entry team can fix the Google Sheet.
-            var activeDefsRaw = definitions
-                .Where(d => d != null && d.IS_ACTIVE && !string.IsNullOrWhiteSpace(d.ENTITY_KEY))
-                .ToList();
-
+            // One row per ENTITY_KEY reaches here from a live fetch: ConfigKeyRepeats kept the first active row
+            // (the first row when none is active) and logged the rest (#967), and a cache this build wrote holds
+            // the same rows. A cache written before #967 can still hold case variants, since SQLite's key is
+            // case-sensitive, until the next live sync rewrites it (#983). The first active one wins here.
             var defsMap = new Dictionary<string, TableDefinitionEntity>(StringComparer.OrdinalIgnoreCase);
-            foreach (var d in activeDefsRaw)
+            foreach (var d in activeDefs)
             {
-                if (defsMap.ContainsKey(d.ENTITY_KEY))
-                {
-                    _log.LogWarning(
-                        $"[DUPLICATE] ENTITY_KEY '{d.ENTITY_KEY}' appears more than once in SYS_DEFINITIONS. " +
-                        $"Only the first occurrence is used — this duplicate row (DISPLAY_NAME='{d.DISPLAY_NAME}') is ignored. " +
-                        $"Fix: remove the duplicate row from the Google Sheet.",
-                        SourceName);
-                    continue;
-                }
-                defsMap[d.ENTITY_KEY] = d;
+                if (!defsMap.ContainsKey(d.ENTITY_KEY))
+                    defsMap[d.ENTITY_KEY] = d;
             }
             var colsByEntity = allColumns
                 .Where(c => c != null && !string.IsNullOrWhiteSpace(c.ENTITY_KEY))
@@ -666,31 +670,8 @@ namespace mbiXaddin.Infrastructure.Services
                         SourceName);
             }
 
-            // ── Cross-reference: duplicate SOURCE_KEY (data-safety for the #8 row provenance) ──
-            // SOURCE_KEY uniquely identifies a source — it keys _SYS_SYNC_STATE and the _SRC per-row
-            // provenance. A duplicate makes BOTH ambiguous: removing one source could then delete the
-            // other's rows. Surface it as a persistent ETL alert (Error) so the master sheet gets fixed;
-            // the sync is not aborted (existing rows are left intact).
-            var duplicateSourceKeys = allSources
-                .Where(s => s != null && !string.IsNullOrWhiteSpace(s.SOURCE_KEY))
-                .GroupBy(s => s.SOURCE_KEY.Trim(), StringComparer.OrdinalIgnoreCase)
-                .Where(g => g.Count() > 1)
-                .ToList();
-
-            foreach (var dup in duplicateSourceKeys)
-            {
-                var targets = dup
-                    .Select(s => string.IsNullOrWhiteSpace(s.TARGET_ENTITY_KEY) ? "(no target)" : s.TARGET_ENTITY_KEY)
-                    .ToList();
-
-                string msg =
-                    $"SOURCE_KEY '{dup.Key}' appears {dup.Count()} times in SYS_DATA_SOURCES " +
-                    $"(targets: {string.Join(", ", targets)}). SOURCE_KEY must be UNIQUE — it keys the " +
-                    "sync state and per-row provenance, so a duplicate can make a removed source delete " +
-                    "another source's rows. Fix: give each source a distinct SOURCE_KEY.";
-
-                _log.LogError($"[DUPLICATE_SOURCE_KEY] {msg}", null, SourceName);
-            }
+            // A repeated SOURCE_KEY is no longer a cross-reference check: the online load keeps its first row
+            // before the save and the build, and names it at Error (ConfigKeyRepeats, #967).
         }
 
         // ── Assemble one TableMetadataContext for a definition: resolve inheritance,
@@ -846,6 +827,22 @@ namespace mbiXaddin.Infrastructure.Services
             }
         }
 
+        // A config mistake the owner fixes in the sheet is Warn ([GUIDE] Log.md §2.4).
+        private void LogKeyRepeats(IReadOnlyList<string> lines)
+        {
+            foreach (var line in lines)
+                _log.LogWarning(line, SourceName);
+        }
+
+        // Tab 3's repeated SOURCE_KEY is Error, not Warn (the owner, #967): SOURCE_KEY keys the sync state and
+        // each row's _SRC provenance, so the repeat is a data-safety risk that reaches the user's file and
+        // telemetry. A source left out by it is not fetched.
+        private void LogSourceKeyRepeats(IReadOnlyList<string> lines)
+        {
+            foreach (var line in lines)
+                _log.LogError(line, null, SourceName);
+        }
+
         private void LogFetchErrors<T>(string label, FetchResult<T> result)
         {
             if (result.Errors.Count == 0) return;
@@ -870,7 +867,8 @@ namespace mbiXaddin.Infrastructure.Services
             "The row is left out: not saved and not registered; fix it in the sheet.";
 
         /// <summary>
-        /// The config keys this run's live fetch left out for a Critical finding. SyncManager hands them to
+        /// The config keys this run's live fetch left out for a Critical finding (#729) or as a repeated
+        /// SOURCE_KEY (#967). SyncManager hands them to
         /// reconciliation so orphan cleanup keeps their local data (the owner's answer on #729). Reset at the
         /// start of every online run; meaningful only when that run's metadata is Fresh.
         /// </summary>

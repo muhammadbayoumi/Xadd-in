@@ -1,0 +1,28 @@
+:root{color-scheme:light dark;--bg:#fff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;--accent:#1f4fd1}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;--accent:#8fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1280px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:30px;line-height:1.2;margin:0 0 8px}h2{font-size:19px;margin:28px 0 8px}h3{font-size:16px;margin:0 0 10px}
+p{margin:0 0 10px;max-width:80ch}.lead{color:var(--mute)}.why{color:var(--mute);font-size:14px;margin-top:10px}
+code{font-size:13px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px}
+.opt{border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--panel)}
+.opt.rec{border:2px solid var(--accent)}
+.opt h3 em{font-style:normal;display:inline-block;min-width:22px;color:var(--accent)}
+.badge{font-size:12px;background:var(--accent);color:var(--bg);border-radius:10px;padding:1px 8px;margin-inline-start:6px}
+.st{border-collapse:collapse;font-size:14px}.st td,.st th{border:1px solid var(--line);padding:4px 8px;text-align:start}
+/* The drawn Office menu: always light, as Office draws it in its default theme. */
+.menus{display:flex;align-items:flex-start;gap:0;overflow-x:auto;padding:4px 0 8px}
+.menu{background:#fff;color:#262626;border:1px solid #c6c6c6;box-shadow:0 2px 6px rgba(0,0,0,.18);
+  font:12px/1.2 "Segoe UI",system-ui,sans-serif;padding:2px 0;white-space:nowrap}
+.menu.sub{margin-top:0}
+.mi{display:flex;align-items:center;gap:8px;padding:4px 10px;min-height:24px}
+.mi.big{min-height:40px;align-items:flex-start;padding-top:6px}
+.mi.sel{background:#cde6f7}.mi.dis{color:#a0a0a0}
+.mi .lb{flex:1;display:flex;flex-direction:column}.mi .ds{color:#6b6b6b;font-weight:400;margin-top:2px}
+.mi .ar{color:#444}
+.ic{flex:none;width:16px;height:16px}
+.sep{height:1px;background:#e1e1e1;margin:3px 0 3px 34px}
+.one{display:grid;grid-template-columns:1fr;gap:16px}

@@ -12,7 +12,7 @@ namespace Platform.Tests.Drawing
     /// <summary>
     /// One shape of each kind of primitive, so every consumer is tested with every kind (#338 item 2), and how far each is
     /// drawn past its geometry by the drawing rules: half a stroke's width (round joins, flat caps), a marker's half size
-    /// and half its one-DIP outline, a label's glyphs, a symbol's drawing, measured from
+    /// and half its one-DIP outline, a label's glyphs and its halo's band, a symbol's drawing, measured from
     /// <see cref="SvgPicture.SymbolAt"/>. A size in metres keeps its shape under a vertical exaggeration. These distances
     /// come from the rules, not from <c>DeviceReach</c>, so the culling tests can hold the reach to them.
     /// </summary>
@@ -27,11 +27,16 @@ namespace Platform.Tests.Drawing
             {
                 new Polyline(Entity("polyline"), new[] { P(0, 0), P(3, 1), P(1, 4) }, false, stroke),
                 new Polygon(Entity("polygon"), new[] { P(0, 0), P(2, 0), P(2, 2) }, null, "drawing.concrete", stroke),
+                // The same kind with its fill hatched (#141 phase 2): it is drawn inside the area, so it reaches no further.
+                new Polygon(Entity("hatch"), new[] { P(0, 0), P(2, 0), P(2, 2) }, null, "drawing.lap", stroke, FillPattern.Hatch45),
                 new Arc(Entity("arc"), P(0, 0), 1.5, 0.3, 4, stroke),
                 new Marker(Entity("marker"), P(0, 0), MarkerKind.Ring, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Marker(Entity("dot"), P(0, 0), MarkerKind.Dot, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Marker(Entity("cross"), P(0, 0), MarkerKind.Cross, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Label(Entity("label"), P(0, 0), "P1\n20T25", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomLeft, 0.5, "drawing.annotation"),
+                // Its box lies above its anchor: PickTests probes each label straight down from its anchor, and from the
+                // middle of a centred label's box that probe never leaves the box.
+                new Label(Entity("halo-label"), P(0, 0), "A", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomCentre, 0, "drawing.annotation", true),
                 new Symbol(Entity("symbol"), SymbolKind.NorthArrow, P(0, 0), 24),
                 new Symbol(Entity("scale-bar"), SymbolKind.ScaleBar, P(0, 0), 24),
             };
@@ -54,11 +59,12 @@ namespace Platform.Tests.Drawing
                 case Marker marker:
                     return Pixels(marker.Size, marker.Unit, view) / 2 + view.Dpi / 96 / 2;
                 case Label label:
-                    // Glyphs a little wider than common text (1.36 em at most, #331 issuecomment-7671385060), lines 1.33 em apart.
+                    // Glyphs a little wider than common text (1.36 em at most, #331 issuecomment-7671385060), lines 1.33 em
+                    // apart, and a halo's band, 2 DIP, round them (#141 phase 2).
                     string[] lines = label.Text.Split('\n');
                     double em = Pixels(label.Size, label.Unit, view);
                     double width = lines.Max(line => line.Length) * 1.36 * em, height = lines.Length * 1.33 * em;
-                    return Math.Sqrt(width * width + height * height);
+                    return Math.Sqrt(width * width + height * height) + (label.Halo ? Pixels(Label.HaloDip, SizeUnit.Device, view) : 0);
                 case Symbol symbol:
                     // Measured from the drawing itself, as no rule bounds it, so a letter, tick or label drawn past the
                     // size is seen here.

@@ -283,7 +283,8 @@ namespace mbiXaddin.Infrastructure.Services
         }
     }
     /// <summary>
-    /// The config keys a live fetch left out for a Critical finding (ConfigRowRule, #729). Those rows are not
+    /// The config keys a live fetch left out for a Critical finding (ConfigRowRule, #729) or as a repeated
+    /// SOURCE_KEY (ConfigKeyRepeats, #967). Those rows are not
     /// in the registry, but orphan cleanup must not treat them as removed: the owner's answer on #729
     /// (2026-12-18, «Keep the data»), a typo in the sheet hides the row and keeps its downloaded data
     /// until the sheet is fixed. Pure and dependency-free, like the policies above.

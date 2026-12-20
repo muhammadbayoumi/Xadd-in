@@ -25,8 +25,10 @@ namespace mbi.gallery
     /// licence can give, a right-to-left name, nobody signed in (the product's mark and name), and Windows' contrast colours,
     /// at 701 where the sidebar first shows.
     /// The open page, Bar schedule, has no body, so C draws its empty state: «Choose element» then «Recognize this workbook»
-    /// (W-S6 part 3, #903). Part 3's own states show it with its choice open, loading, and with words of its own, a fixture
-    /// marked «Fixture».
+    /// (W-S6 part 3, #903). Part 3's own states show it with its choice open, loading, and with banners of every kind: the
+    /// product's words, and fixtures marked «Fixture» where no product says them yet.
+    /// Part 5's states show the account menu, the title menu and ⋯ More open, with the open page's fixture actions, and the
+    /// account menu in Windows' contrast colours too (W-S6 part 5, #961).
     /// </summary>
     public static class WindowScenarios
     {
@@ -87,20 +89,262 @@ namespace mbi.gallery
             yield return Create("clay-light-no-account", PackRegistry.ClayLight, AccountSizes, pressToggle: false, account: null);
             yield return Create("clay-dark-no-account", PackRegistry.ClayDark, AccountSizes, pressToggle: false, account: null);
             yield return Create("contrast", null, AccountSizes, pressToggle: false);
-            // W-S6 part 3 (#903): C's empty state with its choice open, and its skeleton.
+            // W-S6 part 3 (#903): C's empty state with its choice open, its skeleton, and its banners.
             foreach (var pack in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
             {
                 yield return Part3(pack.Item1 + "-empty-menu", pack.Item2, null, OpenChoice);
                 yield return Part3(pack.Item1 + "-loading", pack.Item2, page => page.State = PageState.Loading, null);
+                yield return Part3(pack.Item1 + "-banners", pack.Item2, ShowBanners, null);
+                yield return Part3(pack.Item1 + "-banners-loading", pack.Item2, page => { ShowBanners(page); page.State = PageState.Loading; }, null);
+                // Stage 5 round 1, S4: every kind at once (Info with two actions, a Warning that wraps, Excel busy with Retry);
+                // read-only shown after the page has opened; the ×'s hover and focus; Arabic words.
+                yield return Part3(pack.Item1 + "-kinds", pack.Item2, ShowKinds, null);
+                yield return Part3(pack.Item1 + "-read-only-later", pack.Item2, null, ReadOnlyLater, OneSize);
+                yield return Part3(pack.Item1 + "-close-hover", pack.Item2, ShowKinds, form => OnShown(form, () => Close(form).Hot = true), WideSize);
+                yield return Part3(pack.Item1 + "-close-focus", pack.Item2, ShowKinds, form => OnShown(form, () => { form.Activate(); Close(form).Focus(); }), WideSize);
+                yield return Part3(pack.Item1 + "-arabic", pack.Item2, ShowArabic, null);
+                // The banners that scroll, scrolled to their end (round 3, R3-S2), at 700: the one that stops the work stays pinned.
+                yield return Part3(pack.Item1 + "-kinds-scrolled", pack.Item2, ShowKinds, ScrollToEnd, new[] { Sizes[0] });
+                // Scrolled to the end, then the Warning closed, so the rest fits: the bars start at the top again (round 4, S1).
+                yield return Part3(pack.Item1 + "-kinds-scrolled-then-fits", pack.Item2, ShowKinds, ScrollThenFit, new[] { Sizes[0] });
             }
             yield return Part3("clay-light-empty-text", PackRegistry.ClayLight, page => { }, null, null, emptyText: true);
+            yield return Part3("clay-light-side-pane", PackRegistry.ClayLight, ShowKinds, OpenSidePane, WideSize);
+            yield return Part3("clay-dark-side-pane", PackRegistry.ClayDark, ShowKinds, OpenSidePane, WideSize);
+            yield return new Scenario(Surface, "contrast-kinds", Sizes, ShowMode.Modeless,
+                () => Open(WindowTheme.Contrast(), ShowKinds, false, SidebarCollapse.Hidden, FixtureAccount), form => form.Visible, Markers, null);
+            // W-S6 part 4 (#900): D and D5, as a user reaches each state.
+            foreach (var pack in new[] { Tuple.Create("clay-light", PackRegistry.ClayLight), Tuple.Create("clay-dark", PackRegistry.ClayDark) })
+            {
+                yield return Part4(pack.Item1 + "-pane", pack.Item2, new[] { Sizes[1], Sizes[2] }, (f, v) => v.OpenTab("rebarx.issues"), null);
+                yield return Part4(pack.Item1 + "-tab-menu", pack.Item2, new[] { Sizes[2] }, (f, v) => v.OpenTab("rebarx.issues"), v => v.ShowMenu("d1.open-tab", stayOpen: true));
+                yield return Part4(pack.Item1 + "-move-menu", pack.Item2, new[] { Sizes[2] }, (f, v) => v.OpenTab("rebarx.issues"), v => v.ShowMenu("d1.move", stayOpen: true));
+                yield return Part4(pack.Item1 + "-pane-left", pack.Item2, new[] { Sizes[2] }, (f, v) =>
+                {
+                    v.OpenTab("rebarx.issues");
+                    Press(v.ShowMenu("d1.move"), "g6.left");
+                }, null);
+                yield return Part4(pack.Item1 + "-expanded", pack.Item2, new[] { Sizes[1], Sizes[2] }, (f, v) =>
+                {
+                    v.OpenTab("rebarx.issues");
+                    Press(v.ShowMenu("d1.move"), "g6.expand");
+                }, null);
+                yield return Part4(pack.Item1 + "-activity", pack.Item2, new[] { Sizes[2] }, (f, v) => PressActivity(f, v), null);
+            }
+            // W-S6 part 5 (#961): G4 from B2, G1 from A2.1's ⌄, and A2.5's ⋯ More, each open.
+            foreach (var pack in new[] { Tuple.Create("clay-light", PackRegistry.ClayLight), Tuple.Create("clay-dark", PackRegistry.ClayDark) })
+            {
+                yield return Part5(pack.Item1 + "-p5-account-menu", pack.Item2, new[] { Sizes[1], Sizes[2] },
+                    WindowButtons.AccountId);
+                yield return Part5(pack.Item1 + "-p5-title-menu", pack.Item2, new[] { Sizes[2] }, WindowButtons.TitleMenuId);
+                yield return Part5(pack.Item1 + "-p5-more-menu", pack.Item2, new[] { Sizes[2] }, WindowButtons.MoreId);
+            }
+            yield return Part5("contrast-p5-account-menu", null, new[] { Sizes[1], Sizes[2] }, WindowButtons.AccountId);
         }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView> Views =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView>();
+
+        // A state reached before the window shows (arrange), and a menu opened once it shows, as a press opens it.
+        private static Scenario Part4(string state, Pack pack, ScenarioSize[] sizes, Action<Form, WindowView> arrange, Func<WindowView, ContextMenuStrip> menu)
+        {
+            ContextMenuStrip[] opened = new ContextMenuStrip[1];
+            return new Scenario(
+                Surface,
+                state,
+                sizes,
+                ShowMode.Modeless,
+                () => Open(WindowTheme.From(pack), null, false, SidebarCollapse.Hidden, FixtureAccount),
+                form => form.Visible && (menu == null || (opened[0] != null && opened[0].Visible)),
+                Markers,
+                form =>
+                {
+                    WindowView view;
+                    if (!Views.TryGetValue(form, out view)) throw new InvalidOperationException("The window has no view.");
+                    opened[0] = null;
+                    arrange(form, view);
+                    if (menu != null) form.Shown += (s, e) => form.BeginInvoke((Action)(() => opened[0] = menu(view)));
+                });
+        }
+
+        // W-S6 part 5 (#961): a menu opened once the window shows, as a press opens it, over the open page's fixture actions.
+        private static Scenario Part5(string state, Pack pack, ScenarioSize[] sizes, string menuId)
+        {
+            ContextMenuStrip[] opened = new ContextMenuStrip[1];
+            return new Scenario(
+                Surface,
+                state,
+                sizes,
+                ShowMode.Modeless,
+                () => Open(pack == null ? WindowTheme.Contrast() : WindowTheme.From(pack), null, false, SidebarCollapse.Hidden,
+                    FixtureAccount, pageActions: true),
+                form => form.Visible && opened[0] != null && opened[0].Visible,
+                Markers,
+                form =>
+                {
+                    WindowView view;
+                    if (!Views.TryGetValue(form, out view)) throw new InvalidOperationException("The window has no view.");
+                    opened[0] = null;
+                    form.Shown += (s, e) => form.BeginInvoke((Action)(() => opened[0] = view.ShowMenu(menuId, stayOpen: true)));
+                });
+        }
+
+        // An item of a menu D1 opened, pressed as a click presses it; the menu closes, as it does after a click.
+        private static void Press(ContextMenuStrip menu, string id)
+        {
+            ToolStripItem item = menu.Items[id] ?? throw new InvalidOperationException("The menu has no item " + id + ".");
+            item.PerformClick();
+            menu.Close();
+        }
+
+        // A2.4 pressed, with D5 holding RebarX's write: one running at 40 % and one done, which made the schedule.
+        private static void PressActivity(Form form, WindowView view)
+        {
+            var runs = new ActivityList();
+            var running = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
+                new ButtonAction((token, progress) => { progress.Report(0.4); return new System.Threading.Tasks.TaskCompletionSource<bool>().Task; }));
+            running.Press();
+            var done = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
+                new ButtonAction((token, progress) => System.Threading.Tasks.Task.FromResult(true)));
+            done.Press();
+            ActivityRun ended = runs.Hold("Write schedule", done.Running);
+            ended.Made = new PageAction("rebarx.open-schedule", "Bar schedule", "external-link", new ButtonAction(() => { }));
+            runs.Hold("Write schedule", running.Running);
+            view.ShowRuns(runs);
+            foreach (Control part in Descendants(form))
+            {
+                ToolStripItem toggle = (part as ToolStrip)?.Items["a2.activity-toggle"];
+                if (toggle == null) continue;
+                toggle.PerformClick();
+                return;
+            }
+            throw new InvalidOperationException("The window has no Activity toggle.");
+        }
+
+        private static readonly ScenarioSize[] OneSize = { Sizes[1] };
+        private static readonly ScenarioSize[] WideSize = { Sizes[2] };
 
         private static Scenario Part3(string state, Pack pack, Action<WindowPage> arrange, Action<Form> press,
             ScenarioSize[] sizes = null, bool emptyText = false)
         {
             return new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, () => Open(WindowTheme.From(pack), arrange, emptyText, SidebarCollapse.Hidden, FixtureAccount),
                 form => form.Visible, Markers, press);
+        }
+
+        // What the gallery holds of each window it opens: its view and the page it shows, so a scenario can change the page
+        // after it has opened and redraw, as a product does.
+        private sealed class Held
+        {
+            public WindowView View;
+            public WindowPage Page;
+            public ShellViewInfo Info;
+        }
+
+        private static void OnShown(Form form, Action act)
+        {
+            if (form.Visible) act();
+            else form.Shown += (s, e) => form.BeginInvoke(act);
+        }
+
+        // Fixtures, each marked «Fixture» in the picture: no product says these yet. «Retry» is E1's word (E1.1, #306 -7741492319).
+        private static void ShowKinds(WindowPage page)
+        {
+            var none = new ButtonAction(() => { });
+            page.Show(new PageBanner("fixture.info", "Fixture: 3 piles have no bar schedule yet.", BannerKind.Info, new[]
+            {
+                new PageAction("fixture.make", "Fixture: Make schedules", null, none),
+                new PageAction("fixture.show", "Fixture: Show piles", null, none),
+            }));
+            page.Show(new PageBanner("fixture.lists-left-out",
+                "Fixture: 2 choice lists were left out of the new tables, because the workbook already holds names they need: Bar mark and Shape code.",
+                BannerKind.Warning, new[] { new PageAction("fixture.show-lists", "Fixture: Show the lists", null, none) }));
+            page.Show(new PageBanner("fixture.busy", "Fixture: Excel is busy: a cell is being edited.", BannerKind.StopsWork,
+                new[] { new PageAction("fixture.retry", "Retry", null, none) }));
+        }
+
+        // The words lead with Arabic, so the first strong letter is right to left; «Fixture» follows them.
+        private static void ShowArabic(WindowPage page)
+        {
+            page.Show(new PageBanner("fixture.ar", "تُركت قائمتا اختيار خارج الجداول الجديدة: علامة السيخ وكود الشكل. (Fixture)",
+                BannerKind.Warning, new[] { new PageAction("fixture.ar.show", "اعرض القوائم (Fixture)", null, new ButtonAction(() => { })) }));
+        }
+
+        // Read-only arrives after the page has opened: the product shows its banner and redraws; «Recognize this workbook»
+        // then reads its place again and is drawn inactive (stage 5 round 1, M2).
+        private static void ReadOnlyLater(Form form)
+        {
+            var held = (Held)form.Tag;
+            OnShown(form, () =>
+            {
+                held.Page.Show(new PageBanner("read-only", "The workbook is read-only, so the window only shows it.", BannerKind.StopsWork));
+                held.View.Redraw(held.Info);
+            });
+        }
+
+        // D, the side pane, open beside the page: the narrowest page (#891). WidthRoot is the view's; reached by its type.
+        private static void OpenSidePane(Form form)
+        {
+            foreach (Control part in Descendants(form))
+            {
+                if (part.GetType().Name != "WidthRoot") continue;
+                Action<WidthShare> open = s => s.OpenSidePane();
+                part.GetType().GetMethod("Change").Invoke(part, new object[] { open });
+                return;
+            }
+            throw new InvalidOperationException("The window has no WidthRoot.");
+        }
+
+        private static void ScrollToEnd(Form form)
+        {
+            OnShown(form, () =>
+            {
+                foreach (Control part in Descendants(form))
+                    if (part is ScrollableControl area && area.AutoScroll && part.Parent?.GetType().Name == "BannerStack")
+                        area.AutoScrollPosition = new Point(0, 100000);
+            });
+        }
+
+        private static void ScrollThenFit(Form form)
+        {
+            ScrollToEnd(form);
+            var held = (Held)form.Tag;
+            OnShown(form, () => form.BeginInvoke((Action)(() =>
+            {
+                held.Page.Close("fixture.lists-left-out");
+                held.View.Redraw(held.Info);
+            })));
+        }
+
+        private static BannerCloseHandle Close(Form form)
+        {
+            foreach (Control part in Descendants(form))
+                if (part.Name == "C1.close") return new BannerCloseHandle(part);
+            throw new InvalidOperationException("The page has no ×.");
+        }
+
+        // The × is the platform's own control; its Hot is set through reflection, for the picture only.
+        private sealed class BannerCloseHandle
+        {
+            private readonly Control _part;
+            public BannerCloseHandle(Control part) { _part = part; }
+            public bool Hot
+            {
+                set
+                {
+                    _part.GetType().GetProperty("Hot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                        .SetValue(_part, value);
+                }
+            }
+            public void Focus() => _part.Focus();
+        }
+
+        // The product's own words: EditService's refusal (platform/mbi.platform/Editing/EditService.cs:99). The warning is a
+        // fixture, marked so: ExcelTableCreation's ChoiceListsLeftOut has no sentence yet (#903 -7863016354, point 5).
+        private static void ShowBanners(WindowPage page)
+        {
+            page.Show(new PageBanner("read-only", "The workbook is read-only, so the window only shows it.", BannerKind.StopsWork));
+            page.Show(new PageBanner("lists-left-out", "Fixture: 2 choice lists were left out of the new tables: Bar mark and Shape code.",
+                BannerKind.Warning, new[] { new PageAction("fixture.show-lists", "Fixture: Show the lists", null, new ButtonAction(() => { })) }));
         }
 
         // C1's choice, found by its name and pressed as a click presses it: its menu opens under it.
@@ -150,7 +394,7 @@ namespace mbi.gallery
         }
 
         private static Form Open(WindowTheme theme, Action<WindowPage> arrange, bool emptyText, SidebarCollapse collapse,
-            ShellAccount account)
+            ShellAccount account, bool pageActions = false)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -164,12 +408,16 @@ namespace mbi.gallery
                     window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, theme, StillFrameApi.Instance);
-                    WindowContent content = RebarX(arrange, emptyText);
-                    ShellViews.Mount(window, view, content, new NoBodies(content), new ShellViewInfo("RebarX", null, "Piles.xlsx", account));
+                    WindowPage schedule;
+                    WindowContent content = RebarX(arrange, emptyText, out schedule, pageActions);
+                    var info = new ShellViewInfo("RebarX", null, "Piles.xlsx", account);
+                    ShellViews.Mount(window, view, content, new NoBodies(content), info);
                     // The scenario's collapse mode; F's Window row will set it in the add-in (#807 -7846513733, -7861734826).
                     view.SidebarCollapse = collapse;
+                    window.Tag = new Held { View = view, Page = schedule, Info = info };
                 }
                 WindowView shown = view;
+                Views.Add(window, view);
                 window.Disposed += (s, e) =>
                 {
                     shown.Dispose();
@@ -188,9 +436,11 @@ namespace mbi.gallery
 
         /// <summary>
         /// RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body. The open
-        /// page carries its empty state's choice and action, as 6e2 holds them (#497).
+        /// page carries its empty state's choice and action, as 6e2 holds them (#497). The part 5 states give the open page
+        /// three fixture actions, a main one and two for ⋯ More (W-S6 part 5, #961).
         /// </summary>
-        private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText)
+        private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText, out WindowPage schedule,
+            bool pageActions = false)
         {
             // The empty state's choice and action, as RebarXFirstVersionTests holds them: Choose element (Pile, Footing), then
             // Recognize this workbook (6e2, #497).
@@ -200,13 +450,42 @@ namespace mbi.gallery
                 new PageAction("rebarx.element.pile", "Pile", null, none),
                 new PageAction("rebarx.element.footing", "Footing", null, none),
             });
-            var page = new WindowPage("rebarx.schedule", "Bar schedule",
+            // Recognize this workbook cannot act while a banner stops the work: a fixture of what a product's CanRun says.
+            WindowPage page = null;
+            var recognize = new ButtonAction(() => { }, () => !page.Banners.Any(b => b.Kind == BannerKind.StopsWork));
+            // The open page's actions, fixtures marked so, as no product gives a page any yet (W-S6 part 5, #961): the main one
+            // for A2.2, then ⋯ More's, the first with an icon.
+            PageAction[] actions = null;
+            if (pageActions)
+                actions = new[]
+                {
+                    new PageAction("fixture.write", "Fixture: Write schedule", null, new ButtonAction(() => { }, emphasis: ButtonEmphasis.Primary)),
+                    new PageAction("fixture.recognize", "Fixture: Recognize again", "rotate-cw", new ButtonAction(() => { })),
+                    new PageAction("fixture.copy", "Fixture: Copy the schedule", null, new ButtonAction(() => { })),
+                };
+            page = new WindowPage("rebarx.schedule", "Bar schedule",
+                actions: actions,
                 emptyText: emptyText ? "Fixture: This workbook has no RebarX tables yet. Choose an element, then recognize the workbook." : null,
-                emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, none), emptyChoice: choose) { Count = 3 };
+                opensWithTab: "rebarx.issues",
+                emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, recognize), emptyChoice: choose) { Count = 3 };
             arrange?.Invoke(page);
+            schedule = page;
             var inputs = new WindowPage("rebarx.inputs", "Inputs");
             var piles = new PageElement("rebarx.piles", "Piles", new[] { page, inputs });
-            return new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) });
+            // The side pane's tabs, as the core's tests hold RebarX's first version (RebarXFirstVersionTests); W-S6 part 4 (#900).
+            var issues = new SideTab("rebarx.issues", "Issues", new[]
+            {
+                new PageAction("rebarx.issues.refresh", "Check again", null, new ButtonAction(() => { })),
+                new PageAction("rebarx.issues.go-to", "Go to the cell", null, new ButtonAction(() => { }, emphasis: ButtonEmphasis.Primary)),
+            });
+            var tabs = new[]
+            {
+                issues,
+                new SideTab("rebarx.details", "Details"),
+                new SideTab("rebarx.help", "Help"),
+                new SideTab("rebarx.drawing", "Drawing", inactive: InactiveReason.NotDecided),
+            };
+            return new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) }, tabs);
         }
 
         /// <summary>The window, then each part of the view by its type.</summary>
@@ -217,7 +496,7 @@ namespace mbi.gallery
             {
                 string type = part.GetType().Name;
                 if (type == "TopRow" || type == "CaptionButtons" || type == "StatusLine" || type == "WidthRoot"
-                    || type == "EmptyState" || type == "Skeleton")
+                    || type == "BannerBar" || type == "EmptyState" || type == "Skeleton")
                     yield return new Marker(type, part);
                 // B1a while B takes a width, and B1b while B is wider than its icons. Read from B's width, not Visible: a form
                 // that is not shown reads every part as not visible (#872's gate, tests SHOULD-5).
@@ -226,6 +505,12 @@ namespace mbi.gallery
                 else if (part.Name == "B2" && SidebarWidth(part) > 0) yield return new Marker("B2", part);
                 else if (type == "PageTree" && SidebarWidth(part) > DpiScale.ToPixels(WindowSizes.SidebarCompactWidth, DpiOf(form)))
                     yield return new Marker("B1b", part);
+                // D and D5 (W-S6 part 4, #900): D1, D2 and D3 in the pane, D1.end in the top row, and D5, while they take a width;
+                // A2 and A2.end (W-S6 part 5, #961): the open page's title, and its actions, while they take a width.
+                else if ((part.Name == "D1" || part.Name == "D1.end" || part.Name == "D2" || part.Name == "D3"
+                    || part.Name == "A2" || part.Name == "A2.end") && part.Width > 0)
+                    yield return new Marker(part.Name, part);
+                else if (part.AccessibleName == "Activity" && part.Width > 0) yield return new Marker("D5", part);
                 // B, D and D5's places, by the names they are read by, while they take a width.
                 else if (part.AccessibleName == "Sidebar" && part.Width > 0) yield return new Marker("Sidebar", part);
             }

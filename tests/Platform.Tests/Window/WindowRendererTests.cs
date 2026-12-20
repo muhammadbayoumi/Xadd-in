@@ -70,6 +70,73 @@ namespace Platform.Tests.Window
             }
         }
 
+        // G1's Delete (#961, #968): while it can act, its words are the pack's destructive colour at rest and, over the
+        // hover, the lighter red that keeps them at 4.5:1; inactive, the pack's inactive colour, like every other item
+        // (#1020's gate, tests SHOULD-1).
+        [Theory]
+        [MemberData(nameof(WindowMenusTests.Packs), MemberType = typeof(WindowMenusTests))]
+        public void A_destructive_menu_item_s_words_are_red_at_rest_and_the_lighter_red_over_the_hover(string pack)
+        {
+            WindowTheme theme = WindowMenusTests.Theme(pack);
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var menu = new ContextMenuStrip())
+            using (var font = new Font("Segoe UI", 28f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var bitmap = new Bitmap(120, 48))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                var item = new ToolStripMenuItem("IIII") { Tag = WindowRenderer.Destructive };
+                menu.Items.Add(item);
+                var rest = new ToolStripItemTextRenderEventArgs(g, item, "IIII", new Rectangle(0, 0, 120, 48), Color.Red, font, TextFormatFlags.Default);
+                renderer.DrawItemText(rest);
+                Assert.Equal(theme.Page.StopText, rest.TextColor);
+
+                item.Select();
+                Assert.True(item.Selected);
+                var hover = new ToolStripItemTextRenderEventArgs(g, item, "IIII", new Rectangle(0, 0, 120, 48), Color.Red, font, TextFormatFlags.Default);
+                renderer.DrawItemText(hover);
+                Assert.Equal(theme.Page.StopTextHover, hover.TextColor);
+                // Clay dark is the one pack whose red changes over the hover: only there does the assert above tell the
+                // hover's colour from the colour at rest.
+                if (pack == "clay.dark")
+                    Assert.NotEqual(theme.Page.StopText, theme.Page.StopTextHover);
+
+                g.Clear(theme.Page.Popover);
+                item.Enabled = false;
+                renderer.DrawItemText(new ToolStripItemTextRenderEventArgs(g, item, "IIII", new Rectangle(0, 0, 120, 48), Color.Red, font, TextFormatFlags.Default));
+                Assert.True(Has(bitmap, theme.InactiveForeground), "No pixel of the inactive Delete is in the inactive colour.");
+                if (theme.Page.StopText.ToArgb() != theme.InactiveForeground.ToArgb())
+                    Assert.False(Has(bitmap, theme.Page.StopText), "The inactive Delete is drawn in the destructive colour.");
+            }
+        }
+
+        // A menu's line that is not a command (G4.1, who is signed in) is muted; a label in a strip is not (#1020's gate,
+        // tests SHOULD-4).
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_menu_s_line_is_muted_and_a_strip_s_label_is_not(bool contrast)
+        {
+            WindowTheme theme = contrast ? WindowTheme.Contrast() : Dark;
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var menu = new ContextMenuStrip())
+            using (var strip = new ToolStrip())
+            using (var bitmap = new Bitmap(100, 30))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                var line = new ToolStripLabel("Muhammad");
+                menu.Items.Add(line);
+                var inMenu = new ToolStripItemTextRenderEventArgs(g, line, "Muhammad", new Rectangle(0, 0, 100, 30), Color.Red, menu.Font, TextFormatFlags.Default);
+                renderer.DrawItemText(inMenu);
+                Assert.Equal(theme.MutedForeground, inMenu.TextColor);
+
+                var label = new ToolStripLabel("Title");
+                strip.Items.Add(label);
+                var inStrip = new ToolStripItemTextRenderEventArgs(g, label, "Title", new Rectangle(0, 0, 100, 30), Color.Red, strip.Font, TextFormatFlags.Default);
+                renderer.DrawItemText(inStrip);
+                Assert.Equal(theme.Foreground, inStrip.TextColor);
+            }
+        }
+
         [Fact]
         public void An_icon_is_drawn_as_it_is_at_rest_and_in_IconHover_under_the_pointer()
         {

@@ -32,7 +32,8 @@ namespace mbiXaddin.PlatformBridge
         // No field initializers (rule L5): created lazily on first activation.
         private static Dictionary<string, ModuleEntry> _entries;
         private static IModuleLoader _loader;
-        // What TryGetService answers, by type: IResultSheets from #638 (#303; #354 issuecomment-7699413750).
+        // What TryGetService answers, by type: IResultSheets from #638 (#303; #354 issuecomment-7699413750), and IContentHasher,
+        // the host's SHA-256 for a module's snapshot fingerprints (RebarX's Calculate, #1095).
         private static IReadOnlyDictionary<Type, Func<object>> _services;
         // The shell's services, made with the shell (Shell()).
         private static ShellHostServices _shellServices;
@@ -125,7 +126,7 @@ namespace mbiXaddin.PlatformBridge
             // W-S6 part 1's parts over the content: the drawn frame, A, and the root that shares the width with E under the page (#306, #754).
             _shell = new ShellHost(
                 services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
-                createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
+                createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance, NativeControlThemeApi.Instance));
             // B2's account follows the licence as the ribbon's button does (#922 gate): Changed already arrives on the UI
             // thread (AddinState.Notify), and the shell redraws only when the account it shows has changed.
             IAddinState state = Resolve<IAddinState>();
@@ -249,9 +250,19 @@ namespace mbiXaddin.PlatformBridge
                 // (made on Excel's thread) only inside Write, after its thread check (#638).
                 var resultSheets = new ExcelResultSheets(
                     () => { Shell(); return _shellServices; }, logger, Thread.CurrentThread.ManagedThreadId);
+                // One IWorkbookTables for every module, made and checked the same way: SH-4's read slice (#139), which a
+                // module's window shows its tables through (RebarX R4, #310).
+                var workbookTables = new ExcelWorkbookTables(
+                    () => { Shell(); return _shellServices; }, Thread.CurrentThread.ManagedThreadId);
+                // One IContentHasher for every module, the host's HashUtility behind the platform's interface: the fingerprint of
+                // a module's input snapshot goes through it before a result sheet is stamped with it (RebarX's Calculate, #1095).
+                // It holds no state and touches no Excel object, so any thread may use it.
+                var hasher = new ShellHostServices.HashUtilityHasher();
                 _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>
                 {
                     { typeof(IResultSheets), () => resultSheets },
+                    { typeof(IWorkbookTables), () => workbookTables },
+                    { typeof(IContentHasher), () => hasher },
                 });
             }
 

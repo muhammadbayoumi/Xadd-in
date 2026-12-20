@@ -88,6 +88,18 @@ namespace mbi.platform.window
         /// <summary>What a sidebar turned off leaves beside the page (<see cref="WidthShare.Collapse"/>).</summary>
         public SidebarCollapse SidebarCollapse => _share.Collapse;
 
+        /// <summary>Whether the side pane is open (<see cref="WidthShare.SidePaneOpen"/>).</summary>
+        public bool SidePaneOpen => _share.SidePaneOpen;
+
+        /// <summary>Whether the Activity panel is open (<see cref="WidthShare.ActivityPanelOpen"/>).</summary>
+        public bool ActivityPanelOpen => _share.ActivityPanelOpen;
+
+        /// <summary>Whether the side pane sits on the page's left (<see cref="WidthShare.PaneOnLeft"/>).</summary>
+        public bool PaneOnLeft => _share.PaneOnLeft;
+
+        /// <summary>Whether the side pane is expanded (<see cref="WidthShare.Expanded"/>).</summary>
+        public bool Expanded => _share.Expanded;
+
         /// <summary>Whether the sidebar is drawn over the page (<see cref="WidthShare.SidebarOverPage"/>).</summary>
         public bool SidebarOverPage => _share.SidebarOverPage;
 
@@ -137,8 +149,13 @@ namespace mbi.platform.window
             try
             {
                 Put(_sidebar, 0, sidebar, height);
-                Put(_pageColumn, left, page, height);
-                Put(_sidePane, left + page, pane, height);
+                // G6.1: the pane on the page's left sits between the sidebar and the page, its edge on the page's side.
+                bool paneLeft = _share.PaneOnLeft;
+                _sidePane.EdgeOnTheRight = paneLeft;
+                Put(_sidePane, paneLeft ? left : left + page, pane, height);
+                Put(_pageColumn, paneLeft ? left + pane : left, page, height);
+                // G6.2: the expanded pane hides the page, the one place the page goes under its floor.
+                _pageColumn.Visible = !_share.Expanded;
                 Put(_activityPanel, left + page + pane, activity, height);
             }
             finally
@@ -163,7 +180,19 @@ namespace mbi.platform.window
         /// </summary>
         private sealed class Place : Panel
         {
-            private readonly bool _edgeOnTheRight;
+            private bool _edgeOnTheRight;
+
+            public bool EdgeOnTheRight
+            {
+                get => _edgeOnTheRight;
+                set
+                {
+                    if (_edgeOnTheRight == value) return;
+                    _edgeOnTheRight = value;
+                    Padding = value ? new Padding(0, 0, 1, 0) : new Padding(1, 0, 0, 0);
+                    Invalidate();
+                }
+            }
             private Color _edge;
 
             public Place(string name, bool edgeOnTheRight)

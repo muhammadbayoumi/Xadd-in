@@ -15,12 +15,12 @@ namespace Window.Core.Tests
     {
         private static readonly ButtonAction DoesNothing = new ButtonAction(() => { });
 
-        // G1's twelve buttons of the window's own, in the list's order. G1.1 is a muted line and G1.2 holds a product's
+        // G1's ten buttons of the window's own, in the list's order. G1.1 is a muted line and G1.2 holds a product's
         // own.
         private static readonly string[] G1WindowOwn =
         {
-            "g1.share", "g1.export", "g1.open-in-web",
-            "g1.pin", "g1.install-as-app", "g1.rename", "g1.duplicate",
+            "g1.share", "g1.export",
+            "g1.pin", "g1.rename", "g1.duplicate",
             "g1.add-to-project", "g1.refresh", "g1.details", "g1.give-feedback",
             "g1.delete",
         };
@@ -217,12 +217,11 @@ namespace Window.Core.Tests
         {
             var g1 = Part("G1");
             ButtonRow row = Row(g1, "G1.3");
-            Assert.Equal(3, row.Buttons.Count);
+            Assert.Equal(2, row.Buttons.Count);
 
             Assert.Same(g1["g1.share"], g1.PlaceOf(row));
             Assert.Same(g1["g1.share"], g1.PlaceOf(row, 0));
             Assert.Same(g1["g1.export"], g1.PlaceOf(row, 1));
-            Assert.Same(g1["g1.open-in-web"], g1.PlaceOf(row, 2));
         }
 
         [Fact]

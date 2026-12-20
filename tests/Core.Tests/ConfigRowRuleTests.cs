@@ -23,13 +23,13 @@ namespace Core.Tests
         private const string LeftOut = "The row is left out.";
 
         private static TableDefinitionEntity Clean(string key) =>
-            new TableDefinitionEntity { ENTITY_KEY = key, DISPLAY_NAME = "X", ENTITY_TYPE = EntityType.REF };
+            new TableDefinitionEntity { ENTITY_KEY = key, DISPLAY_NAME = "X", ENTITY_TYPE = EntityType.REFERENCE };
 
         private static TableDefinitionEntity WithError(string key) =>
-            new TableDefinitionEntity { ENTITY_KEY = key, DISPLAY_NAME = "", ENTITY_TYPE = EntityType.REF };
+            new TableDefinitionEntity { ENTITY_KEY = key, DISPLAY_NAME = "", ENTITY_TYPE = EntityType.REFERENCE };
 
         private static TableDefinitionEntity WithCritical() =>
-            new TableDefinitionEntity { ENTITY_KEY = "", DISPLAY_NAME = "X", ENTITY_TYPE = EntityType.REF };
+            new TableDefinitionEntity { ENTITY_KEY = "", DISPLAY_NAME = "X", ENTITY_TYPE = EntityType.REFERENCE };
 
         private static List<TableDefinitionEntity> Online(IReadOnlyList<TableDefinitionEntity> rows, ILoggerService log)
         {

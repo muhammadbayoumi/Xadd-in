@@ -384,6 +384,7 @@
     <Compile Include="Infrastructure\Database\SqlIdentifier.cs" />
     <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
     <Compile Include="Infrastructure\Database\Tier1DdlFingerprint.cs" />
+    <Compile Include="Infrastructure\Database\Tier1RowCarryOver.cs" />
     <Compile Include="Infrastructure\Database\ExportQuerySql.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\DataIngestionService.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\DataIngestionService.Mapping.cs" />
@@ -393,6 +394,7 @@
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataOrchestrator.Tier1Schema.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\TsvParser.cs" />
+    <Compile Include="Infrastructure\Services\Sync\Metadata\ConfigKeyRepeats.cs" />
     <Compile Include="Core\Entities\ExportViewEntity.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncManager.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncResults.cs" />
@@ -459,6 +461,9 @@
     <Compile Include="PlatformBridge\ModuleHostAdapter.cs" />
     <Compile Include="PlatformBridge\ModuleBridge.cs" />
     <Compile Include="PlatformBridge\ExcelTables.cs" />
+    <Compile Include="PlatformBridge\ExcelTableRead.cs" />
+    <Compile Include="PlatformBridge\TableReadMap.cs" />
+    <Compile Include="PlatformBridge\ExcelWorkbookTables.cs" />
     <Compile Include="PlatformBridge\ExcelTableSheet.cs" />
     <Compile Include="PlatformBridge\ExcelTableCreation.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetReader.cs" />

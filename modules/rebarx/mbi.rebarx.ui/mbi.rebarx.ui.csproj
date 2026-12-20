@@ -33,6 +33,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The window content's tests and the gallery's RebarX scenarios (R4, #310): RebarXContent is the module's own, not part of its contract. -->
+    <InternalsVisibleTo Include="RebarX.UI.Tests" />
+    <InternalsVisibleTo Include="mbi.gallery" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\mbi.rebarx.core\mbi.rebarx.core.csproj" />
   </ItemGroup>

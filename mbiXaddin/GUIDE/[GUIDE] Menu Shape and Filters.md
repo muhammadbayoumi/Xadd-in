@@ -224,16 +224,18 @@ Library 'T_EUROCODE_LIB': layout=Flat, tree depth=3, top-level nodes=10, groups=
 
 ## A library menu's name and footer (#707)
 
-The row that fills a menu (its sole top-level Library row) also names it and writes its footer:
+The row that fills a menu (its sole top-level Library row) also names it and writes its footer. Each book
+(a top-level folder: the first `MENU_GROUP` column) writes its own latest edition at its foot:
 
 | Cell | Where | What it does |
 |---|---|---|
 | `LABEL` | the row | The menu button's name. Blank: the view's `LABEL` (`SYS_EXPORT_VIEWS`, `ACTION_TAG`'s second half); blank too: the name typed in the Designer |
-| `SOURCE` | the row | A grey line under the count: `Source: <SOURCE>` |
-| `LATEST_EDITION`, `LATEST_YEAR` | the row | A grey line: `Latest edition: <LATEST_EDITION> (<LATEST_YEAR>)` |
-| `SEMANTIC_ROLE = MENU_EDITION_YEAR` | `SYS_SCHEMA_RULES`, the table's year column | The newest year among the menu's rows. When `LATEST_YEAR` is newer, the line ends ` · not in this library` |
+| `CONTROL_CONFIG` | the row | JSON. `{"Source":"…"}` draws a grey line under the count: `Source: …`. Empty on rows that need nothing; an unknown key is reported in the ETL console, not fatal |
+| `SEMANTIC_ROLE = MENU_LATEST_EDITION`, `MENU_LATEST_YEAR` | `SYS_SCHEMA_RULES`, the library table's two columns (CodeLibrary's `LatestEdition`, `LatestYear`) | The book's sub-menu ends with a separator and a grey line: `Latest edition: <name> (<year>)`. The book takes the row with the newest year |
+| `SEMANTIC_ROLE = MENU_EDITION_YEAR` | `SYS_SCHEMA_RULES`, the table's year column | The newest year among the book's rows. When the book's latest year is newer, its line ends ` · not in this library` |
 
-An empty cell draws no line. With no `MENU_EDITION_YEAR` column the line is never marked.
+A book with nothing written gets no line. With no `MENU_EDITION_YEAR` column the line is never marked. The
+book line is drawn in the Nested shape only: Grouped, Tiles and Flat have no book sub-menu.
 
 ---
 
@@ -241,4 +243,5 @@ An empty cell draws no line. With no `MENU_EDITION_YEAR` column the line is neve
 
 **Ship the reader first, fill the cell second.** A value the installed build does not recognise is dropped,
 and for `SEMANTIC_ROLE` it takes the whole column rule with it. Do not tag `MENU_FACET` on the live sheet
-until the build carrying it has reached everyone. The same holds for `MENU_EDITION_YEAR`.
+until the build carrying it has reached everyone. The same holds for `MENU_EDITION_YEAR`,
+`MENU_LATEST_EDITION`, `MENU_LATEST_YEAR` and the `CONTROL_CONFIG` column.

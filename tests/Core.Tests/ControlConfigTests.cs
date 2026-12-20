@@ -1,0 +1,101 @@
+using System;
+using System.Linq;
+using mbiXaddin.Core.Configuration;
+using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Validation;
+using Xunit;
+
+namespace Core.Tests
+{
+    /// <summary>
+    /// The CONTROL_CONFIG cell of a ribbon-controls row (#707): one JSON cell where #939 had three fixed
+    /// columns. A Codes Library menu reads its Source from it. An empty cell is nothing, a typo is reported
+    /// and never fatal, and a broken cell reads as empty.
+    /// </summary>
+    public class ControlConfigTests
+    {
+        private const string Cell = "CONTROL_CONFIG";
+
+        /// <summary>A Codes Library menu's row, with the given cell.</summary>
+        private static RibbonControlEntity Row(string cell) => new RibbonControlEntity
+        {
+            ITEM_KEY = "btn_Eurocode",
+            ACTION_CLASS = "Library",
+            ACTION_TAG = "T_CODE_LIBRARY|EC",
+            CONTROL_CONFIG_RAW = cell
+        };
+
+        /// <summary>
+        /// The findings Validate() reports against the cell. ConfigValidator names the whole cell when the
+        /// JSON does not parse ("CONTROL_CONFIG") and the key when one is unknown ("CONTROL_CONFIG.Sorce").
+        /// </summary>
+        private static ValidationResult[] CellFindings(RibbonControlEntity row) =>
+            row.Validate()
+               .Where(r => r.FieldName == Cell || r.FieldName.StartsWith(Cell + ".", StringComparison.Ordinal))
+               .ToArray();
+
+        [Fact]
+        public void Source_is_read_from_the_cell()
+        {
+            var row = Row("{\"Source\":\"European Committee for Standardization (CEN)\"}");
+
+            Assert.Equal("European Committee for Standardization (CEN)", row.CONTROL_CONFIG.Source);
+            Assert.Empty(CellFindings(row));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void An_empty_cell_gives_an_empty_config(string cell)
+        {
+            var row = Row(cell);
+
+            // Most rows fill nothing: the cell must still give a bag every reader can use.
+            Assert.NotNull(row.CONTROL_CONFIG);
+            Assert.Null(row.CONTROL_CONFIG.Source);
+            Assert.Empty(CellFindings(row));
+        }
+
+        [Fact]
+        public void An_unknown_key_is_reported_not_fatal()
+        {
+            var row = Row("{\"Sorce\":\"CEN\"}");
+
+            // Reading the bag throws nothing (a throw would fail this test) and guesses nothing.
+            Assert.Null(row.CONTROL_CONFIG.Source);
+
+            var finding = Assert.Single(CellFindings(row));
+            Assert.Equal(ConfigValidator.CodeUnknownKey, finding.ErrorCode);
+            Assert.Equal(Cell + ".Sorce", finding.FieldName);
+        }
+
+        [Fact]
+        public void A_known_key_beside_an_unknown_one_still_reads()
+        {
+            var row = Row("{\"Source\":\"CEN\",\"Extra\":1}");
+
+            Assert.Equal("CEN", row.CONTROL_CONFIG.Source);
+
+            var finding = Assert.Single(CellFindings(row));
+            Assert.Equal(ConfigValidator.CodeUnknownKey, finding.ErrorCode);
+            Assert.Equal(Cell + ".Extra", finding.FieldName);
+        }
+
+        [Fact]
+        public void Broken_json_is_reported_and_reads_as_empty()
+        {
+            var row = Row("{\"Source\":");
+
+            // Reading the bag throws nothing (a throw would fail this test).
+            ControlConfig config = row.CONTROL_CONFIG;
+
+            Assert.NotNull(config);
+            Assert.Null(config.Source);
+
+            var finding = Assert.Single(CellFindings(row));
+            Assert.Equal(ConfigValidator.CodeInvalidJson, finding.ErrorCode);
+            Assert.Equal(Cell, finding.FieldName);
+        }
+    }
+}

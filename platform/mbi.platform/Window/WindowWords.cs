@@ -16,6 +16,15 @@ namespace mbi.platform.window
         /// </summary>
         public const string NotDecided = "Not available yet";
 
+        /// <summary>F1.1's tooltip, F's × (W-S6 part 5b, #1043): oxygen buttons.md F1; the stage-4 reference sheet, marker 4.</summary>
+        public const string CloseSettingsTip = "Close (Esc)";
+
+        /// <summary>A banner's × (W-S6 part 3, #903): Fluent InfoBar's close button, named "Close".</summary>
+        public const string CloseBanner = "Close";
+
+        /// <summary>The default action UI Automation names for a drawn button (MSAA's "Press", as a Button reports).</summary>
+        public const string Press = "Press";
+
         /// <summary>The window's name for one of its own buttons, by its id in the button list (#267).</summary>
         /// <param name="id">The button's id.</param>
         /// <param name="open">For the sidebar toggle: whether the sidebar shows open now, so a press closes it.</param>
@@ -39,6 +48,49 @@ namespace mbi.platform.window
                 // B2: the account button, as #181's map names the row and Supabase's sidebar footer names its first item
                 // (sidebar.mdx@86c813ec:629).
                 case WindowButtons.AccountId: return "Account";
+                // D1, A2.4 and the menus G5 and G6 (W-S6 part 4, #900): Claude's own words, as the owner's screenshot shows
+                // them (#306 -7749688133) and the study lists them (oxygen#7, buttons.md, rows D1, G5, G6).
+                case WindowButtons.ActivityToggleId: return open ? "Hide activity" : "Show activity";
+                case WindowButtons.OpenTabId: return "Open a tab";
+                case WindowButtons.MoveId: return "Move to";
+                case WindowButtons.SidePaneToggleId: return open ? "Hide side pane" : "Show side pane";
+                case WindowButtons.TabMenuId: return "Tab menu";
+                case WindowButtons.ChangesTabId: return "Changes";
+                case WindowButtons.BrowserTabId: return "Browser";
+                case WindowButtons.FilesTabId: return "Files";
+                case WindowButtons.TerminalTabId: return "Terminal";
+                case WindowButtons.SideChatTabId: return "Side chat";
+                case WindowButtons.ArtifactsTabId: return "Artifacts";
+                case WindowButtons.PaneLeftId: return "Left";
+                case WindowButtons.PaneRightId: return "Right";
+                case WindowButtons.PaneTopId: return "Top";
+                case WindowButtons.PaneBottomId: return "Bottom";
+                case WindowButtons.ExpandId: return open ? "Restore" : "Expand";
+                case WindowButtons.NewWindowId: return "Move to new window";
+                // A2 and the menus G1 and G4 (W-S6 part 5, #961): Claude's own words, as the study lists them (oxygen#7,
+                // buttons.md, rows A2, G1, G4).
+                case WindowButtons.TitleMenuId: return "Page menu";
+                case WindowButtons.MainId: return "Main action";
+                case WindowButtons.ShareId: return "Share";
+                case WindowButtons.MoreId: return "More actions";
+                case WindowButtons.SettingsId: return "Settings";
+                case "g4.usage": return "Usage";
+                case WindowButtons.LanguageId: return "Language";
+                case WindowButtons.HelpId: return "Help";
+                case "g4.feedback": return "Send feedback";
+                case "g4.log-out": return "Log out";
+                case "g1.share": return "Share";
+                case "g1.export": return "Export";
+                case "g1.pin": return "Pin";
+                case "g1.rename": return "Rename";
+                case "g1.duplicate": return "Duplicate";
+                case WindowButtons.AddToProjectId: return "Add to project";
+                case "g1.refresh": return "Refresh";
+                case "g1.details": return "Details";
+                case "g1.give-feedback": return "Give feedback";
+                case WindowButtons.DeleteId: return "Delete";
+                // F1.1, F's × (W-S6 part 5b, #1043): Claude's own word, as the study lists it (oxygen#7, buttons.md, row F1.1).
+                case "f1.close": return "Close";
                 default: return id;
             }
         }

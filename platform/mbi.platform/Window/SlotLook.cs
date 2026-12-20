@@ -14,6 +14,27 @@ namespace mbi.platform.window
     internal static class SlotLook
     {
         /// <summary>
+        /// A place's toolbar button, as A1, D1.end and D1 draw one: named by the place's id, its icon only, at the size its
+        /// owner gives it (not auto-sized, the icon not scaled), no tooltip of its own (<see cref="Put"/> gives the place's
+        /// words), and a press presses the place. Its owner keeps it among the places it draws, and sets any further
+        /// property, so the look is decided once (#982's gate, quality SHOULD-2).
+        /// </summary>
+        /// <param name="slot">The place.</param>
+        public static ToolStripButton Button(ButtonSlot slot)
+        {
+            var button = new ToolStripButton
+            {
+                Name = slot.Id,
+                DisplayStyle = ToolStripItemDisplayStyle.Image,
+                AutoSize = false,
+                ImageScaling = ToolStripItemImageScaling.None,
+                AutoToolTip = false,
+            };
+            button.Click += (s, e) => slot.Press();
+            return button;
+        }
+
+        /// <summary>
         /// Puts the place's state and words on its item, and its icon, drawn in its state's colour at the DPI. The caller
         /// owns the icon it returns, and frees the item's old one once the new one is in place.
         /// </summary>

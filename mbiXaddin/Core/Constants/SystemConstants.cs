@@ -9,7 +9,6 @@
  *   1. Tables             → The six governing tables (TIER 1)
  *   2. EngineTables       → Calculation engine tables (TIER 2)
  *   3. OperationalTables  → Operational data tables (TIER 3)
- *   4. EntityTypes        → Entity types in SYS_DEFINITIONS
  *   5. SemanticRoles      → Column roles in SYS_SCHEMA_RULES
  *   6. DataTypes          → Supported data types
  *   7. SourceTypes        → Data source types in SYS_DATA_MAP
@@ -112,38 +111,6 @@ namespace mbiXaddin.Core.Constants
             // Results
             public const string BoqBreakdown = "T_BOQ_BREAKDOWN";
             public const string ComparisonMatrix = "T_COMPARISON_MATRIX";
-        }
-
-        // ============================================================
-        // SECTION 4: Entity types (EntityType in SYS_DEFINITIONS)
-        // ============================================================
-
-        /// <summary>Values of the ENTITY_TYPE field in SYS_DEFINITIONS.</summary>
-        public static class EntityTypes
-        {
-            /// <summary>Cost table — contains prices or financial rates.</summary>
-            public const string Cost = "COST";
-
-            /// <summary>Performance table — productivity rates and execution times.</summary>
-            public const string Performance = "PERF";
-
-            /// <summary>Reference table — static data for lookup and linking.</summary>
-            public const string Reference = "REF";
-
-            /// <summary>Comparison table — aggregates data from multiple sources for the same item.</summary>
-            public const string Comparison = "COMP";
-
-            /// <summary>Conversion table — exchange rates or units of measure.</summary>
-            public const string Conversion = "CONVERSION";
-
-            /// <summary>Cost engine table — used directly in calculations.</summary>
-            public const string CostEngine = "COST_ENG";
-
-            /// <summary>Audit table — tracks operations and changes.</summary>
-            public const string Audit = "AUDIT";
-
-            /// <summary>Assembly table — methods for executing composite items.</summary>
-            public const string Assembly = "ASSEMBLY";
         }
 
         // ============================================================

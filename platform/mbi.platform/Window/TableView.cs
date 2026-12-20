@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.window.core;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// A module's table in the window (R4, #310; the coordinator's ruling A, #303 and #306): the window's
+    /// <see cref="TableEditor"/>, and over its body, under its column headers, the shell's centred empty state while the table
+    /// holds no row and is not being read (#915: the headers stay, so the user sees what the table holds). The window makes
+    /// it (<see cref="IShellContext.CreateTable"/>) in its own colours and at its DPI, and draws it again when either changes,
+    /// so no module themes a table itself. A module puts it in a page's or a tab's body and reads into it with
+    /// <see cref="Bind"/>; it sets the grid up through <see cref="AddDerived"/>, <see cref="SetFallback"/>, <see cref="SetTip"/> and
+    /// <see cref="NumberFormat"/>. UI thread only.
+    /// </summary>
+    public sealed class TableView : Panel
+    {
+        private readonly TableEditor _editor;
+        private readonly IControlThemeApi _themeApi;
+        private WindowTheme _theme;
+        private int _dpi = DpiScale.Default;
+        private Font _font;
+        private EmptyState _empty;
+        // Whether the empty state is meant to show: its own Visible reads false until the window is shown.
+        private bool _emptyShown;
+        // Until the window's words for a table are written (#296, paused), an empty table says so, as the editor does.
+        private string _emptyText = TableEditorWords.Pending;
+        private PageChoice _emptyChoice;
+        private PageAction _emptyAction;
+        // The room, logical px, an empty table keeps for its empty state when a page sizes it to its rows.
+        private const int EmptyRoom = 96;
+        // The heading over the grid, made at the first caption; its font is the table's, in semibold.
+        private Label _caption;
+        private Font _captionFont;
+        // A relayout of the page is posted and not yet run: the rows that change meanwhile need no other.
+        private bool _relayoutPending;
+        // ApplyDpi is sizing the grid, and lays the page out once when it is done.
+        private bool _applyingDpi;
+        // The table shown as its record (ShowAsRecord), over the grid, which stays hidden and bound; null shows the grid.
+        private TableRecord _record;
+        // The last read's problems, which the record shows; null before a read.
+        private IReadOnlyList<TableProblem> _problems;
+        // The sheet row of the read's first row, the one a record shows, or 0 for none.
+        private int _sheetRow;
+
+        /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
+        /// <param name="schema">The table.</param>
+        /// <param name="theme">The window's colours.</param>
+        /// <param name="dpi">The window's DPI; zero or less means 96.</param>
+        /// <param name="themeApi">The host's seam for the grid's native parts in a dark pack, or null for Windows' default look.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> or <paramref name="theme"/> is null.</exception>
+        internal TableView(TableSchema schema, WindowTheme theme, int dpi, IControlThemeApi themeApi)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            _themeApi = themeApi;
+            BackColor = theme.Background;
+            _editor = new TableEditor(schema, TableEditorColours.For(theme)) { ThemeApi = themeApi, Dock = DockStyle.Fill };
+            Controls.Add(_editor);
+            // Rows change only through Bind and BeginLoading, which show or hide the empty state themselves (#975's gate: the
+            // grid's own row events fire mid-read, before its loading flag is set). The input part, which adds rows of its
+            // own, wires its rows to ShowEmpty with its tests. A new header height (a DPI, a font) moves the empty state.
+            _editor.ColumnHeadersHeightChanged += (s, e) =>
+            {
+                PlaceEmpty();
+                Parent?.PerformLayout();
+            };
+            // A row that grows (a font, the grid sizing its rows once shown) changes the height a page gives the table. The
+            // grid sets each row's height in turn, so the page is laid out once, after them, not once a row (#987's gate,
+            // performance MUST-1); a DPI change lays it out itself (ApplyDpi).
+            _editor.RowHeightChanged += (s, e) => RelayoutSoon();
+            ApplyDpi(dpi);
+        }
+
+        /// <summary>
+        /// The grid, for tests and the window. A module reaches it only through the members below, so that every read passes
+        /// <see cref="Bind"/> and <see cref="BeginLoading"/>, which keep the empty state right, and the window alone themes it
+        /// (#975's gate: the editor's own Bind or BeginLoading leaves the empty state stale).
+        /// </summary>
+        internal TableEditor Editor => _editor;
+
+        /// <summary>The separators numbers are shown with: Excel's (<see cref="TableEditor.NumberFormat"/>).</summary>
+        /// <exception cref="ArgumentNullException">The value is null.</exception>
+        public NumberFormatInfo NumberFormat
+        {
+            get => _editor.NumberFormat;
+            set => _editor.NumberFormat = value;
+        }
+
+        /// <summary>Sets a column's description, the header's tooltip (<see cref="TableEditor.SetTip"/>).</summary>
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public void SetTip(string header, ColumnTip tip) => _editor.SetTip(header, tip);
+
+        /// <summary>Adds a column the window derives (<see cref="TableEditor.AddDerived"/>).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="derived"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has a column of that header, or lacks the one it follows.</exception>
+        public void AddDerived(DerivedColumn derived) => _editor.AddDerived(derived);
+
+        /// <summary>Sets the italic value a blank cell of a column shows (<see cref="TableEditor.SetFallback"/>).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public void SetFallback(BlankFallback fallback) => _editor.SetFallback(fallback);
+
+        /// <summary>
+        /// Raised when the user asks to delete a row the table allows to be deleted: the grid's × (<see cref="TableEditor.DeleteRequested"/>).
+        /// The window never writes to Excel; the module that hears it does.
+        /// </summary>
+        public event EventHandler<RowDeleteEventArgs> DeleteRequested
+        {
+            add => _editor.DeleteRequested += value;
+            remove => _editor.DeleteRequested -= value;
+        }
+
+        /// <summary>Whether the empty state shows: the table holds no row and is not being read.</summary>
+        public bool ShowsEmpty => _emptyShown;
+
+        /// <summary>
+        /// The heading drawn over the grid, in the window's colours, for a page that holds more than one table, such as
+        /// RebarX's Cage and its three zone tables (R4, #310). Null or empty shows none, which is the default.
+        /// </summary>
+        public string Caption
+        {
+            get => _caption != null && _caption.Text.Length > 0 ? _caption.Text : null;
+            set
+            {
+                string text = string.IsNullOrEmpty(value) ? string.Empty : value;
+                if (_caption == null)
+                {
+                    if (text.Length == 0) return;
+                    _caption = new Label { Dock = DockStyle.Top, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+                    // Added after the grid, so it is docked first, at the top, and the grid fills what is left.
+                    Controls.Add(_caption);
+                    LookCaption();
+                }
+                _caption.Text = text;
+                _caption.Visible = text.Length > 0;
+                PlaceEmpty();
+                Parent?.PerformLayout();
+            }
+        }
+
+        /// <summary>
+        /// The height that shows the whole table at the width proposed: its heading, its column headers, every row, and the
+        /// horizontal scroll bar when the columns are wider; with no row, room for the empty state. A page that stacks tables
+        /// gives each this height, so that none runs into the next one's heading and none leaves empty room (RebarX's Cage, the
+        /// owner's fix on #310 -7881554240).
+        /// </summary>
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            // Visible reads false until the window shows, so a caption counts by its words.
+            int height = _caption != null && _caption.Text.Length > 0 ? _caption.Height : 0;
+            if (_record != null)
+            {
+                int record = _emptyShown ? DpiScale.ToPixels(EmptyRoom, _dpi) : _record.ContentHeight;
+                return new Size(proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width, height + record);
+            }
+            if (_editor.ColumnHeadersVisible) height += _editor.ColumnHeadersHeight;
+            int rows = _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+            height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
+            int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
+            int columns = _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
+                          + (_editor.RowHeadersVisible ? _editor.RowHeadersWidth : 0);
+            if (columns > width) height += SystemInformation.HorizontalScrollBarHeight;
+            // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.
+            height += FrameHeight(_editor.BorderStyle);
+            return new Size(width, height);
+        }
+
+        /// <summary>
+        /// Shows the table as its record (R4 step 1b, #1022): one column of <paramref name="sections"/>, each a heading, a line
+        /// under it, and rows of Column · Value · Unit · Source, in place of the grid. For a table of one row,
+        /// such as a module's Settings; the values are the first row's, formatted as the grid formats them (italic fallbacks
+        /// included); the read's problems colour their values and are listed above the sections; while the table loads, the
+        /// values show the skeleton; and the grid's read, empty state, theme and DPI hold as they do for the grid. Call once, before the
+        /// table is shown.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="sections"/> is null.</exception>
+        /// <exception cref="ArgumentException">There is no section, a section is null, a row names a column the table lacks,
+        /// or two rows name the same column.</exception>
+        /// <exception cref="InvalidOperationException">The table is already shown as a record.</exception>
+        public void ShowAsRecord(IReadOnlyList<RecordSection> sections)
+        {
+            if (sections == null) throw new ArgumentNullException(nameof(sections));
+            if (_record != null) throw new InvalidOperationException("The table is already shown as a record.");
+            if (sections.Count == 0) throw new ArgumentException("A record needs at least one section.", nameof(sections));
+            var seen = new HashSet<string>(TableHeaders.Comparer);
+            foreach (RecordSection section in sections)
+            {
+                if (section == null) throw new ArgumentException("The sections hold a null.", nameof(sections));
+                foreach (RecordRow row in section.Rows)
+                {
+                    if (row.IsFixed) continue;
+                    ColumnSpec spec = _editor.Schema.FindColumn(row.Header);
+                    if (spec == null) throw new ArgumentException("The table " + _editor.Schema.TableId + " has no column '" + row.Header + "'.", nameof(sections));
+                    if (!seen.Add(spec.Header)) throw new ArgumentException("Two rows name the column '" + spec.Header + "'.", nameof(sections));
+                }
+            }
+            _record = new TableRecord(_editor, sections, _theme, _dpi, _themeApi) { Dock = DockStyle.Fill };
+            _editor.Visible = false;
+            // Before the caption, so the caption docks first, at the top, and the record fills what is left.
+            Controls.Add(_record);
+            Controls.SetChildIndex(_record, _caption != null ? Controls.GetChildIndex(_caption) + 1 : Controls.Count - 1);
+            if (_empty != null) Controls.SetChildIndex(_empty, 0);
+            _record.Fill(_problems, _sheetRow);
+            ShowEmpty();
+            Parent?.PerformLayout();
+        }
+
+        /// <summary>The record, for tests and the gallery; null while the table shows its grid.</summary>
+        internal TableRecord Record => _record;
+
+        /// <summary>The heading over the grid, for tests and the gallery; null until a caption is set.</summary>
+        internal Label CaptionControl => _caption;
+
+        /// <summary>The empty state, for tests and the gallery's markers; null until the view is made.</summary>
+        internal Control EmptyStateControl => _empty;
+
+        /// <summary>Shows a read of the table (<see cref="TableEditor.Bind"/>); with no row, the empty state under the headers.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
+        /// <exception cref="ArgumentException">The read is of another table.</exception>
+        public void Bind(TableSnapshot snapshot)
+        {
+            _editor.Bind(snapshot);
+            _problems = snapshot.Problems;
+            _sheetRow = snapshot.Rows.Count > 0 ? snapshot.Rows[0].SheetRow : 0;
+            _record?.Fill(_problems, _sheetRow);
+            ShowEmpty();
+            Parent?.PerformLayout();
+        }
+
+        /// <summary>Covers the grid with the editor's skeleton while the table is read; the empty state waits for the read.</summary>
+        public void BeginLoading()
+        {
+            _editor.BeginLoading();
+            _problems = null;
+            _sheetRow = 0;
+            _record?.Fill(null, 0);
+            ShowEmpty();
+            Parent?.PerformLayout();
+        }
+
+        /// <summary>
+        /// What the empty state says and offers: its words, then a choice and an action, as a page's empty state
+        /// (<see cref="WindowPage.EmptyText"/>, <see cref="WindowPage.EmptyChoice"/>, <see cref="WindowPage.EmptyAction"/>).
+        /// Each may be null; with no words it says the pending placeholder (#296).
+        /// </summary>
+        public void SetEmpty(string text, PageChoice choice, PageAction action)
+        {
+            _emptyText = text ?? TableEditorWords.Pending;
+            _emptyChoice = choice;
+            _emptyAction = action;
+            RemakeEmpty();
+        }
+
+        /// <summary>Draws the table in the window's new colours: the grid's, and the empty state's anew.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
+        internal void ApplyTheme(WindowTheme theme)
+        {
+            _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            BackColor = theme.Background;
+            _editor.Colours = TableEditorColours.For(theme);
+            _record?.ApplyTheme(theme);
+            LookCaption();
+            RemakeEmpty();
+        }
+
+        /// <summary>Sizes the table for the window's DPI: the grid's, and the empty state's words and gaps.</summary>
+        /// <param name="dpi">The window's DPI; zero or less means 96.</param>
+        internal void ApplyDpi(int dpi)
+        {
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            // The grid sets every row's height: the page and the table wait, and are laid out once at the end (#987's gate,
+            // performance MUST-1: once a row was O(rows^2) on the UI thread for a stacked page).
+            Control parent = Parent;
+            parent?.SuspendLayout();
+            SuspendLayout();
+            _applyingDpi = true;
+            try
+            {
+                _editor.ApplyDpi(_dpi);
+                _record?.ApplyDpi(_dpi);
+                Font old = _font;
+                _font = PageArea.NewFont(_dpi);
+                LookCaption();
+                RemakeEmpty();
+                old?.Dispose();
+            }
+            finally
+            {
+                _applyingDpi = false;
+                ResumeLayout(false);
+                PerformLayout();
+                if (parent != null)
+                {
+                    parent.ResumeLayout(false);
+                    parent.PerformLayout();
+                }
+            }
+        }
+
+        // Posts one relayout of the page for the rows that change now. Before the handle is made nothing is posted: the
+        // table's first layout sizes it.
+        private void RelayoutSoon()
+        {
+            if (_applyingDpi || _relayoutPending || !IsHandleCreated) return;
+            _relayoutPending = true;
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                _relayoutPending = false;
+                if (!IsDisposed) Parent?.PerformLayout();
+            }));
+        }
+
+        /// <inheritdoc />
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            PlaceEmpty();
+        }
+
+        /// <inheritdoc />
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _font?.Dispose();
+                _captionFont?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        // The empty state is made anew in the window's colours and at its DPI, as C makes its own (PageArea.Show); the control
+        // that held the focus in it is found again by its name.
+        private void RemakeEmpty()
+        {
+            string focused = FocusedName(_empty);
+            EmptyState old = _empty;
+            _empty = new EmptyState(_theme, _theme.Page, _emptyText, _emptyChoice, _emptyAction, _font, _dpi) { Visible = false };
+            _empty.Refresh(_emptyChoice, _emptyAction);
+            Controls.Add(_empty);
+            // Over the grid: the first child is drawn on top.
+            Controls.SetChildIndex(_empty, 0);
+            if (old != null)
+            {
+                Controls.Remove(old);
+                old.Dispose();
+            }
+            ShowEmpty();
+            if (focused == null) return;
+            foreach (Control c in Descendants(_empty))
+                if (c.Name == focused && c.CanFocus)
+                {
+                    c.Focus();
+                    return;
+                }
+        }
+
+        /// <summary>The height a grid's frame takes, top and bottom.</summary>
+        internal static int FrameHeight(BorderStyle style) =>
+            style == BorderStyle.FixedSingle ? 2 : style == BorderStyle.Fixed3D ? 2 * SystemInformation.Border3DSize.Height : 0;
+
+        // The heading in the window's colours and at its DPI: the table's font in semibold, with a gap above and below.
+        private void LookCaption()
+        {
+            if (_caption == null || _font == null) return;
+            Font old = _captionFont;
+            _captionFont = new Font(_font, FontStyle.Bold);
+            _caption.Font = _captionFont;
+            _caption.ForeColor = _theme.Foreground;
+            _caption.BackColor = _theme.Background;
+            int gap = DpiScale.ToPixels(8, _dpi);
+            _caption.Padding = new Padding(0, gap, 0, gap / 2);
+            _caption.Height = _captionFont.Height + gap + gap / 2;
+            old?.Dispose();
+        }
+
+        private void ShowEmpty()
+        {
+            if (_empty == null) return;
+            // A record whose read found problems stays in place of the empty state, so its list of them is seen: a table
+            // that holds no row says so there (#1054's gate).
+            bool show = !_editor.IsLoading && _editor.RowCount == 0 && (_record == null || !_record.ShowsProblems);
+            PlaceEmpty();
+            _emptyShown = show;
+            _empty.Visible = show;
+            if (_record != null) _record.Visible = !show;
+        }
+
+        // Under the headers, over the rest of the grid (#915).
+        private void PlaceEmpty()
+        {
+            if (_empty == null) return;
+            // A record has no headers to keep: its empty state takes the body under the caption.
+            int top = _record != null ? _record.Top : _editor.Top + (_editor.ColumnHeadersVisible ? _editor.ColumnHeadersHeight : 0);
+            top = Math.Min(top, ClientSize.Height);
+            _empty.Bounds = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
+        }
+
+        private static string FocusedName(Control root)
+        {
+            if (root == null || !root.ContainsFocus) return null;
+            foreach (Control c in Descendants(root))
+                if (c.Focused) return c.Name;
+            return null;
+        }
+
+        private static IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control grandchild in Descendants(child)) yield return grandchild;
+            }
+        }
+    }
+}
