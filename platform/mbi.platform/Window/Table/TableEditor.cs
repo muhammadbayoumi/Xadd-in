@@ -491,6 +491,9 @@ namespace mbi.platform.window
         {
             base.OnPaint(e);
             if (_loading) PaintSkeleton(e.Graphics);
+            Rectangle corner = ScrollCorner();
+            if (!corner.IsEmpty)
+                using (var fill = new SolidBrush(_colours.Background)) e.Graphics.FillRectangle(fill, corner);
         }
 
         /// <summary>
@@ -711,8 +714,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Asks Windows for the theme's look of its own parts of the grid, through the host's <see cref="ThemeApi"/>: in a
-        /// dark pack, Explorer's dark theme for the grid's scrollbars and corner; otherwise Windows' default again. Without
-        /// a host's seam the parts keep Windows' default.
+        /// dark pack, Explorer's dark theme for the grid's scrollbars (the square between them is the editor's own to fill,
+        /// <see cref="ScrollCorner"/>); otherwise Windows' default again. Without a host's seam the parts keep Windows' default.
         /// </summary>
         private void AskForNativeParts()
         {
@@ -744,6 +747,18 @@ namespace mbi.platform.window
 
         /// <summary>Whether Windows' own parts and fields are asked for their dark look: in a dark pack, never a contrast theme.</summary>
         internal bool DarkNativeLook => _colours.Dark && !HighContrast;
+
+        /// <summary>
+        /// The square where the grid's two scrollbars meet (#914), or <see cref="Rectangle.Empty"/> when the editor paints
+        /// nothing there. Windows gives the scrollbars the dark look the editor asks for (<see cref="AskForNativeParts"/>), but
+        /// the square between them is the grid's own, and it stayed light in a dark pack: there the editor fills it with the
+        /// pack's background (D16: where Windows has nothing to ask for, the pack's own colour). A light pack, a contrast
+        /// theme or a grid with fewer than two scrollbars shown paints nothing new.
+        /// </summary>
+        internal Rectangle ScrollCorner() =>
+            DarkNativeLook && VerticalScrollBar.Visible && HorizontalScrollBar.Visible
+                ? new Rectangle(VerticalScrollBar.Left, HorizontalScrollBar.Top, VerticalScrollBar.Width, HorizontalScrollBar.Height)
+                : Rectangle.Empty;
 
         private void OnChoiceEditorHandleCreated(object sender, EventArgs e) => AskForNativeField((ComboBox)sender);
 
