@@ -63,6 +63,12 @@ namespace mbi.platform.window
         /// <summary>The line the button shows: "name · plan", the name alone, or the product's name.</summary>
         public string Line { get; private set; } = "";
 
+        /// <summary>
+        /// Who is signed in, "name · plan" or the name alone, as G4.1 says it; null when no account is signed in, where
+        /// <see cref="Line"/> falls back to the product's name, which is not a person (#961, gate round 1).
+        /// </summary>
+        public string SignedIn { get; private set; }
+
         /// <summary>The letter the avatar shows: the name's first, the product's glyph or its first letter, or none.</summary>
         internal string Mark { get; private set; } = "";
 
@@ -89,11 +95,13 @@ namespace mbi.platform.window
             if (account != null)
             {
                 Line = account.Plan == null ? account.Name : account.Name + " \u00B7 " + account.Plan;
+                SignedIn = Line;
                 mark = FirstLetter(account.Name);
             }
             else
             {
                 Line = info?.ProductName ?? "";
+                SignedIn = null;
                 mark = info == null ? "" : FirstLetter(info.Glyph ?? info.ProductName);
             }
 

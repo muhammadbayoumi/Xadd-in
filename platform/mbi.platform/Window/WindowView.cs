@@ -405,7 +405,7 @@ namespace mbi.platform.window
                     break;
                 case WindowButtons.AccountId:
                     // G4 opens upward from B2, at its left, as Claude's account menu does.
-                    menu = WindowMenus.Account(_g4, _sidebar.Account.Line, _theme, dpi, Fresh());
+                    menu = WindowMenus.Account(_g4, _sidebar.Account.SignedIn, _theme, dpi, Fresh());
                     owner = _sidebar.Foot;
                     button = _sidebar.Account;
                     at = new Point(button.Bounds.Left, button.Bounds.Top);
@@ -444,12 +444,6 @@ namespace mbi.platform.window
             _menuImages.Clear();
             return _menuImages;
         }
-
-        /// <summary>B2's account menu G4, which a product's own items join in G4.9 (<see cref="ButtonPart.AddOwn(PageAction)"/>).</summary>
-        internal ButtonPart AccountMenu => _g4;
-
-        /// <summary>A2.1's page menu G1, which a product's own items join in G1.2 (<see cref="ButtonPart.AddOwn(PageAction)"/>).</summary>
-        internal ButtonPart PageMenu => _g1;
 
         // A2 for the open page: its title beside A2.1's ⌄, A2.2 its main action and ⋯ More its other ones; none without a page.
         private void ShowPageButtons(string pageId)

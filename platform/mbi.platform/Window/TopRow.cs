@@ -32,7 +32,8 @@ namespace mbi.platform.window
         // The room the row keeps between A2.1's ⌄ and the page's actions, for moving the window by its top row: the
         // session's own value, two of A1's buttons' steps and a half (#961).
         private const int DragRoom = 80;
-        // The words of a text button in the row, 8 in from each side: D2's main button's look (part 4, #900).
+        // The words of A2.2, the row's text button, 8 in from each side: the session's own value (#961). D2's main button
+        // (part 4, #900) sets no padding of its own and keeps WinForms' default, so the two do not share this value.
         private const int TextPad = 8;
 
         private readonly CaptionButtons _caption;
@@ -245,12 +246,22 @@ namespace mbi.platform.window
             _caption.ApplyDpi(_dpi);
             Height = Scale(WindowSizes.TopRowHeight);
             // A2's words in the window's text, B's 14 (PageTree.TextSize); the title in its bold, as D2's title (#900).
-            Font text = new Font(SceneRenderer.LabelTypeface, Scale(PageTree.TextSize), FontStyle.Regular, GraphicsUnit.Pixel);
-            _a2.Font = text;
-            _a2End.Font = text;
-            _text?.Dispose();
-            _text = text;
-            _bold = BoldFont.Swap(_bold, text, f => _title.Font = f);
+            // A font equal to the held one is dropped instead, as BoldFont.Swap does: WinForms' Control.Font keeps its font
+            // when it is given an equal one, so disposing the held one then would leave A2 drawing with a disposed font
+            // ("Parameter is not valid"). TopRow's constructor and WindowView's both call this at 96 on a 100 % display.
+            var text = new Font(SceneRenderer.LabelTypeface, Scale(PageTree.TextSize), FontStyle.Regular, GraphicsUnit.Pixel);
+            if (text.Equals(_text))
+            {
+                text.Dispose();
+            }
+            else
+            {
+                _a2.Font = text;
+                _a2End.Font = text;
+                _text?.Dispose();
+                _text = text;
+            }
+            _bold = BoldFont.Swap(_bold, _text, f => _title.Font = f);
             DrawButtons();
         }
 

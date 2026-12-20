@@ -8,12 +8,14 @@ using ButtonState = mbi.window.core.ButtonState;
 namespace mbi.platform.window
 {
     /// <summary>
-    /// The window's drop-down menus, made one way (#964): a native <see cref="ContextMenuStrip"/> drawn by
-    /// <see cref="WindowRenderer"/> with <see cref="MenuColours"/>, the popover fill edged in the window's border with the
-    /// pack's hover and press (Supabase DropdownMenu; part 3's choice menu, #940). Each item is a place, drawn by
-    /// <see cref="SlotLook"/>: its glyph, its words, and inactive with its reason where its use is not decided (#262).
+    /// Every menu of the window's chrome (top row, sidebar, side pane, empty state), made one way (#964): a native
+    /// <see cref="ContextMenuStrip"/> drawn by <see cref="WindowRenderer"/> with <see cref="MenuColours"/>, the popover
+    /// fill edged in the window's border with the pack's hover and press (Supabase DropdownMenu; part 3's choice menu,
+    /// #940). Each item is a place, drawn by <see cref="SlotLook"/>: its glyph, its words, and inactive with its reason
+    /// where its use is not decided (#262).
     /// G4 opens from B2, G1 from A2.1's ⌄, and A2.5's ⋯ More lists the open page's other actions (#526); part 4's G5 and
-    /// G6 (<see cref="PaneMenus"/>) and C's choice menu (<see cref="EmptyState"/>) are made here too. W-S6 part 5, #961.
+    /// G6 (<see cref="PaneMenus"/>) and C's choice menu (<see cref="EmptyState"/>) are made here too. W-S6 part 5, #961. The
+    /// table's row menu (<c>TableEditor</c>) is still built apart, and moves onto this builder in #1025.
     /// </summary>
     internal static class WindowMenus
     {

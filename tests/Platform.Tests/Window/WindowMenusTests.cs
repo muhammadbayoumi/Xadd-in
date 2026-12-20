@@ -239,7 +239,17 @@ namespace Platform.Tests.Window
                 using (ContextMenuStrip more = view.ShowMenu(WindowButtons.MoreId, stayOpen: true))
                     Assert.Equal("rebarx.recognize", Shape(more));
                 using (ContextMenuStrip g4 = view.ShowMenu(WindowButtons.AccountId, stayOpen: true))
-                    Assert.Equal("RebarX", g4.Items[WindowButtons.AccountLineName].Text);
+                {
+                    // Nobody is signed in: G4.1 draws no line, and never the product's name in its place.
+                    Assert.Null(g4.Items[WindowButtons.AccountLineName]);
+                    Assert.Equal("g4.settings", g4.Items[0].Name);
+                    // G4.2 Settings and G4.4 Language open F, which part 5b builds: until then they wait, with their reason.
+                    foreach (string waiting in new[] { "g4.settings", "g4.language" })
+                    {
+                        Assert.False(g4.Items[waiting].Enabled, waiting);
+                        Assert.Equal(WindowWords.NotDecided, g4.Items[waiting].AccessibleDescription);
+                    }
+                }
                 Assert.Throws<ArgumentException>(() => view.ShowMenu("a1.menu"));
             }
         }
@@ -272,7 +282,8 @@ namespace Platform.Tests.Window
                 Assert.Equal(title, words.ToolTipText);
                 Assert.Equal(title, words.AccessibleName);
                 // The title stops before the room to drag by, and the actions keep theirs.
-                Assert.True(top.A2.Right <= top.A2End.Left);
+                Assert.True(top.A2End.Left - top.A2.Right >= mbi.platform.hosting.DpiScale.ToPixels(80, 96),
+                    "room to drag by: " + (top.A2End.Left - top.A2.Right));
                 Assert.True(top.A2End.Right <= top.End.Left);
                 // 1000 px, not more: Windows keeps a window within the screen's track size, and CI's screen is small.
                 window.ClientSize = new Size(1000, 600);
@@ -281,20 +292,24 @@ namespace Platform.Tests.Window
             }
         }
 
-        // The drawn frame's hit test (W-S6 part 1): A2's items take the press; the room between them moves the window.
+        // The drawn frame's hit test (W-S6 part 1): A2's items take the press; the room between them moves the window. The
+        // row stands alone, its handle parked by WinForms in its hidden parking window: in a window that is not shown, the
+        // strips report Visible false and the row has no handle, so the hit test would answer before it reached the items
+        // (#1020's gate, tests SHOULD-2). No window is shown.
         [Fact]
         public void A2_s_items_are_the_client_s_and_the_room_between_drags_the_window()
         {
-            using (var window = new TestWindow())
-            using (WindowView view = OpenView(window, 1100, Content(new WindowPage("rebarx.schedule", "Bar schedule"))))
+            using (var top = new TopRow(Light, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
             {
-                TopRow top = Top(view);
-                ToolStripItem menu = top.A2.Items[WindowButtons.TitleMenuId];
-                Point onMenu = top.A2.PointToScreen(new Point(menu.Bounds.Left + menu.Width / 2, menu.Bounds.Top + menu.Height / 2));
-                Assert.Equal(DrawnFrame.HTCLIENT, top.ZoneAt(onMenu));
-                ToolStripItem share = top.A2End.Items[WindowButtons.ShareId];
-                Point onShare = top.A2End.PointToScreen(new Point(share.Bounds.Left + share.Width / 2, share.Bounds.Top + share.Height / 2));
-                Assert.Equal(DrawnFrame.HTCLIENT, top.ZoneAt(onShare));
+                top.PutPageButtons(new ButtonPart("A2", id => null));
+                top.ShowPage("Bar schedule");
+                top.ApplyDpi(96);
+                top.Width = 1100;
+                IntPtr unused = top.Handle;
+                top.PerformLayout();
+                Assert.True(top.IsHandleCreated);
+                Assert.Equal(DrawnFrame.HTCLIENT, top.ZoneAt(OnItem(top, top.A2, WindowButtons.TitleMenuId)));
+                Assert.Equal(DrawnFrame.HTCLIENT, top.ZoneAt(OnItem(top, top.A2End, WindowButtons.ShareId)));
                 Point between = top.PointToScreen(new Point((top.A2.Right + top.A2End.Left) / 2, top.Height / 2));
                 Assert.Equal(DrawnFrame.HTCAPTION, top.ZoneAt(between));
             }
@@ -314,19 +329,70 @@ namespace Platform.Tests.Window
             }
         }
 
+        [Fact]
+        public void G4_in_the_window_names_who_is_signed_in()
+        {
+            var info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1", new mbi.platform.hosting.ShellAccount("Muhammad", "Pro"));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(new WindowPage("rebarx.schedule", "Bar schedule")), info))
+            using (ContextMenuStrip g4 = view.ShowMenu(WindowButtons.AccountId, stayOpen: true))
+                Assert.Equal("Muhammad \u00B7 Pro", g4.Items[WindowButtons.AccountLineName].Text);
+        }
+
+        // TopRow's constructor and WindowView's both put the row at 96 on a 100 % display: the second call must leave A2
+        // a font it can still measure and draw with (#1020's gate, performance MUST-1).
+        [Fact]
+        public void A2_keeps_a_live_font_when_the_row_is_put_at_the_same_DPI_again()
+        {
+            using (var top = new TopRow(Light, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
+            {
+                top.ApplyDpi(96);
+                top.ApplyDpi(96);
+                foreach (Font font in new[] { top.A2.Font, top.A2End.Font, top.A2.Items[WindowButtons.TitleTextName].Font })
+                {
+                    Assert.True(font.GetHeight() > 0);
+                    Assert.True(TextRenderer.MeasureText("Write schedule", font).Width > 0);
+                }
+                top.ApplyDpi(144);
+                Assert.True(top.A2End.Font.GetHeight() > 0);
+                Assert.True(top.A2.Items[WindowButtons.TitleTextName].Font.GetHeight() > 0);
+            }
+        }
+
         private static WindowContent Content(WindowPage page) => new WindowContent(
             new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { new PageElement("rebarx.piles", "Piles", new[] { page }) }) });
 
         private static readonly mbi.platform.hosting.ShellViewInfo Info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1");
 
-        private static WindowView OpenView(TestWindow window, int width, WindowContent content)
+        private static WindowView OpenView(TestWindow window, int width, WindowContent content) => OpenView(window, width, content, Info);
+
+        private static WindowView OpenView(TestWindow window, int width, WindowContent content, mbi.platform.hosting.ShellViewInfo info)
         {
             var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi());
             IntPtr unused = window.Handle;
             window.SetContent(view.Root);
-            view.Show(content, new Bodies(content), Info);
+            view.Show(content, new Bodies(content), info);
             window.ClientSize = new Size(width, 600);
             return view;
+        }
+
+        // The middle of a strip's item, on the screen, checked to lie in the row, outside the caption buttons, on the item: so
+        // only the hit test's item check can make it the client's (#1020's gate, tests SHOULD-2).
+        private static Point OnItem(TopRow top, ToolStrip strip, string name)
+        {
+            ToolStripItem item = strip.Items[name];
+            Assert.True(item.Available, name);
+            Assert.False(item.Bounds.IsEmpty, name + " has no bounds");
+            Assert.True(strip.Visible && !strip.Bounds.IsEmpty, strip.Name + " is not laid out: " + strip.Bounds);
+            var inRow = new Point(strip.Left + item.Bounds.Left + item.Width / 2, strip.Top + item.Bounds.Top + item.Height / 2);
+            Assert.True(top.ClientRectangle.Contains(inRow), name + " at " + inRow + " is outside the row " + top.ClientRectangle);
+            Assert.True(strip.Bounds.Contains(inRow), name + " at " + inRow + " is outside its strip " + strip.Bounds);
+            Assert.Same(item, strip.GetItemAt(new Point(inRow.X - strip.Left, inRow.Y - strip.Top)));
+            Point screen = top.PointToScreen(inRow);
+            Assert.Equal(inRow, top.PointToClient(screen));
+            foreach (Control caption in top.Controls)
+                if (!(caption is ToolStrip)) Assert.False(caption.Bounds.Contains(inRow), name + " lies on " + caption.GetType().Name);
+            return screen;
         }
 
         private static TopRow Top(WindowView view) => view.Root.Controls.OfType<TopRow>().Single();
