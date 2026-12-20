@@ -334,7 +334,7 @@ namespace mbi.platform.drawing
                     // A hatch is lines in the role's full colour, clipped to the area (#141 phase 2); a solid fill is a translucent wash.
                     if (area.Pattern == FillPattern.Hatch45)
                     {
-                        Hatch(g, view, window, area, palette.Of(area.FillRole), pens);
+                        Hatch(g, view, window, area, path, palette.Of(area.FillRole), pens);
                     }
                     else
                     {
@@ -355,13 +355,23 @@ namespace mbi.platform.drawing
 
         // The hatch's lines come from Hatching.Lines, which the PDF and CAD writers also call (#1161), so the screen and the
         // sheet draw the same lines: 45° on the device, HatchSpacingDip apart, in phase with the scene's origin, already
-        // clipped to the area.
-        private static void Hatch(Graphics g, ViewTransform view, Bounds window, Polygon area, Color colour, PenCache pens)
+        // clipped to the area. On screen they are also clipped to the area's snapped path, so a pen's end past the edge, or
+        // the half pixel the snap moves it, leaves no ink outside an area drawn without an outline (#1235 gate, SHOULD-1).
+        private static void Hatch(Graphics g, ViewTransform view, Bounds window, Polygon area, GraphicsPath path, Color colour, PenCache pens)
         {
-            Pen pen = pens.Get(colour, Least(view.DeviceLength(Polygon.HatchWidthDip, SizeUnit.Device), view.Dpi), LineKind.Solid);
-            foreach ((Point2 From, Point2 To) segment in Hatching.Lines(area, view, window))
+            GraphicsState state = g.Save();
+            try
             {
-                g.DrawLine(pen, view.ToDevice(segment.From), view.ToDevice(segment.To));
+                g.SetClip(path, CombineMode.Intersect);
+                Pen pen = pens.Get(colour, Least(view.DeviceLength(Polygon.HatchWidthDip, SizeUnit.Device), view.Dpi), LineKind.Solid);
+                foreach ((Point2 From, Point2 To) segment in Hatching.Lines(area, view, window))
+                {
+                    g.DrawLine(pen, view.ToDevice(segment.From), view.ToDevice(segment.To));
+                }
+            }
+            finally
+            {
+                g.Restore(state);
             }
         }
 

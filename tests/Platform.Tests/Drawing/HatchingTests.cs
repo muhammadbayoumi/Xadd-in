@@ -142,6 +142,36 @@ namespace Platform.Tests.Drawing
             // point: dropped, not a segment of zero length.
             var touching = new Polygon(default(EntityRef), new[] { P(0, 0), P(0, 20), P(-10, 10) }, null, "drawing.bar.1", null, FillPattern.Hatch45);
             Assert.All(Hatching.Lines(touching, view, Window), line => Assert.NotEqual(line.From, line.To));
+
+            // At coordinates that do not interpolate exactly, two crossings can be one point up to rounding: no segment
+            // either (#1235 gate, SHOULD-2: this triangle gave one 1.78e-15 m long).
+            var rounded = new Polygon(default(EntityRef), new[] { P(-0.37, 4.68), P(-14.696, -14.696), P(-30, -20) }, null, "drawing.bar.1", null, FillPattern.Hatch45);
+            Assert.All(Hatching.Lines(rounded, view, Window), line => Assert.True(Math.Abs(line.To.X - line.From.X) > 1e-9, "A segment is " + (line.To.X - line.From.X) + " m long."));
+        }
+
+        [Fact]
+        public void The_screen_puts_no_hatch_ink_outside_an_area_without_an_outline()
+        {
+            // The square, with no stroke, covers pixels 10 to 89 each way. A pen's end at the unsnapped edge once inked 62
+            // pixels past it (#1235 gate, SHOULD-1); the renderer clips the hatch to the area's snapped path.
+            var paper = Color.FromArgb(250, 249, 245);
+            var palette = new DrawingPalette(paper, Color.FromArgb(20, 20, 19), Color.FromArgb(174, 86, 48),
+                                             new Dictionary<string, Color> { ["drawing.bar.1"] = Color.FromArgb(180, 68, 27) });
+            var scene = new Scene(new Point2(0, 0), new[] { new Layer("one", "drawing.bar.1", new Primitive[] { Square(0, 0) }, 0) }, 1, "v1");
+            using (var renderer = new SceneRenderer(palette))
+            using (Bitmap picture = SceneRendererTests.Draw(scene, View(), renderer))
+            {
+                for (int x = 0; x < 100; x++)
+                {
+                    for (int y = 0; y < 100; y++)
+                    {
+                        if (x >= 10 && x <= 89 && y >= 10 && y <= 89) continue;
+                        Color at = picture.GetPixel(x, y);
+                        Assert.True(Math.Abs(at.R - paper.R) <= 2 && Math.Abs(at.G - paper.G) <= 2 && Math.Abs(at.B - paper.B) <= 2,
+                                    "Pixel (" + x + ", " + y + "), outside the square, is " + at + ".");
+                    }
+                }
+            }
         }
 
         [Fact]

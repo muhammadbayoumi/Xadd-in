@@ -12,6 +12,9 @@ namespace mbi.platform.drawing
     /// </summary>
     public static class Hatching
     {
+        // The shortest segment kept, in device pixels along the line's x: far under any pen, far over rounding.
+        private const double LeastAlong = 1e-6;
+
         /// <summary>
         /// The hatch's lines over the part of <paramref name="area"/> inside <paramref name="window"/>, as segments in world
         /// coordinates, each running from its lower left end to its upper right end on the device. Empty for an area that
@@ -76,7 +79,9 @@ namespace mbi.platform.drawing
                 crossings.Sort((a, b) => a.Along.CompareTo(b.Along));
                 for (int i = 0; i + 1 < crossings.Count; i += 2)
                 {
-                    if (crossings[i].At != crossings[i + 1].At) lines.Add((crossings[i].At, crossings[i + 1].At));
+                    // Two crossings that are one point up to rounding, as a vertex the line touches, or the coincident
+                    // edges a window clip leaves, are no segment (#1235 gate, SHOULD-2).
+                    if (crossings[i + 1].Along - crossings[i].Along > LeastAlong) lines.Add((crossings[i].At, crossings[i + 1].At));
                 }
             }
 
