@@ -74,18 +74,7 @@ namespace mbi.platform.window
             {
                 // A row the list names no glyph for (A1.5, the mode switch) is drawn by the part that decides it.
                 if (!LucideIcons.Has(slot.Glyph)) continue;
-                var button = new ToolStripButton
-                {
-                    Name = slot.Id,
-                    DisplayStyle = ToolStripItemDisplayStyle.Image,
-                    AutoSize = false,
-                    ImageScaling = ToolStripItemImageScaling.None,
-                    AutoToolTip = false,
-                };
-                ButtonSlot pressed = slot;
-                button.Click += (s, e) => pressed.Press();
-                _slots[button] = slot;
-                _a1.Items.Add(button);
+                _a1.Items.Add(SlotButton(slot));
             }
 
             _end = new ToolStrip
@@ -275,18 +264,10 @@ namespace mbi.platform.window
             }
         }
 
+        // A place's button, kept among the places the row draws.
         private ToolStripButton SlotButton(ButtonSlot slot)
         {
-            var button = new ToolStripButton
-            {
-                Name = slot.Id,
-                DisplayStyle = ToolStripItemDisplayStyle.Image,
-                AutoSize = false,
-                ImageScaling = ToolStripItemImageScaling.None,
-                AutoToolTip = false,
-            };
-            ButtonSlot pressed = slot;
-            button.Click += (s, e) => pressed.Press();
+            ToolStripButton button = SlotLook.Button(slot);
             _slots[button] = slot;
             return button;
         }

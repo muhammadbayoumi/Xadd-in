@@ -99,18 +99,9 @@ namespace mbi.platform.window
             foreach (ButtonSlot slot in new[] { openTab, move })
             {
                 if (slot == null) throw new ArgumentNullException(slot == openTab ? nameof(openTab) : nameof(move));
-                var button = new ToolStripButton
-                {
-                    Name = slot.Id,
-                    DisplayStyle = ToolStripItemDisplayStyle.Image,
-                    AutoSize = false,
-                    ImageScaling = ToolStripItemImageScaling.None,
-                    AutoToolTip = false,
-                    Alignment = ToolStripItemAlignment.Right,
-                    Overflow = ToolStripItemOverflow.Never,
-                };
-                ButtonSlot pressed = slot;
-                button.Click += (s, e) => pressed.Press();
+                ToolStripButton button = SlotLook.Button(slot);
+                button.Alignment = ToolStripItemAlignment.Right;
+                button.Overflow = ToolStripItemOverflow.Never;
                 _slots[button] = slot;
                 _tabs.Items.Add(button);
             }
