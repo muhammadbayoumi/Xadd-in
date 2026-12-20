@@ -254,6 +254,10 @@ namespace mbiXaddin.PlatformBridge
                 // module's window shows its tables through (RebarX R4, #310).
                 var workbookTables = new ExcelWorkbookTables(
                     () => { Shell(); return _shellServices; }, Thread.CurrentThread.ManagedThreadId);
+                // One IWorkbookTableCreation for every module, made and checked the same way: the creation half of SH-4, which
+                // a module's first open calls to create its tables with their starting rows (RebarX R4 step 2e, #310; #1220).
+                var tableCreation = new ExcelWorkbookTableCreation(
+                    () => { Shell(); return _shellServices; }, logger, Thread.CurrentThread.ManagedThreadId);
                 // One IContentHasher for every module, the host's HashUtility behind the platform's interface: the fingerprint of
                 // a module's input snapshot goes through it before a result sheet is stamped with it (RebarX's Calculate, #1095).
                 // It holds no state and touches no Excel object, so any thread may use it.
@@ -262,6 +266,7 @@ namespace mbiXaddin.PlatformBridge
                 {
                     { typeof(IResultSheets), () => resultSheets },
                     { typeof(IWorkbookTables), () => workbookTables },
+                    { typeof(IWorkbookTableCreation), () => tableCreation },
                     { typeof(IContentHasher), () => hasher },
                 });
             }

@@ -82,7 +82,7 @@ namespace mbi.platform.editing
     /// </summary>
     public sealed class TableSheetDraft
     {
-        private TableSheetDraft(TableSchema schema)
+        private TableSheetDraft(TableSchema schema, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> startingRows)
         {
             SheetName = schema.Layout.SheetName;
             TableName = schema.DefaultName;
@@ -94,6 +94,9 @@ namespace mbi.platform.editing
             FirstBodyRow = TableSheetLayout.HeaderRow + 1;
             FreezeAnchor = "A" + FirstBodyRow.ToString(CultureInfo.InvariantCulture);
             Columns = schema.Columns.Select((spec, i) => Draft(spec, i + 1)).ToList().AsReadOnly();
+            StartingRowCount = startingRows?.Count ?? 0;
+            StartingValues = StartingRowCount == 0 ? null : Values(Columns, startingRows);
+            TableLastRow = HeaderRow + StartingRowCount;
         }
 
         /// <summary>The sheet's name.</summary>
@@ -126,6 +129,22 @@ namespace mbi.platform.editing
         /// <summary>The table's columns, in the schema's order, from column A.</summary>
         public IReadOnlyList<ColumnDraft> Columns { get; }
 
+        /// <summary>The number of starting rows written into the table's body when it is created; 0 when none was given.</summary>
+        public int StartingRowCount { get; }
+
+        /// <summary>
+        /// The starting rows as a <c>Value2</c> write takes them: a 0-based [<see cref="StartingRowCount"/>, columns] array, each
+        /// element <see cref="ExcelValues.ToValue2"/> of the row's value under that column's header, or <c>null</c> where the
+        /// row names no value. <c>null</c> when <see cref="StartingRowCount"/> is 0.
+        /// </summary>
+        public object[,] StartingValues { get; }
+
+        /// <summary>
+        /// The last row the table is created over: <see cref="HeaderRow"/> plus <see cref="StartingRowCount"/>, so its body is
+        /// exactly the starting rows. With none it is the header row alone, and Excel gives the table one blank body row.
+        /// </summary>
+        public int TableLastRow { get; }
+
         /// <summary>
         /// Drafts the sheet a table is created on (design 4.2.2, 4.2.7 step 2), from its schema alone: the rows from
         /// <see cref="TableSheetLayout"/>, each column's format and width as the schema gives them, and an in-cell list
@@ -133,10 +152,51 @@ namespace mbi.platform.editing
         /// </summary>
         /// <param name="schema">The table's schema.</param>
         /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
-        public static TableSheetDraft For(TableSchema schema)
+        public static TableSheetDraft For(TableSchema schema) => For(schema, null);
+
+        /// <summary>
+        /// Drafts the sheet a table is created on, as <see cref="For(TableSchema)"/> does, with <paramref name="startingRows"/>
+        /// to write into the table's body (<see cref="StartingValues"/>). It reads nothing and writes nothing.
+        /// </summary>
+        /// <param name="schema">The table's schema.</param>
+        /// <param name="startingRows">
+        /// The rows, in the order they are written; each maps a column's header (compared as written) to its value, and a
+        /// column a row does not name is written blank. Null or empty gives none.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="startingRows"/> holds a null row, or a header that is not one of the schema's columns.</exception>
+        public static TableSheetDraft For(TableSchema schema, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> startingRows)
         {
             if (schema == null) throw new ArgumentNullException(nameof(schema));
-            return new TableSheetDraft(schema);
+            if (startingRows != null)
+            {
+                var headers = new HashSet<string>(schema.Columns.Select(c => c.Header), StringComparer.Ordinal);
+                foreach (IReadOnlyDictionary<string, CellValue> row in startingRows)
+                {
+                    if (row == null) throw new ArgumentException("A starting row is missing.", nameof(startingRows));
+                    string unknown = row.Keys.FirstOrDefault(h => !headers.Contains(h));
+                    if (unknown != null)
+                        throw new ArgumentException("A starting row names '" + unknown + "', which is not one of the columns of '" +
+                                                    schema.DefaultName + "'.", nameof(startingRows));
+                }
+            }
+            return new TableSheetDraft(schema, startingRows);
+        }
+
+        // Each row's values in the columns' order; a column the row does not name is null, which writes a blank cell.
+        private static object[,] Values(IReadOnlyList<ColumnDraft> columns,
+                                        IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
+        {
+            var values = new object[rows.Count, columns.Count];
+            for (int r = 0; r < rows.Count; r++)
+            {
+                for (int c = 0; c < columns.Count; c++)
+                {
+                    CellValue cell;
+                    if (rows[r].TryGetValue(columns[c].Header, out cell)) values[r, c] = ExcelValues.ToValue2(cell);
+                }
+            }
+            return values;
         }
 
         private static ColumnDraft Draft(ColumnSpec spec, int column)

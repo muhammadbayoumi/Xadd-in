@@ -47,6 +47,8 @@
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ModuleRuntimeMap.cs" Link="Host\ModuleRuntimeMap.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelResultWriteResult.cs" Link="Host\ExcelResultWriteResult.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ResultSheetsMap.cs" Link="Host\ResultSheetsMap.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelTableCreationResult.cs" Link="Host\ExcelTableCreationResult.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\TableCreationMap.cs" Link="Host\TableCreationMap.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelTableRead.cs" Link="Host\ExcelTableRead.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\TableReadMap.cs" Link="Host\TableReadMap.cs" />
     <!-- The host's module catalogue, linked so guard G6 loads every descriptor by its names (#657). LicenseTier comes

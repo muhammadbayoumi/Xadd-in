@@ -16,7 +16,8 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>
         /// Creates one table's sheet at the end of the workbook as its draft says (design 4.2.2, 4.2.7 step 2), on
         /// Excel's thread. The new sheet's name is added to <paramref name="createdSheets"/> as soon as the sheet exists,
-        /// so that the caller can delete it if any later step throws. It writes no row of values. It activates the new
+        /// so that the caller can delete it if any later step throws. It writes the draft's starting rows into the table's
+        /// body (<see cref="TableSheetDraft.StartingValues"/>), after the columns' number formats. It activates the new
         /// sheet to freeze its panes. The caller holds Excel's fast-write scope (<see cref="WorksheetRenderer.BeginFastWrite"/>)
         /// around it. The workbook is the caller's and is not released.
         /// </summary>
@@ -46,7 +47,12 @@ namespace mbiXaddin.PlatformBridge
                 for (int i = 0; i < n; i++) headers[0, i] = draft.Columns[i].Header;
                 WorksheetRenderer.WithRange(sheet, draft.HeaderRow, 1, draft.HeaderRow, n, r => r.Value2 = headers);
 
-                WorksheetRenderer.WithRange(sheet, draft.HeaderRow, 1, draft.HeaderRow, n, r => AddTable(sheet, r, draft));
+                WorksheetRenderer.WithRange(sheet, draft.HeaderRow, 1, draft.TableLastRow, n, r => AddTable(sheet, r, draft));
+
+                // After the number formats, so a text column formatted "@" takes its text as written and does not parse it
+                // as if typed (#303's facts table, Q8): the call the result writer writes its values with.
+                if (draft.StartingRowCount > 0)
+                    WorksheetRenderer.WriteDataBlock(sheet, draft.FirstBodyRow, draft.StartingValues);
 
                 foreach (ColumnDraft c in draft.Columns) SetWidth(sheet, draft.HeaderRow, c);
 
@@ -65,7 +71,7 @@ namespace mbiXaddin.PlatformBridge
             WorksheetRenderer.WithCell(sheet, row, 1, cell => cell.Value2 = line);
         }
 
-        // The table over the header row, named as the draft says, and each column's format and in-cell list. A refused
+        // The table over the header row and the starting rows, named as the draft says, and each column's format and in-cell list. A refused
         // name throws to the caller: Excel's automatic name is never kept (design 4.2.4).
         private static void AddTable(Excel.Worksheet sheet, Excel.Range range, TableSheetDraft draft)
         {
