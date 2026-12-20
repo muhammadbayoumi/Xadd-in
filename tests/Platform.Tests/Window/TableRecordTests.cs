@@ -55,10 +55,13 @@ namespace Platform.Tests.Window
             CellValue.FromNumber(12000), CellValue.Empty, CellValue.FromText("ends first"), CellValue.FromText("x"),
         });
 
-        private static void With(WindowTheme theme, Action<WindowView, TableView> act)
+        private static void With(WindowTheme theme, Action<WindowView, TableView> act) => With(theme, (view, table, api) => act(view, table));
+
+        private static void With(WindowTheme theme, Action<WindowView, TableView, FakeControlThemeApi> act)
         {
+            var api = new FakeControlThemeApi();
             using (var window = new TestWindow())
-            using (var view = new WindowView(window, theme, new DrawnFrameTests.FakeApi(), new FakeControlThemeApi()))
+            using (var view = new WindowView(window, theme, new DrawnFrameTests.FakeApi(), api))
             {
                 IntPtr unused = window.Handle;
                 window.SetContent(view.Root);
@@ -68,7 +71,7 @@ namespace Platform.Tests.Window
                     table.Dock = DockStyle.Fill;
                     form.Controls.Add(table);
                     IntPtr made = form.Handle;
-                    act(view, table);
+                    act(view, table, api);
                 }
             }
         }
@@ -186,6 +189,44 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Each_column_fits_its_longest_value_and_no_cell_reads_as_selected()
+        {
+            // #1022's pictures: a choice was cut ("Fro...") when the columns were fitted before the values came, and
+            // Windows' first current cell read as a choice the user made.
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(Sections);
+                IntPtr made = table.Record.Handle;
+                foreach (DataGridView grid in table.Record.Grids) { IntPtr g = grid.Handle; }
+                table.Bind(OneRow());
+                foreach (DataGridView grid in table.Record.Grids)
+                {
+                    foreach (string name in new[] { TableRecord.ColumnName, TableRecord.ValueName, TableRecord.UnitName })
+                    {
+                        DataGridViewColumn column = grid.Columns[name];
+                        Assert.True(column.Width >= column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true), grid.Name + " " + name);
+                    }
+                    Assert.Null(grid.CurrentCell);
+                    Assert.Empty(grid.SelectedCells.Cast<DataGridViewCell>());
+                }
+            });
+        }
+
+        [Fact]
+        public void A_dark_pack_asks_Windows_for_the_dark_scroll_bar_and_a_light_one_for_the_light()
+        {
+            With(Dark, (view, table, api) =>
+            {
+                table.ShowAsRecord(Sections);
+                IntPtr made = table.Record.Handle;
+                Assert.Contains((made, true), api.Parts);
+                api.Parts.Clear();
+                view.ApplyTheme(Light);
+                Assert.Contains((made, false), api.Parts);
+            });
+        }
+
+        [Fact]
         public void The_sections_are_checked_against_the_table()
         {
             With(Light, (view, table) =>
@@ -220,9 +261,9 @@ namespace Platform.Tests.Window
 
         private sealed class FakeControlThemeApi : IControlThemeApi
         {
-            public void SetDarkParts(IntPtr hwnd, bool dark)
-            {
-            }
+            public readonly System.Collections.Generic.List<(IntPtr Handle, bool Dark)> Parts = new System.Collections.Generic.List<(IntPtr, bool)>();
+
+            public void SetDarkParts(IntPtr hwnd, bool dark) => Parts.Add((hwnd, dark));
 
             public void SetDarkField(IntPtr hwnd, bool dark)
             {

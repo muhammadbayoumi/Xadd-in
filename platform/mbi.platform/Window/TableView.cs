@@ -21,6 +21,7 @@ namespace mbi.platform.window
     public sealed class TableView : Panel
     {
         private readonly TableEditor _editor;
+        private readonly IControlThemeApi _themeApi;
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private Font _font;
@@ -53,6 +54,7 @@ namespace mbi.platform.window
         {
             if (schema == null) throw new ArgumentNullException(nameof(schema));
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            _themeApi = themeApi;
             BackColor = theme.Background;
             _editor = new TableEditor(schema, TableEditorColours.For(theme)) { ThemeApi = themeApi, Dock = DockStyle.Fill };
             Controls.Add(_editor);
@@ -193,7 +195,7 @@ namespace mbi.platform.window
                     if (!seen.Add(spec.Header)) throw new ArgumentException("Two rows name the column '" + spec.Header + "'.", nameof(sections));
                 }
             }
-            _record = new TableRecord(_editor, sections, _theme, _dpi) { Dock = DockStyle.Fill };
+            _record = new TableRecord(_editor, sections, _theme, _dpi, _themeApi) { Dock = DockStyle.Fill };
             _editor.Visible = false;
             // Before the caption, so the caption docks first, at the top, and the record fills what is left.
             Controls.Add(_record);

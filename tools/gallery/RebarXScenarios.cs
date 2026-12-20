@@ -54,6 +54,8 @@ namespace mbi.gallery
             TreeView tree = Descendants(form).OfType<TreeView>().First();
             TreeNode[] found = tree.Nodes.Find(pageId, true);
             if (found.Length != 1) throw new InvalidOperationException("RebarX's tree has no page '" + pageId + "'.");
+            // At the narrow sizes the sidebar is hidden, and a tree with no handle selects without opening the page.
+            IntPtr made = tree.Handle;
             tree.SelectedNode = found[0];
         }
 

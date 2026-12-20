@@ -39,15 +39,17 @@ namespace mbi.platform.window
         internal const string ChoiceSeparator = " · ";
 
         private readonly TableEditor _editor;
+        private readonly IControlThemeApi _themeApi;
         private readonly List<Part> _parts = new List<Part>();
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private Font _font;
         private Font _headingFont;
 
-        internal TableRecord(TableEditor editor, IReadOnlyList<RecordSection> sections, WindowTheme theme, int dpi)
+        internal TableRecord(TableEditor editor, IReadOnlyList<RecordSection> sections, WindowTheme theme, int dpi, IControlThemeApi themeApi)
         {
             _editor = editor;
+            _themeApi = themeApi;
             _theme = theme;
             AutoScroll = true;
             foreach (RecordSection section in sections)
@@ -119,6 +121,9 @@ namespace mbi.platform.window
                     value.ToolTipText = _editor.ToolTipOf(column, row) ?? string.Empty;
                     unit.Value = UnitOf(spec, value.Value as string);
                 }
+                // The values' widths are known only now: a column fitted before them cuts a choice (#1022's pictures).
+                FitColumns(part.Grid);
+                Unselect(part.Grid);
             }
         }
 
@@ -152,6 +157,30 @@ namespace mbi.platform.window
                 }
                 Colour(part.Grid, colours);
             }
+            AskForNativeParts();
+        }
+
+        /// <inheritdoc />
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            AskForNativeParts();
+        }
+
+        // The page's scroll bar in the pack's look, as the table's grid asks for its own (TableEditor.AskForNativeParts):
+        // a dark pack's scroll bar is otherwise Windows' light one (#1022's pictures).
+        private void AskForNativeParts()
+        {
+            if (_themeApi == null || !IsHandleCreated) return;
+            _themeApi.SetDarkParts(Handle, _editor.DarkNativeLook);
+        }
+
+        // A read-only record shows no selection until the user moves into a section: Windows selects a grid's first cell
+        // when it is made, which reads as a choice the user made (#1022's pictures).
+        private static void Unselect(DataGridView grid)
+        {
+            if (grid.IsHandleCreated) grid.CurrentCell = null;
+            grid.ClearSelection();
         }
 
         internal void ApplyDpi(int dpi)
@@ -272,11 +301,11 @@ namespace mbi.platform.window
             {
                 grid.ColumnHeadersHeight = grid.RowTemplate.Height;
                 FitColumns(grid);
+                // Windows sets the first cell current as the handle is made, after this event: cleared once it has.
+                grid.BeginInvoke((MethodInvoker)(() => { if (!grid.IsDisposed && !grid.Focused) Unselect(grid); }));
             };
-            // A read-only record keeps no selection to show until the user moves into it.
-            grid.DataBindingComplete += (s, e) => grid.ClearSelection();
             grid.GotFocus += (s, e) => { if (grid.CurrentCell == null && grid.RowCount > 0) grid.CurrentCell = grid.Rows[0].Cells[0]; };
-            grid.LostFocus += (s, e) => grid.ClearSelection();
+            grid.LostFocus += (s, e) => Unselect(grid);
             return grid;
         }
 
