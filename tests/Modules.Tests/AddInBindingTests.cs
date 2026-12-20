@@ -79,6 +79,32 @@ namespace Modules.Tests
         }
 
         [Fact]
+        public void Each_redirect_leads_to_the_assembly_the_add_in_ships()
+        {
+            XElement project = ReadRepoXml("mbiXaddin", "mbiXaddin.csproj");
+            XElement packages = ReadRepoXml("mbiXaddin", "packages.config");
+            XElement[] dependents = ReadRepoXml("mbiXaddin", "app.config").Descendants(Binding("dependentAssembly")).ToArray();
+            Assert.NotEmpty(dependents);
+
+            foreach (XElement dependent in dependents)
+            {
+                string name = (string)dependent.Element(Binding("assemblyIdentity")).Attribute("name");
+                string newVersion = (string)dependent.Element(Binding("bindingRedirect")).Attribute("newVersion");
+
+                // The add-in's Reference of that name, at the redirect's version, from its packages.config package's folder.
+                XElement reference = project.Descendants().Single(element => element.Name.LocalName == "Reference"
+                    && ((string)element.Attribute("Include") ?? "").StartsWith(name + ",", StringComparison.Ordinal));
+                Assert.Contains("Version=" + newVersion + ",", (string)reference.Attribute("Include"));
+
+                string package = (string)packages.Descendants()
+                    .Single(element => element.Name.LocalName == "package" && (string)element.Attribute("id") == name)
+                    .Attribute("version");
+                string hintPath = reference.Elements().Single(element => element.Name.LocalName == "HintPath").Value;
+                Assert.StartsWith(@"..\packages\" + name + "." + package + @"\", hintPath);
+            }
+        }
+
+        [Fact]
         public void The_add_in_ships_its_app_config()
         {
             bool shipped = ReadRepoXml("mbiXaddin", "mbiXaddin.csproj").Descendants()
