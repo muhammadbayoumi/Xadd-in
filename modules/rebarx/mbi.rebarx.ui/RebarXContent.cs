@@ -71,8 +71,16 @@ namespace mbi.rebarx.ui
         {
             _context = context;
             var reads = new Dictionary<TableSchema, ReadResult>();
+            // Synchronous COM on the press's path (profile §2, #56): bounded at seven tables, each one header, one body and one
+            // formula read of its ListObject (ITableReader); Excel in edit mode answers Busy at once instead of waiting (#963).
             foreach (TableSchema schema in RebarXTables.All)
-                reads[schema] = reader?.Read(schema) ?? ReadResult.Fail(WriteOutcome.Missing, null);
+            {
+                ReadResult read = reader?.Read(schema) ?? ReadResult.Fail(WriteOutcome.Missing, null);
+                // Why a table was not read goes to the log: the page says only that it was not (#987's gate, SHOULD-1).
+                if (!read.Found && read.Outcome != WriteOutcome.Missing)
+                    context?.Log?.Warning("RebarX could not read " + schema.DefaultName + " (" + read.Outcome + "): " + (read.Detail ?? "no detail"));
+                reads[schema] = read;
+            }
             _reads = reads;
             // Only a workbook that holds none of them is without a RebarX element: a table Excel would not give now (a cell
             // being edited, say) still opens the tree, whose page says so.
@@ -125,11 +133,15 @@ namespace mbi.rebarx.ui
         {
         }
 
-        /// <summary>Why a table shows no rows: the words under its headers when the read found no table.</summary>
+        /// <summary>
+        /// Why a table shows no rows: the words under its headers when the read found no table. The window reads once, and
+        /// pressing RebarX again only brings it forward, so a refused read says how to read again (re-reading comes with
+        /// step 2's Recognize, #992).
+        /// </summary>
         internal static string Unread(TableSchema schema, ReadResult read) =>
             read.Outcome == WriteOutcome.Missing
                 ? "The table " + schema.DefaultName + " is not in this workbook."
-                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + ").";
+                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + "). Close RebarX's window and open it again to read it again.";
 
         private TableView View(TableSchema schema, string caption)
         {

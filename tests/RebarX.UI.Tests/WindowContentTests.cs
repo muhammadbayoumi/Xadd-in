@@ -12,8 +12,8 @@ namespace RebarX.UI.Tests
 {
     /// <summary>
     /// RebarX's window content, R4 step 1 (#310): the first open of a workbook without RebarX's tables, and the tree of a
-    /// workbook with them. The page bodies are the window's tables, which only a window makes: the gallery's RebarX scenarios
-    /// draw them (tools/gallery/RebarXScenarios.cs).
+    /// workbook with them. The page bodies are the window's tables, which only a window makes: PageBodyTests make them in a
+    /// window never shown, and the gallery's RebarX scenarios draw them (tools/gallery/RebarXScenarios.cs).
     /// </summary>
     public class WindowContentTests
     {
@@ -96,8 +96,22 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal("The table RebarX_Piles is not in this workbook.",
                          RebarXContent.Unread(RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Missing, null)));
-            Assert.Equal("The table RebarX_Piles could not be read (Busy).",
+            Assert.Equal("The table RebarX_Piles could not be read (Busy). Close RebarX's window and open it again to read it again.",
                          RebarXContent.Unread(RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Busy, "editing")));
+        }
+
+        [Fact]
+        public void Why_a_table_was_refused_goes_to_the_log_and_a_missing_one_logs_nothing()
+        {
+            var context = new LoggingContext();
+            using (new RebarXContent(context, new Reader { Outcome = WriteOutcome.Locked, Detail = "sheet protected" }))
+            {
+                Assert.Equal(RebarXTables.All.Count, context.Warnings.Count);
+                Assert.Contains("RebarX could not read RebarX_Piles (Locked): sheet protected", context.Warnings);
+            }
+            var quiet = new LoggingContext();
+            using (new RebarXContent(quiet, new Reader()))
+                Assert.Empty(quiet.Warnings);
         }
 
         private static IEnumerable<WindowPage> Pages(RebarXContent content) => content.Content.Groups.Single().Elements.Single().Pages;
@@ -109,6 +123,8 @@ namespace RebarX.UI.Tests
 
             public WriteOutcome Outcome { get; set; } = WriteOutcome.Missing;
 
+            public string Detail { get; set; }
+
             public static Reader Of(IEnumerable<TableSnapshot> tables)
             {
                 var reader = new Reader();
@@ -119,8 +135,25 @@ namespace RebarX.UI.Tests
             public ReadResult Read(TableSchema schema)
             {
                 TableSnapshot found;
-                return _tables.TryGetValue(schema.TableId, out found) ? ReadResult.Of(found) : ReadResult.Fail(Outcome, null);
+                return _tables.TryGetValue(schema.TableId, out found) ? ReadResult.Of(found) : ReadResult.Fail(Outcome, Detail);
             }
+        }
+
+        /// <summary>A window's side that keeps the log's warnings; it makes no table.</summary>
+        private sealed class LoggingContext : mbi.platform.hosting.IShellContext, mbi.platform.modules.IModuleLog
+        {
+            public List<string> Warnings { get; } = new List<string>();
+
+            public mbi.platform.editing.IWorkbookInfo Workbook => null;
+            public mbi.platform.hosting.IShellDispatcher Dispatcher => null;
+            public mbi.platform.IDialogs Dialogs => null;
+            public mbi.platform.modules.IModuleLog Log => this;
+            public void Redraw() { }
+            public mbi.platform.window.TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window.");
+
+            public void Info(string message) { }
+            public void Warning(string message) => Warnings.Add(message);
+            public void Error(string message, Exception exception) { }
         }
     }
 }
