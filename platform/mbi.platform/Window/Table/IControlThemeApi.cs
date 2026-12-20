@@ -15,5 +15,13 @@ namespace mbi.platform.window
         /// document (class N).
         /// </summary>
         void SetDarkParts(IntPtr hwnd, bool dark);
+
+        /// <summary>
+        /// Gives a field, such as the choice cell's combo box, the dark face Windows draws for its own dark dialogs, or
+        /// Windows' default again (<c>SetWindowTheme(hwnd, "DarkMode_CFD", null)</c>, or a null class name). Explorer's
+        /// class leaves a combo box's face light (#974); this one is the class Windows' dark common file dialog gives its
+        /// fields, which Windows does not document either (class N).
+        /// </summary>
+        void SetDarkField(IntPtr hwnd, bool dark);
     }
 }

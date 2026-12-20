@@ -285,6 +285,122 @@ namespace Gallery.Tests
             });
         }
 
+        [Theory]
+        [InlineData("clay-dark", false)]
+        [InlineData("clay-light", true)]
+        public void The_current_choice_cell_s_closed_box_takes_the_theme_s_face(string theme, bool whiteFace)
+        {
+            // #974's pictures: the closed box on the current choice cell is the grid's own painting, which Windows' light
+            // combo theme drew white in the dark pack too; the cell now draws it in Windows' dark field face there.
+            Open(Find("Settings, a choice cell current, " + theme), (host, editor) =>
+            {
+                using (var picture = new Bitmap(480, 320))
+                {
+                    editor.DrawToBitmap(picture, new Rectangle(0, 0, 480, 320));
+                    int top = editor.ColumnHeadersHeight, bottom = Math.Min(320, top + editor.Rows[0].Height);
+                    int white = 0;
+                    for (int y = top; y < bottom; y++)
+                        for (int x = 0; x < 480; x++)
+                            if (picture.GetPixel(x, y).ToArgb() == Color.White.ToArgb()) white++;
+                    // A white face fills most of the box, some thousands of pixels; a dark one leaves only its text's cores.
+                    if (whiteFace) Assert.True(white >= 1500, $"The light pack's box has no white face: {white} white pixel(s).");
+                    else Assert.True(white < 600, $"The dark pack's box is drawn white: {white} white pixel(s).");
+                }
+            }, step: true);
+        }
+
+        [Fact]
+        public void The_dark_closed_box_shows_its_face_its_text_and_its_arrow_and_only_on_the_current_cell()
+        {
+            // #1014's tests review: "not white" alone lets the text, the face or the arrow go missing. Each is checked here
+            // against Windows' dark field theme itself, and a choice cell that is not current keeps its text only.
+            Open(Find("Settings, a choice cell current, clay-dark"), (host, editor) =>
+            {
+                var theme = new System.Windows.Forms.VisualStyles.VisualStyleRenderer("DarkMode_CFD::Combobox", 5, 1);
+                Color text = theme.GetColor(System.Windows.Forms.VisualStyles.ColorProperty.TextColor);
+                using (Bitmap picture = Drawn(editor))
+                {
+                    Rectangle box = Box(editor, "Ring distribution");
+                    Color face = picture.GetPixel(box.Left + 2, box.Top + box.Height / 2);
+                    Assert.NotEqual(editor.Colours.Background.ToArgb(), face.ToArgb());
+                    Assert.True(face.GetBrightness() < 0.4f, $"The face is not dark: {face}.");
+                    int arrowWidth = SystemInformation.HorizontalScrollBarThumbWidth;
+                    var arrow = new Rectangle(box.Right - arrowWidth - 1, box.Top + 2, arrowWidth, box.Height - 4);
+                    var words = new Rectangle(box.Left + 2, box.Top + 2, arrow.Left - box.Left - 4, box.Height - 4);
+                    Assert.True(Count(picture, words, c => c.ToArgb() == text.ToArgb()) >= 20, "The box shows no text in the theme's colour.");
+                    // Inside the arrow's box, clear of the box's edge, which is lighter than the face too.
+                    Assert.True(Count(picture, Rectangle.Inflate(arrow, -3, -3), c => c.GetBrightness() - face.GetBrightness() > 0.3f) >= 5,
+                                "The box shows no arrow.");
+                    Assert.True(Count(picture, box, c => c.ToArgb() == face.ToArgb()) * 2 > box.Width * box.Height, "The face does not fill the box.");
+
+                    Rectangle other = Box(editor, "Spiral end turns");
+                    Assert.True(Count(picture, other, c => c.ToArgb() == face.ToArgb()) * 10 < other.Width * other.Height,
+                                "A choice cell that is not current is drawn as a box.");
+                }
+            }, step: true);
+        }
+
+        [Fact]
+        public void The_dark_closed_box_lines_a_number_up_right_and_keeps_its_glyph()
+        {
+            Open(Find("Settings, a choice cell current, clay-dark"), (host, editor) =>
+            {
+                Rectangle box = Box(editor, "Ring distribution");
+                DataGridViewCell cell = editor.CurrentCell;
+                cell.Value = CellValue.FromNumber(40);
+                using (Bitmap number = Drawn(editor))
+                {
+                    var half = new Rectangle(box.Left + 2, box.Top + 2, box.Width / 2 - 2, box.Height - 4);
+                    Color face = number.GetPixel(box.Left + 2, box.Top + box.Height / 2);
+                    Assert.Equal(0, Count(number, half, c => Math.Abs(c.GetBrightness() - face.GetBrightness()) > 0.3f));
+                }
+
+                using (Bitmap before = Drawn(editor))
+                {
+                    cell.ErrorText = "Error: refused.";
+                    Rectangle glyph = cell.ErrorIconBounds;
+                    glyph.Offset(box.Location);
+                    using (Bitmap after = Drawn(editor))
+                    {
+                        int changed = 0;
+                        for (int y = Math.Max(0, glyph.Top); y < Math.Min(after.Height, glyph.Bottom); y++)
+                            for (int x = Math.Max(0, glyph.Left); x < Math.Min(after.Width, glyph.Right); x++)
+                                if (before.GetPixel(x, y) != after.GetPixel(x, y)) changed++;
+                        Assert.True(!glyph.IsEmpty && changed >= 20, $"The dark box drew no glyph where its tooltip is: {changed} pixel(s) changed in {glyph}.");
+                    }
+                }
+            }, step: true);
+        }
+
+        /// <summary>A cell of the first row, as the grid lays it out; the closed box fills it within its borders.</summary>
+        private static Rectangle Box(TableEditor editor, string column)
+        {
+            // A window never shown lays out no displayed cells: the cell is found from the sizes, from the first column shown.
+            int index = editor.Columns[column].Index;
+            int first = Math.Max(0, editor.FirstDisplayedScrollingColumnIndex);
+            Assert.True(index >= first, column + " is scrolled out of view.");
+            int left = (editor.RowHeadersVisible ? editor.RowHeadersWidth : 0) - editor.FirstDisplayedScrollingColumnHiddenWidth;
+            for (int i = first; i < index; i++)
+                if (editor.Columns[i].Visible) left += editor.Columns[i].Width;
+            return new Rectangle(left, editor.ColumnHeadersHeight, editor.Columns[index].Width - 1, editor.Rows[0].Height - 1);
+        }
+
+        private static Bitmap Drawn(TableEditor editor)
+        {
+            var picture = new Bitmap(editor.Width, editor.Height);
+            editor.DrawToBitmap(picture, new Rectangle(Point.Empty, editor.Size));
+            return picture;
+        }
+
+        private static int Count(Bitmap picture, Rectangle area, Func<Color, bool> match)
+        {
+            int count = 0;
+            for (int y = Math.Max(0, area.Top); y < Math.Min(picture.Height, area.Bottom); y++)
+                for (int x = Math.Max(0, area.Left); x < Math.Min(picture.Width, area.Right); x++)
+                    if (match(picture.GetPixel(x, y))) count++;
+            return count;
+        }
+
         private static Scenario Find(string state) =>
             ScenarioCatalog.All.Single(s => s.Id == TableEditorScenarios.Surface + " / " + state);
 

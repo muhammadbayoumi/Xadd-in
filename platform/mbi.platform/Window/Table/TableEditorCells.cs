@@ -1,6 +1,8 @@
+using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 
 namespace mbi.platform.window
 {
@@ -40,6 +42,101 @@ namespace mbi.platform.window
             if (DisplayStyle == DataGridViewComboBoxDisplayStyle.Nothing) return false;
             if (!DisplayStyleForCurrentCellOnly) return true;
             return DataGridView != null && DataGridView.CurrentCellAddress == new Point(ColumnIndex, rowIndex);
+        }
+
+        /// <summary>
+        /// Paints the cell. In a dark pack the closed box the current cell shows is the grid's own painting, which Windows'
+        /// light combo theme would draw white (#974): the cell draws it in the face Windows gives its dark fields
+        /// (<c>DarkMode_CFD::Combobox</c>, the class the editor's combo box takes through the host's seam), with the same
+        /// layout: the arrow at the trailing end, the text and a glyph before it (#147 S7). Elsewhere Windows paints it.
+        /// </summary>
+        protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                      DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                      DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                      DataGridViewPaintParts paintParts)
+        {
+            var editor = DataGridView as TableEditor;
+            VisualStyleRenderer face = editor != null && rowIndex >= 0 && editor.DarkNativeLook && !editor.IsCurrentCellInEditMode
+                                       && ShowsDropDown(rowIndex) ? DarkField(ReadOnlyPart) : null;
+            VisualStyleRenderer arrow = face == null ? null : DarkField(DropDownPart);
+            if (arrow == null)
+            {
+                base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                           advancedBorderStyle, paintParts);
+                return;
+            }
+
+            const DataGridViewPaintParts own = DataGridViewPaintParts.ContentBackground | DataGridViewPaintParts.ContentForeground
+                                               | DataGridViewPaintParts.ErrorIcon | DataGridViewPaintParts.Focus;
+            base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                       advancedBorderStyle, paintParts & ~own);
+
+            Rectangle edges = BorderWidths(advancedBorderStyle);
+            var box = new Rectangle(cellBounds.X + edges.X, cellBounds.Y + edges.Y,
+                                    cellBounds.Width - edges.X - edges.Width, cellBounds.Height - edges.Y - edges.Height);
+            if (box.Width <= 0 || box.Height <= 0) return;
+            // Windows' own width for the cell's arrow (DataGridViewComboBoxCell), so the box keeps the light pack's layout.
+            int arrowWidth = Math.Max(0, Math.Min(SystemInformation.HorizontalScrollBarThumbWidth, box.Width - 2 * ArrowMargin - 1));
+            var arrowBox = new Rectangle(box.Right - arrowWidth - 1, box.Y + 1, arrowWidth, Math.Max(0, box.Height - 2));
+            if ((paintParts & DataGridViewPaintParts.ContentBackground) != 0)
+            {
+                face.DrawBackground(graphics, box, clipBounds);
+                if (arrowWidth > 0) arrow.DrawBackground(graphics, arrowBox, clipBounds);
+            }
+
+            Padding padding = cellStyle.Padding;
+            var text = new Rectangle(box.X + ArrowMargin + padding.Left, box.Y + padding.Top,
+                                     arrowBox.X - box.X - ArrowMargin - padding.Left, box.Height - padding.Top - padding.Bottom);
+            if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && text.Width > 0 && formattedValue is string shown)
+            {
+                // The cell style's alignment, as Windows' own cell follows it: a number to the right (TableEditor.AlignmentOf).
+                TextRenderer.DrawText(graphics, shown, cellStyle.Font, text, face.GetColor(ColorProperty.TextColor),
+                                      Across(cellStyle.Alignment) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+                                      | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
+            }
+            if ((paintParts & DataGridViewPaintParts.ErrorIcon) != 0 && editor.ShowCellErrors && !string.IsNullOrEmpty(errorText))
+                PaintErrorIcon(graphics, clipBounds, text, errorText);
+            // Windows' focus cue last, over the face: painted before it, the face would cover it (#1014's pictures).
+            if ((paintParts & DataGridViewPaintParts.Focus) != 0)
+            {
+                base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                           advancedBorderStyle, DataGridViewPaintParts.Focus);
+            }
+        }
+
+        /// <summary>The text's horizontal flag for a cell style's alignment.</summary>
+        private static TextFormatFlags Across(DataGridViewContentAlignment alignment)
+        {
+            switch (alignment)
+            {
+                case DataGridViewContentAlignment.TopRight:
+                case DataGridViewContentAlignment.MiddleRight:
+                case DataGridViewContentAlignment.BottomRight:
+                    return TextFormatFlags.Right;
+                case DataGridViewContentAlignment.TopCenter:
+                case DataGridViewContentAlignment.MiddleCenter:
+                case DataGridViewContentAlignment.BottomCenter:
+                    return TextFormatFlags.HorizontalCenter;
+                default:
+                    return TextFormatFlags.Left;
+            }
+        }
+
+        // The combo box theme's parts the closed box is drawn with (vsstyle.h: CP_READONLY, CP_DROPDOWNBUTTONRIGHT), in
+        // their normal state, and Windows' margin around the cell's arrow (DataGridViewComboBoxCell's 3 px).
+        private const int ReadOnlyPart = 5;
+        private const int DropDownPart = 6;
+        private const int ArrowMargin = 3;
+
+        /// <summary>
+        /// A part of Windows' dark field theme, or <c>null</c> where Windows draws no visual styles or has no such class (it
+        /// ships it, undocumented, from Windows 10 1809; class N): the light face is then Windows' own, as before #974.
+        /// </summary>
+        private static VisualStyleRenderer DarkField(int part)
+        {
+            if (!VisualStyleRenderer.IsSupported) return null;
+            VisualStyleElement element = VisualStyleElement.CreateElement("DarkMode_CFD::Combobox", part, 1);
+            return VisualStyleRenderer.IsElementDefined(element) ? new VisualStyleRenderer(element) : null;
         }
 
         protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
