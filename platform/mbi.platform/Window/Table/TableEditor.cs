@@ -136,6 +136,10 @@ namespace mbi.platform.window
             {
                 _colours = value ?? throw new ArgumentNullException(nameof(value));
                 ApplyColours();
+                // A waiting cell keeps room for its frame under a contrast theme only (#147 S4): each waiting cell's own padding
+                // and every column's room follow a switch into or out of the theme.
+                foreach (DataGridViewCell cell in _pending.ToList()) if (cell.DataGridView == this) PadCell(cell);
+                foreach (DataGridViewColumn column in Columns) RoomForColumn(column, takeBack: false);
                 if (IsHandleCreated)
                 {
                     AskForNativeParts();

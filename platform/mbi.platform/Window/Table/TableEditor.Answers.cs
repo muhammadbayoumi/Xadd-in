@@ -79,7 +79,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Marks a cell as waiting for Excel, or ends the mark. False when the grid no longer shows the row. The first wait,
-        /// when nothing waited before, is said once ("Waiting for Excel").
+        /// when nothing waited before, is said once ("Waiting for Excel"). Under a contrast theme the cell keeps room for its frame
+        /// while it waits (#147 S4), its column for the frame's trailing width.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The editor has no such column.</exception>
@@ -90,6 +91,8 @@ namespace mbi.platform.window
             bool waitedBefore = AnyWaiting;
             if (pending) _pending.Add(cell);
             else _pending.Remove(cell);
+            RoomForColumn(cell.OwningColumn, takeBack: false);
+            PadCell(cell);
             cell.ToolTipText = ToolTipOf(cell.ColumnIndex, cell.RowIndex) ?? string.Empty;
             InvalidateCell(cell);
             if (pending && !waitedBefore) Announce(_words.Waiting);
@@ -239,6 +242,7 @@ namespace mbi.platform.window
             row.Set(name, excelValue);
             cell.Value = excelValue;
             _pending.Remove(cell);
+            // The frame's room goes with the wait (#147 S4): RefreshCell below lays the column out and pads the cell again.
             SetAnswer(row, name, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
             RefreshCell(cell);
             Recompute();
@@ -336,11 +340,12 @@ namespace mbi.platform.window
         private void RestoreWaits(Waits waits)
         {
             foreach (TableEditorRow gone in _answers.Keys.Where(r => !_gridRowOf.ContainsKey(r)).ToList()) _answers.Remove(gone);
-            foreach (KeyValuePair<TableEditorRow, List<string>> row in waits.Cells)
-            {
-                if (!_gridRowOf.ContainsKey(row.Key)) continue;
-                foreach (string header in row.Value) _pending.Add(CellOf(row.Key, header));
-            }
+            // Every wait first, then each cell's own padding. The columns' room is not laid out here: Bind lays every column out
+            // once after this (FitColumns), and that pads the waiting cells of a column that takes room (#1143's gate).
+            List<DataGridViewCell> restored = waits.Cells.Where(row => _gridRowOf.ContainsKey(row.Key))
+                                                .SelectMany(row => row.Value.Select(header => CellOf(row.Key, header))).ToList();
+            foreach (DataGridViewCell cell in restored) _pending.Add(cell);
+            foreach (DataGridViewCell cell in restored) PadCell(cell);
             foreach (KeyValuePair<TableEditorRow, Dictionary<string, Mark>> answers in _answers)
             {
                 foreach (string header in answers.Value.Keys.Where(h => h != RowAnswer)) RefreshCell(CellOf(answers.Key, header));
@@ -546,7 +551,13 @@ namespace mbi.platform.window
             if (IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
             foreach (DataGridViewCell cell in gridRow.Cells)
             {
-                _pending.Remove(cell);
+                // While the cell is still the grid's (#147 S4): its own room goes, its column keeps its room, as it keeps a gone
+                // glyph's (#147 round 7).
+                if (_pending.Remove(cell))
+                {
+                    RoomForColumn(cell.OwningColumn, takeBack: false);
+                    PadCell(cell);
+                }
                 _findings.Remove(cell);
                 if (_refusal == cell) ClearRefusal();
             }
