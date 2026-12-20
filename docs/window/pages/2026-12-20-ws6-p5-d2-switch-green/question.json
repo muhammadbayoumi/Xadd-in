@@ -1,0 +1,17 @@
+{
+ "question": "Which colour fills the Mint switch when it is on? (D2, W-S6 part 5b, Xadd-in#961)",
+ "options": [
+  {
+   "label": "A · Supabase's darker green, brand600 #097C4F, one value in both modes (Recommended)",
+   "description": "Mint light: track on background 5.15:1 (passes), white knob on track 5.24:1 (passes). Mint dark: track on background 3.52:1 (passes), white knob on track 5.24:1 (passes). Mint stays green, and both modes meet WCAG 1.4.11. Keeps Mint green and meets 3:1 in both modes. It is the first step of Supabase's own brand scale, from the default toward dark, that reaches 3:1 on Mint light: the step before it, brand500 #16B674, gives 2.59:1 for the track and 2.63:1 for the knob. One value in both modes, as Clay's blue is. WCAG 2.2 SC 1.4.11; Supabase's brand scale as Oxygen's supabase pack holds it; the step choice is the session's own. Section A of the page."
+  },
+  {
+   "label": "B · Supabase's green as it is, brandDefault (#3FCF8E light, #3ECF8E dark)",
+   "description": "Mint light: track on background 1.96:1 (fails), white knob on track 1.99:1 (fails). Mint dark: track on background 9.25:1 (passes), white knob on track 2.00:1 (fails). Below 3:1 is a departure from WCAG 1.4.11 that only the owner can approve. Section B of the page."
+  },
+  {
+   "label": "C · Clay's blue #257DE0 in Mint too, one value in both modes",
+   "description": "Mint light: track on background 4.06:1 (passes), white knob on track 4.13:1 (passes). Mint dark: track on background 4.47:1 (passes), white knob on track 4.13:1 (passes). Mint loses its green: the switch is the one blue control in a green look. Section C of the page."
+  }
+ ]
+}
