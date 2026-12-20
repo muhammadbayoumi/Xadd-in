@@ -132,6 +132,16 @@ namespace Platform.Tests.Drawing
                 // Inside the closed diamond |x - 20| + |y| <= 20.
                 Assert.True(Math.Abs(x - 20) + Math.Abs(y) <= 20 + 1e-9, "A line's middle (" + x + ", " + y + ") is outside the diamond.");
             }
+
+            // The edge along s = 100 counts never, so no segment lies along it (half open: an edge whose two ends are
+            // on the line has both on the same side).
+            ViewTransform view = View();
+            Assert.DoesNotContain(lines, line => Math.Abs(S(view, line.From) - 100) <= 1e-9 && Math.Abs(S(view, line.To) - 100) <= 1e-9);
+
+            // A vertex that touches s = 100 from one side, its neighbours both below it in s, gives two crossings at one
+            // point: dropped, not a segment of zero length.
+            var touching = new Polygon(default(EntityRef), new[] { P(0, 0), P(0, 20), P(-10, 10) }, null, "drawing.bar.1", null, FillPattern.Hatch45);
+            Assert.All(Hatching.Lines(touching, view, Window), line => Assert.NotEqual(line.From, line.To));
         }
 
         [Fact]
