@@ -199,7 +199,8 @@ namespace mbi.platform.window
         private static int BaseWidth(AlertLook look) => look == AlertLook.Supabase ? 384 : look == AlertLook.Claude ? 400 : 448;
         private static int ButtonHeight(AlertLook look, AlertRow row) =>
             row == AlertRow.Approved ? 28 : look == AlertLook.Supabase ? 26 : look == AlertLook.Claude ? 28 : 32;
-        private static int ButtonSide(AlertLook look) => look == AlertLook.Supabase ? 10 : 12;
+        // Round 8, S1: Claude's own row sets its buttons by the words: Cancel's fill is 88 px in the crop, 59 at 150 %.
+        private static int ButtonSide(AlertLook look, AlertRow row) => look == AlertLook.Supabase ? 10 : look == AlertLook.Claude && row == AlertRow.Source ? 5 : 12;
         private static int MinButton(AlertRow row) => row == AlertRow.Approved ? 84 : 0;
 
         // S4, O2: the focus ring lies 2 outside the fill (Claude's measured ring-offset), so each button's bounds carry 3
@@ -208,7 +209,7 @@ namespace mbi.platform.window
 
         private static int ButtonWidth(string text, Font font, AlertLook look, AlertRow row, int dpi) =>
             Math.Max(DpiScale.ToPixels(MinButton(row), dpi),
-                TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding).Width + 2 * DpiScale.ToPixels(ButtonSide(look), dpi) + 2);
+                TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding).Width + 2 * DpiScale.ToPixels(ButtonSide(look, row), dpi) + 2);
 
         private static int RowWidth(string label, Font font, AlertLook look, AlertRow row, int dpi) =>
             ButtonWidth("Cancel", font, look, row, dpi) + DpiScale.ToPixels(8, dpi) + ButtonWidth(label, font, look, row, dpi);
