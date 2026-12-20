@@ -424,22 +424,59 @@ namespace Platform.Tests.Window
             }
         }
 
+        // A redraw whose content still holds the open tab shows D2 again from the new content: its title, and a main button
+        // that presses the new action (#982's gate, quality SHOULD-1).
+        [Fact]
+        public void A_redraw_shows_the_open_tab_s_new_title_and_main_action_in_D2()
+        {
+            var bodies = new Bodies();
+            var pressed = new List<string>();
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, bodies))
+            {
+                view.OpenTab("rebarx.issues");
+                Assert.Equal("Issues", view.SidePane.Header.Items["d2.title-text"].Text);
+
+                bodies.Drawn = Content(new[]
+                {
+                    new SideTab("rebarx.issues", "Problems", new[]
+                    {
+                        new PageAction("rebarx.issues.fix", "Fix all", null, new ButtonAction(() => pressed.Add("fix"), emphasis: ButtonEmphasis.Primary)),
+                    }),
+                    new SideTab("rebarx.details", "Details"),
+                });
+                view.Redraw(Info);
+
+                Assert.Equal("Problems", view.SidePane.Header.Items["d2.title-text"].Text);
+                ToolStripItem main = view.SidePane.Header.Items["d2.main"];
+                Assert.Equal("Fix all", main.Text);
+                main.PerformClick();
+                Assert.Equal(new[] { "fix" }, pressed);
+            }
+        }
+
         private static void Press(ContextMenuStrip menu, string id)
         {
             menu.Items[id].PerformClick();
             menu.Dispose();
         }
 
-        private static WindowView OpenView(TestWindow window, int width)
+        private static WindowContent Content(SideTab[] tabs)
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule", opensWithTab: "rebarx.issues");
+            return new WindowContent(
+                new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { new PageElement("rebarx.piles", "Piles", new[] { page }) }) },
+                tabs);
+        }
+
+        private static readonly mbi.platform.hosting.ShellViewInfo Info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1");
+
+        private static WindowView OpenView(TestWindow window, int width, Bodies bodies = null)
         {
             var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi());
             IntPtr unused = window.Handle;
             window.SetContent(view.Root);
-            var page = new WindowPage("rebarx.schedule", "Bar schedule", opensWithTab: "rebarx.issues");
-            var content = new WindowContent(
-                new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { new PageElement("rebarx.piles", "Piles", new[] { page }) }) },
-                RebarXTabs());
-            view.Show(content, new Bodies(), new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1"));
+            view.Show(Content(RebarXTabs()), bodies ?? new Bodies(), Info);
             window.ClientSize = new Size(width, 600);
             return view;
         }
@@ -472,7 +509,10 @@ namespace Platform.Tests.Window
 
         private sealed class Bodies : mbi.platform.hosting.IShellContent
         {
-            public WindowContent Content => throw new NotSupportedException();
+            // What Redraw reads: the test sets it before it redraws.
+            public WindowContent Drawn { get; set; }
+
+            public WindowContent Content => Drawn ?? throw new NotSupportedException();
             public Control CreateTabBody(string tabId) => null;
             public Control CreatePageBody(string pageId) => null;
 

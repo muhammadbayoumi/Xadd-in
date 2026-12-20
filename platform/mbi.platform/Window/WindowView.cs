@@ -308,7 +308,8 @@ namespace mbi.platform.window
         }
 
         // D after a redraw: the content's tabs again; a body whose tab is gone is disposed, and where the open tab is gone,
-        // the pane closes (#872's rule for pages, held for tabs).
+        // the pane closes (#872's rule for pages, held for tabs). Where it stays, D2 shows its title and main button again,
+        // as C shows the open page again (#903): both may have changed (#982's gate, quality SHOULD-1).
         private void ShowPaneTabs(WindowContent content)
         {
             foreach (string gone in _tabBodies.Keys.Where(id => content.Tab(id) == null).ToList())
@@ -322,6 +323,12 @@ namespace mbi.platform.window
                 _openTab = null;
                 _pane.Show(null, _d2["d2.title"], null);
                 if (_width.SidePaneOpen) _width.Change(s => s.CloseSidePane());
+            }
+            else if (_openTab != null)
+            {
+                Control body;
+                _tabBodies.TryGetValue(_openTab, out body);
+                _pane.Show(content.Tab(_openTab), _d2["d2.title"], body);
             }
             _pane.ShowTabs(content.Tabs, _openTab, OpenTab);
         }
