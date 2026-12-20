@@ -45,6 +45,8 @@ namespace mbi.platform.window
         private TableRecord _record;
         // The last read's problems, which the record shows; null before a read.
         private IReadOnlyList<TableProblem> _problems;
+        // The sheet row of the read's first row, the one a record shows, or 0 for none.
+        private int _sheetRow;
 
         /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
         /// <param name="schema">The table.</param>
@@ -204,7 +206,7 @@ namespace mbi.platform.window
             Controls.Add(_record);
             Controls.SetChildIndex(_record, _caption != null ? Controls.GetChildIndex(_caption) + 1 : Controls.Count - 1);
             if (_empty != null) Controls.SetChildIndex(_empty, 0);
-            _record.Fill(_problems);
+            _record.Fill(_problems, _sheetRow);
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -225,7 +227,8 @@ namespace mbi.platform.window
         {
             _editor.Bind(snapshot);
             _problems = snapshot.Problems;
-            _record?.Fill(_problems);
+            _sheetRow = snapshot.Rows.Count > 0 ? snapshot.Rows[0].SheetRow : 0;
+            _record?.Fill(_problems, _sheetRow);
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -235,7 +238,8 @@ namespace mbi.platform.window
         {
             _editor.BeginLoading();
             _problems = null;
-            _record?.Fill(null);
+            _sheetRow = 0;
+            _record?.Fill(null, 0);
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -378,7 +382,9 @@ namespace mbi.platform.window
         private void ShowEmpty()
         {
             if (_empty == null) return;
-            bool show = !_editor.IsLoading && _editor.RowCount == 0;
+            // A record whose read found problems stays in place of the empty state, so its list of them is seen: a table
+            // that holds no row says so there (#1054's gate).
+            bool show = !_editor.IsLoading && _editor.RowCount == 0 && (_record == null || !_record.ShowsProblems);
             PlaceEmpty();
             _emptyShown = show;
             _empty.Visible = show;

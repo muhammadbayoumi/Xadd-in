@@ -119,5 +119,11 @@ namespace mbi.platform.editing
 
         /// <summary>The sheet row the problem is on, a body row or the header row, or 0 for a problem of the whole table.</summary>
         public int SheetRow { get; }
+
+        /// <summary>
+        /// Whether the problem is a warning, not an error: only a missing optional column is (#339), as the read goes on
+        /// and its cells read as empty. The one rule a view of the read follows for the problem's role and prefix.
+        /// </summary>
+        public bool IsWarning => Kind == TableProblemKind.MissingOptionalHeader;
     }
 }

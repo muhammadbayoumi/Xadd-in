@@ -29,6 +29,8 @@ namespace mbi.rebarx.ui
         internal static readonly string MinimumLapValue = PilePreferences.MinimumLap.ToString(CultureInfo.InvariantCulture);
         internal const string MinimumLapUnit = "mm";
         internal const string MinimumLapSource = "ACI 318-19 Table 25.5.2.1 and §25.7.3.6";
+        // A lap's Source, with the same minimum the fixed row shows.
+        internal static readonly string LapSource = "The engineer; at least " + MinimumLapValue + " " + MinimumLapUnit;
 
         /// <summary>
         /// The three sections, in v26's order, with v26's Source words where it gives them (review-v26.html:601), in sentence
@@ -49,8 +51,8 @@ namespace mbi.rebarx.ui
             new RecordSection(BarsTitle, BarsLine, new[]
             {
                 Row(PileTables.StockLength, "The supplier"),
-                Row(PileTables.LapLongitudinal, "The engineer; at least 300 mm"),
-                Row(PileTables.LapSpiral, "The engineer; at least 300 mm"),
+                Row(PileTables.LapLongitudinal, LapSource),
+                Row(PileTables.LapSpiral, LapSource),
                 Row(PileTables.LapRing, "The engineer; a welded ring takes its weld"),
                 Row(PileTables.SizeChangeLapBar),
                 Row(PileTables.SizeChangeLapPosition),
@@ -62,9 +64,10 @@ namespace mbi.rebarx.ui
             {
                 // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
                 Row(PileTables.Cover, "The engineer; a pile type may give its own"),
+                // Projection beside Embedment, as the approved study places it (#986 -7882444070).
                 Row(PileTables.Embedment),
-                Row(PileTables.KeyPlanPiles),
                 Row(PileTables.Projection),
+                Row(PileTables.KeyPlanPiles),
             }),
         };
 

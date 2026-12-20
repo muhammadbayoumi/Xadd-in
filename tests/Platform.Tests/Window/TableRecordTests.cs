@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -49,6 +50,20 @@ namespace Platform.Tests.Window
             store.Add(Settings.TableId, Settings.DefaultName, TableSheetLayout.HeaderRow, Settings.Columns.Select(c => c.Header).ToArray(), rows);
             return store.Read(Settings).Snapshot;
         }
+
+        // A read of a sheet whose table lacks the column named.
+        private static TableSnapshot ReadWithout(string missing, params CellValue[][] rows)
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add(Settings.TableId, Settings.DefaultName, TableSheetLayout.HeaderRow,
+                      Settings.Columns.Select(c => c.Header).Where(h => h != missing).ToArray(), rows);
+            return store.Read(Settings).Snapshot;
+        }
+
+        // A control's own Visible, set or not: the getter reads false for every control of a form never shown.
+        private static bool VisibleSet(Control control) =>
+            (bool)typeof(Control).GetMethod("GetState", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(int) }, null)
+                                 .Invoke(control, new object[] { 0x2 });
 
         private static TableSnapshot OneRow() => Read(new[]
         {
@@ -165,8 +180,14 @@ namespace Platform.Tests.Window
                 Assert.Equal(error, stock.Style.ForeColor);
                 Assert.StartsWith("Error: ", ring.ToolTipText);
                 Assert.Contains("Stock length", stock.ToolTipText);
+                // A blank value draws no colour: its row's label carries it, and the same tooltip (#1054's gate, design).
+                DataGridViewCell stockLabel = table.Record.Grids[1].Rows[0].Cells[TableRecord.ColumnName];
+                Assert.Equal(error, stockLabel.Style.ForeColor);
+                Assert.Equal(error, stockLabel.Style.SelectionForeColor);
+                Assert.Equal(stock.ToolTipText, stockLabel.ToolTipText);
                 // A value with no problem keeps the grid's colour: the colour is the cell's, not the row's.
                 Assert.True(table.Record.Grids[1].Rows[1].Cells[TableRecord.ValueName].Style.ForeColor.IsEmpty);
+                Assert.True(table.Record.Grids[1].Rows[1].Cells[TableRecord.ColumnName].Style.ForeColor.IsEmpty);
                 Label problems = table.Record.ProblemsLabel;
                 Assert.True(table.Record.ShowsProblems);
                 Assert.Equal(error, problems.ForeColor);
@@ -176,6 +197,115 @@ namespace Platform.Tests.Window
                 Assert.False(table.Record.ShowsProblems);
                 Assert.True(ring.Style.ForeColor.IsEmpty);
                 Assert.Equal(string.Empty, stock.ToolTipText);
+                Assert.True(stockLabel.Style.ForeColor.IsEmpty);
+                Assert.Equal(string.Empty, stockLabel.ToolTipText);
+            });
+        }
+
+        [Fact]
+        public void A_second_row_s_problem_is_listed_and_never_colours_the_first_row_s_value()
+        {
+            // #1054's gate: the record shows the first row, so a problem of the second is that row's, as the grid places it.
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(Sections);
+                table.Bind(Read(new[] { CellValue.FromNumber(12000), CellValue.Empty, CellValue.FromText("Even"), CellValue.Empty },
+                                new[] { CellValue.Empty, CellValue.Empty, CellValue.FromText("Diagonal"), CellValue.Empty }));
+                DataGridViewCell ring = table.Record.Grids[0].Rows[1].Cells[TableRecord.ValueName];
+                DataGridViewCell stock = table.Record.Grids[1].Rows[0].Cells[TableRecord.ValueName];
+                Assert.Equal("Even", ring.Value);
+                Assert.True(ring.Style.ForeColor.IsEmpty);
+                Assert.True(stock.Style.ForeColor.IsEmpty);
+                Assert.True(table.Record.Grids[0].Rows[1].Cells[TableRecord.ColumnName].Style.ForeColor.IsEmpty);
+                // Each keeps its own tooltip, the grid's for that cell.
+                int ringColumn = table.Editor.Columns["Ring distribution"].Index;
+                int stockColumn = table.Editor.Columns["Stock length"].Index;
+                Assert.Equal(table.Editor.ToolTipOf(ringColumn, 0) ?? string.Empty, ring.ToolTipText);
+                Assert.Equal(table.Editor.ToolTipOf(stockColumn, 0) ?? string.Empty, stock.ToolTipText);
+                Assert.DoesNotContain("Diagonal", ring.ToolTipText);
+                // The list says them both.
+                Assert.Contains("Diagonal", table.Record.ProblemsLabel.Text);
+                Assert.Contains("'Stock length'", table.Record.ProblemsLabel.Text);
+            });
+        }
+
+        [Fact]
+        public void A_missing_optional_column_is_a_warning_and_an_error_beside_it_wins()
+        {
+            // #1054's gate: the warning's colour and prefix, as the grid gives a missing optional column (#339).
+            With(Light, (view, table) =>
+            {
+                TableEditorColours colours = TableEditorColours.For(Light);
+                Assert.NotEqual(colours.Error, colours.Warning);
+                table.ShowAsRecord(Sections);
+                table.Bind(ReadWithout("Cover", new[] { CellValue.FromNumber(12000), CellValue.FromText("Even"), CellValue.Empty }));
+                DataGridViewCell cover = table.Record.Grids[1].Rows[1].Cells[TableRecord.ValueName];
+                DataGridViewCell ring = table.Record.Grids[0].Rows[1].Cells[TableRecord.ValueName];
+                Label problems = table.Record.ProblemsLabel;
+                Assert.Equal(colours.Warning.Value, cover.Style.ForeColor);
+                Assert.StartsWith("Warning: ", cover.ToolTipText);
+                Assert.Equal(colours.Warning.Value, problems.ForeColor);
+                Assert.StartsWith("Warning: ", problems.Text);
+                // With an error in the read, the list takes the error's colour; each value keeps its own role.
+                table.Bind(ReadWithout("Cover", new[] { CellValue.FromNumber(12000), CellValue.FromText("Diagonal"), CellValue.Empty }));
+                Assert.Equal(colours.Error.Value, problems.ForeColor);
+                Assert.Equal(colours.Error.Value, ring.Style.ForeColor);
+                Assert.Equal(colours.Warning.Value, cover.Style.ForeColor);
+                Assert.Contains("Warning: ", problems.Text);
+                Assert.Contains("Error: ", problems.Text);
+            });
+        }
+
+        [Fact]
+        public void A_problem_s_colour_follows_the_theme_and_a_contrast_theme_keeps_Windows_colours()
+        {
+            // #1054's gate: a theme switch recolours the problems; under a contrast theme none is coloured (#147 N4).
+            CellValue[] bad = { CellValue.Empty, CellValue.Empty, CellValue.FromText("Diagonal"), CellValue.Empty };
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(Sections);
+                table.Bind(Read(bad));
+                DataGridViewCell ring = table.Record.Grids[0].Rows[1].Cells[TableRecord.ValueName];
+                DataGridViewCell stockLabel = table.Record.Grids[1].Rows[0].Cells[TableRecord.ColumnName];
+                Color dark = TableEditorColours.For(Dark).Error.Value;
+                Assert.NotEqual(TableEditorColours.For(Light).Error.Value, dark);
+                view.ApplyTheme(Dark);
+                Assert.Equal(dark, ring.Style.ForeColor);
+                Assert.Equal(dark, stockLabel.Style.ForeColor);
+                Assert.Equal(dark, table.Record.ProblemsLabel.ForeColor);
+                WindowTheme contrast = WindowTheme.Contrast();
+                view.ApplyTheme(contrast);
+                Assert.True(table.Editor.Colours.IsContrast);
+                Assert.True(ring.Style.ForeColor.IsEmpty);
+                Assert.True(ring.Style.SelectionForeColor.IsEmpty);
+                Assert.True(stockLabel.Style.ForeColor.IsEmpty);
+                Assert.Equal(contrast.Foreground, table.Record.ProblemsLabel.ForeColor);
+            });
+            With(WindowTheme.Contrast(), (view, table) =>
+            {
+                table.ShowAsRecord(Sections);
+                table.Bind(Read(bad));
+                Assert.True(table.Record.ShowsProblems);
+                Assert.True(table.Record.Grids[0].Rows[1].Cells[TableRecord.ValueName].Style.ForeColor.IsEmpty);
+            });
+        }
+
+        [Fact]
+        public void A_fallback_s_italic_survives_a_DPI_change_at_the_new_size()
+        {
+            // #1054's gate: the grid disposes its own italic as the DPI changes; the record's value keeps one of its own.
+            With(Light, (view, table) =>
+            {
+                table.SetFallback(new BlankFallback("Cover", row => CellValue.FromNumber(75), "The project's cover."));
+                table.ShowAsRecord(Sections);
+                table.Bind(OneRow());
+                Made(table);
+                table.ApplyDpi(192);
+                DataGridViewCell cover = table.Record.Grids[1].Rows[1].Cells[TableRecord.ValueName];
+                Font font = cover.Style.Font;
+                Assert.True(font.Italic);
+                Assert.True(font.Height > 0);
+                Assert.Equal(table.Record.Grids[1].Font.Size, font.Size);
             });
         }
 
@@ -185,11 +315,28 @@ namespace Platform.Tests.Window
             With(Light, (view, table) =>
             {
                 table.ShowAsRecord(Sections);
+                table.ApplyDpi(96);
+                Made(table);
+                TableRecord record = table.Record;
+                Label label = record.ProblemsLabel;
+                table.Bind(OneRow());
+                record.PerformLayout();
+                Assert.False(VisibleSet(label));
+                Assert.Equal(0, label.Height);
+                int clean = record.ContentHeight, heading = record.Headings[0].Top;
                 CellValue[] row = { CellValue.FromNumber(12000), CellValue.Empty, CellValue.FromText("Even"), CellValue.Empty };
                 table.Bind(Read(row, row));
-                Assert.True(table.Record.ShowsProblems);
-                Assert.StartsWith("Error: ", table.Record.ProblemsLabel.Text);
-                Assert.True(table.Record.ContentHeight > table.Record.ProblemsLabel.Height);
+                record.PerformLayout();
+                Assert.True(record.ShowsProblems);
+                Assert.True(VisibleSet(label));
+                Assert.StartsWith("Error: ", label.Text);
+                // The list takes its words' height and the 8 px gap under it, and the first section its 22 px gap above
+                // (TableRecord's GridGap and SectionGap): the sections move down by both.
+                int words = TextRenderer.MeasureText(label.Text, label.Font, new Size(record.ClientSize.Width, int.MaxValue), TextFormatFlags.WordBreak).Height;
+                Assert.True(words >= label.Font.Height);
+                Assert.Equal(words + 8, label.Height);
+                Assert.Equal(clean + label.Height + 22, record.ContentHeight);
+                Assert.Equal(heading + label.Height + 22, record.Headings[0].Top);
             });
         }
 
@@ -200,10 +347,12 @@ namespace Platform.Tests.Window
             With(Light, (view, table) =>
             {
                 table.ShowAsRecord(Sections);
+                table.ApplyDpi(96);
                 Made(table);
                 table.BeginLoading();
                 Assert.True(table.Record.ShowsSkeleton);
                 Assert.Equal(string.Empty, Cell(table, 0, 1, TableRecord.UnitName));
+                int skeleton = TableEditorColours.For(Light).Skeleton.ToArgb();
                 using (var bitmap = new Bitmap(900, 600))
                 {
                     DataGridView grid = table.Record.Grids[1];
@@ -211,7 +360,27 @@ namespace Platform.Tests.Window
                     // The first Value cell, by the widths and heights: a grid not on screen gives no display rectangle.
                     int x = grid.Columns[TableRecord.ColumnName].Width + 12;
                     int y = grid.ColumnHeadersHeight + grid.Rows[0].Height / 2;
-                    Assert.Equal(TableEditorColours.For(Light).Skeleton.ToArgb(), bitmap.GetPixel(x, y).ToArgb());
+                    Assert.Equal(skeleton, bitmap.GetPixel(x, y).ToArgb());
+                    // So is its Unit cell.
+                    Assert.Equal(skeleton, bitmap.GetPixel(x + grid.Columns[TableRecord.ValueName].Width, y).ToArgb());
+                }
+                using (var bitmap = new Bitmap(900, 600))
+                {
+                    // Only a value the table holds: never a row's label, nor a fixed row, whose value is known.
+                    DataGridView grid = table.Record.Grids[0];
+                    grid.DrawToBitmap(bitmap, new Rectangle(0, 0, grid.Width, grid.Height));
+                    int x = grid.Columns[TableRecord.ColumnName].Width + 12;
+                    int fixedRow = grid.ColumnHeadersHeight + grid.Rows[0].Height / 2;
+                    int ringRow = grid.ColumnHeadersHeight + grid.Rows[0].Height + grid.Rows[1].Height / 2;
+                    Assert.NotEqual(skeleton, bitmap.GetPixel(x, fixedRow).ToArgb());
+                    Assert.Equal(skeleton, bitmap.GetPixel(x, ringRow).ToArgb());
+                    Assert.NotEqual(skeleton, bitmap.GetPixel(12, ringRow).ToArgb());
+                }
+                // Value and Unit leave room for a block four bars long, 8 + 16 * 4 + 8 px at 96 DPI, though they are blank.
+                foreach (DataGridView grid in table.Record.Grids)
+                {
+                    Assert.True(grid.Columns[TableRecord.ValueName].Width >= 80, grid.Name);
+                    Assert.True(grid.Columns[TableRecord.UnitName].Width >= 80, grid.Name);
                 }
                 table.Bind(OneRow());
                 Assert.False(table.Record.ShowsSkeleton);
@@ -234,13 +403,18 @@ namespace Platform.Tests.Window
                 TableRecord record = table.Record;
                 Assert.True(record.ContentHeight > record.ClientSize.Height);
                 int most = record.AutoScrollMinSize.Height - record.ClientSize.Height;
-                // A turn down moves the page down, by Windows' lines a notch, never past its end; a turn up stops at the top.
-                int down = record.WheelTarget(-120);
-                Assert.InRange(down, 1, most);
+                // A turn down moves the page down, by Windows' lines a notch, each a row high, never past its end; a turn
+                // up stops at the top.
+                int lines = SystemInformation.MouseWheelScrollLines;
+                int step = lines <= 0 ? record.ClientSize.Height : lines * table.Editor.RowTemplate.Height;
+                Assert.Equal(Math.Min(most, step), record.WheelTarget(-120));
                 Assert.Equal(most, record.WheelTarget(-120 * 100));
                 Assert.Equal(0, record.WheelTarget(120));
-                // The grid keeps no turn for itself.
+                // The grid keeps no turn for itself, and passes it to the page.
+                int? asked = null;
+                record.ScrollTo = y => asked = y;
                 Assert.True(((TableRecord.RecordGrid)record.Grids[0]).Turn(-120));
+                Assert.Equal(Math.Min(most, step), asked);
                 // The last section's last row, made current below the fold, asks the page to scroll it into view.
                 DataGridView last = record.Grids[1];
                 last.CurrentCell = last.Rows[1].Cells[TableRecord.ValueName];
@@ -253,6 +427,37 @@ namespace Platform.Tests.Window
                 DataGridView first = record.Grids[0];
                 first.CurrentCell = first.Rows[0].Cells[TableRecord.ValueName];
                 Assert.Null(record.CellTarget(first));
+            });
+        }
+
+        [Fact]
+        public void A_cell_above_the_page_scrolls_it_up_and_a_section_s_first_row_brings_its_heading()
+        {
+            // #1022's review, S5: scrolled to the end of a short page, a cell above it scrolls the page up to it.
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(Sections);
+                Made(table);
+                table.Bind(OneRow());
+                table.Parent.ClientSize = new Size(900, 70);
+                table.Parent.PerformLayout();
+                TableRecord record = table.Record;
+                // The page scrolled to its end (a page never shown does not scroll, so CellTarget is asked as if it were).
+                int now = record.AutoScrollMinSize.Height - record.ClientSize.Height;
+                Assert.Equal(0, record.AutoScrollPosition.Y);
+                Assert.True(now > 0);
+                // The first section's last row is above the page: the page scrolls up to its top.
+                DataGridView code = record.Grids[0];
+                code.CurrentCell = code.Rows[1].Cells[TableRecord.ValueName];
+                int rowTop = code.Top + code.ColumnHeadersHeight + code.Rows[0].Height;
+                Assert.True(rowTop < now);
+                Assert.Equal(rowTop, record.CellTarget(code, now));
+                // The last section's first row, at the page's top and so in view itself, brings its heading, above it.
+                DataGridView bars = record.Grids[1];
+                bars.CurrentCell = bars.Rows[0].Cells[TableRecord.ValueName];
+                int barsTop = bars.Top + bars.ColumnHeadersHeight;
+                Assert.True(bars.Rows[0].Height <= record.ClientSize.Height && barsTop <= now);
+                Assert.Equal(record.Headings[1].Top, record.CellTarget(bars, barsTop));
             });
         }
 
@@ -271,13 +476,19 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void With_no_row_the_empty_state_shows_in_place_of_the_record()
+        public void With_no_row_the_record_shows_the_read_s_problem_in_place_of_the_empty_state()
         {
+            // #1054's gate: a Settings table emptied in Excel says why on the record, not the empty state's placeholder.
             With(Light, (view, table) =>
             {
                 table.ShowAsRecord(Sections);
                 table.Bind(Read());
-                Assert.True(table.ShowsEmpty);
+                Assert.False(table.ShowsEmpty);
+                Assert.False(VisibleSet(table.EmptyStateControl));
+                Assert.True(VisibleSet(table.Record));
+                Assert.True(table.Record.ShowsProblems);
+                Assert.Equal("Error: The table holds no row; it must hold exactly one.", table.Record.ProblemsLabel.Text);
+                Assert.Equal(table.Record.ContentHeight, table.GetPreferredSize(new Size(900, 0)).Height);
                 Assert.Equal(string.Empty, Cell(table, 1, 0, TableRecord.ValueName));
                 // The choices all show when none is chosen.
                 Assert.Equal("Even · Ends first · Middle first", Cell(table, 0, 1, TableRecord.UnitName));
@@ -298,6 +509,15 @@ namespace Platform.Tests.Window
                 Assert.Equal(Dark.Background, table.Record.BackColor);
                 Assert.Equal(Dark.Foreground, table.Record.Headings[0].ForeColor);
                 Assert.Equal(TableEditorColours.For(Dark).Background, table.Record.Grids[0].BackgroundColor);
+                // A dark pack's headers are drawn flat, with the edge under them (TableEditorColours.PaintHeaderEdge).
+                Made(table);
+                DataGridView grid = table.Record.Grids[0];
+                Assert.False(grid.EnableHeadersVisualStyles);
+                using (var bitmap = new Bitmap(grid.Width, grid.Height))
+                {
+                    grid.DrawToBitmap(bitmap, new Rectangle(0, 0, grid.Width, grid.Height));
+                    Assert.Equal(TableEditorColours.For(Dark).HeaderEdge.Value.ToArgb(), bitmap.GetPixel(10, grid.ColumnHeadersHeight - 1).ToArgb());
+                }
                 int before = table.Record.ContentHeight;
                 table.ApplyDpi(192);
                 Assert.Equal(table.Editor.RowTemplate.Height, table.Record.Grids[0].Rows[0].Height);

@@ -27,10 +27,11 @@ namespace mbi.gallery
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
 
         // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest, and tall enough
-        // that Project specs, the last section, shows whole.
+        // that Project specs, the last section, shows whole: 900, as 1000 was taller than the capture desktop and came out
+        // blank (#1054's gate).
         private static readonly ScenarioSize[] SettingsSizes =
         {
-            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480), ScenarioSize.Logical(1100, 1000),
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480), ScenarioSize.Logical(1100, 900),
         };
 
         public static IEnumerable<Scenario> All()
