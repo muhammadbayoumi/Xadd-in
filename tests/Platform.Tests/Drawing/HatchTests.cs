@@ -236,6 +236,47 @@ namespace Platform.Tests.Drawing
 
         // The additions page's lap stretch (docs/platform/pages/2026-12-10-drawing-additions/build.py): a pile 1 m across
         // and 12 m long in concrete, a bar on each side, and the lap from 6 m to 7 m hatched in the lap's colour.
+        [Fact]
+        public void A_highlighted_area_draws_no_hatch()
+        {
+            // A highlight draws the area's edge in its own colour over the drawing and never its fill (task point 5), so a
+            // hatched square and a solid one highlight alike. Added by the merging session (#1152 gate, SHOULD-1): no test
+            // held it, and a highlight that drew the hatch passed every one.
+            var view = new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 96);
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap blank = Paperboard())
+            using (Bitmap hatched = Paperboard())
+            using (Bitmap solid = Paperboard())
+            {
+                HighlightOn(hatched, renderer, view, Square(FillPattern.Hatch45));
+                HighlightOn(solid, renderer, view, Square(FillPattern.Solid));
+
+                Assert.True(Differ(blank, solid) > 0, "The highlight drew the area's edge.");
+                Assert.Equal(0, Differ(hatched, solid));
+            }
+        }
+
+        private static Bitmap Paperboard()
+        {
+            var bitmap = new Bitmap(100, 100);
+            using (Graphics g = Graphics.FromImage(bitmap)) g.Clear(Paper);
+            return bitmap;
+        }
+
+        private static void HighlightOn(Bitmap bitmap, SceneRenderer renderer, ViewTransform view, Primitive shape)
+        {
+            using (Graphics g = Graphics.FromImage(bitmap)) renderer.Highlight(g, view, new Primitive[] { shape }, Selected, 0);
+        }
+
+        private static int Differ(Bitmap a, Bitmap b)
+        {
+            int count = 0;
+            for (int y = 0; y < a.Height; y++)
+                for (int x = 0; x < a.Width; x++)
+                    if (a.GetPixel(x, y).ToArgb() != b.GetPixel(x, y).ToArgb()) count++;
+            return count;
+        }
+
         private static Scene LapStretch()
         {
             var concrete = new Polygon(default(EntityRef), new[] { new Point2(-0.5, 0), new Point2(0.5, 0), new Point2(0.5, 12), new Point2(-0.5, 12) },
