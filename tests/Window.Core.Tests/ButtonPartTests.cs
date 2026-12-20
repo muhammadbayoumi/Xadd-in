@@ -301,8 +301,8 @@ namespace Window.Core.Tests
                 }
             }
 
-            Assert.Equal(24, decided);
-            Assert.Equal(54, undecided);
+            Assert.Equal(30, decided);
+            Assert.Equal(48, undecided);
         }
 
         [Fact]

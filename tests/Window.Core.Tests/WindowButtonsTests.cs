@@ -46,7 +46,7 @@ namespace Window.Core.Tests
             "D1.1 Fixed Active - -",
             "D1.2 PerProduct Inactive - -",
             "D1.3 Fixed Active d1.open-tab plus",
-            "D1.4 Fixed Inactive d1.move maximize-2",
+            "D1.4 Fixed Active d1.move maximize-2",
             "D1.5 Fixed Active d1.side-pane-toggle panel-right",
             "D2.1 PerProduct Active d2.title chevron-down",
             "D2.2 PerProduct Active own -",
@@ -99,8 +99,8 @@ namespace Window.Core.Tests
             "G5.5 PerProduct Inactive g5.terminal terminal",
             "G5.6 PerProduct Inactive g5.side-chat messages-square",
             "G5.7 PerProduct Inactive g5.artifacts layers-2",
-            "G6.1 Fixed Inactive g6.left panel-left g6.right panel-right g6.top panel-top g6.bottom panel-bottom",
-            "G6.2 Fixed Inactive g6.expand maximize-2",
+            "G6.1 Fixed Active g6.left panel-left g6.right panel-right g6.top panel-top g6.bottom panel-bottom",
+            "G6.2 Fixed Active g6.expand maximize-2",
             "G6.3 Fixed Inactive g6.new-window app-window",
             "G7.1 Fixed Inactive g7.file - g7.edit - g7.view - g7.go - g7.help -",
         };
@@ -129,12 +129,13 @@ namespace Window.Core.Tests
         public void The_table_here_is_the_owner_s_81_rows()
         {
             // The list grew from 79 to 80 on 2026-12-12 (#267, issuecomment-7651630187), and to 81 on 2026-12-16 with
-            // A2.5, ⋯ More (#526, issuecomment-7750097586): 38 fixed and 43 per product, 46 active and 35 inactive.
+            // A2.5, ⋯ More (#526, issuecomment-7750097586): 38 fixed and 43 per product. W-S6 part 4 decided D1.4, G6.1
+            // and G6.2 (#900): 49 active and 32 inactive.
             Assert.Equal(81, Table.Length);
             Assert.Equal(38, Table.Count(line => line.Split(' ')[1] == "Fixed"));
             Assert.Equal(43, Table.Count(line => line.Split(' ')[1] == "PerProduct"));
-            Assert.Equal(46, Table.Count(line => line.Split(' ')[2] == "Active"));
-            Assert.Equal(35, Table.Count(line => line.Split(' ')[2] == "Inactive"));
+            Assert.Equal(49, Table.Count(line => line.Split(' ')[2] == "Active"));
+            Assert.Equal(32, Table.Count(line => line.Split(' ')[2] == "Inactive"));
         }
 
         [Fact]
@@ -229,10 +230,10 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void The_owner_s_35_buttons_whose_use_is_not_decided_are_the_table_s()
+        public void The_owner_s_32_buttons_whose_use_is_not_decided_are_the_table_s()
         {
-            Assert.Equal(35, WindowButtons.Rows.Count(row => !row.Decided));
-            Assert.Equal(46, WindowButtons.Rows.Count(row => row.Decided));
+            Assert.Equal(32, WindowButtons.Rows.Count(row => !row.Decided));
+            Assert.Equal(49, WindowButtons.Rows.Count(row => row.Decided));
         }
 
         [Fact]
@@ -311,8 +312,8 @@ namespace Window.Core.Tests
             Assert.Equal(78, buttons.Count);
             Assert.Equal(33, buttons.Count(pair => pair.row.Scope == ButtonScope.Fixed));
             Assert.Equal(45, buttons.Count(pair => pair.row.Scope == ButtonScope.PerProduct));
-            Assert.Equal(24, buttons.Count(pair => pair.row.Decided));
-            Assert.Equal(54, buttons.Count(pair => !pair.row.Decided));
+            Assert.Equal(30, buttons.Count(pair => pair.row.Decided));
+            Assert.Equal(48, buttons.Count(pair => !pair.row.Decided));
             Assert.Equal(buttons.Count, buttons.Select(pair => pair.button.Id).Distinct().Count());
             Assert.Equal(WindowButtons.Rows.Count, WindowButtons.Rows.Select(row => row.Code).Distinct().Count());
         }

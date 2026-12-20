@@ -12,7 +12,7 @@ namespace Gallery.Tests
     {
         [Theory]
         [InlineData("WindowsForms10.Window.8.app.0.141b42a_r9_ad1", true)]
-        [InlineData("SysShadow", true)]
+        [InlineData("SysShadow", false)]                  // a menu's shadow, drawn solid black (#918)
         [InlineData("#32770", true)]                        // a native dialog: the confirmation's fallbacks (SX-367)
         [InlineData("ComboLBox", true)]                     // a combo box's open list: the TableEditor's choice list (#932)
         [InlineData("UAC_InputIndicatorOverlayWnd", false)] // drawn as a black square (round 2, should 9)

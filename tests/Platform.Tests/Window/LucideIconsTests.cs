@@ -225,6 +225,40 @@ namespace Platform.Tests.Window
             yield return new object[] { "circle-x", 2, 9f, 9f, 15f, 15f };
             yield return new object[] { "x", 0, 6f, 6f, 18f, 18f };
             yield return new object[] { "x", 1, 6f, 6f, 18f, 18f };
+            // D, D5 and the menus G5 and G6 (W-S6 part 4, #900). globe's lens: r 14.5 over the 20 chord puts each centre
+            // 10.5 off it, so each side bulges 4, to 8 and 16. folder's two r 2 corners at the tab meet y 6 and y 3 at their
+            // ends, so they stay inside; external-link's and messages-square's corners are quarter circles inside their box.
+            yield return new object[] { "maximize-2", 0, 15f, 3f, 21f, 9f };
+            yield return new object[] { "maximize-2", 1, 3f, 15f, 9f, 21f };
+            yield return new object[] { "maximize-2", 2, 14f, 3f, 21f, 10f };
+            yield return new object[] { "maximize-2", 3, 3f, 14f, 10f, 21f };
+            yield return new object[] { "panel-right", 0, 3f, 3f, 21f, 21f };
+            yield return new object[] { "panel-right", 1, 15f, 3f, 15f, 21f };
+            yield return new object[] { "panel-top", 0, 3f, 3f, 21f, 21f };
+            yield return new object[] { "panel-top", 1, 3f, 9f, 21f, 9f };
+            yield return new object[] { "panel-bottom", 0, 3f, 3f, 21f, 21f };
+            yield return new object[] { "panel-bottom", 1, 3f, 15f, 21f, 15f };
+            yield return new object[] { "app-window", 0, 2f, 4f, 22f, 20f };
+            yield return new object[] { "app-window", 1, 10f, 4f, 10f, 8f };
+            yield return new object[] { "app-window", 2, 2f, 8f, 22f, 8f };
+            yield return new object[] { "app-window", 3, 6f, 4f, 6f, 8f };
+            yield return new object[] { "external-link", 0, 15f, 3f, 21f, 9f };
+            yield return new object[] { "external-link", 1, 10f, 3f, 21f, 14f };
+            yield return new object[] { "external-link", 2, 3f, 6f, 18f, 21f };
+            yield return new object[] { "diff", 0, 12f, 3f, 12f, 17f };
+            yield return new object[] { "diff", 1, 5f, 10f, 19f, 10f };
+            yield return new object[] { "diff", 2, 5f, 21f, 19f, 21f };
+            yield return new object[] { "globe", 0, 2f, 2f, 22f, 22f };
+            yield return new object[] { "globe", 1, 8f, 2f, 16f, 22f };
+            yield return new object[] { "globe", 2, 2f, 12f, 22f, 12f };
+            yield return new object[] { "folder", 0, 2f, 3f, 22f, 20f };
+            yield return new object[] { "terminal", 0, 4f, 5f, 10f, 17f };
+            yield return new object[] { "terminal", 1, 12f, 19f, 20f, 19f };
+            yield return new object[] { "messages-square", 0, 2f, 2f, 14f, 15f };
+            yield return new object[] { "messages-square", 1, 10f, 9f, 22f, 22f };
+            yield return new object[] { "chevrons-right", 0, 6f, 7f, 11f, 17f };
+            yield return new object[] { "chevrons-right", 1, 13f, 7f, 18f, 17f };
+            yield return new object[] { "check", 0, 4f, 6f, 20f, 17f };
         }
 
         [Theory]

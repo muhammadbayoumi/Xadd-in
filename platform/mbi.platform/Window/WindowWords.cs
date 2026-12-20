@@ -45,6 +45,25 @@ namespace mbi.platform.window
                 // B2: the account button, as #181's map names the row and Supabase's sidebar footer names its first item
                 // (sidebar.mdx@86c813ec:629).
                 case WindowButtons.AccountId: return "Account";
+                // D1, A2.4 and the menus G5 and G6 (W-S6 part 4, #900): Claude's own words, as the owner's screenshot shows
+                // them (#306 -7749688133) and the study lists them (oxygen#7, buttons.md, rows D1, G5, G6).
+                case WindowButtons.ActivityToggleId: return open ? "Hide activity" : "Show activity";
+                case WindowButtons.OpenTabId: return "Open a tab";
+                case WindowButtons.MoveId: return "Move to";
+                case WindowButtons.SidePaneToggleId: return open ? "Hide side pane" : "Show side pane";
+                case WindowButtons.TabMenuId: return "Tab menu";
+                case WindowButtons.ChangesTabId: return "Changes";
+                case WindowButtons.BrowserTabId: return "Browser";
+                case WindowButtons.FilesTabId: return "Files";
+                case WindowButtons.TerminalTabId: return "Terminal";
+                case WindowButtons.SideChatTabId: return "Side chat";
+                case WindowButtons.ArtifactsTabId: return "Artifacts";
+                case WindowButtons.PaneLeftId: return "Left";
+                case WindowButtons.PaneRightId: return "Right";
+                case WindowButtons.PaneTopId: return "Top";
+                case WindowButtons.PaneBottomId: return "Bottom";
+                case WindowButtons.ExpandId: return open ? "Restore" : "Expand";
+                case WindowButtons.NewWindowId: return "Move to new window";
                 default: return id;
             }
         }

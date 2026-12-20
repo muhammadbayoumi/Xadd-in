@@ -169,15 +169,23 @@ namespace Platform.Tests.Window
             Assert.Equal(press, WindowRoot.IsPressNotice(new IntPtr(wParam)));
         }
 
-        // F6 walks the panes in reading order: A1, B, C, D, D5 (Microsoft's keyboard accelerators; #181 -7741202976).
+        // F6 walks the panes in reading order: A1, B, C, D, D5 (Microsoft's keyboard accelerators; #181 -7741202976). D's
+        // strips D1 and D2 are panes of their own, since F6 enters a strip by its item, and D1.end's toggles come before
+        // D5 (W-S6 part 4, #900). With the pane on the page's left (G6.1), D comes before C.
         [Fact]
         public void F6_s_panes_are_A1_B_C_D_and_D5_in_reading_order()
         {
             using (var window = new TestWindow())
             using (WindowView view = OpenView(window, 1000))
             {
-                Assert.Equal(new Control[] { Top(view).A1, view.WidthRoot.Sidebar, view.WidthRoot.PageColumn,
-                    view.WidthRoot.SidePane, view.WidthRoot.ActivityPanel }, view.Panes);
+                Control[] d = { view.SidePane.Tabs, view.SidePane.Header, view.WidthRoot.SidePane };
+                Assert.Equal(new[] { Top(view).A1, view.WidthRoot.Sidebar, view.WidthRoot.PageColumn }
+                    .Concat(d).Concat(new Control[] { Top(view).End, view.WidthRoot.ActivityPanel }).ToArray(), view.Panes);
+
+                view.WidthRoot.Change(s => s.PlacePane(left: true));
+
+                Assert.Equal(new[] { Top(view).A1, view.WidthRoot.Sidebar }.Concat(d)
+                    .Concat(new Control[] { view.WidthRoot.PageColumn, Top(view).End, view.WidthRoot.ActivityPanel }).ToArray(), view.Panes);
             }
         }
 
