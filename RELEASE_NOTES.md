@@ -20,6 +20,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - Where the add-in shows a table's type, it now uses one of four names: PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY or REFERENCE.
 
 - In the Codes Library menus, each book now ends with its latest published edition, and says when that edition is not in the library yet. The publisher's name stays at the foot of the menu.
+- If the add-in cannot download its menu settings on the first start after an update, the menus now keep what they showed before, instead of staying empty until the next successful download.
 
 ## 1.0.1.88
 
