@@ -24,17 +24,37 @@ namespace mbiXaddin.Infrastructure.Database
     {
         /// <summary>
         /// The rows a table holds now, one dictionary per row and in the order SQLite returns them. A
-        /// NULL cell leaves its key out. An empty list when the table does not exist. Read BEFORE a
-        /// rebuild, through the read connection, which sees the table as last committed.
+        /// NULL cell leaves its key out. Read BEFORE a rebuild, through the read connection, which sees
+        /// the table as last committed. An empty list when the table does not exist.
+        /// Throws when the two connections disagree on the table or on its row count, so the caller
+        /// rolls the persist back and the next sync tries again. A failed read answers its fallback
+        /// (no table, an empty table) and never a throw; read as "nothing to carry", that would commit
+        /// the rebuilt table empty (#1085).
         /// </summary>
         public static List<Dictionary<string, object>> Capture(LocalDbManager db, string tableName)
         {
-            var rows = new List<Dictionary<string, object>>();
-            if (!db.TableExists(tableName)) return rows;
+            // Two witnesses. This runs before the persist's first write, so both connections see the
+            // same committed table: where their answers differ, one of them failed to read.
+            bool exists = db.TableExists(tableName);
+            long onWrite = db.CountRowsInTransaction(tableName);
+
+            if (!exists)
+            {
+                // Read as a table neither connection has: a fresh install, or a table this version adds.
+                if (onWrite < 0) return new List<Dictionary<string, object>>();
+
+                // The write connection counts its rows, the read connection does not see it.
+                throw Unreadable(tableName);
+            }
 
             DataTable table = db.ExecuteDataTable($"SELECT * FROM [{tableName}];");
-            if (table == null) return rows;
 
+            // A failed read comes back as an empty table, the same as an empty one: the row count tells
+            // them apart. A write count that failed is -1, which no row count equals.
+            if (table == null || table.Rows.Count != onWrite)
+                throw Unreadable(tableName);
+
+            var rows = new List<Dictionary<string, object>>();
             foreach (DataRow row in table.Rows)
             {
                 var cells = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
@@ -49,6 +69,13 @@ namespace mbiXaddin.Infrastructure.Database
 
             return rows;
         }
+
+        /// <summary>
+        /// The one refusal of <see cref="Capture"/>. PersistTier1ToSqlite lets it out to its catch,
+        /// which logs it with the rollback.
+        /// </summary>
+        private static InvalidOperationException Unreadable(string tableName)
+            => new InvalidOperationException($"Carry-over could not read '{tableName}' before the rebuild.");
 
         /// <summary>
         /// Puts rows captured by <see cref="Capture"/> back into the same table after a rebuild, inside

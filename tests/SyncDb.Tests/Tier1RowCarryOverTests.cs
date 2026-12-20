@@ -72,6 +72,50 @@ namespace mbiXaddin.SyncDb.Tests
         }
 
         [Fact]
+        public void Capture_refuses_rows_the_read_connection_cannot_see()
+        {
+            using (var db = new TemporaryLocalDb())
+            {
+                Seed(db);
+
+                // Make the two connections disagree. Capture reads the rows through the read connection,
+                // which answers a failed read with an empty table, never a throw: read as "these are all
+                // the rows", a table of 4 would be carried over as 3. The write connection's count is the
+                // witness the read has to match.
+                Assert.True(db.Manager.BeginTransaction());
+                Assert.Equal(1, db.Manager.ExecuteNonQuery("INSERT INTO [T] (KEY, KEEP) VALUES ('d','k4');"));
+                Assert.Equal(3L, Count(db));                                   // the read connection: last committed
+                Assert.Equal(4L, db.Manager.CountRowsInTransaction(Table));   // the write connection: uncommitted
+
+                var ex = Assert.Throws<InvalidOperationException>(
+                    () => Tier1RowCarryOver.Capture(db.Manager, Table));
+
+                Assert.Contains("could not read 'T'", ex.Message);
+                Assert.True(db.Manager.Rollback());
+            }
+        }
+
+        [Fact]
+        public void Capture_refuses_a_table_the_read_connection_cannot_see()
+        {
+            using (var db = new TemporaryLocalDb())
+            {
+                // Created and not committed: the read connection answers "no such table", which on its
+                // own is also what a table that does not exist answers.
+                Assert.True(db.Manager.BeginTransaction());
+                db.Manager.ExecuteNonQuery("CREATE TABLE [U] (KEY TEXT);");
+                Assert.False(db.Manager.TableExists("U"));
+                Assert.Equal(0L, db.Manager.CountRowsInTransaction("U"));
+
+                var ex = Assert.Throws<InvalidOperationException>(
+                    () => Tier1RowCarryOver.Capture(db.Manager, "U"));
+
+                Assert.Contains("could not read 'U'", ex.Message);
+                Assert.True(db.Manager.Rollback());
+            }
+        }
+
+        [Fact]
         public void Restore_after_a_rebuild_puts_the_rows_back()
         {
             using (var db = new TemporaryLocalDb())
@@ -218,6 +262,32 @@ namespace mbiXaddin.SyncDb.Tests
 
                 Assert.Equal(1L, Count(db));
                 Assert.Equal("kz", Keep(db, "z"));
+            }
+        }
+
+        [Fact]
+        public void Restore_with_only_removed_columns_writes_nothing()
+        {
+            using (var db = new TemporaryLocalDb())
+            {
+                Seed(db);
+
+                // Not one row has a column the rebuilt table kept, so there is nothing to carry. The
+                // rows left must be dropped, not handed on: BulkInsert skips a row with no column and
+                // answers 0, which Restore reads as a table that refused the carry-over, and throws.
+                Assert.True(db.Manager.BeginTransaction());
+                Rebuild(db);
+
+                var rows = new List<Dictionary<string, object>>
+                {
+                    new Dictionary<string, object> { ["OLD_COL"] = "x" },   // only a removed column
+                    new Dictionary<string, object> { ["OLD_COL"] = "y" },   // only a removed column
+                };
+
+                Assert.Equal(0, Tier1RowCarryOver.Restore(db.Manager, Table, rows));
+                Assert.True(db.Manager.Commit());
+
+                Assert.Equal(0L, Count(db));
             }
         }
 
