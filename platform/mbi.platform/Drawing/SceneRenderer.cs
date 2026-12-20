@@ -262,7 +262,7 @@ namespace mbi.platform.drawing
                     DeviceMarker(g, view, marker, pens, over, widen);
                     return;
                 case Label label:
-                    Text(g, view, label, over ?? palette.Of(label.Role));
+                    Text(g, view, label, pens, over);
                     return;
                 case Symbol symbol:
                     SymbolAt(g, view, symbol, pens, over ?? palette.Ink);
@@ -412,7 +412,8 @@ namespace mbi.platform.drawing
             }
         }
 
-        private void Text(Graphics g, ViewTransform view, Label label, Color colour)
+        // Draws a label's text: over a halo of the paper when it asks for one. A highlight, drawn in `over`, wears no halo.
+        private void Text(Graphics g, ViewTransform view, Label label, PenCache pens, Color? over)
         {
             double em = view.DeviceLength(label.Size, label.Unit);
             if (!LabelDrawn(em, view.Dpi)) return;
@@ -427,13 +428,25 @@ namespace mbi.platform.drawing
             {
                 g.TranslateTransform(anchor.X, anchor.Y);
                 g.RotateTransform((float)(view.ToDeviceAngle(label.Angle) * 180 / Math.PI));
-                using (var brush = new SolidBrush(colour))
+                using (var brush = new SolidBrush(over ?? palette.Of(label.Role)))
                 using (StringFormat format = Format(label.Alignment))
                 {
                     // Drawn from a point, its lines aligned within the box's width: into a layout rectangle under a turned
                     // transform, GDI+ drew nothing (net48 on Windows 11; A_turned_label_is_drawn_along_its_direction).
                     float x = format.Alignment == StringAlignment.Near ? dx : format.Alignment == StringAlignment.Far ? dx + box.Width : dx + box.Width / 2;
-                    g.DrawString(label.Text, FontOf(em), brush, new PointF(x, dy), format);
+                    Font font = FontOf(em);
+                    if (label.Halo && !over.HasValue)
+                    {
+                        // The halo (#141 phase 2): the glyphs' outline, stroked in the paper under the text, where it is laid out
+                        // and turned the same way, so what is drawn under the letters passes behind them.
+                        using (var outline = new GraphicsPath())
+                        {
+                            outline.AddString(label.Text, font.FontFamily, (int)font.Style, font.Size, new PointF(x, dy), format);
+                            g.DrawPath(pens.Get(palette.Background, view.DeviceLength(2 * Label.HaloDip, SizeUnit.Device), LineKind.Solid), outline);
+                        }
+                    }
+
+                    g.DrawString(label.Text, font, brush, new PointF(x, dy), format);
                 }
             }
             finally

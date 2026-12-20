@@ -24,6 +24,7 @@ namespace Platform.Tests.Drawing
         private const double CaptionCharacter = 7.2;         // picture pixels per character of 12-pixel monospace
         private const double PixelsPerMillimetre = 96 / 25.4; // a picture pixel is one DIP, at 96 per inch
         private const string BoundsStroke = "#9a9a9a";
+        private const string PaperColour = "#ffffff";
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
         private static readonly Dictionary<string, string> Colours = new Dictionary<string, string>
@@ -58,7 +59,7 @@ namespace Platform.Tests.Drawing
                .Append(N(height)).Append("\" viewBox=\"0 0 ").Append(N(width)).Append(' ').Append(N(height))
                .Append("\" font-family=\"monospace\">\n");
             svg.Append("<title>").Append(Escape(caption)).Append("</title>\n");
-            svg.Append("<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>\n");
+            svg.Append("<rect width=\"100%\" height=\"100%\" fill=\"").Append(PaperColour).Append("\"/>\n");
             foreach (Layer layer in scene.Layers)
             {
                 svg.Append("<g data-layer=\"").Append(Escape(layer.Id)).Append("\" data-role=\"").Append(Escape(layer.Role))
@@ -172,7 +173,7 @@ namespace Platform.Tests.Drawing
                 case Label label:
                     // On the picture, y runs down and the exaggeration stretches it: the angle the text is drawn at.
                     TextAt(svg, f.X(label.Anchor.X), f.Y(label.Anchor.Y), f.Length(label.Size, label.Unit),
-                        -Math.Atan2(Math.Sin(label.Angle) * f.Ve, Math.Cos(label.Angle)) * 180 / Math.PI, label);
+                        -Math.Atan2(Math.Sin(label.Angle) * f.Ve, Math.Cos(label.Angle)) * 180 / Math.PI, label, 2 * Label.HaloDip);
                     return;
                 case Symbol symbol:
                     SymbolAt(svg, f.X(symbol.Anchor.X), f.Y(symbol.Anchor.Y), symbol.Size, symbol.Size / f.K, symbol);
@@ -225,8 +226,11 @@ namespace Platform.Tests.Drawing
             svg.Append(" data-role=\"").Append(Escape(marker.Role)).Append('"');
         }
 
-        /// <summary>A label at (x, y), <paramref name="size"/> pixels to the em, turned <paramref name="degrees"/> clockwise.</summary>
-        internal static void TextAt(StringBuilder svg, double x, double y, double size, double degrees, Label label)
+        /// <summary>
+        /// A label at (x, y), <paramref name="size"/> pixels to the em, turned <paramref name="degrees"/> clockwise; with
+        /// a halo, a stroke of the paper <paramref name="halo"/> pixels wide, painted under its glyphs (#141 phase 2).
+        /// </summary>
+        internal static void TextAt(StringBuilder svg, double x, double y, double size, double degrees, Label label, double halo)
         {
             string column = label.Alignment.ToString();
             string anchor = column.EndsWith("Left") ? "start" : column.EndsWith("Right") ? "end" : "middle";
@@ -235,6 +239,13 @@ namespace Platform.Tests.Drawing
 
             svg.Append("<text x=\"").Append(N(x)).Append("\" y=\"").Append(N(y)).Append("\" font-size=\"").Append(N(size))
                .Append("\" text-anchor=\"").Append(anchor).Append("\" fill=\"").Append(Colour(label.Role)).Append('"');
+            if (label.Halo)
+            {
+                // The stroke first, then the fill, so the paper covers what is drawn under the letters.
+                svg.Append(" stroke=\"").Append(PaperColour).Append("\" stroke-width=\"").Append(N(halo))
+                   .Append("\" stroke-linejoin=\"round\" paint-order=\"stroke\"");
+            }
+
             if (degrees != 0)
             {
                 svg.Append(" transform=\"rotate(").Append(N(degrees)).Append(' ').Append(N(x)).Append(' ').Append(N(y)).Append(")\"");
