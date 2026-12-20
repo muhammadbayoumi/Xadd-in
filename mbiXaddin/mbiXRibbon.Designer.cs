@@ -591,14 +591,14 @@ namespace mbiXaddin
             this.grpCodesLibrary.Items.Add(this.mnuEurocode);
             this.grpCodesLibrary.Items.Add(this.mnuAashto);
             this.grpCodesLibrary.Items.Add(this.mnuSbc);
-            this.grpCodesLibrary.Label = "Codes Library";
+            this.grpCodesLibrary.Label = "Codes && Standards";
             this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
             // mnuEurocode
             // 
             this.mnuEurocode.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.mnuEurocode.Dynamic = true;
-            this.mnuEurocode.Label = "Eurocodes";
+            this.mnuEurocode.Label = "Eurocode";
             this.mnuEurocode.Name = "mnuEurocode";
             this.mnuEurocode.ShowImage = true;
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
