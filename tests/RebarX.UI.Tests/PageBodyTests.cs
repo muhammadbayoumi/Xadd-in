@@ -170,6 +170,31 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Recognize_again_refills_every_body_the_window_keeps_not_only_the_open_one()
+        {
+            // The window keeps the body of a page it has left until that page opens again (WindowView), so a press on one page
+            // fills the others too (#1094 rule 6, "for each kept container"; #1141's gate, tests SHOULD-1).
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(reader, (content, form) =>
+            {
+                Panel piles = Body(content, RebarXContent.PilesPage);
+                Panel cage = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(piles);
+                IntPtr made = form.Handle;
+                TableView pilesBefore = Child<TableView>(piles);
+                TableView[] cageBefore = CageTables(cage);
+
+                reader.Add(new[] { OnePile(), Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 20, 25)) });
+                RecognizeAgain(content, RebarXContent.PilesPage);
+
+                Assert.Equal(1, Grid(Child<TableView>(piles)).RowCount);
+                Assert.Equal(new[] { 1, 2, 1 }, CageTables(cage).Select(v => Grid(v).RowCount));
+                Assert.True(pilesBefore.IsDisposed);
+                Assert.All(cageBefore, view => Assert.True(view.IsDisposed));
+            });
+        }
+
+        [Fact]
         public void Recognize_again_skips_a_body_the_window_has_disposed()
         {
             var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
