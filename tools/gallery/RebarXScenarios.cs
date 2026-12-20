@@ -34,6 +34,10 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-" + page, () => Open(theme, Samples(all: true)), page);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
                 yield return Make(pack.Item1 + "-pile-caps-missing", () => Open(theme, Samples(all: false)), RebarXContent.PileCapsPage);
+                // The owner's finding (#1027): the RebarX row selected by the keyboard, with focus cues shown, over the open
+                // Start page; it takes the window's focus ring, never Windows' highlight.
+                yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
+                    () => Open(theme, Samples(all: false, none: true)), form => form.Visible, Markers, form => FocusRow(form, RebarXContent.GroupId));
             }
         }
 
@@ -48,6 +52,20 @@ namespace mbi.gallery
             if (found.Length != 1) throw new InvalidOperationException("RebarX's tree has no page '" + pageId + "'.");
             tree.SelectedNode = found[0];
         }
+
+        // Selects a row and gives the tree the focus with its cues shown, as the keyboard leaves it (WM_UPDATEUISTATE,
+        // UIS_CLEAR of UISF_HIDEFOCUS).
+        private static void FocusRow(Form form, string id)
+        {
+            TreeView tree = Descendants(form).OfType<TreeView>().First();
+            tree.Focus();
+            tree.SelectedNode = tree.Nodes.Find(id, true).Single();
+            SendMessage(tree.Handle, 0x0128, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+            tree.Invalidate();
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
         /// <summary>
         /// The seven tables read from the gallery's samples; without <paramref name="all"/> Pile caps is missing, and with

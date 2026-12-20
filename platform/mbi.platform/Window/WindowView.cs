@@ -507,8 +507,8 @@ namespace mbi.platform.window
             _sidebar.Pages.ShowOpen(pageId);
         }
 
-        // B1b's fold glyphs are File Explorer's chevrons (the window study's chevron-down and chevron-right, oxygen#7), dark
-        // in a dark pack; a contrast theme takes Windows' own look back.
+        // B1b takes File Explorer's look, dark in a dark pack, for what Windows still draws of it, its scroll bar; its rows,
+        // their fold chevrons included, are the window's own (#1027). A contrast theme takes Windows' own look back.
         private void OnPagesHandleCreated(object sender, EventArgs e) => TakeExplorerLook();
 
         private void TakeExplorerLook() => _api.SetExplorerLook(_sidebar.Pages.Handle, !_theme.IsContrast, _theme.IsDark);

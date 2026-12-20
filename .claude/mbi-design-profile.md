@@ -189,10 +189,13 @@ short:
   - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
     (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
     Toggle pattern;
-  - **the count sign** at a sidebar row's end (B1b), drawn through `TreeView`'s
-    `OwnerDrawText` for the sign only, so that selection and focus stay native: «علامة في
-    نهاية الصف (مُوصى به)», because Supabase's `SidebarMenuBadge` and Fluent's `InfoBadge`
-    agree.
+  - **the count sign** at a sidebar row's end (B1b): «علامة في نهاية الصف (مُوصى به)»,
+    because Supabase's `SidebarMenuBadge` and Fluent's `InfoBadge` agree.
+  - **B1b's rows, whole** (#1027, 2026-12-20): drawn through `TreeView`'s `OwnerDrawAll`
+    as B1a's places are, the fill across the row and the fold chevron at its end,
+    because the owner found Windows' highlight on a selected row «سى جدا» and the tree
+    unlike the places above it. Selection, focus, folding, the keyboard and UI Automation
+    stay the native tree's; only the drawing is the window's.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.

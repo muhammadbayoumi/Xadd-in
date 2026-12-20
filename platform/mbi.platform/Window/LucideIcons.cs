@@ -71,6 +71,11 @@ namespace mbi.platform.window
             { "copy", new[] { "rect 8 8 14 14 2", "path M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" } },
             { "megaphone", new[] { "path m3 11 18-5v12L3 14v-3z", "path M11.6 16.8a3 3 0 1 1-5.8-1.6" } },
             { "trash-2", new[] { "path M3 6h18", "path M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "path M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "line 10 11 10 17", "line 14 11 14 17" } },
+            // RebarX's mark in B1b (#1027): not one of Lucide's icons but the owner's own, a bar mesh over broken concrete,
+            // drawn on Lucide's 24-unit grid in its style (round caps and joins, no fill), the owner's choice «اعتمد الايقونة
+            // الموصى بها», option B, mesh outline (#1027 -7883642283). Its paths are the choice's SVG unchanged; the window
+            // draws it at its own stroke, as every icon here.
+            { "rebarx", new[] { "path M2 6.5h14.6", "path M2 10.5h11.6", "path M6.5 2v12.4", "path M11 2v10.6", "path M3 16Q5.4 13.8 7.6 14.8Q9 12 11.6 12.6Q12 9.4 14.4 9Q14.6 6 17.2 5.8Q17 4 18 3H21V21H3Z" } },
         };
 
         // Supabase draws its top-bar icons at strokeWidth 1.5 in Lucide's 24-unit box (CollapseButton.tsx@86c813ec:37-48).
@@ -399,7 +404,7 @@ namespace mbi.platform.window
     }
 
     /// <summary>
-    /// The part of SVG's path grammar Lucide's icons use (M, L, H, V, C, A, Z, absolute and relative), appended to a
+    /// The part of SVG's path grammar the window's icons use (M, L, H, V, C, Q, A, Z, absolute and relative), appended to a
     /// GDI+ path. An arc is converted from SVG's endpoint form to its centre (SVG 1.1, appendix F.6.5); Lucide's arcs
     /// are never rotated.
     /// </summary>
@@ -454,6 +459,18 @@ namespace mbi.platform.window
                         var c1 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
                         var c2 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
                         var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        path.AddBezier(current, c1, c2, to);
+                        current = to;
+                        break;
+                    }
+                    case 'Q':
+                    {
+                        // A quadratic curve is the cubic whose control points lie two thirds of the way from each end to
+                        // its one control point (SVG 1.1, 8.3.7), which GDI+ draws.
+                        var q = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        var c1 = new PointF(current.X + 2f / 3f * (q.X - current.X), current.Y + 2f / 3f * (q.Y - current.Y));
+                        var c2 = new PointF(to.X + 2f / 3f * (q.X - to.X), to.Y + 2f / 3f * (q.Y - to.Y));
                         path.AddBezier(current, c1, c2, to);
                         current = to;
                         break;

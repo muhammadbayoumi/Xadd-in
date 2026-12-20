@@ -119,8 +119,9 @@ namespace Platform.Tests.Window
                 tree.Fill(RebarX());
                 TreeNode group = Assert.Single(tree.Nodes.Cast<TreeNode>());
                 Assert.Equal("RebarX", group.Text);
-                Assert.Equal(Dark.MutedForeground, group.ForeColor);
-                Assert.NotNull(group.NodeFont);
+                // Every row takes the tree's own type, as B1a's places do: no row's font or colour of its own (#1027).
+                Assert.Null(group.NodeFont);
+                Assert.True(group.ForeColor.IsEmpty);
                 TreeNode piles = Assert.Single(group.Nodes.Cast<TreeNode>());
                 Assert.Equal("Piles", piles.Text);
                 Assert.Equal(new[] { "Bar schedule", "Inputs" }, piles.Nodes.Cast<TreeNode>().Select(node => node.Text));
@@ -191,8 +192,8 @@ namespace Platform.Tests.Window
             }
         }
 
-        // B1b's fold glyphs are File Explorer's chevrons, dark in a dark pack, light in a light one; a contrast theme takes
-        // Windows' own look back. The look is asked for when the tree first has a handle, then again at each theme.
+        // B1b takes File Explorer's look for its scroll bar, dark in a dark pack, light in a light one (its rows are the
+        // window's own, #1027); a contrast theme takes Windows' own look back. The look is asked for when the tree first has a handle, then again at each theme.
         [Fact]
         public void B1b_takes_File_Explorer_s_look_in_the_pack_s_mode_and_Windows_own_in_a_contrast_theme()
         {
@@ -334,7 +335,11 @@ namespace Platform.Tests.Window
                 Assert.Same(tree.Find("rebarx.piles"), tree.SelectedNode);
                 Assert.Empty(chosen);
 
+                // Enter on a parent's row folds it and opens nothing; Enter again unfolds it (#1027).
                 Press(tree, Keys.Enter);
+                Assert.False(tree.Find("rebarx.piles").IsExpanded);
+                Press(tree, Keys.Enter);
+                Assert.True(tree.Find("rebarx.piles").IsExpanded);
                 Assert.Empty(chosen);
                 Press(tree, Keys.Down);
                 Press(tree, Keys.Down);
@@ -469,38 +474,91 @@ namespace Platform.Tests.Window
                 Assert.Equal(light.Background, sidebar.TopBlock.BackColor);
                 Assert.Equal(light.Background, sidebar.Pages.BackColor);
                 Assert.Equal(light.Foreground, sidebar.Pages.ForeColor);
-                Assert.Equal(light.MutedForeground, sidebar.Pages.Find("rebarx").ForeColor);
+
                 Assert.NotSame(before, sidebar.TopBlock.Items[0].Image);
-                Assert.Equal(light.Hover, sidebar.Pages.LabelFill(false, true));
+                Assert.Equal(light.Hover, sidebar.Pages.RowFill(true, false));
                 // B1a's strip is drawn by a renderer in the new colours: its pressed and hovered places take the new hover.
                 Assert.Equal(light.Hover, ((ToolStripProfessionalRenderer)sidebar.TopBlock.Renderer).ColorTable.ButtonSelectedHighlight);
             }
         }
 
-        // What OnDrawNode draws, by its rules: the sign in a 24-wide box 4 from the row's end, at the DPI, and the label's
-        // fill (#872's gate, tests SHOULD-3). The drawing itself needs a shown window.
+        // What OnDrawNode draws, by its rules, at the DPI: the fill across the row less B1a's 8 inset on both sides, the icon
+        // column and the chevron 8 in from the fill's ends, and the sign in a 24-wide box 4 from the fill's end (#872's
+        // gate, tests SHOULD-3; #1027).
         [Theory]
-        [InlineData(96, 292, 24)]
-        [InlineData(144, 278, 36)]
-        public void A_row_s_sign_sits_in_its_box_at_the_row_s_end(int dpi, int left, int width)
+        [InlineData(96, 8, 304, 16, 304, 16, 284, 24)]
+        [InlineData(144, 12, 296, 24, 296, 24, 266, 36)]
+        public void A_row_s_parts_sit_where_B1a_s_do(int dpi, int fillLeft, int fillWidth, int iconLeft, int chevronRight, int icon,
+            int signLeft, int signWidth)
         {
             using (var tree = new PageTree(Dark))
             {
                 tree.ApplyDpi(dpi);
                 var row = new Rectangle(0, 64, 320, DpiScale.ToPixels(PageTree.RowHeight, dpi));
-                Assert.Equal(new Rectangle(left, 64, width, row.Height), tree.SignBox(row));
+                Assert.Equal(new Rectangle(fillLeft, 64, fillWidth, row.Height), tree.FillBox(row));
+                Rectangle iconBox = tree.IconBox(row);
+                Assert.Equal(iconLeft, iconBox.Left);
+                Assert.Equal(new Size(icon, icon), iconBox.Size);
+                Assert.Equal(64 + (row.Height - icon) / 2, iconBox.Top);
+                Assert.Equal(chevronRight, tree.ChevronBox(row).Right);
+                Assert.Equal(new Rectangle(signLeft, 64, signWidth, row.Height), tree.SignBox(row));
             }
         }
 
+        // The open page's row and the row under the pointer take the window's hover fill, as B1a's places do; selection
+        // and focus never paint Windows' highlight (the owner's finding, #1027), in a pack and in a contrast theme alike.
         [Fact]
-        public void A_row_s_label_is_filled_when_it_is_selected_with_the_focus_or_is_the_open_page_s()
+        public void A_row_is_filled_only_when_it_is_the_open_page_s_or_under_the_pointer()
+        {
+            foreach (WindowTheme theme in new[] { Dark, WindowTheme.From(PackRegistry.ClayLight), WindowTheme.Contrast() })
+                using (var tree = new PageTree(theme))
+                {
+                    Assert.Equal(theme.Hover, tree.RowFill(true, false));
+                    Assert.Equal(theme.Hover, tree.RowFill(false, true));
+                    Assert.Equal(theme.Hover, tree.RowFill(true, true));
+                    Assert.Null(tree.RowFill(false, false));
+                }
+        }
+
+        // B1b follows where WinForms actually draws B1a's icons and words, which is not where the places' padding asks: the
+        // sidebar hands the tree the positions B1a's renderer reports, at the DPI (#1027).
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void B1b_s_icon_column_and_words_start_where_B1a_draws_its(int dpi)
+        {
+            using (var sidebar = new Sidebar(Dark, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)))
+            {
+                sidebar.Bounds = new Rectangle(0, 0, 320, 600);
+                sidebar.ApplyDpi(dpi);
+                sidebar.PerformLayout();
+                int icon = 0, words = 0;
+                var renderer = (WindowRenderer)sidebar.TopBlock.Renderer;
+                renderer.IconPlaced += (item, left) => icon = left;
+                renderer.WordsPlaced += (item, left) => words = left;
+                using (var bitmap = new Bitmap(320, 600)) sidebar.TopBlock.DrawToBitmap(bitmap, new Rectangle(0, 0, 320, 600));
+
+                Assert.True(icon > 0 && words > icon);
+                Assert.Equal(icon, sidebar.Pages.IconLeft);
+                Assert.Equal(words, sidebar.Pages.TextLeft);
+                Assert.Equal(sidebar.TopBlock.Left, sidebar.Pages.Left);
+            }
+        }
+
+        // The words of a group and of an element start where B1a's do; a page's one 16 step further in.
+        [Theory]
+        [InlineData(96, 16)]
+        [InlineData(144, 24)]
+        public void A_page_s_words_sit_one_step_in_from_its_element_s(int dpi, int step)
         {
             using (var tree = new PageTree(Dark))
             {
-                Assert.Equal(SystemColors.Highlight, tree.LabelFill(true, false));
-                Assert.Equal(SystemColors.Highlight, tree.LabelFill(true, true));
-                Assert.Equal(Dark.Hover, tree.LabelFill(false, true));
-                Assert.Null(tree.LabelFill(false, false));
+                tree.ApplyDpi(dpi);
+                tree.Fill(RebarX());
+                tree.TextLeft = 45;
+                Assert.Equal(45, tree.WordsLeft(tree.Find("rebarx")));
+                Assert.Equal(45, tree.WordsLeft(tree.Find("rebarx.piles")));
+                Assert.Equal(45 + step, tree.WordsLeft(tree.Find("rebarx.schedule")));
             }
         }
 
@@ -528,9 +586,10 @@ namespace Platform.Tests.Window
                 .Invoke(tree, new object[] { new TreeNodeMouseClickEventArgs(node, button, 1, at.X, at.Y) });
 
         // Windows raises no selection change for a click on the row the keyboard left selected; the click opens it all the
-        // same. A click on a row's fold glyph, or with the right button, opens nothing (#872 round 1, quality SHOULD-1).
+        // same, wherever on the row it lands (FullRowSelect, #1027). A right click opens nothing (#872 round 1, quality
+        // SHOULD-1). A click on a row that holds rows folds it, and a second unfolds it; it opens no page.
         [Fact]
-        public void A_click_on_a_page_s_words_opens_it_even_on_the_row_the_keyboard_selected()
+        public void A_click_anywhere_on_a_page_s_row_opens_it_and_on_a_parent_s_row_folds_it()
         {
             using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
             {
@@ -543,13 +602,41 @@ namespace Platform.Tests.Window
                 TreeNode inputs = tree.Find("rebarx.inputs");
                 Assert.Same(inputs, tree.SelectedNode);
 
-                Click(tree, inputs, new Point(inputs.Bounds.Left - 8, inputs.Bounds.Top + 4));
-                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4), MouseButtons.Right);
+                Click(tree, inputs, new Point(tree.ClientSize.Width - 12, inputs.Bounds.Top + 4), MouseButtons.Right);
                 Assert.Empty(chosen);
-                Click(tree, inputs, new Point(inputs.Bounds.Left + 4, inputs.Bounds.Top + 4));
+                Click(tree, inputs, new Point(tree.ClientSize.Width - 12, inputs.Bounds.Top + 4));
                 Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+
                 TreeNode piles = tree.Find("rebarx.piles");
-                Click(tree, piles, new Point(piles.Bounds.Left + 4, piles.Bounds.Top + 4));
+                Click(tree, piles, new Point(12, piles.Bounds.Top + 4));
+                Assert.False(piles.IsExpanded);
+                Click(tree, piles, new Point(12, piles.Bounds.Top + 4));
+                Assert.True(piles.IsExpanded);
+                Assert.Equal(new[] { "rebarx.inputs" }, chosen);
+            }
+        }
+
+        // Enter or Space on a row that holds rows folds and unfolds it, as APG's disclosure button does; on a page's row it
+        // opens the page.
+        [Fact]
+        public void Enter_or_Space_on_a_parent_s_row_folds_it_and_on_a_page_s_opens_it()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                var chosen = new List<string>();
+                tree.PageChosen += chosen.Add;
+                tree.Fill(RebarX());
+                tree.ShowOpen("rebarx.schedule");
+                TreeNode group = tree.Find("rebarx");
+                tree.SelectedNode = group;
+                Press(tree, Keys.Enter);
+                Assert.False(group.IsExpanded);
+                Press(tree, Keys.Space);
+                Assert.True(group.IsExpanded);
+                Assert.Empty(chosen);
+                tree.SelectedNode = tree.Find("rebarx.schedule");
+                tree.SelectedNode = tree.Find("rebarx.inputs");
                 Assert.Equal(new[] { "rebarx.inputs" }, chosen);
             }
         }
@@ -638,15 +725,22 @@ namespace Platform.Tests.Window
                 {
                     draw.Invoke(tree, new object[] { new DrawTreeNodeEventArgs(graphics, schedule, schedule.Bounds, TreeNodeStates.Default) });
                     draw.Invoke(tree, new object[] { new DrawTreeNodeEventArgs(graphics, inputs, inputs.Bounds, TreeNodeStates.Selected) });
-                    Assert.Equal(Dark.Hover.ToArgb(), bitmap.GetPixel(schedule.Bounds.Left + 1, schedule.Bounds.Top + 1).ToArgb());
-                    // The selected row without the focus takes no fill: only the open page is marked.
-                    Assert.Equal(Dark.Background.ToArgb(), bitmap.GetPixel(inputs.Bounds.Left + 1, inputs.Bounds.Top + 1).ToArgb());
+                    // The open page's fill covers the row less B1a's inset, from its start to its end, not only its words.
+                    Rectangle row = new Rectangle(0, schedule.Bounds.Top, tree.ClientSize.Width, tree.ItemHeight);
+                    Rectangle fill = tree.FillBox(row);
+                    Assert.Equal(Dark.Hover.ToArgb(), bitmap.GetPixel(fill.Left + 1, fill.Top + 1).ToArgb());
+                    Assert.Equal(Dark.Hover.ToArgb(), bitmap.GetPixel(fill.Right - 1, fill.Top + 1).ToArgb());
+                    Assert.Equal(Dark.Background.ToArgb(), bitmap.GetPixel(fill.Left - 1, fill.Top + 1).ToArgb());
+                    Assert.Equal(Dark.Background.ToArgb(), bitmap.GetPixel(fill.Right, fill.Top + 1).ToArgb());
+                    // The selected row without the focus takes no fill, and never Windows' highlight: only the open page is
+                    // marked.
+                    Assert.Equal(Dark.Background.ToArgb(), bitmap.GetPixel(fill.Left + 1, inputs.Bounds.Top + 1).ToArgb());
 
-                    Rectangle box = tree.SignBox(new Rectangle(0, schedule.Bounds.Top, tree.ClientSize.Width, tree.ItemHeight));
+                    Rectangle box = tree.SignBox(row);
                     bool inked = false;
                     for (int x = box.Left; x < box.Right; x++)
                         for (int y = box.Top; y < box.Bottom; y++)
-                            inked |= bitmap.GetPixel(x, y).ToArgb() != Dark.Background.ToArgb();
+                            inked |= bitmap.GetPixel(x, y).ToArgb() != Dark.Hover.ToArgb();
                     Assert.True(inked);
                 }
             }
