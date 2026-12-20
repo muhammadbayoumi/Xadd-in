@@ -29,7 +29,7 @@ namespace mbi.rebarx.ui
         internal const string MinimumLapUnit = "mm";
         internal const string MinimumLapSource = "ACI 318-19 Table 25.5.2.1 and §25.7.3.6; refused under it (K-03)";
 
-        /// <summary>The three sections, in v26's order, with v26's Source words where it gives them (review-v26.html:601).</summary>
+        /// <summary>The three sections, in v26's order, with v26's Source words where it gives them (review-v26.html:601); the rest are blank until #296 writes the window's words (#1022, D1).</summary>
         internal static IReadOnlyList<RecordSection> Sections { get; } = new[]
         {
             new RecordSection(CodeTitle, CodeLine, new[]
@@ -54,7 +54,8 @@ namespace mbi.rebarx.ui
             }),
             new RecordSection(SpecsTitle, SpecsLine, new[]
             {
-                Row(PileTables.Cover, "decided, #310"),
+                // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
+                Row(PileTables.Cover, "the engineer; a pile type may give its own"),
                 Row(PileTables.Embedment),
                 Row(PileTables.KeyPlanPiles),
                 Row(PileTables.Projection),
