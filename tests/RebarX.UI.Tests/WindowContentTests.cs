@@ -29,6 +29,8 @@ namespace RebarX.UI.Tests
                 WindowPage page = Assert.Single(element.Pages);
                 // The owner's words for the tree, until #296 (#310 -7881554240).
                 Assert.Equal(("RebarX", "This workbook", "Start"), (group.Title, element.Title, page.Title));
+                // RebarX's mark in the tree's icon column: the owner's choice (#1027 -7883642283).
+                Assert.Equal("rebarx", group.Glyph);
                 Assert.Equal(RebarXContent.NoElementPage, page.Id);
                 Assert.Equal("No RebarX element in this workbook", page.EmptyText);
                 Assert.Null(content.CreatePageBody(page.Id));
@@ -50,7 +52,7 @@ namespace RebarX.UI.Tests
             using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
             {
                 PageGroup group = Assert.Single(content.Content.Groups);
-                Assert.Equal(("RebarX", PageGroupKind.Module), (group.Title, group.Kind));
+                Assert.Equal(("RebarX", PageGroupKind.Module, "rebarx"), (group.Title, group.Kind, group.Glyph));
                 PageElement element = Assert.Single(group.Elements);
                 Assert.Equal("Piles", element.Title);
                 Assert.Equal(Order, element.Pages.Select(p => p.Title));

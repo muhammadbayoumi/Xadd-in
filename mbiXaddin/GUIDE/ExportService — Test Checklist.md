@@ -11,7 +11,7 @@
 |---|---|
 | ENTITY_KEY | `T_TEST_EXPORT` |
 | DISPLAY_NAME | `اختبار التصدير` |
-| ENTITY_TYPE | `REF` |
+| ENTITY_TYPE | `REFERENCE` |
 | LICENSE_TIER | `Free` |
 | IS_ACTIVE | `true` |
 | IS_VISIBLE | `true` |

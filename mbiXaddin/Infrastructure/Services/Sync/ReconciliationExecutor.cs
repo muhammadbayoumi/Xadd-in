@@ -301,7 +301,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                             // Any entity with a download-URL role keeps FILES on disk (under
                             // LibraryDir/<display>) — delete them so out-of-license content does not linger,
-                            // whether or not the entity is explicitly tagged ENTITY_TYPE=LIBRARY.
+                            // whether or not the entity is explicitly tagged ENTITY_TYPE=DOCUMENT_LIBRARY.
                             if (ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_URL) ||
                                 ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_DRIVE_URL))
                                 _library.DeleteLibraryFiles(ctx.DisplayName);

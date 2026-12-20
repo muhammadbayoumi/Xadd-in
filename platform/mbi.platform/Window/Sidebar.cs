@@ -20,12 +20,11 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class Sidebar : Control
     {
-        // Claude's sidebar rows, measured: 32 tall, the highlight starting 8 in from the edge (oxygen#5 -7483940503).
-        private const int Inset = 8;
+        // Claude's sidebar rows, measured: 32 tall, the highlight starting 8 in from the edge (oxygen#5 -7483940503); B1b's
+        // rows take the same.
+        private const int Inset = PageTree.Inset;
         // Supabase's sidebar header has p-2, 8, round it (sidebar.tsx@86c813ec:356).
         private const int BlockPad = 8;
-        // Claude's account row, measured: 44 tall with a line above it (oxygen#5); its button is a 32 row, so 6 above and below.
-        internal const int FootHeight = 44;
 
         private readonly ToolStrip _b1a;
         private readonly PageTree _b1b;
@@ -152,7 +151,12 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             _b1a.BackColor = theme.Background;
-            _b1a.Renderer = new WindowRenderer(theme, () => _dpi);
+            var top = new WindowRenderer(theme, () => _dpi);
+            // B1b's rows line up with B1a's places where WinForms actually draws their icons and words, which is not where
+            // the places' padding asks (#1027): the tree follows the places, whatever lays them out.
+            top.IconPlaced += (item, left) => { if (!_compact) _b1b.IconLeft = left; };
+            top.WordsPlaced += (item, left) => { if (!_compact) _b1b.TextLeft = left; };
+            _b1a.Renderer = top;
             _b2.BackColor = theme.Background;
             _b2.Renderer = new WindowRenderer(theme, () => _dpi);
             _footLine.BackColor = theme.Border;
@@ -232,8 +236,11 @@ namespace mbi.platform.window
             _b1a.Height = shown * row + 2 * pad;
             _b1a.PerformLayout();
 
-            // B2: one 32 row in the 44 foot, inset as B1a's rows, its ⌄ as far in from the end as its avatar from the start.
-            int foot = Scale(FootHeight);
+            // B2: one 32 row in the foot, inset as B1a's rows, its ⌄ as far in from the end as its avatar from the start. The
+            // foot and its line are as tall as E, the status line under the page, and its line is E's: the two lines meet in one
+            // across the window (the owner's finding, #1027). Claude's account row measured 44 (oxygen#5 -7483940503), but
+            // its window has no status line beside it.
+            int foot = Math.Max(row, Scale(WindowSizes.StatusLineHeight) - 1);
             _account.Size = new Size(_compact ? row : width, row);
             _account.Margin = new Padding(inset, 0, inset, 0);
             _account.Padding = _compact ? Padding.Empty : new Padding(inset, 0, inset, 0);

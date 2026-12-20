@@ -63,7 +63,9 @@
  *   ActionRouter           → routes ACTION_CLASS + ACTION_TAG to the correct handler
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
@@ -253,22 +255,28 @@ namespace mbiXaddin.Core.Entities
         [JsonProperty("ICON")]
         public string ICON { get; set; }
 
-        // ── A library menu's footer (#707, owner 2026-12-19) ──
-        // Read only from the row that stands for the whole menu (MenuRootTips.RootRow). Under the count the
-        // menu shows "Source: <SOURCE>" and "Latest edition: <LATEST_EDITION> (<LATEST_YEAR>)", and adds
-        // " · not in this library" when LATEST_YEAR is newer than every MENU_EDITION_YEAR in its rows.
+        // ── A control's own settings (#707, owner 2026-12-19: one JSON column, named CONTROL_CONFIG to be general) ──
 
-        /// <summary>Who publishes the documents, e.g. "European Committee for Standardization (CEN)".</summary>
-        [JsonProperty("SOURCE")]
-        public string SOURCE { get; set; }
+        /// <summary>
+        /// Raw JSON of the CONTROL_CONFIG cell. Read only from the row that stands for the whole menu
+        /// (MenuRootTips.RootRow). Example: {"Source":"European Committee for Standardization (CEN)"}.
+        /// </summary>
+        [JsonProperty("CONTROL_CONFIG")]
+        public string CONTROL_CONFIG_RAW { get; set; }
 
-        /// <summary>The name of the newest edition the publisher has issued, e.g. "10th Edition".</summary>
-        [JsonProperty("LATEST_EDITION")]
-        public string LATEST_EDITION { get; set; }
-
-        /// <summary>The newest edition's year, e.g. "2024". Text, read by LibraryMenuFooter.Year.</summary>
-        [JsonProperty("LATEST_YEAR")]
-        public string LATEST_YEAR { get; set; }
+        /// <summary>The parsed CONTROL_CONFIG. Never null: an empty or broken cell gives an empty ControlConfig.</summary>
+        [JsonIgnore]
+        public ControlConfig CONTROL_CONFIG
+        {
+            get
+            {
+                if (_controlConfig == null)
+                    _controlConfig = JsonSafeParser.TryParse<ControlConfig>(CONTROL_CONFIG_RAW, ITEM_KEY, "CONTROL_CONFIG");
+                return _controlConfig;
+            }
+            set => _controlConfig = value;
+        }
+        private ControlConfig _controlConfig;
 
         // ============================================================
         // SECTION 6: CONTROL
@@ -574,6 +582,9 @@ namespace mbiXaddin.Core.Entities
                         "a valid icon reference and will be rejected.",
                         SystemConstants.ErrorCodes.InvalidFormat);
             }
+
+            // 11. CONTROL_CONFIG — JSON syntax and unknown keys (a typo is reported, not fatal)
+            foreach (var r in ConfigValidator.ValidateBag<ControlConfig>("CONTROL_CONFIG", CONTROL_CONFIG_RAW)) yield return r;
         }
 
         // ============================================================

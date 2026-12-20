@@ -19,6 +19,8 @@ asks for a release. A release fails when its top heading is not its version. The
 - Repository › Codes & Standards has three new buttons after SBC: **SHC** (Saudi Highway Code 2024, 25 parts in English), **Saudi Civil Defense** (25 fire-protection regulations and 3 guides, in Arabic) and **RICS** (NRM 1 and NRM 2, 2022, with NRM 2 2021 under Superseded). Each shows its issuer's logo. A fourth button, **Guides & Books**, starts with a guide to asphalt compaction.
 - Where the add-in shows a table's type, it now uses one of four names: PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY or REFERENCE.
 
+- In the Codes Library menus, each book now ends with its latest published edition, and says when that edition is not in the library yet. The publisher's name stays at the foot of the menu.
+
 ## 1.0.1.88
 
 - When a settings row is repeated by mistake, the add-in now uses the first copy every time, whether Excel starts online or offline. An export view repeated this way no longer shows twice in its menu.

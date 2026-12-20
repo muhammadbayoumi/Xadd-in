@@ -27,6 +27,8 @@ namespace mbi.gallery
     /// The open page, Bar schedule, has no body, so C draws its empty state: «Choose element» then «Recognize this workbook»
     /// (W-S6 part 3, #903). Part 3's own states show it with its choice open, loading, and with banners of every kind: the
     /// product's words, and fixtures marked «Fixture» where no product says them yet.
+    /// Part 5's states show the account menu, the title menu and ⋯ More open, with the open page's fixture actions, and the
+    /// account menu in Windows' contrast colours too (W-S6 part 5, #961).
     /// </summary>
     public static class WindowScenarios
     {
@@ -129,6 +131,15 @@ namespace mbi.gallery
                 }, null);
                 yield return Part4(pack.Item1 + "-activity", pack.Item2, new[] { Sizes[2] }, (f, v) => PressActivity(f, v), null);
             }
+            // W-S6 part 5 (#961): G4 from B2, G1 from A2.1's ⌄, and A2.5's ⋯ More, each open.
+            foreach (var pack in new[] { Tuple.Create("clay-light", PackRegistry.ClayLight), Tuple.Create("clay-dark", PackRegistry.ClayDark) })
+            {
+                yield return Part5(pack.Item1 + "-p5-account-menu", pack.Item2, new[] { Sizes[1], Sizes[2] },
+                    WindowButtons.AccountId);
+                yield return Part5(pack.Item1 + "-p5-title-menu", pack.Item2, new[] { Sizes[2] }, WindowButtons.TitleMenuId);
+                yield return Part5(pack.Item1 + "-p5-more-menu", pack.Item2, new[] { Sizes[2] }, WindowButtons.MoreId);
+            }
+            yield return Part5("contrast-p5-account-menu", null, new[] { Sizes[1], Sizes[2] }, WindowButtons.AccountId);
         }
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView> Views =
@@ -153,6 +164,28 @@ namespace mbi.gallery
                     opened[0] = null;
                     arrange(form, view);
                     if (menu != null) form.Shown += (s, e) => form.BeginInvoke((Action)(() => opened[0] = menu(view)));
+                });
+        }
+
+        // W-S6 part 5 (#961): a menu opened once the window shows, as a press opens it, over the open page's fixture actions.
+        private static Scenario Part5(string state, Pack pack, ScenarioSize[] sizes, string menuId)
+        {
+            ContextMenuStrip[] opened = new ContextMenuStrip[1];
+            return new Scenario(
+                Surface,
+                state,
+                sizes,
+                ShowMode.Modeless,
+                () => Open(pack == null ? WindowTheme.Contrast() : WindowTheme.From(pack), null, false, SidebarCollapse.Hidden,
+                    FixtureAccount, pageActions: true),
+                form => form.Visible && opened[0] != null && opened[0].Visible,
+                Markers,
+                form =>
+                {
+                    WindowView view;
+                    if (!Views.TryGetValue(form, out view)) throw new InvalidOperationException("The window has no view.");
+                    opened[0] = null;
+                    form.Shown += (s, e) => form.BeginInvoke((Action)(() => opened[0] = view.ShowMenu(menuId, stayOpen: true)));
                 });
         }
 
@@ -361,7 +394,7 @@ namespace mbi.gallery
         }
 
         private static Form Open(WindowTheme theme, Action<WindowPage> arrange, bool emptyText, SidebarCollapse collapse,
-            ShellAccount account)
+            ShellAccount account, bool pageActions = false)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -376,7 +409,7 @@ namespace mbi.gallery
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, theme, StillFrameApi.Instance);
                     WindowPage schedule;
-                    WindowContent content = RebarX(arrange, emptyText, out schedule);
+                    WindowContent content = RebarX(arrange, emptyText, out schedule, pageActions);
                     var info = new ShellViewInfo("RebarX", null, "Piles.xlsx", account);
                     ShellViews.Mount(window, view, content, new NoBodies(content), info);
                     // The scenario's collapse mode; F's Window row will set it in the add-in (#807 -7846513733, -7861734826).
@@ -403,9 +436,11 @@ namespace mbi.gallery
 
         /// <summary>
         /// RebarX's groups as the core's tests hold its first version (RebarXFirstVersionTests): its pages, no body. The open
-        /// page carries its empty state's choice and action, as 6e2 holds them (#497).
+        /// page carries its empty state's choice and action, as 6e2 holds them (#497). The part 5 states give the open page
+        /// three fixture actions, a main one and two for ⋯ More (W-S6 part 5, #961).
         /// </summary>
-        private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText, out WindowPage schedule)
+        private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText, out WindowPage schedule,
+            bool pageActions = false)
         {
             // The empty state's choice and action, as RebarXFirstVersionTests holds them: Choose element (Pile, Footing), then
             // Recognize this workbook (6e2, #497).
@@ -418,7 +453,18 @@ namespace mbi.gallery
             // Recognize this workbook cannot act while a banner stops the work: a fixture of what a product's CanRun says.
             WindowPage page = null;
             var recognize = new ButtonAction(() => { }, () => !page.Banners.Any(b => b.Kind == BannerKind.StopsWork));
+            // The open page's actions, fixtures marked so, as no product gives a page any yet (W-S6 part 5, #961): the main one
+            // for A2.2, then ⋯ More's, the first with an icon.
+            PageAction[] actions = null;
+            if (pageActions)
+                actions = new[]
+                {
+                    new PageAction("fixture.write", "Fixture: Write schedule", null, new ButtonAction(() => { }, emphasis: ButtonEmphasis.Primary)),
+                    new PageAction("fixture.recognize", "Fixture: Recognize again", "rotate-cw", new ButtonAction(() => { })),
+                    new PageAction("fixture.copy", "Fixture: Copy the schedule", null, new ButtonAction(() => { })),
+                };
             page = new WindowPage("rebarx.schedule", "Bar schedule",
+                actions: actions,
                 emptyText: emptyText ? "Fixture: This workbook has no RebarX tables yet. Choose an element, then recognize the workbook." : null,
                 opensWithTab: "rebarx.issues",
                 emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, recognize), emptyChoice: choose) { Count = 3 };
@@ -459,8 +505,10 @@ namespace mbi.gallery
                 else if (part.Name == "B2" && SidebarWidth(part) > 0) yield return new Marker("B2", part);
                 else if (type == "PageTree" && SidebarWidth(part) > DpiScale.ToPixels(WindowSizes.SidebarCompactWidth, DpiOf(form)))
                     yield return new Marker("B1b", part);
-                // D and D5 (W-S6 part 4, #900): D1, D2 and D3 in the pane, D1.end in the top row, and D5, while they take a width.
-                else if ((part.Name == "D1" || part.Name == "D1.end" || part.Name == "D2" || part.Name == "D3") && part.Width > 0)
+                // D and D5 (W-S6 part 4, #900): D1, D2 and D3 in the pane, D1.end in the top row, and D5, while they take a width;
+                // A2 and A2.end (W-S6 part 5, #961): the open page's title, and its actions, while they take a width.
+                else if ((part.Name == "D1" || part.Name == "D1.end" || part.Name == "D2" || part.Name == "D3"
+                    || part.Name == "A2" || part.Name == "A2.end") && part.Width > 0)
                     yield return new Marker(part.Name, part);
                 else if (part.AccessibleName == "Activity" && part.Width > 0) yield return new Marker("D5", part);
                 // B, D and D5's places, by the names they are read by, while they take a width.

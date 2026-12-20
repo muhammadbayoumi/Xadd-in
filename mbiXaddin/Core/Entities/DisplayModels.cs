@@ -108,6 +108,18 @@ namespace mbiXaddin.Core.Entities
         }
     }
 
+    /// <summary>
+    /// The CONTROL_CONFIG cell of a _SYS_RIBBON_CONTROLS row (#707): a control's own settings. The name is
+    /// general on purpose (owner, #707 -7868217719); today it holds a library menu's Source. Empty on every
+    /// row that needs nothing. A key not listed here is reported, not fatal.
+    /// </summary>
+    public sealed class ControlConfig
+    {
+        /// <summary>Who publishes the documents, e.g. "European Committee for Standardization (CEN)".
+        /// A library menu's footer shows "Source: &lt;Source&gt;" under the count.</summary>
+        [JsonProperty("Source")] public string Source { get; set; }
+    }
+
     // ════════════════════════════════════════════════════════════
     // EXPORT CONFIG
     // ════════════════════════════════════════════════════════════

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Windows.Forms;
 using mbi.platform.designsystem;
 using Oxygen.Tokens;
 
@@ -206,6 +207,55 @@ namespace mbi.platform.window
 
         /// <summary><c>warning-600</c>: a row with a warning and no error; <c>null</c> under a contrast theme.</summary>
         public Color? Warning { get; }
+
+        /// <summary>
+        /// Colours a grid as the table's grid is coloured (#1022's review, S7: one helper, no copy): the cells in the pack's
+        /// colours; selection in Windows' highlight in every theme, as Clay defines no role for it and D16 keeps selection
+        /// and focus native (class T, #147 N3); the column and row headers left to Windows in a light pack, drawn flat in
+        /// the pack's colours where it colours them, and flat in Windows' own under a contrast theme (#147 N4). The header
+        /// edge is drawn by <see cref="PaintHeaderEdge"/>.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="grid"/> is null.</exception>
+        public void ApplyTo(DataGridView grid)
+        {
+            if (grid == null) throw new ArgumentNullException(nameof(grid));
+            grid.BackgroundColor = Background;
+            grid.GridColor = GridLine;
+            grid.DefaultCellStyle.BackColor = Background;
+            grid.DefaultCellStyle.ForeColor = Foreground;
+            grid.DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
+            grid.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
+            grid.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            grid.RowsDefaultCellStyle.BackColor = Background;
+            grid.EnableHeadersVisualStyles = !HeaderBack.HasValue;
+            foreach (DataGridViewCellStyle style in new[] { grid.ColumnHeadersDefaultCellStyle, grid.RowHeadersDefaultCellStyle })
+            {
+                style.BackColor = HeaderBack ?? SystemColors.Control;
+                style.ForeColor = HeaderFore ?? SystemColors.WindowText;
+                style.SelectionBackColor = HeaderBack ?? SystemColors.Control;
+                style.SelectionForeColor = HeaderFore ?? SystemColors.WindowText;
+            }
+            DataGridViewHeaderBorderStyle border = HeaderBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+            grid.ColumnHeadersBorderStyle = border;
+            grid.RowHeadersBorderStyle = border;
+        }
+
+        /// <summary>
+        /// Draws a column header with the edge under it where the pack draws the headers itself, parting them from the rows
+        /// (#147 item 29); never under a contrast theme. Call it from the grid's CellPainting; true when it drew the cell.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="e"/> is null.</exception>
+        public bool PaintHeaderEdge(DataGridViewCellPaintingEventArgs e)
+        {
+            if (e == null) throw new ArgumentNullException(nameof(e));
+            if (e.RowIndex >= 0 || !HeaderEdge.HasValue || IsContrast) return false;
+            e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            using (var line = new SolidBrush(HeaderEdge.Value))
+                e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
+            e.Handled = true;
+            return true;
+        }
 
         private static Color Over(Color under, Color over) => PackColours.Over(under, over);
     }

@@ -25,6 +25,8 @@ namespace mbi.rebarx.ui
     internal sealed class RebarXContent : IShellContent
     {
         internal const string GroupId = "rebarx";
+        // RebarX's mark in the tree's icon column: the owner's choice, B, mesh outline (#1027 -7883642283).
+        internal const string Glyph = "rebarx";
         internal const string ElementId = "pile";
         internal const string NoElementPage = "no-element";
         internal const string PileTypesPage = "pile-types";
@@ -159,6 +161,12 @@ namespace mbi.rebarx.ui
                 foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
                     view.SetFallback(fallback);
             }
+            // Settings, one row, as its record in v26's three sections, a blank option in italics as the choice it takes (#1022).
+            else if (schema == RebarXTables.Settings)
+            {
+                foreach (BlankFallback fallback in RebarXDerived.SettingsFallbacks()) view.SetFallback(fallback);
+                view.ShowAsRecord(RebarXSettings.Sections);
+            }
             ReadResult read = _reads[schema];
             if (read.Found) view.Bind(read.Snapshot);
             else view.SetEmpty(Unread(schema, read), null, null);
@@ -183,7 +191,7 @@ namespace mbi.rebarx.ui
             };
             return new WindowContent(new[]
             {
-                new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }),
+                new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
             });
         }
 
@@ -206,7 +214,7 @@ namespace mbi.rebarx.ui
             var page = new WindowPage(NoElementPage, NoElementPageTitle, emptyText: NoElementText);
             return new WindowContent(new[]
             {
-                new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, NoElementTitle, new[] { page }) }),
+                new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, NoElementTitle, new[] { page }) }, Glyph),
             });
         }
     }

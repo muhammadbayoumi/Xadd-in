@@ -368,7 +368,7 @@ namespace mbiXaddin.Infrastructure.Services
  * FILTERED VIEWS (all return snapshot copies — safe to iterate without lock):
  *   GetAll()             → every registered context
  *   GetVisible(tier)     → active + license-filtered + ordered by UI_GROUP/UI_ORDER
- *   GetByType(type)      → COST / PERF / REF / CONVERSION / ...
+ *   GetByType(type)      → PRICE_LIST / CONVERSION / DOCUMENT_LIBRARY / REFERENCE
  *   GetByGroup(group)    → Ribbon section grouping
  *   GetByDomain(domain)  → RateX / StationX / RebarX / Repository / XTable
  *   GetConversionTables()→ exchange rates + unit converters
