@@ -289,6 +289,30 @@ namespace Platform.Tests.Window
             yield return new object[] { "trash-2", 2, 8f, 2f, 16f, 6f };
             yield return new object[] { "trash-2", 3, 10f, 11f, 10f, 17f };
             yield return new object[] { "trash-2", 4, 14f, 11f, 14f, 17f };
+            // Settings' sections F2 (W-S6 part 5b, #961): each worked out from Oxygen's SVG by a sampler written apart from the
+            // drawing code (every segment, S reflected, an arc by SVG 1.1's endpoint-to-centre conversion), which gives globe's
+            // and megaphone's rows above unchanged.
+            yield return new object[] { "user", 0, 5f, 15f, 19f, 21f };
+            yield return new object[] { "user", 1, 8f, 3f, 16f, 11f };
+            yield return new object[] { "credit-card", 0, 2f, 5f, 22f, 19f };
+            yield return new object[] { "credit-card", 1, 2f, 10f, 22f, 10f };
+            yield return new object[] { "palette", 0, 13f, 6f, 14f, 7f };
+            yield return new object[] { "palette", 1, 17f, 10f, 18f, 11f };
+            yield return new object[] { "palette", 2, 8f, 7f, 9f, 8f };
+            yield return new object[] { "palette", 3, 6f, 12f, 7f, 13f };
+            yield return new object[] { "palette", 4, 2f, 2f, 21.992f, 22f };
+            yield return new object[] { "accessibility", 0, 15f, 3f, 17f, 5f };
+            yield return new object[] { "accessibility", 1, 13f, 12f, 19f, 19f };
+            yield return new object[] { "accessibility", 2, 5f, 5f, 13.5f, 11.5f };
+            yield return new object[] { "accessibility", 3, 4.022f, 14.5f, 11.12f, 20.962f };
+            yield return new object[] { "accessibility", 4, 6.88f, 11.038f, 13.978f, 17.5f };
+            yield return new object[] { "concierge-bell", 0, 2f, 16f, 22f, 20f };
+            yield return new object[] { "concierge-bell", 1, 4f, 8f, 20f, 16f };
+            yield return new object[] { "concierge-bell", 2, 12f, 4f, 12f, 8f };
+            yield return new object[] { "concierge-bell", 3, 10f, 4f, 14f, 4f };
+            yield return new object[] { "bell", 0, 3f, 2f, 21f, 17f };
+            yield return new object[] { "bell", 1, 10.3f, 21f, 13.7f, 22.005f };
+            yield return new object[] { "shield", 0, 4f, 2f, 20f, 22.003f };
             // RebarX's mark (#1027): the bars, then the broken mass, whose quadratic curves stay inside its 3-21 box.
             yield return new object[] { "rebarx", 0, 2f, 6.5f, 16.6f, 6.5f };
             yield return new object[] { "rebarx", 1, 2f, 10.5f, 13.6f, 10.5f };
@@ -315,6 +339,69 @@ namespace Platform.Tests.Window
                     Assert.InRange(p[i].X, expected[i].X - 0.001f, expected[i].X + 0.001f);
                     Assert.InRange(p[i].Y, expected[i].Y - 0.001f, expected[i].Y + 0.001f);
                 }
+            }
+        }
+
+        // SVG's smooth cubic curve, relative and absolute, names its second control point and its end; its first is the
+        // reflection of the cubic before it about the current point (SVG 1.1, 8.3.4), or the current point after any other
+        // command: palette and bell are the first icons to use it (#961).
+        [Fact]
+        public void A_smooth_curve_reflects_the_previous_curve_s_control_point() =>
+            AssertSamePath("M2 2C2 6 6 6 6 2s4-4 4 0", "M2 2C2 6 6 6 6 2C6 -2 10 -2 10 2");
+
+        [Fact]
+        public void An_absolute_smooth_curve_reflects_too() =>
+            AssertSamePath("M2 2C2 6 6 6 6 2S10 -2 10 2", "M2 2C2 6 6 6 6 2C6 -2 10 -2 10 2");
+
+        [Fact]
+        public void A_smooth_curve_after_a_line_starts_at_the_current_point() =>
+            AssertSamePath("M2 2L6 2S10 6 10 2", "M2 2L6 2C6 2 10 6 10 2");
+
+        [Fact]
+        public void A_smooth_curve_after_a_smooth_curve_reflects_its_control_point() =>
+            AssertSamePath("M2 2S6 6 6 2S10 -2 10 2", "M2 2C2 2 6 6 6 2C6 -2 10 -2 10 2");
+
+        [Fact]
+        public void Repeated_pairs_after_s_are_further_smooth_curves() =>
+            AssertSamePath("M2 2C2 6 6 6 6 2s4-4 4 0 4 4 4 0", "M2 2C2 6 6 6 6 2C6 -2 10 -2 10 2C10 6 14 6 14 2");
+
+        // Two paths read alike have a point each at every place, within 1e-4 of the other. Pinned to at least one point,
+        // so two paths read as empty cannot pass (tests SHOULD-3).
+        private static void AssertSamePath(string d, string writtenOut)
+        {
+            PointF[] expected = Points(writtenOut), actual = Points(d);
+            Assert.NotEmpty(expected);
+            Assert.Equal(expected.Length, actual.Length);
+            for (int i = 0; i < expected.Length; i++)
+                Assert.True(Math.Abs(actual[i].X - expected[i].X) <= 1e-4f && Math.Abs(actual[i].Y - expected[i].Y) <= 1e-4f,
+                    "Point " + i + " is " + actual[i] + ", not " + expected[i] + ".");
+        }
+
+        private static PointF[] Points(string d)
+        {
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                SvgPath.Append(path, d);
+                return path.PathPoints;
+            }
+        }
+
+        // Each of Settings' sections F2 has its glyph (#961), drawn as every icon is.
+        [Theory]
+        [InlineData("user")]
+        [InlineData("credit-card")]
+        [InlineData("palette")]
+        [InlineData("accessibility")]
+        [InlineData("concierge-bell")]
+        [InlineData("bell")]
+        [InlineData("shield")]
+        public void Each_settings_glyph_draws(string name)
+        {
+            Assert.True(LucideIcons.Has(name));
+            using (Bitmap drawn = LucideIcons.Draw(name, Color.Black, 96))
+            {
+                Assert.Equal(LucideIcons.Size, drawn.Width);
+                Assert.Equal(LucideIcons.Size, drawn.Height);
             }
         }
 

@@ -71,6 +71,16 @@ namespace mbi.platform.window
             { "copy", new[] { "rect 8 8 14 14 2", "path M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" } },
             { "megaphone", new[] { "path m3 11 18-5v12L3 14v-3z", "path M11.6 16.8a3 3 0 1 1-5.8-1.6" } },
             { "trash-2", new[] { "path M3 6h18", "path M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "path M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "line 10 11 10 17", "line 14 11 14 17" } },
+            // Settings' sections F2 (W-S6 part 5b, #961): each lucide-static 0.436.0's SVG as Oxygen's copy holds it
+            // (drafts/mbi-window/icons/lucide/). palette's four dots are filled circles of r .5 in the SVG: stroked, as
+            // every circle here, the stroke already covers each disc, so they need no fill flag.
+            { "user", new[] { "path M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "circle 12 7 4" } },
+            { "credit-card", new[] { "rect 2 5 20 14 2", "line 2 10 22 10" } },
+            { "palette", new[] { "circle 13.5 6.5 .5", "circle 17.5 10.5 .5", "circle 8.5 7.5 .5", "circle 6.5 12.5 .5", "path M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" } },
+            { "accessibility", new[] { "circle 16 4 1", "path m18 19 1-7-6 1", "path m5 8 3-3 5.5 3-2.36 3.5", "path M4.24 14.5a5 5 0 0 0 6.88 6", "path M13.76 17.5a5 5 0 0 0-6.88-6" } },
+            { "concierge-bell", new[] { "path M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z", "path M20 16a8 8 0 1 0-16 0", "path M12 4v4", "path M10 4h4" } },
+            { "bell", new[] { "path M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "path M10.3 21a1.94 1.94 0 0 0 3.4 0" } },
+            { "shield", new[] { "path M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" } },
             // RebarX's mark in B1b (#1027): not one of Lucide's icons but the owner's own, a bar mesh over broken concrete,
             // drawn on Lucide's 24-unit grid in its style (round caps and joins, no fill), the owner's choice «اعتمد الايقونة
             // الموصى بها», option B, mesh outline (#1027 -7883642283). Its paths are the choice's SVG unchanged; the window
@@ -404,9 +414,10 @@ namespace mbi.platform.window
     }
 
     /// <summary>
-    /// The part of SVG's path grammar the window's icons use (M, L, H, V, C, Q, A, Z, absolute and relative), appended to a
-    /// GDI+ path. An arc is converted from SVG's endpoint form to its centre (SVG 1.1, appendix F.6.5); Lucide's arcs
-    /// are never rotated.
+    /// The part of SVG's path grammar the window's icons use (M, L, H, V, C, S, Q, A, Z, absolute and relative), appended
+    /// to a GDI+ path. An arc is converted from SVG's endpoint form to its centre (SVG 1.1, appendix F.6.5); Lucide's arcs
+    /// are never rotated. A smooth curve (S) takes for its first control point the reflection of the cubic before it
+    /// (SVG 1.1, 8.3.4), or the current point after any other command.
     /// </summary>
     internal static class SvgPath
     {
@@ -417,6 +428,9 @@ namespace mbi.platform.window
             PointF start = PointF.Empty;
             char command = 'M';
             bool first = true;
+            // The second control point of the cubic just read, when the last command was C, c, S or s: what an S that
+            // follows reflects. Null after any other command, whose S then starts at the current point.
+            PointF? cubic = null;
             while (!tokens.AtEnd)
             {
                 if (tokens.NextIsCommand) command = tokens.Command();
@@ -424,6 +438,9 @@ namespace mbi.platform.window
                 first = false;
                 bool rel = char.IsLower(command);
                 PointF o = rel ? current : PointF.Empty;
+                // Every command but a cubic leaves the next S without one to reflect.
+                PointF? before = cubic;
+                cubic = null;
                 switch (char.ToUpperInvariant(command))
                 {
                     case 'M':
@@ -461,6 +478,22 @@ namespace mbi.platform.window
                         var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
                         path.AddBezier(current, c1, c2, to);
                         current = to;
+                        cubic = c2;
+                        break;
+                    }
+                    case 'S':
+                    {
+                        // A smooth curve names its second control point and its end. Its first is the reflection of the
+                        // cubic before it about the current point (SVG 1.1, 8.3.4), or the current point itself after any
+                        // other command.
+                        var c1 = before.HasValue
+                            ? new PointF(2f * current.X - before.Value.X, 2f * current.Y - before.Value.Y)
+                            : current;
+                        var c2 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        path.AddBezier(current, c1, c2, to);
+                        current = to;
+                        cubic = c2;
                         break;
                     }
                     case 'Q':
