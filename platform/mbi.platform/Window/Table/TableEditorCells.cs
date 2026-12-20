@@ -17,6 +17,134 @@ namespace mbi.platform.window
             var editor = DataGridView as TableEditor;
             return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
         }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        /// <summary>The cell to a screen reader: "Easting, A-02", what it says besides its value, and its value as shown.</summary>
+        private sealed class Accessible : DataGridViewTextBoxCellAccessibleObject
+        {
+            public Accessible(DataGridViewCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => TableCellWords.Name(Owner) ?? base.Name;
+
+            public override string Description => TableCellWords.Description(Owner) ?? base.Description;
+
+            public override string Help => TableCellWords.Description(Owner) ?? base.Help;
+
+            /// <summary>What the cell shows; a blank cell is "", where Windows' own reads "(null)".</summary>
+            public override string Value
+            {
+                get => Owner?.RowIndex >= 0 ? Owner.FormattedValue as string ?? string.Empty : base.Value;
+                set => base.Value = value;
+            }
+        }
+    }
+
+    /// <summary>The words the editor's cells give a screen reader, read from the editor that holds them (#147 N11, item 24).</summary>
+    internal static class TableCellWords
+    {
+        /// <summary>The cell's name, "Easting, A-02", or <c>null</c> to keep Windows'.</summary>
+        internal static string Name(DataGridViewCell cell) =>
+            cell?.DataGridView is TableEditor editor ? editor.CellName(cell.ColumnIndex, cell.RowIndex) : null;
+
+        /// <summary>What the cell says besides its value, or <c>null</c> to keep Windows'.</summary>
+        internal static string Description(DataGridViewCell cell) =>
+            cell?.DataGridView is TableEditor editor ? editor.DescribeCell(cell.ColumnIndex, cell.RowIndex) : null;
+    }
+
+    /// <summary>
+    /// A row of the <see cref="TableEditor"/>: Windows' row, named to a screen reader by its key, where Windows' says "Row"
+    /// and a zero-based index (#147 N11).
+    /// </summary>
+    internal sealed class TableGridRow : DataGridViewRow
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewRowAccessibleObject
+        {
+            public Accessible(DataGridViewRow owner) : base(owner)
+            {
+            }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.RowName(Owner.Index) ?? base.Name;
+        }
+    }
+
+    /// <summary>A row's header, named by the row's key (#147 N11); it says its glyph's words (#147 items 4 and 11).</summary>
+    internal sealed class TableRowHeaderCell : DataGridViewRowHeaderCell
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewRowHeaderCellAccessibleObject
+        {
+            public Accessible(DataGridViewRowHeaderCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.RowName(Owner.RowIndex) ?? base.Name;
+
+            public override string Description => Glyph ?? base.Description;
+
+            public override string Help => Glyph ?? base.Help;
+
+            private string Glyph => string.IsNullOrEmpty(Owner?.OwningRow?.ErrorText) ? null : Owner.OwningRow.ErrorText;
+        }
+    }
+
+    /// <summary>
+    /// A column's header, which says its glyph's words, such as a column the sheet lacks; the × column's, which shows no
+    /// words, is named "Delete" (#147 N13).
+    /// </summary>
+    internal sealed class TableColumnHeaderCell : DataGridViewColumnHeaderCell
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewColumnHeaderCellAccessibleObject
+        {
+            public Accessible(DataGridViewColumnHeaderCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.ColumnHeaderName(Owner.ColumnIndex) ?? base.Name;
+
+            public override string Description => Glyph ?? base.Description;
+
+            public override string Help => Glyph ?? base.Help;
+
+            private string Glyph => string.IsNullOrEmpty(Owner?.ErrorText) ? null : Owner.ErrorText;
+        }
+    }
+
+    /// <summary>
+    /// A row's × (#147: «one × per row»): "Delete row" and the row's key to a screen reader (#147 item 3). Turned off by a
+    /// rule, it is unavailable to UI Automation and says why; invoked anyway, the editor deletes nothing and says why.
+    /// </summary>
+    internal sealed class TableDeleteCell : DataGridViewButtonCell
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewButtonCellAccessibleObject
+        {
+            public Accessible(DataGridViewCell owner) : base(owner)
+            {
+            }
+
+            private TableEditor Editor => Owner?.RowIndex >= 0 ? Owner.DataGridView as TableEditor : null;
+
+            private string OffReason => Editor?.DeleteOffReason(Owner.RowIndex);
+
+            public override string Name => Editor?.DeleteName(Owner.RowIndex) ?? base.Name;
+
+            public override string Description => Editor == null ? base.Description : OffReason;
+
+            public override string Help => Editor == null ? base.Help : OffReason;
+
+            public override AccessibleStates State => OffReason != null ? base.State | AccessibleStates.Unavailable : base.State;
+
+            public override string DefaultAction => OffReason != null ? string.Empty : base.DefaultAction;
+        }
     }
 
     /// <summary>
@@ -148,6 +276,22 @@ namespace mbi.platform.window
             DataGridViewCellFormattingEventArgs e = editor.FormatCell(ColumnIndex, rowIndex, value, cellStyle);
             cellStyle = e.CellStyle;
             return e.Value as string ?? string.Empty;
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        /// <summary>The cell to a screen reader: "Type, B-01" and what it says besides its value.</summary>
+        private sealed class Accessible : DataGridViewComboBoxCellAccessibleObject
+        {
+            public Accessible(DataGridViewCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => TableCellWords.Name(Owner) ?? base.Name;
+
+            public override string Description => TableCellWords.Description(Owner) ?? base.Description;
+
+            public override string Help => TableCellWords.Description(Owner) ?? base.Help;
         }
     }
 

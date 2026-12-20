@@ -103,6 +103,8 @@ namespace mbi.platform.window
             // rows under it. ApplySizes sets it at the window's DPI.
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             ShowCellToolTips = true;
+            // Rows and their headers that say the row's key to a screen reader (#147 N11).
+            RowTemplate = new TableGridRow { HeaderCell = new TableRowHeaderCell() };
 
             foreach (ColumnSpec spec in schema.Columns) Columns.Add(DataColumn(spec));
             Columns.Add(NewDeleteColumn());
@@ -336,9 +338,8 @@ namespace mbi.platform.window
         /// <summary>The ×'s words: "Delete row" and the row's key (#147 item 3).</summary>
         internal string DeleteName(int rowIndex)
         {
-            TableEditorRow row = TableRowAt(rowIndex);
-            string key = row == null || !Keyed ? string.Empty : TableReading.DisplayKey(TableReading.KeyOf(_schema, row.Values));
-            return key.Length == 0 ? _words.DeleteRow : _words.DeleteRow + " " + key;
+            string key = ShownKey(rowIndex);
+            return string.IsNullOrEmpty(key) ? _words.DeleteRow : _words.DeleteRow + " " + key;
         }
 
         /// <summary>Runs the editor's formatting for a cell Windows does not format through <see cref="OnCellFormatting"/>.</summary>
@@ -800,6 +801,7 @@ namespace mbi.platform.window
             var column = new DataGridViewComboBoxColumn
             {
                 CellTemplate = new TableChoiceCell(),
+                HeaderCell = new TableColumnHeaderCell(),
                 Name = spec.Header,
                 HeaderText = spec.Header,
                 ValueType = typeof(object),
@@ -820,6 +822,7 @@ namespace mbi.platform.window
             return new DataGridViewTextBoxColumn
             {
                 CellTemplate = new TableTextCell(),
+                HeaderCell = new TableColumnHeaderCell(),
                 Name = header,
                 HeaderText = header,
                 ValueType = typeof(object),
@@ -832,6 +835,8 @@ namespace mbi.platform.window
         {
             return new DataGridViewButtonColumn
             {
+                CellTemplate = new TableDeleteCell(),
+                HeaderCell = new TableColumnHeaderCell(),
                 Name = DeleteColumnName,
                 HeaderText = string.Empty,
                 Text = DeleteText,
