@@ -95,6 +95,26 @@
       "ForceRefresh": true
     },
     {
+      "ControlName": "mnuShc",
+      "FileName": "mnuShc/rga-palm.png",
+      "ForceRefresh": true
+    },
+    {
+      "ControlName": "mnuScd",
+      "FileName": "mnuScd/civil-defense-emblem.png",
+      "ForceRefresh": true
+    },
+    {
+      "ControlName": "mnuRics",
+      "FileName": "mnuRics/rics-lion.png",
+      "ForceRefresh": true
+    },
+    {
+      "ControlName": "mnuGuides",
+      "FileName": "mnuGuides/files.png",
+      "ForceRefresh": true
+    },
+    {
       "ControlName": "mnuRepository",
       "FileName": "mnuRepository/folder.png"
     },

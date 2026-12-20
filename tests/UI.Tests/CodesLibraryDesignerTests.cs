@@ -11,6 +11,8 @@ namespace UI.Tests
     /// "Codes Library" group, filled by the shared handler from its <c>6.RibbonControls</c> row, its image from
     /// <c>Icons/icons_map.json</c>. Shown to every build since the owner checked its files in Excel (#705).
     /// The SBC button (#705, #707) follows AASHTO the same way, with the Saudi flag (owner, 2026-12-19).
+    /// SHC, Saudi Civil Defense and RICS (#705, owner 2026-12-20) follow SBC, each with its body's logo,
+    /// then Guides & Books (owner 2026-12-20, «اعمل زر أدلة وكتب لدليل الأسفلت»), a stack of documents.
     /// </summary>
     public class CodesLibraryDesignerTests
     {
@@ -68,6 +70,10 @@ namespace UI.Tests
         [InlineData("mnuEurocode")]
         [InlineData("mnuAashto")]
         [InlineData("mnuSbc")]
+        [InlineData("mnuShc")]
+        [InlineData("mnuScd")]
+        [InlineData("mnuRics")]
+        [InlineData("mnuGuides")]
         public void Codes_Library_menus_take_their_tooltip_from_their_row_at_load(string menu)
         {
             string init = MethodBody(Read("mbiXaddin", "mbiXRibbon.cs"), "private void InitializeCommands()");
@@ -204,16 +210,20 @@ namespace UI.Tests
             => Assert.Contains("internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSbc;", Designer(), StringComparison.Ordinal);
 
         [Fact]
-        public void Codes_Library_holds_Eurocode_then_AASHTO_then_SBC_and_nothing_else()
+        public void Codes_Library_holds_Eurocode_AASHTO_SBC_SHC_Civil_Defense_RICS_Guides_and_nothing_else()
         {
             string designer = Designer();
             Assert.Contains(
                 "this.grpCodesLibrary.Items.Add(this.mnuEurocode);\n" +
                 "            this.grpCodesLibrary.Items.Add(this.mnuAashto);\n" +
                 "            this.grpCodesLibrary.Items.Add(this.mnuSbc);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuShc);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuScd);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuRics);\n" +
+                "            this.grpCodesLibrary.Items.Add(this.mnuGuides);\n" +
                 "            this.grpCodesLibrary.Label = \"Codes && Standards\";",
                 designer, StringComparison.Ordinal);
-            Assert.Equal(3, designer.Split(new[] { "this.grpCodesLibrary.Items.Add(" }, StringSplitOptions.None).Length - 1);
+            Assert.Equal(7, designer.Split(new[] { "this.grpCodesLibrary.Items.Add(" }, StringSplitOptions.None).Length - 1);
         }
 
         [Fact]
@@ -264,6 +274,63 @@ namespace UI.Tests
             // (docs/RELEASE-AUTOMATION.md, "Change or add an icon").
             Assert.True((bool?)entries[0]["ForceRefresh"] == true);
             Assert.True(File.Exists(Path.Combine(Root(), "Icons", "mnuSbc", "saudi-flag.png")));
+        }
+
+        // ── SHC, Saudi Civil Defense, RICS (#705, owner 2026-12-20): three more menus after SBC ──
+        // Names, icons: the owner's choices of 2026-12-20 («Saudi Civil Defense», each body's logo, option A).
+
+        [Theory]
+        [InlineData("mnuShc", "SHC")]
+        [InlineData("mnuScd", "Saudi Civil Defense")]
+        [InlineData("mnuRics", "RICS")]
+        [InlineData("mnuGuides", "Guides && Books")]
+        public void New_codes_menu_is_a_large_dynamic_menu_on_the_shared_handler(string menu, string label)
+        {
+            string designer = Designer();
+            Assert.Contains("internal Microsoft.Office.Tools.Ribbon.RibbonMenu " + menu + ";", designer, StringComparison.Ordinal);
+            Assert.Single(designer.Split(new[] { Line("            ", "this." + menu + " = this.Factory.CreateRibbonMenu();") }, StringSplitOptions.None).Skip(1));
+            Assert.Contains(Line("            ", "this." + menu + ".ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".Dynamic = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".Label = \"" + label + "\";"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".Name = \"" + menu + "\";"), designer, StringComparison.Ordinal);
+            Assert.Contains(Line("            ", "this." + menu + ".ShowImage = true;"), designer, StringComparison.Ordinal);
+            Assert.Contains(
+                Line("            ", "this." + menu + ".ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);"),
+                designer, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("mnuShc")]
+        [InlineData("mnuScd")]
+        [InlineData("mnuRics")]
+        [InlineData("mnuGuides")]
+        public void New_codes_menu_has_no_designer_tag_image_or_visibility(string menu)
+        {
+            string designer = Designer();
+            Assert.DoesNotContain("this." + menu + ".Tag", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this." + menu + ".Image", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain("this." + menu + ".OfficeImageId", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain(menu + ".Visible", designer, StringComparison.Ordinal);
+            Assert.DoesNotContain(menu + ".Visible", Read("mbiXaddin", "mbiXRibbon.cs"), StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("mnuShc", "rga-palm.png")]
+        [InlineData("mnuScd", "civil-defense-emblem.png")]
+        [InlineData("mnuRics", "rics-lion.png")]
+        [InlineData("mnuGuides", "files.png")]
+        public void New_codes_menu_icon_is_its_body_logo_mapped_once_and_fetched(string menu, string file)
+        {
+            var map = JObject.Parse(Read("Icons", "icons_map.json"));
+            var entries = map["Icons"].Children<JObject>()
+                .Where(o => (string)o["ControlName"] == menu)
+                .ToList();
+            Assert.Single(entries);
+            Assert.Equal(menu + "/" + file, (string)entries[0]["FileName"]);
+            // A new file under an unchanged manifest Version reaches clients only through ForceRefresh
+            // (docs/RELEASE-AUTOMATION.md, "Change or add an icon").
+            Assert.True((bool?)entries[0]["ForceRefresh"] == true);
+            Assert.True(File.Exists(Path.Combine(Root(), "Icons", menu, file)));
         }
     }
 }

@@ -14,6 +14,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
+## Unreleased
+
+- Repository › Codes & Standards has three new buttons after SBC: **SHC** (Saudi Highway Code 2024, 25 parts in English), **Saudi Civil Defense** (25 fire-protection regulations and 3 guides, in Arabic) and **RICS** (NRM 1 and NRM 2, 2022, with NRM 2 2021 under Superseded). Each shows its issuer's logo. A fourth button, **Guides & Books**, starts with a guide to asphalt compaction.
+
 ## 1.0.1.88
 
 - When a settings row is repeated by mistake, the add-in now uses the first copy every time, whether Excel starts online or offline. An export view repeated this way no longer shows twice in its menu.
