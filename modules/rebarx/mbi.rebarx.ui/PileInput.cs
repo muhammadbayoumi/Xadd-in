@@ -44,15 +44,31 @@ namespace mbi.rebarx.ui
         /// </summary>
         private readonly IReadOnlyDictionary<string, int[]> _before;
 
-        private PileInput(PileProject project, IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
+        private PileInput(PileProject project, TitleBlock titleBlock, IReadOnlyList<string> projectNotes,
+                          IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
+            TitleBlock = titleBlock;
+            ProjectNotes = projectNotes;
             _tables = tables;
             _before = before;
         }
 
         /// <summary>The seven tables as the core takes them.</summary>
         public PileProject Project { get; }
+
+        /// <summary>
+        /// The drawing sheets' title block (#755): the eight values typed in Settings, each read as a mark is (a number as
+        /// its text, an error or a blank as ""), and each Pile types row's type with the drawing number typed for it, in
+        /// the read's order. Without a Settings row, each value is "".
+        /// </summary>
+        public TitleBlock TitleBlock { get; }
+
+        /// <summary>
+        /// The project's notes typed in Settings, one per line of the cell (#681, <see cref="mbi.rebarx.core.ProjectNotes.Lines"/>);
+        /// none without a Settings row.
+        /// </summary>
+        public IReadOnlyList<string> ProjectNotes { get; }
 
         /// <summary>The tables the read held, by table id, with the platform's own findings on each.</summary>
         internal IReadOnlyDictionary<string, TableSnapshot> Tables => _tables;
@@ -112,7 +128,18 @@ namespace mbi.rebarx.ui
                     Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)))),
                 Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))));
 
-            return new PileInput(project, tables, before);
+            var typedNumbers = new List<KeyValuePair<string, string>>();
+            foreach (RowSnapshot row in RowsOf(tables, PileTables.Types))
+                typedNumbers.Add(new KeyValuePair<string, string>(Mark(Cell(row, PileTables.Types, PileTables.Type)),
+                                                                  Mark(Cell(row, PileTables.Types, RebarXTables.DrawingNumber))));
+            var titleBlock = new TitleBlock(Mark(setting(RebarXTables.LegalOwner)), Mark(setting(RebarXTables.ProjectName)),
+                                            Mark(setting(RebarXTables.Client)), Mark(setting(RebarXTables.DrawnBy)),
+                                            Mark(setting(RebarXTables.CheckedBy)), Mark(setting(RebarXTables.ApprovedBy)),
+                                            Mark(setting(RebarXTables.Status)), Mark(setting(RebarXTables.DrawingNumberPrefix)), typedNumbers);
+            // Without a Settings row the cell is blank, which gives no notes.
+            IReadOnlyList<string> notes = mbi.rebarx.core.ProjectNotes.Lines(Mark(setting(RebarXTables.Notes)));
+
+            return new PileInput(project, titleBlock, notes, tables, before);
         }
 
         /// <summary>

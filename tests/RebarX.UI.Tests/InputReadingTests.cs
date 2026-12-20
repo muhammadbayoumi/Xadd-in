@@ -351,7 +351,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_column_the_table_lacks_reads_as_blank_cells()
         {
-            object[] headers = { "Type", "Diameter", "Cover", "Pile count" };
+            object[] headers = { "Type", "Diameter", "Cover", "Pile count", "Drawing number" };
             TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers, Sheet.Row("P1", 1200, 75, 24));
             PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
 
@@ -427,7 +427,8 @@ namespace RebarX.UI.Tests
                 for (int column = 0; column < table.Columns.Count; column++)
                 {
                     object[][] rows = Example.Rows()[table.TableId];
-                    rows[0][column] = null;
+                    // A column past the example's row, such as the drawing sheet's (#1188), is blank already.
+                    if (column < rows[0].Length) rows[0][column] = null;
                     PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(table, rows)));
 
                     foreach (Issue issue in PileSchedule.Build(input.Project).Issues)

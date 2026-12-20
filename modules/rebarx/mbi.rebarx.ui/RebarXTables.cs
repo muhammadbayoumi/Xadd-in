@@ -51,6 +51,48 @@ namespace mbi.rebarx.ui
         public const string Length = "Length";
 
         /// <summary>
+        /// The Settings column the drawing sheets' title block takes its legal owner from (#755). A name of the reading's own,
+        /// which the core never reads.
+        /// </summary>
+        public const string LegalOwner = "LegalOwner";
+
+        /// <summary>The Settings column the title block takes the project's name from (#755). A name of the reading's own.</summary>
+        public const string ProjectName = "Project";
+
+        /// <summary>The Settings column the title block takes the client from (#755). A name of the reading's own.</summary>
+        public const string Client = "Client";
+
+        /// <summary>The Settings column the title block takes who drew the sheet from (#755). A name of the reading's own.</summary>
+        public const string DrawnBy = "DrawnBy";
+
+        /// <summary>The Settings column the title block takes who checked the sheet from (#755). A name of the reading's own.</summary>
+        public const string CheckedBy = "CheckedBy";
+
+        /// <summary>The Settings column the title block takes who approved the sheet from (#755). A name of the reading's own.</summary>
+        public const string ApprovedBy = "ApprovedBy";
+
+        /// <summary>The Settings column the title block takes the sheet's status from (#755). A name of the reading's own.</summary>
+        public const string Status = "Status";
+
+        /// <summary>
+        /// The Settings column a made drawing number takes its prefix from (#755, <see cref="TitleBlock.DrawingNumber"/>).
+        /// A name of the reading's own.
+        /// </summary>
+        public const string DrawingNumberPrefix = "DrawingNumberPrefix";
+
+        /// <summary>
+        /// The Settings column the project's notes are typed in, one note per line (#681, <see cref="ProjectNotes.Lines"/>).
+        /// A name of the reading's own.
+        /// </summary>
+        public const string Notes = "ProjectNotes";
+
+        /// <summary>
+        /// The Pile types column a type's drawing number is typed in; a blank one is made from the prefix (#755,
+        /// <see cref="TitleBlock.DrawingNumber"/>). A name of the reading's own.
+        /// </summary>
+        public const string DrawingNumber = "DrawingNumber";
+
+        /// <summary>
         /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
         /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
         /// </summary>
@@ -92,6 +134,16 @@ namespace mbi.rebarx.ui
                 [PileTables.Embedment] = ("Embedment", Millimetres),
                 [PileTables.Cap] = ("Cap", null),
                 [PileTables.Thickness] = ("Thickness", Millimetres),
+                [LegalOwner] = ("Legal owner", null),
+                [ProjectName] = ("Project", null),
+                [Client] = ("Client", null),
+                [DrawnBy] = ("Drawn by", null),
+                [CheckedBy] = ("Checked by", null),
+                [ApprovedBy] = ("Approved by", null),
+                [Status] = ("Status", null),
+                [DrawingNumberPrefix] = ("Drawing number prefix", null),
+                [Notes] = ("Project notes", null),
+                [DrawingNumber] = ("Drawing number", null),
             };
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
@@ -109,7 +161,10 @@ namespace mbi.rebarx.ui
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
                                                       + " unless it gives its own. The longitudinal bars that reach the cut-off run "
                                                       + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
-                                                      + Header(PileTables.Embedment) + "; a blank one by none.",
+                                                      + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
+                                                      + Header(LegalOwner) + ", " + Header(ProjectName) + ", " + Header(Client) + ", " + Header(DrawnBy)
+                                                      + ", " + Header(CheckedBy) + ", " + Header(ApprovedBy) + " and " + Header(Status) + ". Each line of "
+                                                      + Header(Notes) + " prints as one note under the sheet's own notes.",
                            new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
@@ -132,17 +187,29 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
                 // A new project starts with 75 mm, the example the owner approved (#788 item 3; #344 issuecomment-7759859077).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
+                // The drawing sheet's values (#755, #681): typed once for the project, all blank but the status.
+                Text(LegalOwner),
+                Text(ProjectName),
+                Text(Client),
+                Text(DrawnBy),
+                Text(CheckedBy),
+                Text(ApprovedBy),
+                Text(Status, CellValue.FromText(TitleBlock.DefaultStatus)),
+                Text(DrawingNumberPrefix),
+                Text(Notes),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
                                               + Header(PileTables.Cover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
-                                              + " is counted from Piles.", new[]
+                                              + " is counted from Piles. A blank " + Header(DrawingNumber) + " is made from Settings' "
+                                              + Header(DrawingNumberPrefix) + ", the type and the sheet, such as PRJ-RX-P1-01.", new[]
             {
                 Mark(PileTables.Type),
                 Number(PileTables.Diameter),
                 Number(PileTables.Cover, required: false),
                 Number(PileTables.CageLength),
                 Number(PileTables.PileCount, required: false),
+                Text(DrawingNumber),
             }, PileTables.Type);
 
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),
@@ -300,6 +367,10 @@ namespace mbi.rebarx.ui
 
         private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);
+
+        /// <summary>An optional text column, which creation writes <paramref name="start"/> in (blank by default).</summary>
+        private static Column Text(string core, CellValue start = default(CellValue))
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false), start);
 
         /// <summary>
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the
