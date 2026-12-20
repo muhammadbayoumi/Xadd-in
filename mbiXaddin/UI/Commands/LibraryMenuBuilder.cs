@@ -59,9 +59,7 @@ namespace mbiXaddin.UI.Commands
         /// release to every user. The shape is a property of the CONTENT, so it belongs on the row that
         /// supplies the content, exactly as ACTION_CLASS already is.
         /// </param>
-        /// <param name="footer">
-        /// The source and latest-edition cells of the button's row, drawn under the count (#707).
-        /// </param>
+        /// <param name="footerSource">The Source of the button row's CONTROL_CONFIG, drawn under the count (#707).</param>
         public static void Fill(
             RibbonMenu menu,
             IMetadataRegistry registry,
@@ -74,7 +72,7 @@ namespace mbiXaddin.UI.Commands
             MenuLayout layout = MenuLayout.Nested,
             IReadOnlyCollection<string> facetState = null,
             Action<string> onToggleFacet = null,
-            LibraryFooterCells footer = null)
+            string footerSource = null)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -204,12 +202,9 @@ namespace mbiXaddin.UI.Commands
                     $"{menu.Items.OfType<RibbonButton>().Count()} buttons.", SourceName);
 
                 // Kept for every shape but Tiles, where it would render as one more tile and read as
-                // another document rather than a status line. The newest edition is taken from every row
-                // read (`rows`), not only the rows the facets let through (`facets.Rows`): hiding a facet
-                // must not make the library look behind (#707).
+                // another document rather than a status line.
                 if (MenuLayoutParser.ShowsFooter(layout))
-                    AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footer,
-                        LibraryMenuFooter.NewestYear(rows, roles.EditionYearCol)));
+                    AddFooter(menu, factory, LibraryMenuFooter.Lines(tree, footerSource));
             }
             catch (Exception ex)
             {

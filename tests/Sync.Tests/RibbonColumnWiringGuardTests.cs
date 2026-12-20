@@ -27,8 +27,8 @@ namespace Sync.Tests
             "ITEM_KEY", "CONTROL_KEY", "PARENT_KEY", "ORDER", "REGION",
             "ACTION_CLASS", "MENU_LAYOUT", "ACTION_TAG", "LABEL",
             "SCREEN_TIP", "SUPER_TIP", "ICON", "IS_ACTIVE",
-            // A library menu's footer (#707).
-            "SOURCE", "LATEST_EDITION", "LATEST_YEAR",
+            // A control's own settings, JSON (#707).
+            "CONTROL_CONFIG",
         };
 
         /// <summary>

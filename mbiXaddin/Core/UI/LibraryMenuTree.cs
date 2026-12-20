@@ -225,31 +225,13 @@ namespace mbiXaddin.Core.UI
 namespace mbiXaddin.Core.UI
 {
     /// <summary>
-    /// The three cells a library menu's button row gives its footer (#707): who publishes the documents,
-    /// and the name and year of the newest edition published. Any may be null.
-    /// </summary>
-    public sealed class LibraryFooterCells
-    {
-        public LibraryFooterCells(string source, string latestEdition, string latestYear)
-        {
-            Source = source;
-            LatestEdition = latestEdition;
-            LatestYear = latestYear;
-        }
-
-        public string Source { get; }
-        public string LatestEdition { get; }
-        public string LatestYear { get; }
-    }
-
-    /// <summary>
     /// The status lines at the foot of a library menu. Owner, 2026-12-17: the count, shown on every library
     /// menu, however few documents it holds (the old rule hid it at 5 or fewer), and worded by its numbers:
     /// "1 document", "3 documents", "63 documents in 10 folders". Folders are the top-level sub-menus,
     /// the ones the reader sees beside the line.
-    /// Owner, 2026-12-19 (#707, «Two lines, auto mark»): under it, "Source: …" and "Latest edition: <name>
-    /// (<year>)", with " · not in this library" when that year is newer than every edition in the menu, so
-    /// the reader remembers a newer edition exists.
+    /// Owner, 2026-12-19 (#707): under it, "Source: …" from the button's CONTROL_CONFIG. Each book's
+    /// sub-menu ends with "Latest edition: <name> (<year>)", with " · not in this library" when that year
+    /// is newer than every edition in the book (BookLines).
     /// </summary>
     public static class LibraryMenuFooter
     {
@@ -274,24 +256,20 @@ namespace mbiXaddin.Core.UI
                        System.Linq.Enumerable.Count(tree, n => !n.IsLeaf));
 
         /// <summary>
-        /// Every footer line, in order: the count, then the source and the latest edition when the button's
-        /// row gives them. Empty when the menu holds no document. <paramref name="newestInLibrary"/> is the
-        /// newest edition year among the menu's rows (see <see cref="NewestYear"/>); null means unknown, and
-        /// an unknown library is never marked as behind.
+        /// Every line of the menu's own footer, in order: the count, then the source when the button's
+        /// CONTROL_CONFIG gives one. Empty when the menu holds no document. Each book's latest edition is
+        /// drawn at the foot of the book instead (BookLines).
         /// </summary>
         public static System.Collections.Generic.List<string> Lines(
-            System.Collections.Generic.IReadOnlyList<MenuNode> tree, LibraryFooterCells cells, int? newestInLibrary)
+            System.Collections.Generic.IReadOnlyList<MenuNode> tree, string source)
         {
             var lines = new System.Collections.Generic.List<string>();
             string count = Text(tree);
             if (count == null) return lines;
             lines.Add(count);
 
-            string source = Clean(cells?.Source);
+            source = Clean(source);
             if (source != null) lines.Add("Source: " + source);
-
-            string latest = LatestEditionLine(cells?.LatestEdition, cells?.LatestYear, newestInLibrary);
-            if (latest != null) lines.Add(latest);
 
             return lines;
         }
