@@ -29,6 +29,9 @@
              Link="LocalDbManager.WriteSession.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.SyncState.cs"
              Link="LocalDbManager.SyncState.cs" />
+    <!-- Tier1RowCarryOver (#1100): the row logic that keeps an optional TIER-1 table's cached rows across
+         a schema rebuild. It uses only LocalDbManager and the BCL, so it runs here on the real provider. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\Tier1RowCarryOver.cs" Link="Tier1RowCarryOver.cs" />
     <!-- LocalDbTypes = SyncStateRecord / WriteFailureCode / WriteOutcome, extracted from LocalDbManager
          (#10). The manager depends on them, so the write-path tests must compile them too. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs"

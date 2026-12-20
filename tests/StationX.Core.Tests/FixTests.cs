@@ -153,7 +153,7 @@ namespace StationX.Core.Tests
         {
             // H-03, as AlignmentTests builds it.
             var zero = new HorizontalElement(ElementKind.Straight, 0.0, 0.0, 0.0,
-                                             new SourceRef("StationX_AxisElements", 1, "Length"));
+                                             new SourceRef(StationXLayout.AlignmentTable, 1, "Length"));
 
             var built = BuildRoad(Straight(100.0), zero);
 

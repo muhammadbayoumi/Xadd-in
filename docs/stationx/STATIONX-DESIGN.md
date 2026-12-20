@@ -23,7 +23,7 @@ critique raised against them.
 |---|---|---|---|
 | **MS** | `design-module-system.md` | 1,881 | the module contract, packaging, loading, the Module tab, safety, access, exits, guard tests G1-G18, the first piece |
 | **SH** | `design-shell.md` | 1,928 | the window shell (part A) and its interface intake (part B) |
-| **SX** | `design-stationx.md` | 2,270 | StationX's tables, data flow, core signatures, 80 checks, result sheets, LandXML, tests, its pieces and intake |
+| **SX** | `design-stationx.md` | 2,271 | StationX's tables, data flow, core signatures, 81 checks, result sheets, LandXML, tests, its pieces and intake |
 | **CR** | `critique.md` | 605 | 2 must fix (CR-M1, CR-M2), 19 should fix (CR-S1 to CR-S19), 12 optional (CR-O1 to CR-O12), a kill list (K1-K18) |
 | facts | `facts-host.md`, `facts-ui-build.md`, `facts-excel.md`, `facts-geometry.md`, `harness-study.md` | | the evidence the designs cite |
 
@@ -110,7 +110,7 @@ Interface work stops at intake: 54 elements with their states, waiting for the d
 **StationX (4).** Eight visible Excel tables are the project (R1, R2), with the layout version in a cell and no hidden
 store; a renamed table is found again by its headers. A pure core (`net48;net8.0`) computes in doubles relative to a
 local origin, never extrapolates, and turns every data problem into an issue; an availability graph makes "an Error
-blocks only what it feeds" exact (R4). 80 checks in 13 families: S-01 is R13's side-against-offset Error; L-01, a level
+blocks only what it feeds" exact (R4). 81 checks in 13 families: S-01 is R13's side-against-offset Error; L-01, a level
 that differs from the drawing, is Info and never an error (R14). Results go to two stamped sheets rewritten in place,
 so references into them survive (R3). Tests come first: 105 vector cases on three runtimes, both bridges as golden
 projects, 13 properties.
@@ -1255,7 +1255,7 @@ SX 10.1's proposal supersedes SH 6.5's illustration (CR-O11); both are inputs to
 | Actions | New project (empty state), Write result sheets, Upgrade tables (older layout), Import LandXML (only if D-X2 A). No Calculate: results follow every accepted change (CR-S7; SR-k). No export action in phase 1, and no label names another product (CR-S13; a later export says "DXF", a format) |
 | Status items | results up to date, out of date or not written (R-01, R-03); last calculated |
 | Tables | the eight layout tables (4.2) |
-| Checks | the core's 80 rules mapped to findings (4.5) |
+| Checks | the core's 81 rules mapped to findings (4.5) |
 
 ### 3.6 The editing infrastructure
 
@@ -1922,8 +1922,8 @@ header text is the contract (4.2.6). Required cells, blank meanings and each col
 
 | Table (sheet, draft) | Key | Columns: header (type, unit) | Notes |
 |---|---|---|---|
-| T1 `StationX_Project` (StationX Project) | Setting | Setting (text); Value; Unit (written by StationX, never read). Rows: Project name; Coordinate system; Matching tolerance (m, default 0.030, 0 < t ≤ 1); Road axis name; Road axis start station, E, N (m); Road axis start azimuth (°); Table layout version (integer, written by StationX) | settings matched trimmed, ignoring case; an unknown setting is kept (T-04), a repeated one is T-03 |
-| T2 `StationX_AxisElements` (StationX Axis) | No. | No. (number); Type (Straight, Arc, Clothoid); Length (m, > 0); Start radius (m); End radius (m); Turn (Left, Right) | elements chain tangentially, so start stations are computed, never stored; a blank radius is infinite; a reverse clothoid is two rows meeting at an infinite radius; "No." may take decimals to insert between rows |
+| T1 `StationX_Project` (StationX Project) | Setting | Setting (text); Value; Unit (written by StationX, never read). Rows: Project name; Coordinate system; Matching tolerance (m, default 0.030, 0 < t ≤ 1); Alignment name; Alignment start station, E, N (m); Alignment start azimuth (°); Table layout version (integer, written by StationX) | settings matched trimmed, ignoring case; an unknown setting is kept (T-04), a repeated one is T-03 |
+| T2 `StationX_Alignment` (StationX Alignment) | No. | No. (number); Type (Straight, Arc, Clothoid); Length (m, > 0); Start radius (m); End radius (m); Turn (Left, Right) | elements chain tangentially, so start stations are computed, never stored; a blank radius is infinite; a reverse clothoid is two rows meeting at an infinite radius; "No." may take decimals to insert between rows |
 | T3 `StationX_Offsets` (StationX Offsets) | (Axis, Station) | Axis (text); Station (m); Side (Left, Right; only under D-X6 A or B); Offset (m, signed) | one row: a constant offset; several: linear between their stations, no extrapolation (A-04) |
 | T4 `StationX_Profile` (StationX Profile) | Station | Station (m); Elevation (m); Vertical curve (None, Parabola, Unsymmetric parabola, Circular); Curve length (m, horizontal); Length before PVI; Length after PVI (m); Radius (m) | first and last rows carry None; a curve stays on its two grade lines (V-03, V-04); an interior None is an angle point (V-08, Info); the circle is exact, never a parabola |
 | T5 `StationX_RoadSurface` (StationX Surface) | Station | Station (m); Shape (One slope, Two slopes); Left slope, Right slope (fraction shown as %); Crown offset (m, signed); Surfacing (m, ≥ 0) | all values linear between rows, no extrapolation (X-03); on a one-slope row a blank side is the negative of the other; the structure reference level at a secondary axis is the road surface there minus the surfacing |
@@ -2282,7 +2282,7 @@ calculation moves; reads stay on Excel's thread.
 
 ### 4.5 Checks
 
-80 rules in 13 families. The full catalogue, with what each reads, its fix control and its draft words, is SX 5.3;
+81 rules in 13 families. The full catalogue, with what each reads, its fix control and its draft words, is SX 5.3;
 this section fixes the semantics, the families and the changes.
 
 | Severity | Meaning | Counted as |

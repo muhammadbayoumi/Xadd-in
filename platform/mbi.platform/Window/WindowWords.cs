@@ -16,6 +16,9 @@ namespace mbi.platform.window
         /// </summary>
         public const string NotDecided = "Not available yet";
 
+        /// <summary>F1.1's tooltip, F's × (W-S6 part 5b, #1043): oxygen buttons.md F1; the stage-4 reference sheet, marker 4.</summary>
+        public const string CloseSettingsTip = "Close (Esc)";
+
         /// <summary>A banner's × (W-S6 part 3, #903): Fluent InfoBar's close button, named "Close".</summary>
         public const string CloseBanner = "Close";
 
@@ -86,6 +89,8 @@ namespace mbi.platform.window
                 case "g1.details": return "Details";
                 case "g1.give-feedback": return "Give feedback";
                 case WindowButtons.DeleteId: return "Delete";
+                // F1.1, F's × (W-S6 part 5b, #1043): Claude's own word, as the study lists it (oxygen#7, buttons.md, row F1.1).
+                case "f1.close": return "Close";
                 default: return id;
             }
         }

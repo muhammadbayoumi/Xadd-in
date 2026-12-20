@@ -668,35 +668,60 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// A choice cell keeps its glyph's room itself (#147 round 8): on the current choice cell Windows lays its drop-down
-        /// arrow and its editing control out inside the padding, so a column's room would stand the arrow 20 px in.
+        /// A cell's own padding. Under a contrast theme a waiting cell keeps room each side for its inset frame (#147 S4), its
+        /// trailing side keeping its column's room too (<see cref="RoomForColumn"/>), so the framed value ends where the rest of the
+        /// column ends. A choice cell keeps its glyph's room itself (#147 round 8), and its frame's: on the current choice cell
+        /// Windows lays its drop-down arrow and its editing control out inside the padding, so a column's room would stand the
+        /// arrow 20 px in. A cell with neither keeps none: its column keeps the glyph's room.
         /// </summary>
         private void PadCell(DataGridViewCell cell)
         {
             bool glyph = !string.IsNullOrEmpty(cell.ErrorText);
+            int frame = FrameOf(cell);
             if (IsChoice(cell.OwningColumn))
             {
-                if (glyph) cell.Style.Padding = new Padding(0, 0, Scaled(GlyphRoom), 0);
+                if (glyph || frame > 0) cell.Style.Padding = new Padding(frame, 0, frame + (glyph ? Scaled(GlyphRoom) : 0), 0);
                 else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
             }
-            if (glyph) RoomForGlyph(cell);
+            else if (frame > 0) cell.Style.Padding = new Padding(frame, 0, Math.Max(frame, ColumnRoom(cell.OwningColumn)), 0);
+            else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
+            if (glyph || frame > 0) RoomForGlyph(cell);
         }
 
         private static bool IsChoice(DataGridViewColumn column) => column?.CellTemplate is TableChoiceCell;
 
+        /// <summary>
+        /// The room a waiting cell keeps each side for its frame under a contrast theme (#147 S4), else none: the 2 px the frame
+        /// stands in from the grid lines, its own 2 px, and 1 px between it and the value.
+        /// </summary>
+        private int FrameOf(DataGridViewCell cell) => HighContrast && _pending.Contains(cell) ? Scaled(ContrastFrameGap + ContrastFrameWidth + 1) : 0;
+
+        /// <summary>
+        /// The room a column keeps at its trailing side (#147 S8, S4): the glyph's once one of its cells had a glyph, and the
+        /// frame's once one was framed.
+        /// </summary>
         private static int ColumnRoom(DataGridViewColumn column) => column.HasDefaultCellStyle ? column.DefaultCellStyle.Padding.Right : 0;
 
         /// <summary>
-        /// Gives a column the glyph's room while any of its cells shows a glyph (#147 S8), so a value with a glyph ends where
-        /// the rest of its column ends; the column widens to its widest cell with the room. The room is kept when the last
-        /// glyph goes, so no value moves and the column keeps its width (#147 round 7); only where the column is laid out
-        /// again, <see cref="FitColumns"/>, is it taken back. A choice column takes no room (<see cref="PadCell"/>).
+        /// Gives a column the glyph's room while any of its cells shows a glyph (#147 S8), and, under a contrast theme, the frame's
+        /// trailing width while one of them waits (#147 S4), so a value with a glyph or a frame ends where the rest of its column
+        /// ends; the column widens to its widest cell with the room. The room is kept when the last glyph or frame goes, so no
+        /// value moves and the column keeps its width (#147 round 7); only where the column is laid out again,
+        /// <see cref="FitColumns"/>, is it taken back. A new room reaches the column's framed cells. A choice column takes no room
+        /// (<see cref="PadCell"/>).
         /// </summary>
         private void RoomForColumn(DataGridViewColumn column, bool takeBack)
         {
             if (column == null || column.Name == DeleteColumnName || IsChoice(column)) return;
-            bool glyph = Rows.Cast<DataGridViewRow>().Any(r => !string.IsNullOrEmpty(r.Cells[column.Index].ErrorText));
-            int room = glyph ? Scaled(GlyphRoom) : 0;
+            bool glyph = false;
+            int frame = 0;
+            for (int i = 0; i < Rows.Count; i++)
+            {
+                DataGridViewCell cell = Rows[i].Cells[column.Index];
+                glyph |= !string.IsNullOrEmpty(cell.ErrorText);
+                frame = Math.Max(frame, FrameOf(cell));
+            }
+            int room = (glyph ? Scaled(GlyphRoom) : 0) + frame;
             int kept = ColumnRoom(column);
             if (kept == room || (kept > room && !takeBack)) return;
             column.DefaultCellStyle.Padding = room > 0 ? new Padding(0, 0, room, 0) : Padding.Empty;
@@ -705,9 +730,13 @@ namespace mbi.platform.window
                 int wanted = column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true);
                 if (column.Width < wanted) column.Width = wanted;
             }
+            foreach (DataGridViewCell framed in _pending.Where(c => c.DataGridView == this && c.OwningColumn == column).ToList()) PadCell(framed);
         }
 
-        /// <summary>Widens a cell's column when the cell with its glyph's room no longer fits; the width stays when the glyph goes.</summary>
+        /// <summary>
+        /// Widens a cell's column when the cell with its glyph's room, or its contrast theme's frame's, no longer fits; the width
+        /// stays when the glyph or the frame goes.
+        /// </summary>
         private void RoomForGlyph(DataGridViewCell cell)
         {
             if (!IsHandleCreated) return;

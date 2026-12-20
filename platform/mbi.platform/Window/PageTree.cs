@@ -52,6 +52,8 @@ namespace mbi.platform.window
         // them, so the tree's line up with the places' at every DPI (#1027). Zero until B1a has drawn.
         private int _iconLeft;
         private int _textLeft;
+        // A fold or an unfold is under way with the tree's redraw paused (OnBeforeExpand, OnBeforeCollapse): one at a time.
+        private bool _folding;
 
         /// <param name="theme">The colours.</param>
         /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
@@ -234,6 +236,25 @@ namespace mbi.platform.window
             return LucideIcons.Has(glyph) ? glyph : null;
         }
 
+        // Microsoft, "Tree-View Extended Styles" (learn.microsoft.com/windows/win32/controls/tree-view-extended-styles):
+        // TVM_SETEXTENDEDSTYLE takes the styles it sets in wParam and their values in lParam; TVS_EX_DOUBLEBUFFER paints the
+        // tree through a double buffer, so a repaint no longer erases it on screen first.
+        private const int TvmSetExtendedStyle = 0x1100 + 44; // TVM_SETEXTENDEDSTYLE
+        internal const int TvsExDoubleBuffer = 0x0004; // TVS_EX_DOUBLEBUFFER
+
+        /// <summary>
+        /// Asks the native tree for <see cref="TvsExDoubleBuffer"/> as it gets its handle: the tree had no double buffering,
+        /// so every repaint first erased the whole tree (#1126). WinForms' own <c>DoubleBuffered</c> property does not set
+        /// this style (#1126's probe E). The message goes by WinForms' own managed <c>DefWndProc</c>, with no native call of
+        /// the platform's (guard G13).
+        /// </summary>
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Message m = Message.Create(Handle, TvmSetExtendedStyle, (IntPtr)TvsExDoubleBuffer, (IntPtr)TvsExDoubleBuffer);
+            DefWndProc(ref m);
+        }
+
         // A pick opens a page; the arrow keys only move to a row, and Enter or Space opens it, as NavigationView's items
         // are invoked [NV]: moving through the tree opens nothing, so it never makes a body on the way or closes the
         // sidebar over the page before the user reaches the row (#872's gate, architecture MUST-1, quality SHOULD-1).
@@ -292,6 +313,51 @@ namespace mbi.platform.window
             else return;
             e.Handled = true;
             e.SuppressKeyPress = true;
+        }
+
+        // Every fold and unfold pauses the tree's redraw until it is done, whoever starts it: a click, Enter or Space
+        // (Toggle) or Windows' own keys. Windows' tree animates a fold in many erase steps, which flicker (#1126); with the
+        // redraw paused, the fold is drawn once, as the pause ends. The pause is one at a time: a Before raised inside a
+        // fold adds none, and the After that comes first ends it. Fill and ExpandAll pause on their own account, and WinForms
+        // counts a pause inside a pause.
+        protected override void OnBeforeExpand(TreeViewCancelEventArgs e)
+        {
+            base.OnBeforeExpand(e);
+            if (!e.Cancel && !_folding && e.Node != null && e.Node.Nodes.Count > 0)
+            {
+                _folding = true;
+                BeginUpdate();
+            }
+        }
+
+        protected override void OnBeforeCollapse(TreeViewCancelEventArgs e)
+        {
+            base.OnBeforeCollapse(e);
+            if (!e.Cancel && !_folding && e.Node != null && e.Node.Nodes.Count > 0)
+            {
+                _folding = true;
+                BeginUpdate();
+            }
+        }
+
+        protected override void OnAfterExpand(TreeViewEventArgs e)
+        {
+            base.OnAfterExpand(e);
+            if (_folding)
+            {
+                _folding = false;
+                EndUpdate();
+            }
+        }
+
+        protected override void OnAfterCollapse(TreeViewEventArgs e)
+        {
+            base.OnAfterCollapse(e);
+            if (_folding)
+            {
+                _folding = false;
+                EndUpdate();
+            }
         }
 
         protected override void OnMouseMove(MouseEventArgs e)

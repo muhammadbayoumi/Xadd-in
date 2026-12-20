@@ -143,7 +143,7 @@ namespace StationX.Core.Tests
             // A radius typed in kilometres, or a curvature typed where the radius goes, curls one element into tens of
             // turns. A full circle, a 270-degree loop ramp and a clothoid out of a straight with a spiral angle of π
             // (facts-geometry 1.3) are road geometry and build.
-            var cell = new SourceRef("StationX_AxisElements", 2, "Radius");
+            var cell = new SourceRef(StationXLayout.AlignmentTable, 2, "Radius");
             var kilometres = HorizontalAlignment.Build(Start(),
                 new[] { Straight(100.0), new HorizontalElement(ElementKind.Arc, 50.0, 1.0 / 0.3, 1.0 / 0.3, cell) });
             var curvatureForRadius = BuildRoad(Clothoid(100.0, 0.0, 1.0 / 0.00333));
@@ -177,7 +177,7 @@ namespace StationX.Core.Tests
         [Fact]
         public void A_zero_or_negative_length_is_H03_and_blocks_the_road_axis()
         {
-            var cell = new SourceRef("StationX_AxisElements", 1, "Length");
+            var cell = new SourceRef(StationXLayout.AlignmentTable, 1, "Length");
             var zero = new HorizontalElement(ElementKind.Straight, 0.0, 0.0, 0.0, cell);
             var negative = new HorizontalElement(ElementKind.Arc, -5.0, 0.01, 0.01, SourceRef.None);
 

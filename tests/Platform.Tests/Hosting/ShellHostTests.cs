@@ -146,6 +146,19 @@ namespace Platform.Tests.Hosting
                 Written.Add((moduleId, record));
             }
 
+            public readonly Dictionary<string, WindowSettings> SavedSettings = new Dictionary<string, WindowSettings>();
+            public readonly List<(string Module, WindowSettings Settings)> WrittenSettings = new List<(string, WindowSettings)>();
+
+            public WindowSettings ReadWindowSettings(string moduleId)
+            {
+                return SavedSettings.ContainsKey(moduleId) ? SavedSettings[moduleId] : null;
+            }
+
+            public void WriteWindowSettings(string moduleId, WindowSettings settings)
+            {
+                WrittenSettings.Add((moduleId, settings));
+            }
+
             // IDpiApi
             public IntPtr ContextOf(DpiAwareness awareness) => new IntPtr(-4);
 

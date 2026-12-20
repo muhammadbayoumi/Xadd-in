@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RebarX: where the A1 sheet and Export live (T6, O1)</title>
+<meta name="claude:search" content="A drawn comparison of three placements for an engineering drawing sheet and its Export split button in a desktop task-pane window. Each option is shown as the whole window to scale in two colour themes, with numbered markers on every Export. A decision page in the style of a design review board.">
+<style>
+  :root { color-scheme: light; --fg: #141413; --muted: #5e5d59; --line: #dedcd1; --rec: #2b7a3d; }
+  body { margin: 0; padding: 24px 28px 48px; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--fg); background: #f5f4ef; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 28px 0 10px; }
+  h3 { font-size: 16px; margin: 0 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ar { direction: rtl; text-align: right; font-size: 16px; margin: 6px 0 10px; }
+  .lead { max-width: 1100px; color: var(--muted); margin: 4px 0; }
+  .scroll { overflow-x: auto; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(520px, 1fr)); gap: 18px; }
+  .opt { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .opt.rec { border: 2px solid var(--rec); }
+  .badge { background: var(--rec); color: #fff; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
+  .reason { margin: 0 0 8px; font-size: 14px; color: var(--rec); }
+  figure { margin: 0 0 10px; }
+  figure svg { width: 100%; height: auto; display: block; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .where { font-size: 14px; margin: 6px 0 0; }
+  span.mk { display: inline-block; min-width: 20px; height: 20px; line-height: 20px; border-radius: 50%; text-align: center;
+            font-size: 12px; font-weight: 700; background: #d97757; color: #141413; border: 1px solid #141413; }
+  details { margin-top: 28px; font-size: 13px; color: var(--muted); }
+  code { font-size: 12px; }
+  svg text.overlap { fill: #d00 !important; }
+  #layout-check { white-space: pre-wrap; background: #fde8e8; color: #7f1d1d; padding: 8px 12px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>RebarX: where the A1 sheet and «{{EXPORT_PDF}} ▾ {{EXPORT_CAD}}» live in the mbi window</h1>
+<p class="ar">السؤال O1: أين تظهر لوحة A1 الخاصة بـ RebarX وزر «Export» في النافذة؟ ثلاثة اختيارات، الموصى به A.</p>
+<p class="lead">Study <cite>#1167</cite> (plan <cite>#1106</cite>, side pane step <cite>#310 -7881637742</cite>). Each option is drawn in both looks, Clay and Mint, as the whole window, twice: the Drawing page, then the view the option changes. A numbered marker shows each Export; the count under each option says how many exist.</p>
+<p class="lead">{{SIZES}} The sheet and the drawings are schematic boxes, labelled; no engineering value is drawn.</p>
+<pre id="layout-check" hidden></pre>
+<div class="scroll">{{BODY}}</div>
+<details><summary>Where each value comes from</summary><ul>{{SOURCES}}</ul></details>
+<script>
+{{OVERLAP}}
+</script>
+</body>
+</html>

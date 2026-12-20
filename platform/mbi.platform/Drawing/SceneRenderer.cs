@@ -262,7 +262,7 @@ namespace mbi.platform.drawing
                     DeviceMarker(g, view, marker, pens, over, widen);
                     return;
                 case Label label:
-                    Text(g, view, label, over ?? palette.Of(label.Role));
+                    Text(g, view, label, pens, over);
                     return;
                 case Symbol symbol:
                     SymbolAt(g, view, symbol, pens, over ?? palette.Ink);
@@ -324,9 +324,17 @@ namespace mbi.platform.drawing
 
                 if (area.FillRole != null)
                 {
-                    using (var brush = new SolidBrush(Color.FromArgb(FillAlpha, palette.Of(area.FillRole))))
+                    // A hatch is lines in the role's full colour, clipped to the area (#141 phase 2); a solid fill is a translucent wash.
+                    if (area.Pattern == FillPattern.Hatch45)
                     {
-                        g.FillPath(brush, path);
+                        Hatch(g, view, path, palette.Of(area.FillRole), pens);
+                    }
+                    else
+                    {
+                        using (var brush = new SolidBrush(Color.FromArgb(FillAlpha, palette.Of(area.FillRole))))
+                        {
+                            g.FillPath(brush, path);
+                        }
                     }
                 }
 
@@ -335,6 +343,33 @@ namespace mbi.platform.drawing
                     StrokeStyle stroke = area.Stroke.Value;
                     g.DrawPath(pens.Get(palette.Of(stroke.Role), snapped || curved ? edge : Least(own, view.Dpi), stroke.Kind), path);
                 }
+            }
+        }
+
+        // Lines rising at 45° on the device, HatchSpacingDip apart square to them, clipped to the area's even-odd path. Each line
+        // is x + y = c in device pixels; c steps by the spacing times √2, in phase with the scene's origin, so the hatch stays on
+        // the drawing when the view pans. The phase is worked out in double, so grid coordinates keep it.
+        private static void Hatch(Graphics g, ViewTransform view, GraphicsPath path, Color colour, PenCache pens)
+        {
+            GraphicsState state = g.Save();
+            try
+            {
+                g.SetClip(path, CombineMode.Intersect);
+                RectangleF box = path.GetBounds();
+                double step = view.DeviceLength(Polygon.HatchSpacingDip, SizeUnit.Device) * Math.Sqrt(2);
+                // x + y of the device point the scene's (0, 0) falls on, by ViewTransform.ToDevice's own formula.
+                double origin = view.Device.Width / 2.0 - view.WorldCentre.X * view.Scale
+                                + view.Device.Height / 2.0 + view.WorldCentre.Y * view.ScaleUp;
+                double first = origin + Math.Ceiling((box.Left + box.Top - origin) / step) * step;
+                Pen pen = pens.Get(colour, Least(view.DeviceLength(Polygon.HatchWidthDip, SizeUnit.Device), view.Dpi), LineKind.Solid);
+                for (double c = first; c <= box.Right + box.Bottom; c += step)
+                {
+                    g.DrawLine(pen, (float)(c - box.Bottom), box.Bottom, (float)(c - box.Top), box.Top);
+                }
+            }
+            finally
+            {
+                g.Restore(state);
             }
         }
 
@@ -412,7 +447,8 @@ namespace mbi.platform.drawing
             }
         }
 
-        private void Text(Graphics g, ViewTransform view, Label label, Color colour)
+        // Draws a label's text: over a halo of the paper when it asks for one. A highlight, drawn in `over`, wears no halo.
+        private void Text(Graphics g, ViewTransform view, Label label, PenCache pens, Color? over)
         {
             double em = view.DeviceLength(label.Size, label.Unit);
             if (!LabelDrawn(em, view.Dpi)) return;
@@ -427,13 +463,25 @@ namespace mbi.platform.drawing
             {
                 g.TranslateTransform(anchor.X, anchor.Y);
                 g.RotateTransform((float)(view.ToDeviceAngle(label.Angle) * 180 / Math.PI));
-                using (var brush = new SolidBrush(colour))
+                using (var brush = new SolidBrush(over ?? palette.Of(label.Role)))
                 using (StringFormat format = Format(label.Alignment))
                 {
                     // Drawn from a point, its lines aligned within the box's width: into a layout rectangle under a turned
                     // transform, GDI+ drew nothing (net48 on Windows 11; A_turned_label_is_drawn_along_its_direction).
                     float x = format.Alignment == StringAlignment.Near ? dx : format.Alignment == StringAlignment.Far ? dx + box.Width : dx + box.Width / 2;
-                    g.DrawString(label.Text, FontOf(em), brush, new PointF(x, dy), format);
+                    Font font = FontOf(em);
+                    if (label.Halo && !over.HasValue)
+                    {
+                        // The halo (#141 phase 2): the glyphs' outline, stroked in the paper under the text, where it is laid out
+                        // and turned the same way, so what is drawn under the letters passes behind them.
+                        using (var outline = new GraphicsPath())
+                        {
+                            outline.AddString(label.Text, font.FontFamily, (int)font.Style, font.Size, new PointF(x, dy), format);
+                            g.DrawPath(pens.Get(palette.Background, view.DeviceLength(2 * Label.HaloDip, SizeUnit.Device), LineKind.Solid), outline);
+                        }
+                    }
+
+                    g.DrawString(label.Text, font, brush, new PointF(x, dy), format);
                 }
             }
             finally

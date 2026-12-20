@@ -57,8 +57,8 @@ secondary axis at a constant or varying offset; crossfall and surfacing by stati
 from templates; placements and supports by road station; the level comparison as information; the Report and Points
 sheets. Inputs live in the user's workbook, edited in one StationX window built on the mbi.platform shell.
 
-**The data model (2).** Eight Excel tables, `StationX_Project` (settings, the road axis start, the table layout
-version), `StationX_AxisElements`, `StationX_Offsets`, `StationX_Profile`, `StationX_RoadSurface`,
+**The data model (2).** Eight Excel tables, `StationX_Project` (settings, the alignment's start, the table layout
+version), `StationX_Alignment`, `StationX_Offsets`, `StationX_Profile`, `StationX_RoadSurface`,
 `StationX_SectionPoints`, `StationX_SectionTemplates` and `StationX_Placements`, each column with its unit, type,
 blank meaning and rule. Inputs only, no derived values; order from keys or a "No." column, never from row position,
 so a sort changes nothing; sides as words beside signed offsets (R13). Everything that matters is visible: no hidden
@@ -81,7 +81,7 @@ series; exact circles; a safeguarded inverse; signatures for every module, from 
 `ProjectCalculator`. An availability graph makes ruling 4 exact: an Error blocks only its outputs, so levels still
 compute when the road axis is broken, and R13's conflict on SEC06 blocks that section's points and nothing else.
 
-**Checks and results (5, 6).** 80 rules in 13 families, each with what it reads, its severity, what an Error blocks,
+**Checks and results (5, 6).** 81 rules in 13 families, each with what it reads, its severity, what an Error blocks,
 its fix control and draft wording: S-01 is the side-against-offset Error; L-01, a level that differs from the
 drawing, is Info and never an error. The Report and Points sheets carry a stamp (time as ISO 8601 text, input and
 output fingerprints, versions), are rewritten whole, and print one page wide with the calculation time as literal
@@ -238,8 +238,8 @@ buttons on, one tab colour shared by every StationX sheet, and no protection (R2
 
 | Table (Excel table name) | Sheet (draft) | Holds |
 |---|---|---|
-| `StationX_Project` | StationX Project | project settings, the road axis start, the table layout version |
-| `StationX_AxisElements` | StationX Axis | the road axis's horizontal elements |
+| `StationX_Project` | StationX Project | project settings, the alignment's start, the table layout version |
+| `StationX_Alignment` | StationX Alignment | the alignment's horizontal elements |
 | `StationX_Offsets` | StationX Offsets | secondary axes (the bridge axis) as offsets from the road axis by station |
 | `StationX_Profile` | StationX Profile | the vertical alignment as PVIs with their curves |
 | `StationX_RoadSurface` | StationX Surface | crossfall and surfacing by station |
@@ -267,17 +267,17 @@ read). One row per setting:
 | Project name | text | | no | blank | shown in the window title and on the Report |
 | Coordinate system | text | | no | blank | free text for later exports; no transformation (decisions file, defaults) |
 | Matching tolerance | number | m | no | 0.030 | 0 < t ≤ 1; otherwise G-01 and the default is used (decisions file, defaults) |
-| Road axis name | text | | no | blank | label on the Report and the drawings |
-| Road axis start station | number | m | yes | | finite |
-| Road axis start E | number | m | yes | | finite |
-| Road axis start N | number | m | yes | | finite |
-| Road axis start azimuth | number | ° clockwise from north | yes | | finite; normalised to [0, 360) |
+| Alignment name | text | | no | blank | label on the Report and the drawings |
+| Alignment start station | number | m | yes | | finite |
+| Alignment start E | number | m | yes | | finite |
+| Alignment start N | number | m | yes | | finite |
+| Alignment start azimuth | number | ° clockwise from north | yes | | finite; normalised to [0, 360) |
 | Table layout version | integer | | yes | written by StationX | a version StationX knows (T-05 to T-07) |
 
 Settings are matched by their text, trimmed, ignoring case. An unknown setting is kept (T-04, Info); a setting
 written twice is T-03 (Error for what it feeds).
 
-#### T2 `StationX_AxisElements`
+#### T2 `StationX_Alignment`
 
 | Column | Type | Unit | Req. | Blank | Rule |
 |---|---|---|---|---|---|
@@ -449,7 +449,7 @@ internally".
 | Table | Key | Order taken from | Referenced by |
 |---|---|---|---|
 | T1 Project | Setting | none | |
-| T2 AxisElements | No. | No. ascending | |
+| T2 Alignment | No. | No. ascending | |
 | T3 Offsets | (Axis, Station) | Station within an axis | T8.Axis |
 | T4 Profile | Station | Station | |
 | T5 RoadSurface | Station | Station | |
@@ -1273,7 +1273,7 @@ namespace mbi.stationx.core.model
 {
     public sealed class ProjectInput
     {
-        public ProjectSettings Settings { get; }                 // name, coordinate system, tolerance, road axis name
+        public ProjectSettings Settings { get; }                 // name, coordinate system, tolerance, alignment name
         public alignment.AlignmentStart RoadStart { get; }       // null when missing (H-01)
         public IReadOnlyList<alignment.HorizontalElement> Elements { get; }
         public IReadOnlyList<SecondaryAxisInput> SecondaryAxes { get; }      // name and offset rows
@@ -1457,7 +1457,7 @@ block it, directly or through what it needs (R4).
 | PlacementElevation (name) | Profile, RoadSurface and AxisOffsets at its station | P-01, P-04, A-01, A-04, A-06 |
 | PlacementPoints (name) | Section; E, N need PlacementPlan; Z needs PlacementElevation, and also PlacementPlan when skewed | P-06; per point: P-03 (a skewed point beyond the road axis's ends), X-03 (a point's station outside the surface rows) |
 | SupportLevels (name) | Profile, RoadSurface, AxisOffsets at its station; its level data | P-01, P-04, P-07, A-01, A-04, A-06 |
-| Editing | an editable workbook at the current layout | T-05, T-06, T-07 (Protected View and legacy shared workbooks never reach a window: D-S4) |
+| Editing | an editable workbook at this build's layout | T-05, T-06, T-07 (Protected View and legacy shared workbooks never reach a window: D-S4) |
 | Calculation | a layout this build knows | T-05, T-07 |
 
 Two consequences the owner can see in the samples:
@@ -1521,7 +1521,7 @@ calculation moves; reads stay on Excel's thread.
 |---|---|---|---|---|---|---|
 | T-01 | A StationX table is missing | the workbook's tables and headers | Error | everything the table feeds (T1: the road axis start and the settings; T2: RoadAxis; T3: AxisOffsets; T4: Profile; T5: RoadSurface; T6, T7: their sections; T8: no placements) | "Rename table 'Table3' to StationX_Profile", one per header-signature candidate (2.4); otherwise "Restore the table" (empty, with its headers) | "The profile table is missing. Rename the table that holds the profile, or restore an empty one." |
 | T-02 | A required column is missing | headers | Error | the table's outputs | "Rename 'Elevation(m)' to 'Elevation'" when a header differs only in case, spaces or punctuation; otherwise "Add the column" | "The Profile table has no Elevation column." |
-| T-03 | A setting written twice in T1 | T1 | Error | what the setting feeds | "Go to" both rows | "Road axis start E is set twice. Keep one value." |
+| T-03 | A setting written twice in T1 | T1 | Error | what the setting feeds | "Go to" both rows | "Alignment start E is set twice. Keep one value." |
 | T-04 | A column or setting StationX does not know | headers, T1 | Info | | none needed: it is kept and ignored | "Column Notes isn't used by StationX. It's kept as it is." |
 | T-05 | The table layout version is missing or unreadable | T1 | Error | Calculation, Editing | "Finish creating the project" when the tables carry version 1's headers (a creation cut off, 2.9); otherwise "Go to" the setting | "The project's table layout version is missing." |
 | T-06 | The layout is older than this build's | T1 | Warning | Editing, until upgraded | "Upgrade tables" (confirmed) | "This project uses an older table layout. Upgrade the tables to edit it; older versions of StationX can't edit it after that." |
@@ -1759,9 +1759,9 @@ schema host refused every connection.
 |---|---|---|
 | `Units/Metric`, `linearUnit` and `elevationUnit` | metres | "meter" only in phase 1; any other unit (the InfraModel schema's `metLinear` enumeration also has millimeter, centimeter, kilometer; Imperial files have their own element) is I-02, nothing imported |
 | `Alignments/Alignment` (name, `staStart`) | the road axis | the user chooses one when there are several |
-| `Alignment@staStart` | T1 Road axis start station | the measured station of the first point |
-| the first element's `Start` ("northing easting") | T1 Road axis start E, N | north first in LandXML: swapped (`facts-geometry.md` 6) |
-| start direction | T1 Road axis start azimuth | **computed from coordinates**, never read from `dir`, whose sense of rotation is not stated (`facts-geometry.md` 6): a line from Start to End; a curve perpendicular to Start-Center, turned by `rot`; a spiral from Start to its PI, which lies on the start tangent |
+| `Alignment@staStart` | T1 Alignment start station | the measured station of the first point |
+| the first element's `Start` ("northing easting") | T1 Alignment start E, N | north first in LandXML: swapped (`facts-geometry.md` 6) |
+| start direction | T1 Alignment start azimuth | **computed from coordinates**, never read from `dir`, whose sense of rotation is not stated (`facts-geometry.md` 6): a line from Start to End; a curve perpendicular to Start-Center, turned by `rot`; a spiral from Start to its PI, which lies on the start tangent |
 | `Line` | Straight | length from `length`, else from Start and End |
 | `Curve` (`crvType` "arc" or absent) | Arc | `radius`; Turn from `rot` ("ccw" Left, "cw" Right); `length` as the arc length; "chord" is I-04 |
 | `Spiral spiType="clothoid"` | Clothoid | `radiusStart`, `radiusEnd`, "INF" as blank (infinite); Turn from `rot`; `length`. Any other `spiType` (16 values exist, `facts-geometry.md` 6) is I-05, naming the type |
