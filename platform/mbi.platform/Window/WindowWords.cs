@@ -47,23 +47,23 @@ namespace mbi.platform.window
                 case WindowButtons.AccountId: return "Account";
                 // D1, A2.4 and the menus G5 and G6 (W-S6 part 4, #900): Claude's own words, as the owner's screenshot shows
                 // them (#306 -7749688133) and the study lists them (oxygen#7, buttons.md, rows D1, G5, G6).
-                case "a2.activity-toggle": return open ? "Hide activity" : "Show activity";
-                case "d1.open-tab": return "Open a tab";
-                case "d1.move": return "Move to";
-                case "d1.side-pane-toggle": return open ? "Hide side pane" : "Show side pane";
-                case "d2.title": return "Tab menu";
-                case "g5.changes": return "Changes";
-                case "g5.browser": return "Browser";
-                case "g5.files": return "Files";
-                case "g5.terminal": return "Terminal";
-                case "g5.side-chat": return "Side chat";
-                case "g5.artifacts": return "Artifacts";
-                case "g6.left": return "Left";
-                case "g6.right": return "Right";
-                case "g6.top": return "Top";
-                case "g6.bottom": return "Bottom";
-                case "g6.expand": return open ? "Restore" : "Expand";
-                case "g6.new-window": return "Move to new window";
+                case WindowButtons.ActivityToggleId: return open ? "Hide activity" : "Show activity";
+                case WindowButtons.OpenTabId: return "Open a tab";
+                case WindowButtons.MoveId: return "Move to";
+                case WindowButtons.SidePaneToggleId: return open ? "Hide side pane" : "Show side pane";
+                case WindowButtons.TabMenuId: return "Tab menu";
+                case WindowButtons.ChangesTabId: return "Changes";
+                case WindowButtons.BrowserTabId: return "Browser";
+                case WindowButtons.FilesTabId: return "Files";
+                case WindowButtons.TerminalTabId: return "Terminal";
+                case WindowButtons.SideChatTabId: return "Side chat";
+                case WindowButtons.ArtifactsTabId: return "Artifacts";
+                case WindowButtons.PaneLeftId: return "Left";
+                case WindowButtons.PaneRightId: return "Right";
+                case WindowButtons.PaneTopId: return "Top";
+                case WindowButtons.PaneBottomId: return "Bottom";
+                case WindowButtons.ExpandId: return open ? "Restore" : "Expand";
+                case WindowButtons.NewWindowId: return "Move to new window";
                 default: return id;
             }
         }

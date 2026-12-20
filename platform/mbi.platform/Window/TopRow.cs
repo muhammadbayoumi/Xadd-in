@@ -237,9 +237,10 @@ namespace mbi.platform.window
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
                 // A panel's toggle shows that its panel is open, raised as the open tab is (#900 stage 5, should 3).
-                if (item is ToolStripButton toggle && (slot.Id == "a2.activity-toggle" || slot.Id == "d1.side-pane-toggle"))
+                bool? panelOpen = PanelOpen(slot.Id);
+                if (item is ToolStripButton toggle && panelOpen.HasValue)
                 {
-                    toggle.Checked = OpenOf(slot.Id);
+                    toggle.Checked = panelOpen.Value;
                     toggle.AccessibleRole = AccessibleRole.CheckButton;
                 }
                 _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, OpenOf(slot.Id)), _theme, _dpi));
@@ -258,9 +259,19 @@ namespace mbi.platform.window
             switch (id)
             {
                 case WindowButtons.SidebarToggleId: return _sidebarOpen;
-                case "a2.activity-toggle": return _activityOpen;
-                case "d1.side-pane-toggle": return _paneOpen;
-                default: return false;
+                default: return PanelOpen(id) ?? false;
+            }
+        }
+
+        // Whether a panel's toggle's panel is open, or null where the id is not a panel's toggle: the one place that
+        // decides which ids are the panels' toggles, for their check and their words (#982's gate, quality SHOULD-3).
+        private bool? PanelOpen(string id)
+        {
+            switch (id)
+            {
+                case WindowButtons.ActivityToggleId: return _activityOpen;
+                case WindowButtons.SidePaneToggleId: return _paneOpen;
+                default: return null;
             }
         }
 

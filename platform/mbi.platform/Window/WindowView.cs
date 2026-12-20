@@ -75,22 +75,22 @@ namespace mbi.platform.window
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
-            var a2 = new ButtonPart("A2", id => id == "a2.activity-toggle" ? new ButtonAction(ToggleActivity) : null);
-            _activityToggle = a2["a2.activity-toggle"];
+            var a2 = new ButtonPart("A2", id => id == WindowButtons.ActivityToggleId ? new ButtonAction(ToggleActivity) : null);
+            _activityToggle = a2[WindowButtons.ActivityToggleId];
             _d1 = new ButtonPart("D1", id =>
-                id == "d1.open-tab" ? new ButtonAction(() => ShowMenu("d1.open-tab"))
-                : id == "d1.move" ? new ButtonAction(() => ShowMenu("d1.move"))
-                : id == "d1.side-pane-toggle" ? new ButtonAction(TogglePane)
+                id == WindowButtons.OpenTabId ? new ButtonAction(() => ShowMenu(WindowButtons.OpenTabId))
+                : id == WindowButtons.MoveId ? new ButtonAction(() => ShowMenu(WindowButtons.MoveId))
+                : id == WindowButtons.SidePaneToggleId ? new ButtonAction(TogglePane)
                 : null);
             _d2 = new ButtonPart("D2", id => null);
             _g5 = new ButtonPart("G5", id => null);
             // G6.1: left and right act, top and bottom wait (owner, #900); G6.2 acts; G6.3 waits by its row.
             _g6 = new ButtonPart("G6", id =>
-                id == "g6.left" ? new ButtonAction(() => _width.Change(s => s.PlacePane(true)))
-                : id == "g6.right" ? new ButtonAction(() => _width.Change(s => s.PlacePane(false)))
-                : id == "g6.expand" ? new ButtonAction(() => ToggleExpand())
+                id == WindowButtons.PaneLeftId ? new ButtonAction(() => _width.Change(s => s.PlacePane(true)))
+                : id == WindowButtons.PaneRightId ? new ButtonAction(() => _width.Change(s => s.PlacePane(false)))
+                : id == WindowButtons.ExpandId ? new ButtonAction(() => ToggleExpand())
                 : null);
-            _top.PutPanelToggles(_activityToggle, _d1["d1.side-pane-toggle"]);
+            _top.PutPanelToggles(_activityToggle, _d1[WindowButtons.SidePaneToggleId]);
             _status = new StatusLine(theme);
             _page = new PageArea(theme, theme.Page, api);
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
@@ -100,7 +100,7 @@ namespace mbi.platform.window
             _width.Sidebar.Controls.Add(_sidebar);
             // D1 lies in the pane, above D2, on either side of the page (the owner's «الخيار 1 (موصى به)», #900).
             _pane = new SidePaneView(theme) { Dock = DockStyle.Fill };
-            _pane.PutButtons(_d1["d1.open-tab"], _d1["d1.move"]);
+            _pane.PutButtons(_d1[WindowButtons.OpenTabId], _d1[WindowButtons.MoveId]);
             _width.SidePane.Controls.Add(_pane);
             _activity = new ActivityView(theme) { Dock = DockStyle.Fill };
             _width.ActivityPanel.Controls.Add(_activity);
@@ -224,7 +224,7 @@ namespace mbi.platform.window
                 _tabBodies[tabId] = body;
             }
             _openTab = tabId;
-            _pane.Show(tab, _d2["d2.title"], body);
+            _pane.Show(tab, _d2[WindowButtons.TabMenuId], body);
             _pane.ShowTabs(content.Tabs, _openTab, OpenTab);
             if (!_width.SidePaneOpen) _width.Change(s => s.OpenSidePane());
         }
@@ -332,14 +332,14 @@ namespace mbi.platform.window
             if (_openTab != null && !(content.Tab(_openTab)?.IsActive ?? false))
             {
                 _openTab = null;
-                _pane.Show(null, _d2["d2.title"], null);
+                _pane.Show(null, _d2[WindowButtons.TabMenuId], null);
                 if (_width.SidePaneOpen) _width.Change(s => s.CloseSidePane());
             }
             else if (_openTab != null)
             {
                 Control body;
                 _tabBodies.TryGetValue(_openTab, out body);
-                _pane.Show(content.Tab(_openTab), _d2["d2.title"], body);
+                _pane.Show(content.Tab(_openTab), _d2[WindowButtons.TabMenuId], body);
             }
             _pane.ShowTabs(content.Tabs, _openTab, OpenTab);
         }
@@ -359,7 +359,7 @@ namespace mbi.platform.window
             _menu?.Dispose();
             foreach (Image i in _menuImages) i.Dispose();
             _menuImages.Clear();
-            _menu = buttonId == "d1.open-tab"
+            _menu = buttonId == WindowButtons.OpenTabId
                 ? PaneMenus.TabKinds(_shown?.Tabs ?? new SideTab[0], _openTab, _g5, OpenTab, _theme, _window.Dpi, _menuImages)
                 : PaneMenus.MoveTo(_g6, _width.PaneOnLeft, _width.Expanded, _theme, _window.Dpi, _menuImages);
             ToolStripItem button = _pane.Tabs.Items[buttonId];

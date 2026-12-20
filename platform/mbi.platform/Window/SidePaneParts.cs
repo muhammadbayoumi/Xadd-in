@@ -66,10 +66,14 @@ namespace mbi.platform.window
                 AccessibleName = "Tab toolbar",
                 ShowItemToolTips = true,
             };
-            _title = new ToolStripLabel { Name = "d2.title-text" };
-            _menu = new ToolStripButton { Name = "d2.title", DisplayStyle = ToolStripItemDisplayStyle.Image, AutoSize = false, AutoToolTip = false, ImageScaling = ToolStripItemImageScaling.None };
+            _title = new ToolStripLabel { Name = WindowButtons.TabTitleName };
+            _menu = new ToolStripButton
+            {
+                Name = WindowButtons.TabMenuId, DisplayStyle = ToolStripItemDisplayStyle.Image, AutoSize = false,
+                AutoToolTip = false, ImageScaling = ToolStripItemImageScaling.None,
+            };
             // The tab's main button: a plain toolbar text button until the window has a primary role (stage 6, point 1).
-            _main = new ToolStripButton { Name = "d2.main", DisplayStyle = ToolStripItemDisplayStyle.Text, Alignment = ToolStripItemAlignment.Right, AutoToolTip = false };
+            _main = new ToolStripButton { Name = WindowButtons.TabMainName, DisplayStyle = ToolStripItemDisplayStyle.Text, Alignment = ToolStripItemAlignment.Right, AutoToolTip = false };
             _main.Click += (s, e) =>
             {
                 _mainSlot?.Press();
@@ -449,24 +453,25 @@ namespace mbi.platform.window
         public static ContextMenuStrip MoveTo(ButtonPart g6, bool paneLeft, bool expanded, WindowTheme theme, int dpi, List<Image> images)
         {
             ContextMenuStrip menu = New("Move to", theme, dpi);
-            menu.Items.Add(new ToolStripLabel("Move to") { Name = "g6.heading", ForeColor = theme.MutedForeground });
+            menu.Items.Add(new ToolStripLabel("Move to") { Name = WindowButtons.MoveToHeadingName, ForeColor = theme.MutedForeground });
             foreach (ButtonSlot slot in g6.Places)
             {
-                bool open = slot.Id == "g6.expand" && expanded;
+                bool open = slot.Id == WindowButtons.ExpandId && expanded;
                 ToolStripMenuItem item = Slot(slot, open, theme, dpi, images);
                 // The four places are one choice: a radio bullet marks the pane's (#900 stage 5, could 8).
-                if (slot.Id == "g6.left" || slot.Id == "g6.right" || slot.Id == "g6.top" || slot.Id == "g6.bottom")
+                if (slot.Id == WindowButtons.PaneLeftId || slot.Id == WindowButtons.PaneRightId
+                    || slot.Id == WindowButtons.PaneTopId || slot.Id == WindowButtons.PaneBottomId)
                 {
                     item.AccessibleRole = AccessibleRole.RadioButton;
-                    item.Checked = slot.Id == "g6.left" ? paneLeft : slot.Id == "g6.right" && !paneLeft;
+                    item.Checked = slot.Id == WindowButtons.PaneLeftId ? paneLeft : slot.Id == WindowButtons.PaneRightId && !paneLeft;
                 }
-                if (slot.Id == "g6.expand")
+                if (slot.Id == WindowButtons.ExpandId)
                 {
                     item.Checked = expanded;
                     // Claude's shortcut for Expand, as the owner's screenshot shows it (#306 -7749688133).
                     item.ShortcutKeyDisplayString = "Ctrl+Shift+\\";
                 }
-                if (slot.Id == "g6.expand" || slot.Id == "g6.new-window") menu.Items.Add(new ToolStripSeparator());
+                if (slot.Id == WindowButtons.ExpandId || slot.Id == WindowButtons.NewWindowId) menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(item);
             }
             return menu;

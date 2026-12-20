@@ -51,6 +51,68 @@ namespace mbi.window.core
         /// <summary>B2.1's id: the account button, which opens the account menu G4.</summary>
         public const string AccountId = "b2.account";
 
+        /// <summary>A2.4's id: the Activity toggle, which opens and closes D5.</summary>
+        public const string ActivityToggleId = "a2.activity-toggle";
+
+        /// <summary>D1.3's id: Open a tab, which opens the menu G5.</summary>
+        public const string OpenTabId = "d1.open-tab";
+
+        /// <summary>D1.4's id: Move, which opens the menu G6.</summary>
+        public const string MoveId = "d1.move";
+
+        /// <summary>D1.5's id: the side pane's toggle.</summary>
+        public const string SidePaneToggleId = "d1.side-pane-toggle";
+
+        /// <summary>D2.1's id: the ⌄ beside the open tab's title, which opens the tab's menu.</summary>
+        public const string TabMenuId = "d2.title";
+
+        /// <summary>
+        /// Not a place of the table: the name of D2's label that holds the open tab's title, beside <see cref="TabMenuId"/>.
+        /// </summary>
+        public const string TabTitleName = "d2.title-text";
+
+        /// <summary>Not a place of the table: the name of D2's button that holds the open tab's main button.</summary>
+        public const string TabMainName = "d2.main";
+
+        /// <summary>G5.2's id: the Changes tab.</summary>
+        public const string ChangesTabId = "g5.changes";
+
+        /// <summary>G5.3's id: the Browser tab.</summary>
+        public const string BrowserTabId = "g5.browser";
+
+        /// <summary>G5.4's id: the Files tab.</summary>
+        public const string FilesTabId = "g5.files";
+
+        /// <summary>G5.5's id: the Terminal tab.</summary>
+        public const string TerminalTabId = "g5.terminal";
+
+        /// <summary>G5.6's id: the Side chat tab.</summary>
+        public const string SideChatTabId = "g5.side-chat";
+
+        /// <summary>G5.7's id: the Artifacts tab.</summary>
+        public const string ArtifactsTabId = "g5.artifacts";
+
+        /// <summary>Not a place of the table: the name of G6's heading, «Move to».</summary>
+        public const string MoveToHeadingName = "g6.heading";
+
+        /// <summary>G6.1's first id: the pane on the page's left.</summary>
+        public const string PaneLeftId = "g6.left";
+
+        /// <summary>G6.1's second id: the pane on the page's right.</summary>
+        public const string PaneRightId = "g6.right";
+
+        /// <summary>G6.1's third id: the pane above the page.</summary>
+        public const string PaneTopId = "g6.top";
+
+        /// <summary>G6.1's fourth id: the pane under the page.</summary>
+        public const string PaneBottomId = "g6.bottom";
+
+        /// <summary>G6.2's id: Expand, which gives the pane the page's width too, and Restore.</summary>
+        public const string ExpandId = "g6.expand";
+
+        /// <summary>G6.3's id: Move to new window.</summary>
+        public const string NewWindowId = "g6.new-window";
+
         private static readonly ButtonRow[] List =
         {
             Fixed("A1.1", decided: false, Button(MenuId, "menu")),
@@ -61,7 +123,7 @@ namespace mbi.window.core
             Fixed("A2.1", decided: true, Button("a2.title", "chevron-down")),
             PerProduct("A2.2", decided: true, Button("a2.main")),
             PerProduct("A2.3", decided: false, Button("a2.share", "upload")),
-            Fixed("A2.4", decided: true, Button("a2.activity-toggle", "list")),
+            Fixed("A2.4", decided: true, Button(ActivityToggleId, "list")),
             // ⋯ More: the open page's further actions, Recognize again for RebarX; not in G1 (#526).
             PerProduct("A2.5", decided: true, Button("a2.more", "ellipsis")),
             // Minimize, maximize or restore, close: three buttons, and Windows' own.
@@ -80,10 +142,10 @@ namespace mbi.window.core
             // The tabs, one for each open tab, and a chevron beside some kinds of tab.
             Fixed("D1.1", decided: true),
             PerProduct("D1.2", decided: false),
-            Fixed("D1.3", decided: true, Button("d1.open-tab", "plus")),
-            Fixed("D1.4", decided: true, Button("d1.move", "maximize-2")),
-            Fixed("D1.5", decided: true, Button("d1.side-pane-toggle", "panel-right")),
-            PerProduct("D2.1", decided: true, Button("d2.title", "chevron-down")),
+            Fixed("D1.3", decided: true, Button(OpenTabId, "plus")),
+            Fixed("D1.4", decided: true, Button(MoveId, "maximize-2")),
+            Fixed("D1.5", decided: true, Button(SidePaneToggleId, "panel-right")),
+            PerProduct("D2.1", decided: true, Button(TabMenuId, "chevron-down")),
             Own("D2.2"),
             // One row for each running job, with its Cancel and what it made.
             PerProduct("D5.1", decided: true),
@@ -138,16 +200,16 @@ namespace mbi.window.core
             Own("G4.9"),
             PerProduct("G4.10", decided: false, Button("g4.log-out", "log-out")),
             Own("G5.1"),
-            PerProduct("G5.2", decided: false, Button("g5.changes", "diff")),
-            PerProduct("G5.3", decided: false, Button("g5.browser", "globe")),
-            PerProduct("G5.4", decided: false, Button("g5.files", "folder")),
-            PerProduct("G5.5", decided: false, Button("g5.terminal", "terminal")),
-            PerProduct("G5.6", decided: false, Button("g5.side-chat", "messages-square")),
-            PerProduct("G5.7", decided: false, Button("g5.artifacts", "layers-2")),
+            PerProduct("G5.2", decided: false, Button(ChangesTabId, "diff")),
+            PerProduct("G5.3", decided: false, Button(BrowserTabId, "globe")),
+            PerProduct("G5.4", decided: false, Button(FilesTabId, "folder")),
+            PerProduct("G5.5", decided: false, Button(TerminalTabId, "terminal")),
+            PerProduct("G5.6", decided: false, Button(SideChatTabId, "messages-square")),
+            PerProduct("G5.7", decided: false, Button(ArtifactsTabId, "layers-2")),
             Fixed("G6.1", decided: true,
-                Button("g6.left", "panel-left"), Button("g6.right", "panel-right"), Button("g6.top", "panel-top"), Button("g6.bottom", "panel-bottom")),
-            Fixed("G6.2", decided: true, Button("g6.expand", "maximize-2")),
-            Fixed("G6.3", decided: false, Button("g6.new-window", "app-window")),
+                Button(PaneLeftId, "panel-left"), Button(PaneRightId, "panel-right"), Button(PaneTopId, "panel-top"), Button(PaneBottomId, "panel-bottom")),
+            Fixed("G6.2", decided: true, Button(ExpandId, "maximize-2")),
+            Fixed("G6.3", decided: false, Button(NewWindowId, "app-window")),
             // File, Edit, View, Go, Help: five items, each opening a submenu. The study's chevron-right is the submenu's sign, not a glyph.
             Fixed("G7.1", decided: false, Button("g7.file"), Button("g7.edit"), Button("g7.view"), Button("g7.go"), Button("g7.help")),
         };
