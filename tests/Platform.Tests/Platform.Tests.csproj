@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.cad\mbi.cad.csproj" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
