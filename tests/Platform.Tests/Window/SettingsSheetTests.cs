@@ -138,6 +138,22 @@ namespace Platform.Tests.Window
                 Assert.Equal(DpiScale.ToPixels(SettingsSheet.HeaderHeight, dpi), Header(sheet).Height);
         }
 
+        // F2's width, the x's 28 and the title's 16 scale with the DPI too (gate of #1135, tests SHOULD-3).
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void F2_the_close_button_and_the_title_scale(int dpi)
+        {
+            using (SettingsSheet sheet = Sheet(dpi: dpi))
+            {
+                Assert.Equal(DpiScale.ToPixels(SettingsSheet.NavWidth, dpi), sheet.Sections.Width);
+                int side = DpiScale.ToPixels(28, dpi);
+                Assert.Equal(new Size(side, side), CloseStrip(sheet).Items["f1.close"].Size);
+                Assert.Equal(GraphicsUnit.Pixel, Title(sheet).Font.Unit);
+                Assert.Equal(DpiScale.ToPixels(16, dpi), Title(sheet).Font.Size);
+            }
+        }
+
         [Theory]
         [MemberData(nameof(Placements))]
         public void Place_centres_the_sheet_inside_its_insets(int dpi, Rectangle under, Rectangle expected)
@@ -160,8 +176,9 @@ namespace Platform.Tests.Window
                 Assert.False(sheet.Place(new Rectangle(300, 345, 1100, 555)));
                 Assert.Equal(before.Size, sheet.Size);
                 Assert.NotEqual(before.Location, sheet.Location);
-                // Another size.
+                // Another size: the width, then the height alone (gate of #1135, tests SHOULD-1).
                 Assert.True(sheet.Place(new Rectangle(300, 345, 700, 555)));
+                Assert.True(sheet.Place(new Rectangle(300, 345, 700, 600)));
             }
         }
 
@@ -316,9 +333,14 @@ namespace Platform.Tests.Window
         {
             using (SettingsSheet sheet = Sheet())
             {
-                ToolStripItem close = CloseStrip(sheet).Items["f1.close"];
+                ToolStrip strip = CloseStrip(sheet);
+                ToolStripItem close = strip.Items["f1.close"];
                 Image before = close.Image;
+                // The strip draws with the window's renderer, made again for the new theme (gate of #1135, tests SHOULD-2).
+                ToolStripRenderer renderer = Assert.IsType<WindowRenderer>(strip.Renderer);
                 sheet.ApplyTheme(Theme("clay.dark"));
+                Assert.IsType<WindowRenderer>(strip.Renderer);
+                Assert.NotSame(renderer, strip.Renderer);
                 Assert.NotSame(before, close.Image);
                 Assert.NotNull(close.Image);
                 // The old one is freed once the new one is in place.
