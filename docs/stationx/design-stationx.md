@@ -1191,9 +1191,9 @@ blocking rule ids beside them (R4); the Points sheet shows the same rows (sectio
 namespace mbi.stationx.core.tables
 {
     /// One table as read: header texts and the body exactly as Value2 returned it, 0-based [row, column].
-    public sealed class RawTable
+    public sealed class InputTable
     {
-        public RawTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas) { ... }
+        public InputTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas) { ... }
         public string Name { get; }
         public IReadOnlyList<string> Headers { get; }
         public object[,] Body { get; }              // double, string, bool, null, or an Int32 error code; a copy the core never changes
@@ -1256,14 +1256,14 @@ namespace mbi.stationx.core.tables
     public static class ProjectReader
     {
         /// tables: the StationX tables found, by schema name (a missing table is absent). Pure.
-        public static ReadOutcome Read(IReadOnlyDictionary<string, RawTable> tables, TableFrame frame) { ... }
+        public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame) { ... }
     }
 
     public sealed class LayoutStep { ... }          // AddColumn, RenameHeader, AddTable; applied through the shell (SR-h)
 
     public static class Migrations
     {
-        public static IReadOnlyDictionary<string, RawTable> ToCurrent(IReadOnlyDictionary<string, RawTable> tables,
+        public static IReadOnlyDictionary<string, InputTable> ToCurrent(IReadOnlyDictionary<string, InputTable> tables,
                                                                       int fromVersion) { ... }   // in memory (2.8)
         public static IReadOnlyList<LayoutStep> StepsFrom(int fromVersion) { ... }
     }
@@ -1446,7 +1446,7 @@ block it, directly or through what it needs (R4).
 
 | Output (`OutputKind`, subject) | Needs | Blocked directly by |
 |---|---|---|
-| RoadAxis | T1 road axis start, T2 | T-01, T-02 or C rules on those cells; H-01 to H-03, H-05 |
+| RoadAxis | T1 road axis start, T2 | T-01, T-02 or C rules on those cells; H-01 to H-03, H-05, H-06; C-04 on an element's turn |
 | Profile | T4 | V-01 to V-05, V-07 |
 | RoadSurface | T5 | X-01, X-02 (Error forms), X-04 |
 | AxisOffsets (axis) | T3 rows of the axis | A-03 (and A-02 if D6 extends R13 to these offsets) |
@@ -1457,8 +1457,8 @@ block it, directly or through what it needs (R4).
 | PlacementElevation (name) | Profile, RoadSurface and AxisOffsets at its station | P-01, P-04, A-01, A-04, A-06 |
 | PlacementPoints (name) | Section; E, N need PlacementPlan; Z needs PlacementElevation, and also PlacementPlan when skewed | P-06; per point: P-03 (a skewed point beyond the road axis's ends), X-03 (a point's station outside the surface rows) |
 | SupportLevels (name) | Profile, RoadSurface, AxisOffsets at its station; its level data | P-01, P-04, P-07, A-01, A-04, A-06 |
-| Editing | an editable workbook at the current layout | T-06, T-07 (Protected View and legacy shared workbooks never reach a window: D-S4) |
-| Calculation | a layout this build knows | T-07 |
+| Editing | an editable workbook at the current layout | T-05, T-06, T-07 (Protected View and legacy shared workbooks never reach a window: D-S4) |
+| Calculation | a layout this build knows | T-05, T-07 |
 
 Two consequences the owner can see in the samples:
 
@@ -1535,7 +1535,7 @@ calculation moves; reads stay on Excel's thread.
 | C-01 | Text where a number is expected | the cell | Error | what the row feeds | "Change to 12.5" when exactly one reading exists (shown in the label); otherwise "Go to" | "Elevation in row 7 is text, not a number." |
 | C-02 | A required value is blank | the cell | Error | what the row feeds | "Go to"; or a derived value where one exists ("Set side to Right", from the sign of dX) | "Element 3 has no length." |
 | C-03 | An Excel error value | the cell | Error | what the row feeds | "Go to" | "Radius in row 4 shows #REF!. Enter a number." |
-| C-04 | A value outside what is possible (length or radius ≤ 0, thickness or depth ≤ 0, bearing height < 0) | the cell | Error | what the row feeds | "Go to" | "Length must be greater than 0." |
+| C-04 | A value outside what is possible (radius ≤ 0, an element turning more than a full circle, thickness or depth ≤ 0, bearing height < 0); a length ≤ 0 is H-03 | the cell | Error | what the row feeds | "Go to" | "Radius must be greater than 0." |
 | C-05 | Formulas in an input table | the table's formula flag | Warning | | "Convert to values" (confirmed; writes the current values over the formulas) | "The profile has formulas. StationX uses their last calculated values, which can be out of date in manual calculation." |
 | C-06 | A choice StationX does not recognise | the cell | Error | what the row feeds | "Change to Straight" when the text is one letter away from a choice; otherwise "Go to" | "Type 'Straigt' isn't a choice. Use Straight, Arc or Clothoid." |
 
@@ -1554,6 +1554,7 @@ calculation moves; reads stay on Excel's thread.
 | H-03 | A length of zero or less | T2 | Error | RoadAxis | "Go to" | "Element 5 has no length. Enter a length greater than 0, or delete the element." |
 | H-04 | A clothoid's radius at a joint differs from its neighbour's | T2, adjacent rows | Warning | | "Set start radius to 350.000" (the neighbour's) | "Element 3 starts at R 300.000, but element 2 ends at R 350.000." |
 | H-05 | "No." blank or shared | T2 | Error | RoadAxis | "Renumber in row order" (the label shows the new numbers) | "Elements 3 and 4 share No. 3." |
+| H-06 | The alignment has no elements | T2 | Error | RoadAxis | "Go to" | "The alignment has no elements. Add at least one element." |
 
 #### V: the profile
 
