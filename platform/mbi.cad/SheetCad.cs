@@ -424,8 +424,8 @@ namespace mbi.cad
                 }
             }
 
-            // A symbol on paper, as the screen draws it (SceneRenderer.SymbolAt) with y up: a north arrow's filled head and
-            // its N, or a scale bar's line, end ticks and length in metres.
+            // A symbol on paper, from the proportions the screen draws it with (SymbolLayout, y up): a north arrow's filled
+            // head and its N, or a scale bar's line, end ticks and length in metres.
             private void Sign(Symbol symbol, Layer layer, PaperTransform paper)
             {
                 Point2 at = paper.ToPaper(symbol.Anchor);
@@ -434,20 +434,19 @@ namespace mbi.cad
                 {
                     Fill(new[]
                     {
-                        (IReadOnlyList<XYZ>)new[] { new XYZ(x, y + s / 2, 0), new XYZ(x + s / 4, y - s / 2, 0), new XYZ(x, y - s / 4, 0), new XYZ(x - s / 4, y - s / 2, 0) },
+                        (IReadOnlyList<XYZ>)SymbolLayout.NorthArrowHead.Select(p => new XYZ(x + p.Across * s, y + p.Up * s, 0)).ToList(),
                     }, FillPattern.Solid, null, layer, at);
-                    Caption("N", x, y + s / 2, s * 0.4, layer);
+                    Caption("N", x, y + SymbolLayout.NorthArrowHead[0].Up * s, s * SymbolLayout.NorthEm, layer);
                     return;
                 }
 
                 if (symbol.Kind != SymbolKind.ScaleBar)
                     throw new InvalidOperationException("The CAD writer has no drawing for the symbol " + symbol.Kind + ".");
-                double tick = s / 6;
+                double tick = s * SymbolLayout.ScaleBarTick;
                 Add(new CadLine(new XYZ(x, y, 0), new XYZ(x + s, y, 0)), layer, null, LineKind.Solid);
                 Add(new CadLine(new XYZ(x, y - tick, 0), new XYZ(x, y + tick, 0)), layer, null, LineKind.Solid);
                 Add(new CadLine(new XYZ(x + s, y - tick, 0), new XYZ(x + s, y + tick, 0)), layer, null, LineKind.Solid);
-                string metres = Math.Round(s / paper.Scale, 3, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture) + " m";
-                Caption(metres, x + s / 2, y + s / 6, s / 3, layer);
+                Caption(SymbolLayout.ScaleBarText(s / paper.Scale), x + s / 2, y + s * SymbolLayout.ScaleBarTextLift, s * SymbolLayout.ScaleBarEm, layer);
             }
 
             // A symbol's text, its bottom centre at (x, y).

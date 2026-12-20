@@ -316,6 +316,63 @@ namespace Platform.Tests.Cad
             Assert.Equal(20, ring.Radius, 9);
         }
 
+        // One model viewport, as Sample's, holding the given primitives on one layer.
+        private static Sheet With(double exaggeration, params Primitive[] primitives)
+        {
+            var model = new Scene(new Point2(0, 0), new[] { new Layer("only", Bars, primitives, 0) }, exaggeration, "model");
+            return new Sheet(SheetSize.A3, new[] { new Viewport("pile", model, PaperTransform.AtRatio(ModelPaper, 50, exaggeration, new Point2(0, 0))) });
+        }
+
+        [Fact]
+        public void A_north_arrow_takes_the_screens_proportions()
+        {
+            // The anchor (1, 1) falls at (160, 180); 40 DIP is 40 × 25.4 / 96 mm.
+            CadDocument document = SheetCad.Build(With(1, new Symbol(default(EntityRef), SymbolKind.NorthArrow, new Point2(1, 1), 40)));
+            double s = 40 * 25.4 / 96;
+
+            var head = ((Hatch.BoundaryPath.Polyline)document.Entities.OfType<Hatch>().Single().Paths.Single().Edges.Single()).Vertices;
+            Assert.Equal(SymbolLayout.NorthArrowHead.Length, head.Count);
+            for (int i = 0; i < head.Count; i++)
+            {
+                Assert.Equal(160 + SymbolLayout.NorthArrowHead[i].Across * s, head[i].X, 9);
+                Assert.Equal(180 + SymbolLayout.NorthArrowHead[i].Up * s, head[i].Y, 9);
+            }
+
+            MText n = document.Entities.OfType<MText>().Single();
+            Assert.Equal("N", n.Value);
+            Assert.Equal(180 + s / 2, n.InsertPoint.Y, 9);
+            Assert.Equal(s * SymbolLayout.NorthEm * SheetCad.CapHeightPerEm, n.Height, 9);
+        }
+
+        [Fact]
+        public void A_scale_bar_takes_the_screens_proportions_and_text()
+        {
+            CadDocument document = SheetCad.Build(With(1, new Symbol(default(EntityRef), SymbolKind.ScaleBar, new Point2(1, 1), 40)));
+            double s = 40 * 25.4 / 96;
+
+            List<ACadSharp.Entities.Line> lines = document.Entities.OfType<ACadSharp.Entities.Line>().ToList();
+            Assert.Equal(3, lines.Count);
+            ACadSharp.Entities.Line tick = lines.Single(l => l.StartPoint.X == 160 && l.EndPoint.X == 160);
+            Assert.Equal(180 - s * SymbolLayout.ScaleBarTick, tick.StartPoint.Y, 9);
+            Assert.Equal(180 + s * SymbolLayout.ScaleBarTick, tick.EndPoint.Y, 9);
+
+            // 10.583 mm at 20 mm a metre: 0.529 m, as the screen says it.
+            MText text = document.Entities.OfType<MText>().Single();
+            Assert.Equal(SymbolLayout.ScaleBarText(s / 20), text.Value);
+            Assert.Equal("0.529 m", text.Value);
+            Assert.Equal(160 + s / 2, text.InsertPoint.X, 9);
+            Assert.Equal(180 + s * SymbolLayout.ScaleBarTextLift, text.InsertPoint.Y, 9);
+            Assert.Equal(s * SymbolLayout.ScaleBarEm * SheetCad.CapHeightPerEm, text.Height, 9);
+        }
+
+        [Fact]
+        public void The_screens_scale_bar_text_is_SymbolLayouts()
+        {
+            var view = new ViewTransform(20, 1, new Point2(0, 0), new System.Drawing.Size(400, 400), 96);
+            Assert.Equal(SymbolLayout.ScaleBarText(0.5), SceneRenderer.ScaleBarText(view, 10));
+            Assert.Equal("1.234 m", SymbolLayout.ScaleBarText(1.2344));
+        }
+
         [Fact]
         public void Layer_names_take_the_prefix_role_and_id_and_drop_what_CAD_refuses()
         {
