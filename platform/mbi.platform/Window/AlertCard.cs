@@ -248,6 +248,8 @@ namespace mbi.platform.window
             int aw = _action == null ? 0 : ButtonWidth(_action.Text, _buttonFont, _look, _row, _dpi);
             int sw = _second == null ? 0 : ButtonWidth(_second.Text, _buttonFont, _look, _row, _dpi);
             int row = (_action == null ? cw : cw + gap + aw) + (_second == null ? 0 : sw + gap);
+            // Fluent's three buttons are of equal width: the widest sets all three (round 4, M3).
+            if (_look == AlertLook.Fluent && _second != null) row = 3 * Math.Max(cw, Math.Max(aw, sw)) + 2 * gap;
             // M5: the card grows to fit its row, never past 550.
             int width = Math.Min(Px(MaxWidth), Math.Max(Px(BaseWidth(_look)), row + 2 * pad));
             int inner = width - 2 * pad;
