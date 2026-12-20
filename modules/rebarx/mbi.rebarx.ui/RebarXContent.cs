@@ -20,7 +20,8 @@ namespace mbi.rebarx.ui
     /// at each Recognize, since pressing RebarX again only brings the window forward (#992): "Recognize this workbook" on the
     /// first open's page, and "Recognize again" in each
     /// page's ⋯ More (A2.5). With none of them in the workbook the window shows the concept's first open, "No RebarX
-    /// element in this workbook" (v26); choosing an element and creating the tables come with step 2e.
+    /// element in this workbook" (v26): Choose element › Pile creates the seven tables and the Settings row, then recognizes
+    /// the workbook (step 2e, <see cref="RebarXCreate"/>).
     /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
     /// Pile caps after #788, Settings last as v22 has it). In the tree the four input pages sit under the heading
     /// Input, and Settings is last under none, after a line (R4 step 2c; the Output heading comes with the Bar
@@ -67,6 +68,15 @@ namespace mbi.rebarx.ui
         // button's too, since the item runs a press.
         internal const string CalculateAction = "rebarx.calculate";
 
+        // The first open's drop-down, Choose element ▾, with its one item, Pile (step 2e, #1221). The ids are the window core's
+        // tests' and the gallery's (RebarXFirstVersionTests, WindowScenarios); the words are the concept's (v26,
+        // review-v26.html line 169), and the sentence under the heading is the concept's too (v5.html line 289).
+        internal const string ChooseElementChoice = "rebarx.choose-element";
+        internal const string ChooseElementText = "Choose element";
+        internal const string PileElementAction = "rebarx.element.pile";
+        internal const string PileElementText = "Pile";
+        internal const string NoElementDetail = "Choose an element to create its tables, or recognize a workbook that RebarX made before.";
+
         /// <summary>The first open's words, the concept's (v26).</summary>
         internal const string NoElementText = "No RebarX element in this workbook";
 
@@ -98,6 +108,10 @@ namespace mbi.rebarx.ui
         private readonly ITableReader _reader;
         // Calculate: writes the BBS sheet of the tables read, through the host's result sheets.
         private readonly RebarXCalculate _calculate;
+        // Choose element › Pile: creates the seven tables and the Settings row, through the host's table creation.
+        private readonly RebarXCreate _create;
+        // The first open's choice, built once: a page's actions are kept while their work may run (WindowPage).
+        private readonly PageChoice _chooseElement;
         // The seven tables as they were read last: at the open, then at each Recognize.
         private IReadOnlyDictionary<TableSchema, ReadResult> _reads;
         // Calculate's item in the status line, one for the content's life: its words are set again at each read and after each
@@ -112,9 +126,11 @@ namespace mbi.rebarx.ui
         /// (tests). <paramref name="sheets"/>, <paramref name="hasher"/> and <paramref name="workbook"/> are what Calculate
         /// needs of the host and of the press (<see cref="RebarXCalculate"/>): each is null where there is none, and its item
         /// is then inactive. <paramref name="clock"/> gives the moment of a write; where none is given, it is the wall clock's.
+        /// <paramref name="creation"/> is what Choose element creates through, null where the host has none; its item is then
+        /// inactive.
         /// </summary>
         internal RebarXContent(IShellContext context, ITableReader reader, IResultSheets sheets = null, IContentHasher hasher = null,
-                               WorkbookRef workbook = null, Func<DateTimeOffset> clock = null)
+                               WorkbookRef workbook = null, Func<DateTimeOffset> clock = null, IWorkbookTableCreation creation = null)
         {
             _context = context;
             _reader = reader;
@@ -122,6 +138,11 @@ namespace mbi.rebarx.ui
             // At an open the item always says the inputs changed: the stamp of a sheet written before is not read back.
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
+            _create = new RebarXCreate(creation, workbook);
+            // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
+            _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
+                new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
+                ButtonEmphasis.Primary);
             _reads = ReadAll();
             BuildContent();
         }
@@ -301,6 +322,51 @@ namespace mbi.rebarx.ui
             _context?.Dialogs?.Warn(RebarXCalculate.WriteFailedTitle(RebarXModule.Name), RebarXCalculate.WriteFailedBody);
         }
 
+        // Choose element › Pile, from the press of its item: creates the seven tables and the Settings row, logs what the
+        // creation left out, and recognizes the workbook. The window's thread, as the creation must be (IWorkbookTableCreation).
+        private void CreatePile()
+        {
+            TableCreationResult result;
+            try
+            {
+                result = _create.Run();
+            }
+            catch (Exception ex)
+            {
+                // A failure before any sheet was touched reaches here as it is (IWorkbookTableCreation): the workbook is unchanged.
+                WarnNotCreated("the creation threw " + ex.GetType().Name);
+                return;
+            }
+            switch (result.Status)
+            {
+                case TableCreationStatus.Created:
+                    if (result.ChoiceListsLeftOut.Count > 0)
+                        _context?.Log?.Warning("RebarX created its tables without the in-cell lists of " + string.Join(", ", result.ChoiceListsLeftOut) + ".");
+                    if (result.RowsNotWritten.Count > 0)
+                        _context?.Log?.Warning("RebarX left the tables already in the workbook as they are, without starting rows: "
+                                               + string.Join(", ", result.RowsNotWritten) + ".");
+                    Recognize();
+                    break;
+                case TableCreationStatus.Blocked:
+                    // Nothing was written, so the first open stays as it is.
+                    WarnNotCreated(RebarXCreate.WhyNotCreated(result));
+                    break;
+                default:
+                    // A sheet left may hold a table: the window shows what the workbook holds now.
+                    WarnNotCreated(RebarXCreate.WhyNotCreated(result));
+                    Recognize();
+                    break;
+            }
+        }
+
+        // A press that created nothing: its reason goes to the log first, since the dialog sends the user there, and then one
+        // dialog says so, as WarnNotWritten does for Calculate (the owner's one dialog, #1095).
+        private void WarnNotCreated(string reason)
+        {
+            _context?.Log?.Warning("RebarX could not create its tables (" + reason + ").");
+            _context?.Dialogs?.Warn(RebarXCreate.CreateFailedTitle(RebarXModule.Name), RebarXCreate.CreateFailedBody);
+        }
+
         /// <summary>
         /// Why a table shows no rows: the words under its headers when the read found no table. A refused read says only
         /// that, since the window no longer has to be closed to read again: Recognize again, in each page's ⋯ More, reads
@@ -387,10 +453,11 @@ namespace mbi.rebarx.ui
 
         private WindowContent NoElement()
         {
-            // Secondary, the emphasis a button takes by default: not a main action, so A2.2 stays empty. No empty choice:
-            // that comes with step 2e.
+            // Recognize this workbook is Secondary, the emphasis a button takes by default: not a main action, so A2.2 stays
+            // empty. Choose element › Pile creates the seven tables and the Settings row, then recognizes the workbook (step 2e).
             var page = new WindowPage(NoElementPage, NoElementPageTitle, emptyText: NoElementText,
-                emptyAction: new PageAction(RecognizeAction, RecognizeText, null, new ButtonAction(Recognize)));
+                emptyAction: new PageAction(RecognizeAction, RecognizeText, null, new ButtonAction(Recognize)),
+                emptyChoice: _chooseElement, emptyDetail: NoElementDetail);
             return new WindowContent(new[]
             {
                 new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, NoElementTitle, new[] { page }) }, Glyph),
