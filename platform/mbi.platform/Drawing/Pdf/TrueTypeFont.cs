@@ -47,8 +47,9 @@ namespace mbi.platform.drawing.pdf
         /// <summary>
         /// The font in <paramref name="data"/>, of which the font's own copy is kept. The bytes are refused, with an
         /// <see cref="ArgumentException"/> naming "data", when they are not one TrueType font: fewer than 12, of another
-        /// signature, with a directory or a table that passes the end of the bytes, or without one of the six tables the
-        /// font is read through. Checksums are not checked.
+        /// signature, with a directory or a table that passes the end of the bytes, without one of the six tables the
+        /// font is read through, or with an hmtx or a loca too short for the advances and glyphs hhea and maxp count.
+        /// Checksums are not checked.
         /// </summary>
         /// <exception cref="NotSupportedException">The bytes are a font collection or a font of PostScript outlines.</exception>
         public TrueTypeFont(byte[] data)
@@ -88,6 +89,12 @@ namespace mbi.platform.drawing.pdf
             _descent = S16(hhea, 6);
             _hMetrics = U16(hhea, 34);
             _embeddingFlags = os2 == null ? 0 : U16(os2, 8);
+
+            // hmtx and loca are sized here, so that Advance and GlyphData never find them short: hmtx holds an advance
+            // and a bearing for each of the numberOfHMetrics, at least one, and loca one entry more than there are glyphs.
+            if (_hMetrics == 0) throw new ArgumentException("The font's 'hhea' table counts no advance widths.", "data");
+            if (_hmtx.Length < 4 * _hMetrics) throw TooShort(_hmtx);
+            if (_loca.Length < (_glyphCount + 1) * (_locFormat == 0 ? 2 : 4)) throw TooShort(_loca);
 
             // OS/2 holds sCapHeight from version 2 on; before that, and without the table, the ascent stands in.
             _capHeight = os2 != null && U16(os2, 0) >= 2 ? S16(os2, 88) : _ascent;
@@ -164,15 +171,17 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>
         /// The glyph the font gives a Unicode code point, read from its cmap; 0, <c>.notdef</c>, when the font has none
-        /// for it, or no cmap to read.
+        /// for it, no cmap to read, or a glyph that is not one of its <see cref="GlyphCount"/>.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="codePoint"/> is below 0 or above 0x10FFFF.</exception>
+        /// <exception cref="ArgumentException">The font's cmap subtable passes the end of its table.</exception>
         public int GlyphOf(int codePoint)
         {
             if (codePoint < 0 || codePoint > 0x10FFFF)
                 throw new ArgumentOutOfRangeException(nameof(codePoint), codePoint, "A Unicode code point is from 0 to 0x10FFFF.");
             if (_cmap == null) return 0;
-            return _cmapFormat == 12 ? OfGroup(codePoint) : OfSegment(codePoint);
+            long glyph = _cmapFormat == 12 ? OfGroup(codePoint) : OfSegment(codePoint);
+            return glyph >= 0 && glyph < _glyphCount ? (int)glyph : 0;
         }
 
         /// <summary>
@@ -191,21 +200,27 @@ namespace mbi.platform.drawing.pdf
         /// and so empty for a glyph with no outline.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyph"/> is below 0 or at <see cref="GlyphCount"/>.</exception>
+        /// <exception cref="ArgumentException">loca gives the glyph a range that runs backwards or passes the end of glyf.</exception>
         public byte[] GlyphData(int glyph)
         {
             CheckGlyph(glyph);
-            int from = Loca(glyph), to = Math.Max(from, Loca(glyph + 1));
-            if (to > _glyf.Length) throw TooShort(_glyf);
+            uint from = Loca(glyph), to = Loca(glyph + 1);
+            if (from > to || to > (uint)_glyf.Length) throw TooShort(_glyf);
             var bytes = new byte[to - from];
-            Array.Copy(_data, _glyf.Offset + from, bytes, 0, bytes.Length);
+            Array.Copy(_data, _glyf.Offset + (int)from, bytes, 0, bytes.Length);
             return bytes;
         }
 
         /// <summary>
         /// The glyph index of each component of a composite glyph, in the glyph's order; empty for a glyph that is not
-        /// composite.
+        /// composite. A component may name any of the font's glyphs, the glyph itself included, so a caller that walks
+        /// the components of components must guard against a cycle.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyph"/> is below 0 or at <see cref="GlyphCount"/>.</exception>
+        /// <exception cref="ArgumentException">
+        /// The glyph's bytes are malformed: its range in loca, a component that runs past its end, or a component that
+        /// names a glyph past <see cref="GlyphCount"/>.
+        /// </exception>
         public IReadOnlyList<int> Components(int glyph)
         {
             CheckGlyph(glyph);
@@ -217,8 +232,10 @@ namespace mbi.platform.drawing.pdf
                 // The components follow numberOfContours and the bounding box: flags, the glyph index, then the arguments
                 // (two words where flag 0x0001 is set, else two bytes) and a transform, by flags 0x0008, 0x0040 and 0x0080.
                 if (at + 4 > bytes.Length) throw TooShort(_glyf);
-                int flags = At16(bytes, at);
-                components.Add(At16(bytes, at + 2));
+                int flags = At16(bytes, at), component = At16(bytes, at + 2);
+                if (component >= _glyphCount)
+                    throw new ArgumentException("A composite glyph in the font's 'glyf' table names a glyph the font does not have.", "data");
+                components.Add(component);
                 if ((flags & 0x0020) == 0) return components;
                 at += 4 + ((flags & 0x0001) != 0 ? 4 : 2) + ((flags & 0x0008) != 0 ? 2 : 0)
                     + ((flags & 0x0040) != 0 ? 4 : 0) + ((flags & 0x0080) != 0 ? 8 : 0);
@@ -232,8 +249,11 @@ namespace mbi.platform.drawing.pdf
                 throw new ArgumentOutOfRangeException(nameof(glyph), glyph, "The glyph is one of the font's " + _glyphCount + ".");
         }
 
-        /// <summary>Where a glyph's bytes start in glyf: its entry in loca, doubled where the entries are short.</summary>
-        private int Loca(int glyph) => _locFormat == 0 ? 2 * U16(_loca, 2 * glyph) : (int)U32(_loca, 4 * glyph);
+        /// <summary>
+        /// Where a glyph's bytes start in glyf: its entry in loca, doubled where the entries are short, kept unsigned so
+        /// that a long entry of 0x80000000 or more is never a negative offset.
+        /// </summary>
+        private uint Loca(int glyph) => _locFormat == 0 ? 2u * U16(_loca, 2 * glyph) : U32(_loca, 4 * glyph);
 
         /// <summary>
         /// Where in the cmap table the subtable for a platform and an encoding starts, where its format is the one given;
@@ -252,9 +272,9 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>
         /// A format 12 subtable's glyph: the startGlyphID of the group holding the code point, moved on by the code
-        /// point's distance from the group's start; 0 when no group holds it.
+        /// point's distance from the group's start, as a long so that no startGlyphID wraps; 0 when no group holds it.
         /// </summary>
-        private int OfGroup(int codePoint)
+        private long OfGroup(int codePoint)
         {
             uint groups = U32(_cmap, _cmapAt + 12);
             for (uint group = 0; group < groups; group++)
@@ -262,7 +282,7 @@ namespace mbi.platform.drawing.pdf
                 int at = _cmapAt + 16 + (int)(12L * group);
                 uint start = U32(_cmap, at), end = U32(_cmap, at + 4);
                 if ((uint)codePoint >= start && (uint)codePoint <= end)
-                    return (int)(U32(_cmap, at + 8) + (uint)codePoint - start);
+                    return (long)U32(_cmap, at + 8) + codePoint - start;
             }
             return 0;
         }
