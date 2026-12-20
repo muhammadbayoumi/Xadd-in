@@ -11,11 +11,11 @@ using Xunit;
 namespace RebarX.UI.Tests
 {
     /// <summary>
-    /// RebarX's window content, R4 steps 1, 2a and 2b (#310): the first open of a workbook without RebarX's tables, the tree of
-    /// a workbook with them, Recognize, which reads the workbook again and shows what it holds now, and the tree's one item in
-    /// the status line, Calculate (whose press CalculateTests cover). The page bodies are the window's tables, which only a
-    /// window makes: PageBodyTests make them in a window never shown, and the gallery's RebarX scenarios draw them
-    /// (tools/gallery/RebarXScenarios.cs).
+    /// RebarX's window content, R4 steps 1 to 2c (#310): the first open of a workbook without RebarX's tables, the tree of
+    /// a workbook with them and the headings its pages sit under, Recognize, which reads the workbook again and shows
+    /// what it holds now, and the tree's one item in the status line, Calculate (whose press CalculateTests cover).
+    /// The page bodies are the window's tables, which only a window makes: PageBodyTests make them in a window never
+    /// shown, and the gallery's RebarX scenarios draw them (tools/gallery/RebarXScenarios.cs).
     /// </summary>
     public class WindowContentTests
     {
@@ -62,6 +62,32 @@ namespace RebarX.UI.Tests
                 // A page of one table counts its rows; Cage's three tables and Settings' one row are not counted.
                 Assert.Equal(new int?[] { 1, null, Example.Rows()[PileTables.Piles].Length, 1, null }, element.Pages.Select(p => p.Count));
             }
+        }
+
+        [Fact]
+        public void RebarXs_input_pages_are_under_Input_and_Settings_under_none()
+        {
+            // The concept's headings, its own words (v26, review-v26.html lines 187-188 and 594-597): RebarX's
+            // pages under Input and Output, and Settings last, under neither, after a line.
+            Assert.Equal(("Input", "Output"), (RebarXContent.InputSection, RebarXContent.OutputSection));
+
+            using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            {
+                WindowPage[] pages = Pages(content).ToArray();
+                Assert.Equal(Order, pages.Select(p => p.Title));
+                // The four input pages, and only they, sit under Input.
+                Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage,
+                                 RebarXContent.PileCapsPage },
+                    pages.Where(p => p.Section == RebarXContent.InputSection).Select(p => p.Id));
+                Assert.Equal(new string[] { "Input", "Input", "Input", "Input", null }, pages.Select(p => p.Section));
+                Assert.Equal(RebarXContent.SettingsPage, pages.Single(p => p.Section == null).Id);
+                // No page sits under Output until the Bar schedule page comes (part 2d).
+                Assert.DoesNotContain(pages, p => p.Section == RebarXContent.OutputSection);
+            }
+
+            // The first open's page is under none.
+            using (var content = new RebarXContent(null, new Reader()))
+                Assert.Null(Assert.Single(Pages(content)).Section);
         }
 
         [Fact]

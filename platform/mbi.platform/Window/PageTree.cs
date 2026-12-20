@@ -16,7 +16,10 @@ namespace mbi.platform.window
     /// icon in their icon column and every row's words where theirs start, the same type and colours, the hover and the
     /// open page's fill across the row less B1a's inset, and the focus ring B1a draws; never Windows' highlight. A row that
     /// holds rows shows its fold chevron at its end, and a page's count (<see cref="WindowPage.Count"/>) is a sign there,
-    /// 24 wide («علامة في نهاية الصف (مُوصى به)», #181 -7741202976). UI thread only.
+    /// 24 wide («علامة في نهاية الصف (مُوصى به)», #181 -7741202976). A page may sit under a section of its element
+    /// (<see cref="WindowPage.Section"/>): the element lists a heading row before the first page of each section and a
+    /// line row before the first page of no section that follows a page of one; both open nothing (#1096).
+    /// UI thread only.
     /// </summary>
     internal sealed class PageTree : TreeView
     {
@@ -78,7 +81,11 @@ namespace mbi.platform.window
         /// <summary>Raised with a page's id when the user picks its row: a click, or Enter or Space on the selected row.</summary>
         public event Action<string> PageChosen;
 
-        /// <summary>Puts the content's groups, elements and pages in the tree, every group open.</summary>
+        /// <summary>
+        /// Puts the content's groups, elements and pages in the tree, every group open. A page's section
+        /// (<see cref="WindowPage.Section"/>) gives an element's rows their headings: a heading row before the first
+        /// page of each section, and a line row before the first page of no section that follows a page of one.
+        /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="content"/> is null.</exception>
         public void Fill(WindowContent content)
         {
@@ -96,8 +103,29 @@ namespace mbi.platform.window
                     {
                         TreeNode elementNode = groupNode.Nodes.Add(element.Id, element.Title);
                         elementNode.Tag = element;
-                        foreach (WindowPage page in element.Pages)
+                        // The section of the page before this one: none before the element's first page, so a page of a
+                        // section there differs from it.
+                        string before = null;
+                        for (int i = 0; i < element.Pages.Count; i++)
+                        {
+                            WindowPage page = element.Pages[i];
+                            // A heading's and a line's names hold the element and this page's index: never a page's id.
+                            string place = element.Id + ":" + i;
+                            // A heading row opens a section: before a page whose section is not none and is not the one
+                            // before it, told apart by letter, case included. It takes its group row's font and colour.
+                            if (page.Section != null && !string.Equals(page.Section, before, StringComparison.Ordinal))
+                            {
+                                TreeNode heading = elementNode.Nodes.Add("section:" + place, page.Section);
+                                heading.Tag = new SectionHeading();
+                                heading.NodeFont = groupNode.NodeFont;
+                                heading.ForeColor = groupNode.ForeColor;
+                            }
+                            // A line row ends the sections: before a page of no section that follows a page of one.
+                            if (page.Section == null && before != null)
+                                elementNode.Nodes.Add("line:" + place, string.Empty).Tag = new SectionLine();
                             elementNode.Nodes.Add(page.Id, page.Title).Tag = page;
+                            before = page.Section;
+                        }
                     }
                 }
                 ExpandAll();
@@ -171,12 +199,21 @@ namespace mbi.platform.window
             }
         }
 
-        /// <summary>The row of a page, a group or an element by its id, or null.</summary>
+        /// <summary>
+        /// The row of a page, a group or an element by its id, or null. A section's heading and its line are never the
+        /// answer, whatever id is asked for: their names are no page's id, and where a page carries one all the same,
+        /// its own row is found.
+        /// </summary>
         internal TreeNode Find(string id)
         {
-            TreeNode[] found = Nodes.Find(id, true);
-            return found.Length == 0 ? null : found[0];
+            foreach (TreeNode node in Nodes.Find(id, true))
+                if (!IsSectionRow(node)) return node;
+            return null;
         }
+
+        // Whether a row is a section's heading or the line that ends the sections: such a row holds no page, no group
+        // and no element, so no id finds it and it is never the open page's.
+        private static bool IsSectionRow(TreeNode node) => node.Tag is SectionHeading || node.Tag is SectionLine;
 
         /// <summary>The part of a row its fill covers: the row less B1a's inset on both sides, as B1a's places span theirs.</summary>
         internal Rectangle FillBox(Rectangle row) =>
@@ -206,7 +243,15 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Where a row's words start: a group's and an element's where B1a's do, a page's one step further in.
+        /// The line a line row draws (<see cref="WindowPage.Section"/>): 1 logical pixel high at the tree's DPI, across
+        /// the row, at the row's vertical middle.
+        /// </summary>
+        internal Rectangle LineBox(Rectangle row) =>
+            new Rectangle(row.Left, row.Top + (row.Height - Scale(1)) / 2, row.Width, Scale(1));
+
+        /// <summary>
+        /// Where a row's words start: a group's and an element's where B1a's do, a page's, and a section heading's
+        /// beside it, one step further in.
         /// </summary>
         internal int WordsLeft(TreeNode node) => TextLeft + (node != null && node.Level >= 2 ? Scale(IndentSize) * (node.Level - 1) : 0);
 
@@ -216,8 +261,12 @@ namespace mbi.platform.window
         /// </summary>
         internal Color? RowFill(bool open, bool hot) => open || hot ? _theme.Hover : (Color?)null;
 
-        /// <summary>Whether the row is the open page's, which keeps its mark wherever the selection goes.</summary>
-        internal bool IsOpenRow(TreeNode node) => _shown != null && node != null && node.Name == _shown;
+        /// <summary>
+        /// Whether the row is the open page's, which keeps its mark wherever the selection goes. A row that holds no
+        /// page is never one, whatever its name.
+        /// </summary>
+        internal bool IsOpenRow(TreeNode node) =>
+            _shown != null && node != null && node.Name == _shown && node.Tag is WindowPage;
 
         /// <summary>The row under the pointer, or null.</summary>
         internal TreeNode HotRow => _hot;
@@ -433,7 +482,8 @@ namespace mbi.platform.window
         /// <summary>
         /// Draws one row at <paramref name="top"/>: the ground, the fill on the open page's row and the row under the pointer,
         /// a group's icon, the fold chevron or the count sign at the end, the words, and the focus ring when
-        /// <paramref name="ring"/> says so. <see cref="OnDrawNode"/> draws every row through it; the tests draw a row the same way.
+        /// <paramref name="ring"/> says so. A line row draws the ground and its line (<see cref="LineBox"/>) only.
+        /// <see cref="OnDrawNode"/> draws every row through it; the tests draw a row the same way.
         /// </summary>
         internal void DrawRow(Graphics graphics, TreeNode node, int top, bool ring)
         {
@@ -444,6 +494,13 @@ namespace mbi.platform.window
             Rectangle box = FillBox(row);
 
             using (var ground = new SolidBrush(_theme.Background)) graphics.FillRectangle(ground, row);
+            // A line row is the ground and its line, nothing else: no fill, no words, no sign and no focus ring, even
+            // where the selection is on it (#1096).
+            if (node.Tag is SectionLine)
+            {
+                using (var border = new SolidBrush(_theme.Border)) graphics.FillRectangle(border, LineBox(row));
+                return;
+            }
             if (fill.HasValue)
                 using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);
 
@@ -512,5 +569,17 @@ namespace mbi.platform.window
         }
 
         private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        // The tag of a section's heading row (<see cref="WindowPage.Section"/>): the row shows the section's words,
+        // and opens nothing and has no sign, since Choose and SignOf read a page's tag.
+        private sealed class SectionHeading
+        {
+        }
+
+        // The tag of the line row before the first page of no section that follows a page of one. DrawRow draws the row
+        // as that one line, and nothing else.
+        private sealed class SectionLine
+        {
+        }
     }
 }
