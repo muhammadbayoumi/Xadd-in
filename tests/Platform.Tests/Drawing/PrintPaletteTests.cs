@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.Linq;
 using mbi.platform.drawing;
@@ -30,6 +31,8 @@ namespace Platform.Tests.Drawing
         [InlineData("drawing.spiral")]
         [InlineData("drawing.ring")]
         [InlineData("drawing.section-cut")]
+        [InlineData("drawing.sheet.frame")]
+        [InlineData("drawing.sheet.table")]
         public void The_reinforcement_and_the_cut_marks_print_thick(string role)
         {
             Assert.Equal(0.5, PrintPalette.WeightMm(role));
@@ -43,6 +46,8 @@ namespace Platform.Tests.Drawing
         [InlineData("drawing.annotation")]
         [InlineData("drawing.lap")]
         [InlineData("drawing.link")]
+        [InlineData("drawing.sheet.rule")]
+        [InlineData("drawing.sheet.text")]
         public void The_concrete_and_the_rest_print_thin(string role)
         {
             Assert.Equal(0.25, PrintPalette.WeightMm(role));
@@ -67,12 +72,13 @@ namespace Platform.Tests.Drawing
                 Assert.True(mm == PrintPalette.ThinMm || mm == PrintPalette.ThickMm, role + " prints at " + mm + " mm.");
             }
 
-            // Every thick role is a screen role; they are eight, each once, in the order the task lists them.
-            foreach (string role in PrintPalette.ThickRoles) Assert.Contains(role, DrawingPalettes.Roles);
-            Assert.Equal(8, PrintPalette.ThickRoles.Count);
-            Assert.Equal(8, PrintPalette.ThickRoles.Distinct().Count());
+            // Every thick role is a screen role or one of the sheet's paper roles (#1118); they are ten, each once, in order.
+            foreach (string role in PrintPalette.ThickRoles)
+                Assert.True(DrawingPalettes.Roles.Contains(role) || role.StartsWith("drawing.sheet.", StringComparison.Ordinal), role);
+            Assert.Equal(10, PrintPalette.ThickRoles.Count);
+            Assert.Equal(10, PrintPalette.ThickRoles.Distinct().Count());
             Assert.Equal(
-                new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4", "drawing.ring", "drawing.section-cut", "drawing.spiral" },
+                new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4", "drawing.ring", "drawing.section-cut", "drawing.spiral", "drawing.sheet.frame", "drawing.sheet.table" },
                 PrintPalette.ThickRoles);
         }
 

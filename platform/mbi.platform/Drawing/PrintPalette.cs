@@ -21,13 +21,14 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// The roles that print at <see cref="ThickMm"/>: the bars, the spiral and the rings, which are reinforcement
-        /// (ISO 3766), and the section-cut marks, the wide ends of a cutting plane (ISO 128-44). Every other role prints
-        /// at <see cref="ThinMm"/>.
+        /// (ISO 3766), the section-cut marks, the wide ends of a cutting plane (ISO 128-44), and the sheet's frame and a
+        /// table's outer border (#1118's drawing.sheet.frame and drawing.sheet.table). Every other role prints at
+        /// <see cref="ThinMm"/>: a table's rules and the text on paper among them.
         /// </summary>
         public static readonly IReadOnlyList<string> ThickRoles = new[]
         {
             "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4", "drawing.ring",
-            "drawing.section-cut", "drawing.spiral",
+            "drawing.section-cut", "drawing.spiral", "drawing.sheet.frame", "drawing.sheet.table",
         };
 
         // WeightMm's look-up: ThickRoles by ordinal comparison, as DrawingPalette names its roles.
