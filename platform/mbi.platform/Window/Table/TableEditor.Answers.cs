@@ -152,7 +152,7 @@ namespace mbi.platform.window
                     rekeyed++;
                 }
             }
-            if (rekeyed > 0) ApplyTips();
+            // No tooltip changes: the ×'s words take the key from the row's values, which come with the next read.
             return rekeyed;
         }
 
@@ -197,7 +197,7 @@ namespace mbi.platform.window
             _findings.Clear();
             _rowFindings.Clear();
             _answers.Clear();
-            foreach (DataGridViewCell cell in cells) RefreshCell(cell);
+            RefreshCells(cells);
             foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);
             foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
         }
@@ -467,12 +467,18 @@ namespace mbi.platform.window
         /// A cell's glyph and words: the stage-1 refusal, else Excel's refusal, else the read's finding. Its column keeps the
         /// glyph's room (<see cref="PadCell"/>).
         /// </summary>
-        private void RefreshCell(DataGridViewCell cell)
+        private void RefreshCell(DataGridViewCell cell) => RefreshCells(new[] { cell });
+
+        /// <summary>
+        /// <see cref="RefreshCell"/> for many cells: every glyph first, then each column laid out once, as a column's room
+        /// looks at all its rows (#984's gate: a column of 5,000 glyphs cleared one by one cost 12.5 M row visits).
+        /// </summary>
+        private void RefreshCells(IReadOnlyCollection<DataGridViewCell> cells)
         {
-            if (cell.DataGridView != this) return;
-            cell.ErrorText = cell == _refusal ? _refusalText : MarkOf(cell)?.Text ?? string.Empty;
-            RoomForColumn(cell.OwningColumn, takeBack: false);
-            PadCell(cell);
+            List<DataGridViewCell> own = cells.Where(c => c.DataGridView == this).ToList();
+            foreach (DataGridViewCell cell in own) cell.ErrorText = cell == _refusal ? _refusalText : MarkOf(cell)?.Text ?? string.Empty;
+            foreach (DataGridViewColumn column in own.Select(c => c.OwningColumn).Distinct()) RoomForColumn(column, takeBack: false);
+            foreach (DataGridViewCell cell in own) PadCell(cell);
         }
 
         /// <summary>
@@ -531,7 +537,7 @@ namespace mbi.platform.window
             _rows.Remove(row);
             Rows.Remove(gridRow);
             Recompute();
-            ApplyTips();
+            // No tooltip changes: a cell's tooltip leaves with its row, and nothing the rows that stay show depends on it.
         }
 
         /// <summary>The cells that show a glyph, or will once their state is drawn: each keeps its column's room (#147 S2).</summary>
