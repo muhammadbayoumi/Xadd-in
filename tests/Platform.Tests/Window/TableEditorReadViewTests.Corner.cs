@@ -36,10 +36,20 @@ namespace Platform.Tests.Window
         private static readonly Size Wide = new Size(1200, 200);
 
         /// <summary>A read of 200 rows, taller than either grid here.</summary>
-        private static TableSnapshot LongRead()
+        private static TableSnapshot LongRead() => Read(200);
+
+        /// <summary>
+        /// A read of three rows, as the read view's own fixture shows. With the header row they take 112 px of the narrow
+        /// grid's 200 (a row and the header row are 28 px each, <see cref="TableEditor.RowHeight"/>), so the grid needs no
+        /// vertical scrollbar for them and keeps the room for its horizontal one.
+        /// </summary>
+        private static TableSnapshot ShortRead() => Read(3);
+
+        /// <summary>A read of <paramref name="count"/> rows: row <c>i</c> is pile A-<c>i</c>.</summary>
+        private static TableSnapshot Read(int count)
         {
             var store = new InMemoryTableStore(TextHasher.Instance);
-            CellValue[][] rows = Enumerable.Range(1, 200).Select(i => new[]
+            CellValue[][] rows = Enumerable.Range(1, count).Select(i => new[]
             {
                 CellValue.FromText("A-" + i), CellValue.FromText("P1"), CellValue.FromNumber(512340.5), CellValue.FromNumber(i),
             }).ToArray();
@@ -48,18 +58,18 @@ namespace Platform.Tests.Window
         }
 
         /// <summary>
-        /// An editor over the read of 200 rows, in <paramref name="colours"/> and of <paramref name="size"/>, with its wide
-        /// column. Its handle is made and it is never shown: it has no parent, so WinForms parks its handle in its hidden
+        /// An editor over <paramref name="read"/>, in <paramref name="colours"/> and of <paramref name="size"/>, with its
+        /// wide column. Its handle is made and it is never shown: it has no parent, so WinForms parks its handle in its hidden
         /// parking window, nothing reaches the screen, and the grid lays its scrollbars out as a shown one does. A form whose
         /// handle is made and which is never shown, as the other TableEditor tests use, would not do: every part of it reads as
         /// not visible, and the grid shows no scrollbar at all. A cell's data error is recorded and fails the test (#898).
         /// </summary>
-        private static void With(TableEditorColours colours, Size size, Action<Editor> act)
+        private static void With(TableEditorColours colours, Size size, TableSnapshot read, Action<Editor> act)
         {
             using (var editor = new Editor(Piles, colours) { Size = size })
             {
                 IntPtr own = editor.Handle;
-                editor.Bind(LongRead());
+                editor.Bind(read);
                 editor.Columns["Length"].Width = WideColumn;
                 act(editor);
                 Assert.Empty(editor.DataErrors);
@@ -98,7 +108,7 @@ namespace Platform.Tests.Window
         public void In_a_dark_pack_the_scrollbar_corner_takes_the_pack_s_background()
         {
             // #914: the square between the two scrollbars is the grid's own, and Windows drew it light in the dark pack too.
-            With(TableEditorColours.From(PackRegistry.ClayDark), Narrow, editor =>
+            With(TableEditorColours.From(PackRegistry.ClayDark), Narrow, LongRead(), editor =>
             {
                 Shows(editor, horizontal: true);
                 Rectangle corner = editor.ScrollCorner();
@@ -116,7 +126,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void In_a_light_pack_the_corner_is_left_to_Windows()
         {
-            With(TableEditorColours.From(PackRegistry.ClayLight), Narrow, editor =>
+            With(TableEditorColours.From(PackRegistry.ClayLight), Narrow, LongRead(), editor =>
             {
                 Shows(editor, horizontal: true);
                 Assert.Equal(Rectangle.Empty, editor.ScrollCorner());
@@ -126,7 +136,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void Under_a_contrast_theme_the_corner_is_left_to_Windows()
         {
-            With(TableEditorColours.Contrast(), Narrow, editor =>
+            With(TableEditorColours.Contrast(), Narrow, LongRead(), editor =>
             {
                 Shows(editor, horizontal: true);
                 Assert.Equal(Rectangle.Empty, editor.ScrollCorner());
@@ -136,9 +146,24 @@ namespace Platform.Tests.Window
         [Fact]
         public void With_one_scrollbar_there_is_no_corner()
         {
-            With(TableEditorColours.From(PackRegistry.ClayDark), Wide, editor =>
+            With(TableEditorColours.From(PackRegistry.ClayDark), Wide, LongRead(), editor =>
             {
                 Shows(editor, horizontal: false);
+                Assert.Equal(Rectangle.Empty, editor.ScrollCorner());
+            });
+        }
+
+        [Fact]
+        public void With_only_the_horizontal_scrollbar_there_is_no_corner()
+        {
+            // #914: the one-scrollbar grid the test above leaves out. Three rows fit, so the grid hides its vertical scrollbar;
+            // the wide column does not, so it shows the horizontal one. With one scrollbar there is no square between two: a
+            // rule that asked for the horizontal scrollbar alone would still fill a square at the hidden vertical scrollbar's
+            // place.
+            With(TableEditorColours.From(PackRegistry.ClayDark), Narrow, ShortRead(), editor =>
+            {
+                Assert.False(editor.Vertical.Visible, "The grid shows no vertical scrollbar: its three rows fit.");
+                Assert.True(editor.Horizontal.Visible, "The grid shows its horizontal scrollbar.");
                 Assert.Equal(Rectangle.Empty, editor.ScrollCorner());
             });
         }
