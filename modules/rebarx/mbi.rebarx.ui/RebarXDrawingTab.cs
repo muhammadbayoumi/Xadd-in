@@ -41,6 +41,8 @@ namespace mbi.rebarx.ui
         private DrawingCanvas _elevation;
         private readonly List<DrawingCanvas> _sections = new List<DrawingCanvas>();
         private PileDrawings _drawings;
+        // The mark of the type the canvases show.
+        private string _shownMark;
         // The canvases whose paint failed (DrawingCanvas.DrawFailed), made again before they show another type.
         private readonly HashSet<DrawingCanvas> _failed = new HashSet<DrawingCanvas>();
 
@@ -158,6 +160,7 @@ namespace mbi.rebarx.ui
         // of one read shares, so a reused one would show the failure for the next type without trying it.
         private void Show(PileTypeDrawing type)
         {
+            _shownMark = type.Mark;
             if (_failed.Contains(_elevation)) _elevation = Remade(_elevation, ElevationHeightDip);
             for (int i = 0; i < _sections.Count; i++)
                 if (_failed.Contains(_sections[i])) _sections[i] = Remade(_sections[i], SectionHeightDip);
@@ -192,7 +195,12 @@ namespace mbi.rebarx.ui
             canvas.Dock = DockStyle.Top;
             canvas.Height = DpiScale.ToPixels(heightDip, canvas.Dpi);
             canvas.Invalidated += (sender, e) => FitHeight(canvas, heightDip);
-            canvas.DrawFailed += (sender, e) => _failed.Add(canvas);
+            canvas.DrawFailed += (sender, e) =>
+            {
+                _failed.Add(canvas);
+                // The canvas sends the user to the Log Viewer: the type's mark and the exception's type, never its message.
+                _context?.Log?.Warning("RebarX could not draw pile type " + _shownMark + " (" + e.GetType().Name + ").");
+            };
             return canvas;
         }
 

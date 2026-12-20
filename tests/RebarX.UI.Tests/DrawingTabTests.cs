@@ -273,6 +273,24 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_failed_paint_logs_one_warning_with_the_types_mark_and_the_exceptions_type()
+        {
+            var context = new Context();
+            using (var content = Content(context, Reader.Of(TwoTypes())))
+            using (Panel body = Body(content))
+            {
+                Picker(body).SelectedIndex = 1;
+                Assert.Empty(context.Warnings);
+
+                RaiseDrawFailed(Canvases(body)[0]);
+
+                string warning = Assert.Single(context.Warnings);
+                Assert.Equal("RebarX could not draw pile type P2 (InvalidOperationException).", warning);
+                Assert.DoesNotContain("paint", warning);
+            }
+        }
+
+        [Fact]
         public void A_canvas_height_follows_the_DPI_the_window_gives_it()
         {
             using (var content = Content(new Context(), Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
