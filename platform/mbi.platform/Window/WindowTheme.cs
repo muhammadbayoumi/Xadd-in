@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using mbi.platform.designsystem;
+using mbi.window.core;
 using Oxygen.Tokens;
 
 namespace mbi.platform.window
@@ -119,6 +120,61 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// The window's colours for what the user chose in Settings › Appearance (W-S6 part 5b, #961): the Look row
+        /// (F3.3) gives the pack family, and the Theme row (F3.1) its light or dark pack. A Windows contrast theme comes
+        /// first, whatever the choices (the profile, section 3, as for <see cref="ForStart"/>). Theme Light and Dark take
+        /// the look's light or dark pack, whatever Office's theme is. Theme System is Office's theme (Oxygen decision
+        /// 0012, as the stage-4 reference sheet row F3.1 cites it): the window follows Office until the user changes it
+        /// in Settings › Appearance (the owner's answer, #717), and Office's light or dark is read from the signals as
+        /// <see cref="ForStart"/> reads it. Mint is Oxygen's <c>supabase</c> packs and Clay its <c>clay</c> packs.
+        /// </summary>
+        /// <param name="look">The packs the window is drawn in: Clay's (<c>clay</c>) or Mint's (<c>supabase</c>).</param>
+        /// <param name="theme">
+        /// Whether the window follows Office's theme (<see cref="WindowThemeChoice.System"/>), or is light or dark of
+        /// its own.
+        /// </param>
+        /// <param name="highContrast">Whether a Windows contrast theme is on.</param>
+        /// <param name="officeUiTheme">
+        /// Office's <c>UI Theme</c> value, or null when there is none. Read for Theme System.
+        /// </param>
+        /// <param name="windowsAppsLight">
+        /// Whether Windows gives apps its light mode (<c>AppsUseLightTheme</c>). Read for Theme System, where Office is
+        /// set to its system setting or gives no known value.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="look"/> is not one of <see cref="WindowLook"/>, or <paramref name="theme"/> is not one of
+        /// <see cref="WindowThemeChoice"/>. Both are checked before <paramref name="highContrast"/>.
+        /// </exception>
+        public static WindowTheme ForSettings(WindowLook look, WindowThemeChoice theme, bool highContrast,
+            int? officeUiTheme, bool windowsAppsLight)
+        {
+            if (!Enum.IsDefined(typeof(WindowLook), look))
+                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay or Mint.");
+            if (!Enum.IsDefined(typeof(WindowThemeChoice), theme))
+                throw new ArgumentOutOfRangeException(nameof(theme), theme,
+                    "The window's theme is System, Light or Dark.");
+            if (highContrast) return Contrast();
+            bool dark;
+            switch (theme)
+            {
+                case WindowThemeChoice.Light: dark = false; break;
+                case WindowThemeChoice.Dark: dark = true; break;
+                default: dark = SystemIsDark(officeUiTheme, windowsAppsLight); break;
+            }
+            Pack pack;
+            switch (look)
+            {
+                case WindowLook.Mint:
+                    pack = dark ? PackRegistry.SupabaseDark : PackRegistry.SupabaseLight;
+                    break;
+                default:
+                    pack = dark ? PackRegistry.ClayDark : PackRegistry.ClayLight;
+                    break;
+            }
+            return From(pack);
+        }
+
+        /// <summary>
         /// The window's colours when it opens. A Windows contrast theme comes first (the profile, section 3). Otherwise the
         /// window follows Excel's light or dark (Oxygen decision 0027; the owner's answer, #306 -7806971430): Office's
         /// Black and Dark Gray open Clay dark, White and Colorful open Clay light, and «Use system setting» opens in
@@ -132,17 +188,24 @@ namespace mbi.platform.window
         /// <param name="windowsAppsLight">Whether Windows gives apps its light mode (<c>AppsUseLightTheme</c>).</param>
         public static WindowTheme ForStart(bool highContrast, int? officeUiTheme, bool windowsAppsLight)
         {
-            if (highContrast) return Contrast();
-            bool dark;
+            return ForSettings(WindowLook.Clay, WindowThemeChoice.System, highContrast, officeUiTheme, windowsAppsLight);
+        }
+
+        /// <summary>
+        /// Whether a window whose theme is System is dark: Office's Black (4) and Dark Gray (3) are, its White (5) and
+        /// Colorful (0) are not, and «Use system setting», a missing value and every other value take Windows' app mode.
+        /// <see cref="ForStart"/> gives the values' sources.
+        /// </summary>
+        private static bool SystemIsDark(int? officeUiTheme, bool windowsAppsLight)
+        {
             switch (officeUiTheme)
             {
                 case 3:
-                case 4: dark = true; break;
+                case 4: return true;
                 case 0:
-                case 5: dark = false; break;
-                default: dark = !windowsAppsLight; break;
+                case 5: return false;
+                default: return !windowsAppsLight;
             }
-            return From(dark ? PackRegistry.ClayDark : PackRegistry.ClayLight);
         }
 
         /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
