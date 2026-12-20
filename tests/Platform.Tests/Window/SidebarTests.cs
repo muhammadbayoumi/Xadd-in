@@ -330,6 +330,8 @@ namespace Platform.Tests.Window
             Assert.NotEqual(Dark.Background.ToArgb(), Dark.Border.ToArgb());
             using (PageTree tree = TreeOf(Dark, dpi, InSections("Input,-")))
             {
+                // Tall enough that no scrollbar narrows the rows at 192 DPI (six rows of 64 px overflow 300).
+                tree.Size = new Size(320, 1000);
                 TreeNode separator = RowOf(tree, "line:rebarx.piles:1");
                 var row = new Rectangle(0, 0, 320, tree.ItemHeight);
                 Assert.Equal(new Rectangle(0, top, 320, height), tree.LineBox(row));
