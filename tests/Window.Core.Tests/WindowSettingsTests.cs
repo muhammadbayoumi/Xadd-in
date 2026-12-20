@@ -161,6 +161,24 @@ namespace Window.Core.Tests
             Assert.False(settings.SidePaneAtStart);
         }
 
+        // From Install Each_With_changes_its_value_and_keeps_the_others cannot tell a With... that sets the collapse
+        // mode back to Hidden from one that keeps it, as it expects the kept mode to be Install's, Hidden. From
+        // settings whose mode is Icons, each change of another value leaves it Icons.
+        [Theory]
+        [InlineData("Look")]
+        [InlineData("Theme")]
+        [InlineData("Banners")]
+        [InlineData("SidebarAtStart")]
+        [InlineData("SidePaneAtStart")]
+        public void Each_other_With_keeps_the_collapse_mode(string changed)
+        {
+            WindowSettings start = WindowSettings.Install.WithCollapse(SidebarCollapse.Icons);
+
+            WindowSettings settings = Changed(start, changed);
+
+            Assert.Equal(SidebarCollapse.Icons, settings.Collapse);
+        }
+
         // Each With... method of an enum value refuses an undefined one, as the constructor does. The methods are
         // called by reflection, so that one case can give any of the four an undefined value of its own type.
         [Theory]
