@@ -328,7 +328,9 @@ namespace Gallery.Tests
                     var arrow = new Rectangle(box.Right - arrowWidth - 1, box.Top + 2, arrowWidth, box.Height - 4);
                     var words = new Rectangle(box.Left + 2, box.Top + 2, arrow.Left - box.Left - 4, box.Height - 4);
                     Assert.True(Count(picture, words, c => c.ToArgb() == text.ToArgb()) >= 20, "The box shows no text in the theme's colour.");
-                    Assert.True(Count(picture, arrow, c => c.GetBrightness() - face.GetBrightness() > 0.3f) >= 5, "The box shows no arrow.");
+                    // Inside the arrow's box, clear of the box's edge, which is lighter than the face too.
+                    Assert.True(Count(picture, Rectangle.Inflate(arrow, -3, -3), c => c.GetBrightness() - face.GetBrightness() > 0.3f) >= 5,
+                                "The box shows no arrow.");
                     Assert.True(Count(picture, box, c => c.ToArgb() == face.ToArgb()) * 2 > box.Width * box.Height, "The face does not fill the box.");
 
                     Rectangle other = Box(editor, "Spiral end turns");
