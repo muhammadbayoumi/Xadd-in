@@ -455,6 +455,44 @@ namespace Platform.Tests.Window
             }
         }
 
+        // A redraw reads the runs again, as ActivityList's contract says, so D5 shows a run that has ended (#982's gate,
+        // quality SHOULD-4).
+        [Fact]
+        public void A_redraw_reads_the_runs_again_and_D5_shows_an_ended_run()
+        {
+            var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var slot = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
+                new ButtonAction((token, progress) => tcs.Task));
+            Assert.True(slot.Press());
+            var runs = new ActivityList();
+            runs.Hold("Write schedule", slot.Running);
+            var bodies = new Bodies { Drawn = Content(RebarXTabs()) };
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, bodies))
+            {
+                view.ShowRuns(runs);
+                Control rows = view.WidthRoot.ActivityPanel.Controls.OfType<ActivityView>().Single().Controls["D5.rows"];
+                Assert.Contains("Running", WordsIn(rows));
+
+                tcs.SetResult(true);
+                view.Redraw(Info);
+
+                Assert.Contains("Done", WordsIn(rows));
+                Assert.DoesNotContain("Running", WordsIn(rows));
+            }
+        }
+
+        private static List<string> WordsIn(Control parent)
+        {
+            var words = new List<string>();
+            foreach (Control child in parent.Controls)
+            {
+                if (child is Label) words.Add(child.Text);
+                words.AddRange(WordsIn(child));
+            }
+            return words;
+        }
+
         private static void Press(ContextMenuStrip menu, string id)
         {
             menu.Items[id].PerformClick();

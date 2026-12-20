@@ -197,6 +197,13 @@ namespace mbi.platform.window
                 }
                 ShowPaneTabs(content);
             }
+            // D5: the window reads its runs again when it redraws, as ActivityList says, so a run that ended shows how it
+            // ended (#982's gate, quality SHOULD-4).
+            if (_runs != null)
+            {
+                _runs.Refresh();
+                _activity.Show(_runs.Runs);
+            }
             Name(info);
             _sidebar.ShowAccount(info);
         }
@@ -222,7 +229,11 @@ namespace mbi.platform.window
             if (!_width.SidePaneOpen) _width.Change(s => s.OpenSidePane());
         }
 
-        /// <summary>Shows the runs D5 holds (the window's <see cref="ActivityList"/>).</summary>
+        /// <summary>
+        /// Shows the runs D5 holds (the window's <see cref="ActivityList"/>), and keeps the list: each <see cref="Redraw"/>
+        /// reads it again (<see cref="ActivityList.Refresh"/>) and shows it, as the list's contract says. Nothing else redraws
+        /// D5 between redraws yet, and no product calls this until D5 is wired (Developer-only).
+        /// </summary>
         public void ShowRuns(ActivityList runs)
         {
             _runs = runs;
