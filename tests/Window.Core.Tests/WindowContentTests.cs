@@ -116,6 +116,18 @@ namespace Window.Core.Tests
             Assert.NotNull(content.Page("rebarx.piles.inputs"));
         }
 
+        // A group's row may show an icon, named as the window's places name theirs (#1027); none is the default, and a blank
+        // name is refused.
+        [Fact]
+        public void A_group_keeps_the_icon_it_is_given_and_refuses_a_blank_one()
+        {
+            Assert.Null(new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new PageElement[0]).Glyph);
+            Assert.Null(new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new PageElement[0], null).Glyph);
+            Assert.Equal("rebarx", new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new PageElement[0], "rebarx").Glyph);
+            var error = Assert.Throws<ArgumentException>(() => new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new PageElement[0], " "));
+            Assert.Equal("glyph", error.ParamName);
+        }
+
         [Fact]
         public void Two_groups_with_one_id_are_refused()
         {

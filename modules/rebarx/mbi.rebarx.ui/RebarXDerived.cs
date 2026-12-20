@@ -71,6 +71,15 @@ namespace mbi.rebarx.ui
             };
         }
 
+        /// <summary>
+        /// Settings' italic values (#1022): a blank option shows the choice the reading takes for it, the one numbered 0
+        /// (<see cref="RebarXTables.BlankChoices"/>), so the record never shows a blank where RebarX works with a choice.
+        /// </summary>
+        internal static IReadOnlyList<BlankFallback> SettingsFallbacks() =>
+            RebarXTables.BlankChoices(PileTables.Settings)
+                        .Select(choice => new BlankFallback(choice.Key, row => choice.Value, TableEditorWords.Pending))
+                        .ToList();
+
         private static CellValue Number(double value) => double.IsNaN(value) ? CellValue.Empty : CellValue.FromNumber(value);
     }
 }

@@ -501,7 +501,7 @@ namespace mbiXaddin.Core.Validation
                     ? string.Format(
                         "  ✓ SemanticRoles .... {0}",
                         string.Join("  ", rolesFound))
-                    : "  ✓ SemanticRoles .... none — table is reference-only (ENTITY_TYPE=REF)",
+                    : "  ✓ SemanticRoles .... none",
                 Source);
 
             // ── Run completeness check (cross-entity FK checks live here) ─────

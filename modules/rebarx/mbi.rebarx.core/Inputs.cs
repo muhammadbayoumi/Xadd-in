@@ -382,6 +382,13 @@ namespace mbi.rebarx.core
         public const double DefaultCover = 75;
 
         /// <summary>
+        /// K-03: the shortest lap, mm, the owner's minimum (#231 issuecomment-7550283817): 300 mm (12 in) is ACI 318-19's
+        /// least lap splice (Table 25.5.2.1) and least spiral lap (§25.7.3.6), both from secondary sources. The schedule
+        /// refuses a shorter lap; the window's Settings shows it as a fixed row (#1022).
+        /// </summary>
+        public const double MinimumLap = 300;
+
+        /// <summary>
         /// The projection into the pile cap a new project starts with, in bar diameters: the example the owner approved
         /// (#788 item 3, «اوافق على الموصى» on #660 issuecomment-7834487602), the drawn page's own, typed as laps are.
         /// </summary>

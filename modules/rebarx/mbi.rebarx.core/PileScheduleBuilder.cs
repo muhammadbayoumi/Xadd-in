@@ -30,9 +30,8 @@ namespace mbi.rebarx.core
         private const double MaxEmbedment = 1000, MaxThickness = 10000;
         private const double Tol = BarCutting.Tolerance;
 
-        // K-03: the shortest lap, mm, the owner's minimum (#231 issuecomment-7550283817): 300 mm (12 in) is ACI 318-19's
-        // least lap splice (Table 25.5.2.1) and least spiral lap (§25.7.3.6), both from secondary sources.
-        private const double MinLap = 300;
+        // K-03: the shortest lap, mm (PilePreferences.MinimumLap).
+        private const double MinLap = PilePreferences.MinimumLap;
 
         // The extra turns at each end of a spiral: 1.5, ACI 318-19 §25.7.3.4 (from secondary sources), the owner's default
         // (#231 issuecomment-7550283817).

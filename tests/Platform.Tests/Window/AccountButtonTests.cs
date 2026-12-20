@@ -15,7 +15,7 @@ namespace Platform.Tests.Window
     /// W-S6 part 2c (#807): B2, the account button at the sidebar's foot. It shows who is signed in as "name · plan" beside
     /// a round avatar with the name's first letter, or the product's mark and name where nobody is (the window study's B2
     /// row); it is inactive with its reason until part 5 gives it the account menu G4 (#267); at 48 it shows its avatar
-    /// alone; its foot is 44 tall under a 1-pixel line (Claude, measured, oxygen#5). No window is shown.
+    /// alone; its foot and the 1-pixel line over it are as tall as the status line (#1027). No window is shown.
     /// </summary>
     public partial class WindowPartsTests
     {
@@ -126,12 +126,14 @@ namespace Platform.Tests.Window
             }
         }
 
-        // Claude's account row: 44 tall with a line above it (oxygen#5); the line is one physical pixel at every scale.
+        // B2's foot and its line are as tall as E, the status line, so the line over B2 and E's line meet in one across the
+        // window (the owner's finding, #1027): E is 40 at the DPI with its line inside it, and the line is one physical pixel.
         [Theory]
-        [InlineData(96, 44, 32, 20)]
-        [InlineData(144, 66, 48, 30)]
-        [InlineData(192, 88, 64, 40)]
-        public void B2_s_foot_is_44_tall_under_a_1_pixel_line_at_the_sidebar_s_bottom(int dpi, int foot, int row, int avatar)
+        [InlineData(96, 39, 32, 20)]
+        [InlineData(120, 49, 40, 25)]
+        [InlineData(144, 59, 48, 30)]
+        [InlineData(192, 79, 64, 40)]
+        public void B2_s_foot_and_its_line_are_as_tall_as_the_status_line(int dpi, int foot, int row, int avatar)
         {
             using (Sidebar sidebar = NewSidebar())
             {
@@ -149,6 +151,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(sidebar.Foot.Top, line.Bottom);
                 Assert.True(sidebar.Pages.Bottom <= line.Top);
                 Assert.Equal(Dark.Border, line.BackColor);
+                Assert.Equal(DpiScale.ToPixels(WindowSizes.StatusLineHeight, dpi), sidebar.Foot.Height + line.Height);
                 // The button sits in the middle of the foot: the 32 row with equal room above and below.
                 Assert.Equal((foot - row) / 2, sidebar.Foot.Padding.Top);
             }

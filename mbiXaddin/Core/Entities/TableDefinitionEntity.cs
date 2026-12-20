@@ -520,7 +520,8 @@ namespace mbiXaddin.Core.Entities
             if (ENTITY_TYPE == null)
                 yield return ValidationResult.Warn(
                     nameof(ENTITY_TYPE),
-                    $"Entity '{ENTITY_KEY}' has no ENTITY_TYPE. The engine may not process it correctly.",
+                    $"Entity '{ENTITY_KEY}' has no ENTITY_TYPE, so it is read as a reference table. Set one of " +
+                    string.Join(", ", Enum.GetNames(typeof(EntityType))) + ".",
                     SystemConstants.ErrorCodes.MissingRequired);
 
             // 5. Config bags — JSON syntax + unknown keys (a malformed bag is dropped WHOLE at runtime;
@@ -674,21 +675,16 @@ namespace mbiXaddin.Core.Entities
  * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
  * │ ENTITY_TYPE  │ 🔴 CRITICAL                                                                    │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
- * │ Role         │ Tells the engine HOW to process this table.                                     │
- * │              │ Controls: calculation logic, sync behavior, UI rendering.                       │
+ * │ Role         │ Says which checks the add-in runs on the table (#829). A kind exists only       │
+ * │              │ because the add-in treats it differently. Names written before the four kinds   │
+ * │              │ are read too (EntityTypeNames.Legacy).                                          │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
- * │ COST         │ Contains item prices. Engine reads unit price + currency for cost calculations. │
- * │ PERF         │ Productivity rates. Engine reads output per hour/day for time estimation.       │
- * │ REF          │ Lookup data (countries, units, categories). Read-only by engine.                │
- * │ COMP         │ Aggregates the same item from multiple suppliers for price comparison.          │
- * │ CONVERSION   │ Exchange rates or unit conversions. Engine reads factor + validity dates.       │
- * │ COST_ENG     │ Direct engine input — raw calculation tables (BOQ, assembly breakdown).        │
- * │ AUDIT        │ System logs. Engine writes here, never reads.                                   │
- * │ ASSEMBLY     │ Execution methods: defines how a compound item is built from sub-items.         │
- * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
- * │ Future       │ New types can be added as enum values without breaking existing data.           │
- * │              │ Example: BUDGET (budget tracking), TENDER (bid management)                      │
- * │              │ Effect: Engine and UI automatically adapt to the new type.                      │
+ * │ Kinds        │ PRICE_LIST: prices. Warns when no column has SEMANTIC_ROLE=PRICE.               │
+ * │              │ CONVERSION: exchange rates or unit conversions. Fails without CONV_SOURCE,      │
+ * │              │ CONV_TARGET and CONV_FACTOR.                                                    │
+ * │              │ DOCUMENT_LIBRARY: files opened from a menu. Checks its MENU_* columns.          │
+ * │              │ REFERENCE: every other table (lookups, directories, settings). No check of its  │
+ * │              │ own.                                                                            │
  * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
  *
  * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
@@ -890,7 +886,7 @@ namespace mbiXaddin.Core.Entities
  *  ────────────────────────────────────────────────────────────────────────────────────────────────
  *  ENTITY_KEY        🔴         (required)     UPPER_SNAKE_CASE text, max 100 chars, unique
  *  DISPLAY_NAME      🔴         (required)     Any text, 2–4 words recommended
- *  ENTITY_TYPE       🔴         null           COST|PERF|REF|COMP|CONVERSION|COST_ENG|AUDIT|ASSEMBLY
+ *  ENTITY_TYPE       🔴         null           PRICE_LIST|CONVERSION|DOCUMENT_LIBRARY|REFERENCE
  *  LICENSE_TIER      🔴         Free           Free|Standard|Premium|Admin
  *  IS_ACTIVE         🔴         true           true|false
  *  IS_VISIBLE        🟡         true           true|false — hides from menu only
@@ -918,14 +914,7 @@ namespace mbiXaddin.Core.Entities
  *     Reason: redundant — IS_PK + DATA_TYPE in SYS_SCHEMA_RULES already provide this info.
  *     If auto-increment/GUID generation needed: add IS_AUTO_GENERATED to SchemaRuleEntity.
  *
- * ── EntityType enum — future values ──────────────────────────────────────────────────────────────
- *   TENDER      — bid/tender management tables. Engine: links BOQ items to tender packages.
- *   TEMPLATE    — reusable sheet templates. Engine: copies to new worksheet on demand.
- *   DIRECTORY   — company/person directories. Engine: search + cross-reference with COST tables.
- *   MARKET      — market data (job postings, market prices, indices). Engine: time-series comparison.
- *   BUDGET      — budget tracking tables. Engine: compares actual vs planned costs.
- *   Effect: add enum value → MetadataRegistry.GetByType() returns them → Engine processes them.
- *   No migration needed — TsvParser accepts new values automatically after TASK-004 fix.
+ * ── EntityType: a new kind only for a table the add-in treats differently (#829) ──
  *
  * ── BusinessDomain enum — future values ──────────────────────────────────────────────────────────
  *   One value per new module, named as the module is.
