@@ -70,8 +70,12 @@ namespace mbi.rebarx.ui
             IContentHasher hasher;
             _host.TryGetService(out sheets);
             _host.TryGetService(out hasher);
+            // What Choose element › Pile creates the seven tables through (#1221); null where the host has none, and its item
+            // then cannot run.
+            IWorkbookTableCreation creation;
+            _host.TryGetService(out creation);
             _host.Shell.OpenOrActivate(
-                new RebarXWindow(reader, sheets, hasher, context.Workbook, () => DateTimeOffset.Now), context.Workbook);
+                new RebarXWindow(reader, sheets, hasher, context.Workbook, () => DateTimeOffset.Now, creation), context.Workbook);
             return Task.CompletedTask;
         }
 
@@ -82,7 +86,8 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Makes RebarX's window content for one press, which reads the press's workbook (<see cref="RebarXContent"/>) and
-        /// writes its BBS sheet through the host's result sheets when Calculate is pressed (#1095).
+        /// writes its BBS sheet through the host's result sheets when Calculate is pressed (#1095), and creates RebarX's tables
+        /// through the host's table creation when Choose element › Pile is pressed (#1221).
         /// No glyph: the name the window shows is the host's catalogue name (#594).
         /// </summary>
         private sealed class RebarXWindow : IShellContentFactory
@@ -92,19 +97,22 @@ namespace mbi.rebarx.ui
             private readonly IContentHasher _hasher;
             private readonly WorkbookRef _workbook;
             private readonly Func<DateTimeOffset> _clock;
+            private readonly IWorkbookTableCreation _creation;
 
             /// <summary>
-            /// Keeps what the content needs: the press's workbook's reader, and what Calculate writes through, each null where
-            /// the host has none. <paramref name="clock"/> gives the moment of a write.
+            /// Keeps what the content needs: the press's workbook's reader, what Calculate writes through, and the table
+            /// creation Choose element creates through, each null where the host has none. <paramref name="clock"/> gives the
+            /// moment of a write.
             /// </summary>
             public RebarXWindow(ITableReader reader, IResultSheets sheets, IContentHasher hasher, WorkbookRef workbook,
-                                Func<DateTimeOffset> clock)
+                                Func<DateTimeOffset> clock, IWorkbookTableCreation creation)
             {
                 _reader = reader;
                 _sheets = sheets;
                 _hasher = hasher;
                 _workbook = workbook;
                 _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+                _creation = creation;
             }
 
             public string ContentId => ModuleId;
@@ -112,7 +120,7 @@ namespace mbi.rebarx.ui
             public string Glyph => null;
 
             public IShellContent Create(IShellContext context) =>
-                new RebarXContent(context, _reader, _sheets, _hasher, _workbook, _clock);
+                new RebarXContent(context, _reader, _sheets, _hasher, _workbook, _clock, _creation);
         }
     }
 }
