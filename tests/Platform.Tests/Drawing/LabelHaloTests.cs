@@ -13,7 +13,7 @@ namespace Platform.Tests.Drawing
     /// A label's halo (#141 phase 2): a band of the background colour, <see cref="DrawingLabel.HaloDip"/> wide on every side
     /// of its glyphs, that knocks out the lines under the text, so they pass behind the letters. Each test reads the pixels a
     /// scene draws into an off-screen bitmap, as <see cref="SceneRendererTests"/> does, or the text of a picture, so a halo
-    /// drawn in the wrong colour, in the wrong place or not at all fails.
+    /// drawn in the wrong colour or of the wrong width, in the wrong place or not at all fails.
     /// </summary>
     public class LabelHaloTests
     {
@@ -78,7 +78,8 @@ namespace Platform.Tests.Drawing
         public void A_halo_knocks_out_the_line_under_the_text()
         {
             // The bar runs through the middle of the text. Without a halo it shows between the letters; with one, the band
-            // of paper round the glyphs covers it there. Past the text the bar is the same in both pictures.
+            // round the glyphs covers it there, and that band is the paper itself: a band in another colour, the ink
+            // say, hides the bar as well, but it is no knockout. Past the text the bar is the same in both pictures.
             ViewTransform view = View();
             using (var renderer = new SceneRenderer(Palette))
             using (Bitmap plain = Draw(view, renderer, TheBar(), Text(halo: false)))
@@ -86,11 +87,58 @@ namespace Platform.Tests.Drawing
             {
                 Rectangle box = Box(renderer.Measure(Text(halo: false), 20));
                 int plainBar = BarColoured(plain, box), haloedBar = BarColoured(haloed, box);
+                int papered = Papered(plain, haloed, box);
 
                 Assert.True(plainBar > 0, "Without a halo the bar shows inside the text's box.");
                 Assert.True(2 * haloedBar <= plainBar, "With a halo at most half of the bar shows inside the text's box: " + haloedBar + " pixels of " + plainBar + ".");
+                Assert.True(papered > 0, "The band that hides the bar is the paper's colour, the palette's background: "
+                                          + papered + " pixels of the box.");
                 Assert.True(BarColoured(plain.GetPixel(10, 50)), "Past the text, the bar shows without a halo.");
                 Assert.True(BarColoured(haloed.GetPixel(10, 50)), "Past the text, the bar shows with a halo.");
+            }
+        }
+
+        // The band's width, held in pixels: the knockout test above counts the bar the band hides, which a band half
+        // as wide hides nearly as well.
+        [Theory]
+        [InlineData(96, 2.0)]
+        [InlineData(144, 3.0)]
+        public void A_halo_is_two_dip_wide_past_the_glyphs(int dpi, double reach)
+        {
+            // An em dash 100 px to the em is a flat-topped bar about 100 px long. It lies here over a field of the bar's
+            // colour, so up a column through the middle of its top edge the halo is a band of paper `reach` px thick:
+            // 2 DIP past the glyph, and a DIP is 1 px at 96 DPI and 1.5 at 144. One 1 DIP wide would read 1 and 1.5.
+            //
+            // The thickness is summed from the renderer's pixels, not placed from renderer.Measure: the box Measure
+            // returns is the text line's, and where a glyph's edge falls inside that line is the typeface's affair,
+            // which the renderer reports nowhere. The top row is the first row of the dash alone that is not paper.
+            // Its share of paper is read from the ink, since the glyph covers the rest of it; every row above is
+            // read from the bar. Anti-aliasing colours a row that an edge crosses in proportion to the row on each
+            // side of the edge, so the sum is the distance from the glyph's edge to the band's, wherever in its row
+            // the glyph's edge falls.
+            ViewTransform view = new ViewTransform(1, 1, new Point2(0, 0), new Size(200, 100), dpi);
+            const int column = 100;   // the anchor's column: the middle of the dash, some 50 px from either end
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap glyph = Draw(view, renderer, Dash(dpi, halo: false)))
+            using (Bitmap haloed = Draw(view, renderer, Field(), Dash(dpi, halo: true)))
+            {
+                int top = 0;
+                while (Near(glyph.GetPixel(column, top), Paper)) top++;
+
+                // The column lies in a flat stretch of the edge, far from the band's round ends: across the 60 columns
+                // round it, the dash's top row is the same row.
+                int flat = 0;
+                for (int x = column - 30; x < column + 30; x++)
+                {
+                    if (!Near(glyph.GetPixel(x, top), Paper) && Near(glyph.GetPixel(x, top - 1), Paper)) flat++;
+                }
+
+                double paper = PaperShare(haloed.GetPixel(column, top), Ink);
+                for (int y = top - 1; y >= 0; y--) paper += PaperShare(haloed.GetPixel(column, y), Bar);
+
+                Assert.True(Near(haloed.GetPixel(column, 5), Bar), "The field under the label is the bar's colour.");
+                Assert.True(flat == 60, "The dash's top edge is flat round the column: " + flat + " of 60 columns.");
+                Assert.InRange(paper, reach - 0.25, reach + 0.25);
             }
         }
 
@@ -192,6 +240,17 @@ namespace Platform.Tests.Drawing
         private static DrawingLabel Text(bool halo)
             => new DrawingLabel(default(EntityRef), new Point2(0, 0), "HHHH", 20, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation", halo);
 
+        // An em dash (U+2014, written by its code point): a bar one em wide, centred on (0, 0). 100 px to the em at every
+        // DPI, so that between the two cases only the halo changes.
+        private static DrawingLabel Dash(int dpi, bool halo)
+            => new DrawingLabel(default(EntityRef), new Point2(0, 0), ((char)0x2014).ToString(), 100.0 * 96 / dpi, SizeUnit.Device,
+                                LabelAlignment.Centre, 0, "drawing.annotation", halo);
+
+        // A field of the bar's colour under the whole picture: a line 400 DIP wide along y = 0.
+        private static Polyline Field()
+            => new Polyline(default(EntityRef), new[] { new Point2(-200, 0), new Point2(200, 0) }, false,
+                            new StrokeStyle("drawing.bar.1", LineKind.Solid, 400, SizeUnit.Device));
+
         private static Scene Scene(params Primitive[] shapes)
             => new Scene(new Point2(0, 0), new[] { new Layer("one", "drawing.structure", shapes, 0) }, 1, "v1");
 
@@ -228,8 +287,41 @@ namespace Platform.Tests.Drawing
             return count;
         }
 
+        // The pixels of the box that are bar-coloured in `before` and the paper's colour in `after`: what the halo's band
+        // covered, where no glyph covers it.
+        private static int Papered(Bitmap before, Bitmap after, Rectangle box)
+        {
+            int count = 0;
+            for (int y = box.Top; y < box.Bottom; y++)
+            {
+                for (int x = box.Left; x < box.Right; x++)
+                {
+                    if (BarColoured(before.GetPixel(x, y)) && Near(after.GetPixel(x, y), Paper)) count++;
+                }
+            }
+
+            return count;
+        }
+
         // The text's ink over the paper or over the bar: neither of those is so dark.
         private static bool Inked(Color pixel) => pixel.R <= 100;
+
+        // The folder's colour tolerance: each channel within 2 of the other's.
+        private static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) <= 2 && Math.Abs(a.G - b.G) <= 2 && Math.Abs(a.B - b.B) <= 2;
+
+        // How far a pixel lies from the `ground` colour towards the paper: 0 is the ground, 1 is the paper, and between
+        // them the share of the pixel that each covers, as SceneRendererTests.Coverage reads a stroke's coverage.
+        private static double PaperShare(Color pixel, Color ground)
+        {
+            double num = 0, den = 0;
+            foreach ((int p, int g, int w) in new[] { (pixel.R, ground.R, Paper.R), (pixel.G, ground.G, Paper.G), (pixel.B, ground.B, Paper.B) })
+            {
+                num += (p - g) * (w - g);
+                den += (w - g) * (w - g);
+            }
+
+            return num / den;
+        }
 
         private static int Count(Bitmap picture, Func<Color, bool> test)
         {
