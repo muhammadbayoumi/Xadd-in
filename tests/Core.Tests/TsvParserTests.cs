@@ -165,5 +165,44 @@ namespace Core.Tests
             Assert.Null(r.Valid.Single().BUSINESS_DOMAIN);
             Assert.Contains(r.Errors, e => e.RawValue == "MATERIAL");
         }
+
+        // ENTITY_TYPE has four kinds; the names written before them are read from the sheet too (#829, #833).
+        // The 13 names, each with the kind it reads as, are listed once: EntityTypeNamesTests.Names.
+        [Theory]
+        [MemberData(nameof(EntityTypeNamesTests.Names), MemberType = typeof(EntityTypeNamesTests))]
+        public void EntityType_EachKindAndOldNameFromTheSheet(string name, mbiXaddin.Core.Entities.EntityType expected)
+        {
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tENTITY_TYPE\nT_A\tA\t" + name);
+
+            Assert.Equal(expected, r.Valid.Single().ENTITY_TYPE);
+            // The three-column header misses the tab's other columns (reported); no cell is refused.
+            Assert.DoesNotContain(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid);
+        }
+
+        [Theory]
+        [InlineData("COSTT")]
+        [InlineData("0")]
+        [InlineData("COST, REF")]
+        public void EntityType_UnknownNameFromTheSheetIsRefused(string name)
+        {
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tENTITY_TYPE\nT_A\tA\t" + name);
+
+            Assert.Null(r.Valid.Single().ENTITY_TYPE);
+            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == name);
+        }
+
+        [Fact]
+        public void OldTypeNameIsRefusedInAnotherEnumColumn()
+        {
+            // The old names are read for ENTITY_TYPE only: no other enum column takes them.
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tSTORAGE_STRATEGY\nT_A\tA\tCOST");
+
+            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == "COST");
+            Assert.Equal(new mbiXaddin.Core.Entities.TableDefinitionEntity().STORAGE_STRATEGY,
+                r.Valid.Single().STORAGE_STRATEGY);
+        }
     }
 }

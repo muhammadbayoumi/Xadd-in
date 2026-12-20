@@ -285,6 +285,13 @@ namespace mbiXaddin.Infrastructure.Services
             if (underlying.IsEnum)
             {
                 expected = "one of " + string.Join(", ", Enum.GetNames(underlying));
+                if (underlying == typeof(EntityType))
+                {
+                    EntityType kind;
+                    if (!EntityTypeNames.TryRead(raw, out kind)) return false;
+                    value = kind;
+                    return true;
+                }
                 string name = NormalizeEnumAlias(raw);
                 if (name.IndexOf(',') >= 0 || char.IsDigit(name[0]) || name[0] == '-' || name[0] == '+')
                     return false;

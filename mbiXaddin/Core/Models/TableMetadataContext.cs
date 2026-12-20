@@ -432,7 +432,7 @@ namespace mbiXaddin.Core.Models
 
             // 7. LIBRARY tables must be able to key rows and (usually) resolve a file URL, or the
             //    data-driven menu / download breaks. Bindings are by MENU_* role, never by column name.
-            if (Definition.ENTITY_TYPE == EntityType.LIBRARY || IsMenuSource)
+            if (Definition.ENTITY_TYPE == EntityType.DOCUMENT_LIBRARY || IsMenuSource)
             {
                 if (!ColumnByRole.ContainsKey(SemanticRole.MENU_KEY) && PrimaryKeyColumn == null)
                     report.Add(ValidationResult.Fail(

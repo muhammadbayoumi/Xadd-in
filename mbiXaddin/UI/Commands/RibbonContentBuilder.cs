@@ -85,8 +85,8 @@ namespace mbiXaddin.UI.Commands
 
         // ── Built-in presets ──
         public static EntityFilter All => new EntityFilter { Title = "All Tables" };
-        public static EntityFilter CostTables => new EntityFilter { Title = "Cost Tables", Type = EntityType.COST };
-        public static EntityFilter RefTables => new EntityFilter { Title = "Reference Tables", Type = EntityType.REF };
+        public static EntityFilter CostTables => new EntityFilter { Title = "Cost Tables", Type = EntityType.PRICE_LIST };
+        public static EntityFilter RefTables => new EntityFilter { Title = "Reference Tables", Type = EntityType.REFERENCE };
         public static EntityFilter FreeTables => new EntityFilter { Title = "Free Tables", Tier = LicenseTier.Free };
         public static EntityFilter PremiumTables => new EntityFilter { Title = "Premium", Custom = c => c.Definition.LICENSE_TIER != LicenseTier.Free };
         public static EntityFilter WithData => new EntityFilter { Title = "With Data", RequireData = true };
