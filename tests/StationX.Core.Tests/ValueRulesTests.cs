@@ -126,6 +126,8 @@ namespace StationX.Core.Tests
         [InlineData("-0,25", -0.25)]           // negative
         [InlineData("1,234.5", 1234.5)]        // a point decimal with commas for thousands
         [InlineData("1.234,5", 1234.5)]        // a comma decimal with points for thousands
+        [InlineData("+12,5", 12.5)]            // a leading plus sign
+        [InlineData("0,1", 0.1)]               // not exact in binary: the fix writes it with G17
         public void Text_with_one_reading_is_C_01_and_its_fix_offers_that_number(string text, double value)
         {
             foreach (LayoutColumn column in new[] { Length, Version })
@@ -133,8 +135,8 @@ namespace StationX.Core.Tests
                 Issue issue = Raised(ValueRules.Check(column, text, Cell, Blocks), "C-01", Cell);
 
                 // The text is the issue's data as the cell held it, not trimmed.
-                Assert.Equal(text, Assert.Single(issue.Data).Value);
-                Offers(issue, Cell, value, value.ToString(CultureInfo.InvariantCulture));
+                Assert.Equal(new KeyValuePair<string, string>("text", text), Assert.Single(issue.Data));
+                Offers(issue, Cell, value, value.ToString("G17", CultureInfo.InvariantCulture));
             }
         }
 
@@ -148,13 +150,17 @@ namespace StationX.Core.Tests
         [InlineData("12 5")]                   // a space is not a thousands sign
         [InlineData("١٢٫٥")]                   // Arabic-Indic digits with their decimal sign
         [InlineData("١٢٥")]                    // digits that \d would match and double.Parse refuses
+        [InlineData("12.")]                    // a digit comes after the decimal sign
+        [InlineData("12,")]
+        [InlineData("1234,567.5")]             // a lead group of four before a thousands sign
+        [InlineData("1.23,5")]                 // a thousands group of two
         public void Text_with_no_reading_or_two_is_C_01_and_only_goes_to_the_cell(string text)
         {
             foreach (LayoutColumn column in new[] { Length, Version })
             {
                 Issue issue = Raised(ValueRules.Check(column, text, Cell, Blocks), "C-01", Cell);
 
-                Assert.Equal(text, Assert.Single(issue.Data).Value);
+                Assert.Equal(new KeyValuePair<string, string>("text", text), Assert.Single(issue.Data));
                 OnlyGoTo(issue);
             }
         }
@@ -166,7 +172,7 @@ namespace StationX.Core.Tests
         {
             Issue issue = Raised(ValueRules.Check(Length, raw, Cell, Blocks), "C-01", Cell);
 
-            Assert.Equal(text, Assert.Single(issue.Data).Value);
+            Assert.Equal(new KeyValuePair<string, string>("text", text), Assert.Single(issue.Data));
             OnlyGoTo(issue);
         }
 
@@ -180,7 +186,7 @@ namespace StationX.Core.Tests
             {
                 Issue issue = Raised(ValueRules.Check(column, huge, Cell, Blocks), "C-01", Cell);
 
-                Assert.Equal(huge, Assert.Single(issue.Data).Value);
+                Assert.Equal(new KeyValuePair<string, string>("text", huge), Assert.Single(issue.Data));
                 OnlyGoTo(issue);
             }
         }
@@ -241,7 +247,7 @@ namespace StationX.Core.Tests
         [Theory]
         [InlineData(3.0, "3")]                 // a number can never match a choice
         [InlineData(0.5, "0.5")]
-        [InlineData(true, "True")]
+        [InlineData(true, "TRUE")]             // spelled as C-01 spells it
         public void A_number_or_a_bool_in_a_choice_column_is_C_06(object raw, string text)
         {
             Issue issue = Raised(ValueRules.Check(Type, raw, TypeCell, Blocks), "C-06", TypeCell);
@@ -249,6 +255,26 @@ namespace StationX.Core.Tests
             Assert.Equal(text, issue.Data["text"]);
             Assert.Equal("Straight, Arc, Clothoid", issue.Data["choices"]);
             OnlyGoTo(issue);
+        }
+
+        [Theory]
+        [InlineData("de-DE")]
+        [InlineData("ar-EG")]
+        public void A_number_in_a_choice_column_is_written_in_the_invariant_culture(string culture)
+        {
+            CultureInfo before = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = new CultureInfo(culture);
+
+                Issue issue = Raised(ValueRules.Check(Type, 0.5, TypeCell, Blocks), "C-06", TypeCell);
+
+                Assert.Equal("0.5", issue.Data["text"]);
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = before;
+            }
         }
 
         [Fact]
@@ -320,6 +346,15 @@ namespace StationX.Core.Tests
         {
             Assert.Throws<ArgumentNullException>(() => ValueRules.Check((LayoutColumn)null, 12.5, Cell, Blocks));
             Assert.Throws<ArgumentNullException>(() => ValueRules.Check((LayoutSetting)null, 12.5, Cell, Blocks));
+        }
+
+        [Fact]
+        public void A_cell_in_row_0_is_one_cell()
+        {
+            var cell = new SourceRef("StationX_Alignment", 0, "Length");
+
+            Assert.Null(ValueRules.Check(Length, 12.5, cell, Blocks));
+            Assert.Null(ValueRules.Check(Setting("Alignment start E"), 12.5, cell, Blocks));
         }
 
         [Theory]

@@ -102,8 +102,8 @@ namespace mbi.stationx.core
                 return null;
             if (type == LayoutColumnType.Choice)
             {
-                // A number or a bool is compared as the invariant culture writes it, so a number never matches.
-                return Choice(text ?? Convert.ToString(raw, CultureInfo.InvariantCulture), choices, cell, blocks);
+                // A number or a bool is compared as AsText writes it, so a number never matches.
+                return Choice(text ?? AsText(raw), choices, cell, blocks);
             }
 
             // Number and Integer share one rule. Whether an Integer has a fraction is not checked here: the reader
@@ -129,13 +129,13 @@ namespace mbi.stationx.core
         /// </summary>
         private static void RequireCell(SourceRef cell)
         {
-            if (string.IsNullOrEmpty(cell.Table) || cell.Row < 0 || string.IsNullOrEmpty(cell.Column))
+            if (!cell.IsOneCell)
                 throw new ArgumentException("A check needs one cell: a table, a row and a column.", nameof(cell));
         }
 
         /// <summary>
-        /// A cell that is neither a number nor text, as C-01 reports it: a bool as Excel spells it, and anything
-        /// else in the invariant culture.
+        /// A cell that is neither a number nor text, as C-01 and C-06 report it: a bool as Excel spells it, and
+        /// anything else in the invariant culture.
         /// </summary>
         private static string AsText(object raw)
         {

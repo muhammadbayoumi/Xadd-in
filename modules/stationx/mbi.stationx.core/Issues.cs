@@ -47,6 +47,9 @@ namespace mbi.stationx.core
 
         /// <summary>The column's header; null for the whole row.</summary>
         public string Column { get; }
+
+        /// <summary>Whether this names one cell: a table, a row of 0 or more, and a column.</summary>
+        internal bool IsOneCell => !string.IsNullOrEmpty(Table) && Row >= 0 && !string.IsNullOrEmpty(Column);
     }
 
     /// <summary>
