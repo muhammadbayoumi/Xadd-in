@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.window.core;
 using mbiXaddin.PlatformBridge;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -16,6 +17,11 @@ namespace Platform.Tests.Hosting
         private const string Module = "rebarx";
         private const string LayoutA = "0,0,1920x1080@96";
         private const string LayoutB = "0,0,2560x1440@144;2560,0,1920x1080@96";
+
+        // Settings other than Install's in every value, so a read that took a value from the wrong name, or gave another
+        // value Install's, shows.
+        private static readonly WindowSettings Apart = new WindowSettings(
+            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
 
         private readonly string _root = Path.Combine(Path.GetTempPath(), "mbi-shell-settings-" + Guid.NewGuid().ToString("N"));
         private readonly RecordingLog _log = new RecordingLog();
@@ -294,6 +300,221 @@ namespace Platform.Tests.Hosting
 
             Assert.NotEmpty(_log.Warnings);
             Assert.All(_log.Warnings, w => Assert.DoesNotContain(_root, w, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // The window's settings (W-S6 part 5b, #961): the windowSettings entry beside placements.
+
+        [Fact]
+        public void A_settings_write_then_a_read_gives_the_same_settings()
+        {
+            _store.WriteWindowSettings(Module, Apart);
+
+            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
+        public void Each_module_keeps_its_own_settings()
+        {
+            _store.WriteWindowSettings(Module, Apart);
+            _store.WriteWindowSettings("stationx", WindowSettings.Install);
+
+            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+            Assert.Equal(WindowSettings.Install, _store.ReadWindowSettings("stationx"));
+        }
+
+        [Fact]
+        public void Without_a_file_or_an_entry_the_settings_read_null_without_a_warning()
+        {
+            Assert.Null(_store.ReadWindowSettings(Module));
+
+            _store.WritePlacement(Module, Record(LayoutA));
+
+            Assert.Null(_store.ReadWindowSettings(Module));
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Theory]
+        [InlineData("{")]
+        [InlineData("[]")]
+        [InlineData("\"x\"")]
+        [InlineData("")]
+        public void Damaged_json_reads_null_settings_with_one_warning(string text)
+        {
+            WriteRaw(text);
+
+            Assert.Null(_store.ReadWindowSettings(Module));
+            Assert.Single(_log.Warnings);
+        }
+
+        [Theory]
+        [InlineData("7")]
+        [InlineData("[]")]
+        [InlineData("\"x\"")]
+        [InlineData("null")]
+        public void An_entry_that_is_not_an_object_reads_null(string entry)
+        {
+            WriteRaw("{ \"windowSettings\": " + entry + " }");
+
+            Assert.Null(_store.ReadWindowSettings(Module));
+        }
+
+        // A case names the value under test and gives the JSON the entry holds for it, or null where the entry lacks
+        // it. The other five values are Apart's, as the file writes them.
+        [Theory]
+        [InlineData("look", null)]
+        [InlineData("look", "\"Purple\"")]
+        [InlineData("look", "\"mint\"")]
+        [InlineData("look", "\"7\"")]
+        [InlineData("look", "7")]
+        [InlineData("look", "true")]
+        [InlineData("look", "[]")]
+        [InlineData("look", "{}")]
+        [InlineData("theme", null)]
+        [InlineData("theme", "\"Black\"")]
+        [InlineData("theme", "\"2\"")]
+        [InlineData("theme", "2")]
+        [InlineData("banners", null)]
+        [InlineData("banners", "\"Never\"")]
+        [InlineData("banners", "\"1\"")]
+        [InlineData("banners", "1")]
+        [InlineData("sidebarAtStart", null)]
+        [InlineData("sidebarAtStart", "\"false\"")]
+        [InlineData("sidebarAtStart", "0")]
+        [InlineData("sidePaneAtStart", null)]
+        [InlineData("sidePaneAtStart", "\"true\"")]
+        [InlineData("sidePaneAtStart", "1")]
+        [InlineData("collapse", null)]
+        [InlineData("collapse", "\"Shown\"")]
+        [InlineData("collapse", "\"icons\"")]
+        [InlineData("collapse", "1")]
+        public void A_value_missing_or_not_taken_is_the_install_value_and_the_others_are_kept(string name, string json)
+        {
+            var entry = new JObject
+            {
+                ["look"] = Apart.Look.ToString(),
+                ["theme"] = Apart.Theme.ToString(),
+                ["banners"] = Apart.Banners.ToString(),
+                ["sidebarAtStart"] = Apart.SidebarAtStart,
+                ["sidePaneAtStart"] = Apart.SidePaneAtStart,
+                ["collapse"] = Apart.Collapse.ToString(),
+            };
+            entry.Remove(name);
+            if (json != null) entry[name] = JToken.Parse(json);
+            WriteRaw(new JObject { ["windowSettings"] = entry }.ToString());
+
+            WindowSettings read = _store.ReadWindowSettings(Module);
+
+            Assert.NotNull(read);
+            Assert.Equal(name == "look" ? WindowSettings.Install.Look : Apart.Look, read.Look);
+            Assert.Equal(name == "theme" ? WindowSettings.Install.Theme : Apart.Theme, read.Theme);
+            Assert.Equal(name == "banners" ? WindowSettings.Install.Banners : Apart.Banners, read.Banners);
+            Assert.Equal(name == "sidebarAtStart" ? WindowSettings.Install.SidebarAtStart : Apart.SidebarAtStart,
+                read.SidebarAtStart);
+            Assert.Equal(name == "sidePaneAtStart" ? WindowSettings.Install.SidePaneAtStart : Apart.SidePaneAtStart,
+                read.SidePaneAtStart);
+            Assert.Equal(name == "collapse" ? WindowSettings.Install.Collapse : Apart.Collapse, read.Collapse);
+        }
+
+        [Fact]
+        public void A_settings_write_keeps_the_placements_and_other_names()
+        {
+            _store.WritePlacement(Module, Record(LayoutA, x: 6));
+            var file = JObject.Parse(File.ReadAllText(FilePath));
+            file["keep"] = 1;
+            WriteRaw(file.ToString());
+
+            _store.WriteWindowSettings(Module, Apart);
+
+            Assert.Equal(6, _store.ReadPlacement(Module, LayoutA).Normal.X);
+            Assert.Equal(1, (int)JObject.Parse(File.ReadAllText(FilePath))["keep"]);
+        }
+
+        [Fact]
+        public void A_placement_write_keeps_the_settings()
+        {
+            _store.WriteWindowSettings(Module, Apart);
+
+            _store.WritePlacement(Module, Record(LayoutA));
+
+            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+        }
+
+        [Fact]
+        public void A_damaged_file_is_replaced_by_a_settings_write()
+        {
+            WriteRaw("{ not json");
+
+            _store.WriteWindowSettings(Module, Apart);
+
+            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+            Assert.NotNull(JObject.Parse(File.ReadAllText(FilePath)));
+        }
+
+        [Fact]
+        public void A_file_that_cannot_be_read_is_never_replaced_by_a_settings_write()
+        {
+            _store.WritePlacement(Module, Record(LayoutA, x: 1));
+            _log.Warnings.Clear();
+
+            using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Delete))
+            {
+                _store.WriteWindowSettings(Module, Apart);
+            }
+
+            Assert.Single(_log.Warnings);
+            Assert.Equal(1, _store.ReadPlacement(Module, LayoutA).Normal.X);
+            Assert.Null(_store.ReadWindowSettings(Module));
+        }
+
+        [Fact]
+        public void A_settings_write_to_a_locked_file_warns_throws_nothing_and_leaves_no_temp()
+        {
+            _store.WriteWindowSettings(Module, Apart);
+            _log.Warnings.Clear();
+
+            using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                _store.WriteWindowSettings(Module, WindowSettings.Install);
+            }
+
+            Assert.NotEmpty(_log.Warnings);
+            Assert.Equal(new[] { ShellSettingsFile.FileName }, ListNames());
+            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+        }
+
+        [Fact]
+        public void A_null_settings_is_refused()
+        {
+            Assert.Throws<ArgumentNullException>(() => _store.WriteWindowSettings(Module, null));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData(".")]
+        [InlineData("..")]
+        [InlineData("a\\b")]
+        [InlineData("a/b")]
+        [InlineData("a:b")]
+        public void A_module_id_that_is_not_one_folder_name_is_refused_by_the_settings_too(string moduleId)
+        {
+            Assert.Throws<ArgumentException>(() => _store.ReadWindowSettings(moduleId));
+            Assert.Throws<ArgumentException>(() => _store.WriteWindowSettings(moduleId, Apart));
+        }
+
+        [Fact]
+        public void The_settings_are_written_by_their_names()
+        {
+            _store.WriteWindowSettings(Module, Apart);
+
+            var entry = (JObject)JObject.Parse(File.ReadAllText(FilePath))["windowSettings"];
+            Assert.Equal(WindowLook.Mint.ToString(), (string)entry["look"]);
+            Assert.Equal(WindowThemeChoice.Dark.ToString(), (string)entry["theme"]);
+            Assert.Equal(BannerTime.CloseByItself.ToString(), (string)entry["banners"]);
+            Assert.False((bool)entry["sidebarAtStart"]);
+            Assert.True((bool)entry["sidePaneAtStart"]);
+            Assert.Equal(SidebarCollapse.Icons.ToString(), (string)entry["collapse"]);
         }
 
         private string[] ListNames()

@@ -164,8 +164,9 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
-    /// Where the window's size and position are remembered (design 3.10): <c>window.json</c> beside the module's
-    /// <c>settings.json</c>, per module and per monitor layout.
+    /// Where the window's size and position are remembered (design 3.10) and the window's settings (W-S6 part 5b, #961:
+    /// the coordinator's ruling D1): <c>window.json</c> beside the module's <c>settings.json</c>, per module, and per
+    /// monitor layout for a placement.
     /// </summary>
     public interface IShellSettingsStore
     {
@@ -174,6 +175,16 @@ namespace mbi.platform.hosting
 
         /// <summary>Saves the placement under its own layout key, replacing what that layout had.</summary>
         void WritePlacement(string moduleId, WindowPlacementRecord record);
+
+        /// <summary>
+        /// The window's settings saved for this module (W-S6 part 5b, #961), or null when nothing usable is stored.
+        /// </summary>
+        WindowSettings ReadWindowSettings(string moduleId);
+
+        /// <summary>
+        /// Saves the window's settings for this module, replacing what it had, and keeps the placements.
+        /// </summary>
+        void WriteWindowSettings(string moduleId, WindowSettings settings);
     }
 
     /// <summary>
