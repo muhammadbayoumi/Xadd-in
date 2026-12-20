@@ -489,6 +489,210 @@ namespace Platform.Tests.Window
             }
         }
 
+        // Two runs for D5: "Write schedule" running, whose work ends cancelled when its token is, held after "Done", which
+        // ended and made something to open.
+        private sealed class TwoRuns
+        {
+            public readonly ActivityList Runs = new ActivityList();
+            public readonly ButtonRun Running;
+            public int Opened;
+
+            public TwoRuns()
+            {
+                var done = new ButtonSlot(ButtonScope.PerProduct, "rebarx.done", null,
+                    new ButtonAction((token, progress) => System.Threading.Tasks.Task.FromResult(true)));
+                Assert.True(done.Press());
+                ActivityRun ended = Runs.Hold("Done", done.Running);
+                ended.Made = new PageAction("rebarx.open-schedule", "Open the schedule", null, new ButtonAction(() => Opened++));
+
+                var running = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
+                    new ButtonAction((token, progress) =>
+                    {
+                        var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>();
+                        token.Register(() => tcs.TrySetCanceled());
+                        return tcs.Task;
+                    }));
+                Assert.True(running.Press());
+                Running = running.Running;
+                Runs.Hold("Write schedule", Running);
+            }
+        }
+
+        private static Control[] Rows(ActivityView view) =>
+            view.Controls["D5.rows"].Controls.Cast<Control>().OrderBy(r => r.Top).ToArray();
+
+        private static Button ButtonIn(Control row, string words) =>
+            row.Controls.OfType<Button>().SingleOrDefault(b => b.AccessibleName == words);
+
+        // D5 shown (MUST-1 of #982's tests gate): the rows are laid out at the panel's width, drawn again when that width
+        // changes (#900 stage 4: drawn while D5 was closed they were 0 wide), the newest first, Cancel on the running row
+        // (D5.2) and Open on the ended one that made something (D5.3). A view never shown, so the screen caps nothing.
+        [Fact]
+        public void D5_lays_its_rows_out_at_its_width_newest_first_with_Cancel_and_Open()
+        {
+            var two = new TwoRuns();
+            using (var view = new ActivityView(Dark) { Size = new Size(0, 400) })
+            {
+                view.Show(two.Runs.Runs);
+                Control rows = view.Controls["D5.rows"];
+                Assert.All(Rows(view), r => Assert.Equal(0, r.Width));
+
+                view.Width = 320;
+                view.PerformLayout();
+
+                Control[] drawn = Rows(view);
+                Assert.Equal(2, drawn.Length);
+                Assert.True(rows.ClientSize.Width > 0);
+                Assert.All(drawn, r => Assert.Equal(rows.ClientSize.Width, r.Width));
+                // The words were laid out at the new width too, not only stretched rows (anchors stretch a row, not its words).
+                Assert.All(drawn, r => Assert.All(r.Controls.OfType<Label>(), l => Assert.True(l.Width > 0, "a run's words are wider than 0")));
+                Assert.Equal(new[] { "Write schedule", "Done" }, drawn.Select(r => r.AccessibleName).ToArray());
+
+                Button cancel = ButtonIn(drawn[0], "Cancel");
+                Assert.NotNull(cancel);
+                Assert.Null(ButtonIn(drawn[1], "Cancel"));
+                Button open = ButtonIn(drawn[1], "Open the schedule");
+                Assert.NotNull(open);
+                Assert.True(open.Right <= drawn[1].Width && open.Left > 0, "Open lies inside its row");
+
+                open.PerformClick();
+                Assert.Equal(1, two.Opened);
+                cancel.PerformClick();
+                Assert.True(two.Running.Task.IsCanceled);
+            }
+        }
+
+        // D5 in its place in the width root (MUST-1): runs shown while the panel is closed are laid out at its width once
+        // it opens. The root is never parented to a window, so the CI runner's 1,024-pixel screen does not cap it under
+        // ActivityPanelShownFrom.
+        [Fact]
+        public void D5_opened_in_the_width_root_shows_its_runs_at_the_panel_s_width()
+        {
+            var two = new TwoRuns();
+            using (var root = new WidthRoot(Dark, new Panel(), new StatusLine(Dark)))
+            {
+                var view = new ActivityView(Dark) { Dock = DockStyle.Fill };
+                root.ActivityPanel.Controls.Add(view);
+                root.Size = new Size(WindowSizes.ActivityPanelShownFrom + 60, 600);
+                root.PerformLayout();
+                view.Show(two.Runs.Runs);
+
+                root.Change(s => s.OpenActivityPanel());
+
+                Assert.True(root.ActivityPanel.Visible);
+                Control rows = view.Controls["D5.rows"];
+                Control[] drawn = Rows(view);
+                Assert.Equal(2, drawn.Length);
+                Assert.True(rows.ClientSize.Width > 0);
+                Assert.All(drawn, r => Assert.Equal(rows.ClientSize.Width, r.Width));
+                Assert.Equal("Write schedule", drawn[0].AccessibleName);
+                two.Runs.CancelAll();
+            }
+        }
+
+        // Expand hides the page's column, and Restore shows it again (G6.2; SHOULD-4 of #982's tests gate), on a root never
+        // parented to a window, so Visible reads what the root set.
+        [Fact]
+        public void Expand_hides_the_page_s_column_and_Restore_shows_it()
+        {
+            using (var root = new WidthRoot(Dark, new Panel(), new StatusLine(Dark)))
+            {
+                root.Size = new Size(1100, 600);
+                root.PerformLayout();
+                root.Change(s => s.OpenSidePane());
+                Assert.True(root.PageColumn.Visible);
+
+                root.Change(s => s.ToggleExpand());
+                Assert.False(root.PageColumn.Visible);
+                Assert.True(root.SidePane.Visible);
+
+                root.Change(s => s.ToggleExpand());
+                Assert.True(root.PageColumn.Visible);
+            }
+        }
+
+        // Ctrl+Shift+\ from either key: VK_OEM_5 (Keys.OemPipe) on a US layout, VK_OEM_102 (Keys.OemBackslash) on ISO's extra
+        // key (SHOULD-1 of #982's tests gate).
+        [Theory]
+        [InlineData(Keys.OemPipe)]
+        [InlineData(Keys.OemBackslash)]
+        public void Ctrl_Shift_backslash_expands_and_restores_from_either_key(Keys key)
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100))
+            {
+                view.OpenTab("rebarx.issues");
+                var root = (WindowRoot)view.Root;
+
+                Assert.True(root.Key(Keys.Control | Keys.Shift | key));
+                Assert.True(view.WidthRoot.Expanded);
+                Assert.True(root.Key(Keys.Control | Keys.Shift | key));
+                Assert.False(view.WidthRoot.Expanded);
+            }
+        }
+
+        // D1.5 reopens the pane on the tab last open, not the page's (SHOULD-2 of #982's tests gate).
+        [Fact]
+        public void D1_5_reopens_the_pane_on_the_tab_last_open()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100))
+            {
+                ToolStripItem toggle = Top(view).End.Items["d1.side-pane-toggle"];
+                view.OpenTab("rebarx.help");
+                toggle.PerformClick();
+                Assert.False(view.WidthRoot.SidePaneOpen);
+
+                toggle.PerformClick();
+
+                Assert.True(view.WidthRoot.SidePaneOpen);
+                Assert.True(((ToolStripButton)view.SidePane.Tabs.Items["rebarx.help"]).Checked);
+                Assert.Equal("Help", view.SidePane.Header.Items["d2.title-text"].Text);
+            }
+        }
+
+        // D1.5 on a fresh view opens the page's own tab where it is not the first (SHOULD-2).
+        [Fact]
+        public void D1_5_first_opens_the_page_s_own_tab_not_the_first()
+        {
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, content: Content(RebarXTabs(), opensWithTab: "rebarx.details")))
+            {
+                Top(view).End.Items["d1.side-pane-toggle"].PerformClick();
+
+                Assert.True(view.WidthRoot.SidePaneOpen);
+                Assert.True(((ToolStripButton)view.SidePane.Tabs.Items["rebarx.details"]).Checked);
+                Assert.False(((ToolStripButton)view.SidePane.Tabs.Items["rebarx.issues"]).Checked);
+                Assert.Equal("Details", view.SidePane.Header.Items["d2.title-text"].Text);
+            }
+        }
+
+        // A redraw whose content no longer holds the open tab, or holds it inactive, closes the pane and empties D2; a gone
+        // tab's body is disposed (SHOULD-3 of #982's tests gate).
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_redraw_without_the_open_tab_closes_the_pane(bool gone)
+        {
+            var bodies = new Bodies();
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, bodies))
+            {
+                view.OpenTab("rebarx.help");
+                Assert.True(view.WidthRoot.SidePaneOpen);
+                Control help = bodies.Made["rebarx.help"];
+
+                var tabs = new List<SideTab> { new SideTab("rebarx.issues", "Issues"), new SideTab("rebarx.details", "Details") };
+                if (!gone) tabs.Add(new SideTab("rebarx.help", "Help", inactive: InactiveReason.NotDecided));
+                bodies.Drawn = Content(tabs.ToArray());
+                view.Redraw(Info);
+
+                Assert.False(view.WidthRoot.SidePaneOpen);
+                Assert.Equal("", view.SidePane.Header.Items["d2.title-text"].Text);
+                Assert.Equal(gone, help.IsDisposed);
+            }
+        }
+
         private static List<string> WordsIn(Control parent)
         {
             var words = new List<string>();
@@ -506,9 +710,9 @@ namespace Platform.Tests.Window
             menu.Dispose();
         }
 
-        private static WindowContent Content(SideTab[] tabs)
+        private static WindowContent Content(SideTab[] tabs, string opensWithTab = "rebarx.issues")
         {
-            var page = new WindowPage("rebarx.schedule", "Bar schedule", opensWithTab: "rebarx.issues");
+            var page = new WindowPage("rebarx.schedule", "Bar schedule", opensWithTab: opensWithTab);
             return new WindowContent(
                 new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { new PageElement("rebarx.piles", "Piles", new[] { page }) }) },
                 tabs);
@@ -516,12 +720,12 @@ namespace Platform.Tests.Window
 
         private static readonly mbi.platform.hosting.ShellViewInfo Info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1");
 
-        private static WindowView OpenView(TestWindow window, int width, Bodies bodies = null)
+        private static WindowView OpenView(TestWindow window, int width, Bodies bodies = null, WindowContent content = null)
         {
             var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi());
             IntPtr unused = window.Handle;
             window.SetContent(view.Root);
-            view.Show(Content(RebarXTabs()), bodies ?? new Bodies(), Info);
+            view.Show(content ?? Content(RebarXTabs()), bodies ?? new Bodies(), Info);
             window.ClientSize = new Size(width, 600);
             return view;
         }
@@ -559,7 +763,15 @@ namespace Platform.Tests.Window
 
             public WindowContent Content => Drawn ?? throw new NotSupportedException();
             // A body per tab, which the view owns and disposes.
-            public Control CreateTabBody(string tabId) => new Panel { Name = "body." + tabId };
+            public Control CreateTabBody(string tabId)
+            {
+                var body = new Panel { Name = "body." + tabId };
+                Made[tabId] = body;
+                return body;
+            }
+
+            // Each tab body made, by its tab.
+            public Dictionary<string, Control> Made { get; } = new Dictionary<string, Control>();
             public Control CreatePageBody(string pageId) => null;
 
             public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
