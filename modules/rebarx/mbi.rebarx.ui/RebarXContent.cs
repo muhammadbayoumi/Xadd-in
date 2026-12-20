@@ -126,11 +126,11 @@ namespace mbi.rebarx.ui
         {
             var pages = new[]
             {
-                Page(PileTypesPage, "Pile types"),
+                Page(PileTypesPage),
                 Page(CagePage, "Cage"),
-                Page(PilesPage, "Piles"),
-                Page(PileCapsPage, "Pile caps"),
-                Page(SettingsPage, "Settings"),
+                Page(PilesPage),
+                Page(PileCapsPage),
+                Page(SettingsPage),
             };
             return new WindowContent(new[]
             {
@@ -138,11 +138,12 @@ namespace mbi.rebarx.ui
             });
         }
 
-        // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted.
-        private WindowPage Page(string id, string title)
+        // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one
+        // table is named as its sheet is, by the table's name in words ("PileTypes" reads "Pile types", RebarXTables.Words).
+        private WindowPage Page(string id, string title = null)
         {
-            var page = new WindowPage(id, title);
             IReadOnlyList<(TableSchema Schema, string Caption)> tables = PageTables[id];
+            var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId));
             if (tables.Count == 1 && id != SettingsPage)
             {
                 ReadResult read = _reads[tables[0].Schema];
