@@ -46,6 +46,9 @@ namespace mbi.platform.window
         private readonly string _openSection;
         // The ×'s icon, as SlotLook.Put last drew it: freed when it is drawn again, and with the sheet.
         private Bitmap _closeImage;
+        // The size Place last asked for. Windows may give the form another (it caps a form at its largest window, and a
+        // tiny one grows), so a move is told from a resize by this, never by Width and Height.
+        private Size _asked;
         private bool _placed;
         private bool _dismissed;
 
@@ -135,8 +138,9 @@ namespace mbi.platform.window
         {
             int w = Math.Max(1, Math.Min(S(MostWidth), under.Width - 2 * S(SideInset)));
             int h = Math.Max(1, under.Height - 2 * S(Inset));
-            bool changed = !_placed || Width != w || Height != h;
+            bool changed = !_placed || _asked.Width != w || _asked.Height != h;
             _placed = true;
+            _asked = new Size(w, h);
             Bounds = new Rectangle(under.Left + (under.Width - w) / 2, under.Top + (under.Height - h) / 2, w, h);
             return changed;
         }

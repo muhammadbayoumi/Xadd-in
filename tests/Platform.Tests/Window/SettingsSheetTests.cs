@@ -165,6 +165,20 @@ namespace Platform.Tests.Window
             }
         }
 
+        // Windows may give the form another size than the one asked (a tiny one grows to 2 x 2 here; a wide one is capped at
+        // its largest window): the same place twice is still no change of size (gate of #1135, code quality SHOULD-1).
+        [Fact]
+        public void Place_twice_at_a_size_Windows_does_not_give_is_no_change()
+        {
+            using (SettingsSheet sheet = Sheet())
+            {
+                var tiny = new Rectangle(0, 0, 10, 10);
+                Assert.True(sheet.Place(tiny));
+                Assert.False(sheet.Place(tiny));
+                Assert.False(sheet.Place(new Rectangle(40, 40, 10, 10)));
+            }
+        }
+
         [Fact]
         public void F2_is_220_wide_and_F3_fills_the_rest()
         {
