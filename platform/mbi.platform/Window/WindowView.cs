@@ -446,11 +446,20 @@ namespace mbi.platform.window
         }
 
         // A2 for the open page: its title beside A2.1's ⌄, A2.2 its main action and ⋯ More its other ones; none without a page.
+        // E2 follows the page too: the open product's status items after E1 (#1128), read again at each open and redraw.
         private void ShowPageButtons(string pageId)
         {
             WindowPage page = pageId == null ? null : _shown?.Page(pageId);
             if (page == null) _opener.Close(); else _opener.Open(_shown, pageId);
             _top.ShowPage(page?.Title);
+            _status.ShowItems(_opener.StatusItems, OpenStatusItem);
+        }
+
+        // E2: a status item that opens the side pane's tab or a page opens it; one that runs an action is pressed in the line.
+        private void OpenStatusItem(StatusItem item)
+        {
+            if (item.OpensTab != null) OpenTab(item.OpensTab);
+            if (item.OpensPage != null) OpenPage(item.OpensPage);
         }
 
         /// <summary>
@@ -584,9 +593,10 @@ namespace mbi.platform.window
             return HoldsTabStop(pane);
         }
 
-        // SelectNextControl, which enters a pane that is not a strip, never selects a strip nested in it (one is never
-        // CanSelect), so a nested strip's items do not count: the page column's status line holds only a label (#824's
-        // round-1 re-review, architecture SHOULD-1).
+        // The status line's buttons do count toward F6 (#1128): while the line holds a button it sets TabStop, which makes a
+        // ToolStrip CanSelect, so the line is counted here and the page column takes F6 through it, onto that button. With
+        // no button the line is no tab stop, and F6 reaches the page column only by what its body holds (#824's round-1
+        // re-review, architecture SHOULD-1).
         private static bool HoldsTabStop(Control parent)
         {
             foreach (Control child in parent.Controls)

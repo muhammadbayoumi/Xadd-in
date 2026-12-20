@@ -731,8 +731,15 @@ namespace mbi.platform.window
 
         private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
 
-        internal string IconName => _banner.Kind == BannerKind.Info ? "info"
-            : _banner.Kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
+        /// <summary>
+        /// A kind's sign, Lucide's: <c>info</c> for Info, <c>triangle-alert</c> for Warning and <c>circle-x</c> for StopsWork.
+        /// It is each banner's (<see cref="IconName"/>) and each status item's that carries the tone (<c>StatusLine</c>, E2):
+        /// one table for the two, as <see cref="PageColours.Icon"/> is for their colour.
+        /// </summary>
+        internal static string IconOf(BannerKind kind) => kind == BannerKind.Info ? "info"
+            : kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
+
+        internal string IconName => IconOf(_banner.Kind);
 
         // TextBoxControl breaks a word wider than the box, a path or a long name, so it wraps inside the box as the
         // measure says, not cut off at its edge (#938 gate, SHOULD-1).
