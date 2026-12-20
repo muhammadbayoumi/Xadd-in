@@ -162,6 +162,40 @@ namespace Window.Core.Tests
             Assert.Equal("Choose a pile group to see its piles.", page.EmptyText);
         }
 
+        [Fact]
+        public void A_page_keeps_its_empty_detail()
+        {
+            var page = new WindowPage("rebarx.piles", "Piles", emptyText: "No RebarX element in this workbook",
+                emptyDetail: "Choose an element to create its tables.");
+            var none = new WindowPage("rebarx.piles", "Piles", emptyText: "No RebarX element in this workbook");
+
+            Assert.Equal("Choose an element to create its tables.", page.EmptyDetail);
+            Assert.Null(none.EmptyDetail);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData(" ")]
+        [InlineData("\t")]
+        public void A_page_refuses_a_blank_empty_detail(string emptyDetail)
+        {
+            var error = Assert.Throws<ArgumentException>(
+                () => new WindowPage("rebarx.piles", "Piles", emptyText: "No RebarX element", emptyDetail: emptyDetail));
+
+            Assert.Equal("emptyDetail", error.ParamName);
+            Assert.StartsWith("A page's empty detail is null, or words that are not empty.", error.Message);
+        }
+
+        [Fact]
+        public void A_page_refuses_an_empty_detail_without_empty_words()
+        {
+            var error = Assert.Throws<ArgumentException>(
+                () => new WindowPage("rebarx.piles", "Piles", emptyDetail: "Choose an element to create its tables."));
+
+            Assert.Equal("emptyDetail", error.ParamName);
+            Assert.StartsWith("A page's empty detail goes under its empty words", error.Message);
+        }
+
         [Theory]
         [InlineData("")]
         [InlineData("  ")]

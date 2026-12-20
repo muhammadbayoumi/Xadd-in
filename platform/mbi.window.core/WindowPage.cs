@@ -46,12 +46,17 @@ namespace mbi.window.core
         /// The words of the heading B1b lists the page under in its element, such as Input, or null where the page
         /// is under none (<see cref="Section"/>).
         /// </param>
+        /// <param name="emptyDetail">
+        /// A sentence the page's empty state draws under its words, such as what the first step does, or null for
+        /// none. With it, the empty state draws its words as a heading.
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="id"/> or <paramref name="title"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/>, <paramref name="title"/>, <paramref name="opensWithTab"/>,
-        /// <paramref name="emptyText"/> or <paramref name="section"/> is empty or only white space, or
+        /// <paramref name="emptyText"/>, <paramref name="section"/> or <paramref name="emptyDetail"/> is empty or only
+        /// white space, or <paramref name="emptyDetail"/> is given without <paramref name="emptyText"/>, or
         /// <paramref name="actions"/> holds a null entry, two entries with one id, or two main actions, or
         /// <paramref name="emptyAction"/> is not one of <paramref name="actions"/> and has the id of one of them, or
         /// <paramref name="emptyChoice"/> has the id of one of <paramref name="actions"/> or of
@@ -67,7 +72,8 @@ namespace mbi.window.core
             string emptyText = null,
             PageAction emptyAction = null,
             PageChoice emptyChoice = null,
-            string section = null)
+            string section = null,
+            string emptyDetail = null)
         {
             CoreText.Require(id, nameof(id), "A page needs an id that is not empty.");
             CoreText.Require(title, nameof(title), "A page needs a title that is not empty.");
@@ -144,6 +150,16 @@ namespace mbi.window.core
                 throw new ArgumentException(
                     "A page's empty words are null, or words that are not empty.", nameof(emptyText));
             }
+            if (emptyDetail != null && string.IsNullOrWhiteSpace(emptyDetail))
+            {
+                throw new ArgumentException(
+                    "A page's empty detail is null, or words that are not empty.", nameof(emptyDetail));
+            }
+            if (emptyDetail != null && emptyText == null)
+            {
+                throw new ArgumentException(
+                    "A page's empty detail goes under its empty words: give emptyText too.", nameof(emptyDetail));
+            }
             if (section != null && string.IsNullOrWhiteSpace(section))
             {
                 throw new ArgumentException(
@@ -165,6 +181,7 @@ namespace mbi.window.core
             EmptyText = emptyText;
             EmptyAction = emptyAction;
             EmptyChoice = emptyChoice;
+            EmptyDetail = emptyDetail;
             Section = section;
             banners = new List<PageBanner>().AsReadOnly();
         }
@@ -192,7 +209,7 @@ namespace mbi.window.core
 
         /// <summary>
         /// The product's words for the page's empty state, such as what to do first, or null to leave them to the
-        /// window.
+        /// window. The empty state draws them as a heading when <see cref="EmptyDetail"/> is given.
         /// </summary>
         public string EmptyText { get; }
 
@@ -209,6 +226,12 @@ namespace mbi.window.core
         /// issuecomment-7746445570, relayed on #306 issuecomment-7746678292).
         /// </summary>
         public PageChoice EmptyChoice { get; }
+
+        /// <summary>
+        /// A sentence the page's empty state draws under its words, such as what the first step does, or null for
+        /// none. With it, the empty state draws <see cref="EmptyText"/> as a heading.
+        /// </summary>
+        public string EmptyDetail { get; }
 
         /// <summary>
         /// The words of the heading B1b lists the page under in its element, such as Input, or null where the page

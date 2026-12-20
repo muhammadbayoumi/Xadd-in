@@ -190,5 +190,27 @@ namespace Window.Core.Tests
 
             Assert.Same(raft, choice.Items[0]);
         }
+
+        [Fact]
+        public void A_choice_is_secondary_unless_given_primary()
+        {
+            var primary = new PageChoice("rebarx.choose-element", "Choose element", null,
+                new[] { Item("rebarx.element.pile", "Pile") }, ButtonEmphasis.Primary);
+
+            Assert.Equal(ButtonEmphasis.Secondary, Elements().Emphasis);
+            Assert.Equal(ButtonEmphasis.Primary, primary.Emphasis);
+        }
+
+        [Theory]
+        [InlineData(ButtonEmphasis.Destructive)]
+        [InlineData((ButtonEmphasis)99)]
+        public void A_choice_refuses_destructive_and_unknown_emphasis(ButtonEmphasis emphasis)
+        {
+            var error = Assert.Throws<ArgumentException>(() => new PageChoice("rebarx.choose-element", "Choose element", null,
+                new[] { Item("rebarx.element.pile", "Pile") }, emphasis));
+
+            Assert.Equal("emphasis", error.ParamName);
+            Assert.StartsWith("A page's choice is drawn Secondary or Primary", error.Message);
+        }
     }
 }
