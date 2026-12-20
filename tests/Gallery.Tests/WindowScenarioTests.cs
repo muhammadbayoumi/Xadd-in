@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using mbi.gallery;
 using mbi.platform.hosting;
 using mbi.platform.window;
+using mbi.window.core;
 using Oxygen.Tokens;
 using Xunit;
 
@@ -87,7 +88,11 @@ namespace Gallery.Tests
                     string[] marked = scenario.Markers(form).Select(m => m.Element).ToArray();
                     foreach (string part in new[] { "D1", "D2", "D3" })
                         Assert.Equal(pane, marked.Contains(part));
-                    Assert.Equal(activity, marked.Contains("D5"));
+                    // D5 shows from 1,040 logical pixels (WindowSizes.ActivityPanelShownFrom). A CI runner's 1,024-pixel
+                    // screen caps the window under that, so there the open panel hides, as the width rule says it must.
+                    Control widthRoot = scenario.Markers(form).Single(m => m.Element == "WidthRoot").Control;
+                    bool wideEnough = widthRoot.ClientSize.Width * 96 / widthRoot.DeviceDpi >= WindowSizes.ActivityPanelShownFrom;
+                    Assert.Equal(activity && wideEnough, marked.Contains("D5"));
                     Assert.Contains("D1.end", marked);
                     if (pane)
                     {
@@ -101,7 +106,7 @@ namespace Gallery.Tests
                         if (state.EndsWith("-expanded")) Assert.True(place.Width > root.ClientSize.Width / 2);
                         else Assert.Equal(state.EndsWith("-pane-left"), place.Left < root.ClientSize.Width / 2);
                     }
-                    if (activity)
+                    if (activity && wideEnough)
                     {
                         Control d5 = scenario.Markers(form).Single(m => m.Element == "D5").Control;
                         Assert.Equal(2, d5.Controls["D5.rows"].Controls.Count);
