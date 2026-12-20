@@ -154,8 +154,10 @@ namespace mbi.platform.window
             _mainSlot = main == null ? null : ActionButton.SlotOf(main);
             _main.Visible = main != null;
             _main.Text = main?.Label ?? "";
-            _body.Controls.Clear();
-            if (body != null)
+            // The same body stays where it is, as C keeps its page's (PageArea): a redraw must not take the focus from it.
+            for (int i = _body.Controls.Count - 1; i >= 0; i--)
+                if (!ReferenceEquals(_body.Controls[i], body)) _body.Controls.RemoveAt(i);
+            if (body != null && body.Parent != _body)
             {
                 body.Dock = DockStyle.Fill;
                 _body.Controls.Add(body);

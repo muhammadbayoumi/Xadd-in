@@ -436,6 +436,10 @@ namespace Platform.Tests.Window
             {
                 view.OpenTab("rebarx.issues");
                 Assert.Equal("Issues", view.SidePane.Header.Items["d2.title-text"].Text);
+                Control d3 = view.SidePane.Controls.Find("D3", true).Single();
+                Control body = d3.Controls.Cast<Control>().Single();
+                int removed = 0;
+                d3.ControlRemoved += (s, e) => removed++;
 
                 bodies.Drawn = Content(new[]
                 {
@@ -452,6 +456,9 @@ namespace Platform.Tests.Window
                 Assert.Equal("Fix all", main.Text);
                 main.PerformClick();
                 Assert.Equal(new[] { "fix" }, pressed);
+                // The tab's body stays in D3, never taken out and put back, so it keeps the focus (architecture r2).
+                Assert.Same(body, d3.Controls.Cast<Control>().Single());
+                Assert.Equal(0, removed);
             }
         }
 
@@ -551,7 +558,8 @@ namespace Platform.Tests.Window
             public WindowContent Drawn { get; set; }
 
             public WindowContent Content => Drawn ?? throw new NotSupportedException();
-            public Control CreateTabBody(string tabId) => null;
+            // A body per tab, which the view owns and disposes.
+            public Control CreateTabBody(string tabId) => new Panel { Name = "body." + tabId };
             public Control CreatePageBody(string pageId) => null;
 
             public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
