@@ -151,7 +151,42 @@ namespace UI.Tests
             Assert.Contains(Line("                ", "EditionYearCol = ByRole(SemanticRole.MENU_EDITION_YEAR),"),
                             roles, StringComparison.Ordinal);
             string read = MethodBody(builder, "private static List<IReadOnlyDictionary<string, string>> ReadRows(");
-            Assert.Contains("roles.OrderCol, roles.EditionYearCol\n", read, StringComparison.Ordinal);
+            Assert.Contains("roles.OrderCol, roles.EditionYearCol,\n", read, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_book_sub_menu_ends_with_its_latest_edition()
+        {
+            // LibraryMenuFooter.BookLines decides each book's line (tested in LibraryMenuFooterTests); these are
+            // the lines that resolve its columns, read them and draw it, in a file no test can run because it
+            // builds VSTO menus (#707, owner 2026-12-19: «Foot of book's menu»).
+            string builder = Read("mbiXaddin", "UI", "Commands", "LibraryMenuBuilder.cs");
+
+            // The two columns are resolved by their roles ...
+            string roles = MethodBody(builder, "private static LibraryRoleMap ResolveRoles(TableMetadataContext ctx)");
+            Assert.Contains(Line("                ", "LatestEditionCol = ByRole(SemanticRole.MENU_LATEST_EDITION),"),
+                            roles, StringComparison.Ordinal);
+            Assert.Contains(Line("                ", "LatestYearCol = ByRole(SemanticRole.MENU_LATEST_YEAR),"),
+                            roles, StringComparison.Ordinal);
+
+            // ... and SELECTed with the rest.
+            string read = MethodBody(builder, "private static List<IReadOnlyDictionary<string, string>> ReadRows(");
+            Assert.Contains("roles.LatestEditionCol, roles.LatestYearCol\n", read, StringComparison.Ordinal);
+
+            // Every row read (`rows`), never the facet-filtered `facets.Rows`, and the lines reach the top call
+            // of Render alone.
+            string fill = MethodBody(builder, "public static void Fill(");
+            Assert.Contains("? LibraryMenuFooter.BookLines(rows, roles)", fill, StringComparison.Ordinal);
+            Assert.Contains("bookLines: bookLines);", fill, StringComparison.Ordinal);
+
+            // A top-level folder is a book: its sub-menu ends with its line, after its own items are drawn.
+            // The line is the body of the if, so it sits one level deeper than it.
+            string render = MethodBody(builder, "private static void Render(");
+            Assert.Contains("if (bookLines != null && node.Label != null && bookLines.TryGetValue(node.Label, out var bookLine))" +
+                            Line("                    " + "    ", "AddFooter(sub, factory, new[] { bookLine });"),
+                            render, StringComparison.Ordinal);
+            Assert.Contains(Line("                    ", "Render(sub, factory, node.Children, entityKey, action, icons, isLarge);"),
+                            render, StringComparison.Ordinal);
         }
 
         [Fact]

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using mbiXaddin.Core.Entities;
 using Xunit;
 
@@ -23,8 +22,6 @@ namespace Core.Tests
             // Appended, so every value saved before it keeps its number.
             Assert.True((int)SemanticRole.COUNTRY > (int)SemanticRole.MENU_FACET);
             Assert.True((int)SemanticRole.COUNTRY > (int)SemanticRole.MENU_EDITION_YEAR);
-            Assert.Equal((int)SemanticRole.COUNTRY,
-                Enum.GetValues(typeof(SemanticRole)).Cast<SemanticRole>().Max(r => (int)r));
         }
     }
 }

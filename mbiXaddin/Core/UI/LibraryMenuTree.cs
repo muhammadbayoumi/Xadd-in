@@ -59,6 +59,12 @@ namespace mbiXaddin.Core.UI
         /// </summary>
         public string EditionYearCol { get; set; }
 
+        /// <summary>Column for the book's latest edition name (MENU_LATEST_EDITION). Never shapes the tree (#707).</summary>
+        public string LatestEditionCol { get; set; }
+
+        /// <summary>Column for the book's latest edition year (MENU_LATEST_YEAR). Never shapes the tree (#707).</summary>
+        public string LatestYearCol { get; set; }
+
         /// <summary>
         /// Facet columns (MENU_FACET), ordered by ORDINAL_POS. These are ATTRIBUTES, not levels: they
         /// never shape the tree, they only decide which rows reach it. Empty is the normal state.
@@ -349,9 +355,106 @@ namespace mbiXaddin.Core.UI
             return newest;
         }
 
+        /// <summary>
+        /// Each book's latest-edition line, by book. A book is one value of the FIRST grouping column
+        /// (<see cref="LibraryRoleMap.GroupCols"/>[0]). The dictionary ignores case, and is empty when there
+        /// is nothing to read: (1) no rows, no roles, no grouping column, or neither latest column tagged
+        /// gives no entry at all; (2) a null row, or a row whose first grouping cell is blank, belongs to no
+        /// book; (3) the other rows are grouped by that trimmed cell ignoring case, in input order, and the
+        /// key is the spelling of the book's first row; (4) one row speaks for the book: the one whose
+        /// latest year (<see cref="Year"/>) is the largest, the first of them on a tie, else the first row
+        /// whose latest-edition or latest-year cell is not blank, and a book with no such row gets no entry;
+        /// (5) the line is <see cref="LatestEditionLine"/> for that row, judged against <see cref="NewestYear"/>
+        /// over every row of the book, and is added only when it is not null. Pass every row read for the
+        /// menu, not only the rows the facets let through: hiding a facet must not make a book look behind
+        /// (#707).
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyDictionary<string, string> BookLines(
+            System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyDictionary<string, string>> rows,
+            LibraryRoleMap roles)
+        {
+            var lines = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+
+            // (1) Nothing to read.
+            if (rows == null || roles == null || roles.GroupCols == null || roles.GroupCols.Count == 0) return lines;
+            if (string.IsNullOrEmpty(roles.LatestEditionCol) && string.IsNullOrEmpty(roles.LatestYearCol)) return lines;
+
+            // (2) and (3): the rows of each book, in input order, keyed by the trimmed spelling of the book's
+            // first row. A null row, or one whose cell in the first grouping column is blank, has no book.
+            string bookCol = roles.GroupCols[0];
+            var books = new System.Collections.Generic.Dictionary<string,
+                System.Collections.Generic.List<System.Collections.Generic.IReadOnlyDictionary<string, string>>>(
+                System.StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows)
+            {
+                string book = Cell(row, bookCol);
+                if (book == null) continue;
+
+                if (!books.TryGetValue(book, out var bookRows))
+                {
+                    bookRows = new System.Collections.Generic.List<System.Collections.Generic.IReadOnlyDictionary<string, string>>();
+                    books.Add(book, bookRows);
+                }
+                bookRows.Add(row);
+            }
+
+            // (4) and (5): one row of a book gives its line, judged against every row of the book.
+            foreach (var book in books)
+            {
+                var latest = LatestRow(book.Value, roles);
+                if (latest == null) continue;
+
+                string line = LatestEditionLine(Cell(latest, roles.LatestEditionCol), Cell(latest, roles.LatestYearCol),
+                                                NewestYear(book.Value, roles.EditionYearCol));
+                if (line != null) lines[book.Key] = line;
+            }
+
+            return lines;
+        }
+
         private static string Clean(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
         private static string Count(int n, string one, string many)
             => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
+
+        /// <summary>
+        /// The row a book's line is read from: the one whose latest year (<see cref="Year"/>) is the largest,
+        /// the first of them on a tie; when no year reads, the first row whose latest-edition or latest-year
+        /// cell is not blank. Null when the book says nothing.
+        /// </summary>
+        private static System.Collections.Generic.IReadOnlyDictionary<string, string> LatestRow(
+            System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyDictionary<string, string>> bookRows,
+            LibraryRoleMap roles)
+        {
+            System.Collections.Generic.IReadOnlyDictionary<string, string> latest = null;
+            int? latestYear = null;
+            foreach (var row in bookRows)
+            {
+                int? year = Year(Cell(row, roles.LatestYearCol));
+                if (year.HasValue && (!latestYear.HasValue || year.Value > latestYear.Value))
+                {
+                    latest = row;
+                    latestYear = year;
+                }
+            }
+            if (latest != null) return latest;
+
+            foreach (var row in bookRows)
+                if (Cell(row, roles.LatestEditionCol) != null || Cell(row, roles.LatestYearCol) != null)
+                    return row;
+
+            return null;
+        }
+
+        /// <summary>
+        /// A cell as the tree builder reads one (LibraryMenuTreeBuilder.GetVal): null when the row lacks the
+        /// column or the cell is blank, else the value trimmed.
+        /// </summary>
+        private static string Cell(System.Collections.Generic.IReadOnlyDictionary<string, string> row, string col)
+        {
+            if (row == null || string.IsNullOrEmpty(col)) return null;
+            string v;
+            return row.TryGetValue(col, out v) ? Clean(v) : null;
+        }
     }
 }

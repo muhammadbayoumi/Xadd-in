@@ -162,10 +162,10 @@ namespace mbiXaddin.Core.Entities
         MENU_FACET,
 
         /// <summary>
-        /// The edition year of a library row (e.g. CodeLibrary's EditionYear). A library menu takes the
-        /// newest year among its rows and compares it with the LATEST_YEAR cell on its button's
-        /// _SYS_RIBBON_CONTROLS row: when the latest edition is newer, its footer line adds
-        /// " · not in this library" (#707, owner 2026-12-19). Untagged: no mark is ever shown.
+        /// The edition year of a library row (e.g. CodeLibrary's EditionYear). Each book of a library menu
+        /// takes the newest year among its rows and compares it with the book's MENU_LATEST_YEAR: when the
+        /// latest edition is newer, the book's line adds " · not in this library" (#707, owner 2026-12-19).
+        /// Untagged: no mark is ever shown.
         /// <para>
         /// Ship the reader first, tag the column second: a build that does not know this name refuses the
         /// cell. Tag it only once a release carries this value.
@@ -182,7 +182,28 @@ namespace mbiXaddin.Core.Entities
         /// cell. Tag it only once a release carries this value.
         /// </para>
         /// </summary>
-        COUNTRY
+        COUNTRY,
+
+        /// <summary>
+        /// The name of the newest edition the publisher has issued for this row's book (e.g. CodeLibrary's
+        /// LatestEdition). A library menu shows it at the foot of the book's sub-menu (#707, owner 2026-12-19).
+        /// <para>
+        /// Ship the reader first, tag the column second: a build that does not know this name refuses the
+        /// cell. Tag it only once a release carries this value.
+        /// </para>
+        /// </summary>
+        MENU_LATEST_EDITION,
+
+        /// <summary>
+        /// The newest edition's year for this row's book (e.g. CodeLibrary's LatestYear). The book's line
+        /// adds " · not in this library" when this year is newer than every MENU_EDITION_YEAR in the book
+        /// (#707, owner 2026-12-19).
+        /// <para>
+        /// Ship the reader first, tag the column second: a build that does not know this name refuses the
+        /// cell. Tag it only once a release carries this value.
+        /// </para>
+        /// </summary>
+        MENU_LATEST_YEAR
 
         // ── FUTURE VALUES (add when needed — zero impact on existing data) ──
         // WEIGHT,           // Item weight — used by LogisticsCalculator for shipping cost
