@@ -353,6 +353,7 @@ namespace mbi.platform.window
             // keeps the blank.
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
+            if (e.Control is ComboBox choice) AskForNativeField(choice);
             // The editor lines its text up as the cell shows the value: a number column's to the right (#147 O3). Windows
             // reuses one editor for every cell and applies this style to it after this event, so each cell sets it here.
             if (!(e.Control is TextBox) || CurrentCell == null) return;

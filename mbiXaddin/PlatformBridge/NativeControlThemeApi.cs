@@ -16,6 +16,9 @@ namespace mbiXaddin.PlatformBridge
         /// <inheritdoc />
         public void SetDarkParts(IntPtr hwnd, bool dark) => SetWindowTheme(hwnd, dark ? "DarkMode_Explorer" : null, null);
 
+        /// <inheritdoc />
+        public void SetDarkField(IntPtr hwnd, bool dark) => SetWindowTheme(hwnd, dark ? "DarkMode_CFD" : null, null);
+
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
     }

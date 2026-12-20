@@ -466,7 +466,88 @@ namespace Platform.Tests.Window
         {
             public readonly List<KeyValuePair<IntPtr, bool>> Calls = new List<KeyValuePair<IntPtr, bool>>();
 
+            public readonly List<KeyValuePair<IntPtr, bool>> FieldCalls = new List<KeyValuePair<IntPtr, bool>>();
+
             public void SetDarkParts(IntPtr hwnd, bool dark) => Calls.Add(new KeyValuePair<IntPtr, bool>(hwnd, dark));
+
+            public void SetDarkField(IntPtr hwnd, bool dark) => FieldCalls.Add(new KeyValuePair<IntPtr, bool>(hwnd, dark));
+        }
+
+        private static TableEditorColours ColoursFor(bool darkPack, bool contrast) => contrast
+            ? TableEditorColours.Contrast()
+            : TableEditorColours.From(darkPack ? PackRegistry.ClayDark : PackRegistry.ClayLight);
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        public void The_choice_cell_s_editor_takes_the_dark_field_look_in_a_dark_pack_only(bool darkPack, bool contrast, bool dark)
+        {
+            // #974: Windows draws the choice cell's combo box in its light face unless asked for the dark one (DarkMode_CFD).
+            Sta.Run(() =>
+            {
+                var api = new FakeThemeApi();
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(900, 400) })
+                using (var editor = new TestEditor(Piles, ColoursFor(darkPack, contrast)) { ThemeApi = api, Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(editor);
+                    IntPtr unused = form.Handle;
+                    editor.Bind(PilesRead());
+                    editor.CurrentCell = editor.Rows[0].Cells["Type"];
+                    Assert.True(editor.BeginEdit(false));
+                    var combo = Assert.IsAssignableFrom<ComboBox>(editor.EditingControl);
+                    Assert.True(combo.IsHandleCreated);
+                    Assert.Equal(new KeyValuePair<IntPtr, bool>(combo.Handle, dark), api.FieldCalls.Last());
+                    Assert.All(api.FieldCalls, c => Assert.Equal(dark, c.Value));
+                    editor.CancelEdit();
+                    editor.EndEdit();
+                    Assert.Empty(editor.DataErrors);
+                }
+            });
+        }
+
+        [Fact]
+        public void The_open_choice_editor_follows_a_theme_change_and_a_text_editor_is_never_asked()
+        {
+            Sta.Run(() =>
+            {
+                var api = new FakeThemeApi();
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(900, 400) })
+                using (var editor = new TestEditor(Piles, ColoursFor(false, false)) { ThemeApi = api, Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(editor);
+                    IntPtr unused = form.Handle;
+                    editor.Bind(PilesRead());
+
+                    editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                    Assert.True(editor.BeginEdit(false));
+                    Assert.IsAssignableFrom<TextBox>(editor.EditingControl);
+                    Assert.Empty(api.FieldCalls);
+                    editor.CancelEdit();
+                    editor.EndEdit();
+
+                    editor.CurrentCell = editor.Rows[0].Cells["Type"];
+                    Assert.True(editor.BeginEdit(false));
+                    IntPtr combo = editor.EditingControl.Handle;
+                    api.FieldCalls.Clear();
+                    editor.Colours = ColoursFor(true, false);
+                    Assert.Equal(new KeyValuePair<IntPtr, bool>(combo, true), api.FieldCalls.Single());
+                    editor.Colours = TableEditorColours.Contrast();
+                    Assert.Equal(new KeyValuePair<IntPtr, bool>(combo, false), api.FieldCalls.Last());
+                    editor.CancelEdit();
+                    editor.EndEdit();
+
+                    // The editor Windows reuses is asked again each time it opens, in the theme of the moment.
+                    editor.Colours = ColoursFor(true, false);
+                    api.FieldCalls.Clear();
+                    editor.CurrentCell = editor.Rows[1].Cells["Type"];
+                    Assert.True(editor.BeginEdit(false));
+                    Assert.Equal(new KeyValuePair<IntPtr, bool>(editor.EditingControl.Handle, true), api.FieldCalls.Last());
+                    editor.CancelEdit();
+                    editor.EndEdit();
+                    Assert.Empty(editor.DataErrors);
+                }
+            });
         }
 
         [Theory]

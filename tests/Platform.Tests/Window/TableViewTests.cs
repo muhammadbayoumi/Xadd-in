@@ -447,6 +447,10 @@ namespace Platform.Tests.Window
             public void SetDarkParts(IntPtr hwnd, bool dark)
             {
             }
+
+            public void SetDarkField(IntPtr hwnd, bool dark)
+            {
+            }
         }
 
         // A real hidden owner, never shown, as WindowPartsTests' window.

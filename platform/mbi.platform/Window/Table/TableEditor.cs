@@ -60,6 +60,9 @@ namespace mbi.platform.window
         private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
         private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
         private TableEditorColours _colours;
+
+        // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
+        private ComboBox _choiceEditor;
         private TableEditorWords _words = new TableEditorWords();
         private NumberFormatInfo _numbers = CultureInfo.CurrentCulture.NumberFormat;
         private Font _italic;
@@ -719,7 +722,26 @@ namespace mbi.platform.window
             {
                 if (child is ScrollBar) ThemeApi.SetDarkParts(child.Handle, dark);
             }
+            if (_choiceEditor != null && _choiceEditor.IsHandleCreated) ThemeApi.SetDarkField(_choiceEditor.Handle, dark);
         }
+
+        /// <summary>
+        /// Asks Windows for the theme's face of the choice cell's combo box (#974), as <see cref="AskForNativeParts"/> does
+        /// for the grid's own parts: Windows reuses one editor for every choice cell, so it is asked each time it opens, and
+        /// again when Windows makes its handle anew.
+        /// </summary>
+        private void AskForNativeField(ComboBox editor)
+        {
+            if (editor != _choiceEditor)
+            {
+                if (_choiceEditor != null) _choiceEditor.HandleCreated -= OnChoiceEditorHandleCreated;
+                _choiceEditor = editor;
+                editor.HandleCreated += OnChoiceEditorHandleCreated;
+            }
+            if (ThemeApi != null && editor.IsHandleCreated) ThemeApi.SetDarkField(editor.Handle, _colours.Dark && !HighContrast);
+        }
+
+        private void OnChoiceEditorHandleCreated(object sender, EventArgs e) => AskForNativeField((ComboBox)sender);
 
         /// <summary>
         /// The colours: the pack's, or, under a Windows contrast theme, Windows' own (#147 N4). Selection is Windows'
