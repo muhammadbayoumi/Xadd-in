@@ -322,7 +322,7 @@ namespace Window.Core.Tests
         [Fact]
         public void An_action_put_in_a_left_out_place_is_drawn_again()
         {
-            var upgrade = new ButtonSlot(ButtonScope.PerProduct, "g4.upgrade", "circle-arrow-up");
+            var upgrade = new ButtonSlot(ButtonScope.PerProduct, "g4.usage", "gauge");
             upgrade.LeaveOut();
 
             upgrade.Put("rebarx.codes", "book-open", new ButtonAction(Nothing));

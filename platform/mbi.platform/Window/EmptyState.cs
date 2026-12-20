@@ -43,13 +43,9 @@ namespace mbi.platform.window
             {
                 // The menu takes the window's renderer and C's words (stage 5 round 1, S2): popover fill, border edge, the
                 // pack's hover, no image margin.
-                var menu = new ContextMenuStrip
-                {
-                    Renderer = new WindowRenderer(theme, () => _dpi, new MenuColours(theme, colours)),
-                    ShowImageMargin = false,
-                    Font = font,
-                    ShowItemToolTips = true,
-                };
+                ContextMenuStrip menu = WindowMenus.New(choice.Label, theme, colours, () => _dpi);
+                menu.ShowImageMargin = false;
+                menu.Font = font;
                 foreach (PageAction item in choice.Items)
                 {
                     ButtonSlot slot = ActionButton.SlotOf(item);

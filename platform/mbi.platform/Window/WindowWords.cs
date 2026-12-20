@@ -64,6 +64,28 @@ namespace mbi.platform.window
                 case WindowButtons.PaneBottomId: return "Bottom";
                 case WindowButtons.ExpandId: return open ? "Restore" : "Expand";
                 case WindowButtons.NewWindowId: return "Move to new window";
+                // A2 and the menus G1 and G4 (W-S6 part 5, #961): Claude's own words, as the study lists them (oxygen#7,
+                // buttons.md, rows A2, G1, G4).
+                case WindowButtons.TitleMenuId: return "Page menu";
+                case WindowButtons.MainId: return "Main action";
+                case WindowButtons.ShareId: return "Share";
+                case WindowButtons.MoreId: return "More actions";
+                case WindowButtons.SettingsId: return "Settings";
+                case "g4.usage": return "Usage";
+                case WindowButtons.LanguageId: return "Language";
+                case WindowButtons.HelpId: return "Help";
+                case "g4.feedback": return "Send feedback";
+                case "g4.log-out": return "Log out";
+                case "g1.share": return "Share";
+                case "g1.export": return "Export";
+                case "g1.pin": return "Pin";
+                case "g1.rename": return "Rename";
+                case "g1.duplicate": return "Duplicate";
+                case WindowButtons.AddToProjectId: return "Add to project";
+                case "g1.refresh": return "Refresh";
+                case "g1.details": return "Details";
+                case "g1.give-feedback": return "Give feedback";
+                case WindowButtons.DeleteId: return "Delete";
                 default: return id;
             }
         }

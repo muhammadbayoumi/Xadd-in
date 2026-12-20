@@ -479,27 +479,15 @@ namespace mbi.platform.window
             return menu;
         }
 
-        private static ContextMenuStrip New(string name, WindowTheme theme, int dpi) => new ContextMenuStrip
+        // The window's menu look (WindowMenus, #964), with a check or a radio bullet in its own column beside the item's icon.
+        private static ContextMenuStrip New(string name, WindowTheme theme, int dpi)
         {
-            AccessibleName = name,
-            ShowItemToolTips = true,
-            // A check or a radio bullet in its own column, beside the item's icon.
-            ShowCheckMargin = true,
-            // C's choice menu's look (W-S6 part 3, #940): the popover fill and the border-role edge (Supabase DropdownMenu).
-            BackColor = theme.Page.Popover,
-            ForeColor = theme.Foreground,
-            Renderer = new WindowRenderer(theme, () => dpi, new MenuColours(theme, theme.Page)),
-        };
-
-        private static ToolStripMenuItem Slot(ButtonSlot slot, bool open, WindowTheme theme, int dpi, List<Image> images)
-        {
-            string words = WindowWords.Of(slot.Id, open);
-            var item = new ToolStripMenuItem(words) { Name = slot.Id };
-            images.Add(SlotLook.Put(item, slot, words, theme, dpi));
-            item.Text = words;
-            ButtonSlot pressed = slot;
-            item.Click += (s, e) => pressed.Press();
-            return item;
+            ContextMenuStrip menu = WindowMenus.New(name, theme, theme.Page, () => dpi);
+            menu.ShowCheckMargin = true;
+            return menu;
         }
+
+        private static ToolStripMenuItem Slot(ButtonSlot slot, bool open, WindowTheme theme, int dpi, List<Image> images) =>
+            WindowMenus.Item(slot, WindowWords.Of(slot.Id, open), theme, dpi, images);
     }
 }

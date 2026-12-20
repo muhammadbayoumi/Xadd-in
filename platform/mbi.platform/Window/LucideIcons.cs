@@ -59,6 +59,18 @@ namespace mbi.platform.window
             { "triangle-alert", new[] { "path m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "path M12 9v4", "path M12 17h.01" } },
             { "circle-x", new[] { "circle 12 12 10", "path m15 9-6 6", "path m9 9 6 6" } },
             { "x", new[] { "path M18 6 6 18", "path m6 6 12 12" } },
+            // The menus G1 and G4 (W-S6 part 5, #961), each checked against Oxygen's copy (drafts/mbi-window/icons/lucide/).
+            { "settings", new[] { "path M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "circle 12 12 3" } },
+            { "gauge", new[] { "path m12 14 4-4", "path M3.34 19a10 10 0 1 1 17.32 0" } },
+            { "circle-help", new[] { "circle 12 12 10", "path M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", "path M12 17h.01" } },
+            { "message-circle", new[] { "path M7.9 20A9 9 0 1 0 4 16.1L2 22Z" } },
+            { "log-out", new[] { "path M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "polyline 16 17 21 12 16 7", "line 21 12 9 12" } },
+            { "arrow-down-to-line", new[] { "path M12 17V3", "path m6 11 6 6 6-6", "path M19 21H5" } },
+            { "pin", new[] { "path M12 17v5", "path M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" } },
+            { "pencil", new[] { "path M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "path m15 5 4 4" } },
+            { "copy", new[] { "rect 8 8 14 14 2", "path M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" } },
+            { "megaphone", new[] { "path m3 11 18-5v12L3 14v-3z", "path M11.6 16.8a3 3 0 1 1-5.8-1.6" } },
+            { "trash-2", new[] { "path M3 6h18", "path M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "path M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "line 10 11 10 17", "line 14 11 14 17" } },
         };
 
         // Supabase draws its top-bar icons at strokeWidth 1.5 in Lucide's 24-unit box (CollapseButton.tsx@86c813ec:37-48).

@@ -1,0 +1,459 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.window;
+using mbi.window.core;
+using Oxygen.Tokens;
+using Xunit;
+using ButtonState = mbi.window.core.ButtonState;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// A2 and the menus G1, G4 and ⋯ More (W-S6 part 5a, #961): one menu builder for every window menu (#964), the item
+    /// the keyboard is on ringed at 3:1 (#968), the places the owner took out not drawn (#961 -7868595598, point 6), and A2's
+    /// title, its ⌄ and the page's actions in the top row. No window is shown.
+    /// </summary>
+    public class WindowMenusTests
+    {
+        public static readonly TheoryData<string> Packs = new TheoryData<string> { "clay.light", "clay.dark", "supabase.light", "supabase.dark", "contrast" };
+
+        private static WindowTheme Theme(string pack)
+        {
+            switch (pack)
+            {
+                case "clay.dark": return WindowTheme.From(PackRegistry.ClayDark);
+                case "supabase.light": return WindowTheme.From(PackRegistry.SupabaseLight);
+                case "supabase.dark": return WindowTheme.From(PackRegistry.SupabaseDark);
+                case "contrast": return WindowTheme.Contrast();
+                default: return WindowTheme.From(PackRegistry.ClayLight);
+            }
+        }
+
+        private static WindowTheme Light => Theme("clay.light");
+
+        // The items a menu shows, a separator written "|", a line written by its name.
+        private static string Shape(ContextMenuStrip menu) =>
+            string.Join(" ", menu.Items.Cast<ToolStripItem>().Select(i => i is ToolStripSeparator ? "|" : i.Name));
+
+        [Fact]
+        public void G4_says_who_is_signed_in_then_its_groups_and_Log_out_alone()
+        {
+            var images = new List<Image>();
+            using (ContextMenuStrip menu = WindowMenus.Account(new ButtonPart("G4", id => null), "Muhammad · Pro", Light, 96, images))
+            {
+                Assert.Equal("g4.who | g4.settings g4.usage g4.language g4.help g4.feedback | g4.log-out", Shape(menu));
+                ToolStripItem who = menu.Items["g4.who"];
+                Assert.IsType<ToolStripLabel>(who);
+                Assert.Equal("Muhammad · Pro", who.Text);
+                Assert.Equal(AccessibleRole.StaticText, who.AccessibleRole);
+                // Help opens a submenu whose items are not named yet: its sign shows, and it stays inactive.
+                var help = (ToolStripMenuItem)menu.Items["g4.help"];
+                Assert.True(help.HasDropDownItems);
+                Assert.False(help.Enabled);
+                Assert.Equal("Settings", menu.Items["g4.settings"].Text);
+                Assert.Equal("Send feedback", menu.Items["g4.feedback"].Text);
+            }
+            foreach (Image i in images) i.Dispose();
+        }
+
+        [Fact]
+        public void G4_draws_no_line_where_nobody_is_named_and_puts_a_product_s_own_before_Log_out()
+        {
+            var g4 = new ButtonPart("G4", id => null);
+            g4.AddOwn(new PageAction("rebarx.licence", "RebarX licence", null, new ButtonAction(() => { })));
+            var images = new List<Image>();
+            using (ContextMenuStrip menu = WindowMenus.Account(g4, null, Light, 96, images))
+            {
+                Assert.Equal("g4.settings g4.usage g4.language g4.help g4.feedback | rebarx.licence | g4.log-out", Shape(menu));
+                // A product's item that names no glyph is drawn with its words alone, and acts.
+                ToolStripItem own = menu.Items["rebarx.licence"];
+                Assert.Null(own.Image);
+                Assert.True(own.Enabled);
+                Assert.Equal("RebarX licence", own.Text);
+            }
+            foreach (Image i in images) i.Dispose();
+        }
+
+        [Fact]
+        public void The_places_the_owner_took_out_are_in_no_menu()
+        {
+            var images = new List<Image>();
+            using (ContextMenuStrip g4 = WindowMenus.Account(new ButtonPart("G4", id => null), "A", Light, 96, images))
+            using (ContextMenuStrip g1 = WindowMenus.Title(new ButtonPart("G1", id => null), Light, 96, images))
+            {
+                string[] names = g4.Items.Cast<ToolStripItem>().Concat(g1.Items.Cast<ToolStripItem>()).Select(i => i.Name).ToArray();
+                foreach (string gone in new[] { "g4.upgrade", "g4.get-apps", "g1.open-in-web", "g1.install-as-app" })
+                    Assert.DoesNotContain(gone, names);
+            }
+            foreach (Image i in images) i.Dispose();
+        }
+
+        [Fact]
+        public void G1_groups_its_rows_with_a_product_s_own_first_and_Delete_last_and_alone()
+        {
+            var g1 = new ButtonPart("G1", id => null);
+            g1.AddOwn(new PageAction("rebarx.recognize", "Recognize again", "rotate-cw", new ButtonAction(() => { })));
+            var images = new List<Image>();
+            using (ContextMenuStrip menu = WindowMenus.Title(g1, Light, 96, images))
+            {
+                Assert.Equal("rebarx.recognize | g1.share g1.export | g1.pin g1.rename g1.duplicate"
+                    + " | g1.add-to-project g1.refresh g1.details g1.give-feedback | g1.delete", Shape(menu));
+                Assert.True(((ToolStripMenuItem)menu.Items["g1.add-to-project"]).HasDropDownItems);
+                Assert.True(((ToolStripMenuItem)menu.Items["g1.details"]).HasDropDownItems);
+                Assert.False(((ToolStripMenuItem)menu.Items["g1.refresh"]).HasDropDownItems);
+                // Every window item waits: inactive, with its reason as the accessible description.
+                ToolStripItem share = menu.Items["g1.share"];
+                Assert.False(share.Enabled);
+                Assert.Equal(WindowWords.NotDecided, share.AccessibleDescription);
+                Assert.NotNull(share.Image);
+            }
+            foreach (Image i in images) i.Dispose();
+        }
+
+        // Delete takes the pack's destructive colour while a product gives it an action (oxygen#7, buttons.md, row G1:
+        // "Last, alone, in red"), and its words clear 4.5:1 on the popover and on the hover (WCAG 2.2, 1.4.3).
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void Delete_is_drawn_in_the_destructive_colour_while_it_can_act(string pack)
+        {
+            WindowTheme theme = Theme(pack);
+            var g1 = new ButtonPart("G1", id => null);
+            g1.PlaceOf(g1.Rows.Single(r => r.Code == "G1.6")).Put(new PageAction("rebarx.delete", "Delete the schedule", "trash-2", new ButtonAction(() => { })));
+            var images = new List<Image>();
+            using (ContextMenuStrip menu = WindowMenus.Title(g1, theme, 96, images))
+            {
+                ToolStripItem delete = menu.Items["rebarx.delete"];
+                Assert.True(delete.Enabled);
+                Assert.Same(WindowRenderer.Destructive, delete.Tag);
+                Assert.Equal("Delete the schedule", delete.Text);
+            }
+            foreach (Image i in images) i.Dispose();
+            Assert.True(Ratio(theme.Page.StopText, theme.Page.Popover) >= 4.5, "Delete's words on the popover");
+            Assert.True(Ratio(theme.Page.StopText, theme.Hover) >= 4.5, "Delete's words on the hover");
+        }
+
+        [Fact]
+        public void Delete_left_waiting_is_greyed_like_every_other_item()
+        {
+            var images = new List<Image>();
+            using (ContextMenuStrip menu = WindowMenus.Title(new ButtonPart("G1", id => null), Light, 96, images))
+            {
+                ToolStripItem delete = menu.Items["g1.delete"];
+                Assert.False(delete.Enabled);
+                // The tag marks the item; the renderer draws an inactive item in the pack's inactive colour first.
+                Assert.Same(WindowRenderer.Destructive, delete.Tag);
+            }
+            foreach (Image i in images) i.Dispose();
+        }
+
+        // #964: every window menu comes from one builder, in the popover's fills; #968: the item the keyboard or the pointer
+        // is on is ringed in the focus colour, at 3:1 on the popover (WCAG 2.2, 1.4.11 and 2.4.7).
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void Every_window_menu_has_the_popover_s_fills_and_rings_its_current_item_at_3_to_1(string pack)
+        {
+            WindowTheme theme = Theme(pack);
+            var images = new List<Image>();
+            var menus = new[]
+            {
+                WindowMenus.Account(new ButtonPart("G4", id => null), "A", theme, 96, images),
+                WindowMenus.Title(new ButtonPart("G1", id => null), theme, 96, images),
+                WindowMenus.More(new ButtonSlot[0], theme, 96, images),
+                PaneMenus.MoveTo(new ButtonPart("G6", id => null), false, false, theme, 96, images),
+                PaneMenus.TabKinds(new SideTab[0], null, new ButtonPart("G5", id => null), id => { }, theme, 96, images),
+            };
+            foreach (ContextMenuStrip menu in menus)
+            {
+                var renderer = Assert.IsType<WindowRenderer>(menu.Renderer);
+                var table = Assert.IsType<MenuColours>(renderer.ColorTable);
+                Assert.Equal(theme.Page.Popover, table.ToolStripDropDownBackground);
+                Assert.Equal(theme.Page.Popover, menu.BackColor);
+                Assert.Equal(theme.Focus, table.MenuItemBorder);
+                Assert.Equal(theme.Border, table.MenuBorder);
+                menu.Dispose();
+            }
+            foreach (Image i in images) i.Dispose();
+            Assert.True(Ratio(theme.Focus, theme.Page.Popover) >= 3, "the current item's ring on the popover");
+            Assert.True(Ratio(theme.Focus, theme.Hover) >= 3, "the ring on the hover it encloses");
+            Assert.True(Ratio(theme.MutedForeground, theme.Page.Popover) >= 4.5, "G4.1's line");
+        }
+
+        [Fact]
+        public void More_lists_the_page_s_other_actions_in_its_order_and_each_presses_its_own()
+        {
+            var pressed = new List<string>();
+            var a2 = new ButtonPart("A2", id => null);
+            var opener = new PageOpener(a2, new ButtonPart("D2", id => null));
+            var page = new WindowPage("rebarx.schedule", "Bar schedule", new[]
+            {
+                new PageAction("rebarx.write", "Write schedule", null, new ButtonAction(() => pressed.Add("write"), emphasis: ButtonEmphasis.Primary)),
+                new PageAction("rebarx.recognize", "Recognize again", "rotate-cw", new ButtonAction(() => pressed.Add("recognize"))),
+                new PageAction("rebarx.copy", "Copy the schedule", null, new ButtonAction(() => pressed.Add("copy"))),
+            });
+            opener.Open(Content(page), "rebarx.schedule");
+            var images = new List<Image>();
+            using (ContextMenuStrip menu = WindowMenus.More(opener.MorePlaces, Light, 96, images))
+            {
+                Assert.Equal("rebarx.recognize rebarx.copy", Shape(menu));
+                Assert.Equal("Recognize again", menu.Items["rebarx.recognize"].Text);
+                Assert.NotNull(menu.Items["rebarx.recognize"].Image);
+                Assert.Null(menu.Items["rebarx.copy"].Image);
+                menu.Items["rebarx.copy"].PerformClick();
+            }
+            foreach (Image i in images) i.Dispose();
+            Assert.Equal(new[] { "copy" }, pressed);
+        }
+
+        // A2 in the window (#961): the open page's title beside the ⌄ that opens G1, its main action, and ⋯ More while it
+        // has other actions; B2 opens G4.
+        [Fact]
+        public void A2_shows_the_open_page_s_title_its_main_action_and_More_and_each_opens_its_menu()
+        {
+            var pressed = new List<string>();
+            var page = new WindowPage("rebarx.schedule", "Bar schedule", new[]
+            {
+                new PageAction("rebarx.write", "Write schedule", null, new ButtonAction(() => pressed.Add("write"), emphasis: ButtonEmphasis.Primary)),
+                new PageAction("rebarx.recognize", "Recognize again", "rotate-cw", new ButtonAction(() => pressed.Add("recognize"))),
+            });
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(page)))
+            {
+                TopRow top = Top(view);
+                Assert.Equal("Bar schedule", top.A2.Items[WindowButtons.TitleTextName].Text);
+                Assert.True(top.A2.Items[WindowButtons.TitleMenuId].Available);
+                ToolStripItem main = top.A2End.Items[WindowButtons.MainId];
+                Assert.Equal("Write schedule", main.Text);
+                main.PerformClick();
+                Assert.Equal(new[] { "write" }, pressed);
+                // A2.3 Share waits, drawn with its reason.
+                ToolStripItem share = top.A2End.Items[WindowButtons.ShareId];
+                Assert.True(share.Available);
+                Assert.False(share.Enabled);
+                Assert.True(top.A2End.Items[WindowButtons.MoreId].Available);
+
+                using (ContextMenuStrip g1 = view.ShowMenu(WindowButtons.TitleMenuId, stayOpen: true))
+                    Assert.Equal("Page menu", g1.AccessibleName);
+                using (ContextMenuStrip more = view.ShowMenu(WindowButtons.MoreId, stayOpen: true))
+                    Assert.Equal("rebarx.recognize", Shape(more));
+                using (ContextMenuStrip g4 = view.ShowMenu(WindowButtons.AccountId, stayOpen: true))
+                {
+                    // Nobody is signed in: G4.1 draws no line, and never the product's name in its place.
+                    Assert.Null(g4.Items[WindowButtons.AccountLineName]);
+                    Assert.Equal("g4.settings", g4.Items[0].Name);
+                    // G4.2 Settings and G4.4 Language open F, which part 5b builds: until then they wait, with their reason.
+                    foreach (string waiting in new[] { "g4.settings", "g4.language" })
+                    {
+                        Assert.False(g4.Items[waiting].Enabled, waiting);
+                        Assert.Equal(WindowWords.NotDecided, g4.Items[waiting].AccessibleDescription);
+                    }
+                }
+                Assert.Throws<ArgumentException>(() => view.ShowMenu("a1.menu"));
+            }
+        }
+
+        [Fact]
+        public void A_page_without_other_actions_hides_More_and_one_without_a_main_action_leaves_A2_2_out()
+        {
+            var page = new WindowPage("rebarx.schedule", "Bar schedule");
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(page)))
+            {
+                TopRow top = Top(view);
+                Assert.False(top.A2End.Items[WindowButtons.MainId].Available);
+                Assert.False(top.A2End.Items[WindowButtons.MoreId].Available);
+                Assert.True(top.A2End.Items[WindowButtons.ShareId].Available);
+            }
+        }
+
+        [Fact]
+        public void A_title_longer_than_its_room_ends_in_an_ellipsis_and_its_tooltip_holds_it_whole()
+        {
+            string title = "Bar bending schedule for the piles of the north abutment";
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 600, Content(new WindowPage("rebarx.schedule", title))))
+            {
+                TopRow top = Top(view);
+                ToolStripItem words = top.A2.Items[WindowButtons.TitleTextName];
+                Assert.EndsWith("\u2026", words.Text);
+                Assert.True(words.Text.Length < title.Length);
+                Assert.Equal(title, words.ToolTipText);
+                Assert.Equal(title, words.AccessibleName);
+                // The title stops before the room to drag by, and the actions keep theirs.
+                Assert.True(top.A2End.Left - top.A2.Right >= mbi.platform.hosting.DpiScale.ToPixels(80, 96),
+                    "room to drag by: " + (top.A2End.Left - top.A2.Right));
+                Assert.True(top.A2End.Right <= top.End.Left);
+                // 1000 px, not more: Windows keeps a window within the screen's track size, and CI's screen is small.
+                window.ClientSize = new Size(1000, 600);
+                Assert.Equal(1000, window.ClientSize.Width);
+                Assert.Equal(title, words.Text);
+            }
+        }
+
+        // The drawn frame's hit test (W-S6 part 1): A2's items take the press; the room between them moves the window. The
+        // row stands alone, its handle parked by WinForms in its hidden parking window: in a window that is not shown, the
+        // strips report Visible false and the row has no handle, so the hit test would answer before it reached the items
+        // (#1020's gate, tests SHOULD-2). No window is shown.
+        [Fact]
+        public void A2_s_items_are_the_client_s_and_the_room_between_drags_the_window()
+        {
+            using (var top = new TopRow(Light, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
+            {
+                top.PutPageButtons(new ButtonPart("A2", id => null));
+                top.ShowPage("Bar schedule");
+                top.ApplyDpi(96);
+                top.Width = 1100;
+                IntPtr unused = top.Handle;
+                top.PerformLayout();
+                Assert.True(top.IsHandleCreated);
+                Assert.Equal(DrawnFrame.HTCLIENT, top.ZoneAt(OnItem(top, top.A2, WindowButtons.TitleMenuId)));
+                Assert.Equal(DrawnFrame.HTCLIENT, top.ZoneAt(OnItem(top, top.A2End, WindowButtons.ShareId)));
+                Point between = top.PointToScreen(new Point((top.A2.Right + top.A2End.Left) / 2, top.Height / 2));
+                Assert.Equal(DrawnFrame.HTCAPTION, top.ZoneAt(between));
+            }
+        }
+
+        [Fact]
+        public void No_page_draws_no_title_and_no_page_menu()
+        {
+            var empty = new WindowContent(new PageGroup[0]);
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, empty))
+            {
+                TopRow top = Top(view);
+                Assert.False(top.A2.Items[WindowButtons.TitleTextName].Available);
+                Assert.False(top.A2.Items[WindowButtons.TitleMenuId].Available);
+                Assert.False(top.A2End.Items[WindowButtons.MainId].Available);
+            }
+        }
+
+        [Fact]
+        public void G4_in_the_window_names_who_is_signed_in()
+        {
+            var info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1", new mbi.platform.hosting.ShellAccount("Muhammad", "Pro"));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(new WindowPage("rebarx.schedule", "Bar schedule")), info))
+            using (ContextMenuStrip g4 = view.ShowMenu(WindowButtons.AccountId, stayOpen: true))
+                Assert.Equal("Muhammad \u00B7 Pro", g4.Items[WindowButtons.AccountLineName].Text);
+        }
+
+        // TopRow's constructor and WindowView's both put the row at 96 on a 100 % display: the second call must leave A2
+        // a font it can still measure and draw with (#1020's gate, performance MUST-1).
+        [Fact]
+        public void A2_keeps_a_live_font_when_the_row_is_put_at_the_same_DPI_again()
+        {
+            using (var top = new TopRow(Light, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
+            {
+                top.ApplyDpi(96);
+                top.ApplyDpi(96);
+                foreach (Font font in new[] { top.A2.Font, top.A2End.Font, top.A2.Items[WindowButtons.TitleTextName].Font })
+                {
+                    Assert.True(font.GetHeight() > 0);
+                    Assert.True(TextRenderer.MeasureText("Write schedule", font).Width > 0);
+                }
+                top.ApplyDpi(144);
+                Assert.True(top.A2End.Font.GetHeight() > 0);
+                Assert.True(top.A2.Items[WindowButtons.TitleTextName].Font.GetHeight() > 0);
+            }
+        }
+
+        private static WindowContent Content(WindowPage page) => new WindowContent(
+            new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { new PageElement("rebarx.piles", "Piles", new[] { page }) }) });
+
+        private static readonly mbi.platform.hosting.ShellViewInfo Info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1");
+
+        private static WindowView OpenView(TestWindow window, int width, WindowContent content) => OpenView(window, width, content, Info);
+
+        private static WindowView OpenView(TestWindow window, int width, WindowContent content, mbi.platform.hosting.ShellViewInfo info)
+        {
+            var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi());
+            IntPtr unused = window.Handle;
+            window.SetContent(view.Root);
+            view.Show(content, new Bodies(content), info);
+            window.ClientSize = new Size(width, 600);
+            return view;
+        }
+
+        // The middle of a strip's item, on the screen, checked to lie in the row, outside the caption buttons, on the item: so
+        // only the hit test's item check can make it the client's (#1020's gate, tests SHOULD-2).
+        private static Point OnItem(TopRow top, ToolStrip strip, string name)
+        {
+            ToolStripItem item = strip.Items[name];
+            Assert.True(item.Available, name);
+            Assert.False(item.Bounds.IsEmpty, name + " has no bounds");
+            Assert.True(strip.Visible && !strip.Bounds.IsEmpty, strip.Name + " is not laid out: " + strip.Bounds);
+            var inRow = new Point(strip.Left + item.Bounds.Left + item.Width / 2, strip.Top + item.Bounds.Top + item.Height / 2);
+            Assert.True(top.ClientRectangle.Contains(inRow), name + " at " + inRow + " is outside the row " + top.ClientRectangle);
+            Assert.True(strip.Bounds.Contains(inRow), name + " at " + inRow + " is outside its strip " + strip.Bounds);
+            Assert.Same(item, strip.GetItemAt(new Point(inRow.X - strip.Left, inRow.Y - strip.Top)));
+            Point screen = top.PointToScreen(inRow);
+            Assert.Equal(inRow, top.PointToClient(screen));
+            foreach (Control caption in top.Controls)
+                if (!(caption is ToolStrip)) Assert.False(caption.Bounds.Contains(inRow), name + " lies on " + caption.GetType().Name);
+            return screen;
+        }
+
+        private static TopRow Top(WindowView view) => view.Root.Controls.OfType<TopRow>().Single();
+
+        private sealed class TestWindow : mbi.platform.hosting.ShellWindow
+        {
+            private readonly Form _owner;
+
+            public TestWindow() : this(new Form { ShowInTaskbar = false })
+            {
+            }
+
+            private TestWindow(Form owner) : base(new Platform.Tests.Hosting.FakeShellWindowApi(), owner.Handle, 600, 400)
+            {
+                _owner = owner;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing) _owner.Dispose();
+            }
+
+            protected override void ShowCore(IWin32Window owner)
+            {
+            }
+        }
+
+        private sealed class Bodies : mbi.platform.hosting.IShellContent
+        {
+            public Bodies(WindowContent content)
+            {
+                Content = content;
+            }
+
+            public WindowContent Content { get; }
+
+            public Control CreateTabBody(string tabId) => null;
+
+            public Control CreatePageBody(string pageId) => null;
+
+            public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
+                System.Threading.CancellationToken cancellation) => System.Threading.Tasks.Task.FromResult(mbi.platform.validation.FindingSet.Empty);
+
+            public void Dispose()
+            {
+            }
+        }
+
+        private static double Ratio(Color a, Color b)
+        {
+            double la = Luminance(a), lb = Luminance(b);
+            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        }
+
+        private static double Luminance(Color c) => 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+
+        private static double Channel(int v)
+        {
+            double s = v / 255.0;
+            return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+    }
+}
