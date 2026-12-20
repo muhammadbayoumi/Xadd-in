@@ -427,7 +427,8 @@ namespace RebarX.UI.Tests
                 for (int column = 0; column < table.Columns.Count; column++)
                 {
                     object[][] rows = Example.Rows()[table.TableId];
-                    rows[0][column] = null;
+                    // A column past the example's row, such as the drawing sheet's (#1188), is blank already.
+                    if (column < rows[0].Length) rows[0][column] = null;
                     PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(table, rows)));
 
                     foreach (Issue issue in PileSchedule.Build(input.Project).Issues)
@@ -737,6 +738,80 @@ namespace RebarX.UI.Tests
             Issue uncovered = PileSchedule.Build(input.Project).Issues.Single(i => i.RuleId == PileRules.ZonesDoNotCover);
             Assert.Equal(new[] { "LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 2' Length", "PileTypes RebarX_PileTypes 5 'P1' Cage length" },
                          uncovered.Cells.Select(c => Describe(input.Find(c))));
+        }
+
+        /// <summary>
+        /// A number in a kept drawing sheet cell reads as its text (#1188, reshaped -7891746058): the project's notes are
+        /// read as a mark is, so 123 is the note "123".
+        /// </summary>
+        [Fact]
+        public void A_number_in_a_title_block_cell_reads_as_its_text()
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Notes, 123)))));
+
+            Assert.Equal(new[] { "123" }, input.ProjectNotes);
+        }
+
+        /// <summary>An error in the notes cell, such as #N/A, reads blank: no note.</summary>
+        [Fact]
+        public void An_error_in_a_title_block_cell_reads_blank()
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Notes, Sheet.Error(2042))))));
+
+            Assert.Empty(input.ProjectNotes);
+        }
+
+        [Fact]
+        public void No_settings_row_gives_a_blank_title_block_and_no_notes()
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Settings)));
+
+            Assert.Empty(input.ProjectNotes);
+        }
+
+        /// <summary>
+        /// A Settings table made before the drawing sheet's columns: the notes read as none, the core's values read as
+        /// before, and the platform reports each missing column as a Warning alone, since every one of them is optional.
+        /// </summary>
+        [Fact]
+        public void A_settings_table_without_the_new_columns_reads_blank()
+        {
+            object[] headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header).ToArray();
+            int embedment = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Embedment);
+            TableSnapshot settings = Sheet.ReadUnder(RebarXTables.Settings, headers.Take(embedment + 1).ToArray(), Example.SettingsRow());
+            PileInput input = PileInput.Read(Example.Workbook(settings));
+
+            Assert.Empty(input.ProjectNotes);
+            Assert.Equal(12000, input.Project.Preferences.StockLength);
+            Assert.Equal(new object[] { RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes) },
+                         headers.Skip(embedment + 1));
+            Assert.Equal(5, settings.Problems.Count);
+            Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
+        }
+
+        /// <summary>The project's notes (#681, the owner's answer on #610 step 6): each line of the cell is one note.</summary>
+        [Fact]
+        public void Each_line_of_project_notes_is_one_note()
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Notes, "First note\nSecond note")))));
+
+            Assert.Equal(new[] { "First note", "Second note" }, input.ProjectNotes);
+        }
+
+        /// <summary>The example's Settings row as long as the table, with the cells given set by the core's column names.</summary>
+        private static object[] FullSettings(params (string Column, object Value)[] cells)
+        {
+            List<string> columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            object[] start = Example.SettingsRow();
+            var row = new object[columns.Count];
+            Array.Copy(start, row, start.Length);
+            foreach (var cell in cells)
+                row[columns.IndexOf(cell.Column)] = cell.Value;
+            return row;
         }
 
         private static object[] SettingsWith(string column, object value)
