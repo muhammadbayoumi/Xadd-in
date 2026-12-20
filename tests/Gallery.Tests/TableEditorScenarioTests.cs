@@ -285,6 +285,30 @@ namespace Gallery.Tests
             });
         }
 
+        [Theory]
+        [InlineData("clay-dark", false)]
+        [InlineData("clay-light", true)]
+        public void The_current_choice_cell_s_closed_box_takes_the_theme_s_face(string theme, bool whiteFace)
+        {
+            // #974's pictures: the closed box on the current choice cell is the grid's own painting, which Windows' light
+            // combo theme drew white in the dark pack too; the cell now draws it in Windows' dark field face there.
+            Open(Find("Settings, a choice cell current, " + theme), (host, editor) =>
+            {
+                using (var picture = new Bitmap(480, 320))
+                {
+                    editor.DrawToBitmap(picture, new Rectangle(0, 0, 480, 320));
+                    int top = editor.ColumnHeadersHeight, bottom = Math.Min(320, top + editor.Rows[0].Height);
+                    int white = 0;
+                    for (int y = top; y < bottom; y++)
+                        for (int x = 0; x < 480; x++)
+                            if (picture.GetPixel(x, y).ToArgb() == Color.White.ToArgb()) white++;
+                    // A white face fills most of the box, some thousands of pixels; a dark one leaves only its text's cores.
+                    if (whiteFace) Assert.True(white >= 1500, $"The light pack's box has no white face: {white} white pixel(s).");
+                    else Assert.True(white < 600, $"The dark pack's box is drawn white: {white} white pixel(s).");
+                }
+            }, step: true);
+        }
+
         private static Scenario Find(string state) =>
             ScenarioCatalog.All.Single(s => s.Id == TableEditorScenarios.Surface + " / " + state);
 

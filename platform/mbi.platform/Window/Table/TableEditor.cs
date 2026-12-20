@@ -742,7 +742,7 @@ namespace mbi.platform.window
         }
 
         /// <summary>Whether Windows' own parts and fields are asked for their dark look: in a dark pack, never a contrast theme.</summary>
-        private bool DarkNativeLook => _colours.Dark && !HighContrast;
+        internal bool DarkNativeLook => _colours.Dark && !HighContrast;
 
         private void OnChoiceEditorHandleCreated(object sender, EventArgs e) => AskForNativeField((ComboBox)sender);
 
