@@ -172,6 +172,12 @@ namespace mbi.window.core
         public string OpensWithTab { get; }
 
         /// <summary>
+        /// The page's one selection, shared by the page, the side pane and Excel (W-S6 part 4, #900): each sends what its
+        /// user selected and shows what the others sent.
+        /// </summary>
+        public SelectionChannel Selection { get; } = new SelectionChannel();
+
+        /// <summary>
         /// The product's words for the page's empty state, such as what to do first, or null to leave them to the
         /// window.
         /// </summary>
