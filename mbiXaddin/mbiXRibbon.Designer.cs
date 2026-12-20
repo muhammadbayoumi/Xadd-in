@@ -598,7 +598,7 @@ namespace mbiXaddin
             // 
             this.mnuEurocode.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.mnuEurocode.Dynamic = true;
-            this.mnuEurocode.Label = "Eurocodes";
+            this.mnuEurocode.Label = "Eurocode";
             this.mnuEurocode.Name = "mnuEurocode";
             this.mnuEurocode.ShowImage = true;
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
