@@ -467,8 +467,11 @@
     <Compile Include="PlatformBridge\ExcelTableRead.cs" />
     <Compile Include="PlatformBridge\TableReadMap.cs" />
     <Compile Include="PlatformBridge\ExcelWorkbookTables.cs" />
+    <Compile Include="PlatformBridge\ExcelWorkbookTableCreation.cs" />
+    <Compile Include="PlatformBridge\TableCreationMap.cs" />
     <Compile Include="PlatformBridge\ExcelTableSheet.cs" />
     <Compile Include="PlatformBridge\ExcelTableCreation.cs" />
+    <Compile Include="PlatformBridge\ExcelTableCreationResult.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetReader.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetSteps.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetContent.cs" />

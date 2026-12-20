@@ -11,84 +11,25 @@ using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.PlatformBridge
 {
-    /// <summary>How creating a module's tables ended (design 4.2.7).</summary>
-    internal enum ExcelTableCreationStatus
-    {
-        /// <summary>Every table to create was created, or none was missing.</summary>
-        Created,
-
-        /// <summary>A check stopped the creation before anything was written.</summary>
-        Blocked,
-
-        /// <summary>A step failed after writing began; the sheets this run created were deleted, as far as Excel allowed.</summary>
-        Failed,
-    }
-
-    /// <summary>What creating a module's tables did (design 4.2.7).</summary>
-    internal sealed class ExcelTableCreationResult
-    {
-        /// <summary>Stores a run's outcome; a null list is stored as an empty one.</summary>
-        public ExcelTableCreationResult(ExcelTableCreationStatus status, TableCreationBlock block, TableCreationPlan plan,
-                                        IReadOnlyList<string> createdSheets, Exception error, IReadOnlyList<string> sheetsLeft,
-                                        IReadOnlyList<string> choiceListsLeftOut)
-        {
-            Status = status;
-            Block = block;
-            Plan = plan;
-            CreatedSheets = Copy(createdSheets);
-            Error = error;
-            SheetsLeft = Copy(sheetsLeft);
-            ChoiceListsLeftOut = Copy(choiceListsLeftOut);
-        }
-
-        /// <summary>How the run ended.</summary>
-        public ExcelTableCreationStatus Status { get; }
-
-        /// <summary>What stopped the creation when <see cref="Status"/> is <see cref="ExcelTableCreationStatus.Blocked"/>; otherwise <see cref="TableCreationBlock.None"/>.</summary>
-        public TableCreationBlock Block { get; }
-
-        /// <summary>
-        /// The plan the run followed, always set: its <see cref="TableCreationPlan.SheetsTaken"/> and
-        /// <see cref="TableCreationPlan.NamesTaken"/> say which names are in the way, and its
-        /// <see cref="TableCreationPlan.ToCreate"/> and <see cref="TableCreationPlan.Present"/> what was missing and what was there.
-        /// </summary>
-        public TableCreationPlan Plan { get; }
-
-        /// <summary>When <see cref="Status"/> is <see cref="ExcelTableCreationStatus.Created"/>, the sheets created, in the order created (empty when nothing was missing); otherwise empty.</summary>
-        public IReadOnlyList<string> CreatedSheets { get; }
-
-        /// <summary>The exception that stopped the run when <see cref="Status"/> is <see cref="ExcelTableCreationStatus.Failed"/>; otherwise <c>null</c>.</summary>
-        public Exception Error { get; }
-
-        /// <summary>When <see cref="Status"/> is <see cref="ExcelTableCreationStatus.Failed"/>, the sheets this run created that could not be deleted, in the order tried; otherwise empty.</summary>
-        public IReadOnlyList<string> SheetsLeft { get; }
-
-        /// <summary>
-        /// When <see cref="Status"/> is <see cref="ExcelTableCreationStatus.Created"/>, each created column that has choices
-        /// but got no in-cell list (<see cref="ColumnDraft.ChoiceListLeftOut"/>), as <c>Table[Header]</c>, in the order
-        /// created; otherwise empty. The window reports them, so that a list left out is never silent.
-        /// </summary>
-        public IReadOnlyList<string> ChoiceListsLeftOut { get; }
-
-        private static IReadOnlyList<string> Copy(IReadOnlyList<string> list) =>
-            (list ?? new string[0]).ToList().AsReadOnly();
-    }
-
     /// <summary>
     /// Creates a module's missing tables in a workbook, on Excel's thread (design 4.2.7 steps 1 and 2). It checks first and
     /// writes nothing when a check fails. It creates the missing tables in the schemas' order and leaves present ones
     /// alone, so a second run creates only what is still missing. When a step fails, it deletes the sheets it created,
-    /// best effort, and touches nothing else. It writes no row of values (step 3 is the caller's), and holds no COM object
-    /// after it returns. The workbook is the caller's and is not released.
+    /// best effort, and touches nothing else. It writes each created table's starting rows, and none into a table already
+    /// present. It holds no COM object after it returns. The workbook is the caller's and is not released.
     /// </summary>
     internal static class ExcelTableCreation
     {
         /// <summary>
         /// Creates the module's tables the workbook does not hold yet, on Excel's thread (design 4.2.7 steps 1 and 2).
-        /// The schemas' own faults (<see cref="TableCreationPlanner.Plan"/>) reach the caller as exceptions.
+        /// Each table it creates gets its starting rows from <paramref name="startingRows"/>, keyed by table id, written in
+        /// the same run, so a failure deletes the sheet with its rows. The faults of the schemas and of the starting rows
+        /// (<see cref="TableCreationPlanner.Plan"/>, <see cref="TableSheetDraft.For(TableSchema, IReadOnlyList{IReadOnlyDictionary{string, CellValue}})"/>)
+        /// reach the caller as exceptions, before anything is written.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="workbook"/> or <paramref name="schemas"/> is null.</exception>
-        public static ExcelTableCreationResult Create(Excel.Workbook workbook, IReadOnlyList<TableSchema> schemas)
+        public static ExcelTableCreationResult Create(Excel.Workbook workbook, IReadOnlyList<TableSchema> schemas,
+                                                      IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> startingRows)
         {
             if (workbook == null) throw new ArgumentNullException(nameof(workbook));
             if (schemas == null) throw new ArgumentNullException(nameof(schemas));
@@ -98,7 +39,7 @@ namespace mbiXaddin.PlatformBridge
             bool structureProtected = WorksheetRenderer.IsStructureProtected(workbook);
 
             WorkbookNames names = ExcelTables.ReadNames(workbook);
-            TableCreationPlan plan = TableCreationPlanner.Plan(schemas, names);
+            TableCreationPlan plan = TableCreationPlanner.Plan(schemas, names, startingRows);
 
             TableCreationBlock block = TableCreationCheck.Check(protectedView, sharedWorkbook, structureProtected, plan);
             if (block != TableCreationBlock.None)
@@ -106,6 +47,9 @@ namespace mbiXaddin.PlatformBridge
 
             if (plan.ToCreate.Count == 0)
                 return new ExcelTableCreationResult(ExcelTableCreationStatus.Created, block, plan, null, null, null, null);
+
+            // Every draft is made before writing begins, so a fault in the rows throws with the workbook untouched.
+            List<TableSheetDraft> drafts = plan.ToCreate.Select(s => TableSheetDraft.For(s, plan.RowsFor(s))).ToList();
 
             var created = new List<string>();
             var listsLeftOut = new List<string>();
@@ -117,9 +61,8 @@ namespace mbiXaddin.PlatformBridge
                 {
                     try
                     {
-                        foreach (TableSchema schema in plan.ToCreate)
+                        foreach (TableSheetDraft draft in drafts)
                         {
-                            TableSheetDraft draft = TableSheetDraft.For(schema);
                             ExcelTableSheet.Create(workbook, draft, created);
                             listsLeftOut.AddRange(draft.Columns.Where(c => c.ChoiceListLeftOut)
                                                        .Select(c => draft.TableName + "[" + c.Header + "]"));

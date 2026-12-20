@@ -19,6 +19,9 @@ namespace mbi.platform.editing
 
         /// <summary>A sheet or a defined name of the workbook already uses a name a table to create would take (<see cref="TableCreationPlan.SheetsTaken"/>, <see cref="TableCreationPlan.NamesTaken"/>).</summary>
         NamesTaken,
+
+        /// <summary>The workbook is no longer open. Only the host's service gives it (<c>IWorkbookTableCreation</c>); <see cref="TableCreationCheck.Check"/> never does.</summary>
+        WorkbookClosed,
     }
 
     /// <summary>The checks made before a module's tables are created (design 4.2.7, step 1).</summary>

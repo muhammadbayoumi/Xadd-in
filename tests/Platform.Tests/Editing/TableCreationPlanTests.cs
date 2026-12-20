@@ -239,5 +239,122 @@ namespace Platform.Tests.Editing
                 TableCreationPlanner.Plan(new[] { Schema("a", "Mod_A", "Mod A"), Schema("x", "Mod_X", "mod a") }, workbook));
             Assert.StartsWith("Two tables share the sheet 'mod a'; each table has a sheet of its own.", shared.Message);
         }
+
+        // One row of the one column "Mark".
+        private static IReadOnlyDictionary<string, CellValue> Row(string mark) =>
+            new Dictionary<string, CellValue> { { "Mark", CellValue.FromText(mark) } };
+
+        private static Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> RowsOf(
+            params (string Id, IReadOnlyDictionary<string, CellValue>[] Rows)[] tables) =>
+            tables.ToDictionary(t => t.Id, t => (IReadOnlyList<IReadOnlyDictionary<string, CellValue>>)t.Rows.ToList());
+
+        private static readonly WorkbookNames Empty = new WorkbookNames(new[] { "Sheet1" }, new WorkbookTable[0], new string[0]);
+
+        [Fact]
+        public void Starting_rows_are_kept_for_their_table_and_none_for_the_others()
+        {
+            TableCreationPlan plan = TableCreationPlanner.Plan(new[] { A, B, C }, Empty, RowsOf(("b", new[] { Row("B1"), Row("B2") })));
+
+            Assert.Equal(new[] { "B1", "B2" }, plan.RowsFor(B).Select(r => r["Mark"].Text));
+            Assert.Empty(plan.RowsFor(A));
+            Assert.Empty(plan.RowsFor(C));
+            Assert.Empty(plan.RowsNotWritten);
+            Assert.Equal("schema", Assert.Throws<ArgumentNullException>(() => plan.RowsFor(null)).ParamName);
+        }
+
+        [Fact]
+        public void No_starting_rows_and_empty_starting_rows_give_every_table_none()
+        {
+            foreach (TableCreationPlan plan in new[]
+            {
+                TableCreationPlanner.Plan(new[] { A, B }, Empty),
+                TableCreationPlanner.Plan(new[] { A, B }, Empty, null),
+                TableCreationPlanner.Plan(new[] { A, B }, Empty, RowsOf()),
+            })
+            {
+                Assert.Empty(plan.RowsFor(A));
+                Assert.Empty(plan.RowsFor(B));
+                Assert.Empty(plan.RowsNotWritten);
+            }
+        }
+
+        [Fact]
+        public void A_present_table_given_rows_is_listed_as_rows_not_written()
+        {
+            // B and C are present; A is missing. A and B are given rows, C is not.
+            var workbook = new WorkbookNames(new[] { "Mod B", "Mod C" },
+                                             new[] { new WorkbookTable("Mod_B", "Mod B"), new WorkbookTable("Mod_C", "Mod C") }, new string[0]);
+
+            TableCreationPlan plan = TableCreationPlanner.Plan(new[] { A, B, C }, workbook,
+                                                               RowsOf(("a", new[] { Row("A1") }), ("b", new[] { Row("B1") })));
+
+            Assert.Equal(new[] { "b" }, plan.RowsNotWritten.Select(s => s.TableId));
+            Assert.Equal(new[] { "A1" }, plan.RowsFor(A).Select(r => r["Mark"].Text));
+        }
+
+        [Fact]
+        public void A_present_table_given_an_empty_row_list_is_not_listed_as_rows_not_written()
+        {
+            var workbook = new WorkbookNames(new[] { "Mod B" }, new[] { new WorkbookTable("Mod_B", "Mod B") }, new string[0]);
+
+            TableCreationPlan plan = TableCreationPlanner.Plan(new[] { A, B }, workbook,
+                                                               RowsOf(("b", new IReadOnlyDictionary<string, CellValue>[0])));
+
+            Assert.Empty(plan.RowsNotWritten);
+        }
+
+        [Fact]
+        public void Starting_rows_for_an_unknown_table_are_refused()
+        {
+            ArgumentException ex = Assert.Throws<ArgumentException>("startingRows", () =>
+                TableCreationPlanner.Plan(new[] { A, B }, Empty, RowsOf(("z", new[] { Row("Z1") }))));
+            Assert.StartsWith("Starting rows are given for 'z', which is not one of the tables.", ex.Message);
+            // A table id is compared as written.
+            Assert.Throws<ArgumentException>("startingRows", () =>
+                TableCreationPlanner.Plan(new[] { A, B }, Empty, RowsOf(("A", new[] { Row("A1") }))));
+        }
+
+        [Fact]
+        public void A_null_row_list_a_null_row_and_an_unknown_header_are_refused()
+        {
+            var nullList = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { { "a", null } };
+            ArgumentException list = Assert.Throws<ArgumentException>("startingRows", () => TableCreationPlanner.Plan(new[] { A }, Empty, nullList));
+            Assert.StartsWith("The starting rows of 'a' are missing.", list.Message);
+
+            ArgumentException row = Assert.Throws<ArgumentException>("startingRows", () =>
+                TableCreationPlanner.Plan(new[] { A }, Empty, RowsOf(("a", new[] { Row("A1"), null }))));
+            Assert.StartsWith("A starting row of 'a' is missing.", row.Message);
+
+            var unknown = new Dictionary<string, CellValue> { { "mark", CellValue.FromText("A1") } };
+            ArgumentException header = Assert.Throws<ArgumentException>("startingRows", () =>
+                TableCreationPlanner.Plan(new[] { A }, Empty, RowsOf(("a", new IReadOnlyDictionary<string, CellValue>[] { unknown }))));
+            Assert.StartsWith("A starting row of 'a' names 'mark', which is not one of its columns.", header.Message);
+        }
+
+        [Fact]
+        public void The_plan_copies_the_starting_rows()
+        {
+            var list = new List<IReadOnlyDictionary<string, CellValue>> { Row("A1") };
+            var cells = new Dictionary<string, CellValue> { { "Mark", CellValue.FromText("A2") } };
+            list.Add(cells);
+            var rows = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { { "a", list } };
+
+            TableCreationPlan plan = TableCreationPlanner.Plan(new[] { A, B }, Empty, rows);
+            list.Add(Row("A3"));
+            cells["Mark"] = CellValue.FromText("changed");
+            rows.Add("b", new[] { Row("B1") });
+
+            Assert.Equal(new[] { "A1", "A2" }, plan.RowsFor(A).Select(r => r["Mark"].Text));
+            Assert.Empty(plan.RowsFor(B));
+        }
+
+        [Fact]
+        public void A_schema_fault_is_still_reported_before_a_rows_fault()
+        {
+            ArgumentException ex = Assert.Throws<ArgumentException>("schemas", () =>
+                TableCreationPlanner.Plan(new[] { Schema("a", "Mod_A", "Mod A"), Schema("a", "Mod_X", "Mod X") }, Empty,
+                                          RowsOf(("z", new[] { Row("Z1") }))));
+            Assert.StartsWith("Two tables have the id 'a'.", ex.Message);
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
@@ -170,5 +171,97 @@ namespace Platform.Tests.Editing
         [Fact]
         public void For_refuses_a_missing_schema() =>
             Assert.Equal("schema", Assert.Throws<ArgumentNullException>(() => TableSheetDraft.For(null)).ParamName);
+
+        private static IReadOnlyDictionary<string, CellValue> Cells(params (string Header, CellValue Value)[] cells) =>
+            cells.ToDictionary(c => c.Header, c => c.Value);
+
+        [Fact]
+        public void A_draft_without_rows_has_none_and_spans_the_header_row_alone()
+        {
+            foreach (TableSheetDraft draft in new[]
+            {
+                TableSheetDraft.For(S),
+                TableSheetDraft.For(S, null),
+                TableSheetDraft.For(S, new IReadOnlyDictionary<string, CellValue>[0]),
+            })
+            {
+                Assert.Equal(0, draft.StartingRowCount);
+                Assert.Null(draft.StartingValues);
+                Assert.Equal(draft.HeaderRow, draft.TableLastRow);
+            }
+        }
+
+        [Fact]
+        public void Each_starting_value_is_put_under_its_column()
+        {
+            // The row names the columns out of the schema's order.
+            TableSheetDraft draft = TableSheetDraft.For(S, new[]
+            {
+                Cells(("Turn", CellValue.FromText("Left")), ("Count", CellValue.FromNumber(3)), ("From", CellValue.FromNumber(1.5)),
+                      ("Type", CellValue.FromText("Z1"))),
+            });
+
+            Assert.Equal(1, draft.StartingRowCount);
+            Assert.Equal(1, draft.StartingValues.GetLength(0));
+            Assert.Equal(4, draft.StartingValues.GetLength(1));
+            Assert.Equal("Z1", draft.StartingValues[0, 0]);
+            Assert.Equal(1.5, draft.StartingValues[0, 1]);
+            Assert.Equal(3.0, draft.StartingValues[0, 2]);
+            Assert.Equal("Left", draft.StartingValues[0, 3]);
+            Assert.Equal(draft.HeaderRow + 1, draft.TableLastRow);
+        }
+
+        [Fact]
+        public void A_column_the_row_does_not_name_is_written_blank()
+        {
+            TableSheetDraft draft = TableSheetDraft.For(S, new[] { Cells(("Type", CellValue.FromText("Z1")), ("Turn", CellValue.FromText("Right"))) });
+
+            Assert.Equal("Z1", draft.StartingValues[0, 0]);
+            Assert.Null(draft.StartingValues[0, 1]);
+            Assert.Null(draft.StartingValues[0, 2]);
+            Assert.Equal("Right", draft.StartingValues[0, 3]);
+        }
+
+        [Fact]
+        public void Each_cell_kind_is_written_as_ExcelValues_gives_it()
+        {
+            CellValue[] cells = { CellValue.FromNumber(2.25), CellValue.FromText("A"), CellValue.FromBoolean(true), CellValue.Empty };
+            TableSheetDraft draft = TableSheetDraft.For(S, new[]
+            {
+                Cells(("Type", cells[0]), ("From", cells[1]), ("Count", cells[2]), ("Turn", cells[3])),
+            });
+
+            for (int c = 0; c < cells.Length; c++) Assert.Equal(ExcelValues.ToValue2(cells[c]), draft.StartingValues[0, c]);
+            Assert.IsType<double>(draft.StartingValues[0, 0]);
+            Assert.IsType<bool>(draft.StartingValues[0, 2]);
+            Assert.Null(draft.StartingValues[0, 3]);
+        }
+
+        [Fact]
+        public void Two_rows_span_two_body_rows()
+        {
+            TableSheetDraft draft = TableSheetDraft.For(S, new[] { Cells(("Type", CellValue.FromText("Z1"))), Cells(("Type", CellValue.FromText("Z2"))) });
+
+            Assert.Equal(2, draft.StartingRowCount);
+            Assert.Equal(draft.HeaderRow + 2, draft.TableLastRow);
+            Assert.Equal(draft.FirstBodyRow + 1, draft.TableLastRow);
+            Assert.Equal("Z1", draft.StartingValues[0, 0]);
+            Assert.Equal("Z2", draft.StartingValues[1, 0]);
+        }
+
+        [Fact]
+        public void A_null_row_and_an_unknown_header_are_refused()
+        {
+            ArgumentException row = Assert.Throws<ArgumentException>("startingRows", () =>
+                TableSheetDraft.For(S, new[] { Cells(("Type", CellValue.FromText("Z1"))), null }));
+            Assert.StartsWith("A starting row is missing.", row.Message);
+
+            // A header is compared as written.
+            ArgumentException header = Assert.Throws<ArgumentException>("startingRows", () =>
+                TableSheetDraft.For(S, new[] { Cells(("type", CellValue.FromText("Z1"))) }));
+            Assert.StartsWith("A starting row names 'type', which is not one of the columns of 'Mod_Zones'.", header.Message);
+
+            Assert.Equal("schema", Assert.Throws<ArgumentNullException>(() => TableSheetDraft.For(null, null)).ParamName);
+        }
     }
 }
