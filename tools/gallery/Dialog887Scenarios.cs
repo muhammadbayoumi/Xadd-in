@@ -131,9 +131,31 @@ namespace mbi.gallery
             yield return Alone("alone-fluent-clay-light-error", () => Card(ClayL(), AlertLook.Fluent, failed, AlertAction.CloseOnly, null));
             // Info and Success with no window: Q1's option for them is the card (today's) or the window opening with a toast.
             yield return Alone("alone-claude-clay-light-updated", () => Card(ClayL(), AlertLook.Claude, updated, AlertAction.CloseOnly, null));
-            // S7: a long message scrolls inside the card.
-            yield return Alone("alone-claude-clay-light-long", () => Card(ClayL(), AlertLook.Claude,
-                new DialogCopy(UpdateAvailable, LongNotes(), DialogTone.Info), AlertAction.Primary, "Install update", 0, 520));
+            // S7: a long message scrolls inside the card; round 4, S1: with the body focused (its ring), light and dark.
+            yield return Alone("alone-claude-clay-light-long", () => BodyFocused(Card(ClayL(), AlertLook.Claude,
+                new DialogCopy(UpdateAvailable, LongNotes(), DialogTone.Info), AlertAction.Primary, "Install update", 0, 520)));
+            yield return Alone("alone-claude-clay-dark-long", () => BodyFocused(Card(ClayD(), AlertLook.Claude,
+                new DialogCopy(UpdateAvailable, LongNotes(), DialogTone.Info), AlertAction.Primary, "Install update", 0, 520)));
+
+            // Round 4, M3: the family's two confirms with more than "go on or not".
+            // "Unsaved Work Detected" (UpdateCommand.cs:367): today Yes stops the update so the user can save, and No goes on.
+            // On the card that is Cancel (stop, the safe answer Esc and the X give) and a destructive action.
+            DialogCopy unsaved = new DialogCopy("Unsaved Work Detected",
+                "Fixture: You have new unsaved workbooks that will be lost if you continue.\n\nCancel, save them, then click Update again.", DialogTone.Warning);
+            yield return Alone("alone-claude-clay-light-unsaved", () => Card(ClayL(), AlertLook.Claude, unsaved, AlertAction.Destructive, "Update without saving"));
+            // "Excel is Running" (UpdateService.cs:541): three outcomes. Q11 11A: a second answer (Fluent's Secondary).
+            DialogCopy running = new DialogCopy("Excel is Running",
+                "Fixture: Other Excel windows are open. Closing them gives a clean update, but unsaved work in them may be lost. Updating with them open may fail.", DialogTone.Warning);
+            foreach (var k in new[] { ("claude-clay-light", ClayL, AlertLook.Claude), ("supabase-mint-light", MintL, AlertLook.Supabase), ("fluent-clay-light", ClayL, AlertLook.Fluent) })
+            {
+                var kk = k;
+                yield return Alone("alone-" + kk.Item1 + "-three-way", () =>
+                {
+                    AlertCard.SecondLabel = "Update anyway";
+                    try { return Card(kk.Item2(), kk.Item3, running, AlertAction.Destructive, "Close Excel and update"); }
+                    finally { AlertCard.SecondLabel = null; }
+                });
+            }
             // Q4: a tone mark before the title, part 3's banner icon exactly (O3).
             yield return Alone("alone-mark-clay-light-error", () => Card(ClayL(), AlertLook.Claude, failed, AlertAction.CloseOnly, null, 3));
             yield return Alone("alone-mark-clay-light-warning", () => Card(ClayL(), AlertLook.Claude, offline, AlertAction.CloseOnly, null, 2));
@@ -154,6 +176,8 @@ namespace mbi.gallery
                         // (Failed: Error → Warning by Q3's contract; Offline: Warning).
                         page.Show(new PageBanner("sync-failed", failed.Body.Replace("\n\n", " "), BannerKind.Warning));
                         page.Show(new PageBanner("offline", offline.Body.Replace("\n\n", " "), BannerKind.Warning));
+                        // Round 4, O3: an Info banner beside the two Warnings.
+                        page.Show(new PageBanner("already", CommandDialogCopy.AlreadyRunning("data").Body.Replace("\n\n", " "), BannerKind.Info));
                     }, false, SidebarCollapse.Hidden, FixtureAccount), f => f.Visible, Markers, null);
                 yield return Over("success-line-" + p.Item1, theme, only, (w, t) =>
                 {
@@ -163,6 +187,11 @@ namespace mbi.gallery
                 yield return Over("success-toast-" + p.Item1, theme, only,
                     (w, t) => AlertCard.ShowToast(w, t, updated.Title, first));
             }
+            // Round 4, M1: Q1 1D for an Info from the ribbon (17 of 1D's sites): the window opens on its last page with the
+            // copy's title and first sentence as a toast. Not "ribbon-": a toast has no dim, so the page's buttons stay.
+            DialogCopy upToDate = CommandDialogCopy.UpToDate("data", checkedSummary: "12 sources");
+            yield return Over("toast-1d-info-clay-light", ClayL, only,
+                (w, t) => AlertCard.ShowToast(w, t, upToDate.Title, upToDate.Body.Split('\n')[0]));
         }
 
         private static string LongNotes()
@@ -174,6 +203,13 @@ namespace mbi.gallery
 
         private static Scenario G2(string state, Func<WindowTheme> theme, ScenarioSize[] sizes, AlertLook look, AlertRow row = AlertRow.Approved) =>
             Over(state, theme, sizes, (w, t) => AlertCard.ShowOver(w, t, look, G2Title, G2Message, AlertAction.Destructive, G2Label, row, Frame887));
+
+        private static AlertCard BodyFocused(AlertCard c)
+        {
+            c.KeyboardCues = true;
+            c.Shown += (s, e) => { c.Activate(); c.Controls["body"].Focus(); c.Invalidate(true); };
+            return c;
+        }
 
         private static AlertCard Focused(Form w, WindowTheme t, bool tab)
         {
