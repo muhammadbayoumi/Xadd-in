@@ -323,6 +323,54 @@ namespace Platform.Tests.Cad
             return new Sheet(SheetSize.A3, new[] { new Viewport("pile", model, PaperTransform.AtRatio(ModelPaper, 50, exaggeration, new Point2(0, 0))) });
         }
 
+        // No two neighbouring vertices of a polyline coincide, the last and the first included when it is closed.
+        private static void NoVertexRepeats(LwPolyline polyline)
+        {
+            List<CSMath.XY> points = polyline.Vertices.Select(v => v.Location).ToList();
+            int pairs = polyline.IsClosed ? points.Count : points.Count - 1;
+            for (int i = 0; i < pairs; i++)
+            {
+                CSMath.XY a = points[i], b = points[(i + 1) % points.Count];
+                Assert.True(Math.Abs(a.X - b.X) > 1e-9 || Math.Abs(a.Y - b.Y) > 1e-9, "vertex " + i + " repeats");
+            }
+        }
+
+        [Fact]
+        public void A_whole_circle_as_chords_repeats_no_vertex()
+        {
+            LwPolyline chords = SheetCad.Build(With(2, new Arc(default(EntityRef), new Point2(0, 0), 1, 0, 2 * Math.PI,
+                                                               new StrokeStyle(Bars, LineKind.Solid, 1, SizeUnit.Device))))
+                .Entities.OfType<LwPolyline>().Single();
+            Assert.True(chords.IsClosed);
+            NoVertexRepeats(chords);
+        }
+
+        [Fact]
+        public void A_whole_circle_cut_by_the_viewport_through_its_start_repeats_no_vertex()
+        {
+            // About (4.5, 0.3), starting inside at (3.5, 0.3), (210, 166) on paper: its last chord ends on its first point, joined once.
+            List<LwPolyline> pieces = SheetCad.Build(With(1, new Arc(default(EntityRef), new Point2(4.5, 0.3), 1, Math.PI, 2 * Math.PI,
+                                                                    new StrokeStyle(Bars, LineKind.Solid, 1, SizeUnit.Device))))
+                .Entities.OfType<LwPolyline>().ToList();
+            LwPolyline piece = Assert.Single(pieces);
+            Assert.False(piece.IsClosed);
+            NoVertexRepeats(piece);
+            Assert.Equal(1, piece.Vertices.Count(v => Math.Abs(v.Location.X - 210) < 1e-9 && Math.Abs(v.Location.Y - 166) < 1e-9));
+        }
+
+        [Fact]
+        public void A_whole_circle_cut_by_the_viewport_repeats_no_vertex()
+        {
+            // About (5, 0), on the viewport's right edge, starting inside at (4, 0): the half inside is one open piece.
+            List<LwPolyline> pieces = SheetCad.Build(With(1, new Arc(default(EntityRef), new Point2(5, 0), 1, Math.PI, 2 * Math.PI,
+                                                                    new StrokeStyle(Bars, LineKind.Solid, 1, SizeUnit.Device))))
+                .Entities.OfType<LwPolyline>().ToList();
+            Assert.NotEmpty(pieces);
+            Assert.All(pieces, p => Assert.False(p.IsClosed));
+            Assert.All(pieces, NoVertexRepeats);
+            Assert.Equal(ModelPaper.MaxX, pieces.SelectMany(p => p.Vertices).Max(v => v.Location.X), 9);
+        }
+
         [Fact]
         public void A_north_arrow_takes_the_screens_proportions()
         {

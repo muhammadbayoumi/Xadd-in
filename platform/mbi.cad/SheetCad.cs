@@ -242,7 +242,10 @@ namespace mbi.cad
                 {
                     bool whole = closed && piece.Count > 2 && piece[0] == piece[piece.Count - 1];
                     IEnumerable<Point2> vertices = whole ? piece.Take(piece.Count - 1) : piece;
-                    var polyline = new LwPolyline(vertices.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = whole };
+                    // A piece that meets the viewport's edge at a vertex starts or ends on that vertex twice: kept once.
+                    List<Point2> distinct = vertices.Where((p, i) => i == 0 || p != piece[i - 1]).ToList();
+                    if (distinct.Count < 2) continue;
+                    var polyline = new LwPolyline(distinct.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = whole };
                     Add(polyline, layer, stroke.Role, stroke.Kind);
                 }
             }
@@ -270,6 +273,9 @@ namespace mbi.cad
                 }
 
                 IReadOnlyList<Point2> chords = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, paper.View, window, ChordToleranceMm);
+                // A whole circle's chords end back on its first point: drawn closed without that last point, so no vertex
+                // repeats, whole or cut.
+                if (full && chords.Count > 3) chords = chords.Take(chords.Count - 1).ToList();
                 Lines(chords, full, arc.Stroke, layer, paper, window);
             }
 
