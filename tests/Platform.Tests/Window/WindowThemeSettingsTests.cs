@@ -70,7 +70,7 @@ namespace Platform.Tests.Window
         public void System_follows_Office_s_theme(WindowLook look, int officeUiTheme, bool dark)
         {
             WindowTheme colours = WindowTheme.ForSettings(look, WindowThemeChoice.System, false, officeUiTheme,
-                !dark);
+                dark);
 
             Assert.Equal(PackOf(look, dark).Id, colours.Name);
         }
