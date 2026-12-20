@@ -60,6 +60,24 @@ namespace Platform.Tests.Window
             }
         }
 
+        [Fact]
+        public void A_new_editor_makes_no_handle_and_fills_its_host_with_a_header_as_high_as_a_row()
+        {
+            // #984's red CI: the header height set in the constructor made the grid's handle before it had a parent, and
+            // the grid never took its host's Dock = Fill: every gallery TableEditor drew an empty client area.
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(900, 400) })
+            using (var editor = new Editor())
+            {
+                Assert.False(editor.IsHandleCreated, "The constructor makes no handle.");
+                form.Controls.Add(editor);
+                IntPtr unused = form.Handle;
+                Assert.Equal(form.ClientSize, editor.Size);
+                IntPtr own = editor.Handle; // showing the form makes it; the header takes its height then
+                Assert.Equal(editor.RowTemplate.Height, editor.ColumnHeadersHeight);
+                Assert.Empty(editor.DataErrors);
+            }
+        }
+
         private sealed class Editor : TableEditor
         {
             public Editor() : base(Piles, TableEditorColours.From(PackRegistry.ClayLight))
@@ -446,6 +464,7 @@ namespace Platform.Tests.Window
             With(editor =>
             {
                 Assert.Equal(BorderStyle.None, editor.BorderStyle);
+                IntPtr own = editor.Handle; // showing the form makes it; the header takes its height then
                 Assert.Equal(editor.RowTemplate.Height, editor.ColumnHeadersHeight);
                 editor.ApplyDpi(144);
                 Assert.Equal(42, editor.ColumnHeadersHeight);

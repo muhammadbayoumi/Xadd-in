@@ -99,7 +99,7 @@ namespace mbi.platform.window
             PlaceDelete();
             SetUpInput();
             ApplyColours();
-            // Sized at 96 until the window passes its DPI (ApplyDpi); no handle is needed, so a grid is the same size shown or not.
+            // Sized at 96 until the window passes its DPI (ApplyDpi); the rows need no handle, the header row takes its height with one.
             ApplySizes();
         }
 
@@ -520,6 +520,7 @@ namespace mbi.platform.window
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            ColumnHeadersHeight = RowTemplate.Height;
             AskForNativeParts();
             FitColumns();
         }
@@ -752,7 +753,10 @@ namespace mbi.platform.window
         {
             RowTemplate.Height = Scaled(RowHeight);
             foreach (DataGridViewRow row in Rows) row.Height = RowTemplate.Height;
-            ColumnHeadersHeight = RowTemplate.Height;
+            // Only with a handle: setting the header height makes WinForms create the grid's handle (OnColumnHeadersHeightChanged
+            // asks where the pointer is), and a grid whose handle is made in its constructor, before it has a parent, never takes
+            // its host's layout and draws an empty client area (#984's red CI). OnHandleCreated sets it.
+            if (IsHandleCreated) ColumnHeadersHeight = RowTemplate.Height;
             if (RowHeadersVisible) RowHeadersWidth = Scaled(GlyphColumnWidth);
             Columns[DeleteColumnName].Width = Scaled(GlyphColumnWidth);
         }
