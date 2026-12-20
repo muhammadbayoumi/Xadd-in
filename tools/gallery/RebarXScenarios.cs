@@ -26,12 +26,12 @@ namespace mbi.gallery
 
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
 
-        // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest, and tall enough
-        // that Project specs, the last section, shows whole: 900, as 1000 was taller than the capture desktop and came out
-        // blank (#1054's gate).
+        // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest. Project specs,
+        // the last section, is pictured scrolled into view (settings-end): a window tall enough to show it whole is taller
+        // than the capture desktop, and 1000 and 900 both came out blank (#1054's gate).
         private static readonly ScenarioSize[] SettingsSizes =
         {
-            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480), ScenarioSize.Logical(1100, 900),
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
         };
 
         public static IEnumerable<Scenario> All()
@@ -49,6 +49,7 @@ namespace mbi.gallery
                 yield return Make(pack.Item1 + "-settings-blank-options", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: true))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-problems", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: false))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
+                yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
                 yield return Make(pack.Item1 + "-pile-caps-missing", () => Open(theme, Samples(all: false)), RebarXContent.PileCapsPage);
             }
@@ -63,6 +64,15 @@ namespace mbi.gallery
 
         // The page's table starts a read and waits for it, as the window does while Excel answers.
         private static void Loading(Form form) => Descendants(form).OfType<TableView>().Single().BeginLoading();
+
+        // The record scrolled to its end, so its last section, Project specs, is in the picture: the record is the one
+        // scrolling panel inside the page's table view.
+        private static void ToEnd(Form form)
+        {
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            ScrollableControl record = Descendants(view).OfType<ScrollableControl>().Single(c => c.AutoScroll);
+            record.AutoScrollPosition = new System.Drawing.Point(0, record.DisplayRectangle.Height);
+        }
 
         /// <summary>
         /// Settings' sample row with every option blank, or with a choice Ring distribution does not list and a blank stock
