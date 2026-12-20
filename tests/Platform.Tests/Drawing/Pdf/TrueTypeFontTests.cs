@@ -69,10 +69,39 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal(561, font.Advance(3));
             Assert.Equal(1071, font.Advance(112));
 
-            // The last glyph is past numberOfHMetrics (hhea's, at 34): it takes the last advance in the table.
-            int metrics = U16(font.Table("hhea"), 34);
-            Assert.True(metrics < font.GlyphCount, "numberOfHMetrics " + metrics + " of " + font.GlyphCount + " glyphs.");
-            Assert.Equal(U16(font.Table("hmtx"), 4 * (metrics - 1)), font.Advance(font.GlyphCount - 1));
+            // A glyph at or past numberOfHMetrics (hhea's, at 34) takes the last advance in the table. Windows 11's Segoe UI
+            // has fewer metrics than glyphs and CI's has as many (5,344 of 5,344), so the case is made on a copy of the font
+            // whose hhea counts fewer: glyphs from there on take the advance of the last one it still counts. The cut is put
+            // where the glyph after it, and the font's last glyph, have advances of their own that differ from that one, so
+            // reading a glyph's own entry would show.
+            byte[] bytes = SegoeUiBytes();
+            int hhea = TableOffset(bytes, "hhea");
+            int metrics = (bytes[hhea + 34] << 8) | bytes[hhea + 35];
+            byte[] hmtx = SegoeUi().Table("hmtx");
+            int lastOwn = U16(hmtx, 4 * (metrics - 1));
+            int shortened = metrics - 10;
+            while (U16(hmtx, 4 * (shortened - 1)) == U16(hmtx, 4 * shortened) || U16(hmtx, 4 * (shortened - 1)) == lastOwn) shortened--;
+            bytes[hhea + 34] = (byte)(shortened >> 8);
+            bytes[hhea + 35] = (byte)shortened;
+            var fewer = new TrueTypeFont(bytes);
+            int lastCounted = U16(fewer.Table("hmtx"), 4 * (shortened - 1));
+            Assert.Equal(lastCounted, fewer.Advance(shortened - 1));
+            Assert.Equal(lastCounted, fewer.Advance(shortened));
+            Assert.Equal(lastCounted, fewer.Advance(fewer.GlyphCount - 1));
+        }
+
+        // A table's offset in the font, from the table directory: 12 bytes of header, then 16 per table (tag, checksum,
+        // offset, length).
+        private static int TableOffset(byte[] font, string tag)
+        {
+            int count = (font[4] << 8) | font[5];
+            for (int i = 0; i < count; i++)
+            {
+                int entry = 12 + 16 * i;
+                if (System.Text.Encoding.ASCII.GetString(font, entry, 4) == tag)
+                    return (font[entry + 8] << 24) | (font[entry + 9] << 16) | (font[entry + 10] << 8) | font[entry + 11];
+            }
+            throw new InvalidOperationException("No " + tag + " table.");
         }
 
         [Fact]
