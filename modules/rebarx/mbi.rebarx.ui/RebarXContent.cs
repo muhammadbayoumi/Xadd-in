@@ -103,6 +103,11 @@ namespace mbi.rebarx.ui
             {
                 stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 TableView view = View(tables[i].Schema, tables[i].Caption);
+                // Sized by its own preferred height (its rows), and as wide as the page: a docked table would keep its size.
+                view.Dock = DockStyle.None;
+                view.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                view.AutoSize = true;
+                view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 view.Margin = Padding.Empty;
                 stack.Controls.Add(view, 0, i);
             }

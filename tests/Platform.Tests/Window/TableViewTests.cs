@@ -252,6 +252,22 @@ namespace Platform.Tests.Window
                 table.Caption = "Spiral";
                 Assert.Equal(two + table.CaptionControl.Height, table.GetPreferredSize(wide).Height);
 
+                // Stacked as a page stacks it (RebarX's Cage): in an AutoSize row it takes that height, at the row's width.
+                using (var stack = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 1, Width = 4000 })
+                {
+                    stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                    stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    TableView stacked = view.CreateTable(Piles);
+                    stacked.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                    stacked.AutoSize = true;
+                    stacked.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                    stack.Controls.Add(stacked, 0, 0);
+                    stacked.Bind(TwoPiles());
+                    stack.PerformLayout();
+                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
+                    Assert.True(stacked.Height >= table.Editor.ColumnHeadersHeight + rows);
+                }
+
                 // Narrower than its columns: the horizontal scroll bar is counted too.
                 Assert.Equal(two + table.CaptionControl.Height + SystemInformation.HorizontalScrollBarHeight,
                              table.GetPreferredSize(new Size(10, 0)).Height);
