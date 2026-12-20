@@ -99,8 +99,10 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_concave_area_splits_a_line_in_two()
         {
+            // An L whose notch is its upper left, x < 20 and y > -20: a line rising at 45° leaves the bottom arm, crosses
+            // the notch and enters the right arm. (The task's L had its notch upper right, which no rising line crosses.)
             var area = new Polygon(default(EntityRef),
-                                   new[] { P(-40, -40), P(40, -40), P(40, -20), P(-20, -20), P(-20, 40), P(-40, 40) },
+                                   new[] { P(-40, -40), P(40, -40), P(40, 40), P(20, 40), P(20, -20), P(-40, -20) },
                                    null, "drawing.bar.1", null, FillPattern.Hatch45);
             ViewTransform view = View();
             IReadOnlyList<(Point2 From, Point2 To)> lines = Hatching.Lines(area, view, Window);
@@ -109,7 +111,7 @@ namespace Platform.Tests.Drawing
             foreach ((Point2 from, Point2 to) in lines)
             {
                 double x = (from.X + to.X) / 2, y = (from.Y + to.Y) / 2;
-                Assert.False(x > -20 && y > -20, "A line crosses the notch at (" + x + ", " + y + ").");
+                Assert.False(x < 20 && y > -20, "A line crosses the notch at (" + x + ", " + y + ").");
             }
         }
 
