@@ -352,7 +352,7 @@ namespace mbi.gallery
                 editor.ThemeApi = NativeControlThemeApi.Instance;
                 editor.NumberFormat = TableEditorSamples.ExcelNumbers;
                 foreach (ColumnSpec column in schema.Columns) editor.SetTip(column.Header, new ColumnTip(column.Header, TableEditorSamples.TipPending));
-                if (schema == RebarXTables.LongitudinalZones) TableEditorSamples.AddFromTo(editor);
+                if (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones) TableEditorSamples.AddFromTo(editor);
                 if (schema == RebarXTables.PileTypes) TableEditorSamples.AddTypeFallbacks(editor);
                 editor.Bind(TableEditorSamples.Read(schema, rows ?? TableEditorSamples.RowsOf(schema)));
                 return editor;

@@ -70,6 +70,38 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void The_pages_show_the_values_the_reading_derives_in_italics()
+        {
+            // #986: Cage's zones with their From and To; a type's blank Cover and Pile count from Settings and Piles.
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null));
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes ? types : Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel page = Assert.IsType<Panel>(content.CreatePageBody(RebarXContent.CagePage));
+                form.Controls.Add(page);
+                IntPtr made = form.Handle;
+                TableLayoutPanel stack = Assert.IsType<TableLayoutPanel>(Assert.Single(page.Controls.Cast<Control>()));
+                PileProject project = PileInput.Read(Example.Workbook()).Project;
+                var zones = new IReadOnlyList<PileZoneRow>[] { project.Longitudinal, project.Spiral, project.Rings };
+                for (int t = 0; t < 3; t++)
+                {
+                    DataGridView grid = Grid(Assert.IsType<TableView>(stack.GetControlFromPosition(0, t)));
+                    for (int i = 0; i < grid.RowCount; i++)
+                    {
+                        PileZoneRow zone = zones[t].Single(z => z.Row == i);
+                        Assert.Equal(CellValue.FromNumber(zone.From), grid.Rows[i].Cells[PileTables.From].Value);
+                        Assert.Equal(CellValue.FromNumber(zone.To), grid.Rows[i].Cells[PileTables.To].Value);
+                    }
+                }
+
+                TableView typesView = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.PileTypesPage));
+                form.Controls.Add(typesView);
+                DataGridViewRow p1 = Grid(typesView).Rows[0];
+                Assert.Equal("75", p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)].FormattedValue);
+                Assert.Equal("24", p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].FormattedValue);
+            });
+        }
+
+        [Fact]
         public void A_table_the_workbook_does_not_hold_shows_its_headers_and_says_why()
         {
             WithWindow(Reader.Of(new[] { Example.Table(PileTables.Piles) }), (content, form) =>
