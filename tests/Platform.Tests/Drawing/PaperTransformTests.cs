@@ -97,6 +97,9 @@ namespace Platform.Tests.Drawing
             Near(180, nothing.Scale);
             Near(new Point2(0, 0), nothing.WorldCentre);
 
+            // Extents a hair wide would ask a scale past the most a view draws: it is held there.
+            Near(ViewTransform.MostScale, PaperTransform.Fit(Viewport, new Bounds(0, 0, 1e-20, 0), 10, 1).Scale);
+
             PaperTransform point = PaperTransform.Fit(Viewport, new Bounds(5, 5, 5, 5), 10, 1);
             Near(180, point.Scale);
             Near(new Point2(5, 5), point.WorldCentre);
@@ -123,6 +126,7 @@ namespace Platform.Tests.Drawing
         {
             Assert.Equal("paper", Assert.Throws<ArgumentException>(() => new PaperTransform(Bounds.Empty, 20, 1, Grid)).ParamName);
             Assert.Equal("paper", Assert.Throws<ArgumentException>(() => new PaperTransform(new Bounds(100, 100, 100, 300), 20, 1, Grid)).ParamName);
+            Assert.Equal("paper", Assert.Throws<ArgumentException>(() => new PaperTransform(new Bounds(100, 100, 400, 100), 20, 1, Grid)).ParamName);
             Assert.Equal("scale", Assert.Throws<ArgumentOutOfRangeException>(() => new PaperTransform(Viewport, 0, 1, Grid)).ParamName);
             Assert.Equal("scale", Assert.Throws<ArgumentOutOfRangeException>(() => new PaperTransform(Viewport, double.NaN, 1, Grid)).ParamName);
             Assert.Equal("ratio", Assert.Throws<ArgumentOutOfRangeException>(() => PaperTransform.AtRatio(Viewport, 0, 1, Grid)).ParamName);
