@@ -253,9 +253,9 @@ namespace RebarX.UI.Tests
                 TableView settings = Child<TableView>(body);
                 Assert.True(before.IsDisposed);
                 // TableView.Record is the platform's own internal, out of this project's reach: the record is found as the
-                // two tests above find it, by the grids of its three sections, over the table's own grid.
+                // two tests above find it, by the grids of its four sections, over the table's own grid.
                 DataGridView table = Grid(settings);
-                Assert.Equal(new[] { "From the code", "Bars", "Project specs" },
+                Assert.Equal(new[] { "From the code", "Bars", "Project specs", "Drawing sheet" },
                              Descendants(settings).OfType<DataGridView>().Where(g => g != table).Select(g => g.AccessibleName));
             });
         }
@@ -310,7 +310,7 @@ namespace RebarX.UI.Tests
                 Assert.False(settings.ShowsEmpty);
                 DataGridView table = Grid(settings);
                 List<DataGridView> sections = Descendants(settings).OfType<DataGridView>().Where(g => g != table).ToList();
-                Assert.Equal(new[] { "From the code", "Bars", "Project specs" }, sections.Select(g => g.AccessibleName));
+                Assert.Equal(new[] { "From the code", "Bars", "Project specs", "Drawing sheet" }, sections.Select(g => g.AccessibleName));
                 string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
                 Assert.Equal(new[] { "Minimum lap", H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing), H(PileTables.SpiralEndTurns), H(PileTables.BarShapeReference) },
                              Column(sections[0]));
@@ -323,6 +323,13 @@ namespace RebarX.UI.Tests
                 // Projection beside Embedment, as the approved study places it (#986 -7882444070).
                 Assert.Equal(new[] { H(PileTables.Cover), H(PileTables.Embedment), H(PileTables.Projection), H(PileTables.KeyPlanPiles) },
                              Column(sections[2]));
+                // The drawing sheet's values, its title block and notes (#755, #681).
+                Assert.Equal(new[]
+                {
+                    H(RebarXTables.LegalOwner), H(RebarXTables.ProjectName), H(RebarXTables.Client), H(RebarXTables.DrawnBy),
+                    H(RebarXTables.CheckedBy), H(RebarXTables.ApprovedBy), H(RebarXTables.Status), H(RebarXTables.DrawingNumberPrefix),
+                    H(RebarXTables.Notes),
+                }, Column(sections[3]));
                 // The values are the table's one row's: the stock length as the grid shows it, with its unit.
                 int stock = table.Columns[H(PileTables.StockLength)].Index;
                 Assert.Equal(table.Rows[0].Cells[stock].FormattedValue, sections[1].Rows[0].Cells["Value"].Value);

@@ -739,6 +739,120 @@ namespace RebarX.UI.Tests
                          uncovered.Cells.Select(c => Describe(input.Find(c))));
         }
 
+        /// <summary>
+        /// The drawing sheet's title block values typed once in Settings (#755, the owner's answer on #610 step 8) reach the
+        /// title block trimmed, each read as a mark is.
+        /// </summary>
+        [Fact]
+        public void The_title_block_values_typed_in_settings_reach_the_title_block()
+        {
+            TitleBlock block = PileInput.Read(Example.Workbook(Example.Settings(FullSettings(
+                (RebarXTables.LegalOwner, " Firm "), (RebarXTables.ProjectName, "Tower A"), (RebarXTables.Client, "Owner Co"),
+                (RebarXTables.DrawnBy, "AB"), (RebarXTables.CheckedBy, "CD"), (RebarXTables.ApprovedBy, "EF"),
+                (RebarXTables.Status, "FOR APPROVAL"), (RebarXTables.DrawingNumberPrefix, "PRJ-RX"))))).TitleBlock;
+
+            Assert.Equal(new[] { "Firm", "Tower A", "Owner Co", "AB", "CD", "EF", "FOR APPROVAL", "PRJ-RX" }, Values(block));
+        }
+
+        [Fact]
+        public void A_number_in_a_title_block_cell_reads_as_its_text()
+        {
+            TitleBlock block = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Client, 123))))).TitleBlock;
+
+            Assert.Equal("123", block.Client);
+        }
+
+        [Fact]
+        public void An_error_in_a_title_block_cell_reads_blank()
+        {
+            TitleBlock block = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Client, Sheet.Error(2042)))))).TitleBlock;
+
+            Assert.Equal("", block.Client);
+        }
+
+        [Fact]
+        public void No_settings_row_gives_a_blank_title_block_and_no_notes()
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Settings)));
+
+            Assert.Equal(Enumerable.Repeat("", 8), Values(input.TitleBlock));
+            Assert.Empty(input.ProjectNotes);
+        }
+
+        /// <summary>
+        /// A Settings table made before the drawing sheet's columns: each reads blank, and the platform reports each missing
+        /// column as a Warning alone, since every one of them is optional.
+        /// </summary>
+        [Fact]
+        public void A_settings_table_without_the_new_columns_reads_blank()
+        {
+            object[] headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header).ToArray();
+            int embedment = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Embedment);
+            TableSnapshot settings = Sheet.ReadUnder(RebarXTables.Settings, headers.Take(embedment + 1).ToArray(), Example.SettingsRow());
+            PileInput input = PileInput.Read(Example.Workbook(settings));
+
+            Assert.Equal(Enumerable.Repeat("", 8), Values(input.TitleBlock));
+            Assert.Empty(input.ProjectNotes);
+            Assert.NotEmpty(settings.Problems);
+            Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
+        }
+
+        /// <summary>The project's notes (#681, the owner's answer on #610 step 6): each line of the cell is one note.</summary>
+        [Fact]
+        public void Each_line_of_project_notes_is_one_note()
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Notes, "First note\nSecond note")))));
+
+            Assert.Equal(new[] { "First note", "Second note" }, input.ProjectNotes);
+        }
+
+        [Fact]
+        public void A_typed_drawing_number_is_the_types()
+        {
+            TitleBlock block = WithDrawingNumber("S-100");
+
+            Assert.Equal("S-100", block.DrawingNumber(ExampleType, 2));
+        }
+
+        [Fact]
+        public void A_blank_drawing_number_is_made_from_the_prefix()
+        {
+            TitleBlock block = WithDrawingNumber(null);
+
+            Assert.Equal("PRJ-" + ExampleType + "-01", block.DrawingNumber(ExampleType, 1));
+        }
+
+        /// <summary>The example's one pile type.</summary>
+        private const string ExampleType = "P1";
+
+        /// <summary>The title block read with Settings' prefix "PRJ" and the example's type holding <paramref name="number"/> in Drawing number.</summary>
+        private static TitleBlock WithDrawingNumber(object number)
+        {
+            object[] type = Full(PileTables.Types, Example.Rows()[PileTables.Types].Single(), (RebarXTables.DrawingNumber, number));
+            Assert.Equal(ExampleType, type[0]);
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, type);
+            TableSnapshot settings = Example.Settings(FullSettings((RebarXTables.DrawingNumberPrefix, "PRJ")));
+            return PileInput.Read(Example.Workbook(settings, types)).TitleBlock;
+        }
+
+        /// <summary>The example's Settings row as long as the table, with the cells given set by the core's column names.</summary>
+        private static object[] FullSettings(params (string Column, object Value)[] cells) => Full(PileTables.Settings, Example.SettingsRow(), cells);
+
+        /// <summary>A row of a table as long as the table: <paramref name="start"/> copied into it, then the cells given set by the core's column names.</summary>
+        private static object[] Full(string table, object[] start, params (string Column, object Value)[] cells)
+        {
+            List<string> columns = RebarXTables.CoreColumns(table).ToList();
+            var row = new object[columns.Count];
+            Array.Copy(start, row, start.Length);
+            foreach (var cell in cells)
+                row[columns.IndexOf(cell.Column)] = cell.Value;
+            return row;
+        }
+
+        /// <summary>The title block's eight values in its constructor's order.</summary>
+        private static string[] Values(TitleBlock block)
+            => new[] { block.LegalOwner, block.Project, block.Client, block.DrawnBy, block.CheckedBy, block.ApprovedBy, block.Status, block.DrawingNumberPrefix };
+
         private static object[] SettingsWith(string column, object value)
         {
             object[] row = Example.SettingsRow();
