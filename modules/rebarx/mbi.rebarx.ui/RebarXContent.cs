@@ -36,6 +36,14 @@ namespace mbi.rebarx.ui
         /// <summary>The first open's words, the concept's (v26).</summary>
         internal const string NoElementText = "No RebarX element in this workbook";
 
+        /// <summary>
+        /// The first open's tree, RebarX › This workbook › Start: the owner's words (#310 -7881554240), until #296 writes the
+        /// window's words.
+        /// </summary>
+        internal const string NoElementTitle = "This workbook";
+
+        internal const string NoElementPageTitle = "Start";
+
         // Each page's tables, in the order the page shows them, with the heading each has when a page holds more than one.
         private static readonly IReadOnlyDictionary<string, IReadOnlyList<(TableSchema Schema, string Caption)>> PageTables =
             new Dictionary<string, IReadOnlyList<(TableSchema, string)>>(StringComparer.Ordinal)
@@ -83,16 +91,24 @@ namespace mbi.rebarx.ui
             if (pageId == null || !PageTables.TryGetValue(pageId, out tables)) return null;
             if (tables.Count == 1) return View(tables[0].Schema, tables[0].Caption);
 
-            var stack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = tables.Count, Margin = Padding.Empty };
+            // Each table as high as its rows (the owner's fix, #310 -7881554240), one under the other; the page scrolls when
+            // they are higher than it.
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1, RowCount = tables.Count, Margin = Padding.Empty,
+            };
             stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             for (int i = 0; i < tables.Count; i++)
             {
-                stack.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / tables.Count));
+                stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 TableView view = View(tables[i].Schema, tables[i].Caption);
                 view.Margin = Padding.Empty;
                 stack.Controls.Add(view, 0, i);
             }
-            return stack;
+            var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            page.Controls.Add(stack);
+            return page;
         }
 
         public Control CreateTabBody(string tabId) => null;
@@ -154,10 +170,10 @@ namespace mbi.rebarx.ui
 
         private static WindowContent NoElement()
         {
-            var page = new WindowPage(NoElementPage, "RebarX", emptyText: NoElementText);
+            var page = new WindowPage(NoElementPage, NoElementPageTitle, emptyText: NoElementText);
             return new WindowContent(new[]
             {
-                new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "RebarX", new[] { page }) }),
+                new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, NoElementTitle, new[] { page }) }),
             });
         }
     }

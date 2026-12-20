@@ -234,6 +234,31 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_tables_preferred_height_follows_its_rows_so_a_page_can_stack_tables()
+        {
+            // RebarX's Cage stacks three tables, each as high as its rows (the owner's fix, #310 -7881554240).
+            With(Light, (window, view, table) =>
+            {
+                Size wide = new Size(4000, 0);
+                int empty = table.GetPreferredSize(wide).Height;
+                Assert.True(empty >= table.Editor.ColumnHeadersHeight + 96, "an empty table keeps room for its empty state");
+
+                table.Bind(TwoPiles());
+                int two = table.GetPreferredSize(wide).Height;
+                int rows = table.Editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+                Assert.True(rows > 0);
+                Assert.Equal(table.Editor.ColumnHeadersHeight + rows + (table.Editor.Height - table.Editor.ClientSize.Height), two);
+
+                table.Caption = "Spiral";
+                Assert.Equal(two + table.CaptionControl.Height, table.GetPreferredSize(wide).Height);
+
+                // Narrower than its columns: the horizontal scroll bar is counted too.
+                Assert.Equal(two + table.CaptionControl.Height + SystemInformation.HorizontalScrollBarHeight,
+                             table.GetPreferredSize(new Size(10, 0)).Height);
+            });
+        }
+
+        [Fact]
         public void A_dpi_change_sizes_every_table_again()
         {
             With(Light, (window, view, table) =>

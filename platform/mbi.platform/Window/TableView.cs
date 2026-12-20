@@ -31,6 +31,8 @@ namespace mbi.platform.window
         private string _emptyText = TableEditorWords.Pending;
         private PageChoice _emptyChoice;
         private PageAction _emptyAction;
+        // The room, logical px, an empty table keeps for its empty state when a page sizes it to its rows.
+        private const int EmptyRoom = 96;
         // The heading over the grid, made at the first caption; its font is the table's, in semibold.
         private Label _caption;
         private Font _captionFont;
@@ -118,7 +120,30 @@ namespace mbi.platform.window
                 _caption.Text = text;
                 _caption.Visible = text.Length > 0;
                 PlaceEmpty();
+                Parent?.PerformLayout();
             }
+        }
+
+        /// <summary>
+        /// The height that shows the whole table at the width proposed: its heading, its column headers, every row, and the
+        /// horizontal scroll bar when the columns are wider; with no row, room for the empty state. A page that stacks tables
+        /// gives each this height, so that none runs into the next one's heading and none leaves empty room (RebarX's Cage, the
+        /// owner's fix on #310 -7881554240).
+        /// </summary>
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            // Visible reads false until the window shows, so a caption counts by its words.
+            int height = _caption != null && _caption.Text.Length > 0 ? _caption.Height : 0;
+            if (_editor.ColumnHeadersVisible) height += _editor.ColumnHeadersHeight;
+            int rows = _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+            height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
+            int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
+            int columns = _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
+                          + (_editor.RowHeadersVisible ? _editor.RowHeadersWidth : 0);
+            if (columns > width) height += SystemInformation.HorizontalScrollBarHeight;
+            // The grid's frame, if it draws one.
+            height += _editor.Height - _editor.ClientSize.Height;
+            return new Size(width, height);
         }
 
         /// <summary>The heading over the grid, for tests and the gallery; null until a caption is set.</summary>
@@ -134,6 +159,7 @@ namespace mbi.platform.window
         {
             _editor.Bind(snapshot);
             ShowEmpty();
+            Parent?.PerformLayout();
         }
 
         /// <summary>Covers the grid with the editor's skeleton while the table is read; the empty state waits for the read.</summary>
@@ -141,6 +167,7 @@ namespace mbi.platform.window
         {
             _editor.BeginLoading();
             ShowEmpty();
+            Parent?.PerformLayout();
         }
 
         /// <summary>
@@ -178,6 +205,7 @@ namespace mbi.platform.window
             LookCaption();
             RemakeEmpty();
             old?.Dispose();
+            Parent?.PerformLayout();
         }
 
         /// <inheritdoc />

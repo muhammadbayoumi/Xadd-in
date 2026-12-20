@@ -24,7 +24,11 @@ namespace RebarX.UI.Tests
         {
             using (var content = new RebarXContent(null, new Reader()))
             {
-                WindowPage page = Assert.Single(Assert.Single(Assert.Single(content.Content.Groups).Elements).Pages);
+                PageGroup group = Assert.Single(content.Content.Groups);
+                PageElement element = Assert.Single(group.Elements);
+                WindowPage page = Assert.Single(element.Pages);
+                // The owner's words for the tree, until #296 (#310 -7881554240).
+                Assert.Equal(("RebarX", "This workbook", "Start"), (group.Title, element.Title, page.Title));
                 Assert.Equal(RebarXContent.NoElementPage, page.Id);
                 Assert.Equal("No RebarX element in this workbook", page.EmptyText);
                 Assert.Null(content.CreatePageBody(page.Id));
