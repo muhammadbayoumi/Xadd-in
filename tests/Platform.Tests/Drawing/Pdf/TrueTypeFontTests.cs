@@ -384,7 +384,7 @@ namespace Platform.Tests.Drawing.Pdf
             foreach (long[] entries in new[]
             {
                 new long[] { 0xFFFFFFF0, 10 }, new long[] { 0xC0000000, 0 }, new long[] { 0x80000000, 0 },
-                new long[] { 0, 55 }, new long[] { 10, 0 },
+                new long[] { 0, 55 }, new long[] { 10, 0 }, new long[] { 0, 0x80000000 },
             })
             {
                 Put32(longLoca, 0, entries);
