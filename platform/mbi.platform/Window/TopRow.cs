@@ -400,7 +400,18 @@ namespace mbi.platform.window
                 split.Margin = new Padding(0, margin, Scale(ItemGap), margin);
                 split.Padding = new Padding(Scale(TextPad), 0, Scale(2), 0);
                 split.Height = size;
+                // The ▾ part as wide as an icon button, so its chevron has the room A2.1's ⌄ has.
+                split.DropDownButtonWidth = size;
                 split.ForeColor = _theme.Foreground;
+                // Its menu in the window's menu look, as G1's and ⋯ More's are.
+                ContextMenuStrip look = WindowMenus.New("Export options", _theme, _theme.Page, () => _dpi);
+                split.DropDown.BackColor = look.BackColor;
+                split.DropDown.ForeColor = look.ForeColor;
+                split.DropDown.Renderer = look.Renderer;
+                split.DropDown.Font = _a2End.Font;
+                // No icons in it, so no image margin, which the menu look would leave unfilled.
+                if (split.DropDown is ToolStripDropDownMenu menu) menu.ShowImageMargin = false;
+                look.Dispose();
             }
             _title.ForeColor = _theme.Foreground;
             _title.Margin = new Padding(Scale(ItemGap), 0, 0, 0);

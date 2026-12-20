@@ -125,7 +125,13 @@ namespace mbi.platform.window
                 int x = split.DropDownButtonBounds.Left;
                 e.Graphics.DrawLine(pen, x, 0, x, split.Height - 1);
             }
-            DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, split, split.DropDownButtonBounds, _theme.IconForeground, ArrowDirection.Down));
+            // The ▾ in Lucide's chevron-down, as A2.1's ⌄ and B2's are, in the colour of its part's state.
+            Rectangle arrow = split.DropDownButtonBounds;
+            Color colour = !split.Enabled ? _theme.IconDisabled
+                : split.DropDownButtonSelected || split.DropDownButtonPressed ? _theme.IconHover : _theme.IconForeground;
+            using (Bitmap chevron = LucideIcons.Draw("chevron-down", colour, _dpi()))
+                e.Graphics.DrawImage(chevron, arrow.X + (arrow.Width - chevron.Width) / 2, arrow.Y + (arrow.Height - chevron.Height) / 2,
+                    chevron.Width, chevron.Height);
             DrawFocus(e);
         }
 
