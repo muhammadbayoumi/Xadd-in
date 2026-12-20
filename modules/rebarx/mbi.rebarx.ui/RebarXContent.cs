@@ -149,10 +149,26 @@ namespace mbi.rebarx.ui
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
             if (caption != null) view.Caption = caption;
+            // The values the reading derives, in italics (#986): a zone's From and To; a type's blank Cover and Pile count.
+            if (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones)
+            {
+                foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema)) view.AddDerived(derived);
+            }
+            else if (schema == RebarXTables.PileTypes)
+            {
+                foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
+                    view.SetFallback(fallback);
+            }
             ReadResult read = _reads[schema];
             if (read.Found) view.Bind(read.Snapshot);
             else view.SetEmpty(Unread(schema, read), null, null);
             return view;
+        }
+
+        private TableSnapshot SnapshotOf(TableSchema schema)
+        {
+            ReadResult read = _reads[schema];
+            return read.Found ? read.Snapshot : null;
         }
 
         private WindowContent Tree()
