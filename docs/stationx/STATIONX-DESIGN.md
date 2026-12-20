@@ -376,7 +376,8 @@ if only the fourth point fails, one `NoInlining` host factory names the entry ty
 Guard **G12**, a new step in `.github/workflows/release.yml` after publish (CR-S17 adds it to piece M1's scope), fails
 the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %). Its check is
 `tools/release-g12.ps1`, which CI runs on manifests it builds (`G12Tests`). The package may grow at most 15 % over the
-1.0.1.78 release zip's 6,006,604 bytes (MS 2.5). M1 part (b2) reads that growth as the package's budget, so its warning
+1.0.1.78 release zip's 6,006,604 bytes (MS 2.5); the owner moved the baseline to 1.0.1.89's 6,447,911 bytes, keeping 15 %,
+to make room for ACadSharp (#1182). M1 part (b2) reads that growth as the package's budget, so its warning
 comes at 12 %: 80 % of the whole limit would be below 1.0.1.78's own package. The owner is asked to confirm that
 reading (#179).
 
