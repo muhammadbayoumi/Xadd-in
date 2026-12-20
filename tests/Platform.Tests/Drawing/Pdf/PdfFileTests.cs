@@ -81,6 +81,8 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.StartsWith("A dash pattern is one or more lengths over 0.", pattern.Message);
             Assert.StartsWith("A dash pattern is one or more lengths over 0.", Assert.Throws<ArgumentException>(() => content.Dash(new[] { 3.0, 0.0 }, 0)).Message);
             Assert.Throws<ArgumentException>(() => content.Dash(new[] { double.PositiveInfinity }, 0));
+            // A length over 0 that is written as 0 at four places is refused as well (#1119 gate, code quality SHOULD-1).
+            Assert.Equal("mm", Assert.Throws<ArgumentException>(() => content.Dash(new[] { 3.0, 0.00001 }, 0)).ParamName);
             Assert.Equal("phase", Assert.Throws<ArgumentOutOfRangeException>(() => content.Dash(new[] { 3.0 }, double.NaN)).ParamName);
             Assert.Equal("level", Assert.Throws<ArgumentOutOfRangeException>(() => content.StrokeGray(1.1)).ParamName);
             Assert.Equal("level", Assert.Throws<ArgumentOutOfRangeException>(() => content.FillGray(-0.1)).ParamName);

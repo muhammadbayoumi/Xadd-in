@@ -118,8 +118,9 @@ namespace mbi.platform.drawing.pdf
         public PdfContent Dash(IReadOnlyList<double> mm, double phase)
         {
             if (mm == null) throw new ArgumentNullException(nameof(mm));
-            // "Not over 0" takes NaN. Positive infinity is over 0, so it is refused apart.
-            if (mm.Count == 0 || mm.Any(length => !(length > 0) || double.IsInfinity(length)))
+            // "Not over 0" takes NaN. Positive infinity is over 0, so it is refused apart. A length that Number writes
+            // as 0 is refused too: a written pattern of zeros is not a dash pattern (ISO 32000-1 8.4.3.6).
+            if (mm.Count == 0 || mm.Any(length => !(length > 0) || double.IsInfinity(length) || Number(length) == "0"))
                 throw new ArgumentException("A dash pattern is one or more lengths over 0.", nameof(mm));
             return Line("d", "[" + string.Join(" ", mm.Select(Number)) + "]", Number(Require.Finite(phase, nameof(phase))));
         }
