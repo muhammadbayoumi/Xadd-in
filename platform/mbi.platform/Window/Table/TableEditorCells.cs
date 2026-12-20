@@ -67,7 +67,7 @@ namespace mbi.platform.window
             }
 
             const DataGridViewPaintParts own = DataGridViewPaintParts.ContentBackground | DataGridViewPaintParts.ContentForeground
-                                               | DataGridViewPaintParts.ErrorIcon;
+                                               | DataGridViewPaintParts.ErrorIcon | DataGridViewPaintParts.Focus;
             base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
                        advancedBorderStyle, paintParts & ~own);
 
@@ -89,12 +89,37 @@ namespace mbi.platform.window
                                      arrowBox.X - box.X - ArrowMargin - padding.Left, box.Height - padding.Top - padding.Bottom);
             if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && text.Width > 0 && formattedValue is string shown)
             {
+                // The cell style's alignment, as Windows' own cell follows it: a number to the right (TableEditor.AlignmentOf).
                 TextRenderer.DrawText(graphics, shown, cellStyle.Font, text, face.GetColor(ColorProperty.TextColor),
-                                      TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+                                      Across(cellStyle.Alignment) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
                                       | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
             }
             if ((paintParts & DataGridViewPaintParts.ErrorIcon) != 0 && editor.ShowCellErrors && !string.IsNullOrEmpty(errorText))
                 PaintErrorIcon(graphics, clipBounds, text, errorText);
+            // Windows' focus cue last, over the face: painted before it, the face would cover it (#1014's pictures).
+            if ((paintParts & DataGridViewPaintParts.Focus) != 0)
+            {
+                base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                           advancedBorderStyle, DataGridViewPaintParts.Focus);
+            }
+        }
+
+        /// <summary>The text's horizontal flag for a cell style's alignment.</summary>
+        private static TextFormatFlags Across(DataGridViewContentAlignment alignment)
+        {
+            switch (alignment)
+            {
+                case DataGridViewContentAlignment.TopRight:
+                case DataGridViewContentAlignment.MiddleRight:
+                case DataGridViewContentAlignment.BottomRight:
+                    return TextFormatFlags.Right;
+                case DataGridViewContentAlignment.TopCenter:
+                case DataGridViewContentAlignment.MiddleCenter:
+                case DataGridViewContentAlignment.BottomCenter:
+                    return TextFormatFlags.HorizontalCenter;
+                default:
+                    return TextFormatFlags.Left;
+            }
         }
 
         // The combo box theme's parts the closed box is drawn with (vsstyle.h: CP_READONLY, CP_DROPDOWNBUTTONRIGHT), in
