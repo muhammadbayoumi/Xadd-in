@@ -499,6 +499,10 @@ namespace RebarX.UI.Tests
             public IModuleLog Log => null;
             public void Redraw() { }
             public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);
+            // The canvas is named in full: a using of mbi.platform.drawing would make the file's Label (the control's)
+            // ambiguous with the scene's.
+            public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) =>
+                new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
         }
 
         /// <summary>A workbook's tables by id; a table it does not hold is missing.</summary>

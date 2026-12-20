@@ -500,6 +500,7 @@ namespace RebarX.UI.Tests
             public IModuleLog Log => this;
             public void Redraw() => Redraws++;
             public TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window here.");
+            public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => throw new InvalidOperationException("No window here.");
 
             public void Info(string message) { }
             public void Warning(string message)

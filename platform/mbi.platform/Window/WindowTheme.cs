@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using mbi.platform.designsystem;
+using mbi.platform.drawing;
 using mbi.window.core;
 using Oxygen.Tokens;
 
@@ -19,7 +20,7 @@ namespace mbi.platform.window
         private WindowTheme(string name, bool isDark, bool isContrast, Color background, Color foreground, Color glyph,
             Color mutedForeground, Color inactiveForeground, Color border, Color hover, Color pressed, Color hoverForeground,
             Color closeHover, Color closeHoverForeground, Color focus, Color iconForeground, Color iconHover,
-            Color iconDisabled)
+            Color iconDisabled, DrawingPalette drawing)
         {
             Name = name;
             IsDark = isDark;
@@ -39,6 +40,7 @@ namespace mbi.platform.window
             IconForeground = iconForeground;
             IconHover = iconHover;
             IconDisabled = iconDisabled;
+            Drawing = drawing;
         }
 
         /// <summary>Makes the window's colours from one of Oxygen's packs.</summary>
@@ -79,7 +81,9 @@ namespace mbi.platform.window
                 Over(bg, t.MutedForeground),
                 // Inactive: the rest colour at half opacity, as Supabase's Button and toggle draw a disabled one
                 // (disabled:opacity-50, Button.tsx@86c813ec:108, toggle.tsx@86c813ec:10).
-                Over(bg, Color.FromArgb(128, tertiary)))
+                Over(bg, Color.FromArgb(128, tertiary)),
+                // A module's drawing canvases (T6a, #1167): the pack's palette, as DrawingPalettes names its roles.
+                DrawingPalettes.From(pack))
             {
                 // B2's avatar: Supabase's AvatarFallback fill, bg-surface-100 (avatar.tsx@86c813ec:36-41), which
                 // compat.css@86c813ec:29 maps to card (#807, 2c).
@@ -111,7 +115,8 @@ namespace mbi.platform.window
                 // The icons: WindowText at rest, HighlightText over Highlight under the pointer, GrayText when inactive.
                 SystemColors.WindowText,
                 SystemColors.HighlightText,
-                SystemColors.GrayText)
+                SystemColors.GrayText,
+                DrawingPalettes.Contrast())
             {
                 // B2's avatar: Windows' own window colour, ringed in WindowText.
                 AvatarFill = SystemColors.Window,
@@ -219,6 +224,12 @@ namespace mbi.platform.window
 
         /// <summary>C's colours: its banners, empty state and skeleton (W-S6 part 3, #903).</summary>
         public PageColours Page { get; private set; }
+
+        /// <summary>
+        /// The colours a module's drawing canvases are drawn in: <see cref="DrawingPalettes.From"/> of the pack, or
+        /// <see cref="DrawingPalettes.Contrast"/> in a contrast theme (#149; T6a, #1167).
+        /// </summary>
+        internal DrawingPalette Drawing { get; }
 
         /// <summary>
         /// The icons in A and B at rest: <c>tertiary-foreground</c> over the background (the source is cited where

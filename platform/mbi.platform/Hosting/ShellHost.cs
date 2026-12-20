@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.window;
@@ -457,6 +458,13 @@ namespace mbi.platform.hosting
                 if (schema == null) throw new ArgumentNullException(nameof(schema));
                 if (View == null) throw new InvalidOperationException("The window has no view to draw a table in: ask from a page's or a tab's body.");
                 return View.CreateTable(schema);
+            }
+
+            public DrawingCanvas CreateCanvas(string caption)
+            {
+                if (caption == null) throw new ArgumentNullException(nameof(caption));
+                if (View == null) throw new InvalidOperationException("The window has no view to draw a canvas in: ask from a page's or a tab's body.");
+                return View.CreateCanvas(caption);
             }
         }
     }

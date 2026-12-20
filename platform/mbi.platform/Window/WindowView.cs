@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.window.core;
@@ -53,6 +54,8 @@ namespace mbi.platform.window
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         // The modules' tables it made (CreateTable), drawn again at each theme and DPI until they are disposed.
         private readonly List<TableView> _tables = new List<TableView>();
+        // The modules' drawing canvases it made (CreateCanvas; T6a, #1167), redrawn the same way.
+        private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
@@ -274,10 +277,27 @@ namespace mbi.platform.window
             return table;
         }
 
+        /// <inheritdoc/>
+        public DrawingCanvas CreateCanvas(string caption)
+        {
+            if (caption == null) throw new ArgumentNullException(nameof(caption));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            var canvas = new DrawingCanvas { AccessibleName = caption, Palette = _theme.Drawing };
+            canvas.ApplyDpi(_dpi);
+            _canvases.Add(canvas);
+            canvas.Disposed += OnCanvasDisposed;
+            return canvas;
+        }
+
         /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
         internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
 
+        /// <summary>The drawing canvases the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
+        internal IReadOnlyList<DrawingCanvas> Canvases => _canvases.AsReadOnly();
+
         private void OnTableDisposed(object sender, EventArgs e) => _tables.Remove((TableView)sender);
+
+        private void OnCanvasDisposed(object sender, EventArgs e) => _canvases.Remove((DrawingCanvas)sender);
 
         /// <summary>Shows E1, the line's words.</summary>
         public void ShowLine(LineMessage message) => _status.ShowLine(message);
@@ -298,6 +318,8 @@ namespace mbi.platform.window
             _status.ApplyTheme(theme);
             // The modules' tables, shown or waiting in a body not open now (R4, #310).
             foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
+            // And the modules' drawing canvases, wherever they wait (T6a, #1167).
+            foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Palette = theme.Drawing;
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -317,9 +339,11 @@ namespace mbi.platform.window
             _menu?.Dispose();
             foreach (Image i in _menuImages) i.Dispose();
             _bodies.Clear();
-            // A table the content made and put in no body the view owns goes with the view too.
+            // A table or a canvas the content made and put in no body the view owns goes with the view too.
             foreach (TableView table in _tables.ToList()) table.Dispose();
             _tables.Clear();
+            foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Dispose();
+            _canvases.Clear();
             _root.Dispose();
         }
 
@@ -637,6 +661,7 @@ namespace mbi.platform.window
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             foreach (TableView table in _tables.ToList()) table.ApplyDpi(_dpi);
+            foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.ApplyDpi(_dpi);
             _top.ApplyDpi(dpi);
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);
