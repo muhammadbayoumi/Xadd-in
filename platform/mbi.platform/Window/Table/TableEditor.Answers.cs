@@ -25,6 +25,15 @@ namespace mbi.platform.window
         /// <summary>The width of the frame a selected waiting cell takes, in logical pixels (#147 N3).</summary>
         private const int SelectionFrameWidth = 2;
 
+        /// <summary>The width of the frame a waiting cell takes under a contrast theme, in logical pixels (#147 S4).</summary>
+        private const int ContrastFrameWidth = 2;
+
+        /// <summary>
+        /// How far the contrast theme's frame stands in from the cell's grid lines, in logical pixels: on the cell's edge it
+        /// merged with the 1-px WindowText grid (#147 S4).
+        /// </summary>
+        private const int ContrastFrameGap = 2;
+
         /// <summary>The header under which a row's own answer is kept, which no column can have.</summary>
         private const string RowAnswer = "\0row";
 
@@ -590,31 +599,39 @@ namespace mbi.platform.window
         /// <summary>
         /// Draws a row's leading edge in its role's colour on its first cell on screen (grid.css@86c813ec:66-69, 87-90), with
         /// a gutter in the row's background beside it when selected, so the edge is seen on the colour it was measured on;
-        /// and a selected waiting cell's frame (#147 N3). False when the cell has neither.
+        /// and a selected waiting cell's frame (#147 N3). Under a contrast theme, which keeps Windows' colours (#147 N4), only
+        /// an added row has an edge, in WindowText on a Window gutter, and a waiting cell is framed selected or not, in
+        /// WindowText or HighlightText when it is selected, 2 px in from the grid lines (#147 S4). False when the cell has
+        /// neither.
         /// </summary>
         private bool PaintAnswers(DataGridViewCellPaintingEventArgs e, bool paintCell)
         {
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
-            if (row == null || HighContrast) return false;
+            if (row == null) return false;
             bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
-            Color? edge = RoleOf(row);
+            bool waiting = _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
             bool leading = Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
-            bool framed = selected && _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
+            // A contrast theme has no role colour: only an added row's edge, in WindowText (#147 N4).
+            Color? edge = HighContrast ? (row.Pending == RowPending.Added ? SystemColors.WindowText : (Color?)null) : RoleOf(row);
+            bool framed = waiting && (HighContrast || selected);
             if (!(edge.HasValue && leading) && !framed) return false;
 
             if (paintCell) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
             var cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
             if (framed)
             {
-                using (var pen = new Pen(SelectionFrame(), Scaled(SelectionFrameWidth)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
-                    e.Graphics.DrawRectangle(pen, cell.X, cell.Y, cell.Width - 1, cell.Height - 1);
+                Rectangle at = HighContrast ? Rectangle.Inflate(cell, -Scaled(ContrastFrameGap), -Scaled(ContrastFrameGap)) : cell;
+                Color frameColour = HighContrast ? (selected ? SystemColors.HighlightText : SystemColors.WindowText) : SelectionFrame();
+                using (var pen = new Pen(frameColour, Scaled(HighContrast ? ContrastFrameWidth : SelectionFrameWidth)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                    e.Graphics.DrawRectangle(pen, at.X, at.Y, at.Width - 1, at.Height - 1);
             }
             if (edge.HasValue && leading)
             {
                 int w = Scaled(RowEdgeWidth);
                 if (selected)
                 {
-                    using (var gutter = new SolidBrush(_colours.Background)) e.Graphics.FillRectangle(gutter, cell.X, cell.Y, w * 2, cell.Height);
+                    Color background = HighContrast ? SystemColors.Window : _colours.Background;
+                    using (var gutter = new SolidBrush(background)) e.Graphics.FillRectangle(gutter, cell.X, cell.Y, w * 2, cell.Height);
                 }
                 using (var brush = new SolidBrush(edge.Value)) e.Graphics.FillRectangle(brush, cell.X, cell.Y, w, cell.Height);
             }

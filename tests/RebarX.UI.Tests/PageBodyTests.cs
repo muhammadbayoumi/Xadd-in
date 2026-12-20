@@ -154,6 +154,139 @@ namespace RebarX.UI.Tests
         }
 
         // The grid under the view: TableView.Editor is the platform's own, so the test finds it among the controls.
+        [Fact]
+        public void Settings_shows_its_one_row_as_v26_s_three_sections_with_the_owner_s_placement()
+        {
+            // #1022: v26's sections (review-v26.html:599-613) and the owner's placement of four columns (#986 -7882466896).
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                TableView settings = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.SettingsPage));
+                form.Controls.Add(settings);
+                IntPtr made = form.Handle;
+                Assert.False(settings.ShowsEmpty);
+                DataGridView table = Grid(settings);
+                List<DataGridView> sections = Descendants(settings).OfType<DataGridView>().Where(g => g != table).ToList();
+                Assert.Equal(new[] { "From the code", "Bars", "Project specs" }, sections.Select(g => g.AccessibleName));
+                string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
+                Assert.Equal(new[] { "Minimum lap", H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing), H(PileTables.SpiralEndTurns), H(PileTables.BarShapeReference) },
+                             Column(sections[0]));
+                Assert.Equal(new[]
+                {
+                    H(PileTables.StockLength), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral), H(PileTables.LapRing),
+                    H(PileTables.SizeChangeLapBar), H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart),
+                    H(PileTables.RingDistribution), H(PileTables.CutLengthRounding),
+                }, Column(sections[1]));
+                // Projection beside Embedment, as the approved study places it (#986 -7882444070).
+                Assert.Equal(new[] { H(PileTables.Cover), H(PileTables.Embedment), H(PileTables.Projection), H(PileTables.KeyPlanPiles) },
+                             Column(sections[2]));
+                // The values are the table's one row's: the stock length as the grid shows it, with its unit.
+                int stock = table.Columns[H(PileTables.StockLength)].Index;
+                Assert.Equal(table.Rows[0].Cells[stock].FormattedValue, sections[1].Rows[0].Cells["Value"].Value);
+                Assert.Equal("mm", sections[1].Rows[0].Cells["Unit"].Value);
+                Assert.Equal("The supplier", sections[1].Rows[0].Cells["Source"].Value);
+                // The fixed row is the schedule's own minimum lap (K-03), and the laps' Sources say the same minimum.
+                string minimum = PilePreferences.MinimumLap.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(minimum, sections[0].Rows[0].Cells["Value"].Value);
+                Assert.Equal("The engineer; at least " + minimum + " mm", sections[1].Rows[1].Cells["Source"].Value);
+                Assert.Equal("The engineer; at least " + minimum + " mm", sections[1].Rows[2].Cells["Source"].Value);
+            });
+        }
+
+        [Fact]
+        public void A_blank_Settings_option_shows_the_choice_RebarX_takes_in_italics()
+        {
+            // #1022's review, MUST 1: the reading takes choice 0 for a blank option (PileInput.Option), so the record shows it.
+            TableSnapshot blank = Example.Settings(Sheet.Row(12000, 60, 60, 60, 100, 75));
+            var tables = RebarXTables.All.Select(t => t.TableId == PileTables.Settings ? blank : Example.Table(t.TableId));
+            WithWindow(Reader.Of(tables), (content, form) =>
+            {
+                TableView settings = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.SettingsPage));
+                form.Controls.Add(settings);
+                IntPtr made = form.Handle;
+                DataGridView table = Grid(settings);
+                List<DataGridView> sections = Descendants(settings).OfType<DataGridView>().Where(g => g != table).ToList();
+                // Each option's choice numbered 0 (the core's enums, mbi.rebarx.core/Inputs.cs), in its words: the
+                // expectation is written here, not taken from the code under test (#1054's gate, tests MUST-2).
+                string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
+                var expected = new Dictionary<string, string>
+                {
+                    { H(PileTables.SizeChangeLapBar), "Larger" },
+                    { H(PileTables.SizeChangeLapPosition), "Upper bars run down" },
+                    { H(PileTables.AddedBarsStart), "One lap above" },
+                    { H(PileTables.LapClearSpacing), "Pair as one bar" },
+                    { H(PileTables.RingDistribution), "From top with bottom ring" },
+                    { H(PileTables.SpiralEndTurns), "One and a half" },
+                    { H(PileTables.CutLengthRounding), "Twenty five mm" },
+                    { H(PileTables.BarShapeReference), "BS 8666:2005" },
+                    { H(PileTables.KeyPlanPiles), "Type" },
+                };
+                Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal),
+                             RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
+                foreach (KeyValuePair<string, string> option in expected)
+                {
+                    DataGridViewRow row = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
+                                                  .Single(r => string.Equals(r.Cells["Column"].Value as string, option.Key, StringComparison.Ordinal));
+                    DataGridViewCell value = row.Cells["Value"];
+                    Assert.Equal(option.Value, value.Value);
+                    Assert.True(value.Style.Font.Italic, option.Key);
+                    Assert.DoesNotContain(option.Value, ((string)row.Cells["Unit"].Value).Split(new[] { " · " }, StringSplitOptions.None));
+                }
+            });
+        }
+
+        [Fact]
+        public void Settings_words_are_in_sentence_case_and_show_no_internal_code()
+        {
+            // #1022 -7883720469: no rule id or issue number reaches users; the lines and Sources start with a capital.
+            IEnumerable<string> words = RebarXSettings.Sections.SelectMany(s => new[] { s.Title, s.Description }
+                .Concat(s.Rows.Select(r => r.Source)).Concat(s.Rows.Select(r => r.Label))).Where(w => w != null);
+            foreach (string word in words)
+            {
+                Assert.DoesNotMatch(InternalCode, word);
+                Assert.True(char.IsUpper(word[0]), word);
+            }
+        }
+
+        // An internal code: an issue number (#296), or the project's ids, one or two capitals, an optional dash and capital,
+        // then one or two digits as a whole word: rules (K-03), rulings (B1, D1), plan steps (R4), design items (S7, W-S5),
+        // versions (V-1). A standard's name (ACI 318-19, BS 8666:2005, MNL-66) and a clause (25.5.2.1) are not codes.
+        private const string InternalCode = @"#\d|\b[A-Z]{1,2}(-[A-Z]{1,2})?-?\d{1,2}\b";
+
+        [Theory]
+        [InlineData("The engineer (ruling B1)")]
+        [InlineData("Decided in R4 step 1b")]
+        [InlineData("As W-S5 says")]
+        [InlineData("Rule K-03")]
+        [InlineData("Design item S7")]
+        [InlineData("Concept V-1")]
+        [InlineData("Words pending #296")]
+        public void The_internal_code_guard_catches_the_project_s_ids(string words)
+        {
+            Assert.Matches(InternalCode, words);
+        }
+
+        [Theory]
+        [InlineData("ACI 318-19 Table 25.5.2.1 and §25.7.3.6")]
+        [InlineData("BS 8666:2005")]
+        [InlineData("Default: MNL-66 drilled pier detail")]
+        [InlineData("The engineer; at least 300 mm")]
+        public void The_internal_code_guard_lets_a_standard_s_name_through(string words)
+        {
+            Assert.DoesNotMatch(InternalCode, words);
+        }
+
+        [Fact]
+        public void Every_Settings_column_shows_once_in_the_sections()
+        {
+            List<string> shown = RebarXSettings.Sections.SelectMany(s => s.Rows).Where(r => !r.IsFixed).Select(r => r.Header).ToList();
+            Assert.Equal(shown.Count, shown.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h, StringComparer.Ordinal),
+                         shown.OrderBy(h => h, StringComparer.Ordinal));
+        }
+
+        private static string[] Column(DataGridView grid) =>
+            grid.Rows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Column"].Value).ToArray();
+
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();
 
         // RebarX's content over a window's view whose handle is never made, with a form, never shown, for the page's body.
