@@ -125,7 +125,7 @@ namespace RebarX.UI.Tests
         public void A_missing_optional_column_counts_as_a_warning_on_its_column()
         {
             // The types table has no Pile count column.
-            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, new object[] { "Type", "Diameter", "Cover", "Cage length" },
+            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, new object[] { "Type", "Diameter", "Cover", "Cage length", "Drawing number" },
                                                   Sheet.Row("P1", 1200, 75, 18000));
 
             Assert.Equal(new[]
