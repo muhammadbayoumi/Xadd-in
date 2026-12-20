@@ -125,7 +125,7 @@ namespace mbiXaddin.PlatformBridge
             // W-S6 part 1's parts over the content: the drawn frame, A, and the root that shares the width with E under the page (#306, #754).
             _shell = new ShellHost(
                 services, NativeShellWindowApi.Instance, NativeDpiApi.Instance, ui, ShellMinimumWidth, ShellMinimumHeight,
-                createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance));
+                createView: window => new WindowView(window, WindowThemeFor(logger), NativeWindowFrameApi.Instance, NativeControlThemeApi.Instance));
             // B2's account follows the licence as the ribbon's button does (#922 gate): Changed already arrives on the UI
             // thread (AddinState.Notify), and the shell redraws only when the account it shows has changed.
             IAddinState state = Resolve<IAddinState>();

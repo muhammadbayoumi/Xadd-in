@@ -85,7 +85,8 @@ namespace Sync.Tests
                 Scrubbed(Metadata[0], Metadata[1], Metadata[2], Metadata[3], Metadata[4], "MetadataOrchestrator.cs"));
             string run = SourceTextGuard.Body(meta, "privateasyncTaskRunOnlinePipeline(");
             Assert.Contains("LastLeftOut=LeftOutConfigKeys.None;", run);
-            Assert.Contains("LastLeftOut=newLeftOutConfigKeys(defsLeftOut.Select(d=>(d.ENTITY_KEY,d.DISPLAY_NAME)),sourcesLeftOut.Select(src=>(src.TARGET_ENTITY_KEY,src.SOURCE_KEY)));", run);
+            // A source left out as a repeated SOURCE_KEY is kept the same way (#967).
+            Assert.Contains("LastLeftOut=newLeftOutConfigKeys(defsLeftOut.Select(d=>(d.ENTITY_KEY,d.DISPLAY_NAME)),sourcesLeftOut.Concat(sourceRepeatsLeftOut).Select(src=>(src.TARGET_ENTITY_KEY,src.SOURCE_KEY)));", run);
             // A blank link is not a reason to leave a source out: the read-back cannot see it (r2 MUST-1).
             Assert.Contains("KeepRowsWithoutCriticalFindings(rawSources.Valid,", run);
             Assert.Contains(",SourceSkipValidationFields);", run.Substring(run.IndexOf("KeepRowsWithoutCriticalFindings(rawSources.Valid,", StringComparison.Ordinal)));

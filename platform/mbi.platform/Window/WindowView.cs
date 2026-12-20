@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.window.core;
 
@@ -45,7 +46,11 @@ namespace mbi.platform.window
         private ActivityList _runs;
         // Each page's body, made once when the page first opens (IShellContent.CreatePageBody), and owned here.
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
+        // The modules' tables it made (CreateTable), drawn again at each theme and DPI until they are disposed.
+        private readonly List<TableView> _tables = new List<TableView>();
+        private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
+        private int _dpi = DpiScale.Default;
         private IShellContent _content;
         // The content the window shows: Show's, then the product's own at each Redraw.
         private WindowContent _shown;
@@ -56,12 +61,17 @@ namespace mbi.platform.window
         /// <param name="window">The shell window the parts go in.</param>
         /// <param name="theme">The colours: one of Oxygen's packs (<see cref="WindowTheme.From"/>), or Windows' contrast colours.</param>
         /// <param name="api">Windows' calls for the drawn frame, which the host gives (guard G13).</param>
-        /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api)
+        /// <param name="controlTheme">
+        /// Windows' call that gives a table's native parts the dark look (guard G13), which the host gives; null leaves them in
+        /// Windows' default look.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="window"/>, <paramref name="theme"/> or <paramref name="api"/> is null.</exception>
+        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api, IControlThemeApi controlTheme = null)
         {
             _window = window ?? throw new ArgumentNullException(nameof(window));
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _api = api ?? throw new ArgumentNullException(nameof(api));
+            _controlTheme = controlTheme;
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
@@ -219,6 +229,22 @@ namespace mbi.platform.window
             _activity.Show(runs?.Runs);
         }
 
+        /// <inheritdoc/>
+        public TableView CreateTable(TableSchema schema)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            var table = new TableView(schema, _theme, _dpi, _controlTheme);
+            _tables.Add(table);
+            table.Disposed += OnTableDisposed;
+            return table;
+        }
+
+        /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
+        internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
+
+        private void OnTableDisposed(object sender, EventArgs e) => _tables.Remove((TableView)sender);
+
         /// <summary>Shows E1, the line's words.</summary>
         public void ShowLine(LineMessage message) => _status.ShowLine(message);
 
@@ -236,6 +262,8 @@ namespace mbi.platform.window
             _activity.ApplyTheme(theme);
             if (_sidebar.Pages.IsHandleCreated) TakeExplorerLook();
             _status.ApplyTheme(theme);
+            // The modules' tables, shown or waiting in a body not open now (R4, #310).
+            foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -255,6 +283,9 @@ namespace mbi.platform.window
             _menu?.Dispose();
             foreach (Image i in _menuImages) i.Dispose();
             _bodies.Clear();
+            // A table the content made and put in no body the view owns goes with the view too.
+            foreach (TableView table in _tables.ToList()) table.Dispose();
+            _tables.Clear();
             _root.Dispose();
         }
 
@@ -491,6 +522,8 @@ namespace mbi.platform.window
 
         private void ApplyDpi(int dpi)
         {
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            foreach (TableView table in _tables.ToList()) table.ApplyDpi(_dpi);
             _top.ApplyDpi(dpi);
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);

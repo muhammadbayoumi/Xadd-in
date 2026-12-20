@@ -70,6 +70,20 @@ namespace mbi.gallery
             Pile("B-02", "P3", 512343.80, 2731122.05, -3.00, -25.00),
         };
 
+        /// <summary>«خ-١» (Arabic letter khah, a hyphen, Arabic-Indic one): a mark as an Arabic project writes it, made for this state.</summary>
+        public const string ArabicMark = "\u062E-\u0661";
+
+        /// <summary>An easting typed in Arabic-Indic digits, ٥١٢٣٤٧٫٤٠: text to Excel, so stage 1 refuses it in a number column.</summary>
+        public const string ArabicEasting = "\u0665\u0661\u0662\u0663\u0664\u0667\u066B\u0664\u0660";
+
+        /// <summary>The concept page's five piles and one more at B-03's place, marked <see cref="ArabicMark"/> (#566).</summary>
+        public static IReadOnlyList<CellValue[]> PilesWithArabicMark()
+        {
+            List<CellValue[]> rows = PilesRows().ToList();
+            rows.Add(Pile(ArabicMark, "P2", 512347.40, 2731122.05, -2.50, -15.50));
+            return rows;
+        }
+
         /// <summary>200 piles on the concept page's grid: rows A to T, ten piles each, 3.60 m apart.</summary>
         public static IReadOnlyList<CellValue[]> ManyPilesRows()
         {

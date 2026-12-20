@@ -17,8 +17,14 @@ namespace mbi.platform.window
     {
         private TableEditorColours(string name, bool dark, bool contrast, Color background, Color foreground, Color gridLine,
             Color? headerBack, Color? headerFore, Color? headerEdge,
-            Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton)
+            Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton,
+            Color menuBack, Color menuFore, Color menuHover, Color menuBorder, Color menuOff)
         {
+            MenuBack = menuBack;
+            MenuFore = menuFore;
+            MenuHover = menuHover;
+            MenuBorder = menuBorder;
+            MenuOff = menuOff;
             Name = name;
             Dark = dark;
             IsContrast = contrast;
@@ -48,6 +54,7 @@ namespace mbi.platform.window
             bool dark = PackColours.IsDark(pack);
             Color bg = t.Background;
             Color secondary = Over(bg, t.Secondary);
+            Color popover = Over(bg, t.Popover);
             return new TableEditorColours(
                 pack.Id,
                 dark,
@@ -66,7 +73,15 @@ namespace mbi.platform.window
                 Over(bg, t.Tertiary),
                 Over(bg, t.TertiaryForeground),
                 // The skeleton is bg-muted (skeleton.tsx@86c813ec:4; W-S5, #181).
-                Over(bg, t.Muted));
+                Over(bg, t.Muted),
+                // The row menu is Windows' menu in the pack's popover colours (SHEET.md, "Row menu", class T): popover, its
+                // text foreground (Oxygen has no popover-foreground), accent on the item under the pointer or the keyboard,
+                // border for its edge, tertiary-foreground for an item a rule turns off.
+                popover,
+                Over(popover, t.Foreground),
+                Over(popover, t.Accent),
+                Over(popover, t.Border),
+                Over(popover, t.TertiaryForeground));
         }
 
         /// <summary>
@@ -79,7 +94,8 @@ namespace mbi.platform.window
                 "contrast", false, true,
                 SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
                 SystemColors.Control, SystemColors.ControlText, null,
-                SystemColors.ControlText, SystemColors.Highlight, SystemColors.Highlight, SystemColors.GrayText, SystemColors.GrayText);
+                SystemColors.ControlText, SystemColors.Highlight, SystemColors.Highlight, SystemColors.GrayText, SystemColors.GrayText,
+                SystemColors.Menu, SystemColors.MenuText, SystemColors.Highlight, SystemColors.WindowFrame, SystemColors.GrayText);
         }
 
         /// <summary>
@@ -138,6 +154,21 @@ namespace mbi.platform.window
 
         /// <summary><c>muted</c>: the loading skeleton's blocks.</summary>
         public Color Skeleton { get; }
+
+        /// <summary><c>popover</c>: the row menu's fill.</summary>
+        public Color MenuBack { get; }
+
+        /// <summary><c>foreground</c> on the popover: the row menu's text.</summary>
+        public Color MenuFore { get; }
+
+        /// <summary><c>accent</c> on the popover: the row menu's item under the pointer or the keyboard.</summary>
+        public Color MenuHover { get; }
+
+        /// <summary><c>border</c> on the popover: the row menu's edge; its shadow carries the edge too (SHEET.md: 1.29 / 1.70).</summary>
+        public Color MenuBorder { get; }
+
+        /// <summary><c>tertiary-foreground</c> on the popover: the text of a row menu item a rule turns off.</summary>
+        public Color MenuOff { get; }
 
         private static Color Over(Color under, Color over) => PackColours.Over(under, over);
     }

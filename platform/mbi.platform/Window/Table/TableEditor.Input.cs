@@ -1,0 +1,701 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+using mbi.platform.editing;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// The input part of the editor, W-S7's second (#147 -7838374561): typing in a cell, checked by the platform's stage 1
+    /// (<see cref="TableReading.CheckCell"/>) before it leaves the cell; paste, one batch, its lines past the last row
+    /// inserted (#147 stage 3 row 28); clearing cells with Delete or Ctrl+0; the row menu; rows the window adds
+    /// (<see cref="InsertRow"/>); and the focus rules (#147 item 19). The editor never writes to Excel: a committed value
+    /// raises <see cref="CellEdited"/>, a paste or a cleared selection <see cref="EditsCommitted"/>, a delete
+    /// <see cref="DeleteRequested"/>, and the window sends them on. What Excel answers is the answers part.
+    /// </summary>
+    public partial class TableEditor
+    {
+        /// <summary>
+        /// The room Windows' error glyph takes at a cell's trailing side, in logical pixels: its 12-px icon and the margins
+        /// DataGridView leaves around it. While a cell of a column shows a glyph, the whole column keeps this much padding,
+        /// so the glyph covers no digit and every value of the column ends at the same x (#147 S2, S8).
+        /// </summary>
+        private const int GlyphRoom = 20;
+
+        private readonly ContextMenuStrip _menu = new ContextMenuStrip();
+        private readonly ToolStripMenuItem _menuDelete = new ToolStripMenuItem();
+        private readonly ToolStripMenuItem _menuShow = new ToolStripMenuItem();
+        private TableEditorRow _menuRow;
+        private CellValue _editBefore;
+        private bool _leaving;
+        private bool _rebinding;
+        private DataGridViewCell _refusal;
+        private string _refusalText;
+
+        /// <summary>Raised when the user commits a value in one cell that passed stage 1, or clears one cell.</summary>
+        public event EventHandler<CellEditedEventArgs> CellEdited;
+
+        /// <summary>Raised once for a gesture that changed several cells or added rows: a paste, or Delete over a selection.</summary>
+        public event EventHandler<EditsCommittedEventArgs> EditsCommitted;
+
+        /// <summary>Raised when the user asks, from the row menu, to see a row in the sheet.</summary>
+        public event EventHandler<RowEventArgs> ShowInSheetRequested;
+
+        /// <summary>Raised when a paste is refused whole; it names the first cell that refused it.</summary>
+        public event EventHandler<PasteRefusedEventArgs> PasteRefused;
+
+        /// <summary>The row menu: Windows' context menu in the pack's popover colours.</summary>
+        public ContextMenuStrip RowMenu => _menu;
+
+        private void SetUpInput()
+        {
+            EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2;
+            // No image margin: the items carry no icon, and the window's own menu sets none either (PageArea, #932 gate).
+            _menu.ShowImageMargin = false;
+            _menuDelete.Click += (s, e) => { if (_menuRow != null) RequestDelete(new[] { _menuRow }); };
+            _menuShow.Click += (s, e) => { if (_menuRow != null) ShowInSheetRequested?.Invoke(this, new RowEventArgs(_menuRow)); };
+            _menu.Items.Add(_menuDelete);
+            _menu.Items.Add(_menuShow);
+        }
+
+        /// <summary>The row menu in the pack's popover colours, or, under a contrast theme, Windows' own menu.</summary>
+        private void ApplyMenuColours()
+        {
+            _menu.Renderer = HighContrast ? (ToolStripRenderer)new ToolStripSystemRenderer() : new TableMenuRenderer(_colours);
+            _menu.BackColor = _colours.MenuBack;
+            _menu.ForeColor = _colours.MenuFore;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Rows the window adds, paste and typing
+
+        /// <summary>
+        /// Adds a row the window made, for the page's own button ("Add pile", #147 stage 3), at <paramref name="position"/>
+        /// in the grid or after the last row; the current cell moves to its first cell. It is the window's until Excel holds
+        /// it: its key is "" and its sheet row 0 (<see cref="TableEditorRow.IsNew"/>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        /// <exception cref="ArgumentException">A value names no column of the table.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not a place in the grid.</exception>
+        /// <exception cref="InvalidOperationException">The table is still being read.</exception>
+        public TableEditorRow InsertRow(IReadOnlyDictionary<string, CellValue> values, int position = -1)
+        {
+            if (values == null) throw new ArgumentNullException(nameof(values));
+            if (_loading) throw new InvalidOperationException("The table is still being read.");
+            if (position < -1 || position > _rows.Count) throw new ArgumentOutOfRangeException(nameof(position));
+            TableEditorRow row = NewRow(values);
+            EndEditing();
+            AddRow(row, position);
+            Recompute();
+            ApplyTips();
+            DataGridViewColumn first = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            if (first != null) CurrentCell = _gridRowOf[row].Cells[first.Index];
+            return row;
+        }
+
+        /// <summary>
+        /// Pastes a block of tab-separated lines at the current cell, as Excel's clipboard gives it, as one batch (#147
+        /// stage 3 row 28). Lines past the last row become rows inserted at the end. A block that reaches a derived column,
+        /// runs past the last column, or holds a value stage 1 refuses is refused whole: nothing is applied, the first cell
+        /// that refused it shows why on its glyph, and <see cref="PasteRefused"/> names it. Otherwise
+        /// <see cref="EditsCommitted"/> is raised once. Returns whether it was applied.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+        public bool PasteText(string text)
+        {
+            if (text == null) throw new ArgumentNullException(nameof(text));
+            if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
+            ClearRefusal();
+
+            List<string[]> block = ClipboardBlock(text);
+            int width = block.Max(l => l.Length);
+            int startRow = CurrentCell.RowIndex;
+
+            // The × is no place to paste, wherever it stands: a block runs over the table's columns on screen.
+            List<DataGridViewColumn> visible = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && c.Name != DeleteColumnName).OrderBy(c => c.DisplayIndex).ToList();
+            int from = visible.IndexOf(Columns[CurrentCell.ColumnIndex]);
+            if (from < 0) return false;
+            List<DataGridViewColumn> targets = visible.Skip(from).Take(width).ToList();
+
+            DataGridViewColumn closed = targets.FirstOrDefault(c => !IsTyped(c));
+            if (closed != null)
+            {
+                DerivedColumn derived;
+                string words = _derived.TryGetValue(closed.Name, out derived) && derived.Refusal != null ? derived.Refusal : _words.PasteOverDerived;
+                return RefusePaste(Rows[startRow].Cells[closed.Index], closed.Name, TableRowAt(startRow), 1, words);
+            }
+            if (targets.Count < width)
+            {
+                DataGridViewColumn last = targets[targets.Count - 1];
+                return RefusePaste(Rows[startRow].Cells[last.Index], last.Name, TableRowAt(startRow), 1, _words.PastePastLastColumn);
+            }
+
+            var edits = new List<CellEditedEventArgs>();
+            var insertedValues = new List<Dictionary<string, CellValue>>();
+            for (int r = 0; r < block.Count; r++)
+            {
+                int gridIndex = startRow + r;
+                TableEditorRow row = gridIndex < Rows.Count ? TableRowAt(gridIndex) : null;
+                Dictionary<string, CellValue> inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
+                for (int c = 0; c < block[r].Length; c++)
+                {
+                    ColumnSpec spec = _schema.FindColumn(targets[c].Name);
+                    CellValue value = Typed(block[r][c], spec);
+                    // A row the paste adds is checked only on the values it is given; its key is judged with the whole
+                    // batch, where Excel takes it (#555).
+                    TableProblem refused = row == null && value.IsBlank ? null : TableReading.CheckCell(_schema, spec.Header, value, row?.Key ?? string.Empty, row?.SheetRow ?? 0);
+                    if (refused != null)
+                    {
+                        DataGridViewCell at = row == null ? null : Rows[gridIndex].Cells[targets[c].Index];
+                        return RefusePaste(at, spec.Header, row, r + 1, refused.Message);
+                    }
+                    if (row != null) edits.Add(new CellEditedEventArgs(row, spec.Header, row[spec.Header], value));
+                    else inserted[spec.Header] = value;
+                }
+                if (inserted != null) insertedValues.Add(inserted);
+            }
+
+            foreach (CellEditedEventArgs edit in edits) SetValue(edit.Row, edit.Header, edit.After);
+            var insertedRows = new List<TableEditorRow>();
+            foreach (Dictionary<string, CellValue> values in insertedValues)
+            {
+                TableEditorRow row = NewRow(values);
+                AddRow(row, -1);
+                insertedRows.Add(row);
+            }
+            Recompute();
+            ApplyTips();
+            EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(edits.AsReadOnly(), insertedRows.AsReadOnly()));
+            return true;
+        }
+
+        /// <summary>
+        /// The value a typed text stands for. In a text column it stays text, as typed (#147 item 28: a mark such as "12"
+        /// keeps its kind); elsewhere as Excel's General takes it, with Excel's separators (<see cref="NumberFormat"/>): a
+        /// number, TRUE or FALSE, or the text. Blank text is an empty cell.
+        /// </summary>
+        public CellValue Typed(string text, ColumnSpec spec = null)
+        {
+            if (text == null || text.Trim().Length == 0) return CellValue.Empty;
+            if (spec != null && spec.Type == ColumnType.Text) return CellValue.FromText(text);
+            string trimmed = text.Trim();
+            double number;
+            if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, _numbers, out number)
+                && !double.IsNaN(number) && !double.IsInfinity(number))
+                return CellValue.FromNumber(number);
+            if (string.Equals(trimmed, "TRUE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(true);
+            if (string.Equals(trimmed, "FALSE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(false);
+            return CellValue.FromText(text);
+        }
+
+        /// <summary>
+        /// The block a text from Excel's clipboard holds: lines of tab-separated cells. A cell Excel quotes, because it
+        /// holds a line break, a tab or a quote, is one cell, with its doubled quotes made single. The line break that ends
+        /// the last line makes no line of its own.
+        /// </summary>
+        internal static List<string[]> ClipboardBlock(string text)
+        {
+            var block = new List<string[]>();
+            var line = new List<string>();
+            var cell = new StringBuilder();
+            int i = 0;
+            bool ended = false;
+            while (i < text.Length)
+            {
+                ended = false;
+                if (cell.Length == 0 && text[i] == '"' && QuotedCellEnds(text, i))
+                {
+                    // A quoted cell: up to the quote that is not doubled.
+                    for (i++; i < text.Length; i++)
+                    {
+                        if (text[i] != '"') cell.Append(text[i]);
+                        else if (i + 1 < text.Length && text[i + 1] == '"') cell.Append(text[++i]);
+                        else { i++; break; }
+                    }
+                    continue;
+                }
+                char c = text[i];
+                if (c == '\t')
+                {
+                    line.Add(cell.ToString());
+                    cell.Clear();
+                    i++;
+                }
+                else if (c == '\r' || c == '\n')
+                {
+                    line.Add(cell.ToString());
+                    cell.Clear();
+                    block.Add(line.ToArray());
+                    line.Clear();
+                    i += c == '\r' && i + 1 < text.Length && text[i + 1] == '\n' ? 2 : 1;
+                    ended = true;
+                }
+                else
+                {
+                    cell.Append(c);
+                    i++;
+                }
+            }
+            if (!ended || block.Count == 0)
+            {
+                line.Add(cell.ToString());
+                block.Add(line.ToArray());
+            }
+            return block;
+        }
+
+        /// <summary>
+        /// Whether the quote at <paramref name="start"/> opens a cell Excel quoted: its closing quote, the one not doubled,
+        /// is followed by a tab, a line break or the end. Otherwise the quote is the cell's own text, as a typed «"A» is.
+        /// </summary>
+        private static bool QuotedCellEnds(string text, int start)
+        {
+            for (int i = start + 1; i < text.Length; i++)
+            {
+                if (text[i] != '"') continue;
+                if (i + 1 < text.Length && text[i + 1] == '"') { i++; continue; }
+                return i + 1 == text.Length || text[i + 1] == '\t' || text[i + 1] == '\r' || text[i + 1] == '\n';
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Ctrl+V: pastes the clipboard's text. Another program may hold the clipboard: Windows then refuses it, and the
+        /// paste is refused on the current cell with the words for it, never thrown on Excel's UI thread (Rule 6, #932 gate).
+        /// <paramref name="read"/> gives the text, or null when the clipboard holds none.
+        /// </summary>
+        internal bool PasteFromClipboard(Func<string> read)
+        {
+            if (CurrentCell == null || _loading) return false;
+            string text;
+            try
+            {
+                text = read();
+            }
+            catch (ExternalException)
+            {
+                DataGridViewCell at = CurrentCell;
+                string header = Columns[at.ColumnIndex].Name;
+                return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
+            }
+            return text != null && PasteText(text);
+        }
+
+        /// <summary>The clipboard's text, or null when it holds none; Windows' refusal is thrown as it comes.</summary>
+        private static string ReadClipboard() => Clipboard.ContainsText() ? Clipboard.GetText() : null;
+
+        /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="rowIndex"/> is not a row of the grid.</exception>
+        public void OpenRowMenu(int rowIndex)
+        {
+            if (rowIndex < 0 || rowIndex >= Rows.Count) throw new ArgumentOutOfRangeException(nameof(rowIndex));
+            Rectangle at = GetCellDisplayRectangle(-1, rowIndex, false);
+            ShowRowMenu(rowIndex, new Point(at.Right, at.Top + at.Height / 2));
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Windows' events: editing
+
+        /// <inheritdoc />
+        protected override void OnCellParsing(DataGridViewCellParsingEventArgs e)
+        {
+            base.OnCellParsing(e);
+            if (e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name == DeleteColumnName) return;
+            e.Value = Typed(e.Value as string, _schema.FindColumn(Columns[e.ColumnIndex].Name));
+            e.ParsingApplied = true;
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellBeginEdit(DataGridViewCellCancelEventArgs e)
+        {
+            base.OnCellBeginEdit(e);
+            DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            if (_refusal != null && _refusal != cell) ClearRefusal();
+            _editBefore = cell.Value is CellValue ? (CellValue)cell.Value : CellValue.Empty;
+        }
+
+        /// <inheritdoc />
+        protected override void OnEditingControlShowing(DataGridViewEditingControlShowingEventArgs e)
+        {
+            base.OnEditingControlShowing(e);
+            // A blank cell with a fallback shows its italic value; the editor opens empty, so typing replaces it and Enter
+            // keeps the blank.
+            if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
+            e.Control.Font = Font;
+            // The editor lines its text up as the cell shows the value: a number column's to the right (#147 O3). Windows
+            // reuses one editor for every cell and applies this style to it after this event, so each cell sets it here.
+            if (!(e.Control is TextBox) || CurrentCell == null) return;
+            ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
+            bool blankNumber = _editBefore.IsBlank && spec != null && (spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer);
+            e.CellStyle.Alignment = AlignmentOf(blankNumber ? CellKind.Number : _editBefore.Kind);
+        }
+
+        /// <summary>
+        /// Stage 1: a value the platform's rules refuse keeps the editor open, with the words on the glyph; Escape takes the
+        /// value and the glyph back (#147 item 1). Focus leaving the grid is never held (#147 item 19): the cell then takes
+        /// its value back and keeps the glyph that says why.
+        /// </summary>
+        protected override void OnCellValidating(DataGridViewCellValidatingEventArgs e)
+        {
+            base.OnCellValidating(e);
+            if (_rebinding || !IsCurrentCellInEditMode || e.RowIndex < 0) return;
+            ColumnSpec spec = _schema.FindColumn(Columns[e.ColumnIndex].Name);
+            TableEditorRow row = TableRowAt(e.RowIndex);
+            if (spec == null || row == null) return;
+
+            DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            TableProblem refused = TableReading.CheckCell(_schema, spec.Header, Typed(e.FormattedValue as string, spec), row.Key, row.SheetRow);
+            if (refused == null)
+            {
+                if (_refusal == cell) ClearRefusal();
+                return;
+            }
+            ShowRefusal(cell, refused.Message);
+            if (!_leaving) e.Cancel = true;
+        }
+
+        /// <inheritdoc />
+        protected override void OnCellEndEdit(DataGridViewCellEventArgs e)
+        {
+            base.OnCellEndEdit(e);
+            if (_rebinding || e.RowIndex < 0) return;
+            ColumnSpec spec = _schema.FindColumn(Columns[e.ColumnIndex].Name);
+            TableEditorRow row = TableRowAt(e.RowIndex);
+            if (spec == null || row == null) return;
+
+            DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            CellValue after = cell.Value is CellValue ? (CellValue)cell.Value : CellValue.Empty;
+            if (after == _editBefore)
+            {
+                // Escape, or a value typed back: nothing leaves the cell, and a refusal it showed goes with it.
+                if (_refusal == cell && !_leaving) ClearRefusal();
+                return;
+            }
+
+            // EndEdit commits without validating, as when the window closes the editor itself or focus leaves: a value
+            // stage 1 refuses never leaves the cell, which takes its value back and shows why.
+            TableProblem refused = TableReading.CheckCell(_schema, spec.Header, after, row.Key, row.SheetRow);
+            if (refused != null)
+            {
+                cell.Value = _editBefore;
+                ShowRefusal(cell, refused.Message);
+                return;
+            }
+            row.Set(spec.Header, after);
+            Recompute();
+            ApplyTips();
+            CellEdited?.Invoke(this, new CellEditedEventArgs(row, spec.Header, _editBefore, after));
+        }
+
+        /// <inheritdoc />
+        protected override void OnEnter(EventArgs e)
+        {
+            _leaving = false;
+            base.OnEnter(e);
+        }
+
+        /// <inheritdoc />
+        protected override void OnLeave(EventArgs e)
+        {
+            _leaving = true;
+            base.OnLeave(e);
+        }
+
+        /// <inheritdoc />
+        protected override void OnValidated(EventArgs e)
+        {
+            base.OnValidated(e);
+            _leaving = false;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Windows' events: keys and the row menu
+
+        /// <summary>
+        /// The keys the grid defines beyond Windows' (#147 item 19): Delete over selected rows asks to delete them, and over
+        /// cells clears them as one batch; Ctrl+0 clears the current cell; the Apps key and Shift+F10 open the row menu.
+        /// </summary>
+        protected override bool ProcessDataGridViewKey(KeyEventArgs e)
+        {
+            if (e == null || IsCurrentCellInEditMode || _loading) return base.ProcessDataGridViewKey(e);
+            switch (e.KeyData)
+            {
+                case Keys.Delete:
+                    if (SelectedRows.Count > 0)
+                        RequestDelete(SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index).Select(r => TableRowAt(r.Index)).Where(r => r != null).ToList());
+                    else
+                        ClearCells(SelectedCells.Cast<DataGridViewCell>().ToList());
+                    return true;
+                case Keys.Control | Keys.D0:
+                case Keys.Control | Keys.NumPad0:
+                    if (CurrentCell != null) ClearCells(new[] { CurrentCell });
+                    return true;
+                case Keys.Apps:
+                case Keys.Shift | Keys.F10:
+                    if (CurrentCell != null && Keyed) OpenRowMenu(CurrentCell.RowIndex);
+                    return true;
+                default:
+                    return base.ProcessDataGridViewKey(e);
+            }
+        }
+
+        /// <inheritdoc />
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.V) && !IsCurrentCellInEditMode)
+            {
+                PasteFromClipboard(ReadClipboard);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        /// <summary>A right click on a row opens the row menu; on the row header it first selects that row.</summary>
+        private void MenuOnMouseUp(DataGridViewCellMouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Right || e.RowIndex < 0 || !Keyed) return;
+            if (e.ColumnIndex < 0 && !Rows[e.RowIndex].Selected)
+            {
+                ClearSelection();
+                Rows[e.RowIndex].Selected = true;
+            }
+            Rectangle at = GetCellDisplayRectangle(e.ColumnIndex, e.RowIndex, false);
+            ShowRowMenu(e.RowIndex, new Point(at.X + e.X, at.Y + e.Y));
+        }
+
+        private void ShowRowMenu(int rowIndex, Point at)
+        {
+            if (PrepareMenu(rowIndex)) _menu.Show(this, at);
+        }
+
+        /// <summary>
+        /// Sets the row menu's items for a row: "Delete row", off with the ×'s reason when the × is off, and "Show in sheet",
+        /// off for a row Excel does not hold yet. False when the grid shows no such row.
+        /// </summary>
+        internal bool PrepareMenu(int rowIndex)
+        {
+            _menuRow = TableRowAt(rowIndex);
+            if (_menuRow == null) return false;
+            string off = DeleteOffReason(rowIndex);
+            _menuDelete.Text = _words.DeleteRow;
+            _menuDelete.Enabled = off == null;
+            _menuDelete.ToolTipText = off ?? string.Empty;
+            _menuShow.Text = _words.ShowInSheet;
+            _menuShow.Enabled = !_menuRow.IsNew;
+            return true;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // The inside
+
+        /// <summary>
+        /// Whether a column takes input: the one rule Windows' editor, paste and clear all follow. The × and a derived
+        /// column are read-only; nothing else decides it a second time.
+        /// </summary>
+        private bool IsTyped(DataGridViewColumn column) => !column.ReadOnly;
+
+        /// <summary>Asks to delete the rows whose × is on; the rest stay, and nothing is asked when none is on.</summary>
+        private void RequestDelete(IReadOnlyList<TableEditorRow> rows)
+        {
+            var allowed = new List<TableEditorRow>();
+            foreach (TableEditorRow row in rows)
+            {
+                DataGridViewRow gridRow;
+                if (_gridRowOf.TryGetValue(row, out gridRow) && DeleteOffReason(gridRow.Index) == null) allowed.Add(row);
+            }
+            if (allowed.Count > 0) DeleteRequested?.Invoke(this, new RowDeleteEventArgs(allowed.AsReadOnly()));
+        }
+
+        /// <summary>Delete over cells, or Ctrl+0: the typed cells among them become blank, as one batch checked by stage 1.</summary>
+        private void ClearCells(IReadOnlyList<DataGridViewCell> cells)
+        {
+            ClearRefusal();
+            var edits = new List<CellEditedEventArgs>();
+            foreach (DataGridViewCell cell in cells.OrderBy(c => c.RowIndex).ThenBy(c => Columns[c.ColumnIndex].DisplayIndex))
+            {
+                if (cell.ColumnIndex < 0 || !IsTyped(Columns[cell.ColumnIndex])) continue;
+                TableEditorRow row = TableRowAt(cell.RowIndex);
+                ColumnSpec spec = _schema.FindColumn(Columns[cell.ColumnIndex].Name);
+                if (row == null || spec == null || row[spec.Header].IsBlank) continue;
+                TableProblem refused = TableReading.CheckCell(_schema, spec.Header, CellValue.Empty, row.Key, row.SheetRow);
+                if (refused != null)
+                {
+                    ShowRefusal(cell, refused.Message);
+                    return;
+                }
+                edits.Add(new CellEditedEventArgs(row, spec.Header, row[spec.Header], CellValue.Empty));
+            }
+            if (edits.Count == 0) return;
+            foreach (CellEditedEventArgs edit in edits) SetValue(edit.Row, edit.Header, CellValue.Empty);
+            Recompute();
+            ApplyTips();
+            if (edits.Count == 1) CellEdited?.Invoke(this, edits[0]);
+            else EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(edits.AsReadOnly(), new TableEditorRow[0]));
+        }
+
+        private void SetValue(TableEditorRow row, string header, CellValue value)
+        {
+            row.Set(header, value);
+            _gridRowOf[row].Cells[Columns[header].Index].Value = value;
+        }
+
+        private TableEditorRow NewRow(IReadOnlyDictionary<string, CellValue> values)
+        {
+            var held = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                ColumnSpec spec = _schema.FindColumn(value.Key) ?? throw new ArgumentException("The table has no column '" + value.Key + "'.", nameof(values));
+                held[spec.Header] = value.Value;
+            }
+            return new TableEditorRow(string.Empty, 0, held);
+        }
+
+        /// <summary>Closes Windows' editor without committing what it holds, as a read or an added row does.</summary>
+        private void EndEditing()
+        {
+            if (!IsCurrentCellInEditMode) return;
+            bool was = _rebinding;
+            _rebinding = true;
+            try
+            {
+                CancelEdit();
+                EndEdit();
+            }
+            finally
+            {
+                _rebinding = was;
+            }
+            ClearRefusal();
+        }
+
+        private bool RefusePaste(DataGridViewCell cell, string header, TableEditorRow row, int line, string message)
+        {
+            if (cell != null) ShowRefusal(cell, message);
+            PasteRefused?.Invoke(this, new PasteRefusedEventArgs(header, row, line, message));
+            return false;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // The refusal's glyph: Windows' error glyph, the owner's «دائرة Windows» (#147 -7748702806)
+
+        private void ShowRefusal(DataGridViewCell cell, string message)
+        {
+            if (_refusal != null && _refusal != cell) ClearRefusal();
+            _refusal = cell;
+            _refusalText = _words.ErrorPrefix + " " + message;
+            RefreshRefusal(cell);
+        }
+
+        private void ClearRefusal()
+        {
+            if (_refusal == null) return;
+            DataGridViewCell cell = _refusal;
+            _refusal = null;
+            _refusalText = null;
+            if (cell.DataGridView == this) RefreshRefusal(cell);
+        }
+
+        /// <summary>
+        /// The refused cell's glyph and words, and its row header's: while Windows' editor covers the cell, the row header
+        /// shows the glyph (#147 item 11). A table with no row header shows the cell's only.
+        /// </summary>
+        private void RefreshRefusal(DataGridViewCell cell)
+        {
+            string text = cell == _refusal ? _refusalText : string.Empty;
+            cell.ErrorText = text;
+            if (RowHeadersVisible) cell.OwningRow.ErrorText = text;
+            RoomForColumn(cell.OwningColumn, takeBack: false);
+            PadCell(cell);
+        }
+
+        /// <summary>
+        /// A choice cell keeps its glyph's room itself (#147 round 8): on the current choice cell Windows lays its drop-down
+        /// arrow and its editing control out inside the padding, so a column's room would stand the arrow 20 px in.
+        /// </summary>
+        private void PadCell(DataGridViewCell cell)
+        {
+            bool glyph = !string.IsNullOrEmpty(cell.ErrorText);
+            if (IsChoice(cell.OwningColumn))
+            {
+                if (glyph) cell.Style.Padding = new Padding(0, 0, Scaled(GlyphRoom), 0);
+                else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
+            }
+            if (glyph) RoomForGlyph(cell);
+        }
+
+        private static bool IsChoice(DataGridViewColumn column) => column?.CellTemplate is TableChoiceCell;
+
+        private static int ColumnRoom(DataGridViewColumn column) => column.HasDefaultCellStyle ? column.DefaultCellStyle.Padding.Right : 0;
+
+        /// <summary>
+        /// Gives a column the glyph's room while any of its cells shows a glyph (#147 S8), so a value with a glyph ends where
+        /// the rest of its column ends; the column widens to its widest cell with the room. The room is kept when the last
+        /// glyph goes, so no value moves and the column keeps its width (#147 round 7); only where the column is laid out
+        /// again, <see cref="FitColumns"/>, is it taken back. A choice column takes no room (<see cref="PadCell"/>).
+        /// </summary>
+        private void RoomForColumn(DataGridViewColumn column, bool takeBack)
+        {
+            if (column == null || column.Name == DeleteColumnName || IsChoice(column)) return;
+            bool glyph = Rows.Cast<DataGridViewRow>().Any(r => !string.IsNullOrEmpty(r.Cells[column.Index].ErrorText));
+            int room = glyph ? Scaled(GlyphRoom) : 0;
+            int kept = ColumnRoom(column);
+            if (kept == room || (kept > room && !takeBack)) return;
+            column.DefaultCellStyle.Padding = room > 0 ? new Padding(0, 0, room, 0) : Padding.Empty;
+            if (room > kept && IsHandleCreated)
+            {
+                int wanted = column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true);
+                if (column.Width < wanted) column.Width = wanted;
+            }
+        }
+
+        /// <summary>Widens a cell's column when the cell with its glyph's room no longer fits; the width stays when the glyph goes.</summary>
+        private void RoomForGlyph(DataGridViewCell cell)
+        {
+            if (!IsHandleCreated) return;
+            int wanted = cell.PreferredSize.Width;
+            if (cell.OwningColumn.Width < wanted) cell.OwningColumn.Width = wanted;
+        }
+
+        /// <summary>
+        /// Paints a cell with a glyph, the glyph in the room its column's padding keeps (#147 item 12, S2, S8), or a choice
+        /// cell's own (#147 round 8). Windows draws the glyph at the trailing end of the padded content, over the text's last
+        /// digit; so the text is drawn inside the padding, and the glyph again with <see cref="GlyphPadding"/>, in the room
+        /// the padding kept. The current choice cell shows Windows' drop-down arrow at that end: it is drawn in one pass with
+        /// <see cref="GlyphPadding"/>, so Windows lays out its text, its glyph and its arrow side by side (#147 S7).
+        /// </summary>
+        private void PaintGlyph(DataGridViewCellPaintingEventArgs e)
+        {
+            DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
+            var choice = cell as TableChoiceCell;
+            bool arrow = choice != null && choice.ShowsDropDown(e.RowIndex);
+            if (!arrow) e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ErrorIcon);
+            Padding padding = e.CellStyle.Padding;
+            e.CellStyle.Padding = GlyphPadding(padding);
+            try
+            {
+                e.Paint(e.ClipBounds, arrow ? DataGridViewPaintParts.All : DataGridViewPaintParts.ErrorIcon);
+            }
+            finally
+            {
+                e.CellStyle.Padding = padding;
+            }
+            e.Handled = true;
+        }
+
+        /// <summary>The padding Windows lays a cell's glyph out with: the cell's own, less its trailing side, the room it kept.</summary>
+        private static Padding GlyphPadding(Padding padding) => new Padding(padding.Left, padding.Top, 0, padding.Bottom);
+
+        /// <summary>
+        /// The style a cell's glyph is laid out with, for its hit test (#147 S6): Windows shows the glyph's tooltip over
+        /// <see cref="DataGridViewCell.ErrorIconBounds"/>, which it measures from this style, so the tooltip stands where
+        /// <see cref="PaintGlyph"/> draws the glyph.
+        /// </summary>
+        internal DataGridViewCellStyle GlyphStyle(DataGridViewCellStyle style) =>
+            new DataGridViewCellStyle(style) { Padding = GlyphPadding(style.Padding) };
+    }
+}

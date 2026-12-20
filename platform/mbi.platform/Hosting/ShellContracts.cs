@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.window.core;
 
 namespace mbi.platform.hosting
@@ -148,6 +149,18 @@ namespace mbi.platform.hosting
         /// no view draws it.
         /// </summary>
         void Redraw();
+
+        /// <summary>
+        /// Makes a table for one of the module's tables, drawn as the window draws: in its colours, at its DPI, and again
+        /// when either changes, with the shell's centred empty state under its headers while it holds no row (#915; R4,
+        /// #310: one table for every module, so none themes its own). Put it in a page's or a tab's body, which the window
+        /// owns and disposes. UI thread, from <see cref="IShellContent.CreatePageBody"/> or <see cref="IShellContent.CreateTabBody"/>
+        /// on: the window's view is made after the content, so there is none while <see cref="IShellContentFactory.Create"/> runs.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The window has no view yet, or draws none (a host made without one).</exception>
+        /// <exception cref="ObjectDisposedException">The window is gone.</exception>
+        TableView CreateTable(TableSchema schema);
     }
 
     /// <summary>

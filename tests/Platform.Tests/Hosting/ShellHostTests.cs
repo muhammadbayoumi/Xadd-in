@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform;
+using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.window.core;
@@ -286,6 +287,8 @@ namespace Platform.Tests.Hosting
             public readonly Control RootControl = new Panel();
             public readonly IWindowFrame FrameHook = new NoFrame();
             public bool ShowThrows;
+            public Action DuringShow;
+            public readonly List<TableSchema> TablesAsked = new List<TableSchema>();
             public bool DisposeThrows;
             public int Disposed;
             public WindowContent ShownContent;
@@ -303,6 +306,7 @@ namespace Platform.Tests.Hosting
                 FrameAtShow = Window.Frame;
                 RootParentAtShow = RootControl.Parent;
                 ShownAtShow = ((TestWindow)Window).Shown;
+                DuringShow?.Invoke();
                 if (ShowThrows) throw new InvalidOperationException("view show failed");
                 ShownContent = content;
                 ShownBodies = bodies;
@@ -310,6 +314,14 @@ namespace Platform.Tests.Hosting
             }
 
             public bool RedrawThrows;
+
+            // The fake records the ask: the table itself is WindowView's (TableViewTests).
+            public mbi.platform.window.TableView CreateTable(TableSchema schema)
+            {
+                _trail.Add("view-table");
+                TablesAsked.Add(schema);
+                return null;
+            }
 
             public void Redraw(ShellViewInfo info)
             {
@@ -709,6 +721,53 @@ namespace Platform.Tests.Hosting
 
             Assert.Null(_views.Single().ShownInfo.Glyph);
             Assert.Equal("RebarX", _views.Single().ShownInfo.ProductName);
+        }
+
+        private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
+        {
+            new ColumnSpec("Pile", ColumnType.Text, true),
+        }, new TableSheetLayout("Piles"));
+
+        [Fact]
+        public void A_table_is_asked_of_the_view_from_its_show_on_before_the_session_is_held()
+        {
+            // The ordering trap (R4, #310): the content is made before the view, and the view's Show makes the first page's
+            // body before the window is held; the context reaches the view from the moment it is made.
+            Factory factory = null;
+            var host = HostWithViews(v => v.DuringShow = () => factory.Context.CreateTable(Piles));
+            factory = new Factory(_f, "rebarx");
+
+            host.ForModule("rebarx", ProductOf("rebarx")).OpenOrActivate(factory, _book);
+
+            Assert.Same(Piles, _views.Single().TablesAsked.Single());
+            Assert.True(_f.Trail.IndexOf("view-table") > _f.Trail.IndexOf("view-show"));
+            factory.Context.CreateTable(Piles);
+            Assert.Equal(2, _views.Single().TablesAsked.Count);
+            Assert.Throws<ArgumentNullException>(() => factory.Context.CreateTable(null));
+        }
+
+        [Fact]
+        public void A_table_asked_while_the_content_is_made_is_refused_as_the_view_is_not_made_yet()
+        {
+            var host = HostWithViews();
+            Exception refused = null;
+            var factory = new Factory(_f, "rebarx")
+            {
+                DuringCreate = c => refused = Record.Exception(() => c.CreateTable(Piles)),
+            };
+
+            host.ForModule("rebarx", ProductOf("rebarx")).OpenOrActivate(factory, _book);
+
+            Assert.IsType<InvalidOperationException>(refused);
+            Assert.Empty(_views.Single().TablesAsked);
+        }
+
+        [Fact]
+        public void Without_a_view_a_table_is_refused()
+        {
+            var factory = Open();
+
+            Assert.Throws<InvalidOperationException>(() => factory.Context.CreateTable(Piles));
         }
 
         [Fact]

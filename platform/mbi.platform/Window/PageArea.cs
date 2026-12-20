@@ -254,12 +254,16 @@ namespace mbi.platform.window
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             Font old = _font;
-            _font = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, _dpi), FontStyle.Regular, GraphicsUnit.Pixel);
+            _font = NewFont(_dpi);
             // C's own parts take the font; the hosted body keeps its own (C1.7, round 2 R2-S6).
             _banners.Font = _font;
             Show(_page, _body, true);
             old?.Dispose();
         }
+
+        /// <summary>C's words at <paramref name="dpi"/>, by pixel size: its banners', its empty state's, and a table's empty state's.</summary>
+        internal static Font NewFont(int dpi) =>
+            new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, dpi), FontStyle.Regular, GraphicsUnit.Pixel);
 
         // The banners' cap is half of C's height: a new height lays them out again.
         protected override void OnResize(EventArgs eventargs)
@@ -933,140 +937,6 @@ namespace mbi.platform.window
         protected override void Dispose(bool disposing)
         {
             if (disposing) _glyph?.Dispose();
-            base.Dispose(disposing);
-        }
-    }
-
-    /// <summary>
-    /// A page with nothing to show yet (C1, #181 -7741051762): its words, then its choice as a drop-down button and its
-    /// action (6e2's shape, #306 -7747888077), centred in the page as Supabase's presentational empty state
-    /// (empty-states.mdx@86c813ec:6-58), the owner's answer «في المنتصف (مُوصى به)» (#903 -7863303737).
-    /// </summary>
-    internal sealed class EmptyState : Panel
-    {
-        private readonly int _dpi;
-        private readonly System.Windows.Forms.Label _words;
-        private readonly FlowLayoutPanel _row;
-        private readonly List<ActionButton> _actions = new List<ActionButton>();
-        private readonly List<KeyValuePair<ToolStripItem, ButtonSlot>> _items = new List<KeyValuePair<ToolStripItem, ButtonSlot>>();
-        private readonly Button _choice;
-        private readonly InactiveTips _tips;
-
-        internal EmptyState(WindowTheme theme, PageColours colours, WindowPage page, Font font, int dpi)
-        {
-            _dpi = dpi;
-            Key = KeyOf(page);
-            BackColor = theme.Background;
-            _row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = theme.Background };
-            _tips = new InactiveTips(_row);
-            if (page.EmptyChoice != null)
-            {
-                // The menu takes the window's renderer and C's words (stage 5 round 1, S2): popover fill, border edge, the
-                // pack's hover, no image margin.
-                var menu = new ContextMenuStrip
-                {
-                    Renderer = new WindowRenderer(theme, () => _dpi, new MenuColours(theme, colours)),
-                    ShowImageMargin = false,
-                    Font = font,
-                    ShowItemToolTips = true,
-                };
-                foreach (PageAction item in page.EmptyChoice.Items)
-                {
-                    ButtonSlot slot = ActionButton.SlotOf(item);
-                    ToolStripItem entry = menu.Items.Add(item.Label, null, (s, e) => slot.Press());
-                    entry.Name = item.Id;
-                    _items.Add(new KeyValuePair<ToolStripItem, ButtonSlot>(entry, slot));
-                }
-                // Each item draws its place as the window's other places do: inactive with its reason (SlotLook, #262).
-                menu.Opening += (s, e) =>
-                {
-                    foreach (var pair in _items) SlotLook.PutState(pair.Key, pair.Value, pair.Key.Text);
-                };
-                // «▾» is drawn, not named: the button's name is the choice's label, its role a drop-down, and Alt+Down or
-                // F4 opens it as a combo box does (stage 5 round 1, S7).
-                var choice = new Button
-                {
-                    Text = page.EmptyChoice.Label + "  ▾", FlatStyle = FlatStyle.System, AutoSize = true, Name = "C1.choice",
-                    AccessibleName = page.EmptyChoice.Label, AccessibleRole = AccessibleRole.ButtonDropDown,
-                };
-                if (Bidi.IsRightToLeft(page.EmptyChoice.Label)) choice.RightToLeft = RightToLeft.Yes;
-                Action open = () => menu.Show(choice, new Point(0, choice.Height));
-                choice.Click += (s, e) => open();
-                choice.KeyDown += (s, e) =>
-                {
-                    if ((e.Alt && e.KeyCode == Keys.Down) || e.KeyCode == Keys.F4) { e.Handled = true; open(); }
-                };
-                choice.Disposed += (s, e) => menu.Dispose();
-                _choice = choice;
-                _row.Controls.Add(choice);
-            }
-            if (page.EmptyAction != null)
-            {
-                var action = new ActionButton(page.EmptyAction) { Name = "C1.action" };
-                _actions.Add(action);
-                _row.Controls.Add(action);
-            }
-            if (page.EmptyText != null)
-            {
-                bool rtl = Bidi.IsRightToLeft(page.EmptyText);
-                // Wrapped words centre each line (stage 5 round 1, O4).
-                _words = new System.Windows.Forms.Label
-                {
-                    Text = page.EmptyText, AutoSize = true, ForeColor = theme.MutedForeground, BackColor = theme.Background,
-                    TextAlign = ContentAlignment.TopCenter, RightToLeft = rtl ? RightToLeft.Yes : RightToLeft.No,
-                };
-                Controls.Add(_words);
-            }
-            Controls.Add(_row);
-            // C's font, given to the empty state itself, not through C to the hosted body (round 2, R2-S6); last, since a
-            // new font lays the state out.
-            if (font != null) Font = font;
-        }
-
-        /// <summary>The page's empty shape this draws: its words, and its choice's and action's ids, words and glyphs.</summary>
-        internal string Key { get; }
-
-        internal static string KeyOf(WindowPage page)
-        {
-            Func<PageAction, string> one = a => a == null ? "-" : a.Id + "|" + a.Label + "|" + a.Glyph;
-            string choice = page.EmptyChoice == null ? "-"
-                : page.EmptyChoice.Id + "|" + page.EmptyChoice.Label + "[" + string.Join(";", page.EmptyChoice.Items.Select(one)) + "]";
-            return (page.EmptyText ?? "-") + "\n" + choice + "\n" + one(page.EmptyAction);
-        }
-
-        /// <summary>
-        /// Takes the page's actions of the same shape into the places and reads them again. The choice is pressable while
-        /// any of its items can run (round 2, optional 2).
-        /// </summary>
-        internal void Refresh(WindowPage page)
-        {
-            if (page.EmptyAction != null && _actions.Count == 1) _actions[0].Take(page.EmptyAction);
-            if (page.EmptyChoice != null)
-                for (int i = 0; i < _items.Count && i < page.EmptyChoice.Items.Count; i++) _items[i].Value.Put(page.EmptyChoice.Items[i]);
-            if (_choice != null) _choice.Enabled = _items.Any(pair => pair.Value.State == ButtonState.Active);
-        }
-
-        protected override void OnLayout(LayoutEventArgs levent)
-        {
-            base.OnLayout(levent);
-            int gap = DpiScale.ToPixels(12, _dpi), pad = DpiScale.ToPixels(PageArea.Gap, _dpi);
-            _row.MaximumSize = new Size(Math.Max(1, Width - 2 * pad), 0);
-            int wordsH = 0;
-            if (_words != null)
-            {
-                _words.MaximumSize = new Size(Math.Max(1, Width - 2 * pad), 0);
-                wordsH = _words.PreferredSize.Height + gap;
-            }
-            Size row = _row.PreferredSize;
-            int top = Math.Max(pad, (Height - wordsH - row.Height) / 2);
-            if (_words != null) _words.Location = new Point((Width - _words.PreferredSize.Width) / 2, top);
-            _row.Size = row;
-            _row.Location = new Point(Math.Max(pad, (Width - row.Width) / 2), top + wordsH);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) _tips.Dispose();
             base.Dispose(disposing);
         }
     }
