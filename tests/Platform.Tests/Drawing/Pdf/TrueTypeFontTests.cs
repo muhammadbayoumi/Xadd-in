@@ -220,12 +220,15 @@ namespace Platform.Tests.Drawing.Pdf
             NotRead(SmallFont("head", "hhea", "maxp", "hmtx", "glyf", "cmap"), "The font has no 'loca' table.");
         }
 
-        /// <summary>The ArgumentException the bytes are refused with: it names "data" and says exactly what is wrong.</summary>
+        /// <summary>
+        /// The ArgumentException the bytes are refused with: it names "data" and its message starts with the one given,
+        /// which the framework ends with the parameter's name.
+        /// </summary>
         private static void NotRead(byte[] bytes, string message)
         {
             ArgumentException refused = Assert.Throws<ArgumentException>(() => new TrueTypeFont(bytes));
             Assert.Equal("data", refused.ParamName);
-            Assert.Equal(message, refused.Message);
+            Assert.StartsWith(message, refused.Message);
         }
 
         /// <summary>The int16 at a glyph's first byte: numberOfContours, below 0 for a composite glyph.</summary>
@@ -282,7 +285,7 @@ namespace Platform.Tests.Drawing.Pdf
             int at = 12 + 16 * tags.Length;
             for (int i = 0; i < tags.Length; i++)
             {
-                Put(font, 12 + 16 * i, tags[i][0], tags[i][1], tags[i][2], tags[i][3]);
+                for (int c = 0; c < 4; c++) font[12 + 16 * i + c] = (byte)tags[i][c];
                 Put(font, 12 + 16 * i + 8, 0, at, 0, tables[i].Length);
                 tables[i].CopyTo(font, at);
                 at += tables[i].Length;
