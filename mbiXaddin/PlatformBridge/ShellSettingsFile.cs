@@ -9,12 +9,14 @@
  * A damaged file is ignored and logged, and the window opens at its first place. A write goes to a temp file swapped
  * in, as SetupRecordStore does, and never throws: its caller is the window procedure (WM_EXITSIZEMOVE), where an
  * exception would reach Excel. Names beside "placements" are kept, because H2 and W-S6 add the panes' state there.
+ * The window's settings (W-S6 part 5b, #961) sit beside them, under windowSettings.
  *
  * Its own file, so Platform.Tests links it and proves those paths (ShellSettingsFileTests). H1 task 4, #549.
  * ======================================================================================================== */
 
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.window.core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
@@ -27,6 +29,13 @@ namespace mbiXaddin.PlatformBridge
     {
         internal const string FileName = "window.json";
         private const string PlacementsName = "placements";
+        private const string WindowSettingsName = "windowSettings";
+        private const string LookName = "look";
+        private const string ThemeName = "theme";
+        private const string BannersName = "banners";
+        private const string SidebarAtStartName = "sidebarAtStart";
+        private const string SidePaneAtStartName = "sidePaneAtStart";
+        private const string CollapseName = "collapse";
         private const string DamagedMessage = "window.json is damaged; the window opens at its first place.";
 
         private readonly string _modulesRoot;
@@ -87,6 +96,52 @@ namespace mbiXaddin.PlatformBridge
                 ["height"] = record.Normal.Height,
                 ["maximized"] = record.Maximized,
                 ["dpi"] = record.Dpi,
+            };
+
+            Save(path, root.ToString(Formatting.Indented));
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="ArgumentException"><paramref name="moduleId"/> is not one folder name.</exception>
+        public WindowSettings ReadWindowSettings(string moduleId)
+        {
+            string path = PathFor(moduleId);
+
+            JObject root = ReadRoot(path, out _);
+            var entry = root?[WindowSettingsName] as JObject;
+            if (entry == null) return null;
+
+            // A value that is missing or not taken has Install's; the others are kept.
+            WindowSettings install = WindowSettings.Install;
+            return new WindowSettings(
+                EnumOf(entry, LookName, install.Look),
+                EnumOf(entry, ThemeName, install.Theme),
+                EnumOf(entry, BannersName, install.Banners),
+                BoolOf(entry, SidebarAtStartName, install.SidebarAtStart),
+                BoolOf(entry, SidePaneAtStartName, install.SidePaneAtStart),
+                EnumOf(entry, CollapseName, install.Collapse));
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="ArgumentException"><paramref name="moduleId"/> is not one folder name.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="settings"/> is null.</exception>
+        public void WriteWindowSettings(string moduleId, WindowSettings settings)
+        {
+            string path = PathFor(moduleId);
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+
+            JObject root = ReadRoot(path, out bool unreadable);
+            if (unreadable) return;   // the read already warned; a write that cannot see the placements would drop them
+
+            root = root ?? new JObject();
+            root[WindowSettingsName] = new JObject
+            {
+                [LookName] = settings.Look.ToString(),
+                [ThemeName] = settings.Theme.ToString(),
+                [BannersName] = settings.Banners.ToString(),
+                [SidebarAtStartName] = settings.SidebarAtStart,
+                [SidePaneAtStartName] = settings.SidePaneAtStart,
+                [CollapseName] = settings.Collapse.ToString(),
             };
 
             Save(path, root.ToString(Formatting.Indented));
@@ -155,6 +210,34 @@ namespace mbiXaddin.PlatformBridge
             // An integer too big for 64 bits is a BigInteger here, still typed Integer; a cast to long would throw.
             if (token == null || token.Type != JTokenType.Integer || !(((JValue)token).Value is long value)) return null;
             return value < int.MinValue || value > int.MaxValue ? (int?)null : (int)value;
+        }
+
+        /// <summary>
+        /// The entry's enum value under <paramref name="name"/>, or <paramref name="fallback"/> where it is missing,
+        /// is not a string, or is not a value's own name as the file writes it (<c>value.ToString()</c>). Enum.TryParse
+        /// alone also takes a number's text, and Enum.IsDefined does not refuse the number of a value: "2" would be
+        /// Dark, as MenuLayoutParser.Parse says of the menu sheet.
+        /// </summary>
+        private static T EnumOf<T>(JObject entry, string name, T fallback) where T : struct
+        {
+            var token = entry[name];
+            if (token == null || token.Type != JTokenType.String) return fallback;
+
+            string text = (string)token;
+            T value;
+            if (!Enum.TryParse(text, ignoreCase: false, out value) || !Enum.IsDefined(typeof(T), value) ||
+                value.ToString() != text) return fallback;
+            return value;
+        }
+
+        /// <summary>
+        /// The entry's bool under <paramref name="name"/>, or <paramref name="fallback"/> where it is missing or is not
+        /// a bool.
+        /// </summary>
+        private static bool BoolOf(JObject entry, string name, bool fallback)
+        {
+            var token = entry[name];
+            return token != null && token.Type == JTokenType.Boolean ? (bool)token : fallback;
         }
 
         /// <summary>Write then replace, with a temp name unique per write (SetupRecordStore.Write). Never throws.</summary>
