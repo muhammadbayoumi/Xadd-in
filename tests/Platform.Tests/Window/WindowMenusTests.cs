@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.designsystem;
 using mbi.platform.window;
 using mbi.window.core;
 using Oxygen.Tokens;
@@ -20,17 +21,22 @@ namespace Platform.Tests.Window
     {
         public static readonly TheoryData<string> Packs = new TheoryData<string> { "clay.light", "clay.dark", "supabase.light", "supabase.dark", "contrast" };
 
-        private static WindowTheme Theme(string pack)
+        // The pack a name in Packs stands for: PackRegistry's for the four packs, null for "contrast", which is no pack.
+        internal static Pack PackOf(string pack)
         {
             switch (pack)
             {
-                case "clay.dark": return WindowTheme.From(PackRegistry.ClayDark);
-                case "supabase.light": return WindowTheme.From(PackRegistry.SupabaseLight);
-                case "supabase.dark": return WindowTheme.From(PackRegistry.SupabaseDark);
-                case "contrast": return WindowTheme.Contrast();
-                default: return WindowTheme.From(PackRegistry.ClayLight);
+                case "clay.dark": return PackRegistry.ClayDark;
+                case "supabase.light": return PackRegistry.SupabaseLight;
+                case "supabase.dark": return PackRegistry.SupabaseDark;
+                case "contrast": return null;
+                default: return PackRegistry.ClayLight;
             }
         }
+
+        // The theme a name in Packs stands for: Windows' own for "contrast", else the pack's.
+        internal static WindowTheme Theme(string pack) =>
+            pack == "contrast" ? WindowTheme.Contrast() : WindowTheme.From(PackOf(pack));
 
         private static WindowTheme Light => Theme("clay.light");
 
@@ -135,6 +141,22 @@ namespace Platform.Tests.Window
             Assert.True(Ratio(theme.Page.StopText, theme.Hover) >= 4.5, "Delete's words on the hover");
         }
 
+        // #968, the owner's choice ("Lighter red on hover"): over the menu's hover fill, Delete's words are at 4.5:1 or more
+        // (WCAG 2.2, 1.4.3). Clay light, Supabase light and Supabase dark keep their StopText, which clears it there. Clay
+        // dark's #EE8884 measures 4.47:1 on its fill, so it takes the literal #EF8C88, its hue lightened, at 4.62:1. A
+        // contrast theme takes WindowText, as its StopText does.
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void Delete_s_words_over_the_hover_are_the_lighter_red_at_4_5_to_1(string pack)
+        {
+            WindowTheme theme = Theme(pack);
+            Color expected = pack == "clay.dark" ? Color.FromArgb(0xEF, 0x8C, 0x88)
+                : pack == "contrast" ? SystemColors.WindowText
+                : theme.Page.StopText;
+            Assert.Equal(expected, theme.Page.StopTextHover);
+            Assert.True(Ratio(theme.Page.StopTextHover, theme.Page.PopoverHover) >= 4.5, "Delete's words on the hover");
+        }
+
         [Fact]
         public void Delete_left_waiting_is_greyed_like_every_other_item()
         {
@@ -179,6 +201,52 @@ namespace Platform.Tests.Window
             Assert.True(Ratio(theme.Focus, theme.Page.Popover) >= 3, "the current item's ring on the popover");
             Assert.True(Ratio(theme.Focus, theme.Hover) >= 3, "the ring on the hover it encloses");
             Assert.True(Ratio(theme.MutedForeground, theme.Page.Popover) >= 4.5, "G4.1's line");
+        }
+
+        // #968: a window menu is drawn on the popover, so its hover, press and check fills are the pack's accent laid over the
+        // popover, where the item lies, not over the window's background as a strip's hover is. The ring encloses that fill
+        // at 3:1, and an item's words sit on it at 4.5:1 in the four packs (WCAG 2.2, 1.4.3, 1.4.11 and 2.4.7); the guard at
+        // the end says why a contrast theme is not asked for the words.
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void Every_window_menu_s_hover_press_and_check_fills_are_the_accent_over_the_popover(string pack)
+        {
+            WindowTheme theme = Theme(pack);
+            Color expected = pack == "contrast" ? SystemColors.Highlight
+                : PackColours.Over(theme.Page.Popover, new WinFormsColors(PackOf(pack).Colors).Accent);
+            Assert.Equal(expected, theme.Page.PopoverHover);
+            var images = new List<Image>();
+            var menus = new[]
+            {
+                WindowMenus.Account(new ButtonPart("G4", id => null), "A", theme, 96, images),
+                WindowMenus.Title(new ButtonPart("G1", id => null), theme, 96, images),
+                WindowMenus.More(new ButtonSlot[0], theme, 96, images),
+                PaneMenus.MoveTo(new ButtonPart("G6", id => null), false, false, theme, 96, images),
+                PaneMenus.TabKinds(new SideTab[0], null, new ButtonPart("G5", id => null), id => { }, theme, 96, images),
+            };
+            foreach (ContextMenuStrip menu in menus)
+            {
+                var renderer = Assert.IsType<WindowRenderer>(menu.Renderer);
+                var table = Assert.IsType<MenuColours>(renderer.ColorTable);
+                Assert.Equal(theme.Page.PopoverHover, table.MenuItemSelected);
+                Assert.Equal(theme.Page.PopoverHover, table.MenuItemSelectedGradientBegin);
+                Assert.Equal(theme.Page.PopoverHover, table.MenuItemSelectedGradientEnd);
+                Assert.Equal(theme.Page.PopoverHover, table.MenuItemPressedGradientBegin);
+                Assert.Equal(theme.Page.PopoverHover, table.MenuItemPressedGradientMiddle);
+                Assert.Equal(theme.Page.PopoverHover, table.MenuItemPressedGradientEnd);
+                Assert.Equal(theme.Page.PopoverHover, table.CheckBackground);
+                Assert.Equal(theme.Page.PopoverHover, table.CheckSelectedBackground);
+                Assert.Equal(theme.Page.PopoverHover, table.CheckPressedBackground);
+                Assert.Equal(theme.Page.PopoverHover, table.ButtonSelectedBorder);
+                menu.Dispose();
+            }
+            foreach (Image i in images) i.Dispose();
+            Assert.True(Ratio(theme.Focus, theme.Page.PopoverHover) >= 3, "the ring on the hover it encloses");
+            // In a contrast theme an item's words on the hover are Windows' own pair, HighlightText on Highlight (4.4989:1
+            // with Windows' default colours), which the window draws as the profile keeps contrast themes native; this task
+            // does not change it.
+            if (pack != "contrast")
+                Assert.True(Ratio(theme.HoverForeground, theme.Page.PopoverHover) >= 4.5, "an item's words on the hover");
         }
 
         [Fact]

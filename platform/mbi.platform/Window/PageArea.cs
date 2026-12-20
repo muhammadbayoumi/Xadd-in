@@ -23,12 +23,12 @@ namespace mbi.platform.window
     {
         private PageColours(Color card, Color foreground, Color skeleton, Color info, Color infoEdge,
             Color warningFill, Color warningText, Color warningEdge, Color stopFill, Color stopText, Color stopEdge,
-            Color popover, bool dark)
+            Color popover, Color popoverHover, Color stopTextHover, bool dark)
         {
             Card = card; Foreground = foreground; Skeleton = skeleton; Info = info; InfoEdge = infoEdge;
             WarningFill = warningFill; WarningText = warningText; WarningEdge = warningEdge;
             StopFill = stopFill; StopText = stopText; StopEdge = stopEdge;
-            Popover = popover; IsDark = dark;
+            Popover = popover; PopoverHover = popoverHover; StopTextHover = stopTextHover; IsDark = dark;
         }
 
         /// <summary>Makes C's colours from one of Oxygen's packs.</summary>
@@ -40,6 +40,10 @@ namespace mbi.platform.window
             Color card = PackColours.Over(bg, t.Card);
             Color warningFill = PackColours.Over(bg, t.Warning200);
             Color stopFill = PackColours.Over(bg, t.Destructive200);
+            Color stopText = PackColours.Over(bg, t.Destructive600);
+            // The choice's menu: Supabase's DropdownMenu content, bg-overlay; the pack's popover. Its edge is the window's
+            // border (MenuColours), as the pack has no border-overlay.
+            Color popover = PackColours.Over(bg, t.Popover);
             return new PageColours(
                 card,
                 PackColours.Over(bg, t.Foreground),
@@ -52,11 +56,16 @@ namespace mbi.platform.window
                 PackColours.Over(bg, t.Warning600),
                 PackColours.Over(warningFill, t.BorderWarning),
                 stopFill,
-                PackColours.Over(bg, t.Destructive600),
+                stopText,
                 PackColours.Over(stopFill, t.BorderDestructive),
-                // The choice's menu: Supabase's DropdownMenu content, bg-overlay; the pack's popover. Its edge is the window's
-                // border (MenuColours), as the pack has no border-overlay.
-                PackColours.Over(bg, t.Popover),
+                popover,
+                // A window menu is drawn on the popover, so its hover, press and check fill is the pack's accent laid over the
+                // popover (#968), not over the window's background as a strip's hover is.
+                PackColours.Over(popover, t.Accent),
+                // Delete's words on that fill (#968; the owner's choice, «Lighter red on hover»): the pack's own red, which
+                // clears 4.5:1 there. Clay dark's #EE8884 measures 4.47:1 on its fill, #3C3C3A, so it takes #EF8C88, the
+                // same hue lightened, at 4.62:1.
+                pack.Id == "clay.dark" ? Color.FromArgb(0xEF, 0x8C, 0x88) : stopText,
                 PackColours.IsDark(pack));
         }
 
@@ -65,7 +74,9 @@ namespace mbi.platform.window
             SystemColors.Window, SystemColors.WindowText, SystemColors.GrayText, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
-            SystemColors.Window, false);
+            // The hover is Windows' Highlight, the value WindowTheme.Contrast() gives its Hover. Delete's words on it are
+            // WindowText, as at rest: 4.67:1 on Windows' default Highlight, where HighlightText is 4.4989:1 (#968).
+            SystemColors.Window, SystemColors.Highlight, SystemColors.WindowText, false);
 
         /// <summary>The card: an Info banner's fill.</summary>
         public Color Card { get; }
@@ -91,6 +102,13 @@ namespace mbi.platform.window
         public Color StopEdge { get; }
         /// <summary>The choice's menu: popover.</summary>
         public Color Popover { get; }
+        /// <summary>A window menu's hover, press and check fill: accent over the popover (#968).</summary>
+        public Color PopoverHover { get; }
+        /// <summary>
+        /// A destructive menu item's words while it is hovered or pressed: a lighter red, at 4.5:1 or more on PopoverHover
+        /// (#968).
+        /// </summary>
+        public Color StopTextHover { get; }
         /// <summary>Whether the pack is dark: the ×'s subtle fills are white, else black (Fluent).</summary>
         public bool IsDark { get; }
 

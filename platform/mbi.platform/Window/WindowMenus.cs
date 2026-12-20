@@ -149,10 +149,10 @@ namespace mbi.platform.window
     }
 
     /// <summary>
-    /// A window menu's fills: the popover, edged in the window's border, the pack's hover and press (Supabase DropdownMenu).
-    /// The item the keyboard or the pointer is on is ringed in the theme's focus colour: the hover fill alone measures
-    /// 1.16:1 in Clay light and 1.03:1 in Clay dark on the popover, and a ring at 3:1 shows which item is current (#968,
-    /// WCAG 2.2 1.4.11 and 2.4.7). Moved here from <c>PageArea.cs</c> (#964).
+    /// A window menu's fills: the popover, edged in the window's border, the pack's accent over the popover for hover, press
+    /// and check (#968; Supabase DropdownMenu). The item the keyboard or the pointer is on is ringed in the theme's focus
+    /// colour: the hover fill alone measures 1.10:1 in Clay light and 1.20:1 in Clay dark on the popover, and a ring at 3:1
+    /// shows which item is current (#968, WCAG 2.2 1.4.11 and 2.4.7). Moved here from <c>PageArea.cs</c> (#964).
     /// </summary>
     internal sealed class MenuColours : ProfessionalColorTable
     {
@@ -169,17 +169,18 @@ namespace mbi.platform.window
         public override Color ToolStripDropDownBackground => _c.Popover;
         public override Color MenuBorder => _t.Border;
         public override Color MenuItemBorder => _t.Focus;
-        public override Color MenuItemSelected => _t.Hover;
-        public override Color MenuItemSelectedGradientBegin => _t.Hover;
-        public override Color MenuItemSelectedGradientEnd => _t.Hover;
-        public override Color MenuItemPressedGradientBegin => _t.Pressed;
-        public override Color MenuItemPressedGradientMiddle => _t.Pressed;
-        public override Color MenuItemPressedGradientEnd => _t.Pressed;
-        // A checked item (G5's open tab, G6's place and Expand; W-S6 part 4, #900): the pack's hover and press, not Windows' blue.
-        public override Color CheckBackground => _t.Hover;
-        public override Color CheckSelectedBackground => _t.Pressed;
-        public override Color CheckPressedBackground => _t.Pressed;
-        public override Color ButtonSelectedBorder => _t.Hover;
+        public override Color MenuItemSelected => _c.PopoverHover;
+        public override Color MenuItemSelectedGradientBegin => _c.PopoverHover;
+        public override Color MenuItemSelectedGradientEnd => _c.PopoverHover;
+        public override Color MenuItemPressedGradientBegin => _c.PopoverHover;
+        public override Color MenuItemPressedGradientMiddle => _c.PopoverHover;
+        public override Color MenuItemPressedGradientEnd => _c.PopoverHover;
+        // A checked item (G5's open tab, G6's place and Expand; W-S6 part 4, #900): the menu's hover and press fill, the accent
+        // over the popover (#968), not Windows' blue.
+        public override Color CheckBackground => _c.PopoverHover;
+        public override Color CheckSelectedBackground => _c.PopoverHover;
+        public override Color CheckPressedBackground => _c.PopoverHover;
+        public override Color ButtonSelectedBorder => _c.PopoverHover;
         public override Color ImageMarginGradientBegin => _c.Popover;
         public override Color ImageMarginGradientMiddle => _c.Popover;
         public override Color ImageMarginGradientEnd => _c.Popover;

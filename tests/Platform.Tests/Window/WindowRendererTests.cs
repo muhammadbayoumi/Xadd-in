@@ -70,14 +70,14 @@ namespace Platform.Tests.Window
             }
         }
 
-        // G1's Delete (#961): while it can act, its words are the pack's destructive colour at rest and over the hover;
-        // inactive, the pack's inactive colour, like every other item (#1020's gate, tests SHOULD-1).
+        // G1's Delete (#961, #968): while it can act, its words are the pack's destructive colour at rest and, over the
+        // hover, the lighter red that keeps them at 4.5:1; inactive, the pack's inactive colour, like every other item
+        // (#1020's gate, tests SHOULD-1).
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void A_destructive_menu_item_s_words_are_the_destructive_colour_while_it_can_act(bool contrast)
+        [MemberData(nameof(WindowMenusTests.Packs), MemberType = typeof(WindowMenusTests))]
+        public void A_destructive_menu_item_s_words_are_red_at_rest_and_the_lighter_red_over_the_hover(string pack)
         {
-            WindowTheme theme = contrast ? WindowTheme.Contrast() : Dark;
+            WindowTheme theme = WindowMenusTests.Theme(pack);
             var renderer = new WindowRenderer(theme, () => 96);
             using (var menu = new ContextMenuStrip())
             using (var font = new Font("Segoe UI", 28f, FontStyle.Bold, GraphicsUnit.Pixel))
@@ -94,7 +94,11 @@ namespace Platform.Tests.Window
                 Assert.True(item.Selected);
                 var hover = new ToolStripItemTextRenderEventArgs(g, item, "IIII", new Rectangle(0, 0, 120, 48), Color.Red, font, TextFormatFlags.Default);
                 renderer.DrawItemText(hover);
-                Assert.Equal(theme.Page.StopText, hover.TextColor);
+                Assert.Equal(theme.Page.StopTextHover, hover.TextColor);
+                // Clay dark is the one pack whose red changes over the hover: only there does the assert above tell the
+                // hover's colour from the colour at rest.
+                if (pack == "clay.dark")
+                    Assert.NotEqual(theme.Page.StopText, theme.Page.StopTextHover);
 
                 g.Clear(theme.Page.Popover);
                 item.Enabled = false;
