@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using mbi.stationx.core;
+using Xunit;
+
+namespace StationX.Core.Tests
+{
+    /// <summary>
+    /// A table on its way into the core (design 4.4.4): what a <see cref="RawTable"/> keeps and refuses, and the copy
+    /// it makes of what it was given.
+    /// </summary>
+    public class RawTableTests
+    {
+        private static readonly string[] Headers = { "No.", "Length" };
+
+        /// <summary>Two rows as Value2 gives them: a number and a number, then text and an empty cell.</summary>
+        private static object[,] TwoRows()
+        {
+            return new object[,] { { 1.0, 25.5 }, { "2", null } };
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_raw_table_keeps_what_it_was_given(bool hasFormulas)
+        {
+            var table = new RawTable(StationXLayout.AlignmentTable, Headers, TwoRows(), hasFormulas);
+
+            Assert.Equal(StationXLayout.AlignmentTable, table.Name);
+            Assert.Equal(Headers, table.Headers);
+            Assert.Equal(2, table.RowCount);
+            Assert.Equal(25.5, Assert.IsType<double>(table.Cell(0, 1)));
+            Assert.Equal("2", Assert.IsType<string>(table.Cell(1, 0)));
+            Assert.Null(table.Cell(1, 1));
+            Assert.Equal(hasFormulas, table.HasFormulas);
+        }
+
+        [Fact]
+        public void A_raw_table_copies_its_body()
+        {
+            object[,] body = TwoRows();
+            var table = new RawTable(StationXLayout.AlignmentTable, Headers, body, false);
+
+            body[0, 1] = 99.0;
+            body[1, 0] = "changed";
+
+            Assert.Equal(25.5, table.Cell(0, 1));
+            Assert.Equal("2", table.Cell(1, 0));
+        }
+
+        [Fact]
+        public void A_raw_table_keeps_its_own_copy_of_the_headers()
+        {
+            var headers = new List<string> { "No.", "Length" };
+            var table = new RawTable(StationXLayout.AlignmentTable, headers, new object[0, 2], false);
+
+            headers[0] = "Station";
+
+            Assert.Equal(new[] { "No.", "Length" }, table.Headers);
+        }
+
+        [Fact]
+        public void A_raw_table_with_no_rows()
+        {
+            var table = new RawTable(StationXLayout.AlignmentTable, Headers, new object[0, 2], false);
+
+            Assert.Equal(0, table.RowCount);
+            Assert.Throws<ArgumentOutOfRangeException>(() => table.Cell(0, 0));
+        }
+
+        [Fact]
+        public void A_raw_table_refuses_a_mismatched_body()
+        {
+            Assert.Throws<ArgumentException>(() => new RawTable(StationXLayout.AlignmentTable, Headers, new object[1, 3], false));
+        }
+
+        [Theory]
+        [InlineData(null, true, true)]       // a null name
+        [InlineData("", true, true)]         // an empty name
+        [InlineData("Table1", false, true)]  // null headers
+        [InlineData("Table1", true, false)]  // a null body
+        public void A_raw_table_refuses_a_null_or_empty_name_and_null_headers_or_body(string name, bool withHeaders,
+                                                                                       bool withBody)
+        {
+            string[] headers = withHeaders ? Headers : null;
+            object[,] body = withBody ? TwoRows() : null;
+
+            Assert.Throws<ArgumentException>(() => new RawTable(name, headers, body, false));
+        }
+
+        [Theory]
+        [InlineData(2, 0)]
+        [InlineData(0, 2)]
+        [InlineData(-1, 0)]
+        [InlineData(0, -1)]
+        public void A_raw_table_cell_outside_the_body_is_refused(int row, int column)
+        {
+            var table = new RawTable(StationXLayout.AlignmentTable, Headers, TwoRows(), false);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => table.Cell(row, column));
+        }
+
+        [Fact]
+        public void A_null_header_is_empty()
+        {
+            var table = new RawTable(StationXLayout.AlignmentTable, new[] { null, "Length" }, new object[0, 2], false);
+
+            Assert.Equal(new[] { "", "Length" }, table.Headers);
+        }
+    }
+
+    /// <summary>
+    /// The layout in code, version 1 (design 4.2.2 and 4.2.6): T1, the project's settings with the alignment's start,
+    /// and T2, the alignment's horizontal elements. By the owner's word on names (#126), the tables say "Alignment".
+    /// </summary>
+    public class LayoutTests
+    {
+        private static readonly LayoutTable T1 = StationXLayout.Tables(1)[0];
+        private static readonly LayoutTable T2 = StationXLayout.Tables(1)[1];
+
+        [Fact]
+        public void Version_1_has_the_project_and_the_alignment()
+        {
+            IReadOnlyList<LayoutTable> tables = StationXLayout.Tables(1);
+
+            Assert.Equal(1, StationXLayout.CurrentVersion);
+            Assert.Equal(2, tables.Count);
+            Assert.Equal(StationXLayout.ProjectTable, tables[0].Name);
+            Assert.Equal(StationXLayout.AlignmentTable, tables[1].Name);
+            Assert.Same(tables[0], StationXLayout.Tables(1)[0]);
+            Assert.Same(tables[1], StationXLayout.Tables(1)[1]);
+            // The list is read-only, so nothing reaches the layout through it.
+            Assert.Throws<NotSupportedException>(() => ((IList<LayoutTable>)tables).Add(tables[0]));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        [InlineData(-1)]
+        public void Only_version_1_exists(int version)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => StationXLayout.Tables(version));
+        }
+
+        [Fact]
+        public void The_project_table()
+        {
+            Assert.Equal(StationXLayout.ProjectTable, T1.Name);
+            Assert.Equal("StationX Project", T1.Title);
+            Assert.Equal("The project's settings and the alignment's start. Lengths in metres; the azimuth in decimal degrees, clockwise from north.", T1.Description);
+            Assert.Equal(new[] { "Setting" }, T1.Key);
+
+            Assert.Equal(3, T1.Columns.Count);
+            AssertColumn(T1.Columns[0], "Setting", ColumnType.Text, null, true, null, null, true);
+            AssertColumn(T1.Columns[1], "Value", ColumnType.BySetting, null, false, null, null, true);
+            AssertColumn(T1.Columns[2], "Unit", ColumnType.Text, null, false, null, null, false);
+
+            Assert.Equal(9, T1.Settings.Count);
+            AssertSetting(T1.Settings[0], "Project name", ColumnType.Text, null, false, null, null, false);
+            AssertSetting(T1.Settings[1], "Coordinate system", ColumnType.Text, null, false, null, null, false);
+            AssertSetting(T1.Settings[2], "Matching tolerance", ColumnType.Number, "m", false, 0.030, "0.000", false);
+            AssertSetting(T1.Settings[3], "Alignment name", ColumnType.Text, null, false, null, null, false);
+            AssertSetting(T1.Settings[4], "Alignment start station", ColumnType.Number, "m", true, null, "0.000", false);
+            AssertSetting(T1.Settings[5], "Alignment start E", ColumnType.Number, "m", true, null, "0.000", false);
+            AssertSetting(T1.Settings[6], "Alignment start N", ColumnType.Number, "m", true, null, "0.000", false);
+            AssertSetting(T1.Settings[7], "Alignment start azimuth", ColumnType.Number, "°", true, null, "0.000000", false);
+            AssertSetting(T1.Settings[8], "Table layout version", ColumnType.Integer, null, true, null, "0", true);
+        }
+
+        [Fact]
+        public void The_alignment_table()
+        {
+            Assert.Equal(StationXLayout.AlignmentTable, T2.Name);
+            Assert.Equal("StationX Alignment", T2.Title);
+            Assert.Equal("The alignment's horizontal elements, in order of No. Lengths and radii in metres; a blank radius is infinite.", T2.Description);
+            Assert.Equal(new[] { "No." }, T2.Key);
+
+            Assert.Equal(6, T2.Columns.Count);
+            AssertColumn(T2.Columns[0], "No.", ColumnType.Number, null, true, null, "0.###", true);
+            AssertColumn(T2.Columns[1], "Type", ColumnType.Choice, null, true, new[] { "Straight", "Arc", "Clothoid" }, null, true);
+            AssertColumn(T2.Columns[2], "Length", ColumnType.Number, "m", true, null, "0.000", true);
+            AssertColumn(T2.Columns[3], "Start radius", ColumnType.Number, "m", false, null, "0.000", true);
+            AssertColumn(T2.Columns[4], "End radius", ColumnType.Number, "m", false, null, "0.000", true);
+            AssertColumn(T2.Columns[5], "Turn", ColumnType.Choice, null, false, new[] { "Left", "Right" }, null, true);
+
+            Assert.Empty(T2.Settings);
+        }
+
+        [Fact]
+        public void Column_finds_by_header()
+        {
+            Assert.Same(T2.Columns[2], T2.Column("Length"));
+            Assert.Null(T2.Column("length"));
+            Assert.Null(T2.Column("Width"));
+            Assert.Null(T2.Column(null));
+        }
+
+        [Fact]
+        public void A_choice_column_needs_choices()
+        {
+            Assert.Throws<ArgumentException>(() => new LayoutColumn("Type", ColumnType.Choice, null, true, null, null, true));
+            Assert.Throws<ArgumentException>(() => new LayoutColumn("Type", ColumnType.Choice, null, true, new string[0], null, true));
+        }
+
+        [Theory]
+        [InlineData(ColumnType.Text)]
+        [InlineData(ColumnType.Number)]
+        [InlineData(ColumnType.Integer)]
+        [InlineData(ColumnType.BySetting)]
+        public void Only_a_choice_column_has_choices(ColumnType type)
+        {
+            Assert.Throws<ArgumentException>(() => new LayoutColumn("Column1", type, null, true, new[] { "1" }, null, true));
+        }
+
+        [Fact]
+        public void A_table_refuses_a_key_that_is_not_a_column()
+        {
+            Assert.Throws<ArgumentException>(() => LayoutOf(key: new[] { "Width" }));
+            // Headers are compared ordinally, so a key is spelled as its column is.
+            Assert.Throws<ArgumentException>(() => LayoutOf(key: new[] { "no." }));
+        }
+
+        [Fact]
+        public void A_table_refuses_a_repeated_header()
+        {
+            Assert.Throws<ArgumentException>(() => LayoutOf(columns: new[] { NumberColumn("No."), NumberColumn("No.") }));
+        }
+
+        [Theory]
+        [InlineData(ColumnType.Choice)]
+        [InlineData(ColumnType.BySetting)]
+        public void A_setting_is_text_or_a_number(ColumnType type)
+        {
+            Assert.Throws<ArgumentException>(() => new LayoutSetting("A setting", type, null, false, null, null, false));
+        }
+
+        [Fact]
+        public void Programming_errors_throw()
+        {
+            Assert.Throws<ArgumentException>(() => new LayoutColumn(null, ColumnType.Text, null, true, null, null, true));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new LayoutColumn("Column1", (ColumnType)99, null, true, null, null, true));
+            Assert.Throws<ArgumentException>(() => new LayoutSetting("", ColumnType.Text, null, false, null, null, false));
+            Assert.Throws<ArgumentException>(() => new LayoutTable(null, "Title", null, new[] { "No." }, new[] { NumberColumn("No.") }, null));
+            Assert.Throws<ArgumentNullException>(() => new LayoutTable("Table1", "Title", null, null, new[] { NumberColumn("No.") }, null));
+            Assert.Throws<ArgumentNullException>(() => new LayoutTable("Table1", "Title", null, new[] { "No." }, null, null));
+            Assert.ThrowsAny<ArgumentException>(() => new LayoutTable("Table1", "Title", null, new[] { "No." }, new LayoutColumn[] { null }, null));
+        }
+
+        [Fact]
+        public void A_column_and_a_table_keep_their_own_copy_of_the_lists_they_are_given()
+        {
+            var choices = new List<string> { "Left", "Right" };
+            var columns = new List<LayoutColumn>
+            {
+                NumberColumn("No."),
+                new LayoutColumn("Turn", ColumnType.Choice, null, false, choices, null, true),
+            };
+            var key = new List<string> { "No." };
+            var table = new LayoutTable("Table1", "Table 1", null, key, columns, null);
+
+            choices.Add("Straight");
+            columns.Add(NumberColumn("Length"));
+            key.Add("Length");
+
+            Assert.Equal(new[] { "Left", "Right" }, table.Columns[1].Choices);
+            Assert.Equal(new[] { "No." }, table.Key);
+            Assert.Equal(2, table.Columns.Count);
+            // No settings given is a table with none, not an error.
+            Assert.Empty(table.Settings);
+        }
+
+        /// <summary>A column's seven fields, as the layout's table lists them; a failure shows both whole rows.</summary>
+        private static void AssertColumn(LayoutColumn column, string header, ColumnType type, string unit, bool required,
+                                         string[] choices, string format, bool readByStationX)
+        {
+            Assert.Equal((header, type, unit, required, format, readByStationX),
+                         (column.Header, column.Type, column.Unit, column.Required, column.Format, column.ReadByStationX));
+            Assert.Equal(choices ?? new string[0], column.Choices);
+        }
+
+        /// <summary>A setting's seven fields, as the layout's table lists them; a failure shows both whole rows.</summary>
+        private static void AssertSetting(LayoutSetting setting, string name, ColumnType type, string unit, bool required,
+                                          double? defaultValue, string format, bool writtenByStationX)
+        {
+            Assert.Equal((name, type, unit, required, defaultValue, format, writtenByStationX),
+                         (setting.Name, setting.Type, setting.Unit, setting.Required, setting.DefaultValue, setting.Format,
+                          setting.WrittenByStationX));
+        }
+
+        private static LayoutColumn NumberColumn(string header)
+        {
+            return new LayoutColumn(header, ColumnType.Number, null, true, null, null, true);
+        }
+
+        /// <summary>A table of one column, No., keyed by it, unless the test says otherwise.</summary>
+        private static LayoutTable LayoutOf(string[] key = null, LayoutColumn[] columns = null)
+        {
+            return new LayoutTable("Table1", "Table 1", null, key ?? new[] { "No." }, columns ?? new[] { NumberColumn("No.") }, null);
+        }
+    }
+}
