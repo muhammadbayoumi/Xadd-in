@@ -67,7 +67,7 @@ namespace Platform.Tests.Drawing.Pdf
         {
             var content = new PdfContent();
 
-            // Each under the name of its parameter, and each by the exception the operator names.
+            // Each is refused under the name of its parameter, by the exception its contract names.
             Assert.Equal("x", Assert.Throws<ArgumentOutOfRangeException>(() => content.MoveTo(double.NaN, 0)).ParamName);
             Assert.Equal("y", Assert.Throws<ArgumentOutOfRangeException>(() => content.LineTo(0, double.PositiveInfinity)).ParamName);
             Assert.Equal("y1", Assert.Throws<ArgumentOutOfRangeException>(() => content.CurveTo(1, double.NegativeInfinity, 3, 4, 5, 6)).ParamName);
@@ -77,8 +77,9 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal("mm", Assert.Throws<ArgumentNullException>(() => content.Dash(null, 0)).ParamName);
             var pattern = Assert.Throws<ArgumentException>(() => content.Dash(new double[0], 0));
             Assert.Equal("mm", pattern.ParamName);
-            Assert.Equal("A dash pattern is one or more lengths over 0.", pattern.Message);
-            Assert.Equal("A dash pattern is one or more lengths over 0.", Assert.Throws<ArgumentException>(() => content.Dash(new[] { 3.0, 0.0 }, 0)).Message);
+            // An ArgumentException's message ends with its parameter's name on .NET Framework, so its start is read.
+            Assert.StartsWith("A dash pattern is one or more lengths over 0.", pattern.Message);
+            Assert.StartsWith("A dash pattern is one or more lengths over 0.", Assert.Throws<ArgumentException>(() => content.Dash(new[] { 3.0, 0.0 }, 0)).Message);
             Assert.Throws<ArgumentException>(() => content.Dash(new[] { double.PositiveInfinity }, 0));
             Assert.Equal("phase", Assert.Throws<ArgumentOutOfRangeException>(() => content.Dash(new[] { 3.0 }, double.NaN)).ParamName);
             Assert.Equal("level", Assert.Throws<ArgumentOutOfRangeException>(() => content.StrokeGray(1.1)).ParamName);
@@ -101,6 +102,7 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.EndsWith("%%EOF\n", text);
             // 841 and 594 millimetres in points, each times 72 / 25.4.
             Assert.Contains("/MediaBox [0 0 2383.937 1683.7795]", text);
+            // The page's dictionary whole: its parent, its box, no resources, and its content.
             Assert.Contains("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2383.937 1683.7795] /Resources << >> /Contents 4 0 R >>", text);
             Assert.Contains("/Kids [3 0 R]", text);
             Assert.Contains("/Count 1", text);
@@ -115,7 +117,8 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Contains("/Count 2", text);
             Assert.Contains("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", text);
 
-            // The table begins where the trailer says: its first line counts the entries, the second is the free one.
+            // The table begins where the trailer says: a line that counts its entries, then the free entry of object
+            // 0, then one line per object.
             int xref = NumberAfter("startxref\n", text);
             Assert.Equal("xref\n", text.Substring(xref, 5));
             string[] table = text.Substring(xref + 5).Split('\n');
@@ -125,7 +128,8 @@ namespace Platform.Tests.Drawing.Pdf
             {
                 string entry = table[k + 1];
 
-                // Ten digits, then five, n, and a space each side and at the end: 20 bytes with the line feed.
+                // An entry is ten digits of offset, a space, five of generation, a space, n, a space: 20 bytes with
+                // the line feed.
                 Assert.Equal(20, entry.Length + 1);
                 Assert.Equal(" 00000 n ", entry.Substring(10));
                 int offset = int.Parse(entry.Substring(0, 10), CultureInfo.InvariantCulture);
@@ -227,8 +231,8 @@ namespace Platform.Tests.Drawing.Pdf
             }
         }
 
-        // Adler-32 (RFC 1950 8.2): a starts at 1 and grows by each byte, b by each of a's values, both modulo 65521;
-        // the checksum is b before a, each in 2 bytes, the higher first.
+        // Adler-32 (RFC 1950 8.2): a starts at 1 and grows by each byte, b by each of a's values, both modulo 65521.
+        // The checksum is b then a as one 32-bit number, its highest byte first.
         private static byte[] Adler32(byte[] bytes)
         {
             uint a = 1, b = 0;
