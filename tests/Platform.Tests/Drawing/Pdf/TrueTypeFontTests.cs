@@ -19,6 +19,16 @@ namespace Platform.Tests.Drawing.Pdf
 
         private static TrueTypeFont SegoeUi() => new TrueTypeFont(SegoeUiBytes());
 
+        // The SHA-256 of the Windows 11 Segoe UI #1120 measured (960,076 bytes): the request's exact numbers are asserted
+        // only on that file, as #1123 does, and every other Segoe UI is checked against its own tables.
+        private const string MeasuredSegoeUi = "704eada12961a27fd271f7d3b09e2066520e758390c1776744eff430fee30f6e";
+
+        private static bool IsMeasuredSegoeUi(byte[] bytes)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return string.Concat(sha.ComputeHash(bytes).Select(b => b.ToString("x2"))) == MeasuredSegoeUi;
+        }
+
         [Fact]
         public void Segoe_UI_s_metrics_are_read_from_its_tables()
         {
@@ -38,6 +48,16 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.True(font.GlyphCount > 5000, "Segoe UI has " + font.GlyphCount + " glyphs.");
             Assert.Equal(8, font.EmbeddingFlags);
             Assert.Equal(1, font.IndexToLocFormat);
+
+            // On the Segoe UI #1120 measured, the request's own numbers.
+            if (IsMeasuredSegoeUi(SegoeUiBytes()))
+            {
+                Assert.Equal(5395, font.GlyphCount);
+                Assert.Equal(-1173, font.XMin);
+                Assert.Equal(-842, font.YMin);
+                Assert.Equal(4094, font.XMax);
+                Assert.Equal(2659, font.YMax);
+            }
         }
 
         [Fact]
@@ -68,6 +88,9 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal(1104, font.Advance(19));
             Assert.Equal(561, font.Advance(3));
             Assert.Equal(1071, font.Advance(112));
+
+            // On the Segoe UI #1120 measured, glyph 5394 is past numberOfHMetrics (5393) and takes glyph 5392's advance.
+            if (IsMeasuredSegoeUi(SegoeUiBytes())) Assert.Equal(font.Advance(5392), font.Advance(5394));
 
             // A glyph at or past numberOfHMetrics (hhea's, at 34) takes the last advance in the table. Windows 11's Segoe UI
             // has fewer metrics than glyphs and CI's has as many (5,344 of 5,344), so the case is made on a copy of the font
@@ -143,11 +166,16 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Null(font.Table("CFF "));
             Assert.Equal("tag", Assert.Throws<ArgumentNullException>(() => font.Table(null)).ParamName);
 
-            // The font keeps its own copy of its bytes: a change to the caller's reaches nothing.
+            // The font keeps its own copy of its bytes: a change to the caller's reaches nothing, not even what is read
+            // from the bytes again on each call.
             byte[] bytes = SegoeUiBytes();
             var own = new TrueTypeFont(bytes);
+            byte[] glyf = own.Table("glyf"), minus = own.GlyphData(238);
             Array.Clear(bytes, 0, bytes.Length);
             Assert.Equal(2048, own.UnitsPerEm);
+            Assert.Equal(glyf, own.Table("glyf"));
+            Assert.Equal(minus, own.GlyphData(238));
+            Assert.Equal(76, minus.Length);
         }
 
         [Fact]
@@ -178,7 +206,9 @@ namespace Platform.Tests.Drawing.Pdf
         {
             TrueTypeFont font = SegoeUi();
 
-            foreach (int glyph in new[] { -1, 5395 })
+            // The last glyph is the font's, and the one at GlyphCount is not, whatever this machine's Segoe UI counts.
+            Assert.True(font.Advance(font.GlyphCount - 1) > 0);
+            foreach (int glyph in new[] { -1, font.GlyphCount })
             {
                 Assert.Equal("glyph", Assert.Throws<ArgumentOutOfRangeException>(() => font.Advance(glyph)).ParamName);
                 Assert.Equal("glyph", Assert.Throws<ArgumentOutOfRangeException>(() => font.GlyphData(glyph)).ParamName);
@@ -258,11 +288,142 @@ namespace Platform.Tests.Drawing.Pdf
         /// The ArgumentException the bytes are refused with: it names "data" and its message starts with the one given,
         /// which the framework ends with the parameter's name.
         /// </summary>
-        private static void NotRead(byte[] bytes, string message)
+        private static void NotRead(byte[] bytes, string message) => Refused(() => new TrueTypeFont(bytes), message);
+
+        /// <summary>
+        /// The read is refused with an ArgumentException, of that type and no other, that names "data" and whose message
+        /// starts with the one given.
+        /// </summary>
+        private static void Refused(Action read, string message)
         {
-            ArgumentException refused = Assert.Throws<ArgumentException>(() => new TrueTypeFont(bytes));
+            ArgumentException refused = Assert.Throws<ArgumentException>(read);
             Assert.Equal("data", refused.ParamName);
             Assert.StartsWith(message, refused.Message);
+        }
+
+        private const string GlyfTooShort = "The font's 'glyf' table is too short for what is read from it.";
+
+        [Fact]
+        public void The_cmap_subtable_is_chosen_in_the_request_s_order()
+        {
+            // 3/10 in format 12 comes before 3/1 in format 4, though the directory lists it last; and its groups give
+            // startGlyphID moved on by the distance from startCharCode, to endCharCode itself and no further.
+            var windows = new TrueTypeFont(SmallFontWith(("cmap", Cmap(
+                (0, 3, Format4(0x41, 0x41, 3)),
+                (3, 1, Format4(0x41, 0x41, 2)),
+                (3, 10, Format12((0x41, 0x43, 1), (0x1F600, 0x1F600, 2)))))));
+            Assert.Equal(1, windows.GlyphOf(0x41));      // startCharCode: startGlyphID
+            Assert.Equal(2, windows.GlyphOf(0x42));      // a middle one: moved on by one
+            Assert.Equal(3, windows.GlyphOf(0x43));      // endCharCode itself is the group's
+            Assert.Equal(0, windows.GlyphOf(0x44));      // one past it: none
+            Assert.Equal(2, windows.GlyphOf(0x1F600));   // past the BMP, in the second group
+            Assert.Equal(0, windows.GlyphOf(0x1F601));
+
+            // A 3/10 subtable in format 4 is skipped, though it comes first, for 3/1's.
+            var notTwelve = new TrueTypeFont(SmallFontWith(("cmap", Cmap(
+                (3, 10, Format4(0x41, 0x41, 3)),
+                (3, 1, Format4(0x41, 0x41, 2))))));
+            Assert.Equal(2, notTwelve.GlyphOf(0x41));
+
+            // Only platform 0: its format 12, though it comes second, before its format 4; and the format 4 alone.
+            var unicode = new TrueTypeFont(SmallFontWith(("cmap", Cmap(
+                (0, 3, Format4(0x41, 0x41, 3)),
+                (0, 4, Format12((0x41, 0x41, 1)))))));
+            Assert.Equal(1, unicode.GlyphOf(0x41));
+            var unicodeBmp = new TrueTypeFont(SmallFontWith(("cmap", Cmap((0, 3, Format4(0x41, 0x41, 2))))));
+            Assert.Equal(2, unicodeBmp.GlyphOf(0x41));
+        }
+
+        [Fact]
+        public void A_glyph_the_font_does_not_have_is_never_given()
+        {
+            // cmap's glyphs below 0 or at GlyphCount (4) and past it are .notdef.
+            var font = new TrueTypeFont(SmallFontWith(("cmap", Cmap((3, 10, Format12(
+                (0x41, 0x41, 0xFFFFFFFF), (0x42, 0x42, 9999), (0x43, 0x44, 3)))))));
+            Assert.Equal(0, font.GlyphOf(0x41));
+            Assert.Equal(0, font.GlyphOf(0x42));
+            Assert.Equal(3, font.GlyphOf(0x43));
+            Assert.Equal(0, font.GlyphOf(0x44));
+
+            // A component may name the glyph itself, and is given; one at GlyphCount refuses the font.
+            byte[] glyf = SmallTable("glyf");
+            Put(glyf, 22, 2);   // glyph 2's first component, glyph 1, becomes glyph 2
+            Assert.Equal(new[] { 2, 3, 0 }, new TrueTypeFont(SmallFontWith(("glyf", glyf))).Components(2));
+            Put(glyf, 22, 4);
+            var past = new TrueTypeFont(SmallFontWith(("glyf", glyf)));
+            Refused(() => past.Components(2), "A composite glyph in the font's 'glyf' table names a glyph the font does not have.");
+        }
+
+        [Fact]
+        public void A_table_too_short_for_what_is_read_refuses_the_font()
+        {
+            // hhea without numberOfHMetrics, at 34.
+            NotRead(SmallFontWith(("hhea", SmallTable("hhea").Take(20).ToArray())), "The font's 'hhea' table is too short for what is read from it.");
+
+            // hhea counts no advance; hmtx holds fewer than its two advances, four bytes each.
+            byte[] none = SmallTable("hhea");
+            Put(none, 34, 0);
+            NotRead(SmallFontWith(("hhea", none)), "The font's 'hhea' table counts no advance widths.");
+            NotRead(SmallFontWith(("hmtx", SmallTable("hmtx").Take(7).ToArray())), "The font's 'hmtx' table is too short for what is read from it.");
+            Assert.Equal(600, new TrueTypeFont(SmallFontWith(("hmtx", SmallTable("hmtx").Take(8).ToArray()))).Advance(3));
+
+            // loca holds fewer than its five entries, short ones of two bytes and long ones of four.
+            const string locaTooShort = "The font's 'loca' table is too short for what is read from it.";
+            NotRead(SmallFontWith(("loca", SmallTable("loca").Take(9).ToArray())), locaTooShort);
+            byte[] longHead = SmallTable("head");
+            Put(longHead, 50, 1);
+            var longLoca = new byte[20];
+            Put32(longLoca, 0, 0, 0, 10, 54, 54);
+            NotRead(SmallFontWith(("head", longHead), ("loca", longLoca.Take(19).ToArray())), locaTooShort);
+            var longFont = new TrueTypeFont(SmallFontWith(("head", longHead), ("loca", longLoca)));
+            Assert.Equal(1, longFont.IndexToLocFormat);
+            Assert.Equal(44, longFont.GlyphData(2).Length);
+            Assert.Equal(new[] { 1, 3, 0 }, longFont.Components(2));
+
+            // A long loca entry past glyf, one of 0x80000000 or more included, or a range that runs backwards.
+            foreach (long[] entries in new[]
+            {
+                new long[] { 0xFFFFFFF0, 10 }, new long[] { 0xC0000000, 0 }, new long[] { 0x80000000, 0 },
+                new long[] { 0, 55 }, new long[] { 10, 0 },
+            })
+            {
+                Put32(longLoca, 0, entries);
+                var bad = new TrueTypeFont(SmallFontWith(("head", longHead), ("loca", longLoca)));
+                Refused(() => bad.GlyphData(0), GlyfTooShort);
+                Refused(() => bad.Components(0), GlyfTooShort);
+            }
+            Put32(longLoca, 0, 0, 54);
+            Assert.Equal(54, new TrueTypeFont(SmallFontWith(("head", longHead), ("loca", longLoca))).GlyphData(0).Length);
+
+            // A cmap subtable whose format is the table's last two bytes: what follows it passes the end, in format 4 and
+            // in format 12.
+            const string cmapTooShort = "The font's 'cmap' table is too short for what is read from it.";
+            var segments = new TrueTypeFont(SmallFontWith(("cmap", Cmap((3, 1, new byte[] { 0, 4 })))));
+            Refused(() => segments.GlyphOf(0x41), cmapTooShort);
+            var groups = new TrueTypeFont(SmallFontWith(("cmap", Cmap((3, 10, new byte[] { 0, 12 })))));
+            Refused(() => groups.GlyphOf(0x41), cmapTooShort);
+
+            // Glyph 2's last component says more follow, past the glyph's end.
+            byte[] glyf = SmallTable("glyf");
+            Put(glyf, 40, 0x00A0);
+            var runsOn = new TrueTypeFont(SmallFontWith(("glyf", glyf)));
+            Refused(() => runsOn.Components(2), GlyfTooShort);
+        }
+
+        [Fact]
+        public void The_cap_height_is_OS_2_s_from_version_2_on()
+        {
+            // An OS/2 of version 1 holds no sCapHeight, though this one has bytes at 88: the ascent stands in.
+            var os2 = new byte[96];
+            Put(os2, 0, 1);
+            Put(os2, 8, 4);      // fsType
+            Put(os2, 88, 700);   // where version 2 holds sCapHeight
+            var one = new TrueTypeFont(SmallFontWith(("OS/2", os2)));
+            Assert.Equal(800, one.CapHeight);
+            Assert.Equal(4, one.EmbeddingFlags);
+
+            Put(os2, 0, 2);
+            Assert.Equal(700, new TrueTypeFont(SmallFontWith(("OS/2", os2))).CapHeight);
         }
 
         /// <summary>The int16 at a glyph's first byte: numberOfContours, below 0 for a composite glyph.</summary>
@@ -313,6 +474,78 @@ namespace Platform.Tests.Drawing.Pdf
             byte[][] tables = { head, hhea, maxp, hmtx, loca, glyf, cmap };
             int[] kept = Enumerable.Range(0, names.Length).Where(i => tags.Length == 0 || tags.Contains(names[i])).ToArray();
             return Font(kept.Select(i => names[i]).ToArray(), kept.Select(i => tables[i]).ToArray());
+        }
+
+        /// <summary>
+        /// SmallFont with each table given in the place of its own of the same tag, and a tag it has not added after its
+        /// seven, so that cmap stays the last table unless another is added.
+        /// </summary>
+        private static byte[] SmallFontWith(params (string Tag, byte[] Table)[] changed)
+        {
+            var small = new TrueTypeFont(SmallFont());
+            var tags = small.Tags.ToList();
+            var tables = tags.Select(small.Table).ToList();
+            foreach ((string tag, byte[] table) in changed)
+            {
+                int at = tags.IndexOf(tag);
+                if (at >= 0) tables[at] = table;
+                else
+                {
+                    tags.Add(tag);
+                    tables.Add(table);
+                }
+            }
+            return Font(tags.ToArray(), tables.ToArray());
+        }
+
+        /// <summary>A copy of one of SmallFont's tables, to change and give back to SmallFontWith.</summary>
+        private static byte[] SmallTable(string tag) => new TrueTypeFont(SmallFont()).Table(tag);
+
+        /// <summary>A cmap of the subtables, each under its platform and encoding, in the order given.</summary>
+        private static byte[] Cmap(params (int Platform, int Encoding, byte[] Subtable)[] records)
+        {
+            var cmap = new byte[4 + 8 * records.Length + records.Sum(record => record.Subtable.Length)];
+            Put(cmap, 0, 0, records.Length);
+            int at = 4 + 8 * records.Length;
+            for (int i = 0; i < records.Length; i++)
+            {
+                Put(cmap, 4 + 8 * i, records[i].Platform, records[i].Encoding);
+                Put32(cmap, 8 + 8 * i, at);
+                records[i].Subtable.CopyTo(cmap, at);
+                at += records[i].Subtable.Length;
+            }
+            return cmap;
+        }
+
+        /// <summary>A format 4 subtable of one segment, startCode to endCode on the glyphs from glyph by idDelta, then 0xFFFF's.</summary>
+        private static byte[] Format4(int startCode, int endCode, int glyph)
+        {
+            var subtable = new byte[32];
+            Put(subtable, 0, 4, 32, 0, 4, 4, 1, 0);   // format, length, language, two segments, searchRange, entrySelector, rangeShift
+            Put(subtable, 14, endCode, 0xFFFF);       // endCode; the pad at 18 stays 0
+            Put(subtable, 20, startCode, 0xFFFF);     // startCode
+            Put(subtable, 24, glyph - startCode, 1);  // idDelta; idRangeOffset, at 28, stays 0
+            return subtable;
+        }
+
+        /// <summary>A format 12 subtable of the groups, each from startCharCode to endCharCode on the glyphs from startGlyphID.</summary>
+        private static byte[] Format12(params (long Start, long End, long Glyph)[] groups)
+        {
+            var subtable = new byte[16 + 12 * groups.Length];
+            Put(subtable, 0, 12, 0);                                        // format, reserved
+            Put32(subtable, 4, subtable.Length, 0, groups.Length);          // length, language, numGroups
+            for (int i = 0; i < groups.Length; i++) Put32(subtable, 16 + 12 * i, groups[i].Start, groups[i].End, groups[i].Glyph);
+            return subtable;
+        }
+
+        /// <summary>Writes each number as its four big-endian bytes, the form of a uint32 in a font.</summary>
+        private static void Put32(byte[] bytes, int at, params long[] numbers)
+        {
+            foreach (long number in numbers)
+            {
+                Put(bytes, at, (int)(number >> 16), (int)number);
+                at += 4;
+            }
         }
 
         /// <summary>A font of the tables, its directory in the order given; each record's checksum stays 0, as none is read.</summary>
