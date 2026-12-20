@@ -103,7 +103,7 @@ RibbonButton.Click → router.Execute("Download", "ENTITY_KEY|ROW_KEY")
 | `MENU_GROUP` | **متعدد** | عمود تجميع — كل عمود = مستوى تداخل، بترتيب `ORDINAL_POS` |
 
 **قواعد التحقق (`TableMetadataContext.ValidateCompleteness`):** تعمل على أي جدول به أدوار `MENU_*`
-(سواء وُسم `LIBRARY` أم لا):
+(سواء وُسم `DOCUMENT_LIBRARY` أم لا):
 - يتطلب `MENU_KEY` أو مفتاحاً أساسياً (وإلا **خطأ**).
 - تحذير عند غياب `MENU_URL`/`MENU_DRIVE_URL` أو `MENU_LABEL`.
 - تحذير عند تكرار أي دور مفرد على أكثر من عمود.
@@ -351,7 +351,7 @@ GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_K
 ### خطوات
 1. **بناء + تشغيل:** في Visual Studio اضغط **F5** (Debug) — يسجّل VSTO الإضافة ويفتح Excel.
    (أو بناء فقط: `MSBuild mbiXaddin.csproj /t:Build /p:Configuration=Debug`.)
-2. **تأكد من البيانات:** يجب أن يكون الكيان مُؤلَّفاً في الـ Google Sheet (تعريف LIBRARY + أدوار
+2. **تأكد من البيانات:** يجب أن يكون الكيان مُؤلَّفاً في الـ Google Sheet (تعريف DOCUMENT_LIBRARY + أدوار
    `MENU_*` + مصدر/ماب). اضغط زر **Data** لمزامنة الميتاداتا والبيانات.
 3. **افتح القائمة:** فعّل زر **Repository** (يُظهر التبويب) → مجموعة **Codes Library** → **Eurocodes**.
 4. **تحقّق بصرياً:**
