@@ -49,6 +49,18 @@ namespace mbi.platform.window
 
         /// <summary>A batch Excel took only in part (#555's PartlyWritten), said once (#147 item 4).</summary>
         public string PartlyWritten { get; set; } = Pending;
+
+        /// <summary>A row added in the window and waiting for Excel, to a screen reader (#147 item 24).</summary>
+        public string AddedRow { get; set; } = Pending;
+
+        /// <summary>A row deleted in the window and waiting for Excel, to a screen reader (#147 item 24).</summary>
+        public string DeletedRow { get; set; } = Pending;
+
+        /// <summary>The delete column's header, to a screen reader: the header shows no words (#147 N13).</summary>
+        public string DeleteColumn { get; set; } = "Delete";
+
+        /// <summary>A row's name to a screen reader while its key is blank, such as a row just added (#147 N11).</summary>
+        public string UnnamedRow { get; set; } = Pending;
     }
 
     /// <summary>What a row shown in the editor waits for Excel to do (#555: a batch written, waiting, or refused).</summary>
