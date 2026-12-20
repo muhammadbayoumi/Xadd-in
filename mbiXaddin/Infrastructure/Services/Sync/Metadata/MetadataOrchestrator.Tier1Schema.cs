@@ -9,8 +9,8 @@
  * split keeps behaviour identical by construction (no dependency threading, no call-site changes).
  *
  * Holds: EnsureOperationalTable, the Tier-1 table setup / fingerprint-based rebuild / integrity check,
- * the alert dedup-index + column ensures, PersistTier1ToSqlite / PersistTable, IsMetadataFresh, and the
- * entity<->row mapping (EntityToRow / ReadEntities).
+ * the alert dedup-index + column ensures, PersistTier1ToSqlite / PersistTable / RestoreCarriedRows,
+ * IsMetadataFresh, and the entity<->row mapping (EntityToRow / ReadEntities).
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
@@ -358,7 +358,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Stores the fetched TIER-1 lists in SQLite — ALL-OR-NOTHING inside one transaction, so a
         /// mid-persist crash/failure can never leave a table truncated-but-empty for the next
         /// offline boot (the previous generation stays intact on rollback).
-        /// Pass NULL for an optional list (views/ribbon/regions) to leave its cached table untouched.
+        /// Pass NULL for an optional list (views/ribbon/regions) to keep its cached rows: untouched on a normal run, and carried over by Tier1RowCarryOver when this run rebuilds the schema (#1085).
         /// SOURCE_URI is excluded from _SYS_DATA_SOURCES (security).
         /// Returns true only when the transaction COMMITTED.
         /// </summary>
@@ -384,9 +384,20 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
+                // An optional list that is NULL (its fetch failed) is the one a rebuild can empty for
+                // good: nothing refills it on this run. Its cached rows are taken before the rebuild,
+                // while the read connection still sees the old table, and put back right after it.
+                var cachedViews   = views == null          ? Tier1RowCarryOver.Capture(_db, "_SYS_EXPORT_VIEWS")    : null;
+                var cachedRibbon  = ribbonControls == null ? Tier1RowCarryOver.Capture(_db, "_SYS_RIBBON_CONTROLS") : null;
+                var cachedRegions = regions == null        ? Tier1RowCarryOver.Capture(_db, "_SYS_REGIONS")         : null;
+
                 // Fresh TIER-1 data is in hand, so a destructive rebuild is safe — and being inside
                 // the transaction, even a crash between rebuild and refill rolls back cleanly.
                 EnsureTier1Tables(allowDestructiveRebuild: true, insideCallerTransaction: true);
+
+                RestoreCarriedRows("_SYS_EXPORT_VIEWS", cachedViews);
+                RestoreCarriedRows("_SYS_RIBBON_CONTROLS", cachedRibbon);
+                RestoreCarriedRows("_SYS_REGIONS", cachedRegions);
 
                 PersistTable("_SYS_DEFINITIONS", defs.Select(e => EntityToRow(e)).ToList());
                 PersistTable("_SYS_SCHEMA_RULES", cols.Select(e => EntityToRow(e)).ToList());
@@ -415,6 +426,8 @@ namespace mbiXaddin.Infrastructure.Services
             catch (Exception ex)
             {
                 _db.Rollback();
+                // The rollback may have undone a rebuild: re-check the schema on the next persist (#1085).
+                _tier1TablesReady = false;
                 _log.LogError(
                     "Failed to persist TIER-1 data — transaction rolled back, cache left at the " +
                     "previous generation.", ex, SourceName);
@@ -445,6 +458,19 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogWarning(
                     $"[{tableName}] Partial insert: {inserted}/{rows.Count} rows (duplicates ignored by PK).",
                     SourceName);
+        }
+
+        /// <summary>
+        /// Puts an optional table's cached rows back after a schema rebuild (#1100), in the same
+        /// transaction as the rebuild. Tier1RowCarryOver writes nothing when there is nothing to carry
+        /// or the table was not emptied, and throws when the table could not be refilled: the throw is
+        /// left out, so the catch of PersistTier1ToSqlite rolls the whole persist back.
+        /// </summary>
+        private void RestoreCarriedRows(string tableName, List<Dictionary<string, object>> rows)
+        {
+            int n = Tier1RowCarryOver.Restore(_db, tableName, rows);
+            if (n > 0)
+                _log.LogInfo($"{tableName.TrimStart('_')}: the schema rebuild kept {n} cached row(s); this run's fetch failed.", SourceName);
         }
 
         /// <summary>

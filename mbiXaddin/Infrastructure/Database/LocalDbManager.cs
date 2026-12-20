@@ -696,6 +696,40 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         /// <summary>
+        /// Row count of a table, read on the WRITE connection, so it sees the caller's uncommitted
+        /// changes — which the read connection's ExecuteScalar does not (#1100). Returns -1 when the
+        /// count could not be read, a missing table included.
+        /// </summary>
+        public long CountRowsInTransaction(string tableName)
+            => WriteOp(() => CountRowsInternal(tableName), -1L, $"CountRowsInTransaction('{tableName}')");
+
+        /// <summary>
+        /// Column names of a table via PRAGMA table_info (case-insensitive set), read on the WRITE
+        /// connection, so it sees the caller's uncommitted changes — which the read connection's
+        /// <see cref="GetTableColumnNames"/> does not (#1100). Empty set when the table does not exist.
+        /// </summary>
+        public HashSet<string> GetTableColumnNamesInTransaction(string tableName)
+        {
+            var empty = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(tableName)) return empty;
+
+            return WriteOp(() =>
+            {
+                var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                // PRAGMA cannot take a parameter for the identifier — SqlIdentifier bracket-quotes it
+                // (trims + strips ']') so a hostile/typo name cannot break out of the brackets.
+                using (var cmd = BuildCommand($"PRAGMA table_info({SqlIdentifier.BracketQuote(tableName)});"))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                        columns.Add(reader.GetString(1));   // PRAGMA column 1 = "name"
+                }
+                return columns;
+            }, empty, $"GetTableColumnNamesInTransaction('{tableName}')");
+        }
+
+        /// <summary>
         /// Deletes all rows from a table without dropping it.
         /// </summary>
         public bool TruncateTable(string tableName)
