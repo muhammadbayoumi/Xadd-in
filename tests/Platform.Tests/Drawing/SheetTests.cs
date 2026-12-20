@@ -92,8 +92,10 @@ namespace Platform.Tests.Drawing
             var taken = new Viewport("v", MakeScene(0.25), PaperTransform.AtRatio(paper, 50, 0.25, centre));
             Assert.Equal(0.25, taken.Transform.VerticalExaggeration, Digits);
 
-            Assert.Equal("transform", Assert.Throws<ArgumentException>(
-                () => new Viewport("v", MakeScene(1), PaperTransform.AtRatio(paper, 50, 2, centre))).ParamName);
+            var steeper = Assert.Throws<ArgumentException>(
+                () => new Viewport("v", MakeScene(1), PaperTransform.AtRatio(paper, 50, 2, centre)));
+            Assert.Equal("transform", steeper.ParamName);
+            Assert.StartsWith("The viewport draws y 2 times x, and the scene 1 times.", steeper.Message);
             Assert.Equal("transform", Assert.Throws<ArgumentException>(
                 () => new Viewport("v", MakeScene(0.25), PaperTransform.AtRatio(paper, 50, 1, centre))).ParamName);
         }
@@ -174,10 +176,30 @@ namespace Platform.Tests.Drawing
             Assert.Equal("viewports", outside.ParamName);
             Assert.Contains("\"elevation\"", outside.Message);
 
+            var outsideSecond = Assert.Throws<ArgumentException>(
+                () => new Sheet(SheetSize.A3, new[] { Viewport.PaperSpace("paper", scene, SheetSize.A3), elevation }));
+            Assert.Equal("viewports", outsideSecond.ParamName);
+            Assert.Contains("\"elevation\"", outsideSecond.Message);
+
             var whole = new Sheet(SheetSize.A3, new[] { Viewport.PaperSpace("paper", scene, SheetSize.A3) });
             Assert.Single(whole.Viewports);
+            Assert.Same(SheetSize.A3, whole.Size);
 
             Assert.Equal("id", Assert.Throws<ArgumentNullException>(() => whole.Find(null)).ParamName);
+        }
+
+        [Fact]
+        public void A_sheet_compares_viewport_ids_ordinal()
+        {
+            Scene scene = MakeScene();
+            Viewport lower = Viewport.PaperSpace("a", scene, SheetSize.A2);
+            Viewport upper = Viewport.PaperSpace("A", scene, SheetSize.A2);
+
+            var sheet = new Sheet(SheetSize.A2, new[] { lower, upper });
+
+            Assert.Equal(2, sheet.Viewports.Count);
+            Assert.Same(lower, sheet.Find("a"));
+            Assert.Same(upper, sheet.Find("A"));
         }
     }
 }
