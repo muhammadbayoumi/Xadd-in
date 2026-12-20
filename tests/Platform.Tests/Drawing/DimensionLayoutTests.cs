@@ -185,7 +185,12 @@ namespace Platform.Tests.Drawing
 
             Are(parts, Pile,
                 line => Line(line, P(-0.017888544, 0.017888544), P(-0.760772413, 0.760772413), 1, 1e-8),
-                IsLine, IsLine, IsLine, IsLine, IsText);
+                IsLine, IsLine,
+                // The tick at a = (-0.7071, 0.7071) is 45° to the line on the device, not in the scene: the line runs
+                // (50, -100) px, so u = (0.4472, -0.8944), v = (-0.8944, -0.4472), and 4 px of u + v is (-1.7889, -5.3666) px,
+                // which is (-0.035777, 0.053666) m (the #1150 gate's hand-worked numbers).
+                line => Line(line, P(-0.671329694, 0.653441150), P(-0.742883869, 0.760772413), 1.6, 1e-8),
+                IsLine, IsText);
         }
 
         [Fact]
