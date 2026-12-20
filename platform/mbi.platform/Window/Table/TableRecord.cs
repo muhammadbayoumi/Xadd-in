@@ -28,9 +28,11 @@ namespace mbi.platform.window
         internal const string UnitHeader = "Unit or other choices";
         internal const string SourceHeader = "Source";
 
-        // Logical px: the page's gutter, the gap above a heading, and between the heading's line and the grid.
+        // Logical px. Above a section's heading and under it: Claude's Settings sheet, its h3's margin 22px 0 2px (Oxygen
+        // drafts/mbi-window/mock-up/index.html:144, measured from Claude's app). Between the heading's line and the grid:
+        // the table's own caption gap (TableView.LookCaption, 8). The page's body gives the gutter, as for a table.
         private const int Gutter = 0;
-        private const int SectionGap = 20;
+        private const int SectionGap = 22;
         private const int LineGap = 2;
         private const int GridGap = 8;
         // Between the choices the Unit cell lists.
