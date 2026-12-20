@@ -254,6 +254,11 @@
         "offline": "_library/cloud-offline.png",
         "failed": "_library/file-alert.png"
       }
+    },
+    {
+      "ControlName": "btnRebarX",
+      "FileName": "btnRebarX/rebarx.png",
+      "ForceRefresh": true
     }
   ]
 }
