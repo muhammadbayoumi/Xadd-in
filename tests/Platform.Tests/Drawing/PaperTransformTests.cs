@@ -34,8 +34,11 @@ namespace Platform.Tests.Drawing
             Near(20, paper.ScaleUp);
             Near(new Point2(250, 200), paper.ToPaper(Grid));
             Near(new Point2(270, 210), paper.ToPaper(new Point2(Grid.X + 1, Grid.Y + 0.5)));
-            // A millimetre of the scene keeps its place at grid coordinates.
-            Near(new Point2(250.02, 200), paper.ToPaper(new Point2(Grid.X + 0.001, Grid.Y)));
+            // A millimetre of the scene keeps its place at grid coordinates: within what the point itself holds, an ulp of
+            // 2.7 million metres (4.66e-10 m), which is 9.3e-9 mm at 1:50.
+            Point2 placed = paper.ToPaper(new Point2(Grid.X + 0.001, Grid.Y));
+            Assert.True(Math.Abs(placed.X - 250.02) <= 20 * 4.66e-10, "Expected 250.02, got " + placed.X.ToString("R") + ".");
+            Near(200, placed.Y);
         }
 
         [Fact]
