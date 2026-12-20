@@ -13,7 +13,8 @@ namespace RebarX.UI.Tests
     /// <summary>
     /// RebarX's window content, R4 steps 1 to 2c (#310): the first open of a workbook without RebarX's tables, the tree of
     /// a workbook with them and the headings its pages sit under, Recognize, which reads the workbook again and shows
-    /// what it holds now, and the tree's one item in the status line, Calculate (whose press CalculateTests cover).
+    /// what it holds now, and the tree's one item in the status line, Calculate (whose press CalculateTests cover). The
+    /// side pane's Drawing tab, whose body only a window's canvases fill, is DrawingTabTests'.
     /// The page bodies are the window's tables, which only a window makes: PageBodyTests make them in a window never
     /// shown, and the gallery's RebarX scenarios draw them (tools/gallery/RebarXScenarios.cs).
     /// </summary>
@@ -146,6 +147,8 @@ namespace RebarX.UI.Tests
                 Assert.Null(content.CreatePageBody("any"));
                 Assert.Null(content.CreatePageBody(null));
                 Assert.Null(content.CreateTabBody("any"));
+                // The Drawing tab's canvases are made only in a window too.
+                Assert.Throws<InvalidOperationException>(() => content.CreateTabBody("rebarx.drawing"));
                 Assert.Same(mbi.platform.validation.FindingSet.Empty, content.ValidateAsync(null, CancellationToken.None).Result);
             }
         }
