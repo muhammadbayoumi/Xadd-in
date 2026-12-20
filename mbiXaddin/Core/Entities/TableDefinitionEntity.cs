@@ -37,32 +37,88 @@ namespace mbiXaddin.Core.Entities
     // ============================================================
 
     /// <summary>
-    /// Defines the functional role of an entity in the system.
-    /// Used in: SYS_DEFINITIONS.ENTITY_TYPE
+    /// The kind of table (SYS_DEFINITIONS.ENTITY_TYPE). A kind exists only because the add-in treats it
+    /// differently (#829). Names written before the four kinds are read through EntityTypeNames.
     /// </summary>
     public enum EntityType
     {
-        /// <summary>Cost table — contains prices or financial rates.</summary>
-        COST,
-        /// <summary>Performance table — productivity rates and execution times.</summary>
-        PERF,
-        /// <summary>Reference table — static lookup data.</summary>
-        REF,
-        /// <summary>Comparison table — aggregates data from multiple sources for the same item.</summary>
-        COMP,
-        /// <summary>Conversion table — exchange rates or unit conversions.</summary>
+        /// <summary>Prices. Warns when no column has SEMANTIC_ROLE=PRICE.</summary>
+        PRICE_LIST,
+        /// <summary>Exchange rates or unit conversions. Fails without CONV_SOURCE, CONV_TARGET and CONV_FACTOR.</summary>
         CONVERSION,
-        /// <summary>Cost engine table — used directly in calculations.</summary>
-        COST_ENG,
-        /// <summary>Audit table — tracks operations and changes.</summary>
-        AUDIT,
-        /// <summary>Assembly table — execution methods for compound items.</summary>
-        ASSEMBLY,
+        /// <summary>Files opened from a menu. Checks its MENU_* columns.</summary>
+        DOCUMENT_LIBRARY,
+        /// <summary>Every other table: lookups, directories, settings. No check of its own.</summary>
+        REFERENCE
+    }
 
-        /// <summary>Document library — rows are files (PDF/etc.) rendered as an N-level menu and opened via the OS, not Excel. Columns are tagged with MENU_* semantic roles.</summary>
-        LIBRARY,
+    /// <summary>
+    /// Reads ENTITY_TYPE names (#829). The one list of the names written before the four kinds:
+    /// TsvParser (the config sheet) and EntityTypeConverter (the local cache) both read it.
+    /// </summary>
+    public static class EntityTypeNames
+    {
+        /// <summary>Each old name and the kind it is read as. CONVERSION kept its name, so it is not here.</summary>
+        public static readonly IReadOnlyDictionary<string, EntityType> Legacy =
+            new Dictionary<string, EntityType>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "COST", EntityType.PRICE_LIST },
+                { "COST_ENG", EntityType.PRICE_LIST },
+                { "LIBRARY", EntityType.DOCUMENT_LIBRARY },
+                { "REF", EntityType.REFERENCE },
+                { "SYSTEM", EntityType.REFERENCE },
+                { "ASSEMBLY", EntityType.REFERENCE },
+                { "PERF", EntityType.REFERENCE },
+                { "COMP", EntityType.REFERENCE },
+                { "AUDIT", EntityType.REFERENCE }
+            };
 
-        SYSTEM
+        /// <summary>
+        /// Reads one name: a kind's own name or an old name, in any letter case, spaces at either end
+        /// ignored. A blank, a number, a comma list or an unknown name returns false.
+        /// </summary>
+        public static bool TryRead(string raw, out EntityType kind)
+        {
+            kind = default(EntityType);
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string name = raw.Trim();
+            if (name.IndexOf(',') >= 0 || char.IsDigit(name[0]) || name[0] == '-' || name[0] == '+')
+                return false;
+            if (Legacy.TryGetValue(name, out kind)) return true;
+            return Enum.TryParse(name, true, out kind) && Enum.IsDefined(typeof(EntityType), kind);
+        }
+    }
+
+    /// <summary>
+    /// ENTITY_TYPE in JSON, which is how the local cache is read back. Reads a kind's name or an old
+    /// name through EntityTypeNames.TryRead, so a cache written before the four kinds still loads (#829).
+    /// Writes the kind's name.
+    /// </summary>
+    public sealed class EntityTypeConverter : JsonConverter
+    {
+        public override bool CanConvert(Type objectType) =>
+            (Nullable.GetUnderlyingType(objectType) ?? objectType) == typeof(EntityType);
+
+        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        {
+            if (reader.TokenType == JsonToken.Null) return null;
+            if (reader.TokenType == JsonToken.String)
+            {
+                string raw = (string)reader.Value;
+                if (string.IsNullOrWhiteSpace(raw)) return null;
+                EntityType kind;
+                if (EntityTypeNames.TryRead(raw, out kind)) return kind;
+            }
+            throw new JsonSerializationException(
+                "ENTITY_TYPE '" + reader.Value + "' is not one of " +
+                string.Join(", ", Enum.GetNames(typeof(EntityType))) + ".");
+        }
+
+        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        {
+            if (value == null) writer.WriteNull();
+            else writer.WriteValue(value.ToString());
+        }
     }
 
     /// <summary>
@@ -149,11 +205,11 @@ namespace mbiXaddin.Core.Entities
         public string DISPLAY_NAME { get; set; } = string.Empty;
 
         /// <summary>
-        /// Entity type — determines how the engine processes this table.
-        /// Allowed: COST | PERF | REF | COMP | CONVERSION | COST_ENG | AUDIT | ASSEMBLY
+        /// The kind of table: PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY or REFERENCE (#829).
+        /// Names written before the four kinds are read too (EntityTypeNames).
         /// </summary>
         [JsonProperty("ENTITY_TYPE")]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonConverter(typeof(EntityTypeConverter))]
         public EntityType? ENTITY_TYPE { get; set; }
 
         /// <summary>
@@ -368,8 +424,7 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Is this entity cost-related?</summary>
         [JsonIgnore]
         public bool IsCostRelated =>
-            ENTITY_TYPE == EntityType.COST ||
-            ENTITY_TYPE == EntityType.COST_ENG;
+            ENTITY_TYPE == EntityType.PRICE_LIST;
 
         /// <summary>Is this a currency or unit conversion table?</summary>
         [JsonIgnore]

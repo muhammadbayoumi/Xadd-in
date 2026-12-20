@@ -255,7 +255,7 @@ namespace Core.Tests
             {
                 ENTITY_KEY = key,
                 DISPLAY_NAME = key,
-                ENTITY_TYPE = EntityType.REF,
+                ENTITY_TYPE = EntityType.REFERENCE,
                 LICENSE_TIER = tier,
                 IS_ACTIVE = true
             };
