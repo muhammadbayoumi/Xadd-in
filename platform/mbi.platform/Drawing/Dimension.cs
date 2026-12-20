@@ -83,13 +83,13 @@ namespace mbi.platform.drawing
             if (view == null) throw new ArgumentNullException(nameof(view));
 
             // Zoomed so far out that an overshoot's 6 DIP, the furthest a part reaches past the points in either axis,
-            // carries a point past the scene's edge, or so that the dimension line is shorter on the device than any
-            // tick can take a direction from, the dimension is far under a pixel: it draws nothing (#1208 gate, MUST-1).
+            // carries a point past the scene's edge, the dimension is far under a pixel: it draws nothing (#1208 gate,
+            // MUST-1). Past this test the device scale is at least 6e-9, where a line of LeastLength or more stays long
+            // enough on the device for its ticks to take a direction (the hair case in DimensionTests).
             (Point2 A, Point2 B) ends = DimensionLayout.Ends(From, To, Offset);
             double reach = DimensionLayout.OvershootDip * view.Dpi / 96 / Math.Min(view.Scale, view.ScaleUp);
             double far = Math.Max(Math.Max(Far(From), Far(To)), Math.Max(Far(ends.A), Far(ends.B)));
-            double across = Math.Abs(ends.B.X - ends.A.X) * view.Scale, up = Math.Abs(ends.B.Y - ends.A.Y) * view.ScaleUp;
-            if (far + reach > Scene.MostCoordinate || Math.Max(across, up) < LeastDevice) return new Primitive[0];
+            if (far + reach > Scene.MostCoordinate) return new Primitive[0];
             return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, Role, view);
         }
 
@@ -97,10 +97,6 @@ namespace mbi.platform.drawing
         // device, squared and rooted in double, and a length that underflows when squared leaves them none: the parts then
         // hold points that are not numbers. At the least scale a view draws (ViewTransform.LeastScale), the square root of
         // double.Epsilon metres is the least whose square is not 0.
-        // The shortest dimension line, in device pixels, that Parts lays out: far under a pixel, and far over the
-        // length whose square underflows.
-        private const double LeastDevice = 1e-100;
-
         private static double Far(Point2 point) => Math.Max(Math.Abs(point.X), Math.Abs(point.Y));
 
         private static readonly double LeastLength = Math.Sqrt(double.Epsilon) / ViewTransform.LeastScale;
