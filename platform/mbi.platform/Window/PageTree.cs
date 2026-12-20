@@ -258,6 +258,28 @@ namespace mbi.platform.window
             else Choose(e.Node);
         }
 
+        // A double-click is two presses: the first already folded the row above, so Windows' own toggle on NM_DBLCLK would
+        // fold it back and leave the row where it started (#1038's gate, code quality SHOULD-1). A nonzero answer to the
+        // reflected NM_DBLCLK tells the tree to skip its default processing; WinForms raises NodeMouseDoubleClick apart, from
+        // WM_LBUTTONDBLCLK, so nothing else is lost.
+        protected override void WndProc(ref Message m)
+        {
+            if (IsDoubleClickNotice(m))
+            {
+                m.Result = (IntPtr)1;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private const int ReflectedNotify = 0x2000 + 0x004E; // WM_REFLECT + WM_NOTIFY
+        private const int DoubleClickCode = -3; // NM_DBLCLK
+
+        // NMHDR is { HWND hwndFrom; UINT_PTR idFrom; UINT code; }: the code sits after two pointer-sized fields.
+        internal static bool IsDoubleClickNotice(Message m) =>
+            m.Msg == ReflectedNotify && m.LParam != IntPtr.Zero
+            && System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) == DoubleClickCode;
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
@@ -300,7 +322,7 @@ namespace mbi.platform.window
             Invalidate();
         }
 
-        private void SetHot(TreeNode node)
+        internal void SetHot(TreeNode node)
         {
             if (node == _hot) return;
             TreeNode old = _hot;
@@ -332,52 +354,66 @@ namespace mbi.platform.window
         {
             base.OnDrawNode(e);
             if (e.Node == null || e.Bounds.IsEmpty) return;
-            Rectangle row = new Rectangle(0, e.Bounds.Top, ClientSize.Width, ItemHeight);
             bool selected = (e.State & TreeNodeStates.Selected) != 0;
-            bool open = IsOpenRow(e.Node);
-            bool hot = e.Node == _hot;
-            Color? fill = RowFill(open, hot);
+            DrawRow(e.Graphics, e.Node, e.Bounds.Top, ShowsRing(selected, Focused, ShowFocusCues));
+        }
+
+        /// <summary>
+        /// Whether a row shows B1a's focus ring: the selected row, while the tree has the keyboard focus and Windows shows
+        /// focus cues (WindowRenderer.DrawFocus; WCAG 2.2, 2.4.7).
+        /// </summary>
+        internal static bool ShowsRing(bool selected, bool focused, bool cues) => selected && focused && cues;
+
+        /// <summary>
+        /// Draws one row at <paramref name="top"/>: the ground, the fill on the open page's row and the row under the pointer,
+        /// a group's icon, the fold chevron or the count sign at the end, the words, and the focus ring when
+        /// <paramref name="ring"/> says so. <see cref="OnDrawNode"/> draws every row through it; the tests draw a row the same way.
+        /// </summary>
+        internal void DrawRow(Graphics graphics, TreeNode node, int top, bool ring)
+        {
+            Rectangle row = new Rectangle(0, top, ClientSize.Width, ItemHeight);
+            Color? fill = RowFill(IsOpenRow(node), node == _hot);
             Color fore = fill.HasValue ? _theme.HoverForeground : _theme.Foreground;
             Color icon = fill.HasValue ? _theme.IconHover : _theme.IconForeground;
             Rectangle box = FillBox(row);
 
-            using (var ground = new SolidBrush(_theme.Background)) e.Graphics.FillRectangle(ground, row);
+            using (var ground = new SolidBrush(_theme.Background)) graphics.FillRectangle(ground, row);
             if (fill.HasValue)
-                using (var brush = new SolidBrush(fill.Value)) e.Graphics.FillRectangle(brush, box);
+                using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);
 
-            string glyph = GlyphOf(e.Node);
-            if (glyph != null) e.Graphics.DrawImage(Icon(glyph, icon), IconBox(row));
+            string glyph = GlyphOf(node);
+            if (glyph != null) graphics.DrawImage(Icon(glyph, icon), IconBox(row));
 
             // The end of the row: the fold chevron where the row holds rows, the sign where a page has a count.
             int end = box.Right;
-            if (e.Node.Nodes.Count > 0)
+            if (node.Nodes.Count > 0)
             {
                 Rectangle chevron = ChevronBox(row);
-                e.Graphics.DrawImage(Icon(e.Node.IsExpanded ? "chevron-down" : "chevron-right", icon), chevron);
+                graphics.DrawImage(Icon(node.IsExpanded ? "chevron-down" : "chevron-right", icon), chevron);
                 end = chevron.Left;
             }
-            string sign = SignOf(e.Node);
+            string sign = SignOf(node);
             if (sign != null)
             {
                 Rectangle signBox = SignBox(row);
-                TextRenderer.DrawText(e.Graphics, sign, _signText, signBox, fore,
+                TextRenderer.DrawText(graphics, sign, _signText, signBox, fore,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 end = signBox.Left;
             }
 
-            int left = WordsLeft(e.Node);
+            int left = WordsLeft(node);
             var words = new Rectangle(left, row.Top, Math.Max(0, end - left), row.Height);
             // B1a's words' format (ToolStrip's: left, centred, with TextRenderer's own padding), cut with an ellipsis.
-            TextRenderer.DrawText(e.Graphics, e.Node.Text, Font, words, fore,
+            TextRenderer.DrawText(graphics, node.Text, Font, words, fore,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
                 | TextFormatFlags.SingleLine);
 
             // Keyboard focus: B1a's ring, 2 DIP in the pack's ring role round the fill's box (WindowRenderer.DrawFocus).
-            if (selected && Focused && ShowFocusCues)
+            if (ring)
             {
                 int width = Math.Max(1, Scale(2));
                 using (var pen = new Pen(_theme.Focus, width) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
-                    e.Graphics.DrawRectangle(pen, box);
+                    graphics.DrawRectangle(pen, box);
             }
         }
 

@@ -520,6 +520,196 @@ namespace Platform.Tests.Window
                 }
         }
 
+        // A click already folds a parent row, so the tree answers the reflected NM_DBLCLK with 1 and Windows skips its own
+        // toggle: a double-click folds once, not twice back to where it was (#1038's gate, code quality SHOULD-1).
+        [Theory]
+        [InlineData(-3, 1)]  // NM_DBLCLK: handled, default toggle skipped
+        [InlineData(-2, 0)]  // NM_CLICK: passed on
+        public void A_double_click_notice_is_answered_so_Windows_does_not_toggle_again(int code, int expected)
+        {
+            IntPtr header = System.Runtime.InteropServices.Marshal.AllocHGlobal(3 * IntPtr.Size);
+            try
+            {
+                System.Runtime.InteropServices.Marshal.WriteIntPtr(header, 0, IntPtr.Zero);
+                System.Runtime.InteropServices.Marshal.WriteIntPtr(header, IntPtr.Size, IntPtr.Zero);
+                System.Runtime.InteropServices.Marshal.WriteInt32(header, 2 * IntPtr.Size, code);
+                var m = Message.Create(IntPtr.Zero, 0x2000 + 0x004E, IntPtr.Zero, header);
+                Assert.Equal(expected == 1, PageTree.IsDoubleClickNotice(m));
+                if (expected == 1)
+                    using (var tree = new PageTree(Dark))
+                    {
+                        // Only the handled notice is sent: a passed-on one would reach the native tree, which no test creates.
+                        var args = new object[] { m };
+                        typeof(PageTree).GetMethod("WndProc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                            .Invoke(tree, args);
+                        Assert.Equal((IntPtr)1, ((Message)args[0]).Result);
+                    }
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(header); }
+        }
+
+        // B1b's focus ring is B1a's: only on the selected row while the tree has the focus and Windows shows focus cues.
+        [Fact]
+        public void The_focus_ring_shows_only_on_the_selected_row_while_focused_with_cues()
+        {
+            foreach (bool selected in new[] { false, true })
+                foreach (bool focused in new[] { false, true })
+                    foreach (bool cues in new[] { false, true })
+                        Assert.Equal(selected && focused && cues, PageTree.ShowsRing(selected, focused, cues));
+        }
+
+        private static Bitmap DrawRowOf(PageTree tree, TreeNode node, bool ring, int width = 320)
+        {
+            var bitmap = new Bitmap(width, tree.ItemHeight);
+            using (Graphics g = Graphics.FromImage(bitmap)) tree.DrawRow(g, node, 0, ring);
+            return bitmap;
+        }
+
+        private static PageTree TreeOf(WindowTheme theme, int dpi, WindowContent content)
+        {
+            var tree = new PageTree(theme);
+            tree.ApplyDpi(dpi);
+            tree.Size = new Size(320, 300);
+            tree.Fill(content);
+            return tree;
+        }
+
+        private static bool AllAre(Bitmap bitmap, Rectangle box, Color colour)
+        {
+            for (int x = box.Left; x < box.Right; x++)
+                for (int y = box.Top; y < box.Bottom; y++)
+                    if (bitmap.GetPixel(x, y).ToArgb() != colour.ToArgb()) return false;
+            return true;
+        }
+
+        // The ring is B1a's: 2 DIP in the pack's ring role, inset round the fill's box, and never Windows' highlight in a
+        // pack (#1027; #1038's gate, tests MUST-1). Without the ring the box's edge is the ground.
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void The_focus_ring_is_drawn_2_DIP_in_the_ring_colour_round_the_fill(int dpi)
+        {
+            foreach (WindowTheme theme in new[] { Dark, WindowTheme.From(PackRegistry.ClayLight), WindowTheme.Contrast() })
+                using (PageTree tree = TreeOf(theme, dpi, RebarX()))
+                {
+                    TreeNode node = tree.Find("rebarx.inputs");
+                    Rectangle box = tree.FillBox(new Rectangle(0, 0, 320, tree.ItemHeight));
+                    int width = Math.Max(1, DpiScale.ToPixels(2, dpi));
+                    int middle = tree.ItemHeight / 2;
+                    using (Bitmap ringed = DrawRowOf(tree, node, true))
+                    {
+                        Assert.Equal(theme.Focus.ToArgb(), ringed.GetPixel(box.Left, middle).ToArgb());
+                        Assert.Equal(theme.Focus.ToArgb(), ringed.GetPixel(box.Left + width - 1, middle).ToArgb());
+                        Assert.Equal(theme.Background.ToArgb(), ringed.GetPixel(box.Left + width, middle).ToArgb());
+                        Assert.Equal(theme.Focus.ToArgb(), ringed.GetPixel(box.Left + 4 * width, box.Top).ToArgb());
+                        Assert.True(AllAre(ringed, new Rectangle(0, 0, box.Left, tree.ItemHeight), theme.Background));
+                        if (theme.Focus.ToArgb() != SystemColors.Highlight.ToArgb())
+                            for (int x = 0; x < ringed.Width; x++)
+                                for (int y = 0; y < ringed.Height; y++)
+                                    Assert.NotEqual(SystemColors.Highlight.ToArgb(), ringed.GetPixel(x, y).ToArgb());
+                    }
+                    using (Bitmap plain = DrawRowOf(tree, node, false))
+                    {
+                        Assert.Equal(theme.Background.ToArgb(), plain.GetPixel(box.Left, middle).ToArgb());
+                        Assert.Equal(theme.Background.ToArgb(), plain.GetPixel(box.Left + 4 * width, box.Top).ToArgb());
+                    }
+                }
+        }
+
+        private static WindowContent RebarXWithMark(string glyph)
+        {
+            var inputs = new WindowPage("rebarx.inputs", "Inputs");
+            var piles = new PageElement("rebarx.piles", "Piles", new[] { inputs });
+            return new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }, glyph) });
+        }
+
+        // A group's mark is drawn in the icon column; a group with none, or with a name the window has no icon for, leaves
+        // the column empty (#1027; #1038's gate, tests SHOULD-2).
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void A_group_s_mark_is_drawn_in_the_icon_column_and_an_unknown_one_is_not(int dpi)
+        {
+            foreach (string glyph in new[] { "rebarx", null, "no-such-icon" })
+                using (PageTree tree = TreeOf(Dark, dpi, RebarXWithMark(glyph)))
+                {
+                    TreeNode group = tree.Find("rebarx");
+                    Assert.Equal(glyph == "rebarx" ? "rebarx" : null, PageTree.GlyphOf(group));
+                    Rectangle column = tree.IconBox(new Rectangle(0, 0, 320, tree.ItemHeight));
+                    using (Bitmap row = DrawRowOf(tree, group, false))
+                        Assert.Equal(glyph != "rebarx", AllAre(row, column, Dark.Background));
+                }
+        }
+
+        private static Bitmap Reference(string icon, WindowTheme theme, int dpi, Size size)
+        {
+            var bitmap = new Bitmap(size.Width, size.Height);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            using (Bitmap image = LucideIcons.Draw(icon, theme.IconForeground, dpi))
+            {
+                g.Clear(theme.Background);
+                g.DrawImage(image, new Rectangle(Point.Empty, size));
+            }
+            return bitmap;
+        }
+
+        // A row that holds rows shows its fold chevron at the row's end, down while open and right while folded, never in
+        // the icon column; its words stop before the chevron, however long (#1027; #1038's gate, tests SHOULD-3).
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void A_parent_row_s_chevron_sits_at_its_end_and_follows_its_fold(int dpi)
+        {
+            using (PageTree tree = TreeOf(Dark, dpi, RebarX()))
+            {
+                TreeNode element = tree.Find("rebarx.piles");
+                element.Text = string.Concat(Enumerable.Repeat("Piles and pile caps ", 12));
+                Rectangle line = new Rectangle(0, 0, 320, tree.ItemHeight);
+                Rectangle chevron = tree.ChevronBox(line);
+                Rectangle box = tree.FillBox(line);
+                foreach (bool open in new[] { true, false })
+                {
+                    if (open) element.Expand(); else element.Collapse();
+                    using (Bitmap row = DrawRowOf(tree, element, false))
+                    using (Bitmap expected = Reference(open ? "chevron-down" : "chevron-right", Dark, dpi, chevron.Size))
+                    {
+                        for (int x = 0; x < chevron.Width; x++)
+                            for (int y = 0; y < chevron.Height; y++)
+                                Assert.Equal(expected.GetPixel(x, y).ToArgb(), row.GetPixel(chevron.Left + x, chevron.Top + y).ToArgb());
+                        Assert.True(AllAre(row, Rectangle.FromLTRB(chevron.Right, 0, box.Right, tree.ItemHeight), Dark.Background));
+                        Assert.True(AllAre(row, tree.IconBox(line), Dark.Background));
+                    }
+                }
+            }
+        }
+
+        // The row under the pointer takes the hover fill, set by the pointer's move and cleared when it leaves (#1027;
+        // #1038's gate, tests SHOULD-4).
+        [Fact]
+        public void The_row_under_the_pointer_is_filled_and_the_pointer_s_move_finds_it()
+        {
+            using (PageTree tree = TreeOf(Dark, 96, RebarX()))
+            {
+                TreeNode node = tree.Find("rebarx.inputs");
+                Rectangle box = tree.FillBox(new Rectangle(0, 0, 320, tree.ItemHeight));
+                int middle = tree.ItemHeight / 2;
+                tree.SetHot(node);
+                using (Bitmap hot = DrawRowOf(tree, node, false))
+                    Assert.Equal(Dark.Hover.ToArgb(), hot.GetPixel(box.Left + 1, middle).ToArgb());
+                tree.SetHot(null);
+                using (Bitmap rest = DrawRowOf(tree, node, false))
+                    Assert.Equal(Dark.Background.ToArgb(), rest.GetPixel(box.Left + 1, middle).ToArgb());
+
+                IntPtr unused = tree.Handle;
+                tree.ExpandAll();
+                Rectangle bounds = node.Bounds;
+                Assert.False(bounds.IsEmpty);
+                typeof(TreeView).GetMethod("OnMouseMove", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(tree, new object[] { new MouseEventArgs(MouseButtons.None, 0, 200, bounds.Top + bounds.Height / 2, 0) });
+                Assert.Same(node, tree.HotRow);
+            }
+        }
+
         // B1b follows where WinForms actually draws B1a's icons and words, which is not where the places' padding asks: the
         // sidebar hands the tree the positions B1a's renderer reports, at the DPI (#1027).
         [Theory]
@@ -533,12 +723,31 @@ namespace Platform.Tests.Window
                 sidebar.ApplyDpi(dpi);
                 sidebar.PerformLayout();
                 int icon = 0, words = 0;
+                ToolStripItem placed = null;
                 var renderer = (WindowRenderer)sidebar.TopBlock.Renderer;
-                renderer.IconPlaced += (item, left) => icon = left;
+                renderer.IconPlaced += (item, left) => { icon = left; placed = item; };
                 renderer.WordsPlaced += (item, left) => words = left;
-                using (var bitmap = new Bitmap(320, 600)) sidebar.TopBlock.DrawToBitmap(bitmap, new Rectangle(0, 0, 320, 600));
-
-                Assert.True(icon > 0 && words > icon);
+                using (var bitmap = new Bitmap(320, 600))
+                {
+                    sidebar.TopBlock.DrawToBitmap(bitmap, new Rectangle(0, 0, 320, 600));
+                    Assert.True(icon > 0 && words > icon);
+                    // The reported places are where B1a's ink really starts, not only what the events say: the icon's
+                    // first drawn pixel lies within a third of the 16 box after the icon's left, and the words' first
+                    // pixel within TextRenderer's own padding after the words' box starts (#1038's gate, tests SHOULD-1).
+                    Rectangle band = placed.Bounds;
+                    int ground = bitmap.GetPixel(band.Left + 1, band.Top + 1).ToArgb();
+                    int FirstInk(int from, int to)
+                    {
+                        for (int x = from; x < to; x++)
+                            for (int y = band.Top; y < band.Bottom; y++)
+                                if (bitmap.GetPixel(x, y).ToArgb() != ground) return x;
+                        return -1;
+                    }
+                    int iconInk = FirstInk(band.Left + 2, words);
+                    int wordsInk = FirstInk(words, band.Right);
+                    Assert.InRange(iconInk, icon, icon + DpiScale.ToPixels(LucideIcons.Size, dpi) / 3);
+                    Assert.InRange(wordsInk, words, words + DpiScale.ToPixels(6, dpi));
+                }
                 Assert.Equal(icon, sidebar.Pages.IconLeft);
                 Assert.Equal(words, sidebar.Pages.TextLeft);
                 Assert.Equal(sidebar.TopBlock.Left, sidebar.Pages.Left);
