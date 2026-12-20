@@ -1,0 +1,330 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
+using mbi.window.core;
+using Xunit;
+using DrawingCanvas = mbi.platform.drawing.DrawingCanvas;
+using Label = System.Windows.Forms.Label;
+using Scene = mbi.platform.drawing.Scene;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// The side pane's Drawing tab of RebarX's window (T6b of #1167, #1196): the tab in the tree, and its body, a list of the
+    /// drawn pile types and the chosen type's elevation and sections, one canvas each. No window is shown: the canvases are
+    /// made by a context of the test's own, as PageBodyTests' context makes them, and never drawn.
+    /// </summary>
+    public class DrawingTabTests
+    {
+        [Fact]
+        public void The_tree_has_the_Drawing_tab_and_the_input_pages_open_with_it()
+        {
+            using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            {
+                SideTab tab = Assert.Single(content.Content.Tabs);
+                Assert.Equal(("rebarx.drawing", "Drawing", true), (tab.Id, tab.Title, tab.IsActive));
+                Assert.Empty(tab.Buttons);
+                WindowPage[] pages = content.Content.Groups.Single().Elements.Single().Pages.ToArray();
+                Assert.Equal(new[] { "rebarx.drawing", "rebarx.drawing", "rebarx.drawing", null, null }, pages.Select(p => p.OpensWithTab));
+                Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage,
+                                     RebarXContent.PileCapsPage, RebarXContent.SettingsPage }, pages.Select(p => p.Id));
+            }
+
+            // The first open, with no element, has no tab.
+            using (var content = new RebarXContent(null, new Reader()))
+            {
+                Assert.Empty(content.Content.Tabs);
+                Assert.All(content.Content.Groups.Single().Elements.Single().Pages, p => Assert.Null(p.OpensWithTab));
+            }
+        }
+
+        [Fact]
+        public void The_Drawing_tab_shows_the_first_types_elevation_and_its_sections()
+        {
+            var context = new Context();
+            using (var content = Content(context, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            using (Panel body = Body(content))
+            {
+                PileTypeDrawing expected = Assert.Single(Expected(Example.Workbook()).Types);
+                Assert.NotEmpty(expected.Sections);
+                Assert.Equal(DockStyle.Fill, body.Dock);
+                Assert.True(body.AutoScroll);
+
+                ComboBox picker = Picker(body);
+                Assert.Equal(ComboBoxStyle.DropDownList, picker.DropDownStyle);
+                Assert.Equal("Pile type", picker.AccessibleName);
+                Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
+                Assert.Equal("P1", picker.SelectedItem);
+                Assert.Empty(body.Controls.OfType<Label>());
+
+                AssertDraws(expected, Canvases(body));
+                // The list is on top, the canvases under it; the elevation is the tallest.
+                Assert.Same(picker, Shown(body).First());
+                DrawingCanvas[] canvases = Canvases(body);
+                Assert.All(canvases.Skip(1), c => Assert.True(canvases[0].Height > c.Height));
+                Assert.Equal(canvases.Select(c => c.AccessibleName), context.Captions);
+            }
+        }
+
+        [Fact]
+        public void Choosing_a_type_draws_that_type()
+        {
+            using (var content = Content(new Context(), Reader.Of(TwoTypes())))
+            using (Panel body = Body(content))
+            {
+                PileDrawings expected = Expected(Sheet.Workbook(TwoTypes().ToArray()));
+                Assert.Equal(new[] { "P1", "P2" }, expected.Types.Select(t => t.Mark));
+                // P2's one spiral zone gives it fewer sections than P1, so its section canvases are made again.
+                Assert.NotEqual(expected.Types[0].Sections.Count, expected.Types[1].Sections.Count);
+                ComboBox picker = Picker(body);
+                Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                AssertDraws(expected.Types[0], Canvases(body));
+                DrawingCanvas[] before = Canvases(body);
+
+                picker.SelectedIndex = 1;
+
+                AssertDraws(expected.Types[1], Canvases(body));
+                Assert.Same(before[0], Canvases(body)[0]);
+                Assert.All(before.Skip(1), c => Assert.True(c.IsDisposed));
+
+                picker.SelectedIndex = 0;
+                AssertDraws(expected.Types[0], Canvases(body));
+            }
+        }
+
+        [Fact]
+        public void A_type_left_out_is_listed_with_its_reason_and_not_offered()
+        {
+            // P2's ring zone has no size: an Error stops its rings, so the core leaves it out.
+            TableSnapshot[] tables = TwoTypes(p2RingSize: 0).ToArray();
+            PileDrawings expected = Expected(Sheet.Workbook(tables));
+            PileLeftOut left = Assert.Single(expected.LeftOut);
+            Assert.Equal(("P2", PileLeftOutReason.Error), (left.Mark, left.Reason));
+
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Assert.Equal(new[] { "P1" }, Picker(body).Items.Cast<string>());
+                Label label = Assert.Single(body.Controls.OfType<Label>());
+                Assert.Equal("Not drawn: P2 (Error)", label.Text);
+                // Under the list, above the canvases.
+                Assert.Equal(1, Array.IndexOf(Shown(body), label));
+                AssertDraws(expected.Types.Single(), Canvases(body));
+            }
+        }
+
+        [Fact]
+        public void A_refused_table_draws_nothing_and_says_so()
+        {
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            reader.Refuse(RebarXTables.SpiralZones, WriteOutcome.Busy);
+            using (var content = Content(new Context(), reader))
+            using (Panel body = Body(content))
+                AssertNothingDrawn(body);
+        }
+
+        [Fact]
+        public void No_type_drawn_draws_nothing_and_says_so()
+        {
+            // Every table is there, but Pile types holds no row.
+            var reader = Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes ? Sheet.Read(t) : Example.Table(t.TableId)));
+            using (var content = Content(new Context(), reader))
+            using (Panel body = Body(content))
+                AssertNothingDrawn(body);
+        }
+
+        [Fact]
+        public void An_exception_while_drawing_is_logged_by_type_and_draws_nothing()
+        {
+            var context = new Context();
+            using (var content = new RebarXContent(context, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))),
+                                                   hasher: new ThrowingHasher()))
+            using (Panel body = Body(content))
+            {
+                AssertNothingDrawn(body);
+                string warning = Assert.Single(context.Warnings);
+                Assert.Contains(nameof(InvalidOperationException), warning);
+                Assert.DoesNotContain(ThrowingHasher.Message, warning);
+            }
+        }
+
+        [Fact]
+        public void Recognize_again_refills_the_tab_and_keeps_the_chosen_type()
+        {
+            var context = new Context();
+            var reader = Reader.Of(TwoTypes());
+            using (var content = Content(context, reader))
+            using (Panel body = Body(content))
+            {
+                Picker(body).SelectedIndex = 1;
+                DrawingCanvas[] before = Canvases(body);
+                ComboBox pickerBefore = Picker(body);
+
+                // P2's cage is cut shorter; P1 stays.
+                reader.Add(TwoTypes(p2CageLength: 10000));
+                RecognizeAgain(content);
+
+                PileDrawings expected = Expected(Sheet.Workbook(TwoTypes(p2CageLength: 10000).ToArray()));
+                Assert.Equal("P2", Picker(body).SelectedItem);
+                AssertDraws(expected.Types[1], Canvases(body));
+                Assert.All(before, c => Assert.True(c.IsDisposed));
+                Assert.True(pickerBefore.IsDisposed);
+                Assert.Equal(1, context.Redraws);
+
+                // A chosen type no longer drawn gives the first.
+                reader.Add(TwoTypes(p2RingSize: 0));
+                RecognizeAgain(content);
+                Assert.Equal("P1", Picker(body).SelectedItem);
+                AssertDraws(Expected(Sheet.Workbook(TwoTypes(p2RingSize: 0).ToArray())).Types[0], Canvases(body));
+            }
+        }
+
+        [Fact]
+        public void Another_tab_id_has_no_body()
+        {
+            using (var content = Content(new Context(), Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            {
+                Assert.Null(content.CreateTabBody("any"));
+                Assert.Null(content.CreateTabBody(null));
+                Assert.Null(content.CreateTabBody("Rebarx.Drawing"));
+            }
+        }
+
+        // The drawings the tab must show, built from the workbook's tables as the core builds them.
+        private static PileDrawings Expected(WorkbookSnapshot workbook) =>
+            PileDrawings.Draw(PileSchedule.Build(PileInput.Read(workbook).Project), typeof(RebarXContent).Assembly.GetName().Version.ToString());
+
+        // The example's tables with a second type, P2: 1000 mm across, its cage 12000 mm long unless given, one longitudinal,
+        // one spiral and one ring zone, and two piles of its own.
+        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16)
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            yield return Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[] { Sheet.Row("P2", 1000, 75, p2CageLength, null) }).ToArray());
+            yield return Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, 16, 20) }).ToArray());
+            yield return Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, 10, 150) }).ToArray());
+            yield return Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, p2RingSize, 2500) }).ToArray());
+            yield return Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
+            {
+                Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, "PC1"),
+                Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, "PC1"),
+            }).ToArray());
+            yield return Example.Table(PileTables.Settings);
+            yield return Example.Table(PileTables.Caps);
+        }
+
+        private static RebarXContent Content(Context context, ITableReader reader) =>
+            new RebarXContent(context, reader, hasher: TextHasher.Instance);
+
+        private static Panel Body(RebarXContent content) => Assert.IsType<Panel>(content.CreateTabBody("rebarx.drawing"));
+
+        // The body's controls from top to bottom: each docked to the top, the one in front lowest.
+        private static Control[] Shown(Panel body) => body.Controls.Cast<Control>().Reverse().ToArray();
+
+        private static ComboBox Picker(Panel body) => Assert.Single(body.Controls.OfType<ComboBox>());
+
+        private static DrawingCanvas[] Canvases(Panel body) => Shown(body).OfType<DrawingCanvas>().ToArray();
+
+        private static void AssertNothingDrawn(Panel body)
+        {
+            Control only = Assert.Single(body.Controls.Cast<Control>());
+            Assert.Equal("Nothing to draw yet.", Assert.IsType<Label>(only).Text);
+            Assert.Equal(DrawingCanvas.EmptyText, only.Text);
+        }
+
+        // The canvases show the type: its elevation, then a section at each cut, each named and with the core's scene.
+        private static void AssertDraws(PileTypeDrawing type, DrawingCanvas[] canvases)
+        {
+            Assert.Equal(1 + type.Sections.Count, canvases.Length);
+            Assert.Equal(new[] { "Elevation, " + type.Mark }.Concat(type.Sections.Select(s => "Section " + s.Cut.Letter + ", " + type.Mark)),
+                         canvases.Select(c => c.AccessibleName));
+            AssertSame(type.Elevation, canvases[0].Scene);
+            for (int i = 0; i < type.Sections.Count; i++) AssertSame(type.Sections[i].Scene, canvases[i + 1].Scene);
+        }
+
+        // Scene has no equality: two scenes are the same drawing when their version, exaggeration, extents and layers agree,
+        // each layer by its role and its count of shapes.
+        private static void AssertSame(Scene expected, Scene actual)
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(expected.Version, actual.Version);
+            Assert.Equal(expected.VerticalExaggeration, actual.VerticalExaggeration);
+            Assert.Equal(expected.Extents, actual.Extents);
+            Assert.Equal(expected.Layers.Select(l => (l.Role, l.Primitives.Count)), actual.Layers.Select(l => (l.Role, l.Primitives.Count)));
+        }
+
+        private static void RecognizeAgain(RebarXContent content) =>
+            Assert.True(new ButtonSlot(ButtonScope.Fixed, RebarXContent.RecognizeAgainAction, null,
+                                       Assert.Single(content.Content.Page(RebarXContent.PilesPage).OtherActions).Action).Press());
+
+        /// <summary>A hasher that throws, so building the drawings' snapshot does.</summary>
+        private sealed class ThrowingHasher : IContentHasher
+        {
+            public const string Message = "C:\\secret\\path";
+
+            public string Sha256Hex(string text) => throw new InvalidOperationException(Message);
+        }
+
+        /// <summary>The window's side: it makes canvases as PageBodyTests' context does, keeps the warnings and counts redraws.</summary>
+        private sealed class Context : IShellContext, IModuleLog
+        {
+            public List<string> Warnings { get; } = new List<string>();
+            public List<string> Captions { get; } = new List<string>();
+            public int Redraws { get; private set; }
+
+            public IWorkbookInfo Workbook => null;
+            public IShellDispatcher Dispatcher => null;
+            public IDialogs Dialogs => null;
+            public IModuleLog Log => this;
+            public void Redraw() => Redraws++;
+            public TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window.");
+
+            public DrawingCanvas CreateCanvas(string caption)
+            {
+                Captions.Add(caption);
+                return new DrawingCanvas { AccessibleName = caption };
+            }
+
+            public void Info(string message) { }
+            public void Warning(string message) => Warnings.Add(message);
+            public void Error(string message, Exception exception) { }
+        }
+
+        /// <summary>A workbook's tables by id; a table it does not hold is missing, and one refused is read as refused.</summary>
+        private sealed class Reader : ITableReader
+        {
+            private readonly Dictionary<string, TableSnapshot> _tables = new Dictionary<string, TableSnapshot>(StringComparer.Ordinal);
+            private readonly Dictionary<string, WriteOutcome> _refused = new Dictionary<string, WriteOutcome>(StringComparer.Ordinal);
+
+            public static Reader Of(IEnumerable<TableSnapshot> tables)
+            {
+                var reader = new Reader();
+                reader.Add(tables);
+                return reader;
+            }
+
+            public void Add(IEnumerable<TableSnapshot> tables)
+            {
+                foreach (TableSnapshot table in tables) _tables[table.TableId] = table;
+            }
+
+            public void Refuse(TableSchema schema, WriteOutcome outcome) => _refused[schema.TableId] = outcome;
+
+            public ReadResult Read(TableSchema schema)
+            {
+                WriteOutcome refused;
+                if (_refused.TryGetValue(schema.TableId, out refused)) return ReadResult.Fail(refused, null);
+                TableSnapshot found;
+                return _tables.TryGetValue(schema.TableId, out found) ? ReadResult.Of(found) : ReadResult.Fail(WriteOutcome.Missing, null);
+            }
+        }
+    }
+}
