@@ -582,7 +582,7 @@ Source: GARB 2024 | Valid until Dec 2026    ← footer (gray, size 8)
 |--------|-------------|---------|
 | ENTITY_KEY | Unique table ID (UPPER_SNAKE) | `T_DIESEL_PRICES` |
 | DISPLAY_NAME | Human name (any language) | `أسعار السولار` |
-| ENTITY_TYPE | COST / REF / PERF / ... | `COST` |
+| ENTITY_TYPE | PRICE_LIST / CONVERSION / DOCUMENT_LIBRARY / REFERENCE | `PRICE_LIST` |
 | LICENSE_TIER | Free / Standard / Premium | `Free` |
 | IS_ACTIVE | true / false | `true` |
 | IS_VISIBLE | true / false | `true` |

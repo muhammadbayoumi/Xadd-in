@@ -70,6 +70,20 @@ namespace mbi.gallery
             Pile("B-02", "P3", 512343.80, 2731122.05, -3.00, -25.00),
         };
 
+        /// <summary>«خ-١» (Arabic letter khah, a hyphen, Arabic-Indic one): a mark as an Arabic project writes it, made for this state.</summary>
+        public const string ArabicMark = "\u062E-\u0661";
+
+        /// <summary>An easting typed in Arabic-Indic digits, ٥١٢٣٤٧٫٤٠: text to Excel, so stage 1 refuses it in a number column.</summary>
+        public const string ArabicEasting = "\u0665\u0661\u0662\u0663\u0664\u0667\u066B\u0664\u0660";
+
+        /// <summary>The concept page's five piles and one more at B-03's place, marked <see cref="ArabicMark"/> (#566).</summary>
+        public static IReadOnlyList<CellValue[]> PilesWithArabicMark()
+        {
+            List<CellValue[]> rows = PilesRows().ToList();
+            rows.Add(Pile(ArabicMark, "P2", 512347.40, 2731122.05, -2.50, -15.50));
+            return rows;
+        }
+
         /// <summary>200 piles on the concept page's grid: rows A to T, ten piles each, 3.60 m apart.</summary>
         public static IReadOnlyList<CellValue[]> ManyPilesRows()
         {
@@ -107,43 +121,24 @@ namespace mbi.gallery
         }
 
         /// <summary>
-        /// The longitudinal zones' From and To (#147): RebarX's own reading, <see cref="PileInput.Read"/>, run on the rows as
-        /// the window holds them, so each zone starts where its type's zone above ended and ends its Length lower.
+        /// A zone table's From and To (#147, #986): the window's own italic columns (<see cref="RebarXDerived.ZoneSpans"/>),
+        /// worked out by RebarX's reading from the rows as the window holds them.
         /// </summary>
         public static void AddFromTo(TableEditor editor)
         {
-            TableSchema schema = editor.Schema;
-            Func<IReadOnlyList<TableEditorRow>, Func<PileZoneRow, double>, IReadOnlyList<CellValue>> each = (rows, pick) =>
-            {
-                TableSnapshot read = Read(schema, rows.Select(r => schema.Columns.Select(c => r[c.Header]).ToArray()));
-                IReadOnlyList<PileZoneRow> zones = PileInput.Read(new WorkbookSnapshot(new[] { read }, 1, Hasher.Instance)).Project.Longitudinal;
-                return rows.Select((r, i) =>
-                {
-                    PileZoneRow zone = zones.FirstOrDefault(z => z.Row == i);
-                    return zone == null || double.IsNaN(pick(zone)) ? CellValue.Empty : CellValue.FromNumber(pick(zone));
-                }).ToList();
-            };
-
-            // The headers are the core's names of the two values; RebarXTables names no header for them, as no table holds them.
-            editor.AddDerived(new DerivedColumn(PileTables.From, "Length", rows => each(rows, z => z.From),
-                                                tip: new ColumnTip(PileTables.From, TipPending), description: TableEditorWords.Pending));
-            editor.AddDerived(new DerivedColumn(PileTables.To, "Length", rows => each(rows, z => z.To),
-                                                tip: new ColumnTip(PileTables.To, TipPending), description: TableEditorWords.Pending));
+            foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(editor.Schema)) editor.AddDerived(derived);
         }
 
-        /// <summary>Pile types' italic values (#147): a blank Cover shows Settings' cover, and a blank Pile count the type's piles.</summary>
+        /// <summary>
+        /// Pile types' italic values (#147, #986), the window's own (<see cref="RebarXDerived.TypeFallbacks"/>): a blank Cover
+        /// shows the starting Settings row's cover, and a blank Pile count the type's piles in <see cref="PilesRows"/>.
+        /// </summary>
         public static void AddTypeFallbacks(TableEditor editor)
         {
-            CellValue cover = RebarXTables.StartingSettingsRow()["Cover"];
-            IReadOnlyList<CellValue[]> piles = PilesRows();
-            int typeColumn = RebarXTables.Piles.Columns.ToList().FindIndex(c => c.Header == "Type");
-            editor.SetFallback(new BlankFallback("Cover", row => cover, TableEditorWords.Pending));
-            editor.SetFallback(new BlankFallback("Pile count", row =>
-            {
-                string type = row["Type"].ToString().Trim();
-                if (type.Length == 0) return CellValue.Empty;
-                return CellValue.FromNumber(piles.Count(p => TableReading.KeyComparer.Equals(p[typeColumn].ToString().Trim(), type)));
-            }, TableEditorWords.Pending));
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            TableSnapshot settings = Read(RebarXTables.Settings, new[] { RebarXTables.Settings.Columns.Select(c => start[c.Header]).ToArray() });
+            TableSnapshot piles = Read(RebarXTables.Piles, PilesRows());
+            foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(settings, piles)) editor.SetFallback(fallback);
         }
 
         /// <summary>A pile; its On key plan is blank, as a new row leaves it.</summary>

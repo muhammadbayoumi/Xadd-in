@@ -37,32 +37,71 @@ namespace mbiXaddin.Core.Entities
     // ============================================================
 
     /// <summary>
-    /// Defines the functional role of an entity in the system.
-    /// Used in: SYS_DEFINITIONS.ENTITY_TYPE
+    /// The kind of table (SYS_DEFINITIONS.ENTITY_TYPE). A kind exists only because the add-in treats it
+    /// differently (#829).
     /// </summary>
     public enum EntityType
     {
-        /// <summary>Cost table — contains prices or financial rates.</summary>
-        COST,
-        /// <summary>Performance table — productivity rates and execution times.</summary>
-        PERF,
-        /// <summary>Reference table — static lookup data.</summary>
-        REF,
-        /// <summary>Comparison table — aggregates data from multiple sources for the same item.</summary>
-        COMP,
-        /// <summary>Conversion table — exchange rates or unit conversions.</summary>
+        /// <summary>Prices. Warns when no column has SEMANTIC_ROLE=PRICE.</summary>
+        PRICE_LIST,
+        /// <summary>Exchange rates or unit conversions. Fails without CONV_SOURCE, CONV_TARGET and CONV_FACTOR.</summary>
         CONVERSION,
-        /// <summary>Cost engine table — used directly in calculations.</summary>
-        COST_ENG,
-        /// <summary>Audit table — tracks operations and changes.</summary>
-        AUDIT,
-        /// <summary>Assembly table — execution methods for compound items.</summary>
-        ASSEMBLY,
+        /// <summary>Files opened from a menu. Checks its MENU_* columns.</summary>
+        DOCUMENT_LIBRARY,
+        /// <summary>Every other table: lookups, directories, settings. No check of its own.</summary>
+        REFERENCE
+    }
 
-        /// <summary>Document library — rows are files (PDF/etc.) rendered as an N-level menu and opened via the OS, not Excel. Columns are tagged with MENU_* semantic roles.</summary>
-        LIBRARY,
+    /// <summary>
+    /// Reads an ENTITY_TYPE name (#829): TsvParser (the config sheet) and EntityTypeConverter (the local
+    /// cache) both read through it, so the two accept exactly the same names.
+    /// </summary>
+    public static class EntityTypeNames
+    {
+        /// <summary>
+        /// Reads one name: a kind's own name, in any letter case, spaces at either end ignored. A blank, a
+        /// number, a comma list or any other name returns false.
+        /// </summary>
+        public static bool TryRead(string raw, out EntityType kind)
+        {
+            kind = default(EntityType);
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string name = raw.Trim();
+            if (name.IndexOf(',') >= 0 || char.IsDigit(name[0]) || name[0] == '-' || name[0] == '+')
+                return false;
+            return Enum.TryParse(name, true, out kind) && Enum.IsDefined(typeof(EntityType), kind);
+        }
+    }
 
-        SYSTEM
+    /// <summary>
+    /// ENTITY_TYPE in JSON, which is how the local cache is read back. Reads a kind's name through
+    /// EntityTypeNames.TryRead. Writes the kind's name.
+    /// </summary>
+    public sealed class EntityTypeConverter : JsonConverter
+    {
+        public override bool CanConvert(Type objectType) =>
+            (Nullable.GetUnderlyingType(objectType) ?? objectType) == typeof(EntityType);
+
+        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        {
+            if (reader.TokenType == JsonToken.Null) return null;
+            if (reader.TokenType == JsonToken.String)
+            {
+                string raw = (string)reader.Value;
+                if (string.IsNullOrWhiteSpace(raw)) return null;
+                EntityType kind;
+                if (EntityTypeNames.TryRead(raw, out kind)) return kind;
+            }
+            throw new JsonSerializationException(
+                "ENTITY_TYPE '" + reader.Value + "' is not one of " +
+                string.Join(", ", Enum.GetNames(typeof(EntityType))) + ".");
+        }
+
+        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        {
+            if (value == null) writer.WriteNull();
+            else writer.WriteValue(value.ToString());
+        }
     }
 
     /// <summary>
@@ -149,11 +188,10 @@ namespace mbiXaddin.Core.Entities
         public string DISPLAY_NAME { get; set; } = string.Empty;
 
         /// <summary>
-        /// Entity type — determines how the engine processes this table.
-        /// Allowed: COST | PERF | REF | COMP | CONVERSION | COST_ENG | AUDIT | ASSEMBLY
+        /// The kind of table: PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY or REFERENCE (#829).
         /// </summary>
         [JsonProperty("ENTITY_TYPE")]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonConverter(typeof(EntityTypeConverter))]
         public EntityType? ENTITY_TYPE { get; set; }
 
         /// <summary>
@@ -368,8 +406,7 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Is this entity cost-related?</summary>
         [JsonIgnore]
         public bool IsCostRelated =>
-            ENTITY_TYPE == EntityType.COST ||
-            ENTITY_TYPE == EntityType.COST_ENG;
+            ENTITY_TYPE == EntityType.PRICE_LIST;
 
         /// <summary>Is this a currency or unit conversion table?</summary>
         [JsonIgnore]
@@ -465,7 +502,8 @@ namespace mbiXaddin.Core.Entities
             if (ENTITY_TYPE == null)
                 yield return ValidationResult.Warn(
                     nameof(ENTITY_TYPE),
-                    $"Entity '{ENTITY_KEY}' has no ENTITY_TYPE. The engine may not process it correctly.",
+                    $"Entity '{ENTITY_KEY}' has no ENTITY_TYPE, so it is read as a reference table. Set one of " +
+                    string.Join(", ", Enum.GetNames(typeof(EntityType))) + ".",
                     SystemConstants.ErrorCodes.MissingRequired);
 
             // 5. Config bags — JSON syntax + unknown keys (a malformed bag is dropped WHOLE at runtime;
@@ -619,21 +657,15 @@ namespace mbiXaddin.Core.Entities
  * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
  * │ ENTITY_TYPE  │ 🔴 CRITICAL                                                                    │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
- * │ Role         │ Tells the engine HOW to process this table.                                     │
- * │              │ Controls: calculation logic, sync behavior, UI rendering.                       │
+ * │ Role         │ Says which checks the add-in runs on the table (#829). A kind exists only       │
+ * │              │ because the add-in treats it differently.                                       │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
- * │ COST         │ Contains item prices. Engine reads unit price + currency for cost calculations. │
- * │ PERF         │ Productivity rates. Engine reads output per hour/day for time estimation.       │
- * │ REF          │ Lookup data (countries, units, categories). Read-only by engine.                │
- * │ COMP         │ Aggregates the same item from multiple suppliers for price comparison.          │
- * │ CONVERSION   │ Exchange rates or unit conversions. Engine reads factor + validity dates.       │
- * │ COST_ENG     │ Direct engine input — raw calculation tables (BOQ, assembly breakdown).        │
- * │ AUDIT        │ System logs. Engine writes here, never reads.                                   │
- * │ ASSEMBLY     │ Execution methods: defines how a compound item is built from sub-items.         │
- * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
- * │ Future       │ New types can be added as enum values without breaking existing data.           │
- * │              │ Example: BUDGET (budget tracking), TENDER (bid management)                      │
- * │              │ Effect: Engine and UI automatically adapt to the new type.                      │
+ * │ Kinds        │ PRICE_LIST: prices. Warns when no column has SEMANTIC_ROLE=PRICE.               │
+ * │              │ CONVERSION: exchange rates or unit conversions. Fails without CONV_SOURCE,      │
+ * │              │ CONV_TARGET and CONV_FACTOR.                                                    │
+ * │              │ DOCUMENT_LIBRARY: files opened from a menu. Checks its MENU_* columns.          │
+ * │              │ REFERENCE: every other table (lookups, directories, settings). No check of its  │
+ * │              │ own.                                                                            │
  * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
  *
  * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
@@ -835,7 +867,7 @@ namespace mbiXaddin.Core.Entities
  *  ────────────────────────────────────────────────────────────────────────────────────────────────
  *  ENTITY_KEY        🔴         (required)     UPPER_SNAKE_CASE text, max 100 chars, unique
  *  DISPLAY_NAME      🔴         (required)     Any text, 2–4 words recommended
- *  ENTITY_TYPE       🔴         null           COST|PERF|REF|COMP|CONVERSION|COST_ENG|AUDIT|ASSEMBLY
+ *  ENTITY_TYPE       🔴         null           PRICE_LIST|CONVERSION|DOCUMENT_LIBRARY|REFERENCE
  *  LICENSE_TIER      🔴         Free           Free|Standard|Premium|Admin
  *  IS_ACTIVE         🔴         true           true|false
  *  IS_VISIBLE        🟡         true           true|false — hides from menu only
@@ -863,14 +895,7 @@ namespace mbiXaddin.Core.Entities
  *     Reason: redundant — IS_PK + DATA_TYPE in SYS_SCHEMA_RULES already provide this info.
  *     If auto-increment/GUID generation needed: add IS_AUTO_GENERATED to SchemaRuleEntity.
  *
- * ── EntityType enum — future values ──────────────────────────────────────────────────────────────
- *   TENDER      — bid/tender management tables. Engine: links BOQ items to tender packages.
- *   TEMPLATE    — reusable sheet templates. Engine: copies to new worksheet on demand.
- *   DIRECTORY   — company/person directories. Engine: search + cross-reference with COST tables.
- *   MARKET      — market data (job postings, market prices, indices). Engine: time-series comparison.
- *   BUDGET      — budget tracking tables. Engine: compares actual vs planned costs.
- *   Effect: add enum value → MetadataRegistry.GetByType() returns them → Engine processes them.
- *   No migration needed — TsvParser accepts new values automatically after TASK-004 fix.
+ * ── EntityType: a new kind only for a table the add-in treats differently (#829) ──
  *
  * ── BusinessDomain enum — future values ──────────────────────────────────────────────────────────
  *   One value per new module, named as the module is.

@@ -23,7 +23,7 @@ critique raised against them.
 |---|---|---|---|
 | **MS** | `design-module-system.md` | 1,881 | the module contract, packaging, loading, the Module tab, safety, access, exits, guard tests G1-G18, the first piece |
 | **SH** | `design-shell.md` | 1,928 | the window shell (part A) and its interface intake (part B) |
-| **SX** | `design-stationx.md` | 2,270 | StationX's tables, data flow, core signatures, 80 checks, result sheets, LandXML, tests, its pieces and intake |
+| **SX** | `design-stationx.md` | 2,271 | StationX's tables, data flow, core signatures, 81 checks, result sheets, LandXML, tests, its pieces and intake |
 | **CR** | `critique.md` | 605 | 2 must fix (CR-M1, CR-M2), 19 should fix (CR-S1 to CR-S19), 12 optional (CR-O1 to CR-O12), a kill list (K1-K18) |
 | facts | `facts-host.md`, `facts-ui-build.md`, `facts-excel.md`, `facts-geometry.md`, `harness-study.md` | | the evidence the designs cite |
 
@@ -110,7 +110,7 @@ Interface work stops at intake: 54 elements with their states, waiting for the d
 **StationX (4).** Eight visible Excel tables are the project (R1, R2), with the layout version in a cell and no hidden
 store; a renamed table is found again by its headers. A pure core (`net48;net8.0`) computes in doubles relative to a
 local origin, never extrapolates, and turns every data problem into an issue; an availability graph makes "an Error
-blocks only what it feeds" exact (R4). 80 checks in 13 families: S-01 is R13's side-against-offset Error; L-01, a level
+blocks only what it feeds" exact (R4). 81 checks in 13 families: S-01 is R13's side-against-offset Error; L-01, a level
 that differs from the drawing, is Info and never an error (R14). Results go to two stamped sheets rewritten in place,
 so references into them survive (R3). Tests come first: 105 vector cases on three runtimes, both bridges as golden
 projects, 13 properties.
@@ -1255,7 +1255,7 @@ SX 10.1's proposal supersedes SH 6.5's illustration (CR-O11); both are inputs to
 | Actions | New project (empty state), Write result sheets, Upgrade tables (older layout), Import LandXML (only if D-X2 A). No Calculate: results follow every accepted change (CR-S7; SR-k). No export action in phase 1, and no label names another product (CR-S13; a later export says "DXF", a format) |
 | Status items | results up to date, out of date or not written (R-01, R-03); last calculated |
 | Tables | the eight layout tables (4.2) |
-| Checks | the core's 80 rules mapped to findings (4.5) |
+| Checks | the core's 81 rules mapped to findings (4.5) |
 
 ### 3.6 The editing infrastructure
 
@@ -1922,8 +1922,8 @@ header text is the contract (4.2.6). Required cells, blank meanings and each col
 
 | Table (sheet, draft) | Key | Columns: header (type, unit) | Notes |
 |---|---|---|---|
-| T1 `StationX_Project` (StationX Project) | Setting | Setting (text); Value; Unit (written by StationX, never read). Rows: Project name; Coordinate system; Matching tolerance (m, default 0.030, 0 < t ≤ 1); Road axis name; Road axis start station, E, N (m); Road axis start azimuth (°); Table layout version (integer, written by StationX) | settings matched trimmed, ignoring case; an unknown setting is kept (T-04), a repeated one is T-03 |
-| T2 `StationX_AxisElements` (StationX Axis) | No. | No. (number); Type (Straight, Arc, Clothoid); Length (m, > 0); Start radius (m); End radius (m); Turn (Left, Right) | elements chain tangentially, so start stations are computed, never stored; a blank radius is infinite; a reverse clothoid is two rows meeting at an infinite radius; "No." may take decimals to insert between rows |
+| T1 `StationX_Project` (StationX Project) | Setting | Setting (text); Value; Unit (written by StationX, never read). Rows: Project name; Coordinate system; Matching tolerance (m, default 0.030, 0 < t ≤ 1); Alignment name; Alignment start station, E, N (m); Alignment start azimuth (°); Table layout version (integer, written by StationX) | settings matched trimmed, ignoring case; an unknown setting is kept (T-04), a repeated one is T-03 |
+| T2 `StationX_Alignment` (StationX Alignment) | No. | No. (number); Type (Straight, Arc, Clothoid); Length (m, > 0); Start radius (m); End radius (m); Turn (Left, Right) | elements chain tangentially, so start stations are computed, never stored; a blank radius is infinite; a reverse clothoid is two rows meeting at an infinite radius; "No." may take decimals to insert between rows |
 | T3 `StationX_Offsets` (StationX Offsets) | (Axis, Station) | Axis (text); Station (m); Side (Left, Right; only under D-X6 A or B); Offset (m, signed) | one row: a constant offset; several: linear between their stations, no extrapolation (A-04) |
 | T4 `StationX_Profile` (StationX Profile) | Station | Station (m); Elevation (m); Vertical curve (None, Parabola, Unsymmetric parabola, Circular); Curve length (m, horizontal); Length before PVI; Length after PVI (m); Radius (m) | first and last rows carry None; a curve stays on its two grade lines (V-03, V-04); an interior None is an angle point (V-08, Info); the circle is exact, never a parabola |
 | T5 `StationX_RoadSurface` (StationX Surface) | Station | Station (m); Shape (One slope, Two slopes); Left slope, Right slope (fraction shown as %); Crown offset (m, signed); Surfacing (m, ≥ 0) | all values linear between rows, no extrapolation (X-03); on a one-slope row a blank side is the negative of the other; the structure reference level at a secondary axis is the road surface there minus the surfacing |
@@ -2197,14 +2197,14 @@ namespace mbi.stationx.core
     }
 
     // The table layout, the reader and the migrations (tables as Value2 gave them)
-    public sealed class RawTable { public RawTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas) { ... } }
+    public sealed class InputTable { public InputTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas) { ... } }
     public static class StationXLayout { public const int CurrentVersion = 1; public static IReadOnlyList<LayoutTable> Tables(int version); }
     public static class ValueRules { public static Issue Check(LayoutColumn column, object raw, SourceRef cell); }   // null when fine; shared with stage 1 (SR-d)
     public sealed class TableFrame { public static readonly TableFrame Default = new TableFrame(offsetPositiveRight: true); /* 4.1 */ }
-    public static class ProjectReader { public static ReadOutcome Read(IReadOnlyDictionary<string, RawTable> tables, TableFrame frame); }
+    public static class ProjectReader { public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame); }
     public static class Migrations
     {
-        public static IReadOnlyDictionary<string, RawTable> ToCurrent(IReadOnlyDictionary<string, RawTable> tables, int fromVersion);
+        public static IReadOnlyDictionary<string, InputTable> ToCurrent(IReadOnlyDictionary<string, InputTable> tables, int fromVersion);
         public static IReadOnlyList<LayoutStep> StepsFrom(int fromVersion);         // applied through ITableStore.ApplyLayoutStep
     }
 
@@ -2252,7 +2252,7 @@ that block it directly or through what it needs.
 
 | Output (`OutputKind`, subject) | Needs | Blocked directly by |
 |---|---|---|
-| RoadAxis | T1's road axis start, T2 | T-01, T-02 or C rules on those cells; H-01 to H-03, H-05 |
+| RoadAxis | T1's road axis start, T2 | T-01, T-02 or C rules on those cells; H-01 to H-03, H-05, H-06; C-04 on an element's turn |
 | Profile | T4 | V-01 to V-05, V-07 |
 | RoadSurface | T5 | X-01, X-02 (Error forms), X-04 |
 | AxisOffsets (axis) | that axis's T3 rows | A-03; A-02 under D-X6 A or B |
@@ -2282,7 +2282,7 @@ calculation moves; reads stay on Excel's thread.
 
 ### 4.5 Checks
 
-80 rules in 13 families. The full catalogue, with what each reads, its fix control and its draft words, is SX 5.3;
+81 rules in 13 families. The full catalogue, with what each reads, its fix control and its draft words, is SX 5.3;
 this section fixes the semantics, the families and the changes.
 
 | Severity | Meaning | Counted as |
@@ -2296,7 +2296,7 @@ this section fixes the semantics, the families and the changes.
 | T tables and layout | T-01 to T-08 | a missing table (fixes from the header signature), a missing column (a rename fix when it differs only in case, spaces or punctuation), a repeated setting, an unknown column or setting (Info), the layout gate (4.2.6), a copied table (Info) | the shell's generic table problems, carrying StationX's ids through its layouts (T-01, T-02); the core |
 | C cell values | C-01 to C-06 | text for a number, a blank required value, an error value, an impossible value, formulas (Warning, "Convert to values"), an unknown choice | the shell's stage 1 through `ValueRules` (C-01 to C-03, C-06); the core (C-04, C-05) |
 | G settings | G-01 | tolerance missing or outside 0 < t ≤ 1 m: Warning, 0.030 m used | core |
-| H road axis | H-01 to H-05 | start incomplete; fields that do not fit the type; length ≤ 0; a clothoid joint's radius against its neighbour (Warning); "No." blank or shared | core; H-05 also as the shell's duplicate-key problem |
+| H road axis | H-01 to H-06 | start incomplete; fields that do not fit the type; length ≤ 0; a clothoid joint's radius against its neighbour (Warning); "No." blank or shared; no elements | core; H-05 also as the shell's duplicate-key problem |
 | V profile | V-01 to V-08 | shared station; a curve on the first or last PVI; a curve passing a PVI; overlapping curves; a missing curve value; an unused value (Warning); fewer than two PVIs; an angle point (Info) | core |
 | X road surface | X-01 to X-05 | shared station; slopes that do not fit the shape; a needed station outside the rows (blocks that consumer only); surfacing; a slope over 12 % (Warning, draft threshold) | core |
 | A secondary axes | A-01 to A-06 | no axis; side against offset (only under D-X6 A or B); shared station; a station outside a varying offset; an offset reaching the centre of curvature; an unknown axis | core |

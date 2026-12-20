@@ -59,6 +59,12 @@ namespace mbiXaddin.Core.UI
         /// </summary>
         public string EditionYearCol { get; set; }
 
+        /// <summary>Column for the book's latest edition name (MENU_LATEST_EDITION). Never shapes the tree (#707).</summary>
+        public string LatestEditionCol { get; set; }
+
+        /// <summary>Column for the book's latest edition year (MENU_LATEST_YEAR). Never shapes the tree (#707).</summary>
+        public string LatestYearCol { get; set; }
+
         /// <summary>
         /// Facet columns (MENU_FACET), ordered by ORDINAL_POS. These are ATTRIBUTES, not levels: they
         /// never shape the tree, they only decide which rows reach it. Empty is the normal state.
@@ -219,31 +225,13 @@ namespace mbiXaddin.Core.UI
 namespace mbiXaddin.Core.UI
 {
     /// <summary>
-    /// The three cells a library menu's button row gives its footer (#707): who publishes the documents,
-    /// and the name and year of the newest edition published. Any may be null.
-    /// </summary>
-    public sealed class LibraryFooterCells
-    {
-        public LibraryFooterCells(string source, string latestEdition, string latestYear)
-        {
-            Source = source;
-            LatestEdition = latestEdition;
-            LatestYear = latestYear;
-        }
-
-        public string Source { get; }
-        public string LatestEdition { get; }
-        public string LatestYear { get; }
-    }
-
-    /// <summary>
     /// The status lines at the foot of a library menu. Owner, 2026-12-17: the count, shown on every library
     /// menu, however few documents it holds (the old rule hid it at 5 or fewer), and worded by its numbers:
     /// "1 document", "3 documents", "63 documents in 10 folders". Folders are the top-level sub-menus,
     /// the ones the reader sees beside the line.
-    /// Owner, 2026-12-19 (#707, «Two lines, auto mark»): under it, "Source: …" and "Latest edition: <name>
-    /// (<year>)", with " · not in this library" when that year is newer than every edition in the menu, so
-    /// the reader remembers a newer edition exists.
+    /// Owner, 2026-12-19 (#707): under it, "Source: …" from the button's CONTROL_CONFIG. Each book's
+    /// sub-menu ends with "Latest edition: <name> (<year>)", with " · not in this library" when that year
+    /// is newer than every edition in the book (BookLines).
     /// </summary>
     public static class LibraryMenuFooter
     {
@@ -268,24 +256,20 @@ namespace mbiXaddin.Core.UI
                        System.Linq.Enumerable.Count(tree, n => !n.IsLeaf));
 
         /// <summary>
-        /// Every footer line, in order: the count, then the source and the latest edition when the button's
-        /// row gives them. Empty when the menu holds no document. <paramref name="newestInLibrary"/> is the
-        /// newest edition year among the menu's rows (see <see cref="NewestYear"/>); null means unknown, and
-        /// an unknown library is never marked as behind.
+        /// Every line of the menu's own footer, in order: the count, then the source when the button's
+        /// CONTROL_CONFIG gives one. Empty when the menu holds no document. Each book's latest edition is
+        /// drawn at the foot of the book instead (BookLines).
         /// </summary>
         public static System.Collections.Generic.List<string> Lines(
-            System.Collections.Generic.IReadOnlyList<MenuNode> tree, LibraryFooterCells cells, int? newestInLibrary)
+            System.Collections.Generic.IReadOnlyList<MenuNode> tree, string source)
         {
             var lines = new System.Collections.Generic.List<string>();
             string count = Text(tree);
             if (count == null) return lines;
             lines.Add(count);
 
-            string source = Clean(cells?.Source);
+            source = Clean(source);
             if (source != null) lines.Add("Source: " + source);
-
-            string latest = LatestEditionLine(cells?.LatestEdition, cells?.LatestYear, newestInLibrary);
-            if (latest != null) lines.Add(latest);
 
             return lines;
         }
@@ -349,9 +333,106 @@ namespace mbiXaddin.Core.UI
             return newest;
         }
 
+        /// <summary>
+        /// Each book's latest-edition line, by book. A book is one value of the FIRST grouping column
+        /// (<see cref="LibraryRoleMap.GroupCols"/>[0]). The dictionary ignores case, and is empty when there
+        /// is nothing to read: (1) no rows, no roles, no grouping column, or neither latest column tagged
+        /// gives no entry at all; (2) a null row, or a row whose first grouping cell is blank, belongs to no
+        /// book; (3) the other rows are grouped by that trimmed cell ignoring case, in input order, and the
+        /// key is the spelling of the book's first row; (4) one row speaks for the book: the one whose
+        /// latest year (<see cref="Year"/>) is the largest, the first of them on a tie, else the first row
+        /// whose latest-edition or latest-year cell is not blank, and a book with no such row gets no entry;
+        /// (5) the line is <see cref="LatestEditionLine"/> for that row, judged against <see cref="NewestYear"/>
+        /// over every row of the book, and is added only when it is not null. Pass every row read for the
+        /// menu, not only the rows the facets let through: hiding a facet must not make a book look behind
+        /// (#707).
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyDictionary<string, string> BookLines(
+            System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyDictionary<string, string>> rows,
+            LibraryRoleMap roles)
+        {
+            var lines = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+
+            // (1) Nothing to read.
+            if (rows == null || roles == null || roles.GroupCols == null || roles.GroupCols.Count == 0) return lines;
+            if (string.IsNullOrEmpty(roles.LatestEditionCol) && string.IsNullOrEmpty(roles.LatestYearCol)) return lines;
+
+            // (2) and (3): the rows of each book, in input order, keyed by the trimmed spelling of the book's
+            // first row. A null row, or one whose cell in the first grouping column is blank, has no book.
+            string bookCol = roles.GroupCols[0];
+            var books = new System.Collections.Generic.Dictionary<string,
+                System.Collections.Generic.List<System.Collections.Generic.IReadOnlyDictionary<string, string>>>(
+                System.StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows)
+            {
+                string book = Cell(row, bookCol);
+                if (book == null) continue;
+
+                if (!books.TryGetValue(book, out var bookRows))
+                {
+                    bookRows = new System.Collections.Generic.List<System.Collections.Generic.IReadOnlyDictionary<string, string>>();
+                    books.Add(book, bookRows);
+                }
+                bookRows.Add(row);
+            }
+
+            // (4) and (5): one row of a book gives its line, judged against every row of the book.
+            foreach (var book in books)
+            {
+                var latest = LatestRow(book.Value, roles);
+                if (latest == null) continue;
+
+                string line = LatestEditionLine(Cell(latest, roles.LatestEditionCol), Cell(latest, roles.LatestYearCol),
+                                                NewestYear(book.Value, roles.EditionYearCol));
+                if (line != null) lines[book.Key] = line;
+            }
+
+            return lines;
+        }
+
         private static string Clean(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
         private static string Count(int n, string one, string many)
             => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
+
+        /// <summary>
+        /// The row a book's line is read from: the one whose latest year (<see cref="Year"/>) is the largest,
+        /// the first of them on a tie; when no year reads, the first row whose latest-edition or latest-year
+        /// cell is not blank. Null when the book says nothing.
+        /// </summary>
+        private static System.Collections.Generic.IReadOnlyDictionary<string, string> LatestRow(
+            System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyDictionary<string, string>> bookRows,
+            LibraryRoleMap roles)
+        {
+            System.Collections.Generic.IReadOnlyDictionary<string, string> latest = null;
+            int? latestYear = null;
+            foreach (var row in bookRows)
+            {
+                int? year = Year(Cell(row, roles.LatestYearCol));
+                if (year.HasValue && (!latestYear.HasValue || year.Value > latestYear.Value))
+                {
+                    latest = row;
+                    latestYear = year;
+                }
+            }
+            if (latest != null) return latest;
+
+            foreach (var row in bookRows)
+                if (Cell(row, roles.LatestEditionCol) != null || Cell(row, roles.LatestYearCol) != null)
+                    return row;
+
+            return null;
+        }
+
+        /// <summary>
+        /// A cell as the tree builder reads one (LibraryMenuTreeBuilder.GetVal): null when the row lacks the
+        /// column or the cell is blank, else the value trimmed.
+        /// </summary>
+        private static string Cell(System.Collections.Generic.IReadOnlyDictionary<string, string> row, string col)
+        {
+            if (row == null || string.IsNullOrEmpty(col)) return null;
+            string v;
+            return row.TryGetValue(col, out v) ? Clean(v) : null;
+        }
     }
 }

@@ -287,6 +287,10 @@ namespace mbiXaddin
             _ribbon.BindMenu(this.mnuEurocode);
             _ribbon.BindMenu(this.mnuAashto);
             _ribbon.BindMenu(this.mnuSbc);
+            _ribbon.BindMenu(this.mnuShc);
+            _ribbon.BindMenu(this.mnuScd);
+            _ribbon.BindMenu(this.mnuRics);
+            _ribbon.BindMenu(this.mnuGuides);
         }
 
         // ═══════════════════════════════════════════════════════════

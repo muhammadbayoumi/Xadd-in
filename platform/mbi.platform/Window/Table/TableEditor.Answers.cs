@@ -1,0 +1,669 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.designsystem;
+using mbi.platform.editing;
+using mbi.platform.validation;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// The answers part of the editor, W-S7's third (#147 -7838374561): what the window shows while Excel takes an edit and
+    /// after it answers (#555's Submit: written, waiting, refused). The window marks a cell or a row as waiting, ends the
+    /// wait when Excel wrote it, follows a key Excel changed, and shows Excel's refusals and the read's findings on Windows'
+    /// error glyph. A read keeps all of this on the rows it finds again (<see cref="Bind"/>). The editor still writes nothing.
+    /// <para>An answer for a row the grid no longer shows, such as one a read dropped, returns <c>false</c> and changes
+    /// nothing: it came too late to matter.</para>
+    /// </summary>
+    public partial class TableEditor
+    {
+        /// <summary>The leading edge of a row with a role, in logical pixels (grid.css@86c813ec:66-69, «a stronger left border»).</summary>
+        private const int RowEdgeWidth = 2;
+
+        /// <summary>The width of the frame a selected waiting cell takes, in logical pixels (#147 N3).</summary>
+        private const int SelectionFrameWidth = 2;
+
+        /// <summary>The width of the frame a waiting cell takes under a contrast theme, in logical pixels (#147 S4).</summary>
+        private const int ContrastFrameWidth = 2;
+
+        /// <summary>
+        /// How far the contrast theme's frame stands in from the cell's grid lines, in logical pixels: on the cell's edge it
+        /// merged with the 1-px WindowText grid (#147 S4).
+        /// </summary>
+        private const int ContrastFrameGap = 2;
+
+        /// <summary>The header under which a row's own answer is kept, which no column can have.</summary>
+        private const string RowAnswer = "\0row";
+
+        private readonly HashSet<DataGridViewCell> _pending = new HashSet<DataGridViewCell>();
+        private readonly Dictionary<DataGridViewCell, Mark> _findings = new Dictionary<DataGridViewCell, Mark>();
+        private readonly Dictionary<TableEditorRow, Mark> _rowFindings = new Dictionary<TableEditorRow, Mark>();
+        private readonly Dictionary<TableEditorRow, Dictionary<string, Mark>> _answers = new Dictionary<TableEditorRow, Dictionary<string, Mark>>();
+        private readonly Dictionary<TableEditorRow, Severity> _rowKind = new Dictionary<TableEditorRow, Severity>();
+        private readonly List<TableProblem> _tableProblems = new List<TableProblem>();
+        private string _readOnlyReason;
+        private Font _struck;
+        private Font _italicStruck;
+
+        /// <summary>Why the table cannot be changed now, such as a read-only workbook (D-S4, #171); <c>null</c> when it can.</summary>
+        public string ReadOnlyReason => _readOnlyReason;
+
+        /// <summary>The last read's problems that name no row and no column of the editor: the page shows them.</summary>
+        public IReadOnlyList<TableProblem> TableProblems => _tableProblems.AsReadOnly();
+
+        /// <summary>
+        /// Stops or allows every change (D-S4, #171, option B: a read-only workbook is shown, never changed):
+        /// <paramref name="reason"/> says why, and is every turned-off ×'s tooltip and a refused paste's words;
+        /// <c>null</c> allows changes again. An open editor is closed without sending what it holds.
+        /// </summary>
+        public void SetReadOnly(string reason)
+        {
+            if (reason != null && reason.Trim().Length == 0) throw new ArgumentException("A read-only table says why.", nameof(reason));
+            EndEditing();
+            _readOnlyReason = reason;
+            // The grid's ReadOnly sets every column's; turning it off leaves them set, so each column is put back.
+            ReadOnly = reason != null;
+            if (reason == null)
+            {
+                foreach (DataGridViewColumn column in Columns) column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name);
+                foreach (DataGridViewRow gridRow in Rows) LockIfDeleting(gridRow);
+            }
+            ApplyTips();
+            Invalidate();
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Waits (#555: Waiting, PendingEnded)
+
+        /// <summary>
+        /// Marks a cell as waiting for Excel, or ends the mark. False when the grid no longer shows the row. The first wait,
+        /// when nothing waited before, is said once ("Waiting for Excel"). Under a contrast theme the cell keeps room for its frame
+        /// while it waits (#147 S4), its column for the frame's trailing width.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        /// <exception cref="ArgumentException">The editor has no such column.</exception>
+        public bool SetPending(TableEditorRow row, string header, bool pending)
+        {
+            DataGridViewCell cell = ShownCell(row, header);
+            if (cell == null) return false;
+            bool waitedBefore = AnyWaiting;
+            if (pending) _pending.Add(cell);
+            else _pending.Remove(cell);
+            RoomForColumn(cell.OwningColumn, takeBack: false);
+            PadCell(cell);
+            cell.ToolTipText = ToolTipOf(cell.ColumnIndex, cell.RowIndex) ?? string.Empty;
+            InvalidateCell(cell);
+            if (pending && !waitedBefore) Announce(_words.Waiting);
+            return true;
+        }
+
+        /// <summary>A waiting cell was written: its mark ends (#555's PendingEnded, for one cell).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        /// <exception cref="ArgumentException">The editor has no such column.</exception>
+        public bool EndPending(TableEditorRow row, string header) => SetPending(row, header, false);
+
+        /// <summary>
+        /// Marks what a row waits for Excel to do. A row waiting to be deleted is struck through and takes no edit, paste or
+        /// clear (#147 N10); an edit open on it is closed without sending what it holds. The first wait, when nothing waited
+        /// before, is said once, as <see cref="SetPending"/>'s is.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        public bool SetRowPending(TableEditorRow row, RowPending pending)
+        {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            bool waitedBefore = AnyWaiting;
+            if (pending == RowPending.Deleted && IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
+            row.Pending = pending;
+            RowChanged(gridRow);
+            if (pending != RowPending.None && !waitedBefore) Announce(_words.Waiting);
+            return true;
+        }
+
+        /// <summary>
+        /// A waiting row was done (#555's PendingEnded, for one row): a row waiting to be deleted leaves the grid; a row
+        /// waiting to be added is now the table's, on <paramref name="sheetRow"/>, under the key its values make.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">An added row is given no sheet row.</exception>
+        public bool EndRowPending(TableEditorRow row, int sheetRow)
+        {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            if (row.Pending == RowPending.Deleted)
+            {
+                RemoveRow(row);
+                return true;
+            }
+            if (row.Pending == RowPending.Added)
+            {
+                if (sheetRow < 1) throw new ArgumentOutOfRangeException(nameof(sheetRow), "A row the table holds has a sheet row.");
+                row.SheetRow = sheetRow;
+                row.Key = TableReading.KeyOf(_schema, row.Values);
+            }
+            row.Pending = RowPending.None;
+            RowChanged(gridRow);
+            return true;
+        }
+
+        /// <summary>
+        /// Rows whose key Excel changed (#555's Rekeyed, design 3.6.5), such as a zone renumbered after one was inserted above
+        /// it: each row of this table shown under an old key is known by its new key and sheet row from now on, so the read
+        /// that follows finds it again with what it waits for. The rekeys of one comparison happen together, so a swap of two
+        /// keys swaps them. The key cells' values come with that read. Returns how many rows it rekeyed.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="changes"/> is null.</exception>
+        public int Rekey(IEnumerable<KeyChange> changes)
+        {
+            if (changes == null) throw new ArgumentNullException(nameof(changes));
+            int rekeyed = 0;
+            foreach (IGrouping<int, KeyChange> comparison in changes.Where(c => c != null && string.Equals(c.TableId, _schema.TableId, StringComparison.Ordinal))
+                                                                    .GroupBy(c => c.Comparison))
+            {
+                // Every row is found under its old key before any key moves.
+                var found = comparison.Select(c => new { Change = c, Row = string.IsNullOrEmpty(c.OldKey) ? null : FindRow(c.OldKey) })
+                                      .Where(f => f.Row != null).ToList();
+                foreach (var f in found)
+                {
+                    f.Row.Key = f.Change.NewKey ?? string.Empty;
+                    f.Row.SheetRow = f.Change.SheetRow;
+                    rekeyed++;
+                }
+            }
+            // No tooltip changes: the ×'s words take the key from the row's values, which come with the next read.
+            return rekeyed;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Findings and Excel's refusals, on Windows' error glyph (#147 item 4, the owner's «دائرة Windows»)
+
+        /// <summary>
+        /// Shows a finding on a cell, or on its row when <paramref name="header"/> is <c>null</c>, on Windows' error glyph,
+        /// "Error:" or "Warning:" first. A cell or a row keeps its first finding; a row's header shows its own, else its first
+        /// cell's (#147 item 11). The row's text takes its gravest finding's colour.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        /// <exception cref="ArgumentException">The message is blank, or the editor has no such column.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="severity"/> is not an error or a warning.</exception>
+        public bool SetFinding(TableEditorRow row, string header, Severity severity, string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A finding needs its message.", nameof(message));
+            if (severity != Severity.Error && severity != Severity.Warning)
+                throw new ArgumentOutOfRangeException(nameof(severity), severity, "The grid shows errors and warnings.");
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            var mark = new Mark(severity, Prefixed(severity, message));
+            if (header == null)
+            {
+                if (!_rowFindings.ContainsKey(row)) _rowFindings[row] = mark;
+            }
+            else
+            {
+                DataGridViewCell cell = ShownCell(row, header);
+                if (_findings.ContainsKey(cell)) return true;
+                _findings.Add(cell, mark);
+                RefreshCell(cell);
+            }
+            RowChanged(gridRow);
+            return true;
+        }
+
+        /// <summary>Clears every finding of the rows, the cells and the column headers; Excel's refusals go with them.</summary>
+        public void ClearFindings()
+        {
+            List<DataGridViewCell> cells = GlyphCells().ToList();
+            _findings.Clear();
+            _rowFindings.Clear();
+            _answers.Clear();
+            RefreshCells(cells);
+            foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);
+            foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
+        }
+
+        /// <summary>
+        /// A cell whose write Excel refused because it no longer held what the window saw (#555's Conflict): the cell shows
+        /// Excel's value again, ends its wait, and carries the message as an error until the user next changes that cell
+        /// or a read no longer finds its row (#147 S5). An edit open on that cell is closed without sending what it holds.
+        /// The message is said once (#147 item 4).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        /// <exception cref="ArgumentException">The message is blank, or the editor has no such column.</exception>
+        public bool ShowConflict(TableEditorRow row, string header, CellValue excelValue, string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A conflict needs its message.", nameof(message));
+            DataGridViewCell cell = ShownCell(row, header);
+            if (cell == null) return false;
+            string name = Columns[cell.ColumnIndex].Name;
+            // An editor open on the cell measured its typing against the value it replaced: it is closed without sending
+            // it, as SetRowPending does, so the cell, the row and the glyph all hold Excel's value (#984's gate).
+            if (IsCurrentCellInEditMode && CurrentCell == cell) EndEditing();
+            row.Set(name, excelValue);
+            cell.Value = excelValue;
+            _pending.Remove(cell);
+            // The frame's room goes with the wait (#147 S4): RefreshCell below lays the column out and pads the cell again.
+            SetAnswer(row, name, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
+            RefreshCell(cell);
+            Recompute();
+            RowChanged(cell.OwningRow);
+            Announce(Prefixed(Severity.Error, message));
+            return true;
+        }
+
+        /// <summary>
+        /// A delete Excel refused: the row no longer waits, and carries the message as an error until the user next changes
+        /// the row or asks to delete it again (#147 S5). The message is said once (#147 item 4).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        /// <exception cref="ArgumentException">The message is blank.</exception>
+        public bool ShowRefusedDelete(TableEditorRow row, string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A refusal needs its message.", nameof(message));
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            row.Pending = RowPending.None;
+            SetAnswer(row, RowAnswer, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
+            RowChanged(gridRow);
+            Announce(Prefixed(Severity.Error, message));
+            return true;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // A read (Bind) keeps what waits
+
+        /// <summary>A glyph's words and how grave it is.</summary>
+        private sealed class Mark
+        {
+            public Mark(Severity severity, string text)
+            {
+                Severity = severity;
+                Text = text;
+            }
+
+            public Severity Severity { get; }
+
+            public string Text { get; }
+        }
+
+        /// <summary>What waits in the grid when a read comes, by row and header, to be shown again on the rows it finds (#147 N1, O5).</summary>
+        private sealed class Waits
+        {
+            public readonly Dictionary<TableEditorRow, List<string>> Cells = new Dictionary<TableEditorRow, List<string>>();
+            public TableEditorRow RefusalRow;
+            public string RefusalHeader;
+            public string RefusalText;
+        }
+
+        private Waits KeepWaits()
+        {
+            var waits = new Waits();
+            foreach (DataGridViewCell cell in _pending)
+            {
+                var row = cell.OwningRow?.Tag as TableEditorRow;
+                if (row == null) continue;
+                List<string> headers;
+                if (!waits.Cells.TryGetValue(row, out headers)) waits.Cells[row] = headers = new List<string>();
+                headers.Add(Columns[cell.ColumnIndex].Name);
+            }
+            var refused = _refusal?.OwningRow?.Tag as TableEditorRow;
+            if (refused != null)
+            {
+                waits.RefusalRow = refused;
+                waits.RefusalHeader = Columns[_refusal.ColumnIndex].Name;
+                waits.RefusalText = _refusalText;
+            }
+            return waits;
+        }
+
+        /// <summary>
+        /// The read's values on a row it found again, but a cell still waiting for Excel keeps the value the window sent (#147
+        /// N1); a row the read now holds no longer waits to be added.
+        /// </summary>
+        private static void Refresh(TableEditorRow row, RowSnapshot read, Dictionary<string, CellValue> values, Waits waits)
+        {
+            List<string> waiting;
+            waits.Cells.TryGetValue(row, out waiting);
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                if (waiting == null || !waiting.Contains(value.Key, TableHeaders.Comparer)) row.Set(value.Key, value.Value);
+            }
+            row.Key = read.Key ?? string.Empty;
+            row.SheetRow = read.SheetRow;
+            if (row.Pending == RowPending.Added) row.Pending = RowPending.None;
+        }
+
+        /// <summary>
+        /// On the rows the read found again: the waiting cells, the stage-1 refusal with the text kept in its editor (#147
+        /// item 13), and Excel's refusals (#147 S5). A row the read did not find loses them.
+        /// </summary>
+        private void RestoreWaits(Waits waits)
+        {
+            foreach (TableEditorRow gone in _answers.Keys.Where(r => !_gridRowOf.ContainsKey(r)).ToList()) _answers.Remove(gone);
+            // Every wait first, then each cell's own padding. The columns' room is not laid out here: Bind lays every column out
+            // once after this (FitColumns), and that pads the waiting cells of a column that takes room (#1143's gate).
+            List<DataGridViewCell> restored = waits.Cells.Where(row => _gridRowOf.ContainsKey(row.Key))
+                                                .SelectMany(row => row.Value.Select(header => CellOf(row.Key, header))).ToList();
+            foreach (DataGridViewCell cell in restored) _pending.Add(cell);
+            foreach (DataGridViewCell cell in restored) PadCell(cell);
+            foreach (KeyValuePair<TableEditorRow, Dictionary<string, Mark>> answers in _answers)
+            {
+                foreach (string header in answers.Value.Keys.Where(h => h != RowAnswer)) RefreshCell(CellOf(answers.Key, header));
+            }
+            if (waits.RefusalRow != null && _gridRowOf.ContainsKey(waits.RefusalRow))
+            {
+                _refusal = CellOf(waits.RefusalRow, waits.RefusalHeader);
+                _refusalText = waits.RefusalText;
+                RefreshCell(_refusal);
+            }
+        }
+
+        /// <summary>
+        /// Pairs each row of a read with the row the grid showed it as, or with <c>null</c> for a row the grid did not show
+        /// (#147 N1): first by key; then a row added in the window that the read holds under the key its values make, so it
+        /// is never shown twice; then, for a read row whose key is blank, a row on the same sheet row whose key was blank too.
+        /// A read row under another key than the row the grid showed on its sheet row is another row, such as a pile deleted
+        /// in Excel and another typed into its row (#147 S1): the old row's waits go with it.
+        /// </summary>
+        private List<KeyValuePair<RowSnapshot, TableEditorRow>> MatchRead(TableSnapshot snapshot, List<TableEditorRow> before)
+        {
+            var claimed = new HashSet<TableEditorRow>();
+            var match = new TableEditorRow[snapshot.Rows.Count];
+            Func<int, string> keyOf = i => snapshot.Rows[i].Key ?? string.Empty;
+
+            var byKey = new Dictionary<string, TableEditorRow>(TableReading.KeyComparer);
+            foreach (TableEditorRow row in before.Where(r => !r.IsNew && r.Key.Length > 0))
+            {
+                if (!byKey.ContainsKey(row.Key)) byKey.Add(row.Key, row);
+            }
+            var addedByKey = new Dictionary<string, TableEditorRow>(TableReading.KeyComparer);
+            foreach (TableEditorRow row in before.Where(r => r.IsNew))
+            {
+                string key = TableReading.KeyOf(_schema, row.Values);
+                if (key.Length > 0 && !addedByKey.ContainsKey(key)) addedByKey.Add(key, row);
+            }
+            var bySheetRow = new Dictionary<int, TableEditorRow>();
+            foreach (TableEditorRow row in before.Where(r => !r.IsNew && r.Key.Length == 0))
+            {
+                if (!bySheetRow.ContainsKey(row.SheetRow)) bySheetRow.Add(row.SheetRow, row);
+            }
+
+            TableEditorRow found;
+            for (int i = 0; i < match.Length; i++)
+            {
+                if (keyOf(i).Length > 0 && byKey.TryGetValue(keyOf(i), out found) && claimed.Add(found)) match[i] = found;
+            }
+            for (int i = 0; i < match.Length; i++)
+            {
+                if (match[i] == null && keyOf(i).Length > 0 && addedByKey.TryGetValue(keyOf(i), out found) && claimed.Add(found)) match[i] = found;
+            }
+            for (int i = 0; i < match.Length; i++)
+            {
+                if (match[i] == null && keyOf(i).Length == 0 && bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found) && claimed.Add(found))
+                    match[i] = found;
+            }
+            return snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])).ToList();
+        }
+
+        /// <summary>
+        /// The read's problems where they stand: on a row's cell, or on the row; on a column's header; else the table's own
+        /// (<see cref="TableProblems"/>). A missing optional column is a warning (#339); every other problem an error.
+        /// </summary>
+        private void ShowProblems(IEnumerable<TableProblem> problems)
+        {
+            foreach (TableProblem problem in problems)
+            {
+                Severity severity = problem.Kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
+                DataGridViewColumn column = ColumnOf(problem.Header);
+                TableEditorRow row = problem.SheetRow > 0 ? _rows.FirstOrDefault(r => !r.IsNew && r.SheetRow == problem.SheetRow) : null;
+                if (row != null) SetFinding(row, column == null ? null : column.Name, severity, problem.Message);
+                else if (problem.SheetRow <= 0 && column != null)
+                {
+                    if (string.IsNullOrEmpty(column.HeaderCell.ErrorText)) column.HeaderCell.ErrorText = Prefixed(severity, problem.Message);
+                }
+                else _tableProblems.Add(problem);
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // The inside
+
+        private string Prefixed(Severity severity, string message) =>
+            (severity == Severity.Error ? _words.ErrorPrefix : _words.WarningPrefix) + " " + message;
+
+        private DataGridViewRow GridRowOf(TableEditorRow row)
+        {
+            if (row == null) throw new ArgumentNullException(nameof(row));
+            DataGridViewRow gridRow;
+            return _gridRowOf.TryGetValue(row, out gridRow) ? gridRow : null;
+        }
+
+        /// <summary>The cell of a row the grid shows, or <c>null</c> for a row it no longer shows.</summary>
+        private DataGridViewCell ShownCell(TableEditorRow row, string header)
+        {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return null;
+            DataGridViewColumn column = ColumnOf(header) ?? throw new ArgumentException("The editor has no column '" + header + "'.", nameof(header));
+            return gridRow.Cells[column.Index];
+        }
+
+        private DataGridViewCell CellOf(TableEditorRow row, string header) => _gridRowOf[row].Cells[Columns[header].Index];
+
+        private void SetAnswer(TableEditorRow row, string header, Mark answer)
+        {
+            Dictionary<string, Mark> answers;
+            if (!_answers.TryGetValue(row, out answers)) _answers[row] = answers = new Dictionary<string, Mark>(TableHeaders.Comparer);
+            answers[header] = answer;
+        }
+
+        private Mark AnswerOf(TableEditorRow row, string header)
+        {
+            Dictionary<string, Mark> answers;
+            Mark answer;
+            return row != null && _answers.TryGetValue(row, out answers) && answers.TryGetValue(header, out answer) ? answer : null;
+        }
+
+        /// <summary>A cell's glyph: Excel's refusal of it, else the read's finding.</summary>
+        private Mark MarkOf(DataGridViewCell cell)
+        {
+            Mark finding;
+            Mark answer = cell.ColumnIndex < 0 ? null : AnswerOf(cell.OwningRow?.Tag as TableEditorRow, Columns[cell.ColumnIndex].Name);
+            return answer ?? (_findings.TryGetValue(cell, out finding) ? finding : null);
+        }
+
+        /// <summary>
+        /// The user changed a cell of the row, or asked to delete the row (<paramref name="header"/> <c>null</c>): Excel's
+        /// refusal of that cell and the row's own have been acted on, so their glyphs go (#147 S5).
+        /// </summary>
+        private void EndAnswers(TableEditorRow row, string header)
+        {
+            Dictionary<string, Mark> answers;
+            if (!_answers.TryGetValue(row, out answers)) return;
+            bool cell = header != null && answers.Remove(header);
+            bool own = answers.Remove(RowAnswer);
+            if (answers.Count == 0) _answers.Remove(row);
+            DataGridViewRow gridRow = GridRowOf(row);
+            if ((!cell && !own) || gridRow == null) return;
+            if (cell) RefreshCell(CellOf(row, header));
+            RowChanged(gridRow);
+        }
+
+        /// <summary>
+        /// A cell's glyph and words: the stage-1 refusal, else Excel's refusal, else the read's finding. Its column keeps the
+        /// glyph's room (<see cref="PadCell"/>).
+        /// </summary>
+        private void RefreshCell(DataGridViewCell cell) => RefreshCells(new[] { cell });
+
+        /// <summary>
+        /// <see cref="RefreshCell"/> for many cells: every glyph first, then each column laid out once, as a column's room
+        /// looks at all its rows (#984's gate: a column of 5,000 glyphs cleared one by one cost 12.5 M row visits).
+        /// </summary>
+        private void RefreshCells(IReadOnlyCollection<DataGridViewCell> cells)
+        {
+            List<DataGridViewCell> own = cells.Where(c => c.DataGridView == this).ToList();
+            foreach (DataGridViewCell cell in own) cell.ErrorText = cell == _refusal ? _refusalText : MarkOf(cell)?.Text ?? string.Empty;
+            foreach (DataGridViewColumn column in own.Select(c => c.OwningColumn).Distinct()) RoomForColumn(column, takeBack: false);
+            foreach (DataGridViewCell cell in own) PadCell(cell);
+        }
+
+        /// <summary>
+        /// After a row's state changed: its header's glyph, the row's own refusal or finding, else its first cell's in the
+        /// order on screen (#147 item 11); the row's gravest finding, for its colour; the lock of a row waiting to be deleted;
+        /// its tooltips; and the row drawn again.
+        /// </summary>
+        private void RowChanged(DataGridViewRow gridRow)
+        {
+            var row = gridRow?.Tag as TableEditorRow;
+            if (row == null || gridRow.DataGridView != this) return;
+            Mark own = AnswerOf(row, RowAnswer);
+            if (own == null) _rowFindings.TryGetValue(row, out own);
+            List<Mark> cells = gridRow.Cells.Cast<DataGridViewCell>().OrderBy(c => Columns[c.ColumnIndex].DisplayIndex)
+                                      .Select(MarkOf).Where(m => m != null).ToList();
+            bool refused = _refusal != null && _refusal.OwningRow == gridRow;
+            if (RowHeadersVisible) gridRow.ErrorText = refused ? _refusalText : own?.Text ?? cells.FirstOrDefault()?.Text ?? string.Empty;
+
+            List<Mark> all = own == null ? cells : cells.Concat(new[] { own }).ToList();
+            if (all.Count == 0) _rowKind.Remove(row);
+            else _rowKind[row] = all.Max(m => m.Severity);
+            LockIfDeleting(gridRow);
+            foreach (DataGridViewCell cell in gridRow.Cells) cell.ToolTipText = ToolTipOf(cell.ColumnIndex, gridRow.Index) ?? string.Empty;
+            InvalidateRow(gridRow.Index);
+        }
+
+        /// <summary>
+        /// A row waiting to be deleted takes no edit (#147 N10); the grid's own read-only stays as <see cref="SetReadOnly"/>
+        /// set it. The row's flag is set only when it changes: WinForms validates the cell being edited on every set, and a
+        /// refusal there would set it again.
+        /// </summary>
+        private void LockIfDeleting(DataGridViewRow gridRow)
+        {
+            if (_readOnlyReason != null) return;
+            var row = gridRow.Tag as TableEditorRow;
+            bool locked = row != null && row.Pending == RowPending.Deleted;
+            if (gridRow.ReadOnly != locked) gridRow.ReadOnly = locked;
+        }
+
+        /// <summary>Takes a row out of the grid with everything that stands on it.</summary>
+        private void RemoveRow(TableEditorRow row)
+        {
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return;
+            if (IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
+            foreach (DataGridViewCell cell in gridRow.Cells)
+            {
+                // While the cell is still the grid's (#147 S4): its own room goes, its column keeps its room, as it keeps a gone
+                // glyph's (#147 round 7).
+                if (_pending.Remove(cell))
+                {
+                    RoomForColumn(cell.OwningColumn, takeBack: false);
+                    PadCell(cell);
+                }
+                _findings.Remove(cell);
+                if (_refusal == cell) ClearRefusal();
+            }
+            _rowFindings.Remove(row);
+            _answers.Remove(row);
+            _rowKind.Remove(row);
+            _gridRowOf.Remove(row);
+            _rows.Remove(row);
+            Rows.Remove(gridRow);
+            Recompute();
+            // No tooltip changes: a cell's tooltip leaves with its row, and nothing the rows that stay show depends on it.
+        }
+
+        /// <summary>The cells that show a glyph, or will once their state is drawn: each keeps its column's room (#147 S2).</summary>
+        private IEnumerable<DataGridViewCell> GlyphCells()
+        {
+            IEnumerable<DataGridViewCell> answered = _answers.Where(a => _gridRowOf.ContainsKey(a.Key))
+                                                             .SelectMany(a => a.Value.Keys.Where(h => h != RowAnswer).Select(h => CellOf(a.Key, h)));
+            IEnumerable<DataGridViewCell> refused = _refusal != null && _refusal.DataGridView == this ? new[] { _refusal } : Enumerable.Empty<DataGridViewCell>();
+            return _findings.Keys.Concat(answered).Concat(refused).Where(c => c.DataGridView == this).Distinct();
+        }
+
+        /// <summary>
+        /// A row's colour, the owner's «(B)» (#147 -7768873517): waiting to be added or deleted first, then its gravest
+        /// finding; <c>null</c> for none, and under a contrast theme, which keeps Windows' colours (#147 N4).
+        /// </summary>
+        private Color? RoleOf(TableEditorRow row)
+        {
+            if (row.Pending == RowPending.Added) return _colours.Added;
+            if (row.Pending == RowPending.Deleted) return _colours.Deleted;
+            Severity severity;
+            if (!_rowKind.TryGetValue(row, out severity)) return null;
+            return severity == Severity.Error ? _colours.Error : _colours.Warning;
+        }
+
+        /// <summary>
+        /// The answers' part of a cell's look: a row's text in its role's colour, struck through while it waits to be deleted,
+        /// and a waiting cell in Supabase's waiting fill, kept when it is selected (#147 N3).
+        /// </summary>
+        private void FormatAnswers(DataGridViewCellFormattingEventArgs e, TableEditorRow row, bool italic)
+        {
+            Color? role = RoleOf(row);
+            if (role.HasValue) e.CellStyle.ForeColor = role.Value;
+            if (row.Pending == RowPending.Deleted) e.CellStyle.Font = italic ? ItalicStruck() : Struck();
+            if (HighContrast || !_pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex])) return;
+            e.CellStyle.BackColor = e.CellStyle.SelectionBackColor = _colours.WaitingBack;
+            e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = _colours.WaitingFore;
+        }
+
+        /// <summary>
+        /// Draws a row's leading edge in its role's colour on its first cell on screen (grid.css@86c813ec:66-69, 87-90), with
+        /// a gutter in the row's background beside it when selected, so the edge is seen on the colour it was measured on;
+        /// and a selected waiting cell's frame (#147 N3). Under a contrast theme, which keeps Windows' colours (#147 N4), only
+        /// an added row has an edge, in WindowText on a Window gutter, and a waiting cell is framed selected or not, in
+        /// WindowText or HighlightText when it is selected, 2 px in from the grid lines (#147 S4). False when the cell has
+        /// neither.
+        /// </summary>
+        private bool PaintAnswers(DataGridViewCellPaintingEventArgs e, bool paintCell)
+        {
+            var row = Rows[e.RowIndex].Tag as TableEditorRow;
+            if (row == null) return false;
+            bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
+            bool waiting = _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
+            bool leading = Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            // A contrast theme has no role colour: only an added row's edge, in WindowText (#147 N4).
+            Color? edge = HighContrast ? (row.Pending == RowPending.Added ? SystemColors.WindowText : (Color?)null) : RoleOf(row);
+            bool framed = waiting && (HighContrast || selected);
+            if (!(edge.HasValue && leading) && !framed) return false;
+
+            if (paintCell) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            var cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
+            if (framed)
+            {
+                Rectangle at = HighContrast ? Rectangle.Inflate(cell, -Scaled(ContrastFrameGap), -Scaled(ContrastFrameGap)) : cell;
+                Color frameColour = HighContrast ? (selected ? SystemColors.HighlightText : SystemColors.WindowText) : SelectionFrame();
+                using (var pen = new Pen(frameColour, Scaled(HighContrast ? ContrastFrameWidth : SelectionFrameWidth)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                    e.Graphics.DrawRectangle(pen, at.X, at.Y, at.Width - 1, at.Height - 1);
+            }
+            if (edge.HasValue && leading)
+            {
+                int w = Scaled(RowEdgeWidth);
+                if (selected)
+                {
+                    Color background = HighContrast ? SystemColors.Window : _colours.Background;
+                    using (var gutter = new SolidBrush(background)) e.Graphics.FillRectangle(gutter, cell.X, cell.Y, w * 2, cell.Height);
+                }
+                using (var brush = new SolidBrush(edge.Value)) e.Graphics.FillRectangle(brush, cell.X, cell.Y, w, cell.Height);
+            }
+            e.Handled = true;
+            return true;
+        }
+
+        /// <summary>A selected waiting cell's frame: Windows' highlight, or its text colour where the highlight is under 3:1 on the fill (#147 N3).</summary>
+        internal Color SelectionFrame() =>
+            PackColours.ContrastRatio(SystemColors.Highlight, _colours.WaitingBack) >= 3.0 ? SystemColors.Highlight : SystemColors.HighlightText;
+
+        private Font Struck() => _struck ?? (_struck = new Font(Font, FontStyle.Strikeout));
+
+        private Font ItalicStruck() => _italicStruck ?? (_italicStruck = new Font(Font, FontStyle.Italic | FontStyle.Strikeout));
+
+        /// <summary>The fonts made from the grid's font, made again from the next one.</summary>
+        private void DisposeAnswerFonts()
+        {
+            _struck?.Dispose();
+            _italicStruck?.Dispose();
+            _struck = _italicStruck = null;
+        }
+    }
+}

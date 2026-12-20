@@ -1,5 +1,5 @@
 {
-  "Version": "19Dec2026-a",
+  "Version": "17Dec2026-a",
   "ForceRefresh": false,
   "PreloadAssets": [
     "_library/Copy/copy (copied).png",
@@ -92,7 +92,27 @@
     {
       "ControlName": "mnuSbc",
       "FileName": "mnuSbc/kingdom-of-saudi-arabia.png",
-      "ForceRefresh": false
+      "ForceRefresh": true
+    },
+    {
+      "ControlName": "mnuShc",
+      "FileName": "mnuShc/rga-palm.png",
+      "ForceRefresh": true
+    },
+    {
+      "ControlName": "mnuScd",
+      "FileName": "mnuScd/civil-defense-emblem.png",
+      "ForceRefresh": true
+    },
+    {
+      "ControlName": "mnuRics",
+      "FileName": "mnuRics/rics-lion.png",
+      "ForceRefresh": true
+    },
+    {
+      "ControlName": "mnuGuides",
+      "FileName": "mnuGuides/files.png",
+      "ForceRefresh": true
     },
     {
       "ControlName": "mnuRepository",
@@ -234,6 +254,11 @@
         "offline": "_library/cloud-offline.png",
         "failed": "_library/file-alert.png"
       }
+    },
+    {
+      "ControlName": "btnRebarX",
+      "FileName": "btnRebarX/rebarx.png",
+      "ForceRefresh": true
     }
   ]
 }

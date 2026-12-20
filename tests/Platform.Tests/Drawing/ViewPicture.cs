@@ -109,15 +109,20 @@ namespace Platform.Tests.Drawing
                         return 0;
                     }
 
+                    // A hatch's pattern is defined before the path that fills with it (#141 phase 2), in device pixels here.
+                    string hatch = area.Pattern == FillPattern.Hatch45
+                        ? SvgPicture.HatchFill(svg, area.FillRole, view.DeviceLength(Polygon.HatchSpacingDip, SizeUnit.Device),
+                                               view.DeviceLength(Polygon.HatchWidthDip, SizeUnit.Device))
+                        : null;
                     svg.Append("<path d=\"");
                     foreach (IReadOnlyList<Point2> loop in loops)
                     {
                         svg.Append('M').Append(Points(view, loop)).Append('Z');
                     }
 
-                    svg.Append("\" fill-rule=\"evenodd\"").Append(area.FillRole == null
+                    svg.Append("\" fill-rule=\"evenodd\"").Append(hatch ?? (area.FillRole == null
                         ? " fill=\"none\""
-                        : " fill=\"" + SvgPicture.Colour(area.FillRole) + "\" fill-opacity=\"" + SvgPicture.N(Polygon.FillOpacity) + "\"");
+                        : " fill=\"" + SvgPicture.Colour(area.FillRole) + "\" fill-opacity=\"" + SvgPicture.N(Polygon.FillOpacity) + "\""));
                     if (area.Stroke.HasValue)
                     {
                         SvgPicture.StrokeOf(svg, view.DeviceLength(area.Stroke.Value.Width, area.Stroke.Value.Unit), area.Stroke.Value);
@@ -144,7 +149,7 @@ namespace Platform.Tests.Drawing
                 case Label label:
                     PointF anchor = view.ToDevice(label.Anchor);
                     SvgPicture.TextAt(svg, anchor.X, anchor.Y, view.DeviceLength(label.Size, label.Unit),
-                        view.ToDeviceAngle(label.Angle) * 180 / Math.PI, label);
+                        view.ToDeviceAngle(label.Angle) * 180 / Math.PI, label, view.DeviceLength(2 * Label.HaloDip, SizeUnit.Device));
                     return 0;
                 case Symbol symbol:
                     PointF place = view.ToDevice(symbol.Anchor);

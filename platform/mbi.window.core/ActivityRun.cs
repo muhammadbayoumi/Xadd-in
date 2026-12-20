@@ -43,6 +43,12 @@ namespace mbi.window.core
         /// </summary>
         public string Failure { get; private set; }
 
+        /// <summary>
+        /// What the run made, which D5.3 opens once it is done (RebarX: the sheet it wrote, oxygen#7 buttons.md, D5), or
+        /// null where it makes nothing to open. Set by the product when it holds the run.
+        /// </summary>
+        public PageAction Made { get; set; }
+
         // The list's number for the run's end, where the list has recorded it ended: the lower the
         // number, the earlier the run ended, wherever it was held. The list drops the lowest first.
         internal int EndNumber { get; private set; }

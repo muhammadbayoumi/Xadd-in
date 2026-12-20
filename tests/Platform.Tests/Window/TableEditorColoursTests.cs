@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.window;
 using Oxygen.Tokens;
@@ -46,6 +47,30 @@ namespace Platform.Tests.Window
                 if (pack.Id == id) return pack;
             }
             throw new ArgumentException(id);
+        }
+
+        [Theory]
+        [InlineData("clay.light", 18.43, 16.75, 4.82)]
+        [InlineData("clay.dark", 12.55, 10.49, 4.69)]
+        public void The_row_menu_is_the_popover_with_the_contrast_the_sheet_measured(string id, double text, double hover, double off)
+        {
+            TableEditorColours colours = TableEditorColours.From(PackOf(id));
+
+            Assert.Equal(Role(PackOf(id), t => t.Popover), colours.MenuBack);
+            // W-S7's sheet (SHEET.md, contrast table): text and text under the pointer pass AA; an item turned off is exempt.
+            Assert.Equal(text, Ratio(colours.MenuFore, colours.MenuBack), 2);
+            Assert.Equal(hover, Ratio(colours.MenuFore, colours.MenuHover), 2);
+            Assert.Equal(off, Ratio(colours.MenuOff, colours.MenuBack), 2);
+            Assert.All(new[] { colours.MenuBack, colours.MenuFore, colours.MenuHover, colours.MenuBorder, colours.MenuOff }, c => Assert.Equal(255, c.A));
+        }
+
+        [Fact]
+        public void A_contrast_theme_s_row_menu_is_windows_own()
+        {
+            TableEditorColours colours = TableEditorColours.Contrast();
+            Assert.Equal(SystemColors.Menu, colours.MenuBack);
+            Assert.Equal(SystemColors.MenuText, colours.MenuFore);
+            Assert.Equal(SystemColors.GrayText, colours.MenuOff);
         }
 
         [Theory]
@@ -140,6 +165,82 @@ namespace Platform.Tests.Window
         public void A_pack_is_required()
         {
             Assert.Throws<ArgumentNullException>(() => TableEditorColours.From(null));
+        }
+
+        [Fact]
+        public void ApplyTo_colours_a_grid_in_each_theme_and_leaves_selection_to_Windows()
+        {
+            // #1022's review, S7: the shared helper the record uses (#1054's gate, tests SHOULD-5).
+            TableEditorColours light = TableEditorColours.From(PackRegistry.ClayLight);
+            TableEditorColours dark = TableEditorColours.From(PackRegistry.ClayDark);
+            TableEditorColours contrast = TableEditorColours.Contrast();
+            using (var grid = new DataGridView())
+            {
+                // A light pack: the cells in its colours, the headers Windows' own.
+                light.ApplyTo(grid);
+                Assert.Equal(light.Background, grid.BackgroundColor);
+                Assert.Equal(light.GridLine, grid.GridColor);
+                Assert.Equal(light.Foreground, grid.DefaultCellStyle.ForeColor);
+                Assert.Equal(light.Background, grid.DefaultCellStyle.BackColor);
+                Assert.True(grid.EnableHeadersVisualStyles);
+                Assert.Equal(DataGridViewHeaderBorderStyle.Raised, grid.ColumnHeadersBorderStyle);
+                Assert.Equal(DataGridViewHeaderBorderStyle.Raised, grid.RowHeadersBorderStyle);
+                Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.Equal(SystemColors.HighlightText, grid.DefaultCellStyle.SelectionForeColor);
+
+                // A dark pack draws its headers flat, in its colours.
+                dark.ApplyTo(grid);
+                Assert.Equal(dark.Background, grid.BackgroundColor);
+                Assert.False(grid.EnableHeadersVisualStyles);
+                Assert.Equal(DataGridViewHeaderBorderStyle.Single, grid.ColumnHeadersBorderStyle);
+                Assert.Equal(DataGridViewHeaderBorderStyle.Single, grid.RowHeadersBorderStyle);
+                Assert.Equal(dark.HeaderBack.Value, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.Equal(dark.HeaderFore.Value, grid.ColumnHeadersDefaultCellStyle.ForeColor);
+                Assert.Equal(dark.HeaderBack.Value, grid.RowHeadersDefaultCellStyle.SelectionBackColor);
+                Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.Equal(SystemColors.HighlightText, grid.DefaultCellStyle.SelectionForeColor);
+
+                // A contrast theme: Windows' colours everywhere, selection included.
+                contrast.ApplyTo(grid);
+                Assert.Equal(contrast.HeaderBack ?? SystemColors.Control, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.Equal(contrast.HeaderFore ?? SystemColors.WindowText, grid.ColumnHeadersDefaultCellStyle.ForeColor);
+                Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
+            }
+            Assert.Throws<ArgumentNullException>(() => light.ApplyTo(null));
+        }
+
+        [Fact]
+        public void PaintHeaderEdge_draws_the_edge_under_a_dark_pack_s_headers_and_none_under_contrast()
+        {
+            TableEditorColours dark = TableEditorColours.From(PackRegistry.ClayDark);
+            Assert.True(dark.HeaderEdge.HasValue);
+            Assert.True(Painted(dark, out Color under));
+            Assert.Equal(dark.HeaderEdge.Value.ToArgb(), under.ToArgb());
+            Assert.False(Painted(TableEditorColours.Contrast(), out under));
+            Assert.Throws<ArgumentNullException>(() => dark.PaintHeaderEdge(null));
+        }
+
+        // Draws a grid of one column in the colours, never shown; true when PaintHeaderEdge drew a header, with the colour
+        // of the header's last pixel row.
+        private static bool Painted(TableEditorColours colours, out Color under)
+        {
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(400, 200) })
+            using (var grid = new DataGridView { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None })
+            {
+                grid.Columns.Add("a", "A");
+                colours.ApplyTo(grid);
+                bool drew = false;
+                grid.CellPainting += (s, e) => { if (colours.PaintHeaderEdge(e)) drew = true; };
+                form.Controls.Add(grid);
+                IntPtr made = form.Handle;
+                IntPtr g = grid.Handle;
+                using (var bitmap = new Bitmap(grid.Width, grid.Height))
+                {
+                    grid.DrawToBitmap(bitmap, new Rectangle(0, 0, grid.Width, grid.Height));
+                    under = bitmap.GetPixel(grid.RowHeadersWidth + 10, grid.ColumnHeadersHeight - 1);
+                }
+                return drew;
+            }
         }
     }
 }

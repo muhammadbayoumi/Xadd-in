@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using mbi.platform.drawing;
 using mbi.platform.hosting;
 using mbi.window.core;
 
@@ -15,7 +16,10 @@ namespace mbi.platform.window
     /// button list holds them (#267), in a native <see cref="ToolStrip"/> coloured through <see cref="WindowRenderer"/>
     /// (profile section 3; #181's map, row A1); each button draws its place's state, so a button whose use is not decided,
     /// or that has no action yet, is drawn inactive with its reason. No product or workbook name is drawn here: they stay
-    /// in the Form's text (owner, #306 -7769626550, Q2). A2's buttons come with the parts that give them their jobs.
+    /// in the Form's text (owner, #306 -7769626550, Q2). After A1, A2.1: the open page's title and its ⌄, which opens the
+    /// page's menu G1, as the session title's does in Claude (oxygen#7, buttons.md, row A2); before D1.end, A2.2 the page's
+    /// main action, A2.3 Share and A2.5 ⋯ More (W-S6 part 5, #961; A2.4 is part 4's, in D1.end). A title longer than its
+    /// room ends in "…", and its tooltip holds it whole: the actions keep their room, and the row keeps some to drag by.
     /// </summary>
     internal sealed class TopRow : Control
     {
@@ -25,6 +29,12 @@ namespace mbi.platform.window
         private const int ItemGap = 4;
         // Supabase's header starts 16 in: pl-4 (apps/studio/components/layouts/Navigation/LayoutHeader/LayoutHeader.tsx@86c813ec:118).
         private const int StartPad = 16;
+        // The room the row keeps between A2.1's ⌄ and the page's actions, for moving the window by its top row: the
+        // session's own value, two of A1's buttons' steps and a half (#961).
+        private const int DragRoom = 80;
+        // The words of A2.2, the row's text button, 8 in from each side: the session's own value (#961). D2's main button
+        // (part 4, #900) sets no padding of its own and keeps WinForms' default, so the two do not share this value.
+        private const int TextPad = 8;
 
         private readonly CaptionButtons _caption;
         private readonly ToolStrip _a1;
@@ -33,6 +43,21 @@ namespace mbi.platform.window
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private bool _sidebarOpen = true;
+        // D1.end (W-S6 part 4, #900): at the row's end, just before A3, A2.4's Activity toggle and D1.5's pane toggle,
+        // which stay there when the pane is closed (oxygen#7, buttons.md, row D1: "It sits just before A3 and stays there
+        // when the pane is closed"). D1's tabs are the pane's own, above D2 (the owner's «الخيار 1 (موصى به)», #900).
+        private readonly ToolStrip _end;
+        private bool _paneOpen;
+        private bool _activityOpen;
+        // A2 (W-S6 part 5, #961): the title and its ⌄ after A1, and the page's actions before D1.end.
+        private readonly ToolStrip _a2;
+        private readonly ToolStripLabel _title;
+        private readonly ToolStrip _a2End;
+        private ToolStripButton _main;
+        private ButtonSlot _mainSlot;
+        private string _fullTitle;
+        private Font _text;
+        private Font _bold;
 
         /// <param name="theme">The colours.</param>
         /// <param name="a1">The window's part A1, whose places the row draws.</param>
@@ -68,25 +93,109 @@ namespace mbi.platform.window
             {
                 // A row the list names no glyph for (A1.5, the mode switch) is drawn by the part that decides it.
                 if (!LucideIcons.Has(slot.Glyph)) continue;
-                var button = new ToolStripButton
-                {
-                    Name = slot.Id,
-                    DisplayStyle = ToolStripItemDisplayStyle.Image,
-                    AutoSize = false,
-                    ImageScaling = ToolStripItemImageScaling.None,
-                    AutoToolTip = false,
-                };
-                ButtonSlot pressed = slot;
-                button.Click += (s, e) => pressed.Press();
-                _slots[button] = slot;
-                _a1.Items.Add(button);
+                _a1.Items.Add(SlotButton(slot));
             }
 
+            _end = new ToolStrip
+            {
+                Name = "D1.end",
+                Dock = DockStyle.None,
+                GripStyle = ToolStripGripStyle.Hidden,
+                CanOverflow = false,
+                AutoSize = false,
+                LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow,
+                TabStop = true,
+                AccessibleName = "Panels",
+                ShowItemToolTips = true,
+            };
+            _a2 = Strip("A2", "Page");
+            _title = new ToolStripLabel { Name = WindowButtons.TitleTextName, Visible = false };
+            _a2.Items.Add(_title);
+            _a2End = Strip("A2.end", "Page actions");
             _caption = new CaptionButtons(theme, api);
+            Controls.Add(_a2End);
+            Controls.Add(_a2);
+            Controls.Add(_end);
             Controls.Add(_a1);
             Controls.Add(_caption);
             ApplyTheme(theme);
             ApplyDpi(DpiScale.Default);
+        }
+
+        /// <summary>The row's end before A3: A2.4's Activity toggle and D1.5's pane toggle.</summary>
+        public ToolStrip End => _end;
+
+        /// <summary>A2.1: the open page's title and its ⌄.</summary>
+        public ToolStrip A2 => _a2;
+
+        /// <summary>A2.2, A2.3 and A2.5: the open page's main action, Share and ⋯ More.</summary>
+        public ToolStrip A2End => _a2End;
+
+        /// <summary>
+        /// Puts A2's places: A2.1's ⌄ beside the title, then A2.2, A2.3 and A2.5 before D1.end. A2.4 is not drawn here: it is
+        /// in D1.end (<see cref="PutPanelToggles"/>). Each draws its place's state, so a place the open page leaves out or
+        /// hides is not drawn (<see cref="PageOpener"/>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="a2"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="a2"/> is not the part A2.</exception>
+        public void PutPageButtons(ButtonPart a2)
+        {
+            if (a2 == null) throw new ArgumentNullException(nameof(a2));
+            if (a2.Code != "A2") throw new ArgumentException("A2's places come from the part A2, not '" + a2.Code + "'.", nameof(a2));
+            foreach (ButtonRow row in a2.Rows)
+            {
+                ButtonSlot slot = a2.PlaceOf(row);
+                switch (row.Code)
+                {
+                    case "A2.1":
+                        _a2.Items.Add(SlotButton(slot));
+                        break;
+                    case "A2.2":
+                        // The page's main action: its words, a text button, until the window has a primary role (D2's, #900).
+                        _mainSlot = slot;
+                        _main = new ToolStripButton { Name = WindowButtons.MainId, DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false };
+                        _main.Click += (s, e) => { _mainSlot.Press(); DrawButtons(); };
+                        _a2End.Items.Add(_main);
+                        break;
+                    case "A2.3":
+                    case "A2.5":
+                        _a2End.Items.Add(SlotButton(slot));
+                        break;
+                }
+            }
+            DrawButtons();
+        }
+
+        /// <summary>
+        /// Shows the open page's title beside A2.1's ⌄, or none (null), and draws A2's places again: the page that opened
+        /// may have put, left out or hidden some (<see cref="PageOpener.Open"/>).
+        /// </summary>
+        public void ShowPage(string title)
+        {
+            _fullTitle = string.IsNullOrEmpty(title) ? null : title;
+            _title.Visible = _fullTitle != null;
+            _title.AccessibleName = _fullTitle;
+            _title.ToolTipText = _fullTitle;
+            DrawButtons();
+        }
+
+        /// <summary>Puts A2.4's <paramref name="activity"/> and D1.5's <paramref name="toggle"/> at the row's end.</summary>
+        public void PutPanelToggles(ButtonSlot activity, ButtonSlot toggle)
+        {
+            if (activity == null) throw new ArgumentNullException(nameof(activity));
+            if (toggle == null) throw new ArgumentNullException(nameof(toggle));
+            _end.Items.Add(SlotButton(activity));
+            _end.Items.Add(SlotButton(toggle));
+            DrawButtons();
+        }
+
+        /// <summary>Which panels are open: each toggle is checked while its panel shows, and names its next press.</summary>
+        public void SetPanels(bool paneOpen, bool activityOpen)
+        {
+            if (_paneOpen == paneOpen && _activityOpen == activityOpen) return;
+            _paneOpen = paneOpen;
+            _activityOpen = activityOpen;
+            DrawButtons();
         }
 
         /// <summary>A3, the caption buttons.</summary>
@@ -121,6 +230,12 @@ namespace mbi.platform.window
             BackColor = theme.Background;
             _a1.BackColor = theme.Background;
             _a1.Renderer = new WindowRenderer(theme, () => _dpi);
+            foreach (ToolStrip strip in new[] { _end, _a2, _a2End })
+            {
+                strip.BackColor = theme.Background;
+                strip.ForeColor = theme.Foreground;
+                strip.Renderer = new WindowRenderer(theme, () => _dpi);
+            }
             _caption.ApplyTheme(theme);
             DrawButtons();
         }
@@ -130,6 +245,23 @@ namespace mbi.platform.window
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             _caption.ApplyDpi(_dpi);
             Height = Scale(WindowSizes.TopRowHeight);
+            // A2's words in the window's text, B's 14 (PageTree.TextSize); the title in its bold, as D2's title (#900).
+            // A font equal to the held one is dropped instead, as BoldFont.Swap does: WinForms' Control.Font keeps its font
+            // when it is given an equal one, so disposing the held one then would leave A2 drawing with a disposed font
+            // ("Parameter is not valid"). TopRow's constructor and WindowView's both call this at 96 on a 100 % display.
+            var text = new Font(SceneRenderer.LabelTypeface, Scale(PageTree.TextSize), FontStyle.Regular, GraphicsUnit.Pixel);
+            if (text.Equals(_text))
+            {
+                text.Dispose();
+            }
+            else
+            {
+                _a2.Font = text;
+                _a2End.Font = text;
+                _text?.Dispose();
+                _text = text;
+            }
+            _bold = BoldFont.Swap(_bold, _text, f => _title.Font = f);
             DrawButtons();
         }
 
@@ -148,9 +280,10 @@ namespace mbi.platform.window
                 CaptionPart part = _caption.PartAt(new Point(p.X - _caption.Left, p.Y - _caption.Top));
                 return part == CaptionPart.Maximize ? DrawnFrame.HTMAXBUTTON : DrawnFrame.HTCLIENT;
             }
-            if (_a1.Bounds.Contains(p))
+            foreach (ToolStrip strip in new[] { _a1, _a2, _a2End, _end })
             {
-                ToolStripItem item = _a1.GetItemAt(new Point(p.X - _a1.Left, p.Y - _a1.Top));
+                if (!strip.Visible || !strip.Bounds.Contains(p)) continue;
+                ToolStripItem item = strip.GetItemAt(new Point(p.X - strip.Left, p.Y - strip.Top));
                 if (item != null && item.Visible) return DrawnFrame.HTCLIENT;
             }
             return DrawnFrame.HTCAPTION;
@@ -165,6 +298,19 @@ namespace mbi.platform.window
             _caption.Bounds = new Rectangle(Math.Max(0, ClientSize.Width - width), 0, width, height);
             int a1 = Math.Min(_a1.PreferredSize.Width, Math.Max(0, ClientSize.Width - width));
             _a1.Bounds = new Rectangle(0, 0, a1, height);
+            // D1.end sits just before A3, and gives way to A1 where the row is too narrow for both.
+            int endWidth = _end.Items.Count == 0 ? 0 : _end.PreferredSize.Width;
+            int endLeft = Math.Max(a1, _caption.Left - endWidth);
+            _end.Bounds = new Rectangle(endLeft, 0, Math.Max(0, Math.Min(endWidth, _caption.Left - endLeft)), height);
+            // A2's actions sit just before D1.end, and give way to A1 as D1.end does.
+            int actionsWidth = Shows(_a2End) ? _a2End.PreferredSize.Width : 0;
+            int actionsLeft = Math.Max(a1, endLeft - actionsWidth);
+            _a2End.Bounds = new Rectangle(actionsLeft, 0, Math.Max(0, Math.Min(actionsWidth, endLeft - actionsLeft)), height);
+            // The title takes what is left after the room to drag by; a longer one ends in "…".
+            int room = Math.Max(0, actionsLeft - a1 - Scale(DragRoom));
+            FitTitle(room);
+            int a2 = Math.Min(_a2.PreferredSize.Width, room);
+            _a2.Bounds = new Rectangle(a1, 0, a2, height);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -179,6 +325,8 @@ namespace mbi.platform.window
             {
                 foreach (Image image in _images) image.Dispose();
                 _images.Clear();
+                _text?.Dispose();
+                _bold?.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -198,13 +346,102 @@ namespace mbi.platform.window
                 ButtonSlot slot = pair.Value;
                 item.Size = new Size(size, size);
                 item.Margin = new Padding(0, margin, Scale(ItemGap), margin);
-                _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, _sidebarOpen), _theme, _dpi));
+                // A panel's toggle shows that its panel is open, raised as the open tab is (#900 stage 5, should 3).
+                bool? panelOpen = PanelOpen(slot.Id);
+                if (item is ToolStripButton toggle && panelOpen.HasValue)
+                {
+                    toggle.Checked = panelOpen.Value;
+                    toggle.AccessibleRole = AccessibleRole.CheckButton;
+                }
+                _images.Add(SlotLook.Put(item, slot, WindowWords.Of(slot.Id, OpenOf(slot.Id)), _theme, _dpi));
             }
+            _end.Padding = new Padding(0, 0, Scale(4), 0);
+            if (_main != null)
+            {
+                _main.Margin = new Padding(0, margin, Scale(ItemGap), margin);
+                _main.Padding = new Padding(Scale(TextPad), 0, Scale(TextPad), 0);
+                _main.Text = _mainSlot.Label ?? WindowWords.Of(_mainSlot.Id);
+                SlotLook.PutState(_main, _mainSlot, _main.Text);
+            }
+            _title.ForeColor = _theme.Foreground;
+            _title.Margin = new Padding(Scale(ItemGap), 0, 0, 0);
+            // The ⌄ shows only beside a title: no page, no page menu.
+            ToolStripItem titleMenu = _a2.Items[WindowButtons.TitleMenuId];
+            if (titleMenu != null && _fullTitle == null) titleMenu.Visible = false;
             PerformLayout();
             Invalidate(true);
             foreach (Image old in previous) old.Dispose();
         }
 
         private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        // A strip of the row's, as A1's and D1.end's are.
+        private static ToolStrip Strip(string name, string accessibleName) => new ToolStrip
+        {
+            Name = name,
+            Dock = DockStyle.None,
+            GripStyle = ToolStripGripStyle.Hidden,
+            CanOverflow = false,
+            AutoSize = false,
+            LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow,
+            TabStop = true,
+            AccessibleName = accessibleName,
+            ShowItemToolTips = true,
+        };
+
+        // Whether a strip shows an item.
+        private static bool Shows(ToolStrip strip)
+        {
+            foreach (ToolStripItem item in strip.Items)
+                if (item.Available) return true;
+            return false;
+        }
+
+        // The title's words cut to the room with "…", the ⌄ and the gaps taking the rest; whole in its tooltip.
+        private void FitTitle(int room)
+        {
+            if (_fullTitle == null || _title.Font == null) return;
+            ToolStripItem menu = _a2.Items[WindowButtons.TitleMenuId];
+            int chrome = _a2.Padding.Horizontal + _title.Margin.Horizontal + _title.Padding.Horizontal
+                + (menu != null && menu.Available ? menu.Width + menu.Margin.Horizontal : 0);
+            string words = _fullTitle;
+            if (TextRenderer.MeasureText(words, _title.Font).Width + chrome > room)
+            {
+                while (words.Length > 1 && TextRenderer.MeasureText(words + "\u2026", _title.Font).Width + chrome > room)
+                    words = words.Substring(0, words.Length - 1);
+                words = words.TrimEnd() + "\u2026";
+            }
+            if (_title.Text != words) _title.Text = words;
+        }
+
+        // Whether a toggle's part is open, for its words: each toggle names what its next press does.
+        private bool OpenOf(string id)
+        {
+            switch (id)
+            {
+                case WindowButtons.SidebarToggleId: return _sidebarOpen;
+                default: return PanelOpen(id) ?? false;
+            }
+        }
+
+        // Whether a panel's toggle's panel is open, or null where the id is not a panel's toggle: the one place that
+        // decides which ids are the panels' toggles, for their check and their words (#982's gate, quality SHOULD-3).
+        private bool? PanelOpen(string id)
+        {
+            switch (id)
+            {
+                case WindowButtons.ActivityToggleId: return _activityOpen;
+                case WindowButtons.SidePaneToggleId: return _paneOpen;
+                default: return null;
+            }
+        }
+
+        // A place's button, kept among the places the row draws.
+        private ToolStripButton SlotButton(ButtonSlot slot)
+        {
+            ToolStripButton button = SlotLook.Button(slot);
+            _slots[button] = slot;
+            return button;
+        }
     }
 }

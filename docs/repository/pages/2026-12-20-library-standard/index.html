@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>توحيد مكتبة الأكواد</title>
+<meta name="claude:search" content="صفحة قرار لتوحيد مكتبة ملفات الأكواد والمعايير بين Google Drive والجهاز. تعرض جرد الجلسات التي عملت على المكتبة، والتعارضات بينها، ولكل تعارض اختيارات مع الاختيار الموصى به وأرقامه. تشبه مذكرة قرار مع أشجار مجلدات متقابلة.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e8ecf6);--band:#0b1f4b;--soft:light-dark(#eef1f8,#101b3a);--line:light-dark(#d4dae8,#24325a);--acc:#e0115f;--ok:light-dark(#0b6b3a,#5fd49a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Kufi Arabic","Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-family:Consolas,monospace;font-size:14px;direction:ltr;unicode-bidi:isolate}
+header{background:var(--band);color:#fff;padding:36px 16px 28px}
+header div,main{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,44px)/1.15 "Noto Kufi Arabic","Red Hat Display",sans-serif;margin:0 0 10px}
+header p{margin:6px 0;max-width:70ch;color:#d9e0f2}
+main{padding:0 16px 60px}
+h2{font-size:24px;margin:44px 0 12px;line-height:1.3}
+h3{font-size:18px;margin:0 0 6px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+nav a{color:#fff;background:#ffffff1f;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:14px}
+.trees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin-top:16px}
+.tree{background:var(--soft);border-radius:8px;padding:14px}
+.tree pre{margin:0;font:13px/1.55 Consolas,monospace;direction:ltr;text-align:left}
+.tree h3 span{color:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:start;vertical-align:top}
+th{font-weight:600}
+.q{border-top:3px solid var(--band);padding:18px 0 6px;margin-top:26px}
+.q .why{margin:4px 0 12px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.opt{border:1px solid var(--line);border-radius:8px;padding:12px}
+.opt.rec{border:2px solid var(--acc)}
+.opt b.tag{color:var(--acc)}
+.opt p{margin:6px 0}
+.src{font-size:14px;opacity:.85}
+.settled{background:var(--soft);border-radius:8px;padding:12px 14px}
+.settled li{margin:4px 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div>
+<h1>مكتبة الأكواد: 11 تعارضاً بين الجلسات، ولكل واحد اختيار موصى به</h1>
+<p>الهدف بكلماتك: «رفع على drive الملفات بترتيب تنظيم وتسمية موحدة وعمل فولدر على الجهاز مماثل تماما». ما حسمته يوم 2026-12-20: ملفات Superseded تبقى على الجهاز فقط، والمساحة ستُضاعَف.</p>
+<p>العدّ يوم 2026-12-20. على Drive: 158 ملفاً في <code>Codes Library</code>، و476 في <code>_Pending (no button yet)</code>، و187 في <code>_Private/AASHTO</code>. على الجهاز في <code># Xadd-in</code>: نحو 2,200 ملف.</p>
+<nav class="scroll"><a href="#today">اليوم والمقترح</a><a href="#sessions">الجلسات</a><a href="#choices">الاختيارات</a><a href="#settled">ما حُسم</a></nav>
+</div></header>
+<main>
+
+<h2 id="today">اليوم: ثلاث شجرات لا تتطابق. المقترح: شجرة واحدة</h2>
+<div class="trees">
+<div class="tree"><h3>اليوم على Drive <span>(أماكن متفرقة)</span></h3><pre>My Drive/
+├── mbiXaddin/
+│   ├── Codes Library/          158
+│   │   ├── AASHTO/&lt;issuer&gt;/LRFD…/          3
+│   │   ├── Eurocodes/&lt;issuer&gt;/EC n/&lt;part&gt;/
+│   │   │      └── Superseded drafts/      14
+│   │   └── SBC/&lt;issuer&gt;/
+│   │       ├── SBC 2024 (Arabic)/   18
+│   │       ├── SBC 2018 (Arabic)/    8
+│   │       ├── SBC 2018 (English)/   3
+│   │       └── Superseded/          33  (on the issuer)
+│   ├── _Pending (no button yet)/  476
+│   │   ├── Codes/AASHTO/Bridges/Superseded/
+│   │   ├── Libraries/KSA Standards/…
+│   │   └── الهيئة العامة للطرق (الكود)/English/
+│   └── EG/  SA/  Equipment/   (not the library)
+└── _Private/AASHTO/             187  (same files as _Pending)</pre></div>
+<div class="tree"><h3>اليوم على الجهاز <span>(نسخة منفصلة)</span></h3><pre>C:\Users\sapac\Desktop\Claude\# Xadd-in\
+├── Codes Library\        92   (no Eurocodes)
+├── Codes\               404   (AASHTO, ACI, BSI…)
+├── Libraries\         1,147   (5 subjects)
+├── Specs\               391
+├── الهيئة العامة للطرق (الكود)\   50
+├── العمارة الوطنية\      12
+├── دليل المهندس …\       33
+├── _duplicates\          53
+├── _not-library\         15
+├── _downloaded-zips\    4.9 GB
+└── 17 × _moves-*.csv / _renames-*.csv
+
+G:\My Drive\  = Drive for Desktop (a third view)</pre></div>
+<div class="tree"><h3>المقترح <span>(Drive = الجهاز، عدا Superseded)</span></h3><pre>G:\My Drive\mbiXaddin\      (offline = on disk)
+├── Codes Library\                 ribbon group
+│   └── SBC\                       button label
+│       └── &lt;Issuer&gt;\              tooltip, not a menu level
+│           └── SBC 304\           book = menu level 1
+│               ├── SBC 304 - … (2024).pdf
+│               └── (Superseded: local only)
+├── _Pending\                      no button yet
+│   └── Codes Library\AASHTO\&lt;Issuer&gt;\&lt;Book&gt;\
+└── _Private\                      private links
+    └── Codes Library\AASHTO\…
+
+C:\Users\sapac\Desktop\Claude\# Xadd-in\   local only
+├── Superseded\   same path as above
+├── _duplicates\  _not-library\  _downloaded-zips\
+└── _logs\        every move and rename</pre></div>
+</div>
+
+<h2 id="sessions">الجلسات التي عملت على المكتبة</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>الجلسة</th><th>ما عملته</th><th>ما بقي مفتوحاً</th><th>المقترح</th></tr></thead>
+<tbody id="ses"></tbody></table></div>
+
+<h2 id="choices">الاختيارات</h2>
+<p>الاختيار الموصى به أولاً، وعليه إطار باللون الوردي. الأرقام من العدّ يوم 2026-12-20.</p>
+<div id="qs"></div>
+
+<h2 id="settled">ما حُسم ولا يحتاج سؤالاً</h2>
+<div class="settled"><ul>
+<li><b>Superseded</b> (2026-12-20): يخرج من Drive ويبقى على الجهاز، ولا يخرج ملف إلا بعد ثلاثة شروط: تأكيد وجود نسخة على الجهاز مطابقة بالحجم وSHA-256، وعدم وجود أي صف أو رابط يشير إلى رقمه على Drive، وموافقتك على القائمة. الحذف يكون إلى سلة Drive فقط. على Drive اليوم 66 ملفاً من هذا النوع.</li>
+<li><b>المساحة</b>: Drive سعته 15 GB، والمستخدم منه 5.2 GB، والمتاح 9.9 GB. المكتبة نحو 16 GB بدون ملفات zip. ستضاعف المساحة، فلم تعد المساحة عائقاً.</li>
+<li><b>النقل لا الحذف</b>: كل نقل داخل Drive يحفظ رقم الملف، فلا ينكسر رابطه في الشيت (#705، التعليق 7863655290). كل نقل وكل إعادة تسمية تُسجَّل في سجل.</li>
+<li><b>خارج المكتبة</b>: المجلدات EG وSA وEquipment، وملفا الجذر، بيانات لأدوات أخرى، ولن ألمسها.</li>
+</ul></div>
+</main>
+<script>
+{
+const S=[
+["المكتبة الرئيسية (local_9a9e54d4)","مالكة #705. رتّبت Codes Library محلياً وعلى Drive، وأضافت طبقة الجهة المصدرة، وجعلت أسماء SBC من الغلاف","تحميل ملفات SBC 2024 الباقية (الموقع معطّل). لها جلسات فرعية مفتوحة","تبقى"],
+["SBC على Drive (local_27b58eb0)","أضافت 89 صفاً لـ SBC في الشيت، و57 صفاً غير مفعّل لملفات _Pending","أسماء التصنيفات ورموز الجهات التي اختارتها بنفسها تنتظر رأيك","أرشفة"],
+["أزرار SHC والدفاع المدني وRICS (local_e26586ec)","تبني أزرار المجموعات التي تنتظر زراً","تنتظر إجابتك على سؤال","تبقى"],
+["نسخة AASHTO الخاصة (local_538d3f9f)","فرزت 187 ملفاً في My Drive/_Private/AASHTO، مع Superseded داخل كل كتاب، وجهّزت صفوفاً غير مفعّلة","كتابة الصفوف بعد انتهاء الرفع","تبقى"],
+["جرد المكتبات (local_7898dc41)","#912: ما هو الأحدث وما القديم وما الناقص، وتحميل 104 ملفات مجانية","لا شيء","أرشفة"],
+["ترتيب تحميلات 12-19 (local_1e3c3122)","وزّعت 104 ملفات تحميل و406 ملفات من Telegram، ونسخت 476 إلى _Pending","لا شيء","أرشفة"],
+["توحيد قوائم الأكواد (local_e8b0c2b2)","#939: اسم الزر وسطرا المصدر وآخر إصدار","لا شيء","أرشفة"],
+["قوائم الأكواد: الشيت (local_830273e2)","تعديلات #707 على الشيت","PR #972 مفتوح","تبقى"],
+["خلية JSON وآخر إصدار لكل كتاب (local_0933212f)","تصميم CONTROL_CONFIG ومهام GLM #970 و#971","PR #972 مفتوح","تبقى"],
+["مراجعة تذييل #707 (local_64494529)","تملك مراجعة #970 و#971","تنتظر دور GLM","تبقى"],
+["أيقونة SBC (local_e8641fdf)","علم السعودية لزر SBC","PR #977 مفتوح","تبقى"],
+["المفتاح المكرر #947 (local_ff8e4974)","أصلحت CodeKey المكرر وفتحت #951","لا شيء (#947 مغلق)","أرشفة"],
+["سطر Diesel الجديد (local_f4019a2a)","#959","لا شيء (مغلق)","أرشفة"],
+["خصوصية الحساب (local_bffeff3f)","#714","لا شيء (مغلق)","أرشفة"]];
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.getElementById('ses').innerHTML=S.map(r=>'<tr>'+r.map((c,i)=>'<td>'+(i==3&&c=='أرشفة'?'<b style="color:var(--ok)">'+c+'</b>':esc(c))+'</td>').join('')+'</tr>').join('');
+
+const Q=[
+{id:"c1",t:"1. أين تكون المكتبة على الجهاز",why:"اليوم المكتبة في مكانين: الملفات على الجهاز في # Xadd-in، والرفع منها إلى Drive يتم بالنسخ. لذلك ظهرت فروق: Eurocodes موجود على Drive فقط، وLibraries وSpecs والمجلدات العربية موجودة على الجهاز فقط.",
+o:[["المكتبة على الجهاز هي نفسها مجلد Drive","G:\\My Drive\\mbiXaddin، مع ضبطه على «متاح دون اتصال» فتكون الملفات على القرص. أي نقل فيه نقلٌ على Drive، فيبقى رقم الملف ورابطه. لا تحتاج أي خطوة مزامنة، والفرق بين النسختين صفر دائماً.","المصدر: نقل AASHTO وEurocodes داخل Drive حفظ الروابط الـ 67 كلها (#705، التعليق 7863655290)."],
+["مجلدان منفصلان وسكربت يزامنهما","يبقى # Xadd-in، ويُشغَّل سكربت بعد كل تغيير. كل نقل يتم مرتين، وأي ملف يُرفع من جديد يأخذ رقماً جديداً على Drive، فينكسر رابطه في الشيت (213 صفاً لها روابط اليوم).",""],
+["وضع Mirror لكل My Drive","يُنسخ My Drive كله إلى مجلد تختاره، بما فيه EG وSA و_Private. النتيجة مثل الاختيار الأول لكنها تشمل أكثر من المكتبة.",""]]},
+{id:"c2",t:"2. ماذا يوجد في أعلى الشجرة",why:"المجلد الذي يحمل اسم جروب في الأداة يعني أن ملفاته حُسم أمرها، وكل ما خارجه لم يُحسم بعد (قرارك 12-19). لكن _Pending على Drive يكرر المسارات المحلية القديمة (Codes\\ وLibraries\\ والمجلدات العربية)، بينما المسار النهائي مختلف عنها.",
+o:[["_Pending بنفس المسار النهائي","مثال: _Pending\\Codes Library\\AASHTO\\<الجهة>\\<الكتاب>\\. عندما يُبنى الزر يكفي نقل مجلد واحد من _Pending إلى مكانه. الـ 476 ملفاً الموجودة في _Pending اليوم تُعاد مرة واحدة إلى مساراتها النهائية بالنقل.","المصدر: اختيار الجلسة نفسها، مبني على قاعدتك «المجلد الذي يحمل اسم الجروب = محسوم»."],
+["إبقاء _Pending (no button yet) كما هو","يبقى بمساراته المحلية القديمة، وعند بناء كل زر تُرتَّب ملفاته من جديد.",""]]},
+{id:"c3",t:"3. مستويات المجلدات تحت الزر",why:"قائمة SBC صار مستواها الأول هو الكود (SBC 201 … SBC 1401) حسب قرارك في #707. لكن مجلداتها على Drive ما زالت مقسمة حسب الطبعة واللغة (SBC 2024 (Arabic) وأمثالها). أما AASHTO في _Private فمقسمة حسب الموضوع (Bridges وHighways).",
+o:[["الزر ثم الجهة ثم الكتاب، أي نفس شكل القائمة","&lt;Button&gt;\\&lt;Issuer&gt;\\&lt;Book&gt;\\. الجهة مجلد فقط ولا تظهر في القائمة، لأنها مكتوبة في التلميح. ينتقل 29 ملفاً من ملفات SBC داخل Drive (18 + 8 + 3). Eurocodes وAASHTO الرئيسية بهذا الشكل أصلاً.","المصدر: #707 (التعليق 7864623149) «Code › docs»، وطبقة الجهة (#705، التعليق 7862592303)، والتلميح (#705، التعليق 7862925496)."],
+["تبقى مجلدات كل مكتبة كما رتبتها جلستها","SBC حسب الطبعة واللغة، وAASHTO حسب الموضوع. المجلد لا يطابق القائمة.",""]]},
+{id:"c4",t:"4. مكان Superseded على الجهاز",why:"مكانه اليوم مختلف من مكتبة لأخرى: في SBC تحت الجهة، وفي Eurocodes اسمه «Superseded drafts» داخل الجزء، وفي AASHTO وBSI وRICS داخل الموضوع.",
+o:[["شجرة Superseded محلية بنفس المسار","# Xadd-in\\Superseded\\Codes Library\\SBC\\<الجهة>\\SBC 304\\. هكذا تبقى شجرة Drive مطابقة للجهاز تماماً، وتعرف كل نسخة قديمة كتابها من مسارها.","المصدر: قرارك 12-20 (Superseded على الجهاز فقط)، والقائمة: «Superseded داخل الكود» (#707)."],
+["مجلد Superseded داخل كل كتاب في المكتبة المحلية","هذا يعني أن المكتبة المحلية لم تعد مجلد Drive نفسه، فيصبح الاختيار الأول في السؤال 1 مستحيلاً.",""]]},
+{id:"c5",t:"5. هل تبقى الطبعات القديمة في القائمة",why:"قاعدتك: Superseded يخرج من Drive «طالما هذا الملف لم يعد له استخدام». لكن على Drive اليوم 47 ملفاً من هذا النوع (SBC 33 وEurocodes 14)، ولكل منها صف في الشيت، وتظهر في القائمة داخل مجلد Superseded. فهي مستخدمة.",
+o:[["تخرج من القائمة ثم من Drive","تُغلق صفوفها الـ 47 (IsActive = FALSE)، ثم تُنقل إلى سلة Drive بعد الفحص. القائمة تعرض الطبعة الحالية فقط، وسطر «آخر إصدار» يبقى. تُضاف إليها 19 نسخة قديمة في _Pending و5 في _Private ليس لها صفوف، فيكون المجموع 71 ملفاً.","المصدر: كلامك يوم 12-20 «تحذف من drive وتبقى على الجهاز». أما ربطه بالقائمة فهو استنتاج الجلسة."],
+["تبقى في القائمة وعلى Drive","تبقى الـ 47 لأنها مستخدمة، ويخرج فقط ما ليس له صف (24 ملفاً).",""]]},
+{id:"c6",t:"6. تسمية الملفات",why:"اليوم توجد أربع صيغ للأسماء:<br>• SBC: «<code>SBC 304 - … (2024)</code>»، من الغلاف.<br>• التحميلات: «العنوان (السنة)».<br>• Telegram: «<code>&lt;num&gt; &lt;title&gt; (&lt;year&gt;)</code>»، من اسم الملف.<br>• كود الطرق: «<code>201 EN.pdf</code>».",
+o:[["<code>&lt;Ref&gt; - &lt;Title&gt; (&lt;Year&gt;).pdf</code>","Ref هو رقم الكود كما يظهر على الغلاف، ويُحذف إذا لم يكن له رقم. العنوان بلغة الوثيقة، والسنة ميلادية من الغلاف. تُضاف «[AR]» أو «[EN]» قبل السنة فقط عندما تكون اللغتان في نفس المجلد. أسماء SBC (89 ملفاً) لا تتغير. يتغير اسم 50 ملفاً من كود الطرق، ونحو 400 من Telegram (بإضافة « - »).","المصدر: أسماء SBC الـ 56 التي أكدتها (#705، التعليق 7862433263)، واسم البند في القائمة «رقم – عنوان (سنة)» (#707)."],
+["تبقى الأسماء كما وضعتها كل جلسة","لا تُعاد تسمية أي ملف، وتبقى الصيغ الأربع.",""]]},
+{id:"c7",t:"7. لغة أسماء المجلدات وتوحيد الكتابة",why:"توجد مجلدات عربية في الجذر (الهيئة العامة للطرق (الكود)، العمارة الوطنية، دليل المهندس). وكُتبت الوزارة مرة MoMAH ومرة MoMaH. والزر اسمه EUROCODE بينما المجلد اسمه Eurocodes.",
+o:[["بالإنجليزية، واسم الجهة الرسمي كاملاً","مجلد الزر يحمل اسم LABEL الزر بالضبط، فيصبح EUROCODE. مجلد الجهة يحمل اسمها الرسمي كاملاً بالإنجليزية، مثل Roads General Authority وMinistry of Municipalities and Housing. يتغير اسم 4 مجلدات، ولا ينكسر أي رابط.","المصدر: الأسماء التي على Drive اليوم (Codes Library وأسماء الجهات)."],
+["أسماء الجهات السعودية بالعربية","مثال: الهيئة العامة للطرق. وتبقى الجهات الأجنبية بالإنجليزية.",""]]},
+{id:"c8",t:"8. صفوف الشيت للملفات التي ليس لها زر",why:"57 ملفاً في _Pending لها صفوف غير مفعّلة، و187 ملفاً من AASHTO في _Private تُكتب صفوفها الآن، بينما نحو 419 ملفاً من Telegram ليس لها صفوف.",
+o:[["صف غير مفعّل لكل ملف بمجرد رفعه","بهذا يمكن الفحص بقاعدة واحدة: كل ملف على Drive له صف واحد. هذا الفحص استُخدم لـ SBC (89 من 89). يبقى ملفات Telegram غير AASHTO: نحو 235 صفاً.","المصدر: فحص جلسة SBC (#705، التعليق 7864921152)، وما تفعله جلسة AASHTO الآن."],
+["الصف يُكتب عند بناء الزر فقط","تبقى الصفوف الموجودة (57 و187)، ولا تُكتب صفوف جديدة الآن.",""]]},
+{id:"c9",t:"9. النسخ الخاصة: _Private وتكرار AASHTO",why:"على Drive نسختان من ملفات AASHTO: 187 ملفاً في My Drive/_Private/AASHTO (روابط خاصة) خارج mbiXaddin، ونفس الملفات في _Pending/Codes/AASHTO.",
+o:[["نسخة واحدة داخل mbiXaddin\\_Private\\ بنفس المستويات","ينتقل _Private إلى داخل mbiXaddin، فيدخل في المرآة. النسخة المكررة في _Pending (نحو 184 ملفاً) تذهب إلى السلة بعد مقارنة SHA-256 وبعد موافقتك.","المصدر: قاعدة «نسخة واحدة» هي استنتاج الجلسة، وقرار الروابط الخاصة لجلسة AASHTO."],
+["_Private يبقى خارج mbiXaddin","فتصبح المرآة على الجهاز مجلدين، ويبقى التكرار حتى قرار لاحق.",""]]},
+{id:"c10",t:"10. المكررات وملفات خارج المكتبة والسجلات",why:"_duplicates (53 ملفاً) و_not-library (15) و_downloaded-zips (4.9 GB) و17 سجل نقل، كلها موجودة على الجهاز فقط اليوم.",
+o:[["على الجهاز فقط في # Xadd-in","يصبح # Xadd-in أرشيفاً محلياً فيه Superseded و_duplicates و_not-library و_downloaded-zips و_logs، ولا يُرفع منه شيء.","المصدر: قرارك 12-20 عن Superseded، مطبَّقاً على ما هو أقل استخداماً منه."],
+["رفعها أيضاً","يضيف نحو 5.7 GB على Drive من نسخ مكررة وملفات مضغوطة.",""]]},
+{id:"c11",t:"11. عمود FileName في الشيت",why:"العمود يبدأ اليوم من ثلاث نقاط مختلفة: مسارات AASHTO وEurocodes قديمة، ومسارات SBC تبدأ من Codes Library، ومسارات الـ 57 تبدأ من _Pending.",
+o:[["المسار من جذر mbiXaddin، ويُحدَّث مع كل نقل","مثال: Codes Library/SBC/<الجهة>/SBC 304/… . الرابط URLSource لا يتغير أبداً لأن النقل يحفظ رقم الملف. التحديث يشمل 213 صفاً اليوم، يُكتب ويُقرأ بعد الكتابة للتأكد.","المصدر: #705 (التعليق 7863655290) لاحظ أن العمود قديم وتُرك كما هو."],
+["يُترك كما هو","الأداة تفتح الملف من URLSource، فلا ينكسر شيء، لكن العمود لا يدل على مكان الملف.",""]]}
+];
+document.getElementById('qs').innerHTML=Q.map(q=>'<section class="q" id="'+q.id+'"><h3>'+q.t+'</h3><p class="why">'+q.why+'</p><div class="opts">'+q.o.map((o,i)=>'<div class="opt'+(i?'':' rec')+'">'+(i?'':'<b class="tag">الموصى به · </b>')+'<b>'+o[0]+'</b><p>'+o[1]+'</p>'+(o[2]?'<p class="src">'+o[2]+'</p>':'')+'</div>').join('')+'</div></section>').join('');
+}
+</script>
+</body>
+</html>

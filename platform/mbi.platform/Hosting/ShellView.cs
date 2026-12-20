@@ -1,5 +1,7 @@
 using System;
 using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.window;
 using mbi.window.core;
 
 namespace mbi.platform.hosting
@@ -31,6 +33,14 @@ namespace mbi.platform.hosting
         /// window's DPI context. The workbook's name in it is still the one from the open (#595).
         /// </summary>
         void Redraw(ShellViewInfo info);
+
+        /// <summary>
+        /// Makes a module's table in the window's colours and at its DPI, and draws it again whenever they change, until it
+        /// is disposed (<see cref="IShellContext.CreateTable"/>; R4, #310). The caller puts it in a body, which the view owns.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
+        /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
+        TableView CreateTable(TableSchema schema);
     }
 
     /// <summary>

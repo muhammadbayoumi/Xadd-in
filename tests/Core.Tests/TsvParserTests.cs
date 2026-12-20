@@ -165,5 +165,42 @@ namespace Core.Tests
             Assert.Null(r.Valid.Single().BUSINESS_DOMAIN);
             Assert.Contains(r.Errors, e => e.RawValue == "MATERIAL");
         }
+
+        // ENTITY_TYPE has four kinds (#829), listed once: EntityTypeNamesTests.Names.
+        [Theory]
+        [MemberData(nameof(EntityTypeNamesTests.Names), MemberType = typeof(EntityTypeNamesTests))]
+        public void EntityType_EachKindFromTheSheet(string name, mbiXaddin.Core.Entities.EntityType expected)
+        {
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tENTITY_TYPE\nT_A\tA\t" + name);
+
+            Assert.Equal(expected, r.Valid.Single().ENTITY_TYPE);
+            // The three-column header misses the tab's other columns (reported); no cell is refused.
+            Assert.DoesNotContain(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid);
+        }
+
+        [Theory]
+        [InlineData("COSTT")]
+        [InlineData("0")]
+        [InlineData("COST, REF")]
+        public void EntityType_UnknownNameFromTheSheetIsRefused(string name)
+        {
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tENTITY_TYPE\nT_A\tA\t" + name);
+
+            Assert.Null(r.Valid.Single().ENTITY_TYPE);
+            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == name);
+        }
+
+        [Theory]
+        [MemberData(nameof(EntityTypeNamesTests.OldNames), MemberType = typeof(EntityTypeNamesTests))]
+        public void EntityType_OldNameFromTheSheetIsRefused(string name)
+        {
+            var r = TsvParser.Parse<mbiXaddin.Core.Entities.TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tENTITY_TYPE\nT_A\tA\t" + name);
+
+            Assert.Null(r.Valid.Single().ENTITY_TYPE);
+            Assert.Contains(r.Errors, e => e.Code == FindingCodes.CfgValueInvalid && e.RawValue == name);
+        }
     }
 }

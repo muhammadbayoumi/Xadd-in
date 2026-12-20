@@ -65,7 +65,8 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        /// <param name="leftOut">Config keys the live fetch left out for a Critical finding (#729): orphan cleanup keeps
+        /// <param name="leftOut">Config keys the live fetch left out for a Critical finding (#729) or as a repeated
+        /// SOURCE_KEY (#967): orphan cleanup keeps
         /// their tables, states and rows. Null: none.</param>
         internal void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome,
             LeftOutConfigKeys leftOut = null)
@@ -233,11 +234,12 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                 {
-                    // Its definition or source is left out for a Critical finding, not removed: keep it (#729).
+                    // Its definition or source is left out (a Critical finding, #729, or a repeated SOURCE_KEY, #967),
+                    // not removed: keep it.
                     if (leftOut.KeepsState(state.EntityKey, state.SourceKey))
                     {
                         _log.LogInfo($"Rows of '{state.EntityKey}' from source '{state.SourceKey}' kept: its config " +
-                                     "row is left out for a critical finding this sync.", SourceName);
+                                     "row is left out this sync (a critical finding or a repeated SOURCE_KEY).", SourceName);
                         continue;
                     }
 
@@ -299,7 +301,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                             // Any entity with a download-URL role keeps FILES on disk (under
                             // LibraryDir/<display>) — delete them so out-of-license content does not linger,
-                            // whether or not the entity is explicitly tagged ENTITY_TYPE=LIBRARY.
+                            // whether or not the entity is explicitly tagged ENTITY_TYPE=DOCUMENT_LIBRARY.
                             if (ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_URL) ||
                                 ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_DRIVE_URL))
                                 _library.DeleteLibraryFiles(ctx.DisplayName);

@@ -92,6 +92,10 @@ namespace mbiXaddin
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
             this.mnuAashto = this.Factory.CreateRibbonMenu();
             this.mnuSbc = this.Factory.CreateRibbonMenu();
+            this.mnuShc = this.Factory.CreateRibbonMenu();
+            this.mnuScd = this.Factory.CreateRibbonMenu();
+            this.mnuRics = this.Factory.CreateRibbonMenu();
+            this.mnuGuides = this.Factory.CreateRibbonMenu();
             this.group11 = this.Factory.CreateRibbonGroup();
             this.mnuEgypt = this.Factory.CreateRibbonMenu();
             this.grpSaudiArabia = this.Factory.CreateRibbonGroup();
@@ -591,14 +595,18 @@ namespace mbiXaddin
             this.grpCodesLibrary.Items.Add(this.mnuEurocode);
             this.grpCodesLibrary.Items.Add(this.mnuAashto);
             this.grpCodesLibrary.Items.Add(this.mnuSbc);
-            this.grpCodesLibrary.Label = "Codes Library";
+            this.grpCodesLibrary.Items.Add(this.mnuShc);
+            this.grpCodesLibrary.Items.Add(this.mnuScd);
+            this.grpCodesLibrary.Items.Add(this.mnuRics);
+            this.grpCodesLibrary.Items.Add(this.mnuGuides);
+            this.grpCodesLibrary.Label = "Codes && Standards";
             this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
             // mnuEurocode
             // 
             this.mnuEurocode.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.mnuEurocode.Dynamic = true;
-            this.mnuEurocode.Label = "Eurocodes";
+            this.mnuEurocode.Label = "Eurocode";
             this.mnuEurocode.Name = "mnuEurocode";
             this.mnuEurocode.ShowImage = true;
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
@@ -620,6 +628,42 @@ namespace mbiXaddin
             this.mnuSbc.Name = "mnuSbc";
             this.mnuSbc.ShowImage = true;
             this.mnuSbc.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuShc
+            // 
+            this.mnuShc.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuShc.Dynamic = true;
+            this.mnuShc.Label = "SHC";
+            this.mnuShc.Name = "mnuShc";
+            this.mnuShc.ShowImage = true;
+            this.mnuShc.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuScd
+            // 
+            this.mnuScd.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuScd.Dynamic = true;
+            this.mnuScd.Label = "Saudi Civil Defense";
+            this.mnuScd.Name = "mnuScd";
+            this.mnuScd.ShowImage = true;
+            this.mnuScd.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuRics
+            // 
+            this.mnuRics.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuRics.Dynamic = true;
+            this.mnuRics.Label = "RICS";
+            this.mnuRics.Name = "mnuRics";
+            this.mnuRics.ShowImage = true;
+            this.mnuRics.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuGuides
+            // 
+            this.mnuGuides.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuGuides.Dynamic = true;
+            this.mnuGuides.Label = "Guides && Books";
+            this.mnuGuides.Name = "mnuGuides";
+            this.mnuGuides.ShowImage = true;
+            this.mnuGuides.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // group11
             // 
@@ -916,6 +960,10 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEurocode;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuAashto;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSbc;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuShc;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuScd;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuRics;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuGuides;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group8;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuMaterial;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuLabor;

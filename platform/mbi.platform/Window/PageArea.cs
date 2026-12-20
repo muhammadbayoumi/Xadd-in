@@ -23,12 +23,12 @@ namespace mbi.platform.window
     {
         private PageColours(Color card, Color foreground, Color skeleton, Color info, Color infoEdge,
             Color warningFill, Color warningText, Color warningEdge, Color stopFill, Color stopText, Color stopEdge,
-            Color popover, bool dark)
+            Color popover, Color popoverHover, Color stopTextHover, bool dark)
         {
             Card = card; Foreground = foreground; Skeleton = skeleton; Info = info; InfoEdge = infoEdge;
             WarningFill = warningFill; WarningText = warningText; WarningEdge = warningEdge;
             StopFill = stopFill; StopText = stopText; StopEdge = stopEdge;
-            Popover = popover; IsDark = dark;
+            Popover = popover; PopoverHover = popoverHover; StopTextHover = stopTextHover; IsDark = dark;
         }
 
         /// <summary>Makes C's colours from one of Oxygen's packs.</summary>
@@ -40,6 +40,10 @@ namespace mbi.platform.window
             Color card = PackColours.Over(bg, t.Card);
             Color warningFill = PackColours.Over(bg, t.Warning200);
             Color stopFill = PackColours.Over(bg, t.Destructive200);
+            Color stopText = PackColours.Over(bg, t.Destructive600);
+            // The choice's menu: Supabase's DropdownMenu content, bg-overlay; the pack's popover. Its edge is the window's
+            // border (MenuColours), as the pack has no border-overlay.
+            Color popover = PackColours.Over(bg, t.Popover);
             return new PageColours(
                 card,
                 PackColours.Over(bg, t.Foreground),
@@ -52,11 +56,16 @@ namespace mbi.platform.window
                 PackColours.Over(bg, t.Warning600),
                 PackColours.Over(warningFill, t.BorderWarning),
                 stopFill,
-                PackColours.Over(bg, t.Destructive600),
+                stopText,
                 PackColours.Over(stopFill, t.BorderDestructive),
-                // The choice's menu: Supabase's DropdownMenu content, bg-overlay; the pack's popover. Its edge is the window's
-                // border (MenuColours), as the pack has no border-overlay.
-                PackColours.Over(bg, t.Popover),
+                popover,
+                // A window menu is drawn on the popover, so its hover, press and check fill is the pack's accent laid over the
+                // popover (#968), not over the window's background as a strip's hover is.
+                PackColours.Over(popover, t.Accent),
+                // Delete's words on that fill (#968; the owner's choice, «Lighter red on hover»): the pack's own red, which
+                // clears 4.5:1 there. Clay dark's #EE8884 measures 4.47:1 on its fill, #3C3C3A, so it takes #EF8C88, the
+                // same hue lightened, at 4.62:1.
+                pack.Id == "clay.dark" ? Color.FromArgb(0xEF, 0x8C, 0x88) : stopText,
                 PackColours.IsDark(pack));
         }
 
@@ -65,7 +74,9 @@ namespace mbi.platform.window
             SystemColors.Window, SystemColors.WindowText, SystemColors.GrayText, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
-            SystemColors.Window, false);
+            // The hover is Windows' Highlight, the value WindowTheme.Contrast() gives its Hover. Delete's words on it are
+            // WindowText, as at rest: 4.67:1 on Windows' default Highlight, where HighlightText is 4.4989:1 (#968).
+            SystemColors.Window, SystemColors.Highlight, SystemColors.WindowText, false);
 
         /// <summary>The card: an Info banner's fill.</summary>
         public Color Card { get; }
@@ -91,6 +102,13 @@ namespace mbi.platform.window
         public Color StopEdge { get; }
         /// <summary>The choice's menu: popover.</summary>
         public Color Popover { get; }
+        /// <summary>A window menu's hover, press and check fill: accent over the popover (#968).</summary>
+        public Color PopoverHover { get; }
+        /// <summary>
+        /// A destructive menu item's words while it is hovered or pressed: a lighter red, at 4.5:1 or more on PopoverHover
+        /// (#968).
+        /// </summary>
+        public Color StopTextHover { get; }
         /// <summary>Whether the pack is dark: the ×'s subtle fills are white, else black (Fluent).</summary>
         public bool IsDark { get; }
 
@@ -254,12 +272,16 @@ namespace mbi.platform.window
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             Font old = _font;
-            _font = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, _dpi), FontStyle.Regular, GraphicsUnit.Pixel);
+            _font = NewFont(_dpi);
             // C's own parts take the font; the hosted body keeps its own (C1.7, round 2 R2-S6).
             _banners.Font = _font;
             Show(_page, _body, true);
             old?.Dispose();
         }
+
+        /// <summary>C's words at <paramref name="dpi"/>, by pixel size: its banners', its empty state's, and a table's empty state's.</summary>
+        internal static Font NewFont(int dpi) =>
+            new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, dpi), FontStyle.Regular, GraphicsUnit.Pixel);
 
         // The banners' cap is half of C's height: a new height lays them out again.
         protected override void OnResize(EventArgs eventargs)
@@ -709,8 +731,15 @@ namespace mbi.platform.window
 
         private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
 
-        internal string IconName => _banner.Kind == BannerKind.Info ? "info"
-            : _banner.Kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
+        /// <summary>
+        /// A kind's sign, Lucide's: <c>info</c> for Info, <c>triangle-alert</c> for Warning and <c>circle-x</c> for StopsWork.
+        /// It is each banner's (<see cref="IconName"/>) and each status item's that carries the tone (<c>StatusLine</c>, E2):
+        /// one table for the two, as <see cref="PageColours.Icon"/> is for their colour.
+        /// </summary>
+        internal static string IconOf(BannerKind kind) => kind == BannerKind.Info ? "info"
+            : kind == BannerKind.Warning ? "triangle-alert" : "circle-x";
+
+        internal string IconName => IconOf(_banner.Kind);
 
         // TextBoxControl breaks a word wider than the box, a path or a long name, so it wraps inside the box as the
         // measure says, not cut off at its edge (#938 gate, SHOULD-1).
@@ -935,169 +964,6 @@ namespace mbi.platform.window
             if (disposing) _glyph?.Dispose();
             base.Dispose(disposing);
         }
-    }
-
-    /// <summary>
-    /// A page with nothing to show yet (C1, #181 -7741051762): its words, then its choice as a drop-down button and its
-    /// action (6e2's shape, #306 -7747888077), centred in the page as Supabase's presentational empty state
-    /// (empty-states.mdx@86c813ec:6-58), the owner's answer «في المنتصف (مُوصى به)» (#903 -7863303737).
-    /// </summary>
-    internal sealed class EmptyState : Panel
-    {
-        private readonly int _dpi;
-        private readonly System.Windows.Forms.Label _words;
-        private readonly FlowLayoutPanel _row;
-        private readonly List<ActionButton> _actions = new List<ActionButton>();
-        private readonly List<KeyValuePair<ToolStripItem, ButtonSlot>> _items = new List<KeyValuePair<ToolStripItem, ButtonSlot>>();
-        private readonly Button _choice;
-        private readonly InactiveTips _tips;
-
-        internal EmptyState(WindowTheme theme, PageColours colours, WindowPage page, Font font, int dpi)
-        {
-            _dpi = dpi;
-            Key = KeyOf(page);
-            BackColor = theme.Background;
-            _row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = theme.Background };
-            _tips = new InactiveTips(_row);
-            if (page.EmptyChoice != null)
-            {
-                // The menu takes the window's renderer and C's words (stage 5 round 1, S2): popover fill, border edge, the
-                // pack's hover, no image margin.
-                var menu = new ContextMenuStrip
-                {
-                    Renderer = new WindowRenderer(theme, () => _dpi, new MenuColours(theme, colours)),
-                    ShowImageMargin = false,
-                    Font = font,
-                    ShowItemToolTips = true,
-                };
-                foreach (PageAction item in page.EmptyChoice.Items)
-                {
-                    ButtonSlot slot = ActionButton.SlotOf(item);
-                    ToolStripItem entry = menu.Items.Add(item.Label, null, (s, e) => slot.Press());
-                    entry.Name = item.Id;
-                    _items.Add(new KeyValuePair<ToolStripItem, ButtonSlot>(entry, slot));
-                }
-                // Each item draws its place as the window's other places do: inactive with its reason (SlotLook, #262).
-                menu.Opening += (s, e) =>
-                {
-                    foreach (var pair in _items) SlotLook.PutState(pair.Key, pair.Value, pair.Key.Text);
-                };
-                // «▾» is drawn, not named: the button's name is the choice's label, its role a drop-down, and Alt+Down or
-                // F4 opens it as a combo box does (stage 5 round 1, S7).
-                var choice = new Button
-                {
-                    Text = page.EmptyChoice.Label + "  ▾", FlatStyle = FlatStyle.System, AutoSize = true, Name = "C1.choice",
-                    AccessibleName = page.EmptyChoice.Label, AccessibleRole = AccessibleRole.ButtonDropDown,
-                };
-                if (Bidi.IsRightToLeft(page.EmptyChoice.Label)) choice.RightToLeft = RightToLeft.Yes;
-                Action open = () => menu.Show(choice, new Point(0, choice.Height));
-                choice.Click += (s, e) => open();
-                choice.KeyDown += (s, e) =>
-                {
-                    if ((e.Alt && e.KeyCode == Keys.Down) || e.KeyCode == Keys.F4) { e.Handled = true; open(); }
-                };
-                choice.Disposed += (s, e) => menu.Dispose();
-                _choice = choice;
-                _row.Controls.Add(choice);
-            }
-            if (page.EmptyAction != null)
-            {
-                var action = new ActionButton(page.EmptyAction) { Name = "C1.action" };
-                _actions.Add(action);
-                _row.Controls.Add(action);
-            }
-            if (page.EmptyText != null)
-            {
-                bool rtl = Bidi.IsRightToLeft(page.EmptyText);
-                // Wrapped words centre each line (stage 5 round 1, O4).
-                _words = new System.Windows.Forms.Label
-                {
-                    Text = page.EmptyText, AutoSize = true, ForeColor = theme.MutedForeground, BackColor = theme.Background,
-                    TextAlign = ContentAlignment.TopCenter, RightToLeft = rtl ? RightToLeft.Yes : RightToLeft.No,
-                };
-                Controls.Add(_words);
-            }
-            Controls.Add(_row);
-            // C's font, given to the empty state itself, not through C to the hosted body (round 2, R2-S6); last, since a
-            // new font lays the state out.
-            if (font != null) Font = font;
-        }
-
-        /// <summary>The page's empty shape this draws: its words, and its choice's and action's ids, words and glyphs.</summary>
-        internal string Key { get; }
-
-        internal static string KeyOf(WindowPage page)
-        {
-            Func<PageAction, string> one = a => a == null ? "-" : a.Id + "|" + a.Label + "|" + a.Glyph;
-            string choice = page.EmptyChoice == null ? "-"
-                : page.EmptyChoice.Id + "|" + page.EmptyChoice.Label + "[" + string.Join(";", page.EmptyChoice.Items.Select(one)) + "]";
-            return (page.EmptyText ?? "-") + "\n" + choice + "\n" + one(page.EmptyAction);
-        }
-
-        /// <summary>
-        /// Takes the page's actions of the same shape into the places and reads them again. The choice is pressable while
-        /// any of its items can run (round 2, optional 2).
-        /// </summary>
-        internal void Refresh(WindowPage page)
-        {
-            if (page.EmptyAction != null && _actions.Count == 1) _actions[0].Take(page.EmptyAction);
-            if (page.EmptyChoice != null)
-                for (int i = 0; i < _items.Count && i < page.EmptyChoice.Items.Count; i++) _items[i].Value.Put(page.EmptyChoice.Items[i]);
-            if (_choice != null) _choice.Enabled = _items.Any(pair => pair.Value.State == ButtonState.Active);
-        }
-
-        protected override void OnLayout(LayoutEventArgs levent)
-        {
-            base.OnLayout(levent);
-            int gap = DpiScale.ToPixels(12, _dpi), pad = DpiScale.ToPixels(PageArea.Gap, _dpi);
-            _row.MaximumSize = new Size(Math.Max(1, Width - 2 * pad), 0);
-            int wordsH = 0;
-            if (_words != null)
-            {
-                _words.MaximumSize = new Size(Math.Max(1, Width - 2 * pad), 0);
-                wordsH = _words.PreferredSize.Height + gap;
-            }
-            Size row = _row.PreferredSize;
-            int top = Math.Max(pad, (Height - wordsH - row.Height) / 2);
-            if (_words != null) _words.Location = new Point((Width - _words.PreferredSize.Width) / 2, top);
-            _row.Size = row;
-            _row.Location = new Point(Math.Max(pad, (Width - row.Width) / 2), top + wordsH);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) _tips.Dispose();
-            base.Dispose(disposing);
-        }
-    }
-
-    /// <summary>
-    /// The choice menu's fills: the popover, edged in the window's border, the pack's hover and press (Supabase DropdownMenu).
-    /// </summary>
-    internal sealed class MenuColours : ProfessionalColorTable
-    {
-        private readonly WindowTheme _t;
-        private readonly PageColours _c;
-
-        internal MenuColours(WindowTheme theme, PageColours colours)
-        {
-            _t = theme;
-            _c = colours;
-            UseSystemColors = false;
-        }
-
-        public override Color ToolStripDropDownBackground => _c.Popover;
-        public override Color MenuBorder => _t.Border;
-        public override Color MenuItemBorder => _t.Hover;
-        public override Color MenuItemSelected => _t.Hover;
-        public override Color MenuItemSelectedGradientBegin => _t.Hover;
-        public override Color MenuItemSelectedGradientEnd => _t.Hover;
-        public override Color MenuItemPressedGradientBegin => _t.Pressed;
-        public override Color MenuItemPressedGradientMiddle => _t.Pressed;
-        public override Color MenuItemPressedGradientEnd => _t.Pressed;
-        public override Color ImageMarginGradientBegin => _c.Popover;
-        public override Color ImageMarginGradientMiddle => _c.Popover;
-        public override Color ImageMarginGradientEnd => _c.Popover;
     }
 
     /// <summary>

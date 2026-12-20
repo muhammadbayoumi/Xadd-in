@@ -204,7 +204,7 @@ namespace Core.Tests
         {
             var log = new RecordingLogger();
             bool kept = new CacheReadBackReview().Review(
-                new TableDefinitionEntity { ENTITY_KEY = "T_X", DISPLAY_NAME = "X", ENTITY_TYPE = EntityType.REF },
+                new TableDefinitionEntity { ENTITY_KEY = "T_X", DISPLAY_NAME = "X", ENTITY_TYPE = EntityType.REFERENCE },
                 "SYS_DEFINITIONS", null, log, "Test", out bool hadFindings);
 
             Assert.True(kept);

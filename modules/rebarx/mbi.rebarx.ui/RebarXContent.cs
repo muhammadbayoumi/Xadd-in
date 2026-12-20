@@ -1,0 +1,388 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.validation;
+using mbi.platform.window;
+using mbi.rebarx.ui.results;
+using mbi.window.core;
+
+namespace mbi.rebarx.ui
+{
+    /// <summary>
+    /// RebarX's window content, R4 steps 1, 2a and 2b of plan #310: the tree, a read view of each input table, and Calculate,
+    /// which writes the BBS sheet from the status line. The seven tables are read when the window opens (UI thread) and again
+    /// at each Recognize, since pressing RebarX again only brings the window forward (#992): "Recognize this workbook" on the
+    /// first open's page, and "Recognize again" in each
+    /// page's ⋯ More (A2.5). With none of them in the workbook the window shows the concept's first open, "No RebarX
+    /// element in this workbook" (v26); choosing an element and creating the tables come with step 2e.
+    /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
+    /// Pile caps after #788, Settings last as v22 has it). Cage holds the three zone tables whole, every type's zones, one
+    /// under the other (the owner's choice over v26's per-type switch, which a later step adds as a filter of these tables: #310 -7881533718). A page's
+    /// tables are made when the shell asks for its body, never at <see cref="IShellContentFactory.Create"/>, when the window
+    /// has no view yet (#975), in a container the content keeps and fills again at a Recognize. The window disposes the
+    /// bodies it made, and the content the tables it replaces in them, so the content holds nothing more to dispose.
+    /// <para>
+    /// Calculate is the tree's one item in the status line, where the owner chose it (#310 -7749859719); the first open has
+    /// none. Its press writes the "RebarX BBS" sheet of the tables read (<see cref="RebarXCalculate"/>) and tells the user
+    /// how that ended.
+    /// </para>
+    /// </summary>
+    internal sealed class RebarXContent : IShellContent
+    {
+        internal const string GroupId = "rebarx";
+        // RebarX's mark in the tree's icon column: the owner's choice, B, mesh outline (#1027 -7883642283).
+        internal const string Glyph = "rebarx";
+        internal const string ElementId = "pile";
+        internal const string NoElementPage = "no-element";
+        internal const string PileTypesPage = "pile-types";
+        internal const string CagePage = "cage";
+        internal const string PilesPage = "piles";
+        internal const string PileCapsPage = "pile-caps";
+        internal const string SettingsPage = "settings";
+
+        // Recognize reads the seven tables again (#992): the first open's action, "Recognize this workbook", whose id is the
+        // window core's tests' (RebarXFirstVersionTests), and each page's action in ⋯ More, "Recognize again" (concept v26,
+        // review-v26.html line 133).
+        internal const string RecognizeAction = "rebarx.recognize";
+        internal const string RecognizeText = "Recognize this workbook";
+        internal const string RecognizeAgainAction = "rebarx.recognize-again";
+        internal const string RecognizeAgainText = "Recognize again";
+
+        // Calculate, the one item of the tree's status line: the owner's place for it (#310 -7749859719). The id is its
+        // button's too, since the item runs a press.
+        internal const string CalculateAction = "rebarx.calculate";
+
+        /// <summary>The first open's words, the concept's (v26).</summary>
+        internal const string NoElementText = "No RebarX element in this workbook";
+
+        /// <summary>
+        /// The first open's tree, RebarX › This workbook › Start: the owner's words (#310 -7881554240), until #296 writes the
+        /// window's words.
+        /// </summary>
+        internal const string NoElementTitle = "This workbook";
+
+        internal const string NoElementPageTitle = "Start";
+
+        // Each page's tables, in the order the page shows them, with the heading each has when a page holds more than one.
+        private static readonly IReadOnlyDictionary<string, IReadOnlyList<(TableSchema Schema, string Caption)>> PageTables =
+            new Dictionary<string, IReadOnlyList<(TableSchema, string)>>(StringComparer.Ordinal)
+            {
+                [PileTypesPage] = new[] { (RebarXTables.PileTypes, (string)null) },
+                [CagePage] = new[]
+                {
+                    (RebarXTables.LongitudinalZones, "Longitudinal"),
+                    (RebarXTables.SpiralZones, "Spiral"),
+                    (RebarXTables.RingZones, "Rings"),
+                },
+                [PilesPage] = new[] { (RebarXTables.Piles, (string)null) },
+                [PileCapsPage] = new[] { (RebarXTables.PileCaps, (string)null) },
+                [SettingsPage] = new[] { (RebarXTables.Settings, (string)null) },
+            };
+
+        private readonly IShellContext _context;
+        private readonly ITableReader _reader;
+        // Calculate: writes the BBS sheet of the tables read, through the host's result sheets.
+        private readonly RebarXCalculate _calculate;
+        // The seven tables as they were read last: at the open, then at each Recognize.
+        private IReadOnlyDictionary<TableSchema, ReadResult> _reads;
+        // Calculate's item in the status line, one for the content's life: its words are set again at each read and after each
+        // press, and the window reads them when it redraws, as the core gives no signal (StatusItem).
+        private readonly StatusItem _calculateItem;
+        // Each body the window asked for, by page id: the container the window keeps, whose tables a Recognize fills again.
+        private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Reads RebarX's seven tables through <paramref name="reader"/>, as each Recognize does again; a null reader (a host
+        /// without one) finds none. <paramref name="context"/> makes the pages' tables, and is null only where no window is
+        /// (tests). <paramref name="sheets"/>, <paramref name="hasher"/> and <paramref name="workbook"/> are what Calculate
+        /// needs of the host and of the press (<see cref="RebarXCalculate"/>): each is null where there is none, and its item
+        /// is then inactive. <paramref name="clock"/> gives the moment of a write; where none is given, it is the wall clock's.
+        /// </summary>
+        internal RebarXContent(IShellContext context, ITableReader reader, IResultSheets sheets = null, IContentHasher hasher = null,
+                               WorkbookRef workbook = null, Func<DateTimeOffset> clock = null)
+        {
+            _context = context;
+            _reader = reader;
+            _calculate = new RebarXCalculate(sheets, hasher, workbook, clock ?? (() => DateTimeOffset.Now));
+            // At an open the item always says the inputs changed: the stamp of a sheet written before is not read back.
+            _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
+                action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
+            _reads = ReadAll();
+            BuildContent();
+        }
+
+        // The seven tables as the workbook holds them now.
+        private IReadOnlyDictionary<TableSchema, ReadResult> ReadAll()
+        {
+            var reads = new Dictionary<TableSchema, ReadResult>();
+            // Synchronous COM on the press's path (profile §2, #56): bounded at seven tables, each one header, one body and one
+            // formula read of its ListObject (ITableReader); Excel in edit mode answers Busy at once instead of waiting (#963).
+            foreach (TableSchema schema in RebarXTables.All)
+            {
+                ReadResult read = _reader?.Read(schema) ?? ReadResult.Fail(WriteOutcome.Missing, null);
+                // Why a table was not read goes to the log: the page says only that it was not (#987's gate, SHOULD-1).
+                if (!read.Found && read.Outcome != WriteOutcome.Missing)
+                    _context?.Log?.Warning("RebarX could not read " + schema.DefaultName + " (" + read.Outcome + "): " + (read.Detail ?? "no detail"));
+                reads[schema] = read;
+            }
+            return reads;
+        }
+
+        // The content the reads give: only a workbook that holds none of the tables is without a RebarX element: a table Excel
+        // would not give now (a cell being edited, say) still opens the tree, whose page says so.
+        private void BuildContent()
+        {
+            Content = _reads.Values.All(r => r.Outcome == WriteOutcome.Missing) ? NoElement() : Tree();
+        }
+
+        public WindowContent Content { get; private set; }
+
+        /// <summary>
+        /// The page's tables, read: one fills the page; Cage's three share it, each under its heading. A table the workbook
+        /// does not hold, or that could not be read, shows its headers and says so under them. They sit in a container the
+        /// content keeps, to fill it again at a Recognize; the window owns the container. Null for a page with no tables.
+        /// </summary>
+        public Control CreatePageBody(string pageId)
+        {
+            IReadOnlyList<(TableSchema Schema, string Caption)> tables;
+            if (pageId == null || !PageTables.TryGetValue(pageId, out tables)) return null;
+            // Made first: outside a window it throws, and no container is kept.
+            Control made = MakeTables(tables);
+            // The container is the window's body, which stays while a Recognize gives it other tables.
+            var container = new Panel { Dock = DockStyle.Fill };
+            container.Controls.Add(made);
+            _bodies[pageId] = container;
+            return container;
+        }
+
+        // What a page's body holds: its one table, which fills the page, or Cage's three, one under the other in a page that
+        // scrolls.
+        private Control MakeTables(IReadOnlyList<(TableSchema Schema, string Caption)> tables)
+        {
+            if (tables.Count == 1) return View(tables[0].Schema, tables[0].Caption);
+
+            // Each table as high as its rows (the owner's fix, #310 -7881554240), one under the other; the page scrolls when
+            // they are higher than it.
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1, RowCount = tables.Count, Margin = Padding.Empty,
+            };
+            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            for (int i = 0; i < tables.Count; i++)
+            {
+                stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                TableView view = View(tables[i].Schema, tables[i].Caption);
+                // Sized by its own preferred height (its rows), and as wide as the page: a docked table would keep its size.
+                view.Dock = DockStyle.None;
+                view.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                view.AutoSize = true;
+                view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                view.Margin = Padding.Empty;
+                stack.Controls.Add(view, 0, i);
+            }
+            var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            page.Controls.Add(stack);
+            return page;
+        }
+
+        public Control CreateTabBody(string tabId) => null;
+
+        // RebarX's checks come with R4's later steps.
+        public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
+
+        public void Dispose()
+        {
+        }
+
+        // Recognize, and Recognize again: reads the seven tables once more and shows what the workbook holds now, by the
+        // open's rule. The window's thread, from the press; the reads are synchronous there, as at the open.
+        private void Recognize()
+        {
+            _reads = ReadAll();
+            BuildContent();
+            Refill();
+            // The window reads Content again: it keeps the open page while the new content holds it, and disposes the body of
+            // a page the content no longer holds.
+            _context?.Redraw();
+        }
+
+        // Fills each body the window still holds with the tables of the new reads. The containers are the window's: one whose
+        // page the new content still holds stays where it is, and the window disposes the rest when it redraws. The tables in
+        // a container are the content's to dispose, since it replaces them.
+        private void Refill()
+        {
+            foreach (string pageId in _bodies.Keys.ToList())
+            {
+                Panel container = _bodies[pageId];
+                // The window disposed this body when its page left the content at an earlier Recognize: nothing is left to fill.
+                if (container.IsDisposed)
+                {
+                    _bodies.Remove(pageId);
+                    continue;
+                }
+                if (Content.Page(pageId) == null) continue;
+                foreach (Control old in container.Controls.Cast<Control>().ToArray()) old.Dispose();
+                container.Controls.Add(MakeTables(PageTables[pageId]));
+            }
+        }
+
+        // Calculate, from the press of its item: writes the BBS sheet of the tables read, shows what the press ended in, and
+        // tells the user when it went wrong. The window's thread, as the write must be (IResultSheets); the tables are those
+        // of the open or of the last Recognize.
+        private void Calculate()
+        {
+            ResultSheetsWrite write;
+            try
+            {
+                write = _calculate.Run(_reads);
+            }
+            catch (Exception ex)
+            {
+                // A failure while the host planned the write, before any sheet was touched, reaches here as it is (IResultSheets).
+                WarnNotWritten("the write threw " + ex.GetType().Name + ", sheet '" + RebarXBbs.SheetName + "'");
+                return;
+            }
+            SetCalculateText();
+            // The window reads the item's words again when it redraws.
+            _context?.Redraw();
+
+            if (write.Status == ResultSheetsWriteStatus.Written) return;
+            if (write.CutOffSheet != null)
+            {
+                // The sheet is left as far as the write got, and the next press may refuse it: the owner's words say what to do
+                // (#533 item 1).
+                _context?.Dialogs?.Warn(ResultSheetsCopy.CutOffTitle(RebarXModule.Name),
+                                        ResultSheetsCopy.CutOffBody(RebarXModule.Name, write.CutOffSheet));
+                return;
+            }
+            WarnNotWritten(WhyNotWritten(write));
+        }
+
+        // What Calculate's item says: that the BBS is written while the tables read still give the fingerprint of the write
+        // that was written last, and otherwise that the inputs changed. Nothing is asked of the fingerprint before a write, so
+        // a host without a hasher, which has none to give, is no trouble here.
+        private void SetCalculateText() =>
+            _calculateItem.Text = _calculate.LastWritten != null && _calculate.LastWritten == _calculate.FingerprintOf(_reads)
+                ? RebarXCalculate.WrittenText
+                : RebarXCalculate.InputsChangedText;
+
+        // Why a write wrote nothing, for the log: its status; its block or its refusal's kind, or, of a write that failed, its
+        // exception's type, since its message may hold a path; and its sheet, where it names one.
+        private static string WhyNotWritten(ResultSheetsWrite write)
+        {
+            string kind = write.Status == ResultSheetsWriteStatus.Refused ? write.Refusal.Kind.ToString()
+                : write.Status == ResultSheetsWriteStatus.Blocked ? write.Block.ToString()
+                : write.Error.GetType().Name;
+            return write.Status + ", " + kind + (write.SheetName == null ? "" : ", sheet '" + write.SheetName + "'");
+        }
+
+        // A press that wrote nothing: its reason goes to the log first, since the dialog sends the user there, and then one
+        // dialog says so. One dialog for every such ending is the owner's choice ("One dialog (Recommended)", 2026-12-20,
+        // #1095); a reason of its own for each waits for #296.
+        private void WarnNotWritten(string reason)
+        {
+            _context?.Log?.Warning("RebarX could not write the BBS sheet (" + reason + ").");
+            _context?.Dialogs?.Warn(RebarXCalculate.WriteFailedTitle(RebarXModule.Name), RebarXCalculate.WriteFailedBody);
+        }
+
+        /// <summary>
+        /// Why a table shows no rows: the words under its headers when the read found no table. A refused read says only
+        /// that, since the window no longer has to be closed to read again: Recognize again, in each page's ⋯ More, reads
+        /// again (#992).
+        /// </summary>
+        internal static string Unread(TableSchema schema, ReadResult read) =>
+            read.Outcome == WriteOutcome.Missing
+                ? "The table " + schema.DefaultName + " is not in this workbook."
+                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + ").";
+
+        private TableView View(TableSchema schema, string caption)
+        {
+            if (_context == null) throw new InvalidOperationException("RebarX makes its tables only in a window.");
+            TableView view = _context.CreateTable(schema);
+            view.Dock = DockStyle.Fill;
+            if (caption != null) view.Caption = caption;
+            // The values the reading derives, in italics (#986): a zone's From and To; a type's blank Cover and Pile count.
+            if (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones)
+            {
+                foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema)) view.AddDerived(derived);
+            }
+            else if (schema == RebarXTables.PileTypes)
+            {
+                foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
+                    view.SetFallback(fallback);
+            }
+            // Settings, one row, as its record in v26's three sections, a blank option in italics as the choice it takes (#1022).
+            else if (schema == RebarXTables.Settings)
+            {
+                foreach (BlankFallback fallback in RebarXDerived.SettingsFallbacks()) view.SetFallback(fallback);
+                view.ShowAsRecord(RebarXSettings.Sections);
+            }
+            ReadResult read = _reads[schema];
+            if (read.Found) view.Bind(read.Snapshot);
+            else view.SetEmpty(Unread(schema, read), null, null);
+            return view;
+        }
+
+        private TableSnapshot SnapshotOf(TableSchema schema)
+        {
+            ReadResult read = _reads[schema];
+            return read.Found ? read.Snapshot : null;
+        }
+
+        private WindowContent Tree()
+        {
+            var pages = new[]
+            {
+                Page(PileTypesPage),
+                Page(CagePage, "Cage"),
+                Page(PilesPage),
+                Page(PileCapsPage),
+                Page(SettingsPage),
+            };
+            // Calculate is the tree's one item in the status line. Its words are set as the tree is made, at the open and at
+            // each Recognize, and again after each of its presses.
+            SetCalculateText();
+            return new WindowContent(
+                new[]
+                {
+                    new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
+                },
+                statusItems: new[] { _calculateItem });
+        }
+
+        // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one
+        // table is named as its sheet is, by the table's name in words ("PileTypes" reads "Pile types", RebarXTables.Words).
+        private WindowPage Page(string id, string title = null)
+        {
+            IReadOnlyList<(TableSchema Schema, string Caption)> tables = PageTables[id];
+            // Each page makes its own Recognize again. Secondary, so the window puts it in ⋯ More (A2.5) and A2.2 stays empty.
+            var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId),
+                actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) });
+            if (tables.Count == 1 && id != SettingsPage)
+            {
+                ReadResult read = _reads[tables[0].Schema];
+                if (read.Found) page.Count = read.Snapshot.Rows.Count;
+            }
+            return page;
+        }
+
+        private WindowContent NoElement()
+        {
+            // Secondary, the emphasis a button takes by default: not a main action, so A2.2 stays empty. No empty choice:
+            // that comes with step 2e.
+            var page = new WindowPage(NoElementPage, NoElementPageTitle, emptyText: NoElementText,
+                emptyAction: new PageAction(RecognizeAction, RecognizeText, null, new ButtonAction(Recognize)));
+            return new WindowContent(new[]
+            {
+                new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, NoElementTitle, new[] { page }) }, Glyph),
+            });
+        }
+    }
+}

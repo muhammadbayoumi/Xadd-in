@@ -73,7 +73,7 @@ public interface ILoggerService : IDisposable          // Core/Logging/ILoggerSe
 | `Trace` | `TRACE` | تتبّع خطوة بخطوة. *اليوم لا يُسجَّل في أي نسخة:* الـ logger يُسقط ما دون Debug (`LoggerService.cs:30`)، فاستعمل `Debug` حتى يُحسم #55 | `"Entering ResolveAttribute()"` |
 | `Debug` | `DEBUG` | قيم وسيطة للمطوّر | `"User region resolved: GCC"` |
 | `Info` | `INFO` | حدث طبيعي في حياة العمل | `"Sync started for T_DIESEL"` |
-| `Warn` | `WARN` | شيء غير متوقع، والعمل استمر | `"Duplicate ENTITY_KEY T_X; the first row wins (CFG_DUPLICATE_KEY)"` |
+| `Warn` | `WARN` | شيء غير متوقع، والعمل استمر | `"Duplicate VIEW_KEY V_X; the first row wins (CFG_DUPLICATE_KEY)"` |
 | `Error` | `ERROR` | عملية فشلت، والـ add-in يكمل | `"HTTP 404 fetching SYS_DEFINITIONS (NET_NOT_FOUND)"` |
 | `Critical` | `CRITICAL` | فشل يوقف العملية كلها | `"Database file is corrupted; cannot start"` |
 

@@ -67,7 +67,7 @@ namespace mbi.platform.drawing
             }
         }
 
-        /// <summary>Creates a label.</summary>
+        /// <summary>Creates a label with no halo: <see cref="Halo"/> is false.</summary>
         /// <param name="entity">What the label stands for; empty for drawing only.</param>
         /// <param name="anchor">The point the label is placed at.</param>
         /// <param name="text">The text; one line, or several separated by line feeds.</param>
@@ -80,6 +80,24 @@ namespace mbi.platform.drawing
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of the anchor passes <see cref="Scene.MostCoordinate"/>, the size is out of range, the angle is not finite or passes <see cref="Scene.MostAngle"/>, or an enum value is undefined.</exception>
         public Label(EntityRef entity, Point2 anchor, string text, double size, SizeUnit unit, LabelAlignment alignment,
                      double angle, string role)
+            : this(entity, anchor, text, size, unit, alignment, angle, role, false)
+        {
+        }
+
+        /// <summary>Creates a label, over a halo of the background colour when <paramref name="halo"/> is true.</summary>
+        /// <param name="entity">What the label stands for; empty for drawing only.</param>
+        /// <param name="anchor">The point the label is placed at.</param>
+        /// <param name="text">The text; one line, or several separated by line feeds.</param>
+        /// <param name="size">The text's em size, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>: the size of the font it is drawn with.</param>
+        /// <param name="unit">The unit of <paramref name="size"/>.</param>
+        /// <param name="alignment">Which point of the label's box sits on the anchor.</param>
+        /// <param name="angle">The direction the text runs in, in radians, counter-clockwise from the x axis.</param>
+        /// <param name="role">The colour role.</param>
+        /// <param name="halo">Whether the text is drawn over a band of the background colour, <see cref="HaloDip"/> wide, so lines under it pass behind the letters (#141 phase 2).</param>
+        /// <exception cref="ArgumentException">The text or the role is null, empty or white space.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate of the anchor passes <see cref="Scene.MostCoordinate"/>, the size is out of range, the angle is not finite or passes <see cref="Scene.MostAngle"/>, or an enum value is undefined.</exception>
+        public Label(EntityRef entity, Point2 anchor, string text, double size, SizeUnit unit, LabelAlignment alignment,
+                     double angle, string role, bool halo)
             : base(entity, WorldBounds(Require.Point(anchor, nameof(anchor)), Require.Text(text, nameof(text)), Require.Size(size, nameof(size)), Require.Defined(unit, nameof(unit))))
         {
             Anchor = anchor;
@@ -89,6 +107,7 @@ namespace mbi.platform.drawing
             Alignment = Require.Defined(alignment, nameof(alignment));
             Angle = Require.Angle(angle, nameof(angle));
             Role = Require.Text(role, nameof(role));
+            Halo = halo;
             reach = Reach(text, size);
         }
 
@@ -113,7 +132,18 @@ namespace mbi.platform.drawing
         /// <summary>The colour role.</summary>
         public string Role { get; }
 
-        internal override double DeviceReach(ViewTransform view) => view.PixelsOf(reach, Unit);
+        /// <summary>Whether the text is drawn over a band of the background colour <see cref="HaloDip"/> wide on every side.</summary>
+        public bool Halo { get; }
+
+        /// <summary>
+        /// How far a label's halo reaches past its glyphs on every side, in device-independent pixels: the additions page the
+        /// owner approved draws it as a stroke 4 px wide (#141 issuecomment-7566356623;
+        /// docs/platform/pages/2026-12-10-drawing-additions/build.py, `.halo`).
+        /// </summary>
+        public const double HaloDip = 2;
+
+        // A halo is sized on the device, so it adds to the reach and not to the world bounds.
+        internal override double DeviceReach(ViewTransform view) => view.PixelsOf(reach, Unit) + (Halo ? view.PixelsOf(HaloDip, SizeUnit.Device) : 0);
 
         /// <summary>
         /// How far from its anchor a label may reach, in its own unit, measured without a font: the diagonal of a box

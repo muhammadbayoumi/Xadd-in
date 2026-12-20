@@ -39,12 +39,53 @@ namespace mbi.platform.window
             { "search", new[] { "circle 11 11 8", "path m21 21-4.3-4.3" } },
             { "archive", new[] { "rect 2 3 20 5 1", "path M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "path M10 12h4" } },
             { "layers-2", new[] { "path m16.02 12 5.48 3.13a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74L7.98 12", "path M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74Z" } },
+            // D, D5 and the menus G5 and G6 (W-S6 part 4, #900), as lucide-static@0.436.0 writes them.
+            { "maximize-2", new[] { "polyline 15 3 21 3 21 9", "polyline 9 21 3 21 3 15", "line 21 3 14 10", "line 3 21 10 14" } },
+            { "panel-right", new[] { "rect 3 3 18 18 2", "path M15 3v18" } },
+            { "panel-top", new[] { "rect 3 3 18 18 2", "path M3 9h18" } },
+            { "panel-bottom", new[] { "rect 3 3 18 18 2", "path M3 15h18" } },
+            { "app-window", new[] { "rect 2 4 20 16 2", "path M10 4v4", "path M2 8h20", "path M6 4v4" } },
+            { "external-link", new[] { "path M15 3h6v6", "path M10 14 21 3", "path M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" } },
+            { "diff", new[] { "path M12 3v14", "path M5 10h14", "path M5 21h14" } },
+            { "globe", new[] { "circle 12 12 10", "path M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "path M2 12h20" } },
+            { "folder", new[] { "path M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" } },
+            { "terminal", new[] { "polyline 4 17 10 11 4 5", "line 12 19 20 19" } },
+            { "chevrons-right", new[] { "path m6 17 5-5-5-5", "path m13 17 5-5-5-5" } },
+            { "check", new[] { "path M20 6 9 17l-5-5" } },
+            { "messages-square", new[] { "path M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2Z", "path M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" } },
             { "unplug", new[] { "path m19 5 3-3", "path m2 22 3-3", "path M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z", "path M7.5 13.5 10 11", "path M10.5 16.5 13 14", "path m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" } },
             // C's banners (W-S6 part 3, #903): a banner's kind, and its close.
             { "info", new[] { "circle 12 12 10", "path M12 16v-4", "path M12 8h.01" } },
             { "triangle-alert", new[] { "path m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "path M12 9v4", "path M12 17h.01" } },
             { "circle-x", new[] { "circle 12 12 10", "path m15 9-6 6", "path m9 9 6 6" } },
             { "x", new[] { "path M18 6 6 18", "path m6 6 12 12" } },
+            // The menus G1 and G4 (W-S6 part 5, #961), each checked against Oxygen's copy (drafts/mbi-window/icons/lucide/).
+            { "settings", new[] { "path M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "circle 12 12 3" } },
+            { "gauge", new[] { "path m12 14 4-4", "path M3.34 19a10 10 0 1 1 17.32 0" } },
+            { "circle-help", new[] { "circle 12 12 10", "path M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", "path M12 17h.01" } },
+            { "message-circle", new[] { "path M7.9 20A9 9 0 1 0 4 16.1L2 22Z" } },
+            { "log-out", new[] { "path M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "polyline 16 17 21 12 16 7", "line 21 12 9 12" } },
+            { "arrow-down-to-line", new[] { "path M12 17V3", "path m6 11 6 6 6-6", "path M19 21H5" } },
+            { "pin", new[] { "path M12 17v5", "path M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" } },
+            { "pencil", new[] { "path M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "path m15 5 4 4" } },
+            { "copy", new[] { "rect 8 8 14 14 2", "path M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" } },
+            { "megaphone", new[] { "path m3 11 18-5v12L3 14v-3z", "path M11.6 16.8a3 3 0 1 1-5.8-1.6" } },
+            { "trash-2", new[] { "path M3 6h18", "path M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "path M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "line 10 11 10 17", "line 14 11 14 17" } },
+            // Settings' sections F2 (W-S6 part 5b, #961): each lucide-static 0.436.0's SVG as Oxygen's copy holds it
+            // (drafts/mbi-window/icons/lucide/). palette's four dots are filled circles of r .5 in the SVG: stroked, as
+            // every circle here, the stroke already covers each disc, so they need no fill flag.
+            { "user", new[] { "path M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "circle 12 7 4" } },
+            { "credit-card", new[] { "rect 2 5 20 14 2", "line 2 10 22 10" } },
+            { "palette", new[] { "circle 13.5 6.5 .5", "circle 17.5 10.5 .5", "circle 8.5 7.5 .5", "circle 6.5 12.5 .5", "path M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" } },
+            { "accessibility", new[] { "circle 16 4 1", "path m18 19 1-7-6 1", "path m5 8 3-3 5.5 3-2.36 3.5", "path M4.24 14.5a5 5 0 0 0 6.88 6", "path M13.76 17.5a5 5 0 0 0-6.88-6" } },
+            { "concierge-bell", new[] { "path M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z", "path M20 16a8 8 0 1 0-16 0", "path M12 4v4", "path M10 4h4" } },
+            { "bell", new[] { "path M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "path M10.3 21a1.94 1.94 0 0 0 3.4 0" } },
+            { "shield", new[] { "path M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" } },
+            // RebarX's mark in B1b (#1027): not one of Lucide's icons but the owner's own, a bar mesh over broken concrete,
+            // drawn on Lucide's 24-unit grid in its style (round caps and joins, no fill), the owner's choice «اعتمد الايقونة
+            // الموصى بها», option B, mesh outline (#1027 -7883642283). Its paths are the choice's SVG unchanged; the window
+            // draws it at its own stroke, as every icon here.
+            { "rebarx", new[] { "path M2 6.5h14.6", "path M2 10.5h11.6", "path M6.5 2v12.4", "path M11 2v10.6", "path M3 16Q5.4 13.8 7.6 14.8Q9 12 11.6 12.6Q12 9.4 14.4 9Q14.6 6 17.2 5.8Q17 4 18 3H21V21H3Z" } },
         };
 
         // Supabase draws its top-bar icons at strokeWidth 1.5 in Lucide's 24-unit box (CollapseButton.tsx@86c813ec:37-48).
@@ -373,9 +414,10 @@ namespace mbi.platform.window
     }
 
     /// <summary>
-    /// The part of SVG's path grammar Lucide's icons use (M, L, H, V, C, A, Z, absolute and relative), appended to a
-    /// GDI+ path. An arc is converted from SVG's endpoint form to its centre (SVG 1.1, appendix F.6.5); Lucide's arcs
-    /// are never rotated.
+    /// The part of SVG's path grammar the window's icons use (M, L, H, V, C, S, Q, A, Z, absolute and relative), appended
+    /// to a GDI+ path. An arc is converted from SVG's endpoint form to its centre (SVG 1.1, appendix F.6.5); Lucide's arcs
+    /// are never rotated. A smooth curve (S) takes for its first control point the reflection of the cubic before it
+    /// (SVG 1.1, 8.3.4), or the current point after any other command.
     /// </summary>
     internal static class SvgPath
     {
@@ -386,6 +428,9 @@ namespace mbi.platform.window
             PointF start = PointF.Empty;
             char command = 'M';
             bool first = true;
+            // The second control point of the cubic just read, when the last command was C, c, S or s: what an S that
+            // follows reflects. Null after any other command, whose S then starts at the current point.
+            PointF? cubic = null;
             while (!tokens.AtEnd)
             {
                 if (tokens.NextIsCommand) command = tokens.Command();
@@ -393,6 +438,9 @@ namespace mbi.platform.window
                 first = false;
                 bool rel = char.IsLower(command);
                 PointF o = rel ? current : PointF.Empty;
+                // Every command but a cubic leaves the next S without one to reflect.
+                PointF? before = cubic;
+                cubic = null;
                 switch (char.ToUpperInvariant(command))
                 {
                     case 'M':
@@ -428,6 +476,34 @@ namespace mbi.platform.window
                         var c1 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
                         var c2 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
                         var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        path.AddBezier(current, c1, c2, to);
+                        current = to;
+                        cubic = c2;
+                        break;
+                    }
+                    case 'S':
+                    {
+                        // A smooth curve names its second control point and its end. Its first is the reflection of the
+                        // cubic before it about the current point (SVG 1.1, 8.3.4), or the current point itself after any
+                        // other command.
+                        var c1 = before.HasValue
+                            ? new PointF(2f * current.X - before.Value.X, 2f * current.Y - before.Value.Y)
+                            : current;
+                        var c2 = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        path.AddBezier(current, c1, c2, to);
+                        current = to;
+                        cubic = c2;
+                        break;
+                    }
+                    case 'Q':
+                    {
+                        // A quadratic curve is the cubic whose control points lie two thirds of the way from each end to
+                        // its one control point (SVG 1.1, 8.3.7), which GDI+ draws.
+                        var q = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        var to = new PointF(o.X + tokens.Number(), o.Y + tokens.Number());
+                        var c1 = new PointF(current.X + 2f / 3f * (q.X - current.X), current.Y + 2f / 3f * (q.Y - current.Y));
+                        var c2 = new PointF(to.X + 2f / 3f * (q.X - to.X), to.Y + 2f / 3f * (q.Y - to.Y));
                         path.AddBezier(current, c1, c2, to);
                         current = to;
                         break;

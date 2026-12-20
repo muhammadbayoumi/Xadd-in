@@ -373,9 +373,7 @@ CREATE TABLE IF NOT EXISTS [_SYS_RIBBON_CONTROLS] (
     SUPER_TIP         TEXT,
     ICON              TEXT,
     IS_ACTIVE         INTEGER NOT NULL DEFAULT 1,
-    SOURCE            TEXT,
-    LATEST_EDITION    TEXT,
-    LATEST_YEAR       TEXT
+    CONTROL_CONFIG       TEXT
 );
 
 -- ═══════════════════════════════════════════════════════════

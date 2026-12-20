@@ -12,7 +12,8 @@ namespace Modules.Tests
     /// The entry types of StationX and RebarX (design 2.2.2). Each one's "open" command opens its module's window through
     /// the host's shell for the press's workbook: StationX's on the owner's answer of 2026-12-16 on #643 («Open its window
     /// (Recommended)», H1 task 8, #303), RebarX's as part R5 of plan #310 (the owner, 2026-12-19, #310 -7864497125). Both
-    /// contents stay empty until the module's screens (RebarX's: part R4). The tests name each type by string, as the host
+    /// contents stayed empty until the module's screens; StationX's still does, and RebarX's holds R4's tree (#310), which
+    /// RebarX.UI.Tests' WindowContentTests cover. The tests name each type by string, as the host
     /// does, so nothing here compiles against a module's types.
     /// </summary>
     public class EntryModuleTests
@@ -68,12 +69,11 @@ namespace Modules.Tests
             Assert.Null(shell.Opens[0].Factory.Glyph);
         }
 
-        [Theory]
-        [MemberData(nameof(TypeNames))]
-        public async Task The_content_is_empty_until_the_modules_screens(string typeName)
+        [Fact]
+        public async Task The_content_is_empty_until_the_modules_screens()
         {
             var shell = new RecordingShell();
-            IModule module = NewModule(typeName);
+            IModule module = NewModule(StationX);
             module.Initialize(new FakeHost { Shell = shell });
             await module.RunEntryAsync(Press(new WorkbookRef("wb-1", "Book1")), CancellationToken.None);
 
@@ -86,6 +86,27 @@ namespace Modules.Tests
                 Assert.Empty(first.Content.Tabs);
                 Assert.Empty(first.Content.StatusItems);
                 Assert.Null(first.CreatePageBody("any"));
+                Assert.Null(first.CreateTabBody("any"));
+            }
+        }
+
+        [Fact]
+        public async Task RebarXs_content_is_made_anew_for_each_window_and_a_host_without_a_reader_opens_on_its_first_page()
+        {
+            // R4 step 1 (#310): with no reader, RebarX finds none of its tables, so the window opens on "No RebarX element".
+            var shell = new RecordingShell();
+            IModule module = NewModule(RebarX);
+            module.Initialize(new FakeHost { Shell = shell });
+            await module.RunEntryAsync(Press(new WorkbookRef("wb-1", "Book1")), CancellationToken.None);
+
+            IShellContentFactory factory = shell.Opens[0].Factory;
+            using (IShellContent first = factory.Create(null))
+            using (IShellContent second = factory.Create(null))
+            {
+                Assert.NotSame(first, second);
+                Assert.Equal("no-element", Assert.Single(Assert.Single(Assert.Single(first.Content.Groups).Elements).Pages).Id);
+                Assert.Empty(first.Content.Tabs);
+                Assert.Null(first.CreatePageBody("no-element"));
                 Assert.Null(first.CreateTabBody("any"));
             }
         }

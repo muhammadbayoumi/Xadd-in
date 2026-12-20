@@ -10,51 +10,65 @@ namespace mbi.platform.window
 {
     /// <summary>
     /// B1b: the product's groups, each element in them and the element's pages (the owner's «Two levels», #306
-    /// -7705789443: RebarX > Piles > its pages), in a native <see cref="TreeView"/>, so folding, the expand glyph, the
-    /// keyboard and focus are Windows' own (#181's map, row B1b). A page's row opens the page. The count a page gives
-    /// (<see cref="WindowPage.Count"/>) is a sign at the row's end, 24 wide: the one owner-drawn part, through
-    /// <see cref="TreeViewDrawMode.OwnerDrawText"/>, which the owner approved («علامة في نهاية الصف (مُوصى به)», #181
-    /// -7741202976; profile section 3). Only the label and the sign are drawn here; the row and its glyph stay native.
-    /// UI thread only.
+    /// -7705789443: RebarX > Piles > its pages), in a native <see cref="TreeView"/>, so folding, the keyboard, focus,
+    /// selection and UI Automation are Windows' own (#181's map, row B1b). A page's row opens the page; a row that holds
+    /// rows folds and unfolds them. Each row is drawn as B1a's places are (the owner's findings, #1027): 32 tall, a group's
+    /// icon in their icon column and every row's words where theirs start, the same type and colours, the hover and the
+    /// open page's fill across the row less B1a's inset, and the focus ring B1a draws; never Windows' highlight. A row that
+    /// holds rows shows its fold chevron at its end, and a page's count (<see cref="WindowPage.Count"/>) is a sign there,
+    /// 24 wide («علامة في نهاية الصف (مُوصى به)», #181 -7741202976). UI thread only.
     /// </summary>
     internal sealed class PageTree : TreeView
     {
-        // Claude's sidebar rows, measured: 32 tall (oxygen#5 -7483940503).
+        // Claude's sidebar rows, measured: 32 tall, the highlight starting 8 in from the edge (oxygen#5 -7483940503).
         internal const int RowHeight = 32;
-        // Supabase's menu text is text-sm, 14; a group's label text-xs, 12, in medium, which the profile draws as
-        // semibold (sidebar.tsx@86c813ec:435 and 509; profile section 3, the type).
+        internal const int Inset = 8;
+        // Supabase's menu text is text-sm, 14 (sidebar.tsx@86c813ec:519), B1a's too (Sidebar.ApplyDpi).
         internal const int TextSize = 14;
-        internal const int GroupTextSize = 12;
-        // The sign: the owner's 24 wide (#181 -7741202976), 4 in from the row's end, as Supabase's SidebarMenuBadge sits
-        // right-1, its count text-xs in medium (sidebar.tsx@86c813ec:652).
+        // The sign's count is text-xs, 12, in medium, which the profile draws as semibold (sidebar.tsx@86c813ec:652).
+        internal const int SignTextSize = 12;
+        // The sign: the owner's 24 wide (#181 -7741202976), 4 in from the fill's end, as Supabase's SidebarMenuBadge sits
+        // right-1 inside its menu item (sidebar.tsx@86c813ec:652).
         internal const int SignWidth = 24;
         internal const int SignInset = 4;
-        // Supabase indents a sub-menu by 14 (SidebarMenuSub, mx-3.5); 16 keeps the expand glyph's box whole at every DPI.
+        // A page's words sit one step in from its element's, as Supabase indents a sub-menu by 14 (SidebarMenuSub, mx-3.5,
+        // sidebar.tsx@86c813ec:705); 16 keeps the step on the icon grid at every DPI.
         private const int IndentSize = 16;
 
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private Font _text;
-        private Font _groupText;
         private Font _signText;
-        // A font is kept until the tree goes: a node keeps the font it took, so one freed at a DPI change would be drawn after
-        // it is gone. A DPI change makes three more.
+        // A font is kept until the tree goes: a font freed at a DPI change could still be drawn by a paint already queued.
         private readonly List<Font> _fonts = new List<Font>();
+        // The icons drawn so far at this DPI and in these colours, by name and colour; freed at a theme or DPI change.
+        private readonly Dictionary<string, Bitmap> _icons = new Dictionary<string, Bitmap>(StringComparer.Ordinal);
         // The open page's id. Windows selects its row again when the tree gets its handle, as the sidebar first shows; a row
         // raises PageChosen only when it is another page's.
         private string _shown;
+        // The row under the pointer, which takes the hover fill as B1a's places do.
+        private TreeNode _hot;
+        // Where B1a's icons and words start, from the sidebar's own edge: set by the sidebar from where its top block draws
+        // them, so the tree's line up with the places' at every DPI (#1027). Zero until B1a has drawn.
+        private int _iconLeft;
+        private int _textLeft;
+        // A fold or an unfold is under way with the tree's redraw paused (OnBeforeExpand, OnBeforeCollapse): one at a time.
+        private bool _folding;
 
         /// <param name="theme">The colours.</param>
         /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
         public PageTree(WindowTheme theme)
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
-            DrawMode = TreeViewDrawMode.OwnerDrawText;
+            // The whole row is the window's to draw: Windows' highlight is never drawn on it (#1027); selection, focus and
+            // folding stay the native tree's.
+            DrawMode = TreeViewDrawMode.OwnerDrawAll;
             BorderStyle = BorderStyle.None;
             ShowLines = false;
-            ShowRootLines = true;
-            ShowPlusMinus = true;
-            FullRowSelect = false;
+            ShowRootLines = false;
+            ShowPlusMinus = false;
+            // A click anywhere on the row is the row's, as a click anywhere on one of B1a's places is the place's.
+            FullRowSelect = true;
             HideSelection = false;
             AccessibleName = "Pages";
             ApplyTheme(theme);
@@ -72,13 +86,12 @@ namespace mbi.platform.window
             BeginUpdate();
             try
             {
+                _hot = null;
                 Nodes.Clear();
                 foreach (PageGroup group in content.Groups)
                 {
                     TreeNode groupNode = Nodes.Add(group.Id, group.Title);
                     groupNode.Tag = group;
-                    groupNode.NodeFont = _groupText;
-                    groupNode.ForeColor = _theme.MutedForeground;
                     foreach (PageElement element in group.Elements)
                     {
                         TreeNode elementNode = groupNode.Nodes.Add(element.Id, element.Title);
@@ -101,6 +114,7 @@ namespace mbi.platform.window
             TreeNode node = pageId == null ? null : Find(pageId);
             _shown = node == null ? null : pageId;
             if (SelectedNode != node) SelectedNode = node;
+            Invalidate();
         }
 
         public void ApplyTheme(WindowTheme theme)
@@ -108,7 +122,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             ForeColor = theme.Foreground;
-            foreach (TreeNode group in Nodes) group.ForeColor = theme.MutedForeground;
+            FreeIcons();
             Invalidate();
         }
 
@@ -116,15 +130,45 @@ namespace mbi.platform.window
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             _text = new Font(SceneRenderer.LabelTypeface, Scale(TextSize), FontStyle.Regular, GraphicsUnit.Pixel);
-            _groupText = new Font(SceneRenderer.LabelTypeface, Scale(GroupTextSize), FontStyle.Bold, GraphicsUnit.Pixel);
-            _signText = new Font(SceneRenderer.LabelTypeface, Scale(GroupTextSize), FontStyle.Bold, GraphicsUnit.Pixel);
+            _signText = new Font(SceneRenderer.LabelTypeface, Scale(SignTextSize), FontStyle.Bold, GraphicsUnit.Pixel);
             _fonts.Add(_text);
-            _fonts.Add(_groupText);
             _fonts.Add(_signText);
             Font = _text;
-            foreach (TreeNode group in Nodes) group.NodeFont = _groupText;
             ItemHeight = Scale(RowHeight);
             Indent = Scale(IndentSize);
+            FreeIcons();
+            Invalidate();
+        }
+
+        /// <summary>
+        /// Where B1a's icons start, in pixels from the tree's left edge, as B1a draws them; the icon column lines up with
+        /// them. Until B1a has drawn, the fill's inset in from the fill's start.
+        /// </summary>
+        internal int IconLeft
+        {
+            get => _iconLeft > 0 ? _iconLeft : Scale(Inset + Inset);
+            set
+            {
+                if (_iconLeft == value) return;
+                _iconLeft = value;
+                Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// Where B1a's words' box starts, in pixels from the tree's left edge, as B1a draws it with the strip's text format;
+        /// the tree's words start there in the same format. Until B1a has drawn, the icon column's end and Supabase's gap-2
+        /// (sidebar.tsx@86c813ec:509).
+        /// </summary>
+        internal int TextLeft
+        {
+            get => _textLeft > 0 ? _textLeft : IconLeft + Scale(LucideIcons.Size + 8);
+            set
+            {
+                if (_textLeft == value) return;
+                _textLeft = value;
+                Invalidate();
+            }
         }
 
         /// <summary>The row of a page, a group or an element by its id, or null.</summary>
@@ -134,29 +178,81 @@ namespace mbi.platform.window
             return found.Length == 0 ? null : found[0];
         }
 
-        /// <summary>The box a row's sign is drawn in: <see cref="SignWidth"/> wide, <see cref="SignInset"/> from the row's end.</summary>
-        internal Rectangle SignBox(Rectangle row) =>
-            new Rectangle(row.Right - Scale(SignInset) - Scale(SignWidth), row.Top, Scale(SignWidth), row.Height);
+        /// <summary>The part of a row its fill covers: the row less B1a's inset on both sides, as B1a's places span theirs.</summary>
+        internal Rectangle FillBox(Rectangle row) =>
+            Rectangle.FromLTRB(row.Left + Scale(Inset), row.Top, Math.Max(row.Left + Scale(Inset), row.Right - Scale(Inset)), row.Bottom);
+
+        /// <summary>The icon column: a 16 box where B1a's icons sit (<see cref="IconLeft"/>), in the row's middle.</summary>
+        internal Rectangle IconBox(Rectangle row)
+        {
+            int size = Scale(LucideIcons.Size);
+            return new Rectangle(row.Left + IconLeft, row.Top + (row.Height - size) / 2, size, size);
+        }
+
+        /// <summary>The fold chevron's box: a 16 box as far in from the fill's end as the icon column is from its start.</summary>
+        internal Rectangle ChevronBox(Rectangle row)
+        {
+            int size = Scale(LucideIcons.Size);
+            Rectangle fill = FillBox(row);
+            int inset = Math.Max(0, IconLeft - (fill.Left - row.Left));
+            return new Rectangle(fill.Right - inset - size, row.Top + (row.Height - size) / 2, size, size);
+        }
+
+        /// <summary>The box a row's sign is drawn in: <see cref="SignWidth"/> wide, <see cref="SignInset"/> from the fill's end.</summary>
+        internal Rectangle SignBox(Rectangle row)
+        {
+            Rectangle fill = FillBox(row);
+            return new Rectangle(fill.Right - Scale(SignInset) - Scale(SignWidth), row.Top, Scale(SignWidth), row.Height);
+        }
 
         /// <summary>
-        /// The fill under a row's label: Windows' highlight on the selected row while the tree has the focus, the hover fill
-        /// on the open page's row otherwise, and none on any other row.
+        /// Where a row's words start: a group's and an element's where B1a's do, a page's one step further in.
         /// </summary>
-        internal Color? LabelFill(bool selectedWithFocus, bool open)
-        {
-            if (selectedWithFocus) return SystemColors.Highlight;
-            if (open) return _theme.Hover;
-            return null;
-        }
+        internal int WordsLeft(TreeNode node) => TextLeft + (node != null && node.Level >= 2 ? Scale(IndentSize) * (node.Level - 1) : 0);
+
+        /// <summary>
+        /// A row's fill: the window's hover fill on the open page's row and on the row under the pointer, as B1a's places
+        /// take it; none on any other row. Windows' highlight is never one (#1027).
+        /// </summary>
+        internal Color? RowFill(bool open, bool hot) => open || hot ? _theme.Hover : (Color?)null;
 
         /// <summary>Whether the row is the open page's, which keeps its mark wherever the selection goes.</summary>
         internal bool IsOpenRow(TreeNode node) => _shown != null && node != null && node.Name == _shown;
+
+        /// <summary>The row under the pointer, or null.</summary>
+        internal TreeNode HotRow => _hot;
 
         /// <summary>The sign a row draws at its end: the page's count, or null where it has none.</summary>
         internal static string SignOf(TreeNode node)
         {
             var page = node?.Tag as WindowPage;
             return page?.Count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        }
+
+        /// <summary>The icon a row shows in the icon column: its group's, or null.</summary>
+        internal static string GlyphOf(TreeNode node)
+        {
+            string glyph = (node?.Tag as PageGroup)?.Glyph;
+            return LucideIcons.Has(glyph) ? glyph : null;
+        }
+
+        // Microsoft, "Tree-View Extended Styles" (learn.microsoft.com/windows/win32/controls/tree-view-extended-styles):
+        // TVM_SETEXTENDEDSTYLE takes the styles it sets in wParam and their values in lParam; TVS_EX_DOUBLEBUFFER paints the
+        // tree through a double buffer, so a repaint no longer erases it on screen first.
+        private const int TvmSetExtendedStyle = 0x1100 + 44; // TVM_SETEXTENDEDSTYLE
+        internal const int TvsExDoubleBuffer = 0x0004; // TVS_EX_DOUBLEBUFFER
+
+        /// <summary>
+        /// Asks the native tree for <see cref="TvsExDoubleBuffer"/> as it gets its handle: the tree had no double buffering,
+        /// so every repaint first erased the whole tree (#1126). WinForms' own <c>DoubleBuffered</c> property does not set
+        /// this style (#1126's probe E). The message goes by WinForms' own managed <c>DefWndProc</c>, with no native call of
+        /// the platform's (guard G13).
+        /// </summary>
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Message m = Message.Create(Handle, TvmSetExtendedStyle, (IntPtr)TvsExDoubleBuffer, (IntPtr)TvsExDoubleBuffer);
+            DefWndProc(ref m);
         }
 
         // A pick opens a page; the arrow keys only move to a row, and Enter or Space opens it, as NavigationView's items
@@ -169,23 +265,117 @@ namespace mbi.platform.window
         {
             base.OnAfterSelect(e);
             if (e.Action == TreeViewAction.Unknown) Choose(e.Node);
+            Invalidate();
         }
 
+        // A click anywhere on a row (FullRowSelect): a page's opens it, a row that holds rows folds or unfolds them, as
+        // Supabase's collapsible menu button is the whole row and APG's disclosure button toggles on a press
+        // (w3c/aria-practices@f14b2490, disclosure-pattern.html:42-50; oxygen#5 -7483940503).
         protected override void OnNodeMouseClick(TreeNodeMouseClickEventArgs e)
         {
             base.OnNodeMouseClick(e);
-            // On the row's words only: a click on its fold glyph folds the row and opens nothing.
-            if (e.Button == MouseButtons.Left && e.Node != null && e.Node.Bounds.Contains(e.Location)) Choose(e.Node);
+            if (e.Button != MouseButtons.Left || e.Node == null) return;
+            if (e.Node.Nodes.Count > 0) e.Node.Toggle();
+            else Choose(e.Node);
         }
+
+        // A double-click is two presses: the first already folded the row above, so Windows' own toggle on NM_DBLCLK would
+        // fold it back and leave the row where it started (#1038's gate, code quality SHOULD-1). A nonzero answer to the
+        // reflected NM_DBLCLK tells the tree to skip its default processing; WinForms raises NodeMouseDoubleClick apart, from
+        // WM_LBUTTONDBLCLK, so nothing else is lost.
+        protected override void WndProc(ref Message m)
+        {
+            if (IsDoubleClickNotice(m))
+            {
+                m.Result = (IntPtr)1;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private const int ReflectedNotify = 0x2000 + 0x004E; // WM_REFLECT + WM_NOTIFY
+        private const int DoubleClickCode = -3; // NM_DBLCLK
+
+        // NMHDR is { HWND hwndFrom; UINT_PTR idFrom; UINT code; }: the code sits after two pointer-sized fields.
+        internal static bool IsDoubleClickNotice(Message m) =>
+            m.Msg == ReflectedNotify && m.LParam != IntPtr.Zero
+            && System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) == DoubleClickCode;
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
             if (e.Handled || e.Modifiers != Keys.None || (e.KeyCode != Keys.Enter && e.KeyCode != Keys.Space)) return;
-            if (!(SelectedNode?.Tag is WindowPage)) return;
-            Choose(SelectedNode);
+            TreeNode node = SelectedNode;
+            if (node == null) return;
+            // Enter or Space on a row that holds rows folds or unfolds it (APG's disclosure, as above); on a page's, opens it.
+            if (node.Nodes.Count > 0) node.Toggle();
+            else if (node.Tag is WindowPage) Choose(node);
+            else return;
             e.Handled = true;
             e.SuppressKeyPress = true;
+        }
+
+        // Every fold and unfold pauses the tree's redraw until it is done, whoever starts it: a click, Enter or Space
+        // (Toggle) or Windows' own keys. Windows' tree animates a fold in many erase steps, which flicker (#1126); with the
+        // redraw paused, the fold is drawn once, as the pause ends. The pause is one at a time: a Before raised inside a
+        // fold adds none, and the After that comes first ends it. Fill and ExpandAll pause on their own account, and WinForms
+        // counts a pause inside a pause.
+        protected override void OnBeforeExpand(TreeViewCancelEventArgs e)
+        {
+            base.OnBeforeExpand(e);
+            if (!e.Cancel && !_folding && e.Node != null && e.Node.Nodes.Count > 0)
+            {
+                _folding = true;
+                BeginUpdate();
+            }
+        }
+
+        protected override void OnBeforeCollapse(TreeViewCancelEventArgs e)
+        {
+            base.OnBeforeCollapse(e);
+            if (!e.Cancel && !_folding && e.Node != null && e.Node.Nodes.Count > 0)
+            {
+                _folding = true;
+                BeginUpdate();
+            }
+        }
+
+        protected override void OnAfterExpand(TreeViewEventArgs e)
+        {
+            base.OnAfterExpand(e);
+            if (_folding)
+            {
+                _folding = false;
+                EndUpdate();
+            }
+        }
+
+        protected override void OnAfterCollapse(TreeViewEventArgs e)
+        {
+            base.OnAfterCollapse(e);
+            if (_folding)
+            {
+                _folding = false;
+                EndUpdate();
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            SetHot(GetNodeAt(e.Location));
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            SetHot(null);
+        }
+
+        protected override void OnEnter(EventArgs e)
+        {
+            base.OnEnter(e);
+            Invalidate();
         }
 
         // The keyboard may leave the selection on a row it only passed; the tree then selects the open page's row again,
@@ -195,6 +385,22 @@ namespace mbi.platform.window
             base.OnLeave(e);
             TreeNode open = _shown == null ? null : Find(_shown);
             if (open != null && Unfolded(open)) ShowOpen(_shown);
+            Invalidate();
+        }
+
+        internal void SetHot(TreeNode node)
+        {
+            if (node == _hot) return;
+            TreeNode old = _hot;
+            _hot = node;
+            InvalidateRow(old);
+            InvalidateRow(node);
+        }
+
+        private void InvalidateRow(TreeNode node)
+        {
+            if (node == null || node.TreeView != this) return;
+            Invalidate(new Rectangle(0, node.Bounds.Top, ClientSize.Width, ItemHeight));
         }
 
         private static bool Unfolded(TreeNode node)
@@ -214,39 +420,91 @@ namespace mbi.platform.window
         {
             base.OnDrawNode(e);
             if (e.Node == null || e.Bounds.IsEmpty) return;
-            Rectangle row = new Rectangle(0, e.Node.Bounds.Top, ClientSize.Width, ItemHeight);
-            string sign = SignOf(e.Node);
-            Rectangle box = SignBox(row);
-            int signLeft = box.Left;
             bool selected = (e.State & TreeNodeStates.Selected) != 0;
-            bool focused = selected && Focused;
-            bool open = IsOpenRow(e.Node);
+            DrawRow(e.Graphics, e.Node, e.Bounds.Top, ShowsRing(selected, Focused, ShowFocusCues));
+        }
 
-            // The label: Windows' own colours on the selected row while the tree has the focus; the open page's row keeps
-            // the hover fill otherwise, so the open page stays marked wherever the selection goes (#872's gate, SHOULD-2).
-            Font font = e.Node.NodeFont ?? Font;
-            Color fore = focused ? SystemColors.HighlightText : (e.Node.ForeColor.IsEmpty ? ForeColor : e.Node.ForeColor);
-            using (var ground = new SolidBrush(BackColor)) e.Graphics.FillRectangle(ground, e.Bounds);
-            var label = new Rectangle(e.Bounds.Left, e.Bounds.Top,
-                Math.Max(0, Math.Min(e.Bounds.Width, (sign == null ? row.Right : signLeft) - e.Bounds.Left)), e.Bounds.Height);
-            Color? fill = LabelFill(focused, open);
+        /// <summary>
+        /// Whether a row shows B1a's focus ring: the selected row, while the tree has the keyboard focus and Windows shows
+        /// focus cues (WindowRenderer.DrawFocus; WCAG 2.2, 2.4.7).
+        /// </summary>
+        internal static bool ShowsRing(bool selected, bool focused, bool cues) => selected && focused && cues;
+
+        /// <summary>
+        /// Draws one row at <paramref name="top"/>: the ground, the fill on the open page's row and the row under the pointer,
+        /// a group's icon, the fold chevron or the count sign at the end, the words, and the focus ring when
+        /// <paramref name="ring"/> says so. <see cref="OnDrawNode"/> draws every row through it; the tests draw a row the same way.
+        /// </summary>
+        internal void DrawRow(Graphics graphics, TreeNode node, int top, bool ring)
+        {
+            Rectangle row = new Rectangle(0, top, ClientSize.Width, ItemHeight);
+            Color? fill = RowFill(IsOpenRow(node), node == _hot);
+            Color fore = fill.HasValue ? _theme.HoverForeground : _theme.Foreground;
+            Color icon = fill.HasValue ? _theme.IconHover : _theme.IconForeground;
+            Rectangle box = FillBox(row);
+
+            using (var ground = new SolidBrush(_theme.Background)) graphics.FillRectangle(ground, row);
             if (fill.HasValue)
-                using (var brush = new SolidBrush(fill.Value)) e.Graphics.FillRectangle(brush, label);
-            if (focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, label, fore, SystemColors.Highlight);
-            TextRenderer.DrawText(e.Graphics, e.Node.Text, font, label, fore,
+                using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);
+
+            string glyph = GlyphOf(node);
+            if (glyph != null) graphics.DrawImage(Icon(glyph, icon), IconBox(row));
+
+            // The end of the row: the fold chevron where the row holds rows, the sign where a page has a count.
+            int end = box.Right;
+            if (node.Nodes.Count > 0)
+            {
+                Rectangle chevron = ChevronBox(row);
+                graphics.DrawImage(Icon(node.IsExpanded ? "chevron-down" : "chevron-right", icon), chevron);
+                end = chevron.Left;
+            }
+            string sign = SignOf(node);
+            if (sign != null)
+            {
+                Rectangle signBox = SignBox(row);
+                TextRenderer.DrawText(graphics, sign, _signText, signBox, fore,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                end = signBox.Left;
+            }
+
+            int left = WordsLeft(node);
+            var words = new Rectangle(left, row.Top, Math.Max(0, end - left), row.Height);
+            // B1a's words' format (ToolStrip's: left, centred, with TextRenderer's own padding), cut with an ellipsis.
+            TextRenderer.DrawText(graphics, node.Text, Font, words, fore,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
                 | TextFormatFlags.SingleLine);
 
-            if (sign == null) return;
-            using (var ground = new SolidBrush(BackColor)) e.Graphics.FillRectangle(ground, box);
-            TextRenderer.DrawText(e.Graphics, sign, _signText, box, ForeColor,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            // Keyboard focus: B1a's ring, 2 DIP in the pack's ring role round the fill's box (WindowRenderer.DrawFocus).
+            if (ring)
+            {
+                int width = Math.Max(1, Scale(2));
+                using (var pen = new Pen(_theme.Focus, width) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                    graphics.DrawRectangle(pen, box);
+            }
+        }
+
+        private Bitmap Icon(string name, Color colour)
+        {
+            string key = name + "|" + colour.ToArgb().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!_icons.TryGetValue(key, out Bitmap image))
+            {
+                image = LucideIcons.Draw(name, colour, _dpi);
+                _icons[key] = image;
+            }
+            return image;
+        }
+
+        private void FreeIcons()
+        {
+            foreach (Bitmap image in _icons.Values) image.Dispose();
+            _icons.Clear();
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                FreeIcons();
                 foreach (Font font in _fonts) font.Dispose();
                 _fonts.Clear();
             }

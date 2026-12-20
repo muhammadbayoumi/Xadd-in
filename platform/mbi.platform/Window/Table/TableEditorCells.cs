@@ -1,8 +1,160 @@
+using System;
 using System.ComponentModel;
+using System.Drawing;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 
 namespace mbi.platform.window
 {
+    /// <summary>
+    /// A text cell of the <see cref="TableEditor"/>: Windows' own, its error glyph laid out where the editor draws it, in
+    /// the room its column keeps (#147 S2, S6, S8), so the glyph's tooltip shows over the glyph.
+    /// </summary>
+    internal sealed class TableTextCell : DataGridViewTextBoxCell
+    {
+        protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
+        {
+            var editor = DataGridView as TableEditor;
+            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        /// <summary>The cell to a screen reader: "Easting, A-02", what it says besides its value, and its value as shown.</summary>
+        private sealed class Accessible : DataGridViewTextBoxCellAccessibleObject
+        {
+            public Accessible(DataGridViewCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => TableCellWords.Name(Owner) ?? base.Name;
+
+            public override string Description => TableCellWords.Description(Owner) ?? base.Description;
+
+            public override string Help => TableCellWords.Description(Owner) ?? base.Help;
+
+            public override string Value
+            {
+                get => TableCellWords.Value(Owner) ?? base.Value;
+                set { } // changes nothing: see TableCellWords.Value
+            }
+        }
+    }
+
+    /// <summary>The words the editor's cells give a screen reader, read from the editor that holds them (#147 N11, item 24).</summary>
+    internal static class TableCellWords
+    {
+        /// <summary>The cell's name, "Easting, A-02", or <c>null</c> to keep Windows'.</summary>
+        internal static string Name(DataGridViewCell cell) =>
+            cell?.DataGridView is TableEditor editor ? editor.CellName(cell.ColumnIndex, cell.RowIndex) : null;
+
+        /// <summary>What the cell says besides its value, or <c>null</c> to keep Windows'.</summary>
+        internal static string Description(DataGridViewCell cell) =>
+            cell?.DataGridView is TableEditor editor ? editor.DescribeCell(cell.ColumnIndex, cell.RowIndex) : null;
+
+        /// <summary>
+        /// What the cell shows, a blank cell "", where Windows' own reads "(null)"; or <c>null</c> to keep Windows' (a cell
+        /// outside a row). A value UI Automation sets changes nothing (the cells' empty setters): Windows' own would write
+        /// it into the cell past the editor's checks (no parse, no validation, no commit), so Excel would never get it; a
+        /// screen reader user edits through the editor, as anyone else does (F2 or typing).
+        /// </summary>
+        internal static string Value(DataGridViewCell cell) =>
+            cell?.RowIndex >= 0 ? cell.FormattedValue as string ?? string.Empty : null;
+    }
+
+    /// <summary>
+    /// A row of the <see cref="TableEditor"/>: Windows' row, named to a screen reader by its key, where Windows' says "Row"
+    /// and a zero-based index (#147 N11).
+    /// </summary>
+    internal sealed class TableGridRow : DataGridViewRow
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewRowAccessibleObject
+        {
+            public Accessible(DataGridViewRow owner) : base(owner)
+            {
+            }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.RowName(Owner.Index) ?? base.Name;
+        }
+    }
+
+    /// <summary>A row's header, named by the row's key (#147 N11); it says its glyph's words (#147 items 4 and 11).</summary>
+    internal sealed class TableRowHeaderCell : DataGridViewRowHeaderCell
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewRowHeaderCellAccessibleObject
+        {
+            public Accessible(DataGridViewRowHeaderCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.RowName(Owner.RowIndex) ?? base.Name;
+
+            public override string Description => Glyph ?? base.Description;
+
+            public override string Help => Glyph ?? base.Help;
+
+            private string Glyph => string.IsNullOrEmpty(Owner?.OwningRow?.ErrorText) ? null : Owner.OwningRow.ErrorText;
+        }
+    }
+
+    /// <summary>
+    /// A column's header, which says its glyph's words, such as a column the sheet lacks; the × column's, which shows no
+    /// words, is named "Delete" (#147 N13).
+    /// </summary>
+    internal sealed class TableColumnHeaderCell : DataGridViewColumnHeaderCell
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewColumnHeaderCellAccessibleObject
+        {
+            public Accessible(DataGridViewColumnHeaderCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => (Owner?.DataGridView as TableEditor)?.ColumnHeaderName(Owner.ColumnIndex) ?? base.Name;
+
+            public override string Description => Glyph ?? base.Description;
+
+            public override string Help => Glyph ?? base.Help;
+
+            private string Glyph => string.IsNullOrEmpty(Owner?.ErrorText) ? null : Owner.ErrorText;
+        }
+    }
+
+    /// <summary>
+    /// A row's × (#147: «one × per row»): "Delete row" and the row's key to a screen reader (#147 item 3). Turned off by a
+    /// rule, it is unavailable to UI Automation and says why; invoked anyway, the editor deletes nothing and says why.
+    /// </summary>
+    internal sealed class TableDeleteCell : DataGridViewButtonCell
+    {
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        private sealed class Accessible : DataGridViewButtonCellAccessibleObject
+        {
+            public Accessible(DataGridViewCell owner) : base(owner)
+            {
+            }
+
+            private TableEditor Editor => Owner?.RowIndex >= 0 ? Owner.DataGridView as TableEditor : null;
+
+            private string OffReason => Editor?.DeleteOffReason(Owner.RowIndex);
+
+            public override string Name => Editor?.DeleteName(Owner.RowIndex) ?? base.Name;
+
+            public override string Description => Editor == null ? base.Description : OffReason;
+
+            public override string Help => Editor == null ? base.Help : OffReason;
+
+            public override AccessibleStates State => OffReason != null ? base.State | AccessibleStates.Unavailable : base.State;
+
+            public override string DefaultAction => OffReason != null ? string.Empty : base.DefaultAction;
+        }
+    }
+
     /// <summary>
     /// A choice cell of the <see cref="TableEditor"/>: Windows' combo box cell, its list the column's choices (#147 item 10;
     /// map row 7). It shows its value as the editor formats it, so a value that is no choice, as a read may give one, shows
@@ -10,6 +162,119 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceCell : DataGridViewComboBoxCell
     {
+        /// <summary>
+        /// Where the editor draws the glyph, so its tooltip shows there (#147 S6): in the room the cell keeps (#147 round 8),
+        /// or, on the current cell, left of Windows' drop-down arrow, where Windows lays it out (#147 S7).
+        /// </summary>
+        protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
+        {
+            var editor = DataGridView as TableEditor;
+            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+        }
+
+        /// <summary>Whether the cell shows Windows' drop-down arrow on the given row: always, or on the current cell only.</summary>
+        internal bool ShowsDropDown(int rowIndex)
+        {
+            if (DisplayStyle == DataGridViewComboBoxDisplayStyle.Nothing) return false;
+            if (!DisplayStyleForCurrentCellOnly) return true;
+            return DataGridView != null && DataGridView.CurrentCellAddress == new Point(ColumnIndex, rowIndex);
+        }
+
+        /// <summary>
+        /// Paints the cell. In a dark pack the closed box the current cell shows is the grid's own painting, which Windows'
+        /// light combo theme would draw white (#974): the cell draws it in the face Windows gives its dark fields
+        /// (<c>DarkMode_CFD::Combobox</c>, the class the editor's combo box takes through the host's seam), with the same
+        /// layout: the arrow at the trailing end, the text and a glyph before it (#147 S7). Elsewhere Windows paints it.
+        /// </summary>
+        protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                      DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                      DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                      DataGridViewPaintParts paintParts)
+        {
+            var editor = DataGridView as TableEditor;
+            VisualStyleRenderer face = editor != null && rowIndex >= 0 && editor.DarkNativeLook && !editor.IsCurrentCellInEditMode
+                                       && ShowsDropDown(rowIndex) ? DarkField(ReadOnlyPart) : null;
+            VisualStyleRenderer arrow = face == null ? null : DarkField(DropDownPart);
+            if (arrow == null)
+            {
+                base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                           advancedBorderStyle, paintParts);
+                return;
+            }
+
+            const DataGridViewPaintParts own = DataGridViewPaintParts.ContentBackground | DataGridViewPaintParts.ContentForeground
+                                               | DataGridViewPaintParts.ErrorIcon | DataGridViewPaintParts.Focus;
+            base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                       advancedBorderStyle, paintParts & ~own);
+
+            Rectangle edges = BorderWidths(advancedBorderStyle);
+            var box = new Rectangle(cellBounds.X + edges.X, cellBounds.Y + edges.Y,
+                                    cellBounds.Width - edges.X - edges.Width, cellBounds.Height - edges.Y - edges.Height);
+            if (box.Width <= 0 || box.Height <= 0) return;
+            // Windows' own width for the cell's arrow (DataGridViewComboBoxCell), so the box keeps the light pack's layout.
+            int arrowWidth = Math.Max(0, Math.Min(SystemInformation.HorizontalScrollBarThumbWidth, box.Width - 2 * ArrowMargin - 1));
+            var arrowBox = new Rectangle(box.Right - arrowWidth - 1, box.Y + 1, arrowWidth, Math.Max(0, box.Height - 2));
+            if ((paintParts & DataGridViewPaintParts.ContentBackground) != 0)
+            {
+                face.DrawBackground(graphics, box, clipBounds);
+                if (arrowWidth > 0) arrow.DrawBackground(graphics, arrowBox, clipBounds);
+            }
+
+            Padding padding = cellStyle.Padding;
+            var text = new Rectangle(box.X + ArrowMargin + padding.Left, box.Y + padding.Top,
+                                     arrowBox.X - box.X - ArrowMargin - padding.Left, box.Height - padding.Top - padding.Bottom);
+            if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && text.Width > 0 && formattedValue is string shown)
+            {
+                // The cell style's alignment, as Windows' own cell follows it: a number to the right (TableEditor.AlignmentOf).
+                TextRenderer.DrawText(graphics, shown, cellStyle.Font, text, face.GetColor(ColorProperty.TextColor),
+                                      Across(cellStyle.Alignment) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+                                      | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
+            }
+            if ((paintParts & DataGridViewPaintParts.ErrorIcon) != 0 && editor.ShowCellErrors && !string.IsNullOrEmpty(errorText))
+                PaintErrorIcon(graphics, clipBounds, text, errorText);
+            // Windows' focus cue last, over the face: painted before it, the face would cover it (#1014's pictures).
+            if ((paintParts & DataGridViewPaintParts.Focus) != 0)
+            {
+                base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                           advancedBorderStyle, DataGridViewPaintParts.Focus);
+            }
+        }
+
+        /// <summary>The text's horizontal flag for a cell style's alignment.</summary>
+        private static TextFormatFlags Across(DataGridViewContentAlignment alignment)
+        {
+            switch (alignment)
+            {
+                case DataGridViewContentAlignment.TopRight:
+                case DataGridViewContentAlignment.MiddleRight:
+                case DataGridViewContentAlignment.BottomRight:
+                    return TextFormatFlags.Right;
+                case DataGridViewContentAlignment.TopCenter:
+                case DataGridViewContentAlignment.MiddleCenter:
+                case DataGridViewContentAlignment.BottomCenter:
+                    return TextFormatFlags.HorizontalCenter;
+                default:
+                    return TextFormatFlags.Left;
+            }
+        }
+
+        // The combo box theme's parts the closed box is drawn with (vsstyle.h: CP_READONLY, CP_DROPDOWNBUTTONRIGHT), in
+        // their normal state, and Windows' margin around the cell's arrow (DataGridViewComboBoxCell's 3 px).
+        private const int ReadOnlyPart = 5;
+        private const int DropDownPart = 6;
+        private const int ArrowMargin = 3;
+
+        /// <summary>
+        /// A part of Windows' dark field theme, or <c>null</c> where Windows draws no visual styles or has no such class (it
+        /// ships it, undocumented, from Windows 10 1809; class N): the light face is then Windows' own, as before #974.
+        /// </summary>
+        private static VisualStyleRenderer DarkField(int part)
+        {
+            if (!VisualStyleRenderer.IsSupported) return null;
+            VisualStyleElement element = VisualStyleElement.CreateElement("DarkMode_CFD::Combobox", part, 1);
+            return VisualStyleRenderer.IsElementDefined(element) ? new VisualStyleRenderer(element) : null;
+        }
+
         protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                     TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
                                                     DataGridViewDataErrorContexts context)
@@ -19,6 +284,72 @@ namespace mbi.platform.window
             DataGridViewCellFormattingEventArgs e = editor.FormatCell(ColumnIndex, rowIndex, value, cellStyle);
             cellStyle = e.CellStyle;
             return e.Value as string ?? string.Empty;
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
+
+        /// <summary>The cell to a screen reader: "Type, B-01", what it says besides its value, and its value as shown.</summary>
+        private sealed class Accessible : DataGridViewComboBoxCellAccessibleObject
+        {
+            public Accessible(DataGridViewCell owner) : base(owner)
+            {
+            }
+
+            public override string Name => TableCellWords.Name(Owner) ?? base.Name;
+
+            public override string Description => TableCellWords.Description(Owner) ?? base.Description;
+
+            public override string Help => TableCellWords.Description(Owner) ?? base.Help;
+
+            public override string Value
+            {
+                get => TableCellWords.Value(Owner) ?? base.Value;
+                set { } // changes nothing: see TableCellWords.Value
+            }
+        }
+    }
+
+    /// <summary>
+    /// The row menu drawn in the pack's popover colours (<see cref="TableEditorColours.MenuBack"/>); Windows' menu, its
+    /// layout and keys unchanged (D16).
+    /// </summary>
+    internal sealed class TableMenuRenderer : ToolStripProfessionalRenderer
+    {
+        private readonly TableEditorColours _colours;
+
+        public TableMenuRenderer(TableEditorColours colours) : base(new Table(colours))
+        {
+            _colours = colours;
+            RoundedEdges = false;
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = e.Item.Enabled ? _colours.MenuFore : _colours.MenuOff;
+            base.OnRenderItemText(e);
+        }
+
+        private sealed class Table : ProfessionalColorTable
+        {
+            private readonly TableEditorColours _c;
+
+            public Table(TableEditorColours colours)
+            {
+                _c = colours;
+                UseSystemColors = false;
+            }
+
+            public override Color ToolStripDropDownBackground => _c.MenuBack;
+            public override Color ImageMarginGradientBegin => _c.MenuBack;
+            public override Color ImageMarginGradientMiddle => _c.MenuBack;
+            public override Color ImageMarginGradientEnd => _c.MenuBack;
+            public override Color MenuBorder => _c.MenuBorder;
+            public override Color MenuItemBorder => _c.MenuHover;
+            public override Color MenuItemSelected => _c.MenuHover;
+            public override Color MenuItemSelectedGradientBegin => _c.MenuHover;
+            public override Color MenuItemSelectedGradientEnd => _c.MenuHover;
+            public override Color SeparatorDark => _c.MenuBorder;
+            public override Color SeparatorLight => _c.MenuBack;
         }
     }
 }

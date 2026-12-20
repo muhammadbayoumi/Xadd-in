@@ -1,12 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
-using mbi.platform.validation;
-using mbi.window.core;
 
 namespace mbi.rebarx.ui
 {
@@ -14,7 +11,7 @@ namespace mbi.rebarx.ui
     /// RebarX's entry type, which the host constructs by name, <c>mbi.rebarx.ui.RebarXModule</c> in <c>mbi.rebarx.ui</c>,
     /// at the first press of RebarX's button (design 2.2.2, 2.4.3). Its "open" command opens RebarX's mbi window for the
     /// press's workbook, or brings it to the front, as StationX's does (part R5 of plan #310; the owner moved R5 ahead of
-    /// R4 on 2026-12-19, #310 -7864497125). The window's content is R4's, which fills it.
+    /// R4 on 2026-12-19, #310 -7864497125). The window's content is R4's (<see cref="RebarXContent"/>).
     /// </summary>
     public sealed class RebarXModule : IModule
     {
@@ -30,12 +27,13 @@ namespace mbi.rebarx.ui
         private static readonly ModuleIdentity Own = new ModuleIdentity(ModuleId, "RebarX", typeof(RebarXModule).Assembly.GetName().Version,
                                                                          ModuleContract.Major, ModuleContract.Minor, new[] { EntryCapability });
 
-        private static readonly IShellContentFactory Window = new RebarXWindow();
-
         private IModuleHost _host;
 
         /// <summary>The module's version, the add-in's, as its identity gives it; the stamp of its results writes it.</summary>
         internal static Version Version => Own.Version;
+
+        /// <summary>The module's name, as its identity gives it; the dialogs after a write that wrote nothing name it (#1095).</summary>
+        internal static string Name => Own.DisplayName;
 
         /// <summary>Does no work, as the host requires of an entry type (design 2.2.2).</summary>
         public RebarXModule()
@@ -63,7 +61,17 @@ namespace mbi.rebarx.ui
             if (!string.Equals(context.CommandId, OpenCommand, StringComparison.Ordinal))
                 throw new NotSupportedException("RebarX's command '" + context.CommandId + "' comes with part R4 of plan #310.");
 
-            _host.Shell.OpenOrActivate(Window, context.Workbook);
+            // The press's workbook's tables, read through the host's reader; a host without one opens the window on the first open.
+            IWorkbookTables tables;
+            ITableReader reader = _host.TryGetService(out tables) && context.Workbook != null ? tables.ReaderFor(context.Workbook) : null;
+            // What Calculate writes through: the host's result sheets, and its hasher for the fingerprint the sheet is stamped with
+            // (#1095). Each is null where the host has none, as TryGetService answers, and the item then cannot run.
+            IResultSheets sheets;
+            IContentHasher hasher;
+            _host.TryGetService(out sheets);
+            _host.TryGetService(out hasher);
+            _host.Shell.OpenOrActivate(
+                new RebarXWindow(reader, sheets, hasher, context.Workbook, () => DateTimeOffset.Now), context.Workbook);
             return Task.CompletedTask;
         }
 
@@ -73,37 +81,38 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Makes RebarX's window content. No glyph: the name the window shows is the host's catalogue name (#594).
+        /// Makes RebarX's window content for one press, which reads the press's workbook (<see cref="RebarXContent"/>) and
+        /// writes its BBS sheet through the host's result sheets when Calculate is pressed (#1095).
+        /// No glyph: the name the window shows is the host's catalogue name (#594).
         /// </summary>
         private sealed class RebarXWindow : IShellContentFactory
         {
+            private readonly ITableReader _reader;
+            private readonly IResultSheets _sheets;
+            private readonly IContentHasher _hasher;
+            private readonly WorkbookRef _workbook;
+            private readonly Func<DateTimeOffset> _clock;
+
+            /// <summary>
+            /// Keeps what the content needs: the press's workbook's reader, and what Calculate writes through, each null where
+            /// the host has none. <paramref name="clock"/> gives the moment of a write.
+            /// </summary>
+            public RebarXWindow(ITableReader reader, IResultSheets sheets, IContentHasher hasher, WorkbookRef workbook,
+                                Func<DateTimeOffset> clock)
+            {
+                _reader = reader;
+                _sheets = sheets;
+                _hasher = hasher;
+                _workbook = workbook;
+                _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            }
+
             public string ContentId => ModuleId;
 
             public string Glyph => null;
 
-            public IShellContent Create(IShellContext context) => new RebarXContent();
-        }
-
-        /// <summary>
-        /// RebarX's window content: no groups, no side-pane tabs, no status items and no bodies until R4 fills them with the
-        /// tables, the drawing, the bar list and the issues. It holds nothing, so it has nothing to dispose.
-        /// </summary>
-        private sealed class RebarXContent : IShellContent
-        {
-            private static readonly WindowContent Empty = new WindowContent(new PageGroup[0]);
-
-            public WindowContent Content => Empty;
-
-            public Control CreatePageBody(string pageId) => null;
-
-            public Control CreateTabBody(string tabId) => null;
-
-            // RebarX's checks come with R4.
-            public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
-
-            public void Dispose()
-            {
-            }
+            public IShellContent Create(IShellContext context) =>
+                new RebarXContent(context, _reader, _sheets, _hasher, _workbook, _clock);
         }
     }
 }

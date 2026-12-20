@@ -66,6 +66,12 @@ namespace mbi.stationx.core
 
         /// <summary>One secondary axis's offsets (subject: the axis's name).</summary>
         AxisOffsets = 3,
+
+        /// <summary>Editing the project in the window: an editable workbook at this build's layout.</summary>
+        Editing = 4,
+
+        /// <summary>Calculating the project: a layout this build knows.</summary>
+        Calculation = 5,
     }
 
     /// <summary>One output an Error blocks directly.</summary>
@@ -88,14 +94,14 @@ namespace mbi.stationx.core
     }
 
     /// <summary>
-    /// A data problem, as data (design 4.4.1, rule 4: data problems are issues, never exceptions). The words, and the
-    /// fixes that write table cells, come with the table reader (piece SX-3), because only the reader knows the cells
-    /// (#100 item 7).
+    /// A data problem, as data (design 4.4.1, rule 4: data problems are issues, never exceptions). The words come with
+    /// the table reader (piece SX-3); the reader also fills the fixes, because only it knows the cells (#100 item 7).
     /// </summary>
     public sealed class Issue
     {
         internal Issue(string ruleId, IssueSeverity severity, IEnumerable<SourceRef> cells,
-                       IEnumerable<OutputKey> blocks, IEnumerable<KeyValuePair<string, string>> data)
+                       IEnumerable<OutputKey> blocks, IEnumerable<KeyValuePair<string, string>> data,
+                       IEnumerable<FixSuggestion> fixes)
         {
             if (string.IsNullOrEmpty(ruleId)) throw new ArgumentException("A rule id is required.", nameof(ruleId));
             RuleId = ruleId;
@@ -111,6 +117,24 @@ namespace mbi.stationx.core
                     copy.Add(pair.Key, pair.Value);
             }
             Data = new ReadOnlyDictionary<string, string>(copy);
+            var offered = new List<FixSuggestion>();
+            if (fixes != null)
+            {
+                foreach (FixSuggestion fix in fixes)
+                {
+                    if (fix == null) throw new ArgumentException("Fix " + offered.Count + " is null.", nameof(fixes));
+                    offered.Add(fix);
+                }
+            }
+            Fixes = new ReadOnlyCollection<FixSuggestion>(offered);
+        }
+
+        // An issue with no fix to offer, as the core's builders make them: only the reader knows the cells, so it fills
+        // the fixes (#100 item 7).
+        internal Issue(string ruleId, IssueSeverity severity, IEnumerable<SourceRef> cells,
+                       IEnumerable<OutputKey> blocks, IEnumerable<KeyValuePair<string, string>> data)
+            : this(ruleId, severity, cells, blocks, data, null)
+        {
         }
 
         /// <summary>The rule's stable id, such as "V-03"; printed on the result sheets, never reused.</summary>
@@ -127,6 +151,9 @@ namespace mbi.stationx.core
 
         /// <summary>Values for the words, each formatted with the invariant culture.</summary>
         public IReadOnlyDictionary<string, string> Data { get; }
+
+        /// <summary>The fixes the window offers, in order; empty when there is none.</summary>
+        public IReadOnlyList<FixSuggestion> Fixes { get; }
     }
 
     /// <summary>The rule ids this assembly raises, in one place (design 4.5).</summary>
@@ -136,7 +163,7 @@ namespace mbi.stationx.core
         internal const string ElementFieldsDoNotFit = "H-02";
         internal const string ElementLength = "H-03";
         internal const string ClothoidJointRadius = "H-04";
-        internal const string NoElements = "H-06";             // not in the design's catalogue: #100 item 1
+        internal const string NoElements = "H-06";
         internal const string PviSharedStation = "V-01";
         internal const string CurveAtFirstOrLastPvi = "V-02";
         internal const string CurvePassesPvi = "V-03";

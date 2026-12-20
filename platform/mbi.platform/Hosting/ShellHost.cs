@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.window;
 using mbi.window.core;
 
 namespace mbi.platform.hosting
@@ -158,6 +159,8 @@ namespace mbi.platform.hosting
                     {
                         view = _createView(window);
                         if (view == null) throw new InvalidOperationException("The view factory made no view.");
+                        // Before Mount: Show makes the first page's body, which may ask for a table (R4, #310).
+                        context.View = view;
                         shownAccount = ReadAccount();
                         ShellViews.Mount(window, view, drawn, content, InfoOf(productName, factory.Glyph, workbook, shownAccount));
                     }
@@ -444,7 +447,17 @@ namespace mbi.platform.hosting
             /// <summary>The window's session, set once the window is shown and held.</summary>
             public Session Session { get; set; }
 
+            /// <summary>The window's view, set as soon as it is made, before it shows the content; null where the host makes none.</summary>
+            public IShellView View { get; set; }
+
             public void Redraw() => _host.Redraw(Session);
+
+            public TableView CreateTable(TableSchema schema)
+            {
+                if (schema == null) throw new ArgumentNullException(nameof(schema));
+                if (View == null) throw new InvalidOperationException("The window has no view to draw a table in: ask from a page's or a tab's body.");
+                return View.CreateTable(schema);
+            }
         }
     }
 }

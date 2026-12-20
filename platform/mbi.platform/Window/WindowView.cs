@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.window.core;
 
@@ -30,9 +31,31 @@ namespace mbi.platform.window
         private readonly StatusLine _status;
         private readonly Sidebar _sidebar;
         private readonly DrawnFrame _frame;
+        // D and D5 (W-S6 part 4, #900).
+        private readonly SidePaneView _pane;
+        private readonly ActivityView _activity;
+        private readonly ButtonPart _d1;
+        private readonly ButtonPart _d2;
+        private readonly ButtonPart _g5;
+        private readonly ButtonPart _g6;
+        private readonly ButtonSlot _activityToggle;
+        // A2, B2's menu G4 and A2.1's menu G1 (W-S6 part 5, #961): the open page fills A2.2 and A2.5 through the opener.
+        private readonly ButtonPart _a2;
+        private readonly ButtonPart _g1;
+        private readonly ButtonPart _g4;
+        private readonly PageOpener _opener;
+        private readonly List<Image> _menuImages = new List<Image>();
+        private readonly Dictionary<string, Control> _tabBodies = new Dictionary<string, Control>(StringComparer.Ordinal);
+        private ContextMenuStrip _menu;
+        private string _openTab;
+        private ActivityList _runs;
         // Each page's body, made once when the page first opens (IShellContent.CreatePageBody), and owned here.
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
+        // The modules' tables it made (CreateTable), drawn again at each theme and DPI until they are disposed.
+        private readonly List<TableView> _tables = new List<TableView>();
+        private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
+        private int _dpi = DpiScale.Default;
         private IShellContent _content;
         // The content the window shows: Show's, then the product's own at each Redraw.
         private WindowContent _shown;
@@ -43,22 +66,64 @@ namespace mbi.platform.window
         /// <param name="window">The shell window the parts go in.</param>
         /// <param name="theme">The colours: one of Oxygen's packs (<see cref="WindowTheme.From"/>), or Windows' contrast colours.</param>
         /// <param name="api">Windows' calls for the drawn frame, which the host gives (guard G13).</param>
-        /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api)
+        /// <param name="controlTheme">
+        /// Windows' call that gives a table's native parts the dark look (guard G13), which the host gives; null leaves them in
+        /// Windows' default look.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="window"/>, <paramref name="theme"/> or <paramref name="api"/> is null.</exception>
+        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api, IControlThemeApi controlTheme = null)
         {
             _window = window ?? throw new ArgumentNullException(nameof(window));
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _api = api ?? throw new ArgumentNullException(nameof(api));
+            _controlTheme = controlTheme;
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
+            _a2 = new ButtonPart("A2", id =>
+                id == WindowButtons.ActivityToggleId ? new ButtonAction(ToggleActivity)
+                : id == WindowButtons.TitleMenuId ? new ButtonAction(() => ShowMenu(WindowButtons.TitleMenuId))
+                // ⋯ More's place carries its action, so a press opens its menu; the opener shows it only while the page has
+                // other actions (#961 stage 5 round 2, must 1).
+                : id == WindowButtons.MoreId ? new ButtonAction(() => ShowMenu(WindowButtons.MoreId))
+                : null);
+            _activityToggle = _a2[WindowButtons.ActivityToggleId];
+            _d1 = new ButtonPart("D1", id =>
+                id == WindowButtons.OpenTabId ? new ButtonAction(() => ShowMenu(WindowButtons.OpenTabId))
+                : id == WindowButtons.MoveId ? new ButtonAction(() => ShowMenu(WindowButtons.MoveId))
+                : id == WindowButtons.SidePaneToggleId ? new ButtonAction(TogglePane)
+                : null);
+            _d2 = new ButtonPart("D2", id => null);
+            _opener = new PageOpener(_a2, _d2);
+            // No page is open yet: A2.2 is left out until one opens with a main action.
+            _opener.Close();
+            // G4's Settings and Language open F, which W-S6 part 5b builds: until then they are drawn inactive (#961).
+            _g4 = new ButtonPart("G4", id => null);
+            _g1 = new ButtonPart("G1", id => null);
+            _g5 = new ButtonPart("G5", id => null);
+            // G6.1: left and right act, top and bottom wait (owner, #900); G6.2 acts; G6.3 waits by its row.
+            _g6 = new ButtonPart("G6", id =>
+                id == WindowButtons.PaneLeftId ? new ButtonAction(() => _width.Change(s => s.PlacePane(true)))
+                : id == WindowButtons.PaneRightId ? new ButtonAction(() => _width.Change(s => s.PlacePane(false)))
+                : id == WindowButtons.ExpandId ? new ButtonAction(() => ToggleExpand())
+                : null);
+            _top.PutPanelToggles(_activityToggle, _d1[WindowButtons.SidePaneToggleId]);
+            _top.PutPageButtons(_a2);
             _status = new StatusLine(theme);
             _page = new PageArea(theme, theme.Page, api);
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
-            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2's
-            // waits on the account menu G4, which part 5 builds (#807, 2c).
-            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)) { Dock = DockStyle.Fill };
+            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2
+            // opens the account menu G4 (#807, 2c; W-S6 part 5, #961).
+            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null),
+                new ButtonPart("B2", id => id == WindowButtons.AccountId ? new ButtonAction(() => ShowMenu(WindowButtons.AccountId)) : null))
+                { Dock = DockStyle.Fill };
             _width.Sidebar.Controls.Add(_sidebar);
+            // D1 lies in the pane, above D2, on either side of the page (the owner's «الخيار 1 (موصى به)», #900).
+            _pane = new SidePaneView(theme) { Dock = DockStyle.Fill };
+            _pane.PutButtons(_d1[WindowButtons.OpenTabId], _d1[WindowButtons.MoveId]);
+            _width.SidePane.Controls.Add(_pane);
+            _activity = new ActivityView(theme) { Dock = DockStyle.Fill };
+            _width.ActivityPanel.Controls.Add(_activity);
             _sidebar.Pages.PageChosen += OnPageChosen;
             _sidebar.Pages.HandleCreated += OnPagesHandleCreated;
             _root = new WindowRoot { Dock = DockStyle.Fill, BackColor = theme.Background };
@@ -66,6 +131,7 @@ namespace mbi.platform.window
             _root.Pressed = OnPressed;
             _root.Escape = CloseSidebarOverPage;
             _root.MovePane = MovePane;
+            _root.Expand = ToggleExpand;
             // Fill first, then the edge: WinForms docks the last added first.
             _root.Controls.Add(_width);
             _root.Controls.Add(_top);
@@ -105,6 +171,7 @@ namespace mbi.platform.window
             _shown = content;
             _sidebar.Pages.Fill(content);
             OpenPage(FirstPage(content));
+            _pane.ShowTabs(content.Tabs, _openTab, OpenTab);
             Name(info);
             _sidebar.ShowAccount(info);
             // The host sets Frame after it makes the view and before Show, on a window whose handle exists: the frame is
@@ -140,18 +207,77 @@ namespace mbi.platform.window
                     Control body;
                     _bodies.TryGetValue(_openPage, out body);
                     _page.Show(content.Page(_openPage), body);
+                    // A2 too: the page's title and actions may have changed.
+                    ShowPageButtons(_openPage);
                 }
                 else
                 {
                     _openPage = null;
                     _page.Show(null, null);
+                    ShowPageButtons(null);
                     _sidebar.Pages.ShowOpen(null);
                     OpenPage(FirstPage(content));
                 }
+                ShowPaneTabs(content);
+            }
+            // D5: the window reads its runs again when it redraws, as ActivityList says, so a run that ended shows how it
+            // ended (#982's gate, quality SHOULD-4).
+            if (_runs != null)
+            {
+                _runs.Refresh();
+                _activity.Show(_runs.Runs);
             }
             Name(info);
             _sidebar.ShowAccount(info);
         }
+
+        /// <summary>
+        /// Opens the side pane on a tab: its button raised in D1, its toolbar in D2, its body in D3. A tab the content does
+        /// not hold, or one that is inactive, opens nothing.
+        /// </summary>
+        public void OpenTab(string tabId)
+        {
+            WindowContent content = _shown;
+            SideTab tab = content?.Tab(tabId);
+            if (tab == null || !tab.IsActive) return;
+            Control body;
+            if (!_tabBodies.TryGetValue(tabId, out body))
+            {
+                body = _content.CreateTabBody(tabId);
+                _tabBodies[tabId] = body;
+            }
+            _openTab = tabId;
+            _pane.Show(tab, _d2[WindowButtons.TabMenuId], body);
+            _pane.ShowTabs(content.Tabs, _openTab, OpenTab);
+            if (!_width.SidePaneOpen) _width.Change(s => s.OpenSidePane());
+        }
+
+        /// <summary>
+        /// Shows the runs D5 holds (the window's <see cref="ActivityList"/>), and keeps the list: each <see cref="Redraw"/>
+        /// reads it again (<see cref="ActivityList.Refresh"/>) and shows it, as the list's contract says. Nothing else redraws
+        /// D5 between redraws yet, and no product calls this until D5 is wired (Developer-only).
+        /// </summary>
+        public void ShowRuns(ActivityList runs)
+        {
+            _runs = runs;
+            _activity.Show(runs?.Runs);
+        }
+
+        /// <inheritdoc/>
+        public TableView CreateTable(TableSchema schema)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            var table = new TableView(schema, _theme, _dpi, _controlTheme);
+            _tables.Add(table);
+            table.Disposed += OnTableDisposed;
+            return table;
+        }
+
+        /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
+        internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
+
+        private void OnTableDisposed(object sender, EventArgs e) => _tables.Remove((TableView)sender);
 
         /// <summary>Shows E1, the line's words.</summary>
         public void ShowLine(LineMessage message) => _status.ShowLine(message);
@@ -166,8 +292,12 @@ namespace mbi.platform.window
             _top.ApplyTheme(theme);
             _width.ApplyTheme(theme);
             _sidebar.ApplyTheme(theme);
+            _pane.ApplyTheme(theme);
+            _activity.ApplyTheme(theme);
             if (_sidebar.Pages.IsHandleCreated) TakeExplorerLook();
             _status.ApplyTheme(theme);
+            // The modules' tables, shown or waiting in a body not open now (R4, #310).
+            foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -183,8 +313,153 @@ namespace mbi.platform.window
             _sidebar.Pages.PageChosen -= OnPageChosen;
             _sidebar.Pages.HandleCreated -= OnPagesHandleCreated;
             foreach (Control body in _bodies.Values) body?.Dispose();
+            foreach (Control body in _tabBodies.Values) body?.Dispose();
+            _menu?.Dispose();
+            foreach (Image i in _menuImages) i.Dispose();
             _bodies.Clear();
+            // A table the content made and put in no body the view owns goes with the view too.
+            foreach (TableView table in _tables.ToList()) table.Dispose();
+            _tables.Clear();
             _root.Dispose();
+        }
+
+        // D1.5: opens the pane on its last tab, or the open page's own, or the first the product supplies; or closes it.
+        private void TogglePane()
+        {
+            if (_width.SidePaneOpen) { _width.Change(s => s.CloseSidePane()); return; }
+            string tab = _openTab ?? PageTab() ?? FirstTab();
+            if (tab != null) OpenTab(tab); else _width.Change(s => s.OpenSidePane());
+        }
+
+        // A2.4: the Activity panel, which takes turns with the pane (#281).
+        private void ToggleActivity() => _width.Change(s => { if (s.ActivityPanelOpen) s.CloseActivityPanel(); else s.OpenActivityPanel(); });
+
+        private bool ToggleExpand()
+        {
+            if (!_width.SidePaneOpen) return false;
+            _width.Change(s => s.ToggleExpand());
+            return true;
+        }
+
+        // D after a redraw: the content's tabs again; a body whose tab is gone is disposed, and where the open tab is gone,
+        // the pane closes (#872's rule for pages, held for tabs). Where it stays, D2 shows its title and main button again,
+        // as C shows the open page again (#903): both may have changed (#982's gate, quality SHOULD-1).
+        private void ShowPaneTabs(WindowContent content)
+        {
+            foreach (string gone in _tabBodies.Keys.Where(id => content.Tab(id) == null).ToList())
+            {
+                Control body = _tabBodies[gone];
+                _tabBodies.Remove(gone);
+                body?.Dispose();
+            }
+            if (_openTab != null && !(content.Tab(_openTab)?.IsActive ?? false))
+            {
+                _openTab = null;
+                _pane.Show(null, _d2[WindowButtons.TabMenuId], null);
+                if (_width.SidePaneOpen) _width.Change(s => s.CloseSidePane());
+            }
+            else if (_openTab != null)
+            {
+                Control body;
+                _tabBodies.TryGetValue(_openTab, out body);
+                _pane.Show(content.Tab(_openTab), _d2[WindowButtons.TabMenuId], body);
+            }
+            _pane.ShowTabs(content.Tabs, _openTab, OpenTab);
+        }
+
+        private string PageTab() => _openPage == null ? null : _shown?.Page(_openPage)?.OpensWithTab;
+
+        private string FirstTab()
+        {
+            if (_shown == null) return null;
+            foreach (SideTab tab in _shown.Tabs) if (tab.IsActive) return tab.Id;
+            return null;
+        }
+
+        /// <summary>
+        /// Opens the menu of the button <paramref name="buttonId"/>, as a native menu (#181's map, rows G1, G4, G5, G6):
+        /// G5 or G6 under its D1 button; G4, the account menu, above B2 (<see cref="WindowButtons.AccountId"/>); G1, the
+        /// page's menu, under the open page's title (<see cref="WindowButtons.TitleMenuId"/>); or ⋯ More's, under it
+        /// (<see cref="WindowButtons.MoreId"/>). The menu is made again at each open, and opens only while its button shows.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="buttonId"/> opens no menu.</exception>
+        public ContextMenuStrip ShowMenu(string buttonId, bool stayOpen = false)
+        {
+            ContextMenuStrip menu;
+            ToolStrip owner;
+            Point at;
+            var direction = ToolStripDropDownDirection.BelowLeft;
+            ToolStripItem button;
+            int dpi = _window.Dpi;
+            switch (buttonId)
+            {
+                case WindowButtons.OpenTabId:
+                case WindowButtons.MoveId:
+                    menu = buttonId == WindowButtons.OpenTabId
+                        ? PaneMenus.TabKinds(_shown?.Tabs ?? new SideTab[0], _openTab, _g5, OpenTab, _theme, dpi, Fresh())
+                        : PaneMenus.MoveTo(_g6, _width.PaneOnLeft, _width.Expanded, _theme, dpi, Fresh());
+                    // + and Move sit at D1's right end, so their menus open leftward under the button, inside the window.
+                    owner = _pane.Tabs;
+                    button = owner.Items[buttonId];
+                    at = button == null ? Point.Empty : new Point(button.Bounds.Right, button.Bounds.Bottom);
+                    break;
+                case WindowButtons.AccountId:
+                    // G4 opens upward from B2, at its left, as Claude's account menu does.
+                    menu = WindowMenus.Account(_g4, _sidebar.Account.SignedIn, _theme, dpi, Fresh());
+                    owner = _sidebar.Foot;
+                    button = _sidebar.Account;
+                    at = new Point(button.Bounds.Left, button.Bounds.Top);
+                    direction = ToolStripDropDownDirection.AboveRight;
+                    break;
+                case WindowButtons.TitleMenuId:
+                    // G1 opens under the title, at its left, as Claude's session title's menu does.
+                    menu = WindowMenus.Title(_g1, _theme, dpi, Fresh());
+                    owner = _top.A2;
+                    button = owner.Items[WindowButtons.TitleMenuId];
+                    ToolStripItem title = owner.Items[WindowButtons.TitleTextName];
+                    at = new Point(title.Bounds.Left, button?.Bounds.Bottom ?? 0);
+                    direction = ToolStripDropDownDirection.BelowRight;
+                    break;
+                case WindowButtons.MoreId:
+                    menu = WindowMenus.More(_opener.MorePlaces, _theme, dpi, Fresh());
+                    owner = _top.A2End;
+                    button = owner.Items[WindowButtons.MoreId];
+                    at = button == null ? Point.Empty : new Point(button.Bounds.Right, button.Bounds.Bottom);
+                    break;
+                default:
+                    throw new ArgumentException("The button '" + buttonId + "' opens no menu.", nameof(buttonId));
+            }
+            _menu?.Dispose();
+            _menu = menu;
+            // The gallery keeps a menu open on a desktop that is never active, where a menu closes as the window loses focus.
+            _menu.AutoClose = !stayOpen;
+            if (button != null && button.Available && owner.Visible) _menu.Show(owner, at, direction);
+            return _menu;
+        }
+
+        // The icons of the menu open before are freed with it: the list is the next menu's.
+        private List<Image> Fresh()
+        {
+            foreach (Image i in _menuImages) i.Dispose();
+            _menuImages.Clear();
+            return _menuImages;
+        }
+
+        // A2 for the open page: its title beside A2.1's ⌄, A2.2 its main action and ⋯ More its other ones; none without a page.
+        // E2 follows the page too: the open product's status items after E1 (#1128), read again at each open and redraw.
+        private void ShowPageButtons(string pageId)
+        {
+            WindowPage page = pageId == null ? null : _shown?.Page(pageId);
+            if (page == null) _opener.Close(); else _opener.Open(_shown, pageId);
+            _top.ShowPage(page?.Title);
+            _status.ShowItems(_opener.StatusItems, OpenStatusItem);
+        }
+
+        // E2: a status item that opens the side pane's tab or a page opens it; one that runs an action is pressed in the line.
+        private void OpenStatusItem(StatusItem item)
+        {
+            if (item.OpensTab != null) OpenTab(item.OpensTab);
+            if (item.OpensPage != null) OpenPage(item.OpensPage);
         }
 
         /// <summary>
@@ -208,6 +483,7 @@ namespace mbi.platform.window
         private void OnShared(object sender, EventArgs e)
         {
             _top.SetSidebarOpen(_width.SidebarOpen);
+            _top.SetPanels(_width.SidePaneOpen, _width.ActivityPanelOpen);
             _sidebar.SetCompact(_width.SidebarCompact);
         }
 
@@ -235,12 +511,13 @@ namespace mbi.platform.window
                 // The other bodies wait, made, until their page opens again.
                 _page.Show(_shown?.Page(pageId), body);
                 _openPage = pageId;
+                ShowPageButtons(pageId);
             }
             _sidebar.Pages.ShowOpen(pageId);
         }
 
-        // B1b's fold glyphs are File Explorer's chevrons (the window study's chevron-down and chevron-right, oxygen#7), dark
-        // in a dark pack; a contrast theme takes Windows' own look back.
+        // B1b takes File Explorer's look, dark in a dark pack, for what Windows still draws of it, its scroll bar; its rows,
+        // their fold chevrons included, are the window's own (#1027). A contrast theme takes Windows' own look back.
         private void OnPagesHandleCreated(object sender, EventArgs e) => TakeExplorerLook();
 
         private void TakeExplorerLook() => _api.SetExplorerLook(_sidebar.Pages.Handle, !_theme.IsContrast, _theme.IsDark);
@@ -281,8 +558,28 @@ namespace mbi.platform.window
             return true;
         }
 
-        /// <summary>The panes F6 moves between, in reading order: A1, B, C, D and D5.</summary>
-        internal Control[] Panes => new Control[] { _top.A1, _width.Sidebar, _width.PageColumn, _width.SidePane, _width.ActivityPanel };
+        /// <summary>
+        /// The panes F6 moves between, in reading order: A1, A2's title, B, C, then D's three (D1's and D2's strips, which F6
+        /// enters by an item, and D's body), D before C where the pane is on the left (G6.1); then A2's actions, D1.end's
+        /// toggles and D5.
+        /// </summary>
+        internal Control[] Panes
+        {
+            get
+            {
+                Control[] d = { _pane.Tabs, _pane.Header, _width.SidePane };
+                var panes = new List<Control> { _top.A1, _top.A2, _width.Sidebar };
+                if (_width.PaneOnLeft) { panes.AddRange(d); panes.Add(_width.PageColumn); }
+                else { panes.Add(_width.PageColumn); panes.AddRange(d); }
+                panes.Add(_top.A2End);
+                panes.Add(_top.End);
+                panes.Add(_width.ActivityPanel);
+                return panes.ToArray();
+            }
+        }
+
+        /// <summary>D, the side pane's inside: D1, D2 and D3.</summary>
+        internal SidePaneView SidePane => _pane;
 
         // Whether a pane holds a control the focus can go to, by the way MovePane enters it: a pane that is a strip, by an
         // item that acts; any other pane, by a control that is a tab stop and can be selected.
@@ -296,9 +593,10 @@ namespace mbi.platform.window
             return HoldsTabStop(pane);
         }
 
-        // SelectNextControl, which enters a pane that is not a strip, never selects a strip nested in it (one is never
-        // CanSelect), so a nested strip's items do not count: the page column's status line holds only a label (#824's
-        // round-1 re-review, architecture SHOULD-1).
+        // The status line's buttons do count toward F6 (#1128): while the line holds a button it sets TabStop, which makes a
+        // ToolStrip CanSelect, so the line is counted here and the page column takes F6 through it, onto that button. With
+        // no button the line is no tab stop, and F6 reaches the page column only by what its body holds (#824's round-1
+        // re-review, architecture SHOULD-1).
         private static bool HoldsTabStop(Control parent)
         {
             foreach (Control child in parent.Controls)
@@ -337,9 +635,13 @@ namespace mbi.platform.window
 
         private void ApplyDpi(int dpi)
         {
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            foreach (TableView table in _tables.ToList()) table.ApplyDpi(_dpi);
             _top.ApplyDpi(dpi);
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);
+            _pane.ApplyDpi(dpi);
+            _activity.ApplyDpi(dpi);
             _width.ApplyDpi(dpi);
             _page.ApplyDpi(dpi);
         }
