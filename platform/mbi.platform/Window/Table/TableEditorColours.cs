@@ -18,8 +18,15 @@ namespace mbi.platform.window
         private TableEditorColours(string name, bool dark, bool contrast, Color background, Color foreground, Color gridLine,
             Color? headerBack, Color? headerFore, Color? headerEdge,
             Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton,
-            Color menuBack, Color menuFore, Color menuHover, Color menuBorder, Color menuOff)
+            Color menuBack, Color menuFore, Color menuHover, Color menuBorder, Color menuOff,
+            Color waitingBack, Color waitingFore, Color? added, Color? deleted, Color? error, Color? warning)
         {
+            WaitingBack = waitingBack;
+            WaitingFore = waitingFore;
+            Added = added;
+            Deleted = deleted;
+            Error = error;
+            Warning = warning;
             MenuBack = menuBack;
             MenuFore = menuFore;
             MenuHover = menuHover;
@@ -81,7 +88,17 @@ namespace mbi.platform.window
                 Over(popover, t.Foreground),
                 Over(popover, t.Accent),
                 Over(popover, t.Border),
-                Over(popover, t.TertiaryForeground));
+                Over(popover, t.TertiaryForeground),
+                // A cell waiting for Excel: Supabase's grid marks it warning-300 at 0.75 with warning-600 text
+                // (grid.css@86c813ec:47-51), the owner's fill on #147.
+                Over(bg, Color.FromArgb((int)Math.Round(t.Warning300.A * 0.75), t.Warning300)),
+                Over(bg, t.Warning600),
+                // Row roles, the owner's «(B)» (#147 -7768873517): the row's text, and its leading edge, in the role's
+                // darkest token; no tint. Clay has no success role and no info-600, so an added row takes info.
+                Over(bg, t.Info),
+                Over(bg, t.Destructive600),
+                Over(bg, t.Destructive600),
+                Over(bg, t.Warning600));
         }
 
         /// <summary>
@@ -95,7 +112,9 @@ namespace mbi.platform.window
                 SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
                 SystemColors.Control, SystemColors.ControlText, null,
                 SystemColors.ControlText, SystemColors.Highlight, SystemColors.Highlight, SystemColors.GrayText, SystemColors.GrayText,
-                SystemColors.Menu, SystemColors.MenuText, SystemColors.Highlight, SystemColors.WindowFrame, SystemColors.GrayText);
+                SystemColors.Menu, SystemColors.MenuText, SystemColors.Highlight, SystemColors.WindowFrame, SystemColors.GrayText,
+                // No fill and no role colour: a contrast theme keeps Windows' own (#147 N4); its shapes are the access part's.
+                SystemColors.Window, SystemColors.WindowText, null, null, null, null);
         }
 
         /// <summary>
@@ -169,6 +188,24 @@ namespace mbi.platform.window
 
         /// <summary><c>tertiary-foreground</c> on the popover: the text of a row menu item a rule turns off.</summary>
         public Color MenuOff { get; }
+
+        /// <summary><c>warning-300</c> at 0.75: a cell waiting for Excel.</summary>
+        public Color WaitingBack { get; }
+
+        /// <summary><c>warning-600</c>: a waiting cell's text.</summary>
+        public Color WaitingFore { get; }
+
+        /// <summary><c>info</c>: a row added in the window and waiting for Excel; <c>null</c> under a contrast theme.</summary>
+        public Color? Added { get; }
+
+        /// <summary><c>destructive-600</c>: a row deleted in the window and waiting for Excel, struck through; <c>null</c> under a contrast theme.</summary>
+        public Color? Deleted { get; }
+
+        /// <summary><c>destructive-600</c>: a row with an error; <c>null</c> under a contrast theme.</summary>
+        public Color? Error { get; }
+
+        /// <summary><c>warning-600</c>: a row with a warning and no error; <c>null</c> under a contrast theme.</summary>
+        public Color? Warning { get; }
 
         private static Color Over(Color under, Color over) => PackColours.Over(under, over);
     }
