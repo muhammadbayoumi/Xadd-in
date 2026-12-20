@@ -5,6 +5,7 @@
   <Project Path="modules/stationx/mbi.stationx.core/mbi.stationx.core.csproj" />
   <Project Path="modules/stationx/mbi.stationx.ui/mbi.stationx.ui.csproj" />
   <Project Path="platform/mbi.platform/mbi.platform.csproj" />
+  <Project Path="platform/mbi.cad/mbi.cad.csproj" />
   <Project Path="platform/mbi.window.core/mbi.window.core.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />

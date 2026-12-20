@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.cad: the CAD files of a drawn sheet, through ACadSharp (#1106, Q4; RebarX phase 2's approval sheet).
+
+    - Kept apart from mbi.platform, so the platform stays free of packages (design 2.3.1; guard G7, in
+      tests/Modules.Tests, gives this assembly its own row and ACadSharp its own column, so no other assembly may
+      reference it).
+    - ACadSharp 3.8.67 is under the MIT License; ACadSharp-LICENSE.txt, beside this file, holds its notice.
+    - net48, the runtime Excel loads the add-in on, in 32-bit and 64-bit Excel (AnyCPU).
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only fail
+      in the release build (risk RK16). tests/Modules.Tests holds that rule for every production project.
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.cad</RootNamespace>
+    <AssemblyName>mbi.cad</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.67" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mbi.platform\mbi.platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ACadSharp's notice (MIT); #625 copies it into the published add-in. -->
+    <None Include="ACadSharp-LICENSE.txt" />
+  </ItemGroup>
+
+</Project>
