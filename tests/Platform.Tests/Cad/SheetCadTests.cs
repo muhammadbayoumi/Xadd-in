@@ -1,0 +1,332 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using ACadSharp;
+using ACadSharp.Entities;
+using ACadSharp.IO;
+using ACadSharp.Objects;
+using ACadSharp.Tables;
+using ACadSharp.Types.Units;
+using mbi.cad;
+using mbi.platform;
+using mbi.platform.drawing;
+using Xunit;
+using Arc = mbi.platform.drawing.Arc;
+using Dimension = mbi.platform.drawing.Dimension;
+using Label = mbi.platform.drawing.Label;
+using Layer = mbi.platform.drawing.Layer;
+using Polyline = mbi.platform.drawing.Polyline;
+using Viewport = mbi.platform.drawing.Viewport;
+
+namespace Platform.Tests.Cad
+{
+    /// <summary>
+    /// SheetCad (#1200, #1106 T4): a sheet written as DWG and as DXF, and read back by ACadSharp's own readers, which
+    /// give back its units, layers, lineweights, text style, dimensions, hatches and coordinate-system name. Every file is
+    /// written to a <see cref="MemoryStream"/> and read from a new one over its bytes; nothing opens a window.
+    /// </summary>
+    public class SheetCadTests
+    {
+        // The model viewport: 200 × 200 mm at (40, 60), 1:50 (20 mm a metre), the scene's (0, 0) at its centre (140, 160).
+        private static readonly Bounds ModelPaper = new Bounds(40, 60, 240, 260);
+        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+
+        public static IEnumerable<object[]> Formats => new[] { new object[] { "dwg" }, new object[] { "dxf" } };
+
+        private static Sheet Sample(double exaggeration = 1)
+        {
+            SheetSize size = SheetSize.A3;
+            var title = SheetTable.Build("sheet.title", new Point2(300, 60), new[]
+            {
+                new SheetTableRow(8, new[] { new SheetCell(50, "PILE P1", LabelAlignment.MiddleLeft), new SheetCell(50, "1:50", LabelAlignment.Centre) }),
+                new SheetTableRow(8, new[] { new SheetCell(100, "{A}\\B", LabelAlignment.MiddleLeft) }),
+            }, 3.5);
+            var paperScene = new Scene(new Point2(0, 0), new[] { SheetFrame.Build(size, SheetFrame.DefaultMarginMm), title }, 1, "paper");
+
+            var outline = new Layer("outline", Concrete, new Primitive[]
+            {
+                new Polygon(default(EntityRef), Square(-2, -2, 2, 2), null, DrawingPalettes.ConcreteArea,
+                            new StrokeStyle(Concrete, LineKind.Solid, 1, SizeUnit.Device)),
+                // A line that runs past the viewport's right edge (x = 5 m) to 8 m: it is cut there.
+                new Polyline(default(EntityRef), new[] { new Point2(0, 3), new Point2(8, 3) }, false, new StrokeStyle(Concrete, LineKind.Dashed, 1, SizeUnit.Device)),
+            }, 0);
+            var bars = new Layer("bars", Bars, new Primitive[]
+            {
+                new Polyline(default(EntityRef), new[] { new Point2(-1.5, -1.5), new Point2(-1.5, 1.5) }, false, new StrokeStyle(Bars, LineKind.Solid, 2, SizeUnit.Device)),
+                new Arc(default(EntityRef), new Point2(0, 0), 1, 0, 2 * Math.PI, new StrokeStyle("drawing.ring", LineKind.Solid, 2, SizeUnit.Device)),
+                new Polygon(default(EntityRef), Square(1, -1, 1.5, 1), null, Bars, null, FillPattern.Hatch45),
+            }, 1);
+            var notes = new Layer("dims", Dimensions, new Primitive[]
+            {
+                new Dimension(default(EntityRef), new Point2(-1, -2), new Point2(1, -2), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions),
+                new Dimension(default(EntityRef), new Point2(-2, -2), new Point2(-2, 2), 0.5, "4000", 3.5, SizeUnit.Paper, new Point2(-3, 0), Dimensions),
+                new Label(default(EntityRef), new Point2(0, 2.5), "P1\nØ1000", 3.5, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, Dimensions, true),
+                new Marker(default(EntityRef), new Point2(0, 0), MarkerKind.Cross, 2, SizeUnit.Paper, Dimensions),
+                new Symbol(default(EntityRef), SymbolKind.NorthArrow, new Point2(4, 4), 40),
+            }, 2);
+            var model = new Scene(new Point2(0, 0), new[] { outline, bars, notes }, exaggeration, "model");
+
+            return new Sheet(size, new[]
+            {
+                Viewport.PaperSpace("paper", paperScene, size),
+                new Viewport("pile", model, PaperTransform.AtRatio(ModelPaper, 50, exaggeration, new Point2(0, 0))),
+            });
+        }
+
+        private static Point2[] Square(double x0, double y0, double x1, double y1)
+            => new[] { new Point2(x0, y0), new Point2(x1, y0), new Point2(x1, y1), new Point2(x0, y1) };
+
+        private static CadDocument RoundTrip(string format, Sheet sheet, string coordinateSystem = null)
+        {
+            var stream = new MemoryStream();
+            if (format == "dwg") SheetCad.WriteDwg(stream, sheet, coordinateSystem);
+            else SheetCad.WriteDxf(stream, sheet, coordinateSystem);
+            byte[] bytes = stream.ToArray();
+            Assert.True(bytes.Length > 0);
+            return format == "dwg" ? DwgReader.Read(new MemoryStream(bytes), null) : DxfReader.Read(new MemoryStream(bytes), null);
+        }
+
+        private static IEnumerable<Entity> On(CadDocument document, string role, string layerId)
+            => document.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(role, layerId));
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void The_file_is_AC1032_in_millimetres(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            Assert.Equal(CadFormat.Version, read.Header.Version);
+            Assert.Equal(UnitsType.Millimeters, read.Header.InsUnits);
+            Assert.Equal(4, (int)read.Header.InsUnits);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Each_scene_layer_is_a_layer_at_its_roles_weight(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            var expected = new Dictionary<string, LineWeightType>
+            {
+                { "RX-drawing.sheet.frame-sheet.frame", LineWeightType.W50 },
+                { "RX-drawing.sheet.table-sheet.title", LineWeightType.W50 },
+                { "RX-drawing.concrete-outline", LineWeightType.W25 },
+                { "RX-drawing.bar-bars", LineWeightType.W50 },
+                { "RX-drawing.dimension-dims", LineWeightType.W25 },
+            };
+            foreach (KeyValuePair<string, LineWeightType> layer in expected)
+            {
+                Assert.True(read.Layers.TryGetValue(layer.Key, out ACadSharp.Tables.Layer cad), layer.Key);
+                Assert.Equal(layer.Value, cad.LineWeight);
+            }
+
+            Assert.Equal(expected.Count, read.Layers.Count(l => l.Name.StartsWith(SheetCad.LayerPrefix, StringComparison.Ordinal)));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_shape_whose_role_prints_at_another_weight_carries_it(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            // The title table: its border (drawing.sheet.table) takes the layer's thick weight; its rules print thin.
+            List<LwPolyline> table = On(read, SheetRoles.TableBorder, "sheet.title").OfType<LwPolyline>().ToList();
+            Assert.Single(table, p => p.IsClosed && p.LineWeight == LineWeightType.ByLayer);
+            Assert.Equal(2, table.Count(p => !p.IsClosed && p.LineWeight == LineWeightType.W25));
+            // The ring on the bars' layer prints thick, as the layer; the hatch on it prints thin.
+            Assert.Equal(LineWeightType.ByLayer, On(read, Bars, "bars").OfType<Circle>().Single().LineWeight);
+            Assert.Equal(LineWeightType.W25, On(read, Bars, "bars").OfType<Hatch>().Single().LineWeight);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Text_is_in_the_Segoe_UI_style_at_its_capital_height(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            Assert.True(read.TextStyles.TryGetValue(SheetCad.TextStyleName, out TextStyle style));
+            Assert.Equal("segoeui.ttf", style.Filename);
+
+            List<MText> texts = read.Entities.OfType<MText>().ToList();
+            Assert.NotEmpty(texts);
+            Assert.All(texts, t => Assert.Equal(SheetCad.TextStyleName, t.Style.Name));
+
+            MText label = On(read, Dimensions, "dims").OfType<MText>().Single(t => t.Value.StartsWith("P1", StringComparison.Ordinal));
+            Assert.Equal("P1\\PØ1000", label.Value);
+            Assert.Equal(3.5 * 1434 / 2048, label.Height, 9);
+            Assert.Equal(AttachmentPointType.BottomCenter, label.AttachmentPoint);
+            Assert.Equal(140, label.InsertPoint.X, 9);
+            Assert.Equal(210, label.InsertPoint.Y, 9);
+
+            Assert.Contains(read.Entities.OfType<MText>(), t => t.Value == "\\{A\\}\\\\B");
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimension_is_a_native_DIMENSION_from_its_points_offset_and_text(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            DimensionAligned dimension = On(read, Dimensions, "dims").OfType<DimensionAligned>().Single(d => d.Text == "2000");
+            // (-1, -2) and (1, -2) fall at (120, 120) and (160, 120); 0.5 m to the right of them is 10 mm below. The line
+            // is on the right, so the two points are written the other way round (ACadSharp's block draws it on the left).
+            Assert.Equal(160, dimension.FirstPoint.X, 9);
+            Assert.Equal(120, dimension.FirstPoint.Y, 9);
+            Assert.Equal(120, dimension.SecondPoint.X, 9);
+            Assert.Equal(120, dimension.SecondPoint.Y, 9);
+            Assert.Equal(120, dimension.DefinitionPoint.X, 9);
+            Assert.Equal(110, dimension.DefinitionPoint.Y, 9);
+            Assert.Equal(LineWeightType.ByLayer, dimension.LineWeight);
+            Assert.StartsWith("RX-DIM-", dimension.Style.Name, StringComparison.Ordinal);
+            Assert.Equal(3.5 * 1434 / 2048, dimension.Style.TextHeight, 3);
+        }
+
+        [Fact]
+        public void A_dimensions_block_draws_its_line_where_the_scene_puts_it()
+        {
+            CadDocument document = SheetCad.Build(Sample());
+
+            // The block's longest line is the dimension line: 40 mm along y = 110 from x = 120 to 160.
+            DimensionAligned dimension = document.Entities.OfType<DimensionAligned>().Single(d => d.Text == "2000");
+            ACadSharp.Entities.Line line = dimension.Block.Entities.OfType<ACadSharp.Entities.Line>()
+                .OrderByDescending(l => Math.Abs(l.EndPoint.X - l.StartPoint.X)).First();
+            Assert.Equal(110, line.StartPoint.Y, 9);
+            Assert.Equal(110, line.EndPoint.Y, 9);
+            Assert.Equal(40, Math.Abs(line.EndPoint.X - line.StartPoint.X), 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimensions_text_placed_away_is_at_its_place(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            DimensionAligned dimension = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == "4000");
+            // (-2, -2) up to (-2, 2) falls at (100, 120) up to (100, 200); 0.5 m to its left is x = 90; the text at (-3, 0) is at (80, 160).
+            Assert.Equal(90, dimension.DefinitionPoint.X, 9);
+            Assert.Equal(200, dimension.DefinitionPoint.Y, 9);
+            Assert.True(dimension.IsTextUserDefinedLocation);
+            Assert.Equal(80, dimension.TextMiddlePoint.X, 9);
+            Assert.Equal(160, dimension.TextMiddlePoint.Y, 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Each_fill_is_a_HATCH_of_its_pattern(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            Hatch solid = On(read, Concrete, "outline").OfType<Hatch>().Single();
+            Assert.True(solid.IsSolid);
+            Assert.Single(solid.Paths);
+
+            Hatch lines = On(read, Bars, "bars").OfType<Hatch>().Single();
+            Assert.False(lines.IsSolid);
+            Assert.Equal(SheetCad.Hatch45PatternName, lines.Pattern.Name);
+            HatchPattern.Line line = lines.Pattern.Lines.Single();
+            Assert.Equal(Math.PI / 4, line.Angle, 9);
+            // Polygon.HatchSpacingDip, 6 DIP, square to the lines: 1.5875 mm.
+            Assert.Equal(6 * 25.4 / 96, Math.Sqrt(line.Offset.X * line.Offset.X + line.Offset.Y * line.Offset.Y), 9);
+            // The area (1, -1)-(1.5, 1) on paper: (160, 140)-(170, 180).
+            var corners = ((Hatch.BoundaryPath.Polyline)lines.Paths.Single().Edges.Single()).Vertices;
+            Assert.Equal(160, corners.Min(v => v.X), 9);
+            Assert.Equal(170, corners.Max(v => v.X), 9);
+            Assert.Equal(140, corners.Min(v => v.Y), 9);
+            Assert.Equal(180, corners.Max(v => v.Y), 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_line_past_the_viewport_is_cut_at_its_edge(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            LwPolyline dashed = On(read, Concrete, "outline").OfType<LwPolyline>().Single(p => p.LineType.Name == "RX-DASHED");
+            Assert.Equal(140, dashed.Vertices.Min(v => v.Location.X), 9);
+            Assert.Equal(ModelPaper.MaxX, dashed.Vertices.Max(v => v.Location.X), 9);
+            Assert.True(read.LineTypes.TryGetValue("RX-DASHED", out LineType type));
+            Assert.Equal((6 + 4) * 25.4 / 96, type.PatternLength, 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void The_coordinate_system_is_kept_when_one_is_given(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample(), "UTM84-38N");
+
+            Assert.True(read.RootDictionary.TryGetEntry(SheetCad.CoordinateSystemKey, out XRecord record));
+            XRecord.Entry entry = record.Entries.Single();
+            Assert.Equal(SheetCad.CoordinateSystemCode, entry.Code);
+            Assert.Equal("UTM84-38N", entry.Value);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void No_coordinate_system_is_written_when_none_is_given(string format)
+        {
+            Assert.False(RoundTrip(format, Sample()).RootDictionary.ContainsKey(SheetCad.CoordinateSystemKey));
+            Assert.False(RoundTrip(format, Sample(), " ").RootDictionary.ContainsKey(SheetCad.CoordinateSystemKey));
+        }
+
+        [Fact]
+        public void A_circle_under_an_exaggeration_is_its_chords()
+        {
+            CadDocument document = SheetCad.Build(Sample(2));
+
+            Assert.Empty(document.Entities.OfType<Circle>());
+            LwPolyline ring = document.Entities.OfType<LwPolyline>().Single(p => p.Layer.Name == "RX-drawing.bar-bars" && p.IsClosed);
+            // 1 m across at 20 mm a metre, and 2 m up at 40 mm: an ellipse 20 mm by 40 mm about (140, 160).
+            Assert.Equal(160, ring.Vertices.Max(v => v.Location.X), 6);
+            Assert.Equal(200, ring.Vertices.Max(v => v.Location.Y), 6);
+        }
+
+        [Fact]
+        public void A_whole_circle_drawn_round_is_a_CIRCLE()
+        {
+            Circle ring = SheetCad.Build(Sample()).Entities.OfType<Circle>().Single();
+
+            Assert.Equal(140, ring.Center.X, 9);
+            Assert.Equal(160, ring.Center.Y, 9);
+            Assert.Equal(20, ring.Radius, 9);
+        }
+
+        [Fact]
+        public void Layer_names_take_the_prefix_role_and_id_and_drop_what_CAD_refuses()
+        {
+            Assert.Equal("RX-drawing.bar-bars", SheetCad.LayerName("drawing.bar", "bars"));
+            Assert.Equal("RX-a_b_c-d_e_f", SheetCad.LayerName("a<b>c", "d/e:f"));
+            Assert.Throws<ArgumentNullException>(() => SheetCad.LayerName(null, "x"));
+            Assert.Throws<ArgumentNullException>(() => SheetCad.LayerName("x", null));
+        }
+
+        [Fact]
+        public void The_lineweight_is_the_print_palettes()
+        {
+            Assert.Equal(LineWeightType.W50, SheetCad.LineWeight("drawing.bar"));
+            Assert.Equal(LineWeightType.W50, SheetCad.LineWeight(SheetRoles.Frame));
+            Assert.Equal(LineWeightType.W25, SheetCad.LineWeight(SheetRoles.TableRule));
+            Assert.Equal(LineWeightType.W25, SheetCad.LineWeight(null));
+        }
+
+        [Fact]
+        public void A_null_sheet_or_stream_is_refused()
+        {
+            Assert.Throws<ArgumentNullException>(() => SheetCad.Build(null));
+            Assert.Throws<ArgumentNullException>(() => SheetCad.WriteDwg(null, Sample()));
+            Assert.Throws<ArgumentNullException>(() => SheetCad.WriteDxf(new MemoryStream(), null));
+        }
+
+        [Fact]
+        public void ACadSharps_notice_sits_beside_the_writer_for_625()
+        {
+            // #625 ships it with the add-in; the drawing files carry none.
+            string dir = AppDomain.CurrentDomain.BaseDirectory;
+            while (dir != null && !File.Exists(Path.Combine(dir, "mbiXaddin.slnx"))) dir = Path.GetDirectoryName(dir);
+            Assert.NotNull(dir);
+            string notice = File.ReadAllText(Path.Combine(dir, "platform", "mbi.cad", "ACadSharp-LICENSE.txt"));
+            Assert.Contains("MIT License", notice);
+            Assert.True(File.Exists(Path.Combine(dir, "platform", "mbi.cad", "SheetCad.cs")));
+        }
+    }
+}
