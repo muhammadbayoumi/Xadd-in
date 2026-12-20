@@ -182,10 +182,51 @@ namespace RebarX.UI.Tests
                 int stock = table.Columns[H(PileTables.StockLength)].Index;
                 Assert.Equal(table.Rows[0].Cells[stock].FormattedValue, sections[1].Rows[0].Cells["Value"].Value);
                 Assert.Equal("mm", sections[1].Rows[0].Cells["Unit"].Value);
-                Assert.Equal("the supplier", sections[1].Rows[0].Cells["Source"].Value);
+                Assert.Equal("The supplier", sections[1].Rows[0].Cells["Source"].Value);
                 // The fixed row is the schedule's own minimum lap (K-03).
                 Assert.Equal(PilePreferences.MinimumLap.ToString(System.Globalization.CultureInfo.InvariantCulture), sections[0].Rows[0].Cells["Value"].Value);
             });
+        }
+
+        [Fact]
+        public void A_blank_Settings_option_shows_the_choice_RebarX_takes_in_italics()
+        {
+            // #1022's review, MUST 1: the reading takes choice 0 for a blank option (PileInput.Option), so the record shows it.
+            TableSnapshot blank = Example.Settings(Sheet.Row(12000, 60, 60, 60, 100, 75));
+            var tables = RebarXTables.All.Select(t => t.TableId == PileTables.Settings ? blank : Example.Table(t.TableId));
+            WithWindow(Reader.Of(tables), (content, form) =>
+            {
+                TableView settings = Assert.IsType<TableView>(content.CreatePageBody(RebarXContent.SettingsPage));
+                form.Controls.Add(settings);
+                IntPtr made = form.Handle;
+                DataGridView table = Grid(settings);
+                List<DataGridView> sections = Descendants(settings).OfType<DataGridView>().Where(g => g != table).ToList();
+                int checkedOptions = 0;
+                foreach (KeyValuePair<string, CellValue> option in RebarXTables.BlankChoices(PileTables.Settings))
+                {
+                    DataGridViewRow row = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
+                                                  .Single(r => string.Equals(r.Cells["Column"].Value as string, option.Key, StringComparison.Ordinal));
+                    DataGridViewCell value = row.Cells["Value"];
+                    Assert.Equal(option.Value.ToString(), value.Value);
+                    Assert.True(value.Style.Font.Italic, option.Key);
+                    Assert.DoesNotContain(option.Value.ToString(), ((string)row.Cells["Unit"].Value).Split(new[] { " · " }, StringSplitOptions.None));
+                    checkedOptions++;
+                }
+                Assert.True(checkedOptions >= 5);
+            });
+        }
+
+        [Fact]
+        public void Settings_words_are_in_sentence_case_and_show_no_internal_code()
+        {
+            // #1022 -7883720469: no rule id or issue number reaches users; the lines and Sources start with a capital.
+            IEnumerable<string> words = RebarXSettings.Sections.SelectMany(s => new[] { s.Title, s.Description }
+                .Concat(s.Rows.Select(r => r.Source)).Concat(s.Rows.Select(r => r.Label))).Where(w => w != null);
+            foreach (string word in words)
+            {
+                Assert.DoesNotMatch(@"#\d|\b[A-Z]-\d\d\b|\bV-\d", word);
+                Assert.True(char.IsUpper(word[0]), word);
+            }
         }
 
         [Fact]

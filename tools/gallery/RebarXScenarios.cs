@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.window;
+using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.window.core;
 using mbiXaddin.PlatformBridge;
@@ -25,10 +26,11 @@ namespace mbi.gallery
 
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
 
-        // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest.
+        // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest, and tall enough
+        // that Project specs, the last section, shows whole.
         private static readonly ScenarioSize[] SettingsSizes =
         {
-            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480), ScenarioSize.Logical(1100, 1000),
         };
 
         public static IEnumerable<Scenario> All()
@@ -40,13 +42,43 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-" + page, () => Open(theme, Samples(all: true)), page);
                 yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
                 yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
+                // #1022's review: the states with no picture yet. Every option blank, each in italics as the choice RebarX
+                // takes; a choice no option lists and a blank stock length, each coloured and listed above the sections;
+                // and the read in progress, the values as the skeleton.
+                yield return Make(pack.Item1 + "-settings-blank-options", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: true))), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-settings-problems", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: false))), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
                 yield return Make(pack.Item1 + "-pile-caps-missing", () => Open(theme, Samples(all: false)), RebarXContent.PileCapsPage);
             }
         }
 
-        private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null) =>
-            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, Markers, page == null ? (Action<Form>)null : form => Pick(form, page));
+        private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>
+            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, Markers, page == null ? (Action<Form>)null : form =>
+            {
+                Pick(form, page);
+                after?.Invoke(form);
+            });
+
+        // The page's table starts a read and waits for it, as the window does while Excel answers.
+        private static void Loading(Form form) => Descendants(form).OfType<TableView>().Single().BeginLoading();
+
+        /// <summary>
+        /// Settings' sample row with every option blank, or with a choice Ring distribution does not list and a blank stock
+        /// length, a required value.
+        /// </summary>
+        private static IReadOnlyList<CellValue[]> SettingsWith(bool blankOptions)
+        {
+            CellValue[] row = TableEditorSamples.SettingsRows()[0].ToArray();
+            IReadOnlyList<ColumnSpec> columns = RebarXTables.Settings.Columns;
+            for (int i = 0; i < columns.Count; i++)
+            {
+                if (blankOptions && columns[i].Type == ColumnType.Choice) row[i] = CellValue.Empty;
+                if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.RingDistribution)) row[i] = CellValue.FromText("Diagonal");
+                if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.StockLength)) row[i] = CellValue.Empty;
+            }
+            return new[] { row };
+        }
 
         // Selects the page's row in the tree, as UI Automation's Select would: the tree opens the page.
         private static void Pick(Form form, string pageId)
@@ -61,13 +93,14 @@ namespace mbi.gallery
 
         /// <summary>
         /// The seven tables read from the gallery's samples; without <paramref name="all"/> Pile caps is missing, and with
-        /// <paramref name="none"/> every table is; without <paramref name="settings"/> Settings is.
+        /// <paramref name="none"/> every table is; without <paramref name="settings"/> Settings is; <paramref name="settingsRows"/> in
+        /// place of Settings' sample row.
         /// </summary>
-        private static Reader Samples(bool all, bool none = false, bool settings = true)
+        private static Reader Samples(bool all, bool none = false, bool settings = true, IReadOnlyList<CellValue[]> settingsRows = null)
         {
             var reader = new Reader();
             if (none) return reader;
-            if (settings) reader.Add(RebarXTables.Settings, TableEditorSamples.SettingsRows());
+            if (settings) reader.Add(RebarXTables.Settings, settingsRows ?? TableEditorSamples.SettingsRows());
             reader.Add(RebarXTables.PileTypes, TableEditorSamples.PileTypesRows());
             reader.Add(RebarXTables.LongitudinalZones, TableEditorSamples.LongitudinalRows());
             // Type, No., Length, Bar, Pitch.

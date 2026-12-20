@@ -43,6 +43,8 @@ namespace mbi.platform.window
         private bool _applyingDpi;
         // The table shown as its record (ShowAsRecord), over the grid, which stays hidden and bound; null shows the grid.
         private TableRecord _record;
+        // The last read's problems, which the record shows; null before a read.
+        private IReadOnlyList<TableProblem> _problems;
 
         /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
         /// <param name="schema">The table.</param>
@@ -169,9 +171,10 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Shows the table as its record (R4 step 1b, #1022): one column of <paramref name="sections"/>, each a heading, a line
-        /// under it, and rows of Column · Value · Unit or other choices · Source, in place of the grid. For a table of one row,
+        /// under it, and rows of Column · Value · Unit · Source, in place of the grid. For a table of one row,
         /// such as a module's Settings; the values are the first row's, formatted as the grid formats them (italic fallbacks
-        /// included), and the grid's read, empty state, theme and DPI hold as they do for the grid. Call once, before the
+        /// included); the read's problems colour their values and are listed above the sections; while the table loads, the
+        /// values show the skeleton; and the grid's read, empty state, theme and DPI hold as they do for the grid. Call once, before the
         /// table is shown.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="sections"/> is null.</exception>
@@ -201,7 +204,7 @@ namespace mbi.platform.window
             Controls.Add(_record);
             Controls.SetChildIndex(_record, _caption != null ? Controls.GetChildIndex(_caption) + 1 : Controls.Count - 1);
             if (_empty != null) Controls.SetChildIndex(_empty, 0);
-            _record.Fill();
+            _record.Fill(_problems);
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -221,7 +224,8 @@ namespace mbi.platform.window
         public void Bind(TableSnapshot snapshot)
         {
             _editor.Bind(snapshot);
-            _record?.Fill();
+            _problems = snapshot.Problems;
+            _record?.Fill(_problems);
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -230,7 +234,8 @@ namespace mbi.platform.window
         public void BeginLoading()
         {
             _editor.BeginLoading();
-            _record?.Fill();
+            _problems = null;
+            _record?.Fill(null);
             ShowEmpty();
             Parent?.PerformLayout();
         }
