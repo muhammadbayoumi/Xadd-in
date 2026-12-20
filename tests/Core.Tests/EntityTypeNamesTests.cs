@@ -4,13 +4,8 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using mbiXaddin.Core.Entities;
-using mbiXaddin.Core.Licensing;
-using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Models;
-using mbiXaddin.Core.Security;
-using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Engines;
-using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Core.Validation;
 using Xunit;
 
 namespace Core.Tests
@@ -158,6 +153,35 @@ namespace Core.Tests
             Assert.Equal(kind == EntityType.DOCUMENT_LIBRARY, messages.Any(m => m.Contains("no MENU_KEY column")));
             Assert.Equal(kind == EntityType.PRICE_LIST, def.IsCostRelated);
             Assert.Equal(kind == EntityType.CONVERSION, def.IsConversionTable);
+        }
+
+        // A row with no ENTITY_TYPE is read as a reference table, and its warning names each kind (#1071).
+        [Fact]
+        public void NoType_WarnsAndNamesEachKind()
+        {
+            var entity = new TableDefinitionEntity { ENTITY_KEY = "T_A", DISPLAY_NAME = "A", ENTITY_TYPE = null };
+
+            var finding = Assert.Single(
+                entity.Validate(), r => r.FieldName == nameof(TableDefinitionEntity.ENTITY_TYPE));
+
+            Assert.Equal(ValidationSeverity.Warning, finding.Severity);
+            Assert.Contains("has no ENTITY_TYPE", finding.Message);
+            // Each name is read from the enum, so a new kind is named without this test changing.
+            foreach (var name in Enum.GetNames(typeof(EntityType)))
+                Assert.Contains(name, finding.Message);
+        }
+
+        [Theory]
+        [InlineData(EntityType.PRICE_LIST)]
+        [InlineData(EntityType.CONVERSION)]
+        [InlineData(EntityType.DOCUMENT_LIBRARY)]
+        [InlineData(EntityType.REFERENCE)]
+        public void AnyType_GivesNoTypeWarning(EntityType kind)
+        {
+            var entity = new TableDefinitionEntity { ENTITY_KEY = "T_A", DISPLAY_NAME = "A", ENTITY_TYPE = kind };
+
+            Assert.DoesNotContain(
+                entity.Validate(), r => r.FieldName == nameof(TableDefinitionEntity.ENTITY_TYPE));
         }
     }
 }

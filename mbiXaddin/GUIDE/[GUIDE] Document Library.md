@@ -28,7 +28,7 @@
 ## 1. Overview
 
 ### What it does
-عرّف جدولاً ككيان `ENTITY_TYPE = LIBRARY`، ووسّم أعمدته بأدوار `MENU_*`. عندها:
+عرّف جدولاً ككيان `ENTITY_TYPE = DOCUMENT_LIBRARY`، ووسّم أعمدته بأدوار `MENU_*`. عندها:
 
 - كل **صف** في الجدول يصبح زر ملف في قائمة الـ Ribbon.
 - التداخل (Group → SubGroup → …) **يُبنى من الأعمدة** لأي عمق.
@@ -108,10 +108,10 @@ RibbonButton.Click → router.Execute("Download", "ENTITY_KEY|ROW_KEY")
 - تحذير عند غياب `MENU_URL`/`MENU_DRIVE_URL` أو `MENU_LABEL`.
 - تحذير عند تكرار أي دور مفرد على أكثر من عمود.
 
-> ### 📌 هل وسم `ENTITY_TYPE = LIBRARY` مطلوب؟ — لا (اختياري)
+> ### 📌 هل وسم `ENTITY_TYPE = DOCUMENT_LIBRARY` مطلوب؟ — لا (اختياري)
 > القائمة، التنزيل، الفتح، الفولدرات، و**حذف الملفات عند انتهاء الرخصة** — كلها **مدفوعة بأدوار `MENU_*`**
 > لا بوسم النوع. جدول تُوسَّم أعمدته بـ `MENU_*` (وخاصة `MENU_URL`/`MENU_DRIVE_URL`) يعمل بالكامل — بما
-> فيه تنظيف الترخيص — حتى لو كان `ENTITY_TYPE` فارغاً أو غير `LIBRARY`. المفتاح: خاصية
+> فيه تنظيف الترخيص — حتى لو كان `ENTITY_TYPE` فارغاً أو غير `DOCUMENT_LIBRARY`. المفتاح: خاصية
 > `TableMetadataContext.IsMenuSource` (وجود أي دور `MENU_*`) هي ما يُشغّل الـ validation، ووجود دور
 > `MENU_URL`/`MENU_DRIVE_URL` هو ما يُشغّل حذف الملفات في `SyncManager.EnforceLicense`.
 >
@@ -129,7 +129,7 @@ RibbonButton.Click → router.Execute("Download", "ENTITY_KEY|ROW_KEY")
 ### Step 1 — تعريف الكيان (`SYS_DEFINITIONS`)
 ```
 ENTITY_KEY = T_BS_LIBRARY   DISPLAY_NAME = British Standards
-ENTITY_TYPE = LIBRARY        STORAGE_STRATEGY = ReplaceAll
+ENTITY_TYPE = DOCUMENT_LIBRARY   STORAGE_STRATEGY = ReplaceAll
 IS_ACTIVE = 1   IS_VISIBLE = 1   LICENSE_TIER = Standard
 ```
 
@@ -257,7 +257,7 @@ mbiXaddin > Download | Downloaded <name>   (يختفي بعد 3 ثوانٍ)
 ## 10. License Enforcement
 
 عند **تخفيض/انتهاء الرخصة**، `SyncManager.EnforceLicense` يشطب كل كيان `LICENSE_TIER > tier` الحالي:
-يحذف جدوله من قاعدة البيانات، **وإن كان `ENTITY_TYPE = LIBRARY` يحذف أيضاً مجلد ملفاته**
+يحذف جدوله من قاعدة البيانات، **وإن كان له عمود بدور `MENU_URL` أو `MENU_DRIVE_URL` يحذف أيضاً مجلد ملفاته، أياً كان `ENTITY_TYPE`**
 (`DownloadEngine.DeleteLibraryFiles(DisplayName)`) — فلا تبقى ملفات خارج الرخصة على جهاز المستخدم.
 
 > يعمل فقط على tier مُتحقَّق منه (ليس على Free بلا تحقق)، ويتم أثناء المزامنة.
@@ -268,7 +268,7 @@ mbiXaddin > Download | Downloaded <name>   (يختفي بعد 3 ثوانٍ)
 
 جدول `CodeLibrary` (Eurocode 0–9، ملفات PDF على Google Drive).
 
-**`SYS_DEFINITIONS`:** `ENTITY_KEY=T_EUROCODE_LIB, DISPLAY_NAME=Eurocodes, ENTITY_TYPE=LIBRARY`.
+**`SYS_DEFINITIONS`:** `ENTITY_KEY=T_EUROCODE_LIB, DISPLAY_NAME=Eurocodes, ENTITY_TYPE=DOCUMENT_LIBRARY`.
 
 **`SYS_SCHEMA_RULES` (الأعمدة ذات الأدوار):**
 | ATTRIBUTE_KEY | IS_PK | SEMANTIC_ROLE | ORDINAL_POS |
