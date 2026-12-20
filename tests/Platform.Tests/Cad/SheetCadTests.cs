@@ -99,6 +99,7 @@ namespace Platform.Tests.Cad
             Assert.Equal(CadFormat.Version, read.Header.Version);
             Assert.Equal(UnitsType.Millimeters, read.Header.InsUnits);
             Assert.Equal(4, (int)read.Header.InsUnits);
+            Assert.Equal(ACadSharp.Header.MeasurementUnits.Metric, read.Header.MeasurementUnits);
         }
 
         [Theory]
@@ -178,8 +179,12 @@ namespace Platform.Tests.Cad
             Assert.Equal(120, dimension.DefinitionPoint.X, 9);
             Assert.Equal(110, dimension.DefinitionPoint.Y, 9);
             Assert.Equal(LineWeightType.ByLayer, dimension.LineWeight);
-            Assert.StartsWith("RX-DIM-", dimension.Style.Name, StringComparison.Ordinal);
+            // 3.5 × 1434 / 2048 = 2.4507 mm, kept to the micrometre in the style's name and height.
+            Assert.Equal("RX-DIM-2.451", dimension.Style.Name);
             Assert.Equal(3.5 * 1434 / 2048, dimension.Style.TextHeight, 3);
+            Assert.Equal(LineWeightType.W25, dimension.Style.DimensionLineWeight);
+            Assert.Equal(LineWeightType.W25, dimension.Style.ExtensionLineWeight);
+            Assert.Equal(SheetCad.TextStyleName, dimension.Style.Style.Name);
         }
 
         [Theory]
@@ -253,6 +258,12 @@ namespace Platform.Tests.Cad
             Assert.Equal(Math.PI / 4, line.Angle, 9);
             // Polygon.HatchSpacingDip, 6 DIP, square to the lines: 1.5875 mm.
             Assert.Equal(6 * 25.4 / 96, Math.Sqrt(line.Offset.X * line.Offset.X + line.Offset.Y * line.Offset.Y), 9);
+            // Square to the lines and up to the left: (-1, 1) times the spacing over √2.
+            Assert.Equal(-6 * 25.4 / 96 / Math.Sqrt(2), line.Offset.X, 9);
+            Assert.Equal(6 * 25.4 / 96 / Math.Sqrt(2), line.Offset.Y, 9);
+            // In phase with the scene's origin, (140, 160) on paper.
+            Assert.Equal(140, line.BasePoint.X, 9);
+            Assert.Equal(160, line.BasePoint.Y, 9);
             // The area (1, -1)-(1.5, 1) on paper: (160, 140)-(170, 180).
             var corners = ((Hatch.BoundaryPath.Polyline)lines.Paths.Single().Edges.Single()).Vertices;
             Assert.Equal(160, corners.Min(v => v.X), 9);
@@ -274,6 +285,43 @@ namespace Platform.Tests.Cad
             // A Hatch45 fill is drawn in its role's full colour, and the north arrow's head is opaque: both ByLayer.
             Assert.True(On(read, Bars, "bars").OfType<Hatch>().Single().Transparency.IsByLayer);
             Assert.True(On(read, Dimensions, "dims").OfType<Hatch>().Single().Transparency.IsByLayer);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_hatch_is_its_fill_roles_print_colour(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            DrawingPalette print = PrintPalette.Colours();
+            foreach (var fill in new[] { (Role: DrawingPalettes.ConcreteArea, Layer: Concrete, Id: "outline"), (Role: Bars, Layer: Bars, Id: "bars") })
+            {
+                System.Drawing.Color expected = print.Of(fill.Role);
+                ACadSharp.Color colour = On(read, fill.Layer, fill.Id).OfType<Hatch>().Single().Color;
+                if (expected.R == 0 && expected.G == 0 && expected.B == 0)
+                {
+                    Assert.True(colour.IsByLayer, fill.Role);
+                }
+                else
+                {
+                    Assert.True(colour.IsTrueColor, fill.Role);
+                    Assert.Equal(new[] { expected.R, expected.G, expected.B }, new[] { colour.R, colour.G, colour.B });
+                }
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_hatchs_outer_loop_is_external_and_its_holes_are_not(string format)
+        {
+            var area = new Polygon(default(EntityRef), Square(-2, -2, 2, 2), new IReadOnlyList<Point2>[] { Square(-1, -1, 1, 1) },
+                                   Bars, null, FillPattern.Solid);
+            Hatch hatch = RoundTrip(format, With(1, area)).Entities.OfType<Hatch>().Single();
+
+            Assert.Equal(2, hatch.Paths.Count);
+            Assert.Equal(BoundaryPathFlags.External | BoundaryPathFlags.Polyline, hatch.Paths[0].Flags & (BoundaryPathFlags.External | BoundaryPathFlags.Polyline));
+            Assert.Equal(BoundaryPathFlags.Polyline, hatch.Paths[1].Flags & (BoundaryPathFlags.External | BoundaryPathFlags.Polyline));
+            Assert.Equal(HatchStyleType.Normal, hatch.Style);
         }
 
         [Fact]
@@ -449,6 +497,13 @@ namespace Platform.Tests.Cad
         {
             Assert.Equal("RX-drawing.bar-bars", SheetCad.LayerName("drawing.bar", "bars"));
             Assert.Equal("RX-a_b_c-d_e_f", SheetCad.LayerName("a<b>c", "d/e:f"));
+            // Every character a CAD layer name refuses, and every control character, each turned to "_".
+            foreach (char refused in "<>/\\\":;?*|,=`")
+                Assert.Equal("RX-a_b-c", SheetCad.LayerName("a" + refused + "b", "c"));
+            for (char control = '\0'; control < ' '; control++)
+                Assert.Equal("RX-a_b-c", SheetCad.LayerName("a" + control + "b", "c"));
+            // A space and the characters a name keeps stay as they are.
+            Assert.Equal("RX-a b.c_d-e$f", SheetCad.LayerName("a b.c_d", "e$f"));
             Assert.Throws<ArgumentNullException>(() => SheetCad.LayerName(null, "x"));
             Assert.Throws<ArgumentNullException>(() => SheetCad.LayerName("x", null));
         }
