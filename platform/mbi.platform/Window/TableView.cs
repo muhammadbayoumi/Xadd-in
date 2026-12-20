@@ -31,6 +31,9 @@ namespace mbi.platform.window
         private string _emptyText = TableEditorWords.Pending;
         private PageChoice _emptyChoice;
         private PageAction _emptyAction;
+        // The heading over the grid, made at the first caption; its font is the table's, in semibold.
+        private Label _caption;
+        private Font _captionFont;
 
         /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
         /// <param name="schema">The table.</param>
@@ -94,6 +97,33 @@ namespace mbi.platform.window
         /// <summary>Whether the empty state shows: the table holds no row and is not being read.</summary>
         public bool ShowsEmpty => _emptyShown;
 
+        /// <summary>
+        /// The heading drawn over the grid, in the window's colours, for a page that holds more than one table, such as
+        /// RebarX's Cage and its three zone tables (R4, #310). Null or empty shows none, which is the default.
+        /// </summary>
+        public string Caption
+        {
+            get => _caption != null && _caption.Text.Length > 0 ? _caption.Text : null;
+            set
+            {
+                string text = string.IsNullOrEmpty(value) ? string.Empty : value;
+                if (_caption == null)
+                {
+                    if (text.Length == 0) return;
+                    _caption = new Label { Dock = DockStyle.Top, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+                    // Added after the grid, so it is docked first, at the top, and the grid fills what is left.
+                    Controls.Add(_caption);
+                    LookCaption();
+                }
+                _caption.Text = text;
+                _caption.Visible = text.Length > 0;
+                PlaceEmpty();
+            }
+        }
+
+        /// <summary>The heading over the grid, for tests and the gallery; null until a caption is set.</summary>
+        internal Label CaptionControl => _caption;
+
         /// <summary>The empty state, for tests and the gallery's markers; null until the view is made.</summary>
         internal Control EmptyStateControl => _empty;
 
@@ -133,6 +163,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             _editor.Colours = TableEditorColours.For(theme);
+            LookCaption();
             RemakeEmpty();
         }
 
@@ -144,6 +175,7 @@ namespace mbi.platform.window
             _editor.ApplyDpi(_dpi);
             Font old = _font;
             _font = PageArea.NewFont(_dpi);
+            LookCaption();
             RemakeEmpty();
             old?.Dispose();
         }
@@ -158,7 +190,11 @@ namespace mbi.platform.window
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _font?.Dispose();
+            if (disposing)
+            {
+                _font?.Dispose();
+                _captionFont?.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -188,6 +224,21 @@ namespace mbi.platform.window
                 }
         }
 
+        // The heading in the window's colours and at its DPI: the table's font in semibold, with a gap above and below.
+        private void LookCaption()
+        {
+            if (_caption == null || _font == null) return;
+            Font old = _captionFont;
+            _captionFont = new Font(_font, FontStyle.Bold);
+            _caption.Font = _captionFont;
+            _caption.ForeColor = _theme.Foreground;
+            _caption.BackColor = _theme.Background;
+            int gap = DpiScale.ToPixels(8, _dpi);
+            _caption.Padding = new Padding(0, gap, 0, gap / 2);
+            _caption.Height = _captionFont.Height + gap + gap / 2;
+            old?.Dispose();
+        }
+
         private void ShowEmpty()
         {
             if (_empty == null) return;
@@ -201,7 +252,8 @@ namespace mbi.platform.window
         private void PlaceEmpty()
         {
             if (_empty == null) return;
-            int top = _editor.ColumnHeadersVisible ? Math.Min(_editor.ColumnHeadersHeight, ClientSize.Height) : 0;
+            int top = _editor.Top + (_editor.ColumnHeadersVisible ? _editor.ColumnHeadersHeight : 0);
+            top = Math.Min(top, ClientSize.Height);
             _empty.Bounds = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
         }
 

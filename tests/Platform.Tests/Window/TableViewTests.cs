@@ -198,6 +198,42 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_caption_heads_the_grid_in_the_windows_colours_and_the_empty_state_stays_under_the_headers()
+        {
+            // R4 step 1 (#310): RebarX's Cage holds three zone tables, each under its heading.
+            With(Light, (window, view, table) =>
+            {
+                Assert.Null(table.Caption);
+                Assert.Null(table.CaptionControl);
+                table.Caption = null;
+                Assert.Null(table.CaptionControl);
+
+                table.Caption = "Spiral";
+                table.PerformLayout();
+                Label caption = table.CaptionControl;
+                Assert.Equal("Spiral", table.Caption);
+                Assert.Equal(0, caption.Top);
+                Assert.Equal(caption.Bottom, table.Editor.Top);
+                Assert.Equal((Light.Foreground, Light.Background), (caption.ForeColor, caption.BackColor));
+                Assert.True(caption.Font.Bold);
+                Assert.Equal(table.Editor.Top + table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
+                Assert.Equal(table.ClientSize.Height, table.EmptyStateControl.Bottom);
+
+                view.ApplyTheme(Dark);
+                Assert.Equal((Dark.Foreground, Dark.Background), (caption.ForeColor, caption.BackColor));
+                float at96 = caption.Font.Size;
+                ChangeDpi(window, 144);
+                Assert.Equal(at96 * 1.5f, caption.Font.Size, 1);
+                table.PerformLayout();
+                Assert.Equal(caption.Bottom, table.Editor.Top);
+
+                table.Caption = "";
+                Assert.Null(table.Caption);
+                Assert.False(caption.Visible);
+            });
+        }
+
+        [Fact]
         public void A_dpi_change_sizes_every_table_again()
         {
             With(Light, (window, view, table) =>
