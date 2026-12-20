@@ -65,7 +65,7 @@ namespace mbi.platform.drawing.pdf
             if (content == null) throw new ArgumentNullException(nameof(content));
             // A point is 25.4 / 72 of a millimetre, so a page's size in points is its millimetres times 72 / 25.4.
             string size = PdfContent.Number(widthMm * 72 / 25.4) + " " + PdfContent.Number(heightMm * 72 / 25.4);
-            pages.Add(new Page(size, content.Text));
+            pages.Add(new Page(size, content.Text, content.FillAlphas));
         }
 
         /// <summary>
@@ -85,7 +85,7 @@ namespace mbi.platform.drawing.pdf
             // cross-reference table.
             int fontObject = 3 + 2 * pages.Count;
             var offsets = new long[2 + 2 * pages.Count + 1 + (subset == null ? 0 : 5)];
-            string resources = subset == null ? "<< >>" : "<< /Font << /F1 " + Reference(fontObject) + " >> >>";
+            string font = subset == null ? null : "/Font << /F1 " + Reference(fontObject) + " >>";
             using (var file = new MemoryStream())
             {
                 // The second line is a comment of four bytes over 127: it tells a reader that the file is binary.
@@ -102,7 +102,7 @@ namespace mbi.platform.drawing.pdf
                     byte[] zlib = Zlib(page.Content);
 
                     offsets[number] = file.Position;
-                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources " + resources + " /Contents "
+                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources " + Resources(font, page) + " /Contents "
                         + Reference(number + 1) + " >>\nendobj\n");
                     offsets[number + 1] = file.Position;
                     Write(file, number + 1 + " 0 obj\n<< /Length " + zlib.Length + " /Filter /FlateDecode >>\nstream\n");
@@ -239,19 +239,33 @@ namespace mbi.platform.drawing.pdf
             file.Write(bytes, 0, bytes.Length);
         }
 
+        // A page's resources: the file's font, if it has one, and a graphics state for each fill opacity the page uses,
+        // /A0 for its first, which sets the opacity of what is filled (/ca).
+        private static string Resources(string font, Page page)
+        {
+            var entries = new List<string>();
+            if (font != null) entries.Add(font);
+            if (page.Alphas.Count > 0)
+                entries.Add("/ExtGState << " + string.Join(" ", page.Alphas.Select((alpha, i) => "/A" + i + " << /ca " + alpha + " >>")) + " >>");
+            return entries.Count == 0 ? "<< >>" : "<< " + string.Join(" ", entries) + " >>";
+        }
+
         // A reference to an object: its number and its generation, as "2 0 R".
         private static string Reference(int number) => number + " 0 R";
 
-        // A page: its width and height in points, and its content's text as it was when the page was added.
+        // A page: its width and height in points, and its content's text and fill opacities as they were when the page
+        // was added.
         private sealed class Page
         {
             public readonly string Size;
             public readonly string Content;
+            public readonly IReadOnlyList<string> Alphas;
 
-            public Page(string size, string content)
+            public Page(string size, string content, IReadOnlyList<string> alphas)
             {
                 Size = size;
                 Content = content;
+                Alphas = alphas;
             }
         }
     }

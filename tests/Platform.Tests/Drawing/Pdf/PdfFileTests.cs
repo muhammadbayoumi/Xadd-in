@@ -99,6 +99,25 @@ namespace Platform.Tests.Drawing.Pdf
         }
 
         [Fact]
+        public void A_fill_opacity_is_a_graphics_state_of_its_page_s_resources()
+        {
+            // Each level once, /A0 for the first: 0.35 twice is one state, 1 a second.
+            var washed = new PdfContent().FillAlpha(0.35).FillAlpha(1).FillAlpha(0.35);
+            Assert.Equal(Start + "/A0 gs\n/A1 gs\n/A0 gs\n", washed.Text);
+            Assert.Equal("alpha", Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContent().FillAlpha(1.1)).ParamName);
+            Assert.Equal("alpha", Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContent().FillAlpha(-0.1)).ParamName);
+            Assert.Equal("alpha", Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContent().FillAlpha(double.NaN)).ParamName);
+
+            // A page that uses them names them; a page that does not keeps its resources empty.
+            var file = new PdfFile();
+            file.AddPage(210, 297, washed);
+            file.AddPage(210, 297, new PdfContent());
+            string text = Latin1.GetString(file.ToBytes());
+            Assert.Contains("/Resources << /ExtGState << /A0 << /ca 0.35 >> /A1 << /ca 1 >> >> >> /Contents 4 0 R", text);
+            Assert.Contains("/Resources << >> /Contents 6 0 R", text);
+        }
+
+        [Fact]
         public void An_A1_page_is_2383_937_by_1683_7795_points()
         {
             var file = new PdfFile();
