@@ -125,11 +125,16 @@ namespace mbi.window.core
     /// <summary>
     /// A page's one selection, shared by the page, the side pane and Excel (W-S6 part 4, #900). Each sends what its user
     /// selected; each listens to <see cref="Changed"/> and shows what the others sent. A repeat of
-    /// <see cref="Current"/> is dropped, so a selection shown elsewhere and sent back is no change, and nothing loops. Set
-    /// and read on the window's UI thread.
+    /// <see cref="Current"/> is dropped, so a selection shown elsewhere and sent back is no change, and nothing loops. A
+    /// selection sent from inside <see cref="Changed"/> (Excel's SelectionChange answering at once) is raised after the
+    /// change being raised, so every listener's last change is <see cref="Current"/>. Set and read on the window's UI
+    /// thread.
     /// </summary>
     public sealed class SelectionChannel
     {
+        private bool _raising;
+        private bool _pending;
+
         /// <summary>What is selected now, or null where nothing is.</summary>
         public PageSelection Current { get; private set; }
 
@@ -150,7 +155,29 @@ namespace mbi.window.core
                 return false;
             Current = selection;
             Source = from;
-            Changed?.Invoke(this, new SelectionChangedEventArgs(selection, from));
+            if (_raising)
+            {
+                // The change being raised still reaches the listeners after this one; this one is raised after it.
+                _pending = true;
+                return true;
+            }
+            _raising = true;
+            try
+            {
+                PageSelection raised;
+                do
+                {
+                    _pending = false;
+                    raised = Current;
+                    Changed?.Invoke(this, new SelectionChangedEventArgs(raised, Source.Value));
+                }
+                while (_pending && !Equals(raised, Current));
+            }
+            finally
+            {
+                _raising = false;
+                _pending = false;
+            }
             return true;
         }
     }

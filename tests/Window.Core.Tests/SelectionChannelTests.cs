@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using mbi.window.core;
 using Xunit;
 
@@ -28,6 +29,43 @@ namespace Window.Core.Tests
             Assert.Same(page.Selection, page.Selection);
             Assert.Null(page.Selection.Current);
             Assert.Null(page.Selection.Source);
+        }
+
+        [Fact]
+        public void Each_change_names_its_sender_and_its_listeners_already_read_it_as_current()
+        {
+            var channel = new SelectionChannel();
+            var current = new List<PageSelection>();
+            channel.Changed += (s, e) => current.Add(channel.Current);
+            List<SelectionChangedEventArgs> seen = Watch(channel);
+            var page = new PageSelection("rebarx.zones", "PC|3");
+            var excel = new PageSelection("rebarx.zones", "PC|4");
+            var pane = new PageSelection("rebarx.zones", "PC|5");
+
+            channel.Select(page, SelectionSource.Page);
+            channel.Select(excel, SelectionSource.Excel);
+            channel.Select(pane, SelectionSource.Pane);
+
+            Assert.Equal(new[] { SelectionSource.Page, SelectionSource.Excel, SelectionSource.Pane }, seen.Select(e => e.Source));
+            Assert.Equal(new[] { page, excel, pane }, current);
+            Assert.Equal(SelectionSource.Pane, channel.Source);
+        }
+
+        [Fact]
+        public void A_selection_sent_from_inside_Changed_reaches_every_listener_last()
+        {
+            var channel = new SelectionChannel();
+            var row = new PageSelection("rebarx.zones", "PC|3");
+            var cell = new PageSelection("rebarx.zones", "PC|3", column: "Length");
+            // Excel answers the page's row with a cell, at once, from inside Changed (SH-4's SelectionChange).
+            channel.Changed += (s, e) => { if (e.Source != SelectionSource.Excel) channel.Select(cell, SelectionSource.Excel); };
+            List<SelectionChangedEventArgs> seen = Watch(channel);
+
+            Assert.True(channel.Select(row, SelectionSource.Page));
+
+            Assert.Equal(cell, channel.Current);
+            Assert.Equal(new[] { row, cell }, seen.Select(e => e.Selection));
+            Assert.Equal(SelectionSource.Excel, seen[1].Source);
         }
 
         [Fact]
