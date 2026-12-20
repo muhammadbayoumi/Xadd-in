@@ -46,6 +46,9 @@ namespace mbi.platform.window
 
         /// <summary>Why a row waiting to be deleted takes no edit, paste or clear (#147 N10).</summary>
         public string DeletingRowLocked { get; set; } = Pending;
+
+        /// <summary>A batch Excel took only in part (#555's PartlyWritten), said once (#147 item 4).</summary>
+        public string PartlyWritten { get; set; } = Pending;
     }
 
     /// <summary>What a row shown in the editor waits for Excel to do (#555: a batch written, waiting, or refused).</summary>

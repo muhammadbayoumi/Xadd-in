@@ -382,7 +382,7 @@ namespace mbi.platform.window
                 if (_refusal == cell) ClearRefusal();
                 return;
             }
-            ShowRefusal(cell, refused.Message);
+            ShowRefusal(cell, refused.Message, quietIfStanding: _leaving);
             if (!_leaving) e.Cancel = true;
         }
 
@@ -410,7 +410,7 @@ namespace mbi.platform.window
             if (refused != null)
             {
                 cell.Value = _editBefore;
-                ShowRefusal(cell, refused.Message);
+                ShowRefusal(cell, refused.Message, quietIfStanding: true);
                 return;
             }
             row.Set(spec.Header, after);
@@ -527,26 +527,39 @@ namespace mbi.platform.window
         /// </summary>
         private bool IsTyped(DataGridViewColumn column) => !column.ReadOnly;
 
-        /// <summary>Asks to delete the rows whose × is on; the rest stay, and nothing is asked when none is on.</summary>
+        /// <summary>
+        /// Asks to delete the rows whose × is on; the rest stay. When none is on nothing is asked, and the first row's reason
+        /// is said (#147 item 4), as the turned-off ×'s tooltip shows it.
+        /// </summary>
         private void RequestDelete(IReadOnlyList<TableEditorRow> rows)
         {
             var allowed = new List<TableEditorRow>();
+            string reason = null;
             foreach (TableEditorRow row in rows)
             {
                 DataGridViewRow gridRow;
-                if (_gridRowOf.TryGetValue(row, out gridRow) && DeleteOffReason(gridRow.Index) == null) allowed.Add(row);
+                if (!_gridRowOf.TryGetValue(row, out gridRow)) continue;
+                string off = DeleteOffReason(gridRow.Index);
+                if (off == null) allowed.Add(row);
+                else if (reason == null) reason = off;
             }
             foreach (TableEditorRow row in allowed) EndAnswers(row, null);
             if (allowed.Count > 0) DeleteRequested?.Invoke(this, new RowDeleteEventArgs(allowed.AsReadOnly()));
+            else Announce(reason);
         }
 
         /// <summary>
         /// Delete over cells, or Ctrl+0: the typed cells among them become blank, as one batch checked by stage 1. A cell of a
-        /// row waiting to be deleted refuses the whole clear (#147 N10); a table that cannot be changed now clears nothing.
+        /// row waiting to be deleted refuses the whole clear (#147 N10); a table that cannot be changed now clears nothing and
+        /// says why (#147 item 4).
         /// </summary>
         private void ClearCells(IReadOnlyList<DataGridViewCell> cells)
         {
-            if (_readOnlyReason != null) return;
+            if (_readOnlyReason != null)
+            {
+                Announce(_readOnlyReason);
+                return;
+            }
             ClearRefusal();
             var edits = new List<CellEditedEventArgs>();
             foreach (DataGridViewCell cell in cells.OrderBy(c => c.RowIndex).ThenBy(c => Columns[c.ColumnIndex].DisplayIndex))
@@ -616,6 +629,7 @@ namespace mbi.platform.window
         private bool RefusePaste(DataGridViewCell cell, string header, TableEditorRow row, int line, string message)
         {
             if (cell != null) ShowRefusal(cell, message);
+            else Announce(Prefixed(Severity.Error, message));
             PasteRefused?.Invoke(this, new PasteRefusedEventArgs(header, row, line, message));
             return false;
         }
@@ -625,15 +639,20 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Shows a stage-1 refusal on the cell's glyph, "Error:" first, and on its row header's: while Windows' editor covers
-        /// the cell, the row header shows the glyph (#147 item 11). It stands over Excel's answer and the read's finding.
+        /// the cell, the row header shows the glyph (#147 item 11). It stands over Excel's answer and the read's finding. It is
+        /// said (#147 item 4), unless <paramref name="quietIfStanding"/> and the same refusal already stands on the cell:
+        /// Windows checks the same typing again when focus leaves the grid or the editor closes, which the user did not ask.
         /// </summary>
-        private void ShowRefusal(DataGridViewCell cell, string message)
+        private void ShowRefusal(DataGridViewCell cell, string message, bool quietIfStanding = false)
         {
             if (_refusal != null && _refusal != cell) ClearRefusal();
+            string text = Prefixed(Severity.Error, message);
+            bool standing = _refusal == cell && _refusalText == text;
             _refusal = cell;
-            _refusalText = Prefixed(Severity.Error, message);
+            _refusalText = text;
             RefreshCell(cell);
             RowChanged(cell.OwningRow);
+            if (!(standing && quietIfStanding)) Announce(text);
         }
 
         /// <summary>Takes the refusal back: the cell and its row show what stands under it again.</summary>
