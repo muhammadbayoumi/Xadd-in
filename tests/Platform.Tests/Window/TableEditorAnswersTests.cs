@@ -273,11 +273,14 @@ namespace Platform.Tests.Window
                 Assert.Equal(TableEditorWords.Pending, Assert.Single(editor.Refused).Message);
                 Assert.Equal("Error: " + TableEditorWords.Pending, editor.Cell("A-01", "Pile").ErrorText);
 
-                editor.CurrentCell = easting;
+                // Length is optional, so only the lock refuses blanking it.
+                DataGridViewCell length = editor.Cell("A-01", "Length");
+                editor.CurrentCell = length;
                 Assert.True(editor.Press(Keys.Delete));
                 Assert.Empty(editor.Edited);
                 Assert.Empty(editor.Batches);
-                Assert.Equal(N(1), a01["Easting"]);
+                Assert.Equal(N(12), a01["Length"]);
+                Assert.Equal("Error: " + TableEditorWords.Pending, length.ErrorText);
 
                 editor.ClickCell(editor.Cell("A-01", editor.DeleteColumn.Name));
                 Assert.Empty(editor.Deletes);
