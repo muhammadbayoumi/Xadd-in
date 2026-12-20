@@ -259,6 +259,36 @@ namespace Platform.Tests.Window
             yield return new object[] { "chevrons-right", 0, 6f, 7f, 11f, 17f };
             yield return new object[] { "chevrons-right", 1, 13f, 7f, 18f, 17f };
             yield return new object[] { "check", 0, 4f, 6f, 20f, 17f };
+            // The menus G1 and G4 (W-S6 part 5, #961): each worked out from Oxygen's SVG by a sampler written apart from the
+            // drawing code (every segment, an arc by SVG 1.1's endpoint-to-centre conversion), which gives globe's rows above
+            // unchanged. settings' and message-circle's arcs and megaphone's handle bulge past their ends.
+            yield return new object[] { "settings", 0, 2.982f, 2f, 21.018f, 22f };
+            yield return new object[] { "settings", 1, 9f, 9f, 15f, 15f };
+            yield return new object[] { "gauge", 0, 12f, 10f, 16f, 14f };
+            yield return new object[] { "gauge", 1, 2f, 4f, 22f, 19f };
+            yield return new object[] { "circle-help", 0, 2f, 2f, 22f, 22f };
+            yield return new object[] { "circle-help", 1, 9.09f, 6.996f, 14.92f, 13f };
+            yield return new object[] { "circle-help", 2, 12f, 17f, 12.01f, 17f };
+            yield return new object[] { "message-circle", 0, 2f, 2.992f, 21.008f, 22f };
+            yield return new object[] { "log-out", 0, 3f, 3f, 9f, 21f };
+            yield return new object[] { "log-out", 1, 16f, 7f, 21f, 17f };
+            yield return new object[] { "log-out", 2, 9f, 12f, 21f, 12f };
+            yield return new object[] { "arrow-down-to-line", 0, 12f, 3f, 12f, 17f };
+            yield return new object[] { "arrow-down-to-line", 1, 6f, 11f, 18f, 17f };
+            yield return new object[] { "arrow-down-to-line", 2, 5f, 21f, 19f, 21f };
+            yield return new object[] { "pin", 0, 12f, 17f, 12f, 22f };
+            yield return new object[] { "pin", 1, 5f, 2f, 19f, 17f };
+            yield return new object[] { "pencil", 0, 2f, 2f, 22f, 21.999f };
+            yield return new object[] { "pencil", 1, 15f, 5f, 19f, 9f };
+            yield return new object[] { "copy", 0, 8f, 8f, 22f, 22f };
+            yield return new object[] { "copy", 1, 2f, 2f, 16f, 16f };
+            yield return new object[] { "megaphone", 0, 3f, 6f, 21f, 18f };
+            yield return new object[] { "megaphone", 1, 5.692f, 15.2f, 11.6f, 19.008f };
+            yield return new object[] { "trash-2", 0, 3f, 6f, 21f, 6f };
+            yield return new object[] { "trash-2", 1, 5f, 6f, 19f, 22f };
+            yield return new object[] { "trash-2", 2, 8f, 2f, 16f, 6f };
+            yield return new object[] { "trash-2", 3, 10f, 11f, 10f, 17f };
+            yield return new object[] { "trash-2", 4, 14f, 11f, 14f, 17f };
         }
 
         [Theory]

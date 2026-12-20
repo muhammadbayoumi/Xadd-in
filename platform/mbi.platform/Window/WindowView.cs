@@ -39,6 +39,11 @@ namespace mbi.platform.window
         private readonly ButtonPart _g5;
         private readonly ButtonPart _g6;
         private readonly ButtonSlot _activityToggle;
+        // A2, B2's menu G4 and A2.1's menu G1 (W-S6 part 5, #961): the open page fills A2.2 and A2.5 through the opener.
+        private readonly ButtonPart _a2;
+        private readonly ButtonPart _g1;
+        private readonly ButtonPart _g4;
+        private readonly PageOpener _opener;
         private readonly List<Image> _menuImages = new List<Image>();
         private readonly Dictionary<string, Control> _tabBodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         private ContextMenuStrip _menu;
@@ -75,14 +80,26 @@ namespace mbi.platform.window
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
-            var a2 = new ButtonPart("A2", id => id == WindowButtons.ActivityToggleId ? new ButtonAction(ToggleActivity) : null);
-            _activityToggle = a2[WindowButtons.ActivityToggleId];
+            _a2 = new ButtonPart("A2", id =>
+                id == WindowButtons.ActivityToggleId ? new ButtonAction(ToggleActivity)
+                : id == WindowButtons.TitleMenuId ? new ButtonAction(() => ShowMenu(WindowButtons.TitleMenuId))
+                // ⋯ More's place carries its action, so a press opens its menu; the opener shows it only while the page has
+                // other actions (#961 stage 5 round 2, must 1).
+                : id == WindowButtons.MoreId ? new ButtonAction(() => ShowMenu(WindowButtons.MoreId))
+                : null);
+            _activityToggle = _a2[WindowButtons.ActivityToggleId];
             _d1 = new ButtonPart("D1", id =>
                 id == WindowButtons.OpenTabId ? new ButtonAction(() => ShowMenu(WindowButtons.OpenTabId))
                 : id == WindowButtons.MoveId ? new ButtonAction(() => ShowMenu(WindowButtons.MoveId))
                 : id == WindowButtons.SidePaneToggleId ? new ButtonAction(TogglePane)
                 : null);
             _d2 = new ButtonPart("D2", id => null);
+            _opener = new PageOpener(_a2, _d2);
+            // No page is open yet: A2.2 is left out until one opens with a main action.
+            _opener.Close();
+            // G4's Settings and Language open F, which W-S6 part 5b builds: until then they are drawn inactive (#961).
+            _g4 = new ButtonPart("G4", id => null);
+            _g1 = new ButtonPart("G1", id => null);
             _g5 = new ButtonPart("G5", id => null);
             // G6.1: left and right act, top and bottom wait (owner, #900); G6.2 acts; G6.3 waits by its row.
             _g6 = new ButtonPart("G6", id =>
@@ -91,12 +108,15 @@ namespace mbi.platform.window
                 : id == WindowButtons.ExpandId ? new ButtonAction(() => ToggleExpand())
                 : null);
             _top.PutPanelToggles(_activityToggle, _d1[WindowButtons.SidePaneToggleId]);
+            _top.PutPageButtons(_a2);
             _status = new StatusLine(theme);
             _page = new PageArea(theme, theme.Page, api);
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
-            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2's
-            // waits on the account menu G4, which part 5 builds (#807, 2c).
-            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null), new ButtonPart("B2", id => null)) { Dock = DockStyle.Fill };
+            // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2
+            // opens the account menu G4 (#807, 2c; W-S6 part 5, #961).
+            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null),
+                new ButtonPart("B2", id => id == WindowButtons.AccountId ? new ButtonAction(() => ShowMenu(WindowButtons.AccountId)) : null))
+                { Dock = DockStyle.Fill };
             _width.Sidebar.Controls.Add(_sidebar);
             // D1 lies in the pane, above D2, on either side of the page (the owner's «الخيار 1 (موصى به)», #900).
             _pane = new SidePaneView(theme) { Dock = DockStyle.Fill };
@@ -187,11 +207,14 @@ namespace mbi.platform.window
                     Control body;
                     _bodies.TryGetValue(_openPage, out body);
                     _page.Show(content.Page(_openPage), body);
+                    // A2 too: the page's title and actions may have changed.
+                    ShowPageButtons(_openPage);
                 }
                 else
                 {
                     _openPage = null;
                     _page.Show(null, null);
+                    ShowPageButtons(null);
                     _sidebar.Pages.ShowOpen(null);
                     OpenPage(FirstPage(content));
                 }
@@ -353,22 +376,87 @@ namespace mbi.platform.window
             return null;
         }
 
-        /// <summary>Opens G5 or G6 under its D1 button, as a native menu (#181's map, rows G5 and G6).</summary>
+        /// <summary>
+        /// Opens the menu of the button <paramref name="buttonId"/>, as a native menu (#181's map, rows G1, G4, G5, G6):
+        /// G5 or G6 under its D1 button; G4, the account menu, above B2 (<see cref="WindowButtons.AccountId"/>); G1, the
+        /// page's menu, under the open page's title (<see cref="WindowButtons.TitleMenuId"/>); or ⋯ More's, under it
+        /// (<see cref="WindowButtons.MoreId"/>). The menu is made again at each open, and opens only while its button shows.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="buttonId"/> opens no menu.</exception>
         public ContextMenuStrip ShowMenu(string buttonId, bool stayOpen = false)
         {
+            ContextMenuStrip menu;
+            ToolStrip owner;
+            Point at;
+            var direction = ToolStripDropDownDirection.BelowLeft;
+            ToolStripItem button;
+            int dpi = _window.Dpi;
+            switch (buttonId)
+            {
+                case WindowButtons.OpenTabId:
+                case WindowButtons.MoveId:
+                    menu = buttonId == WindowButtons.OpenTabId
+                        ? PaneMenus.TabKinds(_shown?.Tabs ?? new SideTab[0], _openTab, _g5, OpenTab, _theme, dpi, Fresh())
+                        : PaneMenus.MoveTo(_g6, _width.PaneOnLeft, _width.Expanded, _theme, dpi, Fresh());
+                    // + and Move sit at D1's right end, so their menus open leftward under the button, inside the window.
+                    owner = _pane.Tabs;
+                    button = owner.Items[buttonId];
+                    at = button == null ? Point.Empty : new Point(button.Bounds.Right, button.Bounds.Bottom);
+                    break;
+                case WindowButtons.AccountId:
+                    // G4 opens upward from B2, at its left, as Claude's account menu does.
+                    menu = WindowMenus.Account(_g4, _sidebar.Account.Line, _theme, dpi, Fresh());
+                    owner = _sidebar.Foot;
+                    button = _sidebar.Account;
+                    at = new Point(button.Bounds.Left, button.Bounds.Top);
+                    direction = ToolStripDropDownDirection.AboveRight;
+                    break;
+                case WindowButtons.TitleMenuId:
+                    // G1 opens under the title, at its left, as Claude's session title's menu does.
+                    menu = WindowMenus.Title(_g1, _theme, dpi, Fresh());
+                    owner = _top.A2;
+                    button = owner.Items[WindowButtons.TitleMenuId];
+                    ToolStripItem title = owner.Items[WindowButtons.TitleTextName];
+                    at = new Point(title.Bounds.Left, button?.Bounds.Bottom ?? 0);
+                    direction = ToolStripDropDownDirection.BelowRight;
+                    break;
+                case WindowButtons.MoreId:
+                    menu = WindowMenus.More(_opener.MorePlaces, _theme, dpi, Fresh());
+                    owner = _top.A2End;
+                    button = owner.Items[WindowButtons.MoreId];
+                    at = button == null ? Point.Empty : new Point(button.Bounds.Right, button.Bounds.Bottom);
+                    break;
+                default:
+                    throw new ArgumentException("The button '" + buttonId + "' opens no menu.", nameof(buttonId));
+            }
             _menu?.Dispose();
-            foreach (Image i in _menuImages) i.Dispose();
-            _menuImages.Clear();
-            _menu = buttonId == WindowButtons.OpenTabId
-                ? PaneMenus.TabKinds(_shown?.Tabs ?? new SideTab[0], _openTab, _g5, OpenTab, _theme, _window.Dpi, _menuImages)
-                : PaneMenus.MoveTo(_g6, _width.PaneOnLeft, _width.Expanded, _theme, _window.Dpi, _menuImages);
-            ToolStripItem button = _pane.Tabs.Items[buttonId];
+            _menu = menu;
             // The gallery keeps a menu open on a desktop that is never active, where a menu closes as the window loses focus.
             _menu.AutoClose = !stayOpen;
-            if (button != null && _pane.Tabs.Visible)
-                // + and Move sit at D1's right end, so their menus open leftward under the button, inside the window.
-                _menu.Show(_pane.Tabs, new Point(button.Bounds.Right, button.Bounds.Bottom), ToolStripDropDownDirection.BelowLeft);
+            if (button != null && button.Available && owner.Visible) _menu.Show(owner, at, direction);
             return _menu;
+        }
+
+        // The icons of the menu open before are freed with it: the list is the next menu's.
+        private List<Image> Fresh()
+        {
+            foreach (Image i in _menuImages) i.Dispose();
+            _menuImages.Clear();
+            return _menuImages;
+        }
+
+        /// <summary>B2's account menu G4, which a product's own items join in G4.9 (<see cref="ButtonPart.AddOwn(PageAction)"/>).</summary>
+        internal ButtonPart AccountMenu => _g4;
+
+        /// <summary>A2.1's page menu G1, which a product's own items join in G1.2 (<see cref="ButtonPart.AddOwn(PageAction)"/>).</summary>
+        internal ButtonPart PageMenu => _g1;
+
+        // A2 for the open page: its title beside A2.1's ⌄, A2.2 its main action and ⋯ More its other ones; none without a page.
+        private void ShowPageButtons(string pageId)
+        {
+            WindowPage page = pageId == null ? null : _shown?.Page(pageId);
+            if (page == null) _opener.Close(); else _opener.Open(_shown, pageId);
+            _top.ShowPage(page?.Title);
         }
 
         /// <summary>
@@ -420,6 +508,7 @@ namespace mbi.platform.window
                 // The other bodies wait, made, until their page opens again.
                 _page.Show(_shown?.Page(pageId), body);
                 _openPage = pageId;
+                ShowPageButtons(pageId);
             }
             _sidebar.Pages.ShowOpen(pageId);
         }
@@ -467,17 +556,19 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The panes F6 moves between, in reading order: A1, B, C, then D's three (D1's and D2's strips, which F6 enters by
-        /// an item, and D's body), D before C where the pane is on the left (G6.1); then D1.end's toggles and D5.
+        /// The panes F6 moves between, in reading order: A1, A2's title, B, C, then D's three (D1's and D2's strips, which F6
+        /// enters by an item, and D's body), D before C where the pane is on the left (G6.1); then A2's actions, D1.end's
+        /// toggles and D5.
         /// </summary>
         internal Control[] Panes
         {
             get
             {
                 Control[] d = { _pane.Tabs, _pane.Header, _width.SidePane };
-                var panes = new List<Control> { _top.A1, _width.Sidebar };
+                var panes = new List<Control> { _top.A1, _top.A2, _width.Sidebar };
                 if (_width.PaneOnLeft) { panes.AddRange(d); panes.Add(_width.PageColumn); }
                 else { panes.Add(_width.PageColumn); panes.AddRange(d); }
+                panes.Add(_top.A2End);
                 panes.Add(_top.End);
                 panes.Add(_width.ActivityPanel);
                 return panes.ToArray();

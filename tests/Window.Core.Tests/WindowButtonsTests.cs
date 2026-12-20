@@ -61,9 +61,8 @@ namespace Window.Core.Tests
             "F2.2 PerProduct Inactive f2.account user f2.billing credit-card f2.usage gauge",
             "F2.3 Fixed Active f2.appearance palette",
             "F2.4 Fixed Active f2.accessibility accessibility f2.language globe",
-            "F2.5 PerProduct Inactive f2.your-claude concierge-bell f2.capabilities briefcase f2.notifications bell f2.privacy shield f2.wellbeing heart",
+            "F2.5 PerProduct Inactive f2.your-claude concierge-bell f2.notifications bell f2.privacy shield",
             "F2.6 PerProduct Active own -",
-            "F2.7 PerProduct Inactive f2.plugins unplug f2.code code-xml",
             "F2.8 Fixed Active f2.window app-window",
             "F2.9 Fixed Active f2.about info",
             "F3.1 Fixed Active - -",
@@ -76,8 +75,8 @@ namespace Window.Core.Tests
             "F3.8 Fixed Active - -",
             "G1.1 PerProduct Active - -",
             "G1.2 PerProduct Active own -",
-            "G1.3 PerProduct Inactive g1.share upload g1.export arrow-down-to-line g1.open-in-web external-link",
-            "G1.4 PerProduct Inactive g1.pin pin g1.install-as-app laptop g1.rename pencil g1.duplicate copy",
+            "G1.3 PerProduct Inactive g1.share upload g1.export arrow-down-to-line",
+            "G1.4 PerProduct Inactive g1.pin pin g1.rename pencil g1.duplicate copy",
             "G1.5 PerProduct Inactive g1.add-to-project archive g1.refresh rotate-cw g1.details info g1.give-feedback megaphone",
             "G1.6 PerProduct Inactive g1.delete trash-2",
             "G2.1 Fixed Active g2.cancel -",
@@ -88,8 +87,6 @@ namespace Window.Core.Tests
             "G4.4 Fixed Active g4.language globe",
             "G4.5 Fixed Inactive g4.help circle-help",
             "G4.6 PerProduct Inactive g4.feedback message-circle",
-            "G4.7 PerProduct Inactive g4.upgrade circle-arrow-up",
-            "G4.8 PerProduct Inactive g4.get-apps monitor-smartphone",
             "G4.9 PerProduct Active own -",
             "G4.10 PerProduct Inactive g4.log-out log-out",
             "G5.1 PerProduct Active own -",
@@ -126,16 +123,18 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void The_table_here_is_the_owner_s_81_rows()
+        public void The_table_here_is_the_owner_s_78_rows()
         {
             // The list grew from 79 to 80 on 2026-12-12 (#267, issuecomment-7651630187), and to 81 on 2026-12-16 with
             // A2.5, ⋯ More (#526, issuecomment-7750097586): 38 fixed and 43 per product. W-S6 part 4 decided D1.4, G6.1
-            // and G6.2 (#900): 49 active and 32 inactive.
-            Assert.Equal(81, Table.Length);
+            // and G6.2 (#900): 49 active and 32 inactive. W-S6 part 5 took out F2.7, G4.7 and G4.8, three per-product rows
+            // whose places have no job in an add-in yet (the owner, #961 -7868595598, point 6): 78 rows, 40 per product,
+            // 29 inactive.
+            Assert.Equal(78, Table.Length);
             Assert.Equal(38, Table.Count(line => line.Split(' ')[1] == "Fixed"));
-            Assert.Equal(43, Table.Count(line => line.Split(' ')[1] == "PerProduct"));
+            Assert.Equal(40, Table.Count(line => line.Split(' ')[1] == "PerProduct"));
             Assert.Equal(49, Table.Count(line => line.Split(' ')[2] == "Active"));
-            Assert.Equal(32, Table.Count(line => line.Split(' ')[2] == "Inactive"));
+            Assert.Equal(29, Table.Count(line => line.Split(' ')[2] == "Inactive"));
         }
 
         [Fact]
@@ -174,11 +173,11 @@ namespace Window.Core.Tests
         [InlineData("E1", 1)]
         [InlineData("E2", 2)]
         [InlineData("F1", 1)]
-        [InlineData("F2", 9)]
+        [InlineData("F2", 8)]
         [InlineData("F3", 8)]
         [InlineData("G1", 6)]
         [InlineData("G2", 2)]
-        [InlineData("G4", 10)]
+        [InlineData("G4", 8)]
         [InlineData("G5", 7)]
         [InlineData("G6", 3)]
         [InlineData("G7", 1)]
@@ -193,7 +192,7 @@ namespace Window.Core.Tests
         {
             Assert.Equal(new[] { "A1", "A2", "A3", "B1a", "B1b", "B2", "D1", "D2", "D5", "E1", "E2",
                                  "F1", "F2", "F3", "G1", "G2", "G4", "G5", "G6", "G7" }, WindowButtons.PartCodes);
-            Assert.Equal(81, WindowButtons.PartCodes.Sum(part => WindowButtons.Rows.Count(row => row.Part == part)));
+            Assert.Equal(78, WindowButtons.PartCodes.Sum(part => WindowButtons.Rows.Count(row => row.Part == part)));
         }
 
         [Fact]
@@ -213,7 +212,7 @@ namespace Window.Core.Tests
         public void The_list_counts_what_the_owner_accepted()
         {
             Assert.Equal(38, WindowButtons.Rows.Count(row => row.Scope == ButtonScope.Fixed));
-            Assert.Equal(43, WindowButtons.Rows.Count(row => row.Scope == ButtonScope.PerProduct));
+            Assert.Equal(40, WindowButtons.Rows.Count(row => row.Scope == ButtonScope.PerProduct));
         }
 
         [Fact]
@@ -230,9 +229,9 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void The_owner_s_32_buttons_whose_use_is_not_decided_are_the_table_s()
+        public void The_owner_s_29_rows_whose_use_is_not_decided_are_the_table_s()
         {
-            Assert.Equal(32, WindowButtons.Rows.Count(row => !row.Decided));
+            Assert.Equal(29, WindowButtons.Rows.Count(row => !row.Decided));
             Assert.Equal(49, WindowButtons.Rows.Count(row => row.Decided));
         }
 
@@ -305,15 +304,15 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void The_window_s_78_buttons_have_an_id_each_and_no_two_share_one()
+        public void The_window_s_70_buttons_have_an_id_each_and_no_two_share_one()
         {
             var buttons = WindowButtons.Rows.SelectMany(row => row.Buttons, (row, button) => (row, button)).ToList();
 
-            Assert.Equal(78, buttons.Count);
+            Assert.Equal(70, buttons.Count);
             Assert.Equal(33, buttons.Count(pair => pair.row.Scope == ButtonScope.Fixed));
-            Assert.Equal(45, buttons.Count(pair => pair.row.Scope == ButtonScope.PerProduct));
+            Assert.Equal(37, buttons.Count(pair => pair.row.Scope == ButtonScope.PerProduct));
             Assert.Equal(30, buttons.Count(pair => pair.row.Decided));
-            Assert.Equal(48, buttons.Count(pair => !pair.row.Decided));
+            Assert.Equal(40, buttons.Count(pair => !pair.row.Decided));
             Assert.Equal(buttons.Count, buttons.Select(pair => pair.button.Id).Distinct().Count());
             Assert.Equal(WindowButtons.Rows.Count, WindowButtons.Rows.Select(row => row.Code).Distinct().Count());
         }

@@ -942,40 +942,6 @@ namespace mbi.platform.window
     }
 
     /// <summary>
-    /// The choice menu's fills: the popover, edged in the window's border, the pack's hover and press (Supabase DropdownMenu).
-    /// </summary>
-    internal sealed class MenuColours : ProfessionalColorTable
-    {
-        private readonly WindowTheme _t;
-        private readonly PageColours _c;
-
-        internal MenuColours(WindowTheme theme, PageColours colours)
-        {
-            _t = theme;
-            _c = colours;
-            UseSystemColors = false;
-        }
-
-        public override Color ToolStripDropDownBackground => _c.Popover;
-        public override Color MenuBorder => _t.Border;
-        public override Color MenuItemBorder => _t.Hover;
-        public override Color MenuItemSelected => _t.Hover;
-        public override Color MenuItemSelectedGradientBegin => _t.Hover;
-        public override Color MenuItemSelectedGradientEnd => _t.Hover;
-        public override Color MenuItemPressedGradientBegin => _t.Pressed;
-        public override Color MenuItemPressedGradientMiddle => _t.Pressed;
-        public override Color MenuItemPressedGradientEnd => _t.Pressed;
-        // A checked item (G5's open tab, G6's place and Expand; W-S6 part 4, #900): the pack's hover and press, not Windows' blue.
-        public override Color CheckBackground => _t.Hover;
-        public override Color CheckSelectedBackground => _t.Pressed;
-        public override Color CheckPressedBackground => _t.Pressed;
-        public override Color ButtonSelectedBorder => _t.Hover;
-        public override Color ImageMarginGradientBegin => _c.Popover;
-        public override Color ImageMarginGradientMiddle => _c.Popover;
-        public override Color ImageMarginGradientEnd => _c.Popover;
-    }
-
-    /// <summary>
     /// A page that reads its data (C1): Supabase's grey skeleton (Oxygen rule app-window-loading-skeleton, 0032; owner's
     /// «هيكل رمادي (Supabase)», #181 -7741202976): six bars 16 high (h-4) in muted, rounded 6 (rounded-md), 8 apart
     /// (space-y-2). Under banners it starts 16 below the last one, else at the page's padding (stage 5 round 1, O1). Its

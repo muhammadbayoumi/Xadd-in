@@ -12,7 +12,7 @@ namespace Window.Core.Tests
     /// product's own where the list puts them. A product adds a button of its own in a part that takes one, and a part
     /// that takes none refuses it. The owner's words are «زر جديد بجانب الأزرار الموجودة» ("A new button beside the
     /// existing buttons", 2026-12-09), «Where the list puts them (Recommended)» (2026-12-12, issuecomment-7651630187), and
-    /// on 2026-12-14 a place for each named button (78 places since A2.5, #526) and each window id belonging to its own row alone
+    /// on 2026-12-14 a place for each named button (78 places since A2.5, #526; 70 since W-S6 part 5, #961) and each window id belonging to its own row alone
     /// (issuecomment-7689255565). A page's main action fills A2's place, as the one model decided (#262), and a product's own items fill G1.2.
     /// </summary>
     public class ButtonPartTests
@@ -20,30 +20,32 @@ namespace Window.Core.Tests
         private static readonly Action Nothing = () => { };
         private static readonly ButtonAction DoesNothing = new ButtonAction(() => { });
 
-        // G4's eight buttons of the window's own, in the list's order. Its other two rows are a line and the product's own.
+        // G4's six buttons of the window's own, in the list's order. Its other two rows are a line and the product's own.
+        // Upgrade plan and Get apps and extensions were taken out (#961 -7868595598, point 6).
         private static readonly string[] WindowOwn =
         {
-            "g4.settings", "g4.usage", "g4.language", "g4.help", "g4.feedback", "g4.upgrade", "g4.get-apps", "g4.log-out",
+            "g4.settings", "g4.usage", "g4.language", "g4.help", "g4.feedback", "g4.log-out",
         };
 
-        // G1's twelve buttons of the window's own, in the list's order. G1.1 is a muted line and G1.2 holds a product's own.
+        // G1's ten buttons of the window's own, in the list's order. G1.1 is a muted line and G1.2 holds a product's own.
+        // Open in web and Install as app were taken out (#961 -7868595598, point 6).
         private static readonly string[] G1WindowOwn =
         {
-            "g1.share", "g1.export", "g1.open-in-web",
-            "g1.pin", "g1.install-as-app", "g1.rename", "g1.duplicate",
+            "g1.share", "g1.export",
+            "g1.pin", "g1.rename", "g1.duplicate",
             "g1.add-to-project", "g1.refresh", "g1.details", "g1.give-feedback",
             "g1.delete",
         };
 
-        // F2's sixteen buttons of the window's own, in the list's order. F2.6 sits between Wellbeing and Plugins.
+        // F2's twelve buttons of the window's own, in the list's order. F2.6 sits between Privacy and Window. Wellbeing,
+        // Capabilities, Plugins and Code were taken out (#961 -7868595598, point 6).
         private static readonly string[] F2WindowOwn =
         {
             "f2.search",
             "f2.account", "f2.billing", "f2.usage",
             "f2.appearance",
             "f2.accessibility", "f2.language",
-            "f2.your-claude", "f2.capabilities", "f2.notifications", "f2.privacy", "f2.wellbeing",
-            "f2.plugins", "f2.code",
+            "f2.your-claude", "f2.notifications", "f2.privacy",
             "f2.window",
             "f2.about",
         };
@@ -73,7 +75,8 @@ namespace Window.Core.Tests
             var g4 = Part("G4");
 
             Assert.Equal("G4", g4.Code);
-            Assert.Equal(Enumerable.Range(1, 10).Select(n => "G4." + n), g4.Rows.Select(row => row.Code));
+            // G4.7 and G4.8 were taken out, and the codes after keep their numbers (#961 -7868595598, point 6).
+            Assert.Equal(new[] { "G4.1", "G4.2", "G4.3", "G4.4", "G4.5", "G4.6", "G4.9", "G4.10" }, g4.Rows.Select(row => row.Code));
             Assert.True(g4.Rows.All(row => row.Part == "G4"));
         }
 
@@ -116,11 +119,11 @@ namespace Window.Core.Tests
         [InlineData("E1", 1)]
         [InlineData("E2", 0)]
         [InlineData("F1", 1)]
-        [InlineData("F2", 16)]
+        [InlineData("F2", 12)]
         [InlineData("F3", 0)]
-        [InlineData("G1", 12)]
+        [InlineData("G1", 10)]
         [InlineData("G2", 2)]
-        [InlineData("G4", 8)]
+        [InlineData("G4", 6)]
         [InlineData("G5", 6)]
         [InlineData("G6", 6)]
         [InlineData("G7", 5)]
@@ -130,22 +133,22 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Every_row_of_the_list_is_in_one_of_the_twenty_parts_and_the_78_buttons_have_their_place()
+        public void Every_row_of_the_list_is_in_one_of_the_twenty_parts_and_the_70_buttons_have_their_place()
         {
             List<ButtonPart> parts = WindowButtons.PartCodes.Select(Part).ToList();
 
             Assert.Equal(20, parts.Count);
-            Assert.Equal(81, parts.Sum(part => part.Rows.Count));
-            Assert.Equal(78, parts.Sum(part => part.Places.Count));
+            Assert.Equal(78, parts.Sum(part => part.Rows.Count));
+            Assert.Equal(70, parts.Sum(part => part.Places.Count));
             Assert.Equal(33, parts.SelectMany(part => part.Places).Count(place => place.Scope == ButtonScope.Fixed));
-            Assert.Equal(45, parts.SelectMany(part => part.Places).Count(place => place.Scope == ButtonScope.PerProduct));
+            Assert.Equal(37, parts.SelectMany(part => part.Places).Count(place => place.Scope == ButtonScope.PerProduct));
             Assert.Equal(WindowButtons.Rows.Select(row => row.Code), parts.SelectMany(part => part.Rows).Select(row => row.Code));
             Assert.Equal(WindowButtons.Rows.SelectMany(row => row.Buttons).Select(button => button.Id),
                 parts.SelectMany(part => part.Places).Select(place => place.Id));
         }
 
         [Fact]
-        public void F2_s_places_are_its_16_in_order_with_the_product_s_own_between_wellbeing_and_plugins()
+        public void F2_s_places_are_its_12_in_order_with_the_product_s_own_between_privacy_and_window()
         {
             var f2 = Part("F2");
 
@@ -153,7 +156,7 @@ namespace Window.Core.Tests
 
             f2.AddOwn("rebarx.codes", "book-open", DoesNothing);
 
-            string[] expected = F2WindowOwn.Take(12).Concat(new[] { "rebarx.codes" }).Concat(F2WindowOwn.Skip(12)).ToArray();
+            string[] expected = F2WindowOwn.Take(10).Concat(new[] { "rebarx.codes" }).Concat(F2WindowOwn.Skip(10)).ToArray();
             Assert.Equal(expected, Ids(f2));
         }
 
@@ -302,7 +305,7 @@ namespace Window.Core.Tests
             }
 
             Assert.Equal(30, decided);
-            Assert.Equal(48, undecided);
+            Assert.Equal(40, undecided);
         }
 
         [Fact]
@@ -364,7 +367,7 @@ namespace Window.Core.Tests
             Assert.Equal("rebarx.codes", own.Id);
             Assert.Equal("book-open", own.Glyph);
             Assert.Same(own, g4["rebarx.codes"]);
-            Assert.Equal(9, g4.Places.Count);
+            Assert.Equal(7, g4.Places.Count);
             Assert.Equal(ButtonState.Active, own.State);
             Assert.True(own.Press());
             Assert.Equal(1, pressed);
@@ -373,9 +376,9 @@ namespace Window.Core.Tests
         [Theory]
         [InlineData("D2", "D2.2", "d2.title", null)]
         [InlineData("E2", "E2.2", null, null)]
-        [InlineData("F2", "F2.6", "f2.wellbeing", "f2.plugins")]
+        [InlineData("F2", "F2.6", "f2.privacy", "f2.window")]
         [InlineData("G1", "G1.2", null, "g1.share")]
-        [InlineData("G4", "G4.9", "g4.get-apps", "g4.log-out")]
+        [InlineData("G4", "G4.9", "g4.feedback", "g4.log-out")]
         [InlineData("G5", "G5.1", null, "g5.changes")]
         public void A_product_s_own_button_sits_where_the_list_puts_it(string code, string ownRow, string before, string after)
         {
@@ -399,7 +402,7 @@ namespace Window.Core.Tests
             g4.AddOwn("rebarx.second", null, DoesNothing);
             g4.AddOwn("rebarx.third", null, DoesNothing);
 
-            Assert.Equal(new[] { "g4.settings", "g4.usage", "g4.language", "g4.help", "g4.feedback", "g4.upgrade", "g4.get-apps",
+            Assert.Equal(new[] { "g4.settings", "g4.usage", "g4.language", "g4.help", "g4.feedback",
                                  "rebarx.first", "rebarx.second", "rebarx.third", "g4.log-out" }, Ids(g4));
         }
 
@@ -474,12 +477,12 @@ namespace Window.Core.Tests
             var g4 = Part("G4");
 
             Assert.Equal("id", Assert.Throws<ArgumentException>(() => g4.AddOwn("g4.settings", "x", DoesNothing)).ParamName);
-            Assert.Equal(8, g4.Places.Count);
+            Assert.Equal(6, g4.Places.Count);
 
             g4.AddOwn("rebarx.first", null, DoesNothing);
 
             Assert.Equal("id", Assert.Throws<ArgumentException>(() => g4.AddOwn("rebarx.first", null, DoesNothing)).ParamName);
-            Assert.Equal(9, g4.Places.Count);
+            Assert.Equal(7, g4.Places.Count);
         }
 
         [Fact]
@@ -496,7 +499,7 @@ namespace Window.Core.Tests
 
             Assert.Equal("id", Assert.Throws<ArgumentException>(() => g4.AddOwn("rebarx.usage", null, DoesNothing)).ParamName);
             Assert.Equal("id", Assert.Throws<ArgumentException>(() => g4.AddOwn("rebarx.feedback", null, DoesNothing)).ParamName);
-            Assert.Equal(8, g4.Places.Count);
+            Assert.Equal(6, g4.Places.Count);
             Assert.Same(usage, g4["rebarx.usage"]);
             Assert.Same(feedback, g4["rebarx.feedback"]);
         }
@@ -750,7 +753,7 @@ namespace Window.Core.Tests
                 Assert.Equal("glyph", Assert.Throws<ArgumentException>(() => g4.AddOwn("rebarx.own", blank, DoesNothing)).ParamName);
             }
 
-            Assert.Equal(8, g4.Places.Count);
+            Assert.Equal(6, g4.Places.Count);
         }
 
         [Fact]
@@ -821,13 +824,13 @@ namespace Window.Core.Tests
             IReadOnlyList<ButtonSlot> before = g4.Places;
 
             g4.AddOwn("rebarx.own", null, DoesNothing);
-            Assert.Equal(8, before.Count);
-            Assert.Equal(9, g4.Places.Count);
+            Assert.Equal(6, before.Count);
+            Assert.Equal(7, g4.Places.Count);
 
             IReadOnlyList<ButtonSlot> withOwn = g4.Places;
             g4.ClearOwn();
-            Assert.Equal(9, withOwn.Count);
-            Assert.Equal(8, g4.Places.Count);
+            Assert.Equal(7, withOwn.Count);
+            Assert.Equal(6, g4.Places.Count);
 
             int seen = 0;
             foreach (ButtonSlot place in g4.Places)
@@ -836,7 +839,7 @@ namespace Window.Core.Tests
                 g4.ClearOwn();
                 g4.AddOwn("rebarx.during-" + seen, null, DoesNothing);
             }
-            Assert.Equal(8, seen);
+            Assert.Equal(6, seen);
         }
 
         [Fact]
