@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 
 namespace mbi.platform.drawing
 {
@@ -29,7 +30,8 @@ namespace mbi.platform.drawing
         /// device about the anchor, as Graphics.DrawString places text at a point with a StringFormat's Alignment and
         /// LineAlignment; it is never squashed. Strokes are measured from their centre lines less half their width, so ends
         /// and corners count as round: a flat end is reached up to half the pen's width early. A filled area is 0 inside by
-        /// the even-odd rule. An arc is measured on its chords, flattened to 0.01 pixel near the point.
+        /// the even-odd rule. An arc is measured on its chords, flattened to 0.01 pixel near the point. A dimension is the
+        /// nearest of its parts: its lines, its leader and its text's box alike.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The shape, the view or the measure is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of the point passes <see cref="Scene.MostCoordinate"/>.</exception>
@@ -140,6 +142,7 @@ namespace mbi.platform.drawing
                 case Polyline line: return PolylineDistance(line, point, view);
                 case Polygon area: return PolygonDistance(area, point, view);
                 case Arc arc: return ArcDistance(arc, point, view, most);
+                case Dimension dimension: return dimension.Parts(view).Min(part => Measure(part, view, point, measure, most));
                 default: throw new InvalidOperationException("No hit test for " + shape.GetType().Name + ".");
             }
         }

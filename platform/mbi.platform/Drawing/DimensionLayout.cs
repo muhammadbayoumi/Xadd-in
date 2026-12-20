@@ -36,6 +36,20 @@ namespace mbi.platform.drawing
         internal const double LeaderWidthDip = 1;
 
         /// <summary>
+        /// The dimension line's ends: from and to moved by offset along the unit normal to the left of from → to in the scene.
+        /// It takes the two points to differ and the offset to be finite, as <see cref="Parts"/> does.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">An end has a coordinate that is not finite: the length of from → to underflows to 0, so the normal is none.</exception>
+        internal static (Point2 A, Point2 B) Ends(Point2 from, Point2 to, double offset)
+        {
+            double dx = to.X - from.X, dy = to.Y - from.Y;
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            double left = -dy / length, leftUp = dx / length;   // the unit normal to the left of from -> to
+            return (new Point2(from.X + offset * left, from.Y + offset * leftUp),
+                    new Point2(to.X + offset * left, to.Y + offset * leftUp));
+        }
+
+        /// <summary>
         /// The parts of a dimension, in the order they are drawn: the extension line at <paramref name="from"/>, the
         /// one at <paramref name="to"/>, the dimension line, the tick at each of its ends, a leader and the text. The
         /// dimension line joins the two points moved by <paramref name="offset"/> metres along the normal to the left
@@ -76,11 +90,8 @@ namespace mbi.platform.drawing
                             Moved(end, ToWorld(ex * Px(OvershootDip), ey * Px(OvershootDip))), LineWidthDip);
             }
 
-            double dx = to.X - from.X, dy = to.Y - from.Y;
-            double length = Math.Sqrt(dx * dx + dy * dy);
-            double left = -dy / length, leftUp = dx / length;   // the unit normal to the left of from -> to
-            var a = new Point2(from.X + offset * left, from.Y + offset * leftUp);
-            var b = new Point2(to.X + offset * left, to.Y + offset * leftUp);
+            (Point2 A, Point2 B) ends = Ends(from, to, offset);
+            Point2 a = ends.A, b = ends.B;
 
             var parts = new List<Primitive>(7);
             if (offset != 0)

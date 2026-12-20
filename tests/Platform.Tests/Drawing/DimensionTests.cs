@@ -69,11 +69,17 @@ namespace Platform.Tests.Drawing
             Assert.Equal("to", same.ParamName);
             Assert.StartsWith("A dimension's two ends are different points.", same.Message);
 
-            // A length that underflows to 0 has no normal, so its ends are no points; and two ends a hair apart, at the
-            // last bit of 0.5, round to one point once the offset is taken off them.
+            // A dimension 1e-200 m long is under the shortest a view can give a direction on the device at any scale, so
+            // its ends are refused as no ends; and two ends a hair apart, at the last bit of 0.5, round to one point once
+            // the offset is taken off them.
             double hair = 0.5 + Math.Pow(2, -53);
             Assert.Equal("to", Assert.Throws<ArgumentException>(() => Make(P(0, 0), P(1e-200, 0), offset: 1)).ParamName);
             Assert.Equal("to", Assert.Throws<ArgumentException>(() => Make(P(0.5, 0.5), P(hair, hair), offset: -3)).ParamName);
+
+            // The shortest is the square root of double.Epsilon over the least scale a view draws, 2.2e-150 m, on either
+            // axis: one bound on every build, where a square's underflow is not one answer.
+            Assert.Equal("to", Assert.Throws<ArgumentException>(() => Make(P(0, 0), P(2e-150, 0), offset: 1)).ParamName);
+            Assert.Equal(new Point2(3e-150, 0), Make(P(0, 0), P(3e-150, 0), offset: 1).To);
 
             Assert.Equal("from", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(2e9, 0), P(1, 0))).ParamName);
             Assert.Equal("to", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(0, 0), P(0, 2e9))).ParamName);
