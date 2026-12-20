@@ -41,6 +41,8 @@ namespace mbi.rebarx.ui
         private DrawingCanvas _elevation;
         private readonly List<DrawingCanvas> _sections = new List<DrawingCanvas>();
         private PileDrawings _drawings;
+        // The canvases whose paint failed (DrawingCanvas.DrawFailed), made again before they show another type.
+        private readonly HashSet<DrawingCanvas> _failed = new HashSet<DrawingCanvas>();
 
         /// <summary>
         /// Makes the tab's maker. <paramref name="context"/> makes the canvases; <paramref name="hasher"/> builds the snapshot
@@ -80,16 +82,18 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// The tab's one path from the tables read to the drawings: the found tables as one snapshot, read as Calculate reads
         /// them (<see cref="PileInput.Read"/>), the core's schedule of its project, and <see cref="PileDrawings.Draw"/> of it.
-        /// Null when a table was refused (Busy, Locked, Failed, as <see cref="RebarXCalculate.CanRun"/> stops a press for), or
-        /// when there is no hasher to build the snapshot with.
+        /// Null when a table was refused (<see cref="RebarXCalculate.Usable"/>, the rule Calculate runs by), or when there is
+        /// no hasher to build the snapshot with. Each scene's version is the snapshot's fingerprint, the inputs' fingerprint
+        /// that <see cref="mbi.platform.drawing.Scene.Version"/> and <see cref="PileDrawings.Draw"/> define it as (#1196's
+        /// correction from #1248's gate).
         /// </summary>
         internal static PileDrawings Drawings(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
         {
             if (reads == null || hasher == null) return null;
-            if (!reads.Values.All(read => read.Found || read.Outcome == WriteOutcome.Missing)) return null;
-            var snapshot = new WorkbookSnapshot(reads.Values.Where(read => read.Found).Select(read => read.Snapshot), 0, hasher);
+            if (!RebarXCalculate.Usable(reads)) return null;
+            WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, hasher);
             PileSchedule schedule = PileSchedule.Build(PileInput.Read(snapshot).Project);
-            return PileDrawings.Draw(schedule, RebarXModule.Version.ToString());
+            return PileDrawings.Draw(schedule, snapshot.Fingerprint);
         }
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
@@ -100,6 +104,7 @@ namespace mbi.rebarx.ui
             _picker = null;
             _elevation = null;
             _sections.Clear();
+            _failed.Clear();
             _drawings = null;
 
             PileDrawings drawings;
@@ -148,9 +153,14 @@ namespace mbi.rebarx.ui
             Show(_drawings.Types[_picker.SelectedIndex]);
         }
 
-        // Sets the canvases' scenes and names to the type's, making the section canvases again when their count differs.
+        // Sets the canvases' scenes and names to the type's, making the section canvases again when their count differs. A
+        // canvas whose paint failed is made again first: the canvas keeps a failure by the scene's version, which every type
+        // of one read shares, so a reused one would show the failure for the next type without trying it.
         private void Show(PileTypeDrawing type)
         {
+            if (_failed.Contains(_elevation)) _elevation = Remade(_elevation, ElevationHeightDip);
+            for (int i = 0; i < _sections.Count; i++)
+                if (_failed.Contains(_sections[i])) _sections[i] = Remade(_sections[i], SectionHeightDip);
             _elevation.AccessibleName = ElevationCaption(type.Mark);
             _elevation.Scene = type.Elevation;
             if (_sections.Count != type.Sections.Count)
@@ -167,13 +177,40 @@ namespace mbi.rebarx.ui
             }
         }
 
+        // A canvas under those in the body, as high as the height given at the canvas's DPI, then at each DPI the window gives
+        // it: the canvas redraws at a new DPI (DrawingCanvas.ApplyDpi), and its height follows then.
         private DrawingCanvas Canvas(string caption, int heightDip)
         {
-            DrawingCanvas canvas = _context.CreateCanvas(caption);
-            int dpi = canvas.Dpi > 0 ? canvas.Dpi : 96;
-            canvas.Dock = DockStyle.Top;
-            canvas.Height = heightDip * dpi / 96;
+            DrawingCanvas canvas = Made(caption, heightDip);
             Stack(canvas);
+            return canvas;
+        }
+
+        private DrawingCanvas Made(string caption, int heightDip)
+        {
+            DrawingCanvas canvas = _context.CreateCanvas(caption);
+            canvas.Dock = DockStyle.Top;
+            canvas.Height = DpiScale.ToPixels(heightDip, canvas.Dpi);
+            canvas.Invalidated += (sender, e) => FitHeight(canvas, heightDip);
+            canvas.DrawFailed += (sender, e) => _failed.Add(canvas);
+            return canvas;
+        }
+
+        private static void FitHeight(DrawingCanvas canvas, int heightDip)
+        {
+            int height = DpiScale.ToPixels(heightDip, canvas.Dpi);
+            if (canvas.Height != height) canvas.Height = height;
+        }
+
+        // A new canvas in the failed one's place, which is disposed.
+        private DrawingCanvas Remade(DrawingCanvas failed, int heightDip)
+        {
+            DrawingCanvas canvas = Made(failed.AccessibleName, heightDip);
+            int at = _body.Controls.GetChildIndex(failed);
+            _failed.Remove(failed);
+            failed.Dispose();
+            _body.Controls.Add(canvas);
+            _body.Controls.SetChildIndex(canvas, at);
             return canvas;
         }
 

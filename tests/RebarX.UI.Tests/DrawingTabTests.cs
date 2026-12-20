@@ -188,6 +188,128 @@ namespace RebarX.UI.Tests
             }
         }
 
+        [Theory]
+        [InlineData(WriteOutcome.Busy)]
+        [InlineData(WriteOutcome.Locked)]
+        [InlineData(WriteOutcome.Failed)]
+        public void A_refused_table_P1_does_not_need_still_draws_nothing(WriteOutcome refusal)
+        {
+            // Pile caps missing still lets P1 be drawn (the next test), so here the refusal alone stops the drawing.
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            reader.Refuse(RebarXTables.PileCaps, refusal);
+            using (var content = Content(new Context(), reader))
+            using (Panel body = Body(content))
+                AssertNothingDrawn(body);
+        }
+
+        [Fact]
+        public void A_missing_table_is_not_a_refusal_and_the_rest_is_drawn()
+        {
+            TableSnapshot[] tables = RebarXTables.All.Where(t => t != RebarXTables.PileCaps).Select(t => Example.Table(t.TableId)).ToArray();
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Assert.Equal(new[] { "P1" }, Picker(body).Items.Cast<string>());
+                AssertDraws(Assert.Single(Expected(Sheet.Workbook(tables)).Types), Canvases(body));
+            }
+        }
+
+        [Fact]
+        public void A_host_without_a_hasher_draws_nothing_and_logs_nothing()
+        {
+            var context = new Context();
+            using (var content = new RebarXContent(context, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            using (Panel body = Body(content))
+            {
+                AssertNothingDrawn(body);
+                Assert.Empty(context.Warnings);
+                Assert.Empty(context.Captions);
+            }
+        }
+
+        [Fact]
+        public void Choosing_a_type_with_as_many_sections_keeps_the_canvases_and_names_them_for_it()
+        {
+            TableSnapshot[] tables = TwoTypes(twoSpirals: true).ToArray();
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                PileDrawings expected = Expected(Sheet.Workbook(tables));
+                Assert.Equal(expected.Types[0].Sections.Count, expected.Types[1].Sections.Count);
+                DrawingCanvas[] before = Canvases(body);
+
+                Picker(body).SelectedIndex = 1;
+
+                DrawingCanvas[] after = Canvases(body);
+                Assert.Equal(before.Length, after.Length);
+                for (int i = 0; i < before.Length; i++) Assert.Same(before[i], after[i]);
+                AssertDraws(expected.Types[1], after);
+            }
+        }
+
+        [Fact]
+        public void A_type_whose_paint_failed_does_not_mark_the_next_type_failed()
+        {
+            using (var content = Content(new Context(), Reader.Of(TwoTypes(twoSpirals: true))))
+            using (Panel body = Body(content))
+            {
+                DrawingCanvas[] before = Canvases(body);
+                // The canvas says a paint failed, as it does when its renderer throws: it keeps the failure by the scene's
+                // version, which both types of one read share.
+                RaiseDrawFailed(before[0]);
+                RaiseDrawFailed(before[2]);
+
+                Picker(body).SelectedIndex = 1;
+
+                DrawingCanvas[] after = Canvases(body);
+                Assert.True(before[0].IsDisposed);
+                Assert.True(before[2].IsDisposed);
+                Assert.NotSame(before[0], after[0]);
+                Assert.Same(before[1], after[1]);
+                Assert.NotSame(before[2], after[2]);
+                AssertDraws(Expected(Sheet.Workbook(TwoTypes(twoSpirals: true).ToArray())).Types[1], after);
+                Assert.All(after, c => Assert.Null(c.Message));
+            }
+        }
+
+        [Fact]
+        public void A_canvas_height_follows_the_DPI_the_window_gives_it()
+        {
+            using (var content = Content(new Context(), Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            using (Panel body = Body(content))
+            {
+                DrawingCanvas[] canvases = Canvases(body);
+                int[] at96 = canvases.Select(c => c.Height).ToArray();
+                Assert.Equal(480, at96[0]);
+                Assert.All(at96.Skip(1), h => Assert.Equal(240, h));
+                // A canvas redraws at a new DPI only once it has a handle; made here, never shown.
+                foreach (DrawingCanvas canvas in canvases)
+                {
+                    IntPtr made = canvas.Handle;
+                    canvas.ApplyDpi(192);
+                }
+                Assert.Equal(at96.Select(h => h * 2), canvases.Select(c => c.Height));
+            }
+        }
+
+        [Fact]
+        public void Recognize_after_the_window_disposed_the_body_makes_no_canvas()
+        {
+            var context = new Context();
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            using (var content = Content(context, reader))
+            {
+                Panel body = Body(content);
+                int made = context.Captions.Count;
+                body.Dispose();
+
+                RecognizeAgain(content);
+
+                Assert.Equal(made, context.Captions.Count);
+                Assert.Equal(1, context.Redraws);
+            }
+        }
+
         [Fact]
         public void Another_tab_id_has_no_body()
         {
@@ -200,17 +322,26 @@ namespace RebarX.UI.Tests
         }
 
         // The drawings the tab must show, built from the workbook's tables as the core builds them.
+        // Each scene's version is the inputs' fingerprint: the found tables' snapshot's, as the tab builds it.
         private static PileDrawings Expected(WorkbookSnapshot workbook) =>
-            PileDrawings.Draw(PileSchedule.Build(PileInput.Read(workbook).Project), typeof(RebarXContent).Assembly.GetName().Version.ToString());
+            PileDrawings.Draw(PileSchedule.Build(PileInput.Read(workbook).Project), workbook.Fingerprint);
 
         // The example's tables with a second type, P2: 1000 mm across, its cage 12000 mm long unless given, one longitudinal,
         // one spiral and one ring zone, and two piles of its own.
-        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16)
+        // With twoSpirals, P2's cage is shaped as P1's, so it has as many sections: a closer spiral pitch over its top 3000 mm,
+        // then a wider one, and fewer longitudinal bars below 6000 mm.
+        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16, bool twoSpirals = false)
         {
             Dictionary<string, object[][]> rows = Example.Rows();
+            object[][] p2Spiral = twoSpirals
+                ? new[] { Sheet.Row("P2", 1, 3000, 10, 100), Sheet.Row("P2", 2, p2CageLength - 3000, 10, 150) }
+                : new[] { Sheet.Row("P2", 1, p2CageLength, 10, 150) };
             yield return Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[] { Sheet.Row("P2", 1000, 75, p2CageLength, null) }).ToArray());
-            yield return Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, 16, 20) }).ToArray());
-            yield return Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, 10, 150) }).ToArray());
+            object[][] p2Longitudinal = twoSpirals
+                ? new[] { Sheet.Row("P2", 1, 6000, 16, 20), Sheet.Row("P2", 2, p2CageLength - 6000, 8, 20) }
+                : new[] { Sheet.Row("P2", 1, p2CageLength, 16, 20) };
+            yield return Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(p2Longitudinal).ToArray());
+            yield return Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(p2Spiral).ToArray());
             yield return Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, p2RingSize, 2500) }).ToArray());
             yield return Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
             {
@@ -259,6 +390,15 @@ namespace RebarX.UI.Tests
             Assert.Equal(expected.VerticalExaggeration, actual.VerticalExaggeration);
             Assert.Equal(expected.Extents, actual.Extents);
             Assert.Equal(expected.Layers.Select(l => (l.Role, l.Primitives.Count)), actual.Layers.Select(l => (l.Role, l.Primitives.Count)));
+        }
+
+        // Raises the canvas's DrawFailed, as its paint does when the renderer throws.
+        private static void RaiseDrawFailed(DrawingCanvas canvas)
+        {
+            var handler = (EventHandler<Exception>)typeof(DrawingCanvas)
+                .GetField(nameof(DrawingCanvas.DrawFailed), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .GetValue(canvas);
+            handler(canvas, new InvalidOperationException("paint"));
         }
 
         private static void RecognizeAgain(RebarXContent content) =>
