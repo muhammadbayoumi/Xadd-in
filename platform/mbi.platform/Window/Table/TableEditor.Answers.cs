@@ -242,9 +242,7 @@ namespace mbi.platform.window
             row.Set(name, excelValue);
             cell.Value = excelValue;
             _pending.Remove(cell);
-            // The frame's room goes with the wait (#147 S4); RefreshCell below gives the glyph its room.
-            RoomForColumn(cell.OwningColumn, takeBack: false);
-            PadCell(cell);
+            // The frame's room goes with the wait (#147 S4): RefreshCell below lays the column out and pads the cell again.
             SetAnswer(row, name, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
             RefreshCell(cell);
             Recompute();
@@ -342,12 +340,11 @@ namespace mbi.platform.window
         private void RestoreWaits(Waits waits)
         {
             foreach (TableEditorRow gone in _answers.Keys.Where(r => !_gridRowOf.ContainsKey(r)).ToList()) _answers.Remove(gone);
-            // Every wait first, then each column's room once, then each cell's own padding, as RefreshCells does it: a column's room
-            // looks at all its rows (#984's gate: 5,000 waits on 5,000 rows would cost 25 M row visits).
+            // Every wait first, then each cell's own padding. The columns' room is not laid out here: Bind lays every column out
+            // once after this (FitColumns), and that pads the waiting cells of a column that takes room (#1143's gate).
             List<DataGridViewCell> restored = waits.Cells.Where(row => _gridRowOf.ContainsKey(row.Key))
                                                 .SelectMany(row => row.Value.Select(header => CellOf(row.Key, header))).ToList();
             foreach (DataGridViewCell cell in restored) _pending.Add(cell);
-            foreach (DataGridViewColumn column in restored.Select(c => c.OwningColumn).Distinct()) RoomForColumn(column, takeBack: false);
             foreach (DataGridViewCell cell in restored) PadCell(cell);
             foreach (KeyValuePair<TableEditorRow, Dictionary<string, Mark>> answers in _answers)
             {
