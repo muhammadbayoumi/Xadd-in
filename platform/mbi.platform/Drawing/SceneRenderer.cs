@@ -334,7 +334,7 @@ namespace mbi.platform.drawing
                     // A hatch is lines in the role's full colour, clipped to the area (#141 phase 2); a solid fill is a translucent wash.
                     if (area.Pattern == FillPattern.Hatch45)
                     {
-                        Hatch(g, view, path, palette.Of(area.FillRole), pens);
+                        Hatch(g, view, window, area, path, palette.Of(area.FillRole), pens);
                     }
                     else
                     {
@@ -353,25 +353,20 @@ namespace mbi.platform.drawing
             }
         }
 
-        // Lines rising at 45° on the device, HatchSpacingDip apart square to them, clipped to the area's even-odd path. Each line
-        // is x + y = c in device pixels; c steps by the spacing times √2, in phase with the scene's origin, so the hatch stays on
-        // the drawing when the view pans. The phase is worked out in double, so grid coordinates keep it.
-        private static void Hatch(Graphics g, ViewTransform view, GraphicsPath path, Color colour, PenCache pens)
+        // The hatch's lines come from Hatching.Lines, which the PDF and CAD writers also call (#1161), so the screen and the
+        // sheet draw the same lines: 45° on the device, HatchSpacingDip apart, in phase with the scene's origin, already
+        // clipped to the area. On screen they are also clipped to the area's snapped path, so a pen's end past the edge, or
+        // the half pixel the snap moves it, leaves no ink outside an area drawn without an outline (#1235 gate, SHOULD-1).
+        private static void Hatch(Graphics g, ViewTransform view, Bounds window, Polygon area, GraphicsPath path, Color colour, PenCache pens)
         {
             GraphicsState state = g.Save();
             try
             {
                 g.SetClip(path, CombineMode.Intersect);
-                RectangleF box = path.GetBounds();
-                double step = view.DeviceLength(Polygon.HatchSpacingDip, SizeUnit.Device) * Math.Sqrt(2);
-                // x + y of the device point the scene's (0, 0) falls on, by ViewTransform.ToDevice's own formula.
-                double origin = view.Device.Width / 2.0 - view.WorldCentre.X * view.Scale
-                                + view.Device.Height / 2.0 + view.WorldCentre.Y * view.ScaleUp;
-                double first = origin + Math.Ceiling((box.Left + box.Top - origin) / step) * step;
                 Pen pen = pens.Get(colour, Least(view.DeviceLength(Polygon.HatchWidthDip, SizeUnit.Device), view.Dpi), LineKind.Solid);
-                for (double c = first; c <= box.Right + box.Bottom; c += step)
+                foreach ((Point2 From, Point2 To) segment in Hatching.Lines(area, view, window))
                 {
-                    g.DrawLine(pen, (float)(c - box.Bottom), box.Bottom, (float)(c - box.Top), box.Top);
+                    g.DrawLine(pen, view.ToDevice(segment.From), view.ToDevice(segment.To));
                 }
             }
             finally
