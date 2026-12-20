@@ -746,7 +746,23 @@ namespace Platform.Tests.Window
                     int iconInk = FirstInk(band.Left + 2, words);
                     int wordsInk = FirstInk(words, band.Right);
                     Assert.InRange(iconInk, icon, icon + DpiScale.ToPixels(LucideIcons.Size, dpi) / 3);
-                    Assert.InRange(wordsInk, words, words + DpiScale.ToPixels(6, dpi));
+                    // Where TextRenderer starts the same words in the same font, drawn from a box at 0: B1a's words box
+                    // starts that far before their first pixel.
+                    int lead;
+                    using (var probe = new Bitmap(band.Width, band.Height))
+                    {
+                        using (Graphics g = Graphics.FromImage(probe))
+                        {
+                            g.Clear(Color.White);
+                            TextRenderer.DrawText(g, placed.Text, placed.Font, new Rectangle(0, 0, band.Width, band.Height), Color.Black,
+                                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                        }
+                        lead = -1;
+                        for (int x = 0; x < probe.Width && lead < 0; x++)
+                            for (int y = 0; y < probe.Height; y++)
+                                if (probe.GetPixel(x, y).ToArgb() != Color.White.ToArgb()) { lead = x; break; }
+                    }
+                    Assert.InRange(wordsInk, words + lead - 1, words + lead + 1);
                 }
                 Assert.Equal(icon, sidebar.Pages.IconLeft);
                 Assert.Equal(words, sidebar.Pages.TextLeft);
