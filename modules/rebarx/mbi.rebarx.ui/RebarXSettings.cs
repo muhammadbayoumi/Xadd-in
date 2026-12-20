@@ -11,7 +11,8 @@ namespace mbi.rebarx.ui
     /// the v22 layer, :599-613). The owner placed the four columns v26 left out (#986 -7882466896, «شغّل الثلاث بالموصى به»):
     /// Cut length rounding in Bars, Bar shape reference in From the code, Key plan piles and Projection in Project specs.
     /// v26's rows that no column holds (Clear space below the cap top, Toe setback, the Project reference block) are not
-    /// shown (#1024).
+    /// shown (#1024). The fourth section, Drawing sheet, holds the drawing sheet's values: its title block and notes
+    /// (#755, #681).
     /// </summary>
     internal static class RebarXSettings
     {
@@ -22,6 +23,10 @@ namespace mbi.rebarx.ui
         internal const string BarsLine = "Stock, laps, and how the bars are cut and placed.";
         internal const string SpecsTitle = "Project specs";
         internal const string SpecsLine = "The project's own values. A pile type may override them.";
+        /// <summary>The fourth section's heading: the drawing sheet's values (#755, #681).</summary>
+        internal const string SheetTitle = "Drawing sheet";
+        /// <summary>The line under <see cref="SheetTitle"/>.</summary>
+        internal const string SheetLine = "What every drawing sheet prints in its title block and notes.";
 
         // v26's fixed row: the shortest lap the schedule takes, rule K-03 (PilePreferences.MinimumLap; review-v26.html:607).
         // Its Source names the code clause a user can look up; the rule's id is never shown (#1022 -7883720469).
@@ -33,7 +38,7 @@ namespace mbi.rebarx.ui
         internal static readonly string LapSource = "The engineer; at least " + MinimumLapValue + " " + MinimumLapUnit;
 
         /// <summary>
-        /// The three sections, in v26's order, with v26's Source words where it gives them (review-v26.html:601), in sentence
+        /// The four sections, v26's three in its order, then the drawing sheet's, with v26's Source words where it gives them (review-v26.html:601), in sentence
         /// case, with no internal code: an issue number or a rule's id is never a user's word (#1022, B1 and -7883720469). A
         /// Source that holds only while the value is the default says so ("Default: …"). The rest are blank until #296
         /// writes the window's words (#1022, D1).
@@ -68,6 +73,14 @@ namespace mbi.rebarx.ui
                 Row(PileTables.Embedment),
                 Row(PileTables.Projection),
                 Row(PileTables.KeyPlanPiles),
+            }),
+            new RecordSection(SheetTitle, SheetLine, new[]
+            {
+                Row(RebarXTables.ProjectName),
+                Row(RebarXTables.DrawnBy),
+                Row(RebarXTables.CheckedBy),
+                Row(RebarXTables.ApprovedBy),
+                Row(RebarXTables.Notes),
             }),
         };
 

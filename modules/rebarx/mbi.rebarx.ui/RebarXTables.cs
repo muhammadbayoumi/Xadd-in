@@ -50,6 +50,27 @@ namespace mbi.rebarx.ui
         /// </summary>
         public const string Length = "Length";
 
+        /// <summary>The Settings column the drawing sheets take the project's name from (#755). A name of the reading's own.</summary>
+        public const string ProjectName = "Project";
+
+        /// <summary>The Settings column the title block takes who drew the sheet from (#755). A name of the reading's own.</summary>
+        public const string DrawnBy = "DrawnBy";
+
+        /// <summary>
+        /// The Settings column the title block takes who checked the sheet from, its REVIEW (#755, #1106 -7891703007). A name
+        /// of the reading's own.
+        /// </summary>
+        public const string CheckedBy = "CheckedBy";
+
+        /// <summary>The Settings column the title block takes who approved the sheet from (#755). A name of the reading's own.</summary>
+        public const string ApprovedBy = "ApprovedBy";
+
+        /// <summary>
+        /// The Settings column the project's notes are typed in, one note per line (#681, <see cref="ProjectNotes.Lines"/>).
+        /// A name of the reading's own.
+        /// </summary>
+        public const string Notes = "ProjectNotes";
+
         /// <summary>
         /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
         /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
@@ -92,6 +113,11 @@ namespace mbi.rebarx.ui
                 [PileTables.Embedment] = ("Embedment", Millimetres),
                 [PileTables.Cap] = ("Cap", null),
                 [PileTables.Thickness] = ("Thickness", Millimetres),
+                [ProjectName] = ("Project", null),
+                [DrawnBy] = ("Drawn by", null),
+                [CheckedBy] = ("Checked by", null),
+                [ApprovedBy] = ("Approved by", null),
+                [Notes] = ("Project notes", null),
             };
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
@@ -109,7 +135,9 @@ namespace mbi.rebarx.ui
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
                                                       + " unless it gives its own. The longitudinal bars that reach the cut-off run "
                                                       + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
-                                                      + Header(PileTables.Embedment) + "; a blank one by none.",
+                                                      + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
+                                                      + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
+                                                      + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes.",
                            new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
@@ -132,6 +160,13 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
                 // A new project starts with 75 mm, the example the owner approved (#788 item 3; #344 issuecomment-7759859077).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
+                // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
+                // values are #1106's (its blocks, -7891703007).
+                Text(ProjectName),
+                Text(DrawnBy),
+                Text(CheckedBy),
+                Text(ApprovedBy),
+                Text(Notes),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -300,6 +335,10 @@ namespace mbi.rebarx.ui
 
         private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);
+
+        /// <summary>An optional text column, which creation writes <paramref name="start"/> in (blank by default).</summary>
+        private static Column Text(string core, CellValue start = default(CellValue))
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false), start);
 
         /// <summary>
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the
