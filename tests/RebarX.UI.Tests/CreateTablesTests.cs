@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -153,6 +155,74 @@ namespace RebarX.UI.Tests
                 Assert.Equal("RebarX created its tables without the in-cell lists of RebarX_Piles[Type], RebarX_Settings[Grade].", warning);
                 Assert.Empty(context.Warned);
                 Assert.Equal(RebarXContent.PileTypesPage, Pages(content).First().Id);
+            }
+        }
+
+        [Fact]
+        public void A_single_choice_list_left_out_is_logged_too()
+        {
+            var context = new Context();
+            var reader = new Reader();
+            var creation = new Creation
+            {
+                Into = reader,
+                Answer = TableCreationResult.Created(AllNames(), new[] { RebarXTables.Settings.DefaultName }, null, null,
+                                                     new[] { "RebarX_Piles[Type]" }),
+            };
+            using (var content = new RebarXContent(context, reader, workbook: Workbook, creation: creation))
+            {
+                Assert.True(Press(Pile(content)));
+                Assert.Equal("RebarX created its tables without the in-cell lists of RebarX_Piles[Type].", Assert.Single(context.Warnings));
+                Assert.Empty(context.Warned);
+            }
+        }
+
+        [Fact]
+        public void Run_refuses_when_it_cannot_run()
+        {
+            var creation = new Creation();
+            Assert.Throws<InvalidOperationException>(() => new RebarXCreate(null, Workbook).Run());
+            Assert.Throws<InvalidOperationException>(() => new RebarXCreate(creation, null).Run());
+            Assert.Empty(creation.Calls);
+        }
+
+        // ---- The press gives the window what Choose element needs ----
+
+        [Fact]
+        public async Task A_press_gives_its_window_the_hosts_table_creation()
+        {
+            var creation = new Creation();
+            var shell = new Shell();
+            var module = new RebarXModule();
+            module.Initialize(new Host(shell, creation, new Reader()));
+            var workbook = new WorkbookRef("wb-2", "Bridges.xlsx");
+
+            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, workbook, IntPtr.Zero), CancellationToken.None);
+
+            // The window's content, as the shell makes it for the press.
+            using (IShellContent content = Assert.Single(shell.Opens).Factory.Create(null))
+            {
+                PageAction pile = Assert.Single(Assert.Single(content.Content.Groups.Single().Elements.Single().Pages).EmptyChoice.Items);
+                Assert.True(Press(pile));
+
+                // The creation goes to the press's workbook, by the host's service.
+                Assert.Same(workbook, Assert.Single(creation.Calls).Workbook);
+            }
+        }
+
+        [Fact]
+        public async Task A_host_without_table_creation_opens_the_window_with_Pile_inactive()
+        {
+            var shell = new Shell();
+            var module = new RebarXModule();
+            module.Initialize(new Host(shell, null, new Reader()));
+
+            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, Workbook, IntPtr.Zero), CancellationToken.None);
+
+            using (IShellContent content = Assert.Single(shell.Opens).Factory.Create(null))
+            {
+                PageAction pile = Assert.Single(Assert.Single(content.Content.Groups.Single().Elements.Single().Pages).EmptyChoice.Items);
+                Assert.False(Press(pile));
             }
         }
 
@@ -350,6 +420,59 @@ namespace RebarX.UI.Tests
                 if (Into != null && Answer.Status == TableCreationStatus.Created) Into.Add(schemas.Select(t => Example.Table(t.TableId)));
                 return Answer;
             }
+        }
+
+        /// <summary>The shell as RebarX's entry reaches it: it records each window it is asked to open.</summary>
+        private sealed class Shell : IShell
+        {
+            public List<(IShellContentFactory Factory, WorkbookRef Workbook)> Opens { get; } = new List<(IShellContentFactory, WorkbookRef)>();
+
+            public void OpenOrActivate(IShellContentFactory factory, WorkbookRef workbook) => Opens.Add((factory, workbook));
+        }
+
+        /// <summary>
+        /// The host as RebarX's entry asks it: its shell, the reader of its workbooks' tables, and the table creation the test
+        /// gives. A service it has none of answers false.
+        /// </summary>
+        private sealed class Host : IModuleHost
+        {
+            private readonly IWorkbookTableCreation _creation;
+            private readonly Reader _reader;
+
+            public Host(IShell shell, IWorkbookTableCreation creation, Reader reader)
+            {
+                Shell = shell;
+                _creation = creation;
+                _reader = reader;
+            }
+
+            public IModuleLog Log => null;
+            public IDialogs Dialogs => null;
+            public IUiDispatcher Ui => null;
+            public CancellationToken ShutdownToken => CancellationToken.None;
+            public Version HostVersion { get; } = new Version(1, 0, 1, 0);
+            public IShell Shell { get; }
+
+            public bool TryGetService<T>(out T service) where T : class
+            {
+                if (typeof(T) == typeof(IWorkbookTables)) service = (T)(object)new Tables(_reader);
+                else if (typeof(T) == typeof(IWorkbookTableCreation)) service = _creation as T;
+                else service = null;
+                return service != null;
+            }
+        }
+
+        /// <summary>The host's read of a workbook's tables: the one reader the test gave, whichever workbook is asked for.</summary>
+        private sealed class Tables : IWorkbookTables
+        {
+            private readonly ITableReader _reader;
+
+            public Tables(ITableReader reader)
+            {
+                _reader = reader;
+            }
+
+            public ITableReader ReaderFor(WorkbookRef workbook) => _reader;
         }
 
         /// <summary>The window's side as far as the press reaches it: its log's warnings, its Warn dialogs and its redraws.</summary>
