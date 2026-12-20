@@ -79,7 +79,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Marks a cell as waiting for Excel, or ends the mark. False when the grid no longer shows the row. The first wait,
-        /// when nothing waited before, is said once ("Waiting for Excel").
+        /// when nothing waited before, is said once ("Waiting for Excel"). Under a contrast theme the cell keeps room for its frame
+        /// while it waits (#147 S4), its column for the frame's trailing width.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The editor has no such column.</exception>
@@ -90,6 +91,8 @@ namespace mbi.platform.window
             bool waitedBefore = AnyWaiting;
             if (pending) _pending.Add(cell);
             else _pending.Remove(cell);
+            RoomForColumn(cell.OwningColumn, takeBack: false);
+            PadCell(cell);
             cell.ToolTipText = ToolTipOf(cell.ColumnIndex, cell.RowIndex) ?? string.Empty;
             InvalidateCell(cell);
             if (pending && !waitedBefore) Announce(_words.Waiting);
@@ -239,6 +242,9 @@ namespace mbi.platform.window
             row.Set(name, excelValue);
             cell.Value = excelValue;
             _pending.Remove(cell);
+            // The frame's room goes with the wait (#147 S4); RefreshCell below gives the glyph its room.
+            RoomForColumn(cell.OwningColumn, takeBack: false);
+            PadCell(cell);
             SetAnswer(row, name, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
             RefreshCell(cell);
             Recompute();
@@ -339,7 +345,13 @@ namespace mbi.platform.window
             foreach (KeyValuePair<TableEditorRow, List<string>> row in waits.Cells)
             {
                 if (!_gridRowOf.ContainsKey(row.Key)) continue;
-                foreach (string header in row.Value) _pending.Add(CellOf(row.Key, header));
+                foreach (string header in row.Value)
+                {
+                    DataGridViewCell cell = CellOf(row.Key, header);
+                    _pending.Add(cell);
+                    RoomForColumn(cell.OwningColumn, takeBack: false);
+                    PadCell(cell);
+                }
             }
             foreach (KeyValuePair<TableEditorRow, Dictionary<string, Mark>> answers in _answers)
             {
@@ -546,7 +558,13 @@ namespace mbi.platform.window
             if (IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
             foreach (DataGridViewCell cell in gridRow.Cells)
             {
-                _pending.Remove(cell);
+                // While the cell is still the grid's (#147 S4): its own room goes, its column keeps its room, as it keeps a gone
+                // glyph's (#147 round 7).
+                if (_pending.Remove(cell))
+                {
+                    RoomForColumn(cell.OwningColumn, takeBack: false);
+                    PadCell(cell);
+                }
                 _findings.Remove(cell);
                 if (_refusal == cell) ClearRefusal();
             }
