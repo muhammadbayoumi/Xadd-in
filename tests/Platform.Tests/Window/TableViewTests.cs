@@ -227,9 +227,15 @@ namespace Platform.Tests.Window
                 table.PerformLayout();
                 Assert.Equal(caption.Bottom, table.Editor.Top);
 
+                // Cleared, the heading takes no room: the grid moves up to the top, and the height a page gives the table drops by
+                // the heading's (Visible itself reads false on a window never shown, so it proves nothing here).
+                Size wide = new Size(4000, 0);
+                int headed = table.GetPreferredSize(wide).Height;
                 table.Caption = "";
                 Assert.Null(table.Caption);
-                Assert.False(caption.Visible);
+                table.PerformLayout();
+                Assert.Equal(0, table.Editor.Top);
+                Assert.Equal(headed - caption.Height, table.GetPreferredSize(wide).Height);
             });
         }
 
@@ -273,6 +279,43 @@ namespace Platform.Tests.Window
                 // Narrower than its columns: the horizontal scroll bar is counted too.
                 Assert.Equal(two + table.CaptionControl.Height + SystemInformation.HorizontalScrollBarHeight,
                              table.GetPreferredSize(new Size(10, 0)).Height);
+            });
+        }
+
+        [Fact]
+        public void A_dpi_change_lays_a_stacked_page_out_once_not_once_a_row()
+        {
+            // #987's gate, performance MUST-1: a DPI change sets every row's height, one RowHeightChanged each.
+            With(Light, (window, view, table) =>
+            {
+                using (var stack = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 1, Width = 4000 })
+                {
+                    stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                    stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    table.Parent.Controls.Add(stack);
+                    TableView stacked = view.CreateTable(Piles);
+                    stacked.AutoSize = true;
+                    stacked.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                    stack.Controls.Add(stacked, 0, 0);
+                    IntPtr made = stacked.Handle;
+                    // Bind lays the page out itself (#987's gate, tests SHOULD-2): no PerformLayout here.
+                    stacked.Bind(Read(Enumerable.Range(1, 40).Select(i => new[] { CellValue.FromText("P" + i), CellValue.FromNumber(i) }).ToArray()));
+                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
+                    Application.DoEvents();
+
+                    int layouts = 0;
+                    stack.Layout += (s, e) => layouts++;
+                    int rowEvents = 0;
+                    stacked.Editor.RowHeightChanged += (s, e) => rowEvents++;
+                    int before = stacked.Height;
+                    ChangeDpi(window, 144);
+                    Application.DoEvents();
+
+                    Assert.Equal(40, rowEvents);
+                    Assert.InRange(layouts, 1, 6);
+                    Assert.True(stacked.Height > before, "the rows grew at 144 DPI");
+                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
+                }
             });
         }
 

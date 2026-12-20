@@ -36,6 +36,10 @@ namespace mbi.platform.window
         // The heading over the grid, made at the first caption; its font is the table's, in semibold.
         private Label _caption;
         private Font _captionFont;
+        // A relayout of the page is posted and not yet run: the rows that change meanwhile need no other.
+        private bool _relayoutPending;
+        // ApplyDpi is sizing the grid, and lays the page out once when it is done.
+        private bool _applyingDpi;
 
         /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
         /// <param name="schema">The table.</param>
@@ -58,8 +62,10 @@ namespace mbi.platform.window
                 PlaceEmpty();
                 Parent?.PerformLayout();
             };
-            // A row that grows (a font, a DPI, the grid sizing its rows once shown) changes the height a page gives the table.
-            _editor.RowHeightChanged += (s, e) => Parent?.PerformLayout();
+            // A row that grows (a font, the grid sizing its rows once shown) changes the height a page gives the table. The
+            // grid sets each row's height in turn, so the page is laid out once, after them, not once a row (#987's gate,
+            // performance MUST-1); a DPI change lays it out itself (ApplyDpi).
+            _editor.RowHeightChanged += (s, e) => RelayoutSoon();
             ApplyDpi(dpi);
         }
 
@@ -205,13 +211,45 @@ namespace mbi.platform.window
         internal void ApplyDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
-            _editor.ApplyDpi(_dpi);
-            Font old = _font;
-            _font = PageArea.NewFont(_dpi);
-            LookCaption();
-            RemakeEmpty();
-            old?.Dispose();
-            Parent?.PerformLayout();
+            // The grid sets every row's height: the page and the table wait, and are laid out once at the end (#987's gate,
+            // performance MUST-1: once a row was O(rows^2) on the UI thread for a stacked page).
+            Control parent = Parent;
+            parent?.SuspendLayout();
+            SuspendLayout();
+            _applyingDpi = true;
+            try
+            {
+                _editor.ApplyDpi(_dpi);
+                Font old = _font;
+                _font = PageArea.NewFont(_dpi);
+                LookCaption();
+                RemakeEmpty();
+                old?.Dispose();
+            }
+            finally
+            {
+                _applyingDpi = false;
+                ResumeLayout(false);
+                PerformLayout();
+                if (parent != null)
+                {
+                    parent.ResumeLayout(false);
+                    parent.PerformLayout();
+                }
+            }
+        }
+
+        // Posts one relayout of the page for the rows that change now. Before the handle is made nothing is posted: the
+        // table's first layout sizes it.
+        private void RelayoutSoon()
+        {
+            if (_applyingDpi || _relayoutPending || !IsHandleCreated) return;
+            _relayoutPending = true;
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                _relayoutPending = false;
+                if (!IsDisposed) Parent?.PerformLayout();
+            }));
         }
 
         /// <inheritdoc />
