@@ -21,6 +21,18 @@ namespace mbi.platform.window
         private readonly Func<int> _dpi;
         private readonly bool _dropDownEdge;
 
+        /// <summary>
+        /// Raised as an item's icon is drawn, with where it went: its left edge in its strip's coordinates. B1b lines its
+        /// icon column up with B1a's this way, from where WinForms actually lays B1a's icons out (#1027).
+        /// </summary>
+        internal event Action<ToolStripItem, int> IconPlaced;
+
+        /// <summary>
+        /// Raised as an item's words are drawn, with where their box starts in its strip's coordinates, drawn with the
+        /// strip's own text format: B1b starts its rows' words there (#1027).
+        /// </summary>
+        internal event Action<ToolStripItem, int> WordsPlaced;
+
         /// <summary>The tag of a menu item whose words take the pack's destructive colour while it is active (G1's Delete).</summary>
         internal static readonly object Destructive = new object();
 
@@ -116,6 +128,7 @@ namespace mbi.platform.window
             // (Supabase's CollapseButton), or HighlightText over Highlight in a contrast theme (WCAG 2.2, 1.4.11).
             Image image = e.Item.Image;
             if (image == null) return;
+            if (!(e.Item is AccountButton)) IconPlaced?.Invoke(e.Item, e.Item.Bounds.Left + e.ImageRectangle.Left);
             if (e.Item is AccountButton account)
             {
                 // B2's avatar is a picture of who is signed in, not an icon: it keeps its own colours under the pointer, and
@@ -153,6 +166,7 @@ namespace mbi.platform.window
                 DrawAccountWords(e, account);
                 return;
             }
+            WordsPlaced?.Invoke(e.Item, e.Item.Bounds.Left + e.TextRectangle.Left);
             if (!e.Item.Enabled)
             {
                 // WinForms' base renderer swaps a disabled item's words to SystemColors.GrayText whatever TextColor says

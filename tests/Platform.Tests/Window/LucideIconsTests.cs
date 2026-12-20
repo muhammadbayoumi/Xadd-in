@@ -16,7 +16,7 @@ namespace Platform.Tests.Window
     /// </summary>
     public class LucideIconsTests
     {
-        public static IEnumerable<object[]> Cases() => Of("menu", "panel-left", "list", "upload", "ellipsis", "rotate-cw");
+        public static IEnumerable<object[]> Cases() => Of("menu", "panel-left", "list", "upload", "ellipsis", "rotate-cw", "rebarx");
 
         // Diagonal strokes: GDI+ never covers a pixel of a 1 to 1.5 px diagonal fully, so no snap lifts them (#695).
         public static IEnumerable<object[]> Diagonals() => Of("chevron-left", "chevron-right", "chevron-down");
@@ -289,6 +289,33 @@ namespace Platform.Tests.Window
             yield return new object[] { "trash-2", 2, 8f, 2f, 16f, 6f };
             yield return new object[] { "trash-2", 3, 10f, 11f, 10f, 17f };
             yield return new object[] { "trash-2", 4, 14f, 11f, 14f, 17f };
+            // RebarX's mark (#1027): the bars, then the broken mass, whose quadratic curves stay inside its 3-21 box.
+            yield return new object[] { "rebarx", 0, 2f, 6.5f, 16.6f, 6.5f };
+            yield return new object[] { "rebarx", 1, 2f, 10.5f, 13.6f, 10.5f };
+            yield return new object[] { "rebarx", 2, 6.5f, 2f, 6.5f, 14.4f };
+            yield return new object[] { "rebarx", 3, 11f, 2f, 11f, 12.6f };
+            yield return new object[] { "rebarx", 4, 3f, 3f, 21f, 21f };
+        }
+
+        // SVG's quadratic curve, absolute and relative, becomes the cubic with its control points two thirds of the way to the
+        // one control point (SVG 1.1, 8.3.7): RebarX's mark is the first icon that uses it (#1027).
+        [Theory]
+        [InlineData("M3 6Q9 0 15 6")]
+        [InlineData("M3 6q6-6 12 0")]
+        public void A_quadratic_curve_is_drawn_as_its_cubic(string d)
+        {
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                SvgPath.Append(path, d);
+                PointF[] p = path.PathPoints;
+                var expected = new[] { new PointF(3, 6), new PointF(7, 2), new PointF(11, 2), new PointF(15, 6) };
+                Assert.Equal(expected.Length, p.Length);
+                for (int i = 0; i < p.Length; i++)
+                {
+                    Assert.InRange(p[i].X, expected[i].X - 0.001f, expected[i].X + 0.001f);
+                    Assert.InRange(p[i].Y, expected[i].Y - 0.001f, expected[i].Y + 0.001f);
+                }
+            }
         }
 
         [Theory]
