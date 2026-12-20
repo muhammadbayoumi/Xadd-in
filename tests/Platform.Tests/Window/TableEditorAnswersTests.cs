@@ -311,6 +311,8 @@ namespace Platform.Tests.Window
                 Assert.Equal(2, rekeyed);
                 Assert.Same(a01, editor.FindRow("A-02"));
                 Assert.Same(a02, editor.FindRow("A-01"));
+                Assert.Equal(a02Row, a01.SheetRow);
+                Assert.Equal(a01Row, a02.SheetRow);
 
                 editor.Bind(Read(
                     new[] { T("A-01"), T("P2"), N(2), CellValue.Empty },
@@ -364,6 +366,12 @@ namespace Platform.Tests.Window
                 Assert.Equal("Error: Off the grid.", length.OwningRow.ErrorText);
                 Assert.True(editor.Columns["Easting"].DefaultCellStyle.Padding.Right > 0);
 
+                // The row takes its gravest finding's colour, not its first on screen's.
+                TableEditorRow a01 = editor.FindRow("A-01");
+                editor.SetFinding(a01, "Length", Severity.Error, "Too long.");
+                editor.SetFinding(a01, "Easting", Severity.Warning, "Near the edge.");
+                Assert.Equal(editor.Colours.Error, editor.Format(editor.Cell("A-01", "Pile")).ForeColor);
+
                 editor.ClearFindings();
                 Assert.Equal(string.Empty, length.ErrorText);
                 Assert.Equal(string.Empty, length.OwningRow.ErrorText);
@@ -392,6 +400,26 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void ClearFindings_takes_a_column_header_s_glyph_away()
+        {
+            TableSnapshot read = Read(new[] { "Pile", "Type", "Easting" }, new[] { T("A-01"), T("P1"), N(1) });
+            With(editor =>
+            {
+                Assert.StartsWith("Warning: ", editor.Columns["Length"].HeaderCell.ErrorText);
+                editor.ClearFindings();
+                Assert.Equal(string.Empty, editor.Columns["Length"].HeaderCell.ErrorText);
+            }, read);
+        }
+
+        [Fact]
+        public void Each_row_role_has_its_own_colour()
+        {
+            TableEditorColours colours = TableEditorColours.From(PackRegistry.ClayLight);
+            Assert.NotEqual(colours.Added, colours.Deleted);
+            Assert.NotEqual(colours.Warning, colours.Error);
+        }
+
+        [Fact]
         public void A_conflict_shows_Excel_s_value_and_stays_across_a_read_until_the_user_changes_the_cell()
         {
             With(editor =>
@@ -401,6 +429,7 @@ namespace Platform.Tests.Window
                 Assert.True(editor.ShowConflict(a01, "Easting", N(8), "Changed in Excel."));
                 DataGridViewCell easting = editor.Cell("A-01", "Easting");
                 Assert.Equal(N(8), easting.Value);
+                Assert.Equal(N(8), a01["Easting"]);
                 Assert.Equal("Error: Changed in Excel.", easting.ErrorText);
                 Assert.NotEqual("Waiting for Excel", easting.ToolTipText);
 
