@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="486" viewBox="0 0 440 486" font-family="monospace">
+<title>A lap stretch hatched at 45°, 6 DIP apart (#141 phase 2)</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="body" data-role="drawing.concrete" data-hit-priority="0">
+<path d="M28,388 58,388 58,28 28,28Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete"/>
+<defs><pattern id="hatch-1f5fbf" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#1f5fbf" stroke-width="1"/></pattern></defs>
+<path d="M28.6,208 57.4,208 57.4,178 28.6,178Z" fill-rule="evenodd" fill="url(#hatch-1f5fbf)" data-fill-role="drawing.lap" data-fill-pattern="Hatch45"/>
+</g>
+<g data-layer="bars" data-role="drawing.bar.1" data-hit-priority="0">
+<polyline points="33.1,388 33.1,28" fill="none" stroke="#b4441b" stroke-width="2.5" stroke-linejoin="round" data-role="drawing.bar.1"/>
+<polyline points="52.9,388 52.9,28" fill="none" stroke="#b4441b" stroke-width="2.5" stroke-linejoin="round" data-role="drawing.bar.1"/>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="28" y="28" width="30" height="360"/>
+<rect x="28.6" y="178" width="28.8" height="30"/>
+<rect x="33.1" y="28" width="0" height="360"/>
+<rect x="52.9" y="28" width="0" height="360"/>
+</g>
+<text x="28" y="422" font-size="12" fill="#2b2b2b">A lap stretch hatched at 45°, 6 DIP apart (#141 phase</text>
+<text x="28" y="438" font-size="12" fill="#2b2b2b">2)</text>
+<text x="28" y="454" font-size="11" fill="#6b6b6b">extents [-0.5, 0 .. 0.5, 12] m; local origin (0, 0);</text>
+<text x="28" y="470" font-size="11" fill="#6b6b6b">vertical exaggeration 1; bounds dashed</text>
+</svg>

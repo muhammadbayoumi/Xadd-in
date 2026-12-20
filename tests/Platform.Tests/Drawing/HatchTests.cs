@@ -63,13 +63,13 @@ namespace Platform.Tests.Drawing
 
         [Theory]
         [InlineData(96, 1.0)]
-        [InlineData(144, 1.5)]
-        public void A_hatch_draws_lines_6_DIP_apart_in_full_colour(int dpi, double line)
+        [InlineData(144, 2.13)]
+        public void A_hatch_draws_lines_6_DIP_apart_in_full_colour(int dpi, double ink)
         {
             // A line rising at 45° meets a row 6 x sqrt(2) px from the last, 8.49 at 96 DPI and 12.73 at 144, where a DIP is
-            // 1.5 px; and crosses the row `line` x sqrt(2) px long. A pixel counts as inked from half the bar's colour: the
-            // translucent fill, 35 % of it, has a green of about 186 where half is 158, so it leaves no run.
-            double apart = 6 * Math.Sqrt(2) * dpi / 96, crossing = line * Math.Sqrt(2);
+            // 1.5 px. A pixel counts as inked from half the bar's colour: the translucent fill, 35 % of it, has a green of
+            // about 186 where half is 158, so it leaves no run.
+            double apart = 6 * Math.Sqrt(2) * dpi / 96;
             using (Bitmap hatched = Draw(Scene(Square(FillPattern.Hatch45)), new Point2(0, 0), dpi))
             using (Bitmap solid = Draw(Scene(Square(FillPattern.Solid)), new Point2(0, 0), dpi))
             {
@@ -85,12 +85,15 @@ namespace Platform.Tests.Drawing
                 Color darkest = Enumerable.Range(12, 77).Select(x => hatched.GetPixel(x, 50)).OrderBy(c => c.G).First();
                 Assert.True(BarHued(darkest), "The most inked pixel, " + darkest + ", is not the bar's colour.");
 
-                // 1 DIP wide: the ink summed across a run, with a pixel on each side, is the length of the line's crossing.
+                // 1 DIP wide: the ink across one run, with a pixel on each side. At 144 DPI the pen is 1.51 px, which crosses
+                // a row 1.51 x sqrt(2) = 2.13 px of ink long. At 96 DPI GDI+ draws a pen of 1 px as a hairline, as
+                // SceneRenderer.Least says of 1.5 px: a line crosses a row with 1.00 px of ink, not the 1.41 of a 1 px stroke
+                // at 45°, and its most inked pixel is about 70 % bar.
                 foreach (int start in starts)
                 {
-                    double ink = 0;
-                    for (int x = start - 1; x <= start + 3; x++) ink += Coverage(hatched.GetPixel(x, 50));
-                    Assert.InRange(ink, 0.85 * crossing, 1.15 * crossing);
+                    double across = 0;
+                    for (int x = start - 1; x <= start + 3; x++) across += Coverage(hatched.GetPixel(x, 50));
+                    Assert.InRange(across, 0.9 * ink, 1.1 * ink);
                 }
 
                 Assert.Empty(Runs(solid, 50, 12, 88));
@@ -165,7 +168,8 @@ namespace Platform.Tests.Drawing
             // The lines are in phase with the scene's origin, where it falls on the device, so they move with the drawing. The
             // second view is centred (across, up) metres from the first: the drawing moves `across` px left and up x ve px
             // down, so the first view's pixel (x, 50) is the second's (x - across, 50 + up x ve). At (-10, 0) that is pixel
-            // x + 10 on row 50. Lines in phase with the device instead would stand still, 10 px being 1.5 lines off.
+            // x + 10 on row 50. Lines in phase with the device instead would stand still, and the two views would put them
+            // 1.5 px or more apart.
             Scene scene = Scene(Square(FillPattern.Hatch45), ve);
             using (Bitmap first = Draw(scene, new Point2(0, 0), 96, ve))
             using (Bitmap second = Draw(scene, new Point2(across, up), 96, ve))
@@ -272,25 +276,17 @@ namespace Platform.Tests.Drawing
         }
 
         // Where the runs on a row start, their first pixel from `from` to `to`. A run is a stretch of inked pixels with the
-        // paper on both sides.
+        // paper on both sides: each is bounded by a pixel that is not inked, so the paper shows in more than half of it.
+        // Anti-aliasing leaves the pixel beside a line up to about 40 % inked, which is why the bound is read from the ink.
         private static List<int> Runs(Bitmap picture, int row, int from, int to)
         {
             var starts = new List<int>();
-            int first = -1;
+            bool inRun = false;
             for (int x = 0; x < picture.Width; x++)
             {
-                if (Inked(picture.GetPixel(x, row)))
-                {
-                    if (first < 0) first = x;
-                    continue;
-                }
-
-                if (first > 0 && first >= from && first <= to && Near(picture.GetPixel(first - 1, row), Paper) && Near(picture.GetPixel(x, row), Paper))
-                {
-                    starts.Add(first);
-                }
-
-                first = -1;
+                bool inked = Inked(picture.GetPixel(x, row));
+                if (inked && !inRun && x >= from && x <= to) starts.Add(x);
+                inRun = inked;
             }
 
             return starts;
