@@ -252,6 +252,8 @@ namespace Modules.Tests
             Assert.Equal(new[] { "B" }, made.PresentTables);
             Assert.Equal(new[] { "B" }, made.RowsNotWritten);
             Assert.Equal(new[] { "B" }, blocked.PresentTables);
+            Assert.Equal(new[] { "B" }, blocked.RowsNotWritten);
+            Assert.Equal(new[] { "B" }, failed.PresentTables);
             Assert.Equal(new[] { "Mod A" }, blocked.SheetsTaken);
             Assert.Equal(new[] { "Mod A" }, blocked.NamesTaken);
             Assert.Equal(new[] { "Mod C" }, failed.SheetsLeft);

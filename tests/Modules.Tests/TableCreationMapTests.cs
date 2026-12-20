@@ -122,6 +122,23 @@ namespace Modules.Tests
         }
 
         [Fact]
+        public void A_present_table_given_no_rows_is_present_and_not_listed_as_rows_not_written()
+        {
+            // B is present and given no rows: every ending that had a plan names it present, and none as rows not written.
+            TableCreationPlan plan = Plan(BPresent, "a");
+
+            TableCreationResult created = TableCreationMap.From(Host(ExcelTableCreationStatus.Created, plan));
+            TableCreationResult blocked = TableCreationMap.From(Host(ExcelTableCreationStatus.Blocked, plan, TableCreationBlock.StructureProtected));
+            TableCreationResult failed = TableCreationMap.From(Host(ExcelTableCreationStatus.Failed, plan, error: new InvalidOperationException("x")));
+
+            foreach (TableCreationResult result in new[] { created, blocked, failed })
+            {
+                Assert.Equal(new[] { "Mod_B" }, result.PresentTables);
+                Assert.Empty(result.RowsNotWritten);
+            }
+        }
+
+        [Fact]
         public void Created_carries_the_choice_lists_left_out()
         {
             TableCreationResult result = TableCreationMap.From(Host(ExcelTableCreationStatus.Created, Plan(Empty),
