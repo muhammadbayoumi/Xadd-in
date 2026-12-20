@@ -81,7 +81,7 @@ namespace Platform.Tests.Drawing
 
             ArgumentOutOfRangeException far = Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), offset: 2e9));
             Assert.Equal("offset", far.ParamName);
-            Assert.StartsWith("The offset is within " + Scene.MostCoordinate + " m either way.", far.Message);
+            Assert.StartsWith("The offset is within " + mbi.platform.drawing.Scene.MostCoordinate + " m either way.", far.Message);
 
             Assert.Equal("text", Assert.Throws<ArgumentException>(() => Make(P(-40, 0), P(40, 0), text: "  ")).ParamName);
             Assert.Equal("size", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), size: 0)).ParamName);
@@ -101,10 +101,10 @@ namespace Platform.Tests.Drawing
 
             // Sized in metres, the text's box joins the bounds, as a world-sized label's does: about the middle of the
             // line, (1, -1), a box 2 characters 0.15 m wide and one line 0.15 m tall reaches the diagonal, 0.335410197 m.
-            // Placed away, the box lies about where the text is put.
+            // Placed away, the box lies about where the text is put, (1, 3), and the line's ends are still the bottom.
             PrimitiveTests.AssertBounds(new Bounds(0, -1.335410197, 2, 0),
                                        Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1, unit: SizeUnit.World).Bounds, 1e-9);
-            PrimitiveTests.AssertBounds(new Bounds(0, -1.335410197, 2, 3.335410197),
+            PrimitiveTests.AssertBounds(new Bounds(0, -1, 2, 3.335410197),
                                        Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1, unit: SizeUnit.World, textAt: P(1, 3)).Bounds, 1e-9);
         }
 
@@ -152,7 +152,7 @@ namespace Platform.Tests.Drawing
                 Assert.True(Near(picture.GetPixel(88, 68), Paper), "Pixel (88, 68), off the ticks, is " + picture.GetPixel(88, 68) + ".");
                 Assert.True(Near(picture.GetPixel(92, 72), Paper), "Pixel (92, 72), off the ticks, is " + picture.GetPixel(92, 72) + ".");
 
-                // The text, "80" centred on (50, 70): its digits stand from about row 66 to row 76, so the window round
+                // The text, "80" centred on (50, 70): its digits stand from row 65 to row 75 here, so the window round
                 // them holds ink off the line's row, which the line alone would ink.
                 int onRow = 0, offRow = 0;
                 for (int x = 40; x <= 60; x++)
@@ -167,6 +167,17 @@ namespace Platform.Tests.Drawing
 
                 Assert.True(onRow + offRow > 0, "No pixel from (40, 62) to (60, 78) is inked.");
                 Assert.True(offRow > 0, "The window's ink is all on the line's row: the text is not drawn.");
+
+                // Over a halo: its band knocks the line out where no glyph covers it, so somewhere across the text, which
+                // spans about x = 43 to x = 56, the line's own row is the paper. Without the halo the line would ink
+                // every pixel of it.
+                int knocked = 0;
+                for (int x = 42; x <= 57; x++)
+                {
+                    if (Near(picture.GetPixel(x, 70), Paper)) knocked++;
+                }
+
+                Assert.True(knocked > 0, "No pixel of the line's row across the text is the paper: the halo knocks nothing out.");
             }
         }
 
@@ -188,13 +199,13 @@ namespace Platform.Tests.Drawing
                 Near(Selected, picture.GetPixel(20, 70), 20, "Pixel (20, 70), on the line,");
                 Near(Selected, picture.GetPixel(10, 60), 20, "Pixel (10, 60), on an extension line,");
 
-                // A tick too. The selection's red lies 88 above its green, the ink's 1 above and the paper's 1, so a pixel
-                // the selection covers by half already has 40 between the two.
+                // A tick too. The selection's red lies 88 above its green, the ink's 0 and the paper's 1, so a pixel the
+                // selection covers by half has 40 between the two.
                 Assert.True(picture.GetPixel(7, 72).R - picture.GetPixel(7, 72).G >= 40,
                             "Pixel (7, 72), on a tick, is " + picture.GetPixel(7, 72) + ".");
 
-                // The text, above the line: a glyph's stem is about 1.3 px wide at 14 px to the em, so no pixel of it is
-                // quite the selection's own colour; its hue is read instead.
+                // The text too, above the line, where nothing else is drawn. It is read by hue for the same reason: a
+                // glyph covers one pixel whole and its neighbour by a share.
                 bool text = false;
                 for (int x = 40; x <= 60 && !text; x++)
                 {
@@ -204,15 +215,17 @@ namespace Platform.Tests.Drawing
 
                 Assert.True(text, "No pixel under the text, above the line, carries the selection's colour.");
 
-                // The highlight wears no halo (#1101), so the line shows under the text where no glyph covers it: pixels
-                // of the line's own row between the text's ends are the selection's colour itself.
+                // The highlight wears no halo (#1101), so the line shows under the text. Line and text are both the
+                // selection's colour, so every pixel of the line's row across the text, from about x = 42 to x = 57, is
+                // that colour itself; a halo would knock the line out under the letters and leave only what a glyph
+                // covers whole.
                 int bare = 0;
-                for (int x = 40; x <= 60; x++)
+                for (int x = 42; x <= 57; x++)
                 {
-                    if (Near(Selected, picture.GetPixel(x, 70), 20)) bare++;
+                    if (Near(Selected, picture.GetPixel(x, 70))) bare++;
                 }
 
-                Assert.True(bare >= 2, bare + " pixels of the line show under the text on row 70.");
+                Assert.True(bare >= 8, bare + " of the 16 pixels across the text on row 70 are the selection's colour.");
             }
         }
 
