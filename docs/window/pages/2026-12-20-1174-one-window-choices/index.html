@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One mbi window: two workbooks open</title>
+<meta name="claude:search" content="A choice page for an Excel add-in's window: three options for what one window for the whole add-in means when two workbooks are open, each drawn as the windows it gives, with its owner window, cost and risk.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141413);--ink:light-dark(#141413,#f0eee6);--mute:light-dark(#5e5d59,#b0aea5);--line:light-dark(#e3e1d8,#3a3936);--acc:#d97757;--win:light-dark(#faf9f5,#1f1e1d);--cap:light-dark(#f0eee6,#2b2a27)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:28px 16px}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.08;margin:0 0 10px}
+.lead{max-width:70ch;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin-top:22px}
+.opt{border:1px solid var(--line);border-radius:12px;padding:16px}
+.opt.on{border:2px solid var(--acc)}
+h2{font-size:19px;margin:0 0 4px}.rec{color:var(--acc);font-weight:600;margin:0}
+.fig{margin:6px 0}.fig b{font-size:24px}
+svg{width:100%;height:auto}.win{fill:var(--win);stroke:var(--line)}.cap{fill:var(--cap)}
+.ct{font-size:12px;fill:var(--ink);font-weight:600}.row{font-size:12px;fill:var(--ink)}
+table{border-collapse:collapse;font-size:14px;width:100%}th{text-align:start;vertical-align:top;color:var(--mute);font-weight:500;padding:4px 8px 4px 0;width:9em}td{padding:4px 0}
+</style></head><body><main>
+<h1>One window for the whole tool: what happens with two workbooks open?</h1>
+<p class="lead">Your rule (#1174): one mbi window, not one per button. With one workbook open, all three options give one
+window, and a module's press selects its pages in the tree. They differ only when a second workbook is open.
+Today two workbooks with RebarX and StationX pressed in each give 4 windows.</p>
+<div class="grid"><section class="opt on">
+<h2>A. One window per workbook, every module inside it</h2><p class="rec">Recommended</p>
+<p class="fig"><b>1</b> window with one workbook · <b>2</b> with two</p>
+<svg viewBox="0 0 360 236" role="img" aria-label="Option A: 2 window(s) with two workbooks open"><g><rect x="12" y="12" width="336" height="98" rx="8" class="win"/><rect x="12" y="12" width="336" height="28" rx="8" class="cap"/><text x="24" y="31" class="ct">Book1.xlsx - mbiX add-in</text><text x="30" y="64" class="row">▸ RebarX</text><text x="30" y="90" class="row">▸ StationX</text></g><g><rect x="12" y="124" width="336" height="98" rx="8" class="win"/><rect x="12" y="124" width="336" height="28" rx="8" class="cap"/><text x="24" y="143" class="ct">Book2.xlsx - mbiX add-in</text><text x="30" y="176" class="row">▸ RebarX</text><text x="30" y="202" class="row">▸ StationX</text></g></svg>
+<table><tr><th>Owner window</th><td>the workbook&#x27;s Excel window, for the window&#x27;s whole life (as today)</td></tr><tr><th>Switching workbooks</th><td>each workbook keeps its own window; Book2&#x27;s window hides with Book2</td></tr><tr><th>Cost</th><td>baseline: the host drops the module from its key; no new Windows behaviour</td></tr><tr><th>Risk</th><td>none new; D-S1&#x27;s recorded limit stays (View &gt; New Window)</td></tr><tr><th>Basis</th><td>D-S1&#x27;s basis kept: Office task panes are per workbook window in SDI; owned windows as Windows documents them</td></tr></table></section><section class="opt">
+<h2>B. One window for all workbooks, following the active one</h2>
+<p class="fig"><b>1</b> window with one workbook · <b>1</b> with two</p>
+<svg viewBox="0 0 360 124" role="img" aria-label="Option B: 1 window(s) with two workbooks open"><g><rect x="12" y="12" width="336" height="98" rx="8" class="win"/><rect x="12" y="12" width="336" height="28" rx="8" class="cap"/><text x="24" y="31" class="ct">(active workbook) - mbiX add-in</text><text x="30" y="64" class="row">▸ RebarX</text><text x="30" y="90" class="row">▸ StationX</text></g></svg>
+<table><tr><th>Owner window</th><td>re-owned to the active workbook&#x27;s Excel window at every switch</td></tr><tr><th>Switching workbooks</th><td>switching to Book2 swaps every module&#x27;s pages to Book2&#x27;s</td></tr><tr><th>Cost</th><td>2-3 days more plus a spike (D-S1&#x27;s estimate for re-owning)</td></tr><tr><th>Risk</th><td>re-owning rests on documentation that contradicts itself (Window Features vs SetWindowLongPtr)</td></tr><tr><th>Basis</th><td>D-S1 option B; the owner chose A over it</td></tr></table></section><section class="opt">
+<h2>C. One window for all workbooks, a workbook level in the tree</h2>
+<p class="fig"><b>1</b> window with one workbook · <b>1</b> with two</p>
+<svg viewBox="0 0 360 176" role="img" aria-label="Option C: 1 window(s) with two workbooks open"><g><rect x="12" y="12" width="336" height="150" rx="8" class="win"/><rect x="12" y="12" width="336" height="28" rx="8" class="cap"/><text x="24" y="31" class="ct">mbiX add-in</text><text x="30" y="64" class="row">▸ Book1.xlsx › RebarX</text><text x="30" y="90" class="row">▸ Book1.xlsx › StationX</text><text x="30" y="116" class="row">▸ Book2.xlsx › RebarX</text><text x="30" y="142" class="row">▸ Book2.xlsx › StationX</text></g></svg>
+<table><tr><th>Owner window</th><td>none: an unowned window (the Log Viewer&#x27;s model)</td></tr><tr><th>Switching workbooks</th><td>Book1 and Book2 both in the tree; nothing swaps</td></tr><tr><th>Cost</th><td>a new tree level and one data source per branch</td></tr><tr><th>Risk</th><td>its own taskbar button; it falls behind Excel when Excel is clicked</td></tr><tr><th>Basis</th><td>D-S1 option C; the owner chose A over it</td></tr></table></section></div>
+</main></body></html>
