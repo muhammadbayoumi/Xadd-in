@@ -69,6 +69,27 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void An_echo_back_to_the_raised_selection_still_reaches_the_listener_that_answered_in_between()
+        {
+            var channel = new SelectionChannel();
+            var row = new PageSelection("rebarx.zones", "PC|3");
+            var cell = new PageSelection("rebarx.zones", "PC|3", column: "Length");
+            PageSelection excelShows = null;
+            // Excel shows what the others send, and answers a row with its cell at once.
+            channel.Changed += (s, e) =>
+            {
+                excelShows = e.Selection;
+                if (e.Source != SelectionSource.Excel) { excelShows = cell; channel.Select(cell, SelectionSource.Excel); }
+            };
+            // The pane shows what it is sent, and sends it back.
+            channel.Changed += (s, e) => { if (e.Source != SelectionSource.Pane) channel.Select(e.Selection, SelectionSource.Pane); };
+
+            channel.Select(row, SelectionSource.Page);
+
+            Assert.Equal(channel.Current, excelShows);
+        }
+
+        [Fact]
         public void A_repeat_of_the_current_selection_is_dropped_whoever_sends_it()
         {
             var channel = new SelectionChannel();

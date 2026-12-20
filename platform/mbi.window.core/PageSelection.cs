@@ -171,7 +171,9 @@ namespace mbi.window.core
                     raised = Current;
                     Changed?.Invoke(this, new SelectionChangedEventArgs(raised, Source.Value));
                 }
-                while (_pending && !Equals(raised, Current));
+                // Raised again even where the selection came back to the one just raised: a listener that answered in
+                // between shows its own answer until it hears the newest (#985 gate round 2).
+                while (_pending);
             }
             finally
             {
