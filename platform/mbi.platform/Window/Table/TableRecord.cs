@@ -121,10 +121,10 @@ namespace mbi.platform.window
                     value.ToolTipText = _editor.ToolTipOf(column, row) ?? string.Empty;
                     unit.Value = UnitOf(spec, value.Value as string);
                 }
-                // The values' widths are known only now: a column fitted before them cuts a choice (#1022's pictures).
-                FitColumns(part.Grid);
                 Unselect(part.Grid);
             }
+            // The values' widths are known only now: a column fitted before them cuts a choice (#1022's pictures).
+            FitColumns();
         }
 
         /// <summary>
@@ -198,8 +198,8 @@ namespace mbi.platform.window
                 part.Grid.RowTemplate.Height = rowHeight;
                 foreach (DataGridViewRow row in part.Grid.Rows) row.Height = rowHeight;
                 if (part.Grid.IsHandleCreated) part.Grid.ColumnHeadersHeight = rowHeight;
-                FitColumns(part.Grid);
             }
+            FitColumns();
             oldFont?.Dispose();
             oldHeading?.Dispose();
             PerformLayout();
@@ -300,7 +300,7 @@ namespace mbi.platform.window
             grid.HandleCreated += (s, e) =>
             {
                 grid.ColumnHeadersHeight = grid.RowTemplate.Height;
-                FitColumns(grid);
+                FitColumns();
                 // Windows sets the first cell current as the handle is made, after this event: cleared once it has.
                 grid.BeginInvoke((MethodInvoker)(() => { if (!grid.IsDisposed && !grid.Focused) Unselect(grid); }));
             };
@@ -319,12 +319,16 @@ namespace mbi.platform.window
                 ReadOnly = true,
             };
 
-        // Column, Value and Unit take their longest text; Source fills what is left.
-        private static void FitColumns(DataGridView grid)
+        // Column, Value and Unit take their longest text across every section, so the sections' columns line up (#1022's
+        // pictures); Source fills what is left. Each grid's text is measured with its handle, so a grid without one waits.
+        private void FitColumns()
         {
-            if (!grid.IsHandleCreated) return;
+            if (_parts.Any(p => !p.Grid.IsHandleCreated)) return;
             foreach (string name in new[] { ColumnName, ValueName, UnitName })
-                grid.AutoResizeColumn(grid.Columns[name].Index, DataGridViewAutoSizeColumnMode.AllCells);
+            {
+                int width = _parts.Max(p => p.Grid.Columns[name].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
+                foreach (Part part in _parts) part.Grid.Columns[name].Width = width;
+            }
         }
 
         // The table's grid's colours (TableEditor.ApplyColours), so a record reads as the table it shows.

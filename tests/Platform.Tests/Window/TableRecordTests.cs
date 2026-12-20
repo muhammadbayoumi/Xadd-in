@@ -206,6 +206,8 @@ namespace Platform.Tests.Window
                         DataGridViewColumn column = grid.Columns[name];
                         Assert.True(column.Width >= column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true), grid.Name + " " + name);
                     }
+                    // The sections' columns line up.
+                    Assert.Equal(table.Record.Grids[0].Columns[TableRecord.ValueName].Width, grid.Columns[TableRecord.ValueName].Width);
                     Assert.Null(grid.CurrentCell);
                     Assert.Empty(grid.SelectedCells.Cast<DataGridViewCell>());
                 }
