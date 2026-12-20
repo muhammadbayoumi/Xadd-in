@@ -188,9 +188,16 @@ short:
     column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806);
   - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
     (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
-    Toggle pattern;
+    Toggle pattern. In Mint it is Supabase's brand600 #097C4F when on, in both modes, since
+    Supabase's own green fails 3:1 on Mint light: «Use the darker green» (D2, #961
+    issuecomment-7884984977; the page is `docs/window/pages/2026-12-20-ws6-p5-d2-switch-green/`);
   - **the count sign** at a sidebar row's end (B1b): «علامة في نهاية الصف (مُوصى به)»,
-    because Supabase's `SidebarMenuBadge` and Fluent's `InfoBadge` agree.
+    because Supabase's `SidebarMenuBadge` and Fluent's `InfoBadge` agree;
+  - **the open section's pill** in Settings (F2), drawn through `TreeView`'s `OwnerDrawText`:
+    Claude's grey pill with the section's name in Semibold, focus as a ring in the theme's
+    focus colour, and Highlight and HighlightText on the open row in a contrast theme:
+    «الموصى به في السبعة» (#961 issuecomment-7868595598, answer 4), because Clay follows
+    Claude and Windows' own selection does not look like it;
   - **B1b's rows, whole** (#1027, 2026-12-20): drawn through `TreeView`'s `OwnerDrawAll`
     as B1a's places are, the fill across the row and the fold chevron at its end,
     because the owner found Windows' highlight on a selected row «سى جدا» and the tree
