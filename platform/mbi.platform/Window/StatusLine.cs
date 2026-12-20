@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.window.core;
@@ -23,6 +21,9 @@ namespace mbi.platform.window
         private readonly ToolStripStatusLabel _line;
         // E2's strip items in the line's order, each holding its status item in its Tag.
         private readonly List<ToolStripItem> _items = new List<ToolStripItem>();
+        // What a press on an item that opens something calls: the open given at the last ShowItems, which a kept button reads
+        // as it is pressed.
+        private Action<StatusItem> _open;
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
 
@@ -78,12 +79,16 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Shows E2: the open page's status items after E1, in their order, or none. The items shown before are taken out
-        /// and their icons freed, and one strip item is made for each, named by the item's id and keeping it in its
-        /// <see cref="ToolStripItem.Tag"/>. An item that carries an action is a button whose press presses it, then reads
-        /// the items again; one that opens a tab or a page is a button whose press hands it to <paramref name="open"/>; one
-        /// that does neither is a label, and only shows. E1 keeps its spring, so the items sit at the line's end, and the
-        /// line is a tab stop while it holds a button.
+        /// Shows E2: the open page's status items after E1, in their order, or none. While the list holds the items shown
+        /// again, the same objects in the same order, the strip items are kept and read again (<see cref="RefreshItems"/>),
+        /// as TopRow keeps its buttons and draws them again: a button keeps its place under the keyboard, and a page item's
+        /// press does not free the button whose press is still running. This departs on purpose from #1128's words, that the
+        /// line takes out every item it put before (the owner of #961 decided it at the gate). With any other list, the
+        /// items shown before are taken out and their icons freed, and one strip item is made for each, named by the item's
+        /// id and keeping it in its <see cref="ToolStripItem.Tag"/>. An item that carries an action is a button whose press
+        /// presses it, then reads the items again; one that opens a tab or a page is a button whose press hands it to
+        /// <paramref name="open"/>; one that does neither is a label, and only shows. E1 keeps its spring, so the items sit
+        /// at the line's end, and the line is a tab stop while it holds a button.
         /// </summary>
         /// <param name="items">The open page's items (<see cref="PageOpener.StatusItems"/>), or null, which shows none.</param>
         /// <param name="open">What a press on an item that opens a tab or a page calls, with that item.</param>
@@ -91,6 +96,12 @@ namespace mbi.platform.window
         internal void ShowItems(IReadOnlyList<StatusItem> items, Action<StatusItem> open)
         {
             if (open == null) throw new ArgumentNullException(nameof(open));
+            _open = open;
+            if (Shows(items))
+            {
+                RefreshItems();
+                return;
+            }
             foreach (ToolStripItem old in _items)
             {
                 Items.Remove(old);
@@ -115,7 +126,7 @@ namespace mbi.platform.window
                         }
                         else
                         {
-                            open(item);
+                            _open(item);
                         }
                     };
                     part = press;
@@ -137,6 +148,18 @@ namespace mbi.platform.window
             TabStop = button;
         }
 
+        // Whether the strip items shown are already these status items: the same objects, by reference, in the same order. A
+        // product that shows the same items again keeps its strip items; one that makes its items anew, or reorders or
+        // changes them, gets new ones.
+        private bool Shows(IReadOnlyList<StatusItem> items)
+        {
+            int count = items?.Count ?? 0;
+            if (count != _items.Count) return false;
+            for (int i = 0; i < count; i++)
+                if (!ReferenceEquals(items[i], _items[i].Tag)) return false;
+            return true;
+        }
+
         /// <summary>
         /// Puts every status item shown again (<see cref="Put"/>), reading its words, tone and state afresh. The core
         /// signals no change (<see cref="StatusItem"/>): this is the pull, after a press and at each new theme and DPI.
@@ -153,40 +176,30 @@ namespace mbi.platform.window
             // An item that carries an action has a place: pressable only while its action can run, and saying why in its
             // tooltip and accessible description while it cannot (#267). The others show as they are.
             bool active = item.Place == null || SlotLook.PutState(part, item.Place, item.Text);
+            BannerKind? kind = KindOf(item.Tone);
             part.Text = item.Text;
             part.AccessibleName = item.Text;
             part.ForeColor = _theme.MutedForeground;
             Image old = part.Image;
-            string icon = IconOf(item.Tone);
-            part.DisplayStyle = icon == null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.ImageAndText;
-            part.Image = icon == null ? null : LucideIcons.Draw(icon, active ? ToneColour(item.Tone) : _theme.IconDisabled, _dpi);
+            part.DisplayStyle = kind == null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.ImageAndText;
+            part.Image = kind == null ? null
+                : LucideIcons.Draw(BannerBar.IconOf(kind.Value), active ? _theme.Page.Icon(kind.Value) : _theme.IconDisabled, _dpi);
             old?.Dispose();
         }
 
-        // A tone's icon, as C's banners carry their kinds' (BannerBar.IconName). Neutral has none. Nor has Success, for
-        // which the window has chosen none: its words show alone, as Neutral's do.
-        private static string IconOf(StatusTone tone)
+        // The kind of banner whose sign and colour a tone's icon takes, as C's banners carry their kinds' (BannerBar.IconOf,
+        // PageColours.Icon): Info is Info, Warning is Warning and Error is StopsWork. Neutral has no icon. Nor has Success,
+        // for which the window has chosen none: its words show alone, as Neutral's do. The words stay muted for every tone
+        // because an icon needs 3:1 where words need 4.5:1 (WCAG 1.4.11 and 1.4.3): on Supabase light the warning colour
+        // reads 3.06:1 on the window's background, which is why the tone is an icon and not coloured words.
+        private static BannerKind? KindOf(StatusTone tone)
         {
             switch (tone)
             {
-                case StatusTone.Info: return "info";
-                case StatusTone.Warning: return "triangle-alert";
-                case StatusTone.Error: return "circle-x";
+                case StatusTone.Info: return BannerKind.Info;
+                case StatusTone.Warning: return BannerKind.Warning;
+                case StatusTone.Error: return BannerKind.StopsWork;
                 default: return null;
-            }
-        }
-
-        // A tone's colour, C's for its banners' icons. An icon needs 3:1 where words need 4.5:1 (WCAG 1.4.11 and 1.4.3):
-        // on Supabase light the warning colour reads 3.06:1 on the window's background, which is why the tone is an icon
-        // and not coloured words.
-        private Color ToneColour(StatusTone tone)
-        {
-            switch (tone)
-            {
-                case StatusTone.Info: return _theme.Page.Info;
-                case StatusTone.Warning: return _theme.Page.WarningText;
-                case StatusTone.Error: return _theme.Page.StopText;
-                default: return _theme.MutedForeground;
             }
         }
 
@@ -201,10 +214,11 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The line's fill and its line over it, from the theme, and E2's buttons as the window's strips draw theirs
-        /// (<see cref="WindowRenderer"/>): nothing at rest, the hover while a button is selected and the press while it is
-        /// pressed, the focus ring while the line holds the keyboard focus, and the theme's words and icons where WinForms'
-        /// base renderer would draw Windows' grey for an inactive item.
+        /// The line's own looks, from the theme: its fill, its 1-pixel line, E2's hover and pressed fills (#1128) and E2's
+        /// muted words at rest. The rest is the window's, drawn by the rules it shares with the window's strips
+        /// (<see cref="WindowRenderer"/>): the focus ring while the line holds the keyboard focus, IconHover under the
+        /// pointer or pressed, the theme's words and icons where WinForms' base renderer would draw Windows' grey for an
+        /// inactive item, and the hover foreground over a hover or pressed fill.
         /// </summary>
         private sealed class LineRenderer : ToolStripSystemRenderer
         {
@@ -228,68 +242,39 @@ namespace mbi.platform.window
             }
 
             // An E2 button draws nothing at rest, the theme's hover while it is selected (the pointer on it, or the keyboard
-            // on it), and the theme's press while it is pressed (#1128).
+            // on it), and the theme's press while it is pressed (#1128). The ring the keyboard adds is the window's.
             protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
             {
                 ToolStripItem item = e.Item;
                 Color fill = item.Pressed ? _theme.Pressed : item.Selected ? _theme.Hover : Color.Empty;
                 if (fill != Color.Empty)
                     using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, 0, 0, item.Width, item.Height);
-                // Keyboard focus: the window's 2 DIP ring round the selected button while the line has the focus, inset at
-                // offset 0 (WindowRenderer.DrawFocus; WCAG 2.2, 2.4.7 and 1.4.11). The pointer alone shows the fill.
-                if (item.Selected && e.ToolStrip != null && e.ToolStrip.Focused)
-                {
-                    int width = Math.Max(1, DpiScale.ToPixels(2, _dpi()));
-                    using (var pen = new Pen(_theme.Focus, width) { Alignment = PenAlignment.Inset })
-                        e.Graphics.DrawRectangle(pen, 0, 0, item.Width, item.Height);
-                }
+                WindowRenderer.DrawFocus(e, _theme, _dpi());
             }
 
             // The icon is already drawn in its colour, its tone's or the inactive one (LucideIcons): WinForms would draw a
             // grey copy of an inactive item's. Under the pointer or pressed, an enabled item's icon takes IconHover, as the
-            // window's icons do (WindowRenderer): HighlightText over the Highlight in a contrast theme.
+            // window's icons do.
             protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
             {
                 Image image = e.Item.Image;
-                if (image == null) return;
-                if (!e.Item.Enabled || !(e.Item.Selected || e.Item.Pressed))
-                {
-                    e.Graphics.DrawImage(image, e.ImageRectangle);
-                    return;
-                }
-                Color c = _theme.IconHover;
-                var matrix = new ColorMatrix(new[]
-                {
-                    new float[] { 0, 0, 0, 0, 0 },
-                    new float[] { 0, 0, 0, 0, 0 },
-                    new float[] { 0, 0, 0, 0, 0 },
-                    new float[] { 0, 0, 0, 1, 0 },
-                    new float[] { c.R / 255f, c.G / 255f, c.B / 255f, 0, 1 },
-                });
-                using (var attributes = new ImageAttributes())
-                {
-                    attributes.SetColorMatrix(matrix);
-                    Rectangle r = e.ImageRectangle;
-                    e.Graphics.DrawImage(image, r, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
-                }
+                if (image == null || WindowRenderer.DrawIconHover(e, _theme)) return;
+                e.Graphics.DrawImage(image, e.ImageRectangle);
             }
 
-            // An inactive item's words take the theme's inactive colour: WinForms' base renderer would draw them in
-            // SystemColors.GrayText whatever TextColor says (#691). Over a hover or pressed fill they take the hover
-            // foreground, as the window's other strips draw them (WindowRenderer): HighlightText over the Highlight in a
-            // contrast theme. The rest the base draws as it does.
+            // An inactive item's words take the theme's inactive colour, as the window's other strips draw them (#691), and
+            // over a hover or pressed fill they take the hover foreground, as there too: HighlightText over the Highlight in a
+            // contrast theme. At rest they stay muted, as E1's are, where the window's strips draw the foreground: the line's
+            // own rule. The rest the base draws as it does.
             protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
             {
-                if (e.Item.Enabled && !e.Item.Selected && !e.Item.Pressed)
+                if (!e.Item.Enabled)
                 {
-                    base.OnRenderItemText(e);
+                    WindowRenderer.DrawInactiveWords(e, _theme);
                     return;
                 }
-                if (e.TextRectangle.IsEmpty || string.IsNullOrEmpty(e.Text) || !e.Item.Visible) return;
-                e.TextColor = e.Item.Enabled ? _theme.HoverForeground : _theme.InactiveForeground;
-                TextFormatFlags format = e.TextFormat;
-                if ((format & TextFormatFlags.HidePrefix) == TextFormatFlags.HidePrefix) format |= TextFormatFlags.NoPrefix;
-                TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, e.TextColor, format);
+                e.TextColor = e.Item.Selected || e.Item.Pressed ? _theme.HoverForeground : _theme.MutedForeground;
+                base.OnRenderItemText(e);
             }
         }
     }

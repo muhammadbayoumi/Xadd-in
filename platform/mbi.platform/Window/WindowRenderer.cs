@@ -110,25 +110,56 @@ namespace mbi.platform.window
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
         {
             base.OnRenderButtonBackground(e);
-            DrawFocus(e);
+            DrawFocus(e, _theme, _dpi());
         }
 
-        // Keyboard focus: a 2 DIP ring in the pack's ring role round the selected item while its strip has the focus,
-        // inset at offset 0 (WCAG 2.2, 2.4.7 and 1.4.11; the rule shared with the canvas, #149 -7800403240). Under the
-        // pointer alone, the hover fill shows without the ring.
-        private void DrawFocus(ToolStripItemRenderEventArgs e)
+        /// <summary>
+        /// Keyboard focus: a 2 DIP ring in the pack's ring role round the selected item while its strip has the focus,
+        /// inset at offset 0 (WCAG 2.2, 2.4.7 and 1.4.11; the rule shared with the canvas, #149 -7800403240). Under the
+        /// pointer alone, the hover fill shows without the ring.
+        /// <para>
+        /// The window's strips draw it (<see cref="WindowRenderer"/>), and so does the status line round a status item's
+        /// button (<c>StatusLine.LineRenderer</c>), from this one place. Its width is read at the <paramref name="dpi"/> the
+        /// strip's owner holds, as every strip's is, never from the strip's own.
+        /// </para>
+        /// </summary>
+        internal static void DrawFocus(ToolStripItemRenderEventArgs e, WindowTheme theme, int dpi)
         {
             if (!e.Item.Selected || e.ToolStrip == null || !e.ToolStrip.Focused) return;
-            int width = Math.Max(1, DpiScale.ToPixels(2, _dpi()));
-            using (var pen = new Pen(_theme.Focus, width) { Alignment = PenAlignment.Inset })
+            int width = Math.Max(1, DpiScale.ToPixels(2, dpi));
+            using (var pen = new Pen(theme.Focus, width) { Alignment = PenAlignment.Inset })
                 e.Graphics.DrawRectangle(pen, 0, 0, e.Item.Width, e.Item.Height);
+        }
+
+        // The icon of an item under the pointer or pressed, an enabled one's: drawn in IconHover (Supabase's CollapseButton),
+        // or HighlightText over Highlight in a contrast theme (WCAG 2.2, 1.4.11), from this one place for the window's strips
+        // and the status line's items. It returns false, and draws nothing, for any other item: its caller draws the icon as
+        // it is, in the rest or inactive colour it was made in (LucideIcons), so the grey copy WinForms makes for a disabled
+        // item is never drawn.
+        internal static bool DrawIconHover(ToolStripItemImageRenderEventArgs e, WindowTheme theme)
+        {
+            Image image = e.Item.Image;
+            if (image == null || !e.Item.Enabled || !(e.Item.Selected || e.Item.Pressed)) return false;
+            Color c = theme.IconHover;
+            var matrix = new ColorMatrix(new[]
+            {
+                new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, 1, 0 },
+                new float[] { c.R / 255f, c.G / 255f, c.B / 255f, 0, 1 },
+            });
+            using (var attributes = new ImageAttributes())
+            {
+                attributes.SetColorMatrix(matrix);
+                Rectangle r = e.ImageRectangle;
+                e.Graphics.DrawImage(image, r, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
+            }
+            return true;
         }
 
         protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
         {
-            // The window draws each icon itself in its rest or inactive colour (LucideIcons), so the grey copy WinForms
-            // makes for a disabled item is never drawn. Under the pointer or pressed, the icon takes IconHover
-            // (Supabase's CollapseButton), or HighlightText over Highlight in a contrast theme (WCAG 2.2, 1.4.11).
             Image image = e.Item.Image;
             if (image == null) return;
             if (!(e.Item is AccountButton)) IconPlaced?.Invoke(e.Item, e.Item.Bounds.Left + e.ImageRectangle.Left);
@@ -140,26 +171,21 @@ namespace mbi.platform.window
                 e.Graphics.DrawImage(image, e.ImageRectangle);
                 return;
             }
-            if (e.Item.Enabled && (e.Item.Selected || e.Item.Pressed))
-            {
-                Color c = _theme.IconHover;
-                var matrix = new ColorMatrix(new[]
-                {
-                    new float[] { 0, 0, 0, 0, 0 },
-                    new float[] { 0, 0, 0, 0, 0 },
-                    new float[] { 0, 0, 0, 0, 0 },
-                    new float[] { 0, 0, 0, 1, 0 },
-                    new float[] { c.R / 255f, c.G / 255f, c.B / 255f, 0, 1 },
-                });
-                using (var attributes = new ImageAttributes())
-                {
-                    attributes.SetColorMatrix(matrix);
-                    Rectangle r = e.ImageRectangle;
-                    e.Graphics.DrawImage(image, r, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
-                }
-                return;
-            }
+            if (DrawIconHover(e, _theme)) return;
             e.Graphics.DrawImage(image, e.ImageRectangle);
+        }
+
+        // An inactive item's words, drawn here for the window's strips and the status line's items: WinForms' base renderer
+        // swaps them to SystemColors.GrayText whatever TextColor says (#691: a colour from outside the pack). The pack's
+        // inactive colour is drawn instead; UI Automation still reports the item disabled. In a contrast theme
+        // InactiveForeground is GrayText, Windows' own.
+        // One prefix rule for both: where the words' format hides the prefix, the ampersand is turned off as well, so an
+        // ampersand in a module's words is never drawn as an underline.
+        internal static void DrawInactiveWords(ToolStripItemTextRenderEventArgs e, WindowTheme theme)
+        {
+            TextFormatFlags format = e.TextFormat;
+            if ((format & TextFormatFlags.HidePrefix) == TextFormatFlags.HidePrefix) format |= TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, theme.InactiveForeground, format);
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -172,10 +198,7 @@ namespace mbi.platform.window
             WordsPlaced?.Invoke(e.Item, e.Item.Bounds.Left + e.TextRectangle.Left);
             if (!e.Item.Enabled)
             {
-                // WinForms' base renderer swaps a disabled item's words to SystemColors.GrayText whatever TextColor says
-                // (#691: a colour from outside the pack). The pack's inactive colour is drawn instead; UI Automation still
-                // reports the item disabled. In a contrast theme InactiveForeground is GrayText, Windows' own.
-                TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, _theme.InactiveForeground, e.TextFormat);
+                DrawInactiveWords(e, _theme);
                 return;
             }
             // Over a hovered or pressed fill the words take the theme's hover foreground: the pack's foreground, or HighlightText

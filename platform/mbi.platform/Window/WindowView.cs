@@ -593,10 +593,10 @@ namespace mbi.platform.window
             return HoldsTabStop(pane);
         }
 
-        // SelectNextControl, which enters a pane that is not a strip, never selects a strip nested in it (one is never
-        // CanSelect), so a nested strip's items do not count: a button among the page column's status items included
-        // (#1128). F6 reaches the page column only by what its body holds (#824's round-1 re-review, architecture
-        // SHOULD-1).
+        // The status line's buttons do count toward F6 (#1128): while the line holds a button it sets TabStop, which makes a
+        // ToolStrip CanSelect, so the line is counted here and the page column takes F6 through it, onto that button. With
+        // no button the line is no tab stop, and F6 reaches the page column only by what its body holds (#824's round-1
+        // re-review, architecture SHOULD-1).
         private static bool HoldsTabStop(Control parent)
         {
             foreach (Control child in parent.Controls)

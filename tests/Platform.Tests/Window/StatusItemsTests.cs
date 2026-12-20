@@ -314,6 +314,109 @@ namespace Platform.Tests.Window
             }
         }
 
+        // A pressed button fills with the theme's pressed colour, not the hover's (#1128). The press is the strip's own
+        // mouse-down route, as Windows starts one. No pack tells Pressed from Hover (WindowTheme gives both the accent over
+        // the background, the owner's answer to question 13, #306 -7796198447; a contrast theme gives both Highlight), so
+        // the line's theme here has another Pressed: only so does reading Hover for Pressed show.
+        [Fact]
+        public void A_pressed_button_fills_with_the_pressed_colour()
+        {
+            WindowTheme theme = WindowTheme.From(PackRegistry.ClayDark);
+            Color pressed = Color.FromArgb(0x7B, 0x1F, 0xA8);
+            typeof(WindowTheme).GetField("<Pressed>k__BackingField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .SetValue(theme, pressed);
+            Assert.NotEqual(theme.Hover, theme.Pressed);
+            Assert.NotEqual(theme.Background, theme.Pressed);
+            using (var line = Line(theme, Item("rebarx.issue-count", "3 issues", opensTab: Tab)))
+            {
+                ToolStripRenderer renderer = line.Renderer;
+                var button = (ToolStripButton)line.Items[1];
+                line.PerformLayout();
+                Assert.True(button.Width > 0 && button.Height > 0, "the button is laid out: " + button.Bounds);
+                using (var fill = new Bitmap(button.Width, button.Height))
+                using (Graphics g = Graphics.FromImage(fill))
+                {
+                    Press(line, button);
+                    Assert.True(button.Pressed, "the strip's mouse-down route presses the button");
+                    g.Clear(theme.Background);
+                    renderer.DrawButtonBackground(new ToolStripItemRenderEventArgs(g, button));
+                    Assert.True(AllAre(fill, pressed), "the pressed colour fills a pressed button: " + Ink(fill, theme.Background));
+                }
+            }
+        }
+
+        // The ring is the window's (WindowRenderer.DrawFocus): 2 DIP in the pack's ring colour round the selected button while
+        // the line holds the keyboard focus, and none under the pointer alone. At 144 it is 3 pixels, which tells the line's
+        // DPI from 96, read in place of it, and 2 DIP from 1. The focus is Windows' own on the line's handle, which is never
+        // shown: WinForms' Focus() refuses a control that is not shown.
+        [Fact]
+        public void The_focus_ring_is_two_logical_pixels_in_the_focus_colour_only_under_the_keyboard()
+        {
+            WindowTheme theme = Dark;
+            Assert.NotEqual(theme.Hover, theme.Focus);
+            using (var line = Line(theme, Item("rebarx.issue-count", "3 issues", opensTab: Tab)))
+            {
+                line.ApplyDpi(144);
+                ToolStripRenderer renderer = line.Renderer;
+                var button = (ToolStripButton)line.Items[1];
+                IntPtr unused = line.Handle;
+                line.PerformLayout();
+                button.Select();
+                Assert.True(button.Selected);
+                Assert.False(line.Focused);
+                Assert.True(button.Width > 0 && button.Height > 0, "the button is laid out: " + button.Bounds);
+                int ring = mbi.platform.hosting.DpiScale.ToPixels(2, 144);
+                Assert.Equal(3, ring);
+                using (var fill = new Bitmap(button.Width, button.Height))
+                using (Graphics g = Graphics.FromImage(fill))
+                {
+                    // Under the pointer alone the line holds no focus: the hover to its edge, and no ring.
+                    g.Clear(theme.Background);
+                    renderer.DrawButtonBackground(new ToolStripItemRenderEventArgs(g, button));
+                    Assert.True(AllAre(fill, theme.Hover), "the hover under the pointer, and no ring");
+
+                    IntPtr before = SetFocus(line.Handle);
+                    try
+                    {
+                        Assert.True(line.Focused, "the line holds the focus");
+                        Assert.True(button.Selected);
+                        Assert.Equal(new Size(fill.Width, fill.Height), button.Size);
+                        g.Clear(theme.Background);
+                        renderer.DrawButtonBackground(new ToolStripItemRenderEventArgs(g, button));
+                        Assert.True(EdgeIs(fill, ring, theme.Focus), "a " + ring + "-pixel ring in the focus colour");
+                        // No wider: inside it is the hover, which is not the ring's colour.
+                        Assert.True(AllAre(fill, new Rectangle(ring, ring, fill.Width - 2 * ring, fill.Height - 2 * ring), theme.Hover),
+                            "inside the ring, the hover: it is wider than " + ring + " pixels");
+                    }
+                    finally { SetFocus(before); }
+                }
+            }
+        }
+
+        // A press on an item, as the strip's own mouse-down route starts one: the item is pressed from then, until the mouse
+        // leaves it.
+        private static void Press(ToolStrip strip, ToolStripItem item)
+        {
+            var at = new MouseEventArgs(MouseButtons.Left, 1, item.Bounds.Left + item.Width / 2, item.Bounds.Top + item.Height / 2, 0);
+            typeof(ToolStrip).GetMethod("OnMouseDown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(strip, new object[] { at });
+        }
+
+        // Gives a control that is never shown the keyboard focus, as the window tests give an unshown control a key: Windows'
+        // own call on the handle the test made. It returns the window that held the focus, for the test to give it back.
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SetFocus(IntPtr hwnd);
+
+        // Whether every pixel within <paramref name="width"/> of a picture's edge is one colour.
+        private static bool EdgeIs(Bitmap bitmap, int width, Color colour)
+        {
+            for (int y = 0; y < bitmap.Height; y++)
+                for (int x = 0; x < bitmap.Width; x++)
+                    if ((x < width || y < width || x >= bitmap.Width - width || y >= bitmap.Height - width)
+                        && bitmap.GetPixel(x, y).ToArgb() != colour.ToArgb()) return false;
+            return true;
+        }
+
         // A toned icon is drawn in the colour it was drawn with; under the pointer it takes IconHover, as the window's icons
         // do (WindowRenderer).
         [Theory]
@@ -455,6 +558,88 @@ namespace Platform.Tests.Window
             }
         }
 
+        // The strip items are kept while the list holds the items shown again, the same objects in the same order, and are
+        // read again where they are, as TopRow keeps its buttons. A list that differs in one item, or in their order, makes
+        // new strip items (the owner of #961's decision at the gate, against #1128's words).
+        [Fact]
+        public void Showing_the_same_items_again_keeps_the_strip_items()
+        {
+            StatusItem first = Item("rebarx.calculated", "Written", StatusTone.Info);
+            StatusItem second = Item("rebarx.issue-count", "3 issues", StatusTone.Warning, opensTab: Tab);
+            var shown = new[] { first, second };
+            using (var line = Line(Dark, shown))
+            {
+                ToolStripItem kept = line.Items["rebarx.calculated"], button = line.Items["rebarx.issue-count"];
+                line.ShowItems(shown, Nothing);
+                Assert.Same(kept, line.Items["rebarx.calculated"]);
+                Assert.Same(button, line.Items["rebarx.issue-count"]);
+
+                // A kept button opens with the open given last, as a new one would.
+                var opened = new List<StatusItem>();
+                line.ShowItems(shown, opened.Add);
+                Assert.Same(button, line.Items["rebarx.issue-count"]);
+                button.PerformClick();
+                Assert.Equal(new[] { second }, opened);
+
+                // Kept, and read again where they are: an item changed since.
+                second.Text = "0 issues";
+                line.ShowItems(new[] { first, second }, Nothing);
+                Assert.Same(button, line.Items["rebarx.issue-count"]);
+                Assert.Equal("0 issues", button.Text);
+
+                // One item changed, in a list of the same shape: the strip items are new objects.
+                var other = new[] { first, Item("rebarx.issue-count", "3 issues", StatusTone.Warning, opensTab: Tab) };
+                line.ShowItems(other, Nothing);
+                Assert.Equal(3, line.Items.Count);
+                Assert.NotSame(kept, line.Items["rebarx.calculated"]);
+                Assert.NotSame(button, line.Items["rebarx.issue-count"]);
+
+                // The same items in another order too.
+                line.ShowItems(new[] { second, first }, Nothing);
+                Assert.NotSame(kept, line.Items["rebarx.calculated"]);
+                Assert.Equal("rebarx.issue-count", line.Items[1].Name);
+            }
+        }
+
+        // A strip item taken off the line leaves the line's own list with it, so a refresh (here a new theme, which draws the
+        // icons again) draws nothing on it any more: the image it held is the one it holds still, freed, or none at all.
+        [Fact]
+        public void Showing_new_items_drops_the_old_ones_from_the_refresh()
+        {
+            using (var line = Line(Light, Item("rebarx.calculated", "Written", StatusTone.Warning)))
+            {
+                ToolStripItem old = line.Items["rebarx.calculated"];
+                Image image = old.Image;
+                Assert.NotNull(image);
+
+                line.ShowItems(new[] { Item("rebarx.source", "Piles") }, Nothing);
+                Assert.False(line.Items.Cast<ToolStripItem>().Any(part => ReferenceEquals(part, old)), "A's old strip item is still on the line");
+
+                line.ApplyTheme(Dark);
+                // Not drawn again: no image, or the very image it held.
+                if (old.Image != null) Assert.Same(image, old.Image);
+            }
+        }
+
+        // A page item's press opens its page, which shows the items again: the same ones, so the button pressed is kept, not
+        // freed while its own press still runs.
+        [Fact]
+        public void Pressing_a_page_item_keeps_its_button()
+        {
+            var content = Content(new[] { Item("rebarx.inputs", "Inputs", StatusTone.Warning, opensPage: "rebarx.inputs.page") },
+                new[] { new SideTab("rebarx.details", "Details"), new SideTab(Tab, "Issues") },
+                new WindowPage("rebarx.schedule", "Bar schedule"), new WindowPage("rebarx.inputs.page", "Inputs"));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, new Bodies(content)))
+            {
+                ToolStripItem button = Assert.IsType<ToolStripButton>(Line(view).Items["rebarx.inputs"]);
+                button.PerformClick();
+
+                Assert.Equal("rebarx.inputs.page", view.OpenPageId);
+                Assert.Same(button, Line(view).Items["rebarx.inputs"]);
+            }
+        }
+
         private static void Nothing(StatusItem item)
         {
         }
@@ -529,10 +714,13 @@ namespace Platform.Tests.Window
             return false;
         }
 
-        private static bool AllAre(Bitmap bitmap, Color colour)
+        private static bool AllAre(Bitmap bitmap, Color colour) => AllAre(bitmap, new Rectangle(Point.Empty, bitmap.Size), colour);
+
+        // Whether every pixel of a box of a picture is one colour.
+        private static bool AllAre(Bitmap bitmap, Rectangle box, Color colour)
         {
-            for (int y = 0; y < bitmap.Height; y++)
-                for (int x = 0; x < bitmap.Width; x++)
+            for (int y = box.Top; y < box.Bottom; y++)
+                for (int x = box.Left; x < box.Right; x++)
                     if (bitmap.GetPixel(x, y).ToArgb() != colour.ToArgb()) return false;
             return true;
         }
