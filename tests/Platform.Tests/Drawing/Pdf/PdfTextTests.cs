@@ -9,7 +9,7 @@ using Xunit;
 namespace Platform.Tests.Drawing.Pdf
 {
     /// <summary>
-    /// PDF text (#1125, a piece of #1106): <see cref="PdfContent.Text(double, double, double, double, string)"/> writing
+    /// PDF text (#1125, a piece of #1106): <see cref="PdfContent.ShowText(double, double, double, double, string)"/> writing
     /// glyph numbers of the embedded Segoe UI subset, and the five font objects <see cref="PdfFile"/> writes after the
     /// pages, so that the levels print their minus sign and can be copied back as Unicode.
     /// </summary>
@@ -32,7 +32,7 @@ namespace Platform.Tests.Drawing.Pdf
         private static byte[] TheFile(FontSubset subset)
         {
             var file = new PdfFile(SegoeUI, subset, "SegoeUI");
-            file.AddPage(841, 594, new PdfContent(subset).Text(20, 30, 3.5, 0, Levels));
+            file.AddPage(841, 594, new PdfContent(subset).ShowText(20, 30, 3.5, 0, Levels));
             return file.ToBytes();
         }
 
@@ -48,7 +48,7 @@ namespace Platform.Tests.Drawing.Pdf
         public void Turned_text_writes_its_angle()
         {
             // The cosine of a right angle is about 6e-17: written as 0, and its sine's negative as -1.
-            string text = new PdfContent(Subset()).Text(0, 0, 2.5, Math.PI / 2, Levels).Text;
+            string text = new PdfContent(Subset()).ShowText(0, 0, 2.5, Math.PI / 2, Levels).Text;
 
             Assert.Contains("\n0 1 -1 0 0 0 Tm\n", text);
         }
@@ -120,11 +120,11 @@ namespace Platform.Tests.Drawing.Pdf
         [Fact]
         public void A_character_outside_the_subset_is_refused()
         {
-            var outside = Assert.Throws<ArgumentException>(() => new PdfContent(Subset()).Text(0, 0, 3.5, 0, "A"));
+            var outside = Assert.Throws<ArgumentException>(() => new PdfContent(Subset()).ShowText(0, 0, 3.5, 0, "A"));
             Assert.Equal("text", outside.ParamName);
             Assert.Contains("U+0041", outside.Message);
 
-            Assert.Throws<InvalidOperationException>(() => new PdfContent().Text(0, 0, 3.5, 0, "A"));
+            Assert.Throws<InvalidOperationException>(() => new PdfContent().ShowText(0, 0, 3.5, 0, "A"));
         }
 
         [Fact]
@@ -133,12 +133,12 @@ namespace Platform.Tests.Drawing.Pdf
             FontSubset subset = Subset();
             var content = new PdfContent(subset);
 
-            Assert.Equal("text", Assert.Throws<ArgumentNullException>(() => content.Text(0, 0, 3.5, 0, null)).ParamName);
-            Assert.Equal("text", Assert.Throws<ArgumentException>(() => content.Text(0, 0, 3.5, 0, "")).ParamName);
-            Assert.Equal("text", Assert.Throws<ArgumentException>(() => content.Text(0, 0, 3.5, 0, "  ")).ParamName);
-            Assert.Equal("text", Assert.Throws<ArgumentException>(() => content.Text(0, 0, 3.5, 0, "0" + "\n" + "5")).ParamName);
-            Assert.Equal("sizeMm", Assert.Throws<ArgumentOutOfRangeException>(() => content.Text(0, 0, 0, 0, Levels)).ParamName);
-            Assert.Equal("x", Assert.Throws<ArgumentOutOfRangeException>(() => content.Text(double.NaN, 0, 3.5, 0, Levels)).ParamName);
+            Assert.Equal("text", Assert.Throws<ArgumentNullException>(() => content.ShowText(0, 0, 3.5, 0, null)).ParamName);
+            Assert.Equal("text", Assert.Throws<ArgumentException>(() => content.ShowText(0, 0, 3.5, 0, "")).ParamName);
+            Assert.Equal("text", Assert.Throws<ArgumentException>(() => content.ShowText(0, 0, 3.5, 0, "  ")).ParamName);
+            Assert.Equal("text", Assert.Throws<ArgumentException>(() => content.ShowText(0, 0, 3.5, 0, "0" + "\n" + "5")).ParamName);
+            Assert.Equal("sizeMm", Assert.Throws<ArgumentOutOfRangeException>(() => content.ShowText(0, 0, 0, 0, Levels)).ParamName);
+            Assert.Equal("x", Assert.Throws<ArgumentOutOfRangeException>(() => content.ShowText(double.NaN, 0, 3.5, 0, Levels)).ParamName);
             Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => new PdfContent(null)).ParamName);
             Assert.Equal("fontName", Assert.Throws<ArgumentException>(() => new PdfFile(SegoeUI, subset, "Segoe UI")).ParamName);
         }
