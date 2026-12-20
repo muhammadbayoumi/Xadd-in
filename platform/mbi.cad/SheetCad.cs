@@ -84,10 +84,6 @@ namespace mbi.cad
         // A device-independent pixel on paper: 1/96 inch.
         private const double MmPerDip = PaperTransform.MillimetresPerInch / 96;
 
-        // DimensionLayout's sizes, in DIP (internal to mbi.platform): the gap before an extension line, its overshoot past
-        // the dimension line and a tick's reach along each axis. Set once here as the dimension style's sizes.
-        private const double DimensionGapDip = 2, DimensionOvershootDip = 6, DimensionTickDip = 4;
-
         /// <summary>Builds the CAD document of a sheet.</summary>
         /// <param name="sheet">The sheet.</param>
         /// <param name="coordinateSystem">The name of the coordinate system the drawing's coordinates are in (#1206), kept as given; null, empty or white space for none.</param>
@@ -369,8 +365,8 @@ namespace mbi.cad
             private void Measure(Dimension dimension, Layer layer, PaperTransform paper)
             {
                 Point2 from = paper.ToPaper(dimension.From), to = paper.ToPaper(dimension.To);
-                double dx = dimension.To.X - dimension.From.X, dy = dimension.To.Y - dimension.From.Y, length = Math.Sqrt(dx * dx + dy * dy);
-                Point2 end = paper.ToPaper(new Point2(dimension.To.X - dy / length * dimension.Offset, dimension.To.Y + dx / length * dimension.Offset));
+                // The scene's dimension line, by the drawing core's own rule (DimensionLayout.Ends), taken to paper.
+                Point2 end = paper.ToPaper(DimensionLayout.Ends(dimension.From, dimension.To, dimension.Offset).B);
                 double ux = to.X - from.X, uy = to.Y - from.Y, along = Math.Sqrt(ux * ux + uy * uy);
                 double offset = (end.X - to.X) * -uy / along + (end.Y - to.Y) * ux / along;
                 if (offset < 0)
@@ -506,9 +502,9 @@ namespace mbi.cad
                 {
                     TextHeight = key,
                     Style = textStyle,
-                    TickSize = DimensionTickDip * MmPerDip,
-                    ExtensionLineOffset = DimensionGapDip * MmPerDip,
-                    ExtensionLineExtension = DimensionOvershootDip * MmPerDip,
+                    TickSize = DimensionLayout.TickDip * MmPerDip,
+                    ExtensionLineOffset = DimensionLayout.GapDip * MmPerDip,
+                    ExtensionLineExtension = DimensionLayout.OvershootDip * MmPerDip,
                     DimensionLineGap = Label.HaloDip * MmPerDip,
                     DimensionLineWeight = Nearest(PrintPalette.ThinMm),
                     ExtensionLineWeight = Nearest(PrintPalette.ThinMm),

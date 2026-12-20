@@ -182,6 +182,31 @@ namespace Platform.Tests.Cad
             Assert.Equal(3.5 * 1434 / 2048, dimension.Style.TextHeight, 3);
         }
 
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimension_styles_sizes_are_the_drawing_cores(string format)
+        {
+            CadDocument read = RoundTrip(format, Sample());
+
+            // DimensionLayout's own sizes (#1106 -7886163835: the CAD writer uses the shared layout), on paper at 1/96 inch a DIP.
+            DimensionStyle style = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == "2000").Style;
+            Assert.Equal(DimensionLayout.TickDip * 25.4 / 96, style.TickSize, 9);
+            Assert.Equal(DimensionLayout.GapDip * 25.4 / 96, style.ExtensionLineOffset, 9);
+            Assert.Equal(DimensionLayout.OvershootDip * 25.4 / 96, style.ExtensionLineExtension, 9);
+        }
+
+        [Fact]
+        public void A_dimensions_line_under_an_exaggeration_is_where_DimensionLayout_puts_it()
+        {
+            // At 2 the scene's (x, y) falls at (140 + 20x, 160 + 40y). From (-2, -2) up to (-2, 2) with 0.5 m to the left,
+            // DimensionLayout.Ends gives (-2.5, 2), at (90, 240) on paper: 10 mm left of the points' x = 100.
+            DimensionAligned dimension = SheetCad.Build(Sample(2)).Entities.OfType<DimensionAligned>().Single(d => d.Text == "4000");
+            Point2 end = DimensionLayout.Ends(new Point2(-2, -2), new Point2(-2, 2), 0.5).B;
+            Assert.Equal(140 + 20 * end.X, dimension.DefinitionPoint.X, 9);
+            Assert.Equal(90, dimension.DefinitionPoint.X, 9);
+            Assert.Equal(100, dimension.FirstPoint.X, 9);
+        }
+
         [Fact]
         public void A_dimensions_block_draws_its_line_where_the_scene_puts_it()
         {
