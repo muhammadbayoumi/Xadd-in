@@ -60,6 +60,10 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal(
                 Start + "0.25 w\n0 G\n1 g\n[3 1.5] 0 d\n10 10 m\n831 10 l\n1 2 3 4 5 6 c\nh\nS\n[] 0 d\nq\n20 20 280 554 re\nW* n\nf\nf*\nQ\n",
                 content.Text);
+
+            // Uneven values, so a swapped or dropped argument shows (#1119 gate, tests SHOULD-2).
+            var uneven = new PdfContent().MoveTo(10, 12).Rectangle(20, 25, 280, 554).Dash(new[] { 3.0 }, 0.75);
+            Assert.Equal(Start + "10 12 m\n20 25 280 554 re\n[3] 0.75 d\n", uneven.Text);
         }
 
         [Fact]
@@ -68,6 +72,8 @@ namespace Platform.Tests.Drawing.Pdf
             var content = new PdfContent();
 
             // Each is refused under the name of its parameter, by the exception its contract names.
+            // A line width of 0 is taken: the task refuses only one below 0 (#1119 gate, tests SHOULD-1).
+            Assert.EndsWith("0 w\n", new PdfContent().LineWidth(0).Text);
             Assert.Equal("x", Assert.Throws<ArgumentOutOfRangeException>(() => content.MoveTo(double.NaN, 0)).ParamName);
             Assert.Equal("y", Assert.Throws<ArgumentOutOfRangeException>(() => content.LineTo(0, double.PositiveInfinity)).ParamName);
             Assert.Equal("y1", Assert.Throws<ArgumentOutOfRangeException>(() => content.CurveTo(1, double.NegativeInfinity, 3, 4, 5, 6)).ParamName);
@@ -186,6 +192,8 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal("A PDF has at least one page.", Assert.Throws<InvalidOperationException>(() => file.ToBytes()).Message);
             Assert.Equal("widthMm", Assert.Throws<ArgumentOutOfRangeException>(() => file.AddPage(0, 594, content)).ParamName);
             Assert.Equal("heightMm", Assert.Throws<ArgumentOutOfRangeException>(() => file.AddPage(841, double.NaN, content)).ParamName);
+            // A page 0 high is refused, as a page 0 wide is (#1119 gate, tests SHOULD-1).
+            Assert.Equal("heightMm", Assert.Throws<ArgumentOutOfRangeException>(() => file.AddPage(841, 0, content)).ParamName);
             Assert.Equal("content", Assert.Throws<ArgumentNullException>(() => file.AddPage(841, 594, null)).ParamName);
             Assert.Equal(0, file.PageCount);
             file.AddPage(841, 594, content);
