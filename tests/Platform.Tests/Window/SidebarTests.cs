@@ -29,6 +29,26 @@ namespace Platform.Tests.Window
             return new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { piles }) });
         }
 
+        // An element whose pages take the sections given, in order, as the concept lists RebarX's pages under
+        // headings (v26; #1096): a section's words for each page, or "-" for a page under none. The pages are
+        // A, B, C, ..., and their ids the element's id, a dot and the small letter.
+        private static WindowContent InSections(string sections, string elementId = "rebarx.piles")
+        {
+            string[] of = sections.Split(',');
+            var pages = new WindowPage[of.Length];
+            for (int i = 0; i < of.Length; i++)
+            {
+                string letter = ((char)('a' + i)).ToString();
+                pages[i] = new WindowPage(elementId + "." + letter, letter.ToUpperInvariant(),
+                    section: of[i] == "-" ? null : of[i]);
+            }
+            return new WindowContent(new[]
+            {
+                new PageGroup("rebarx", "RebarX", PageGroupKind.Module,
+                    new[] { new PageElement(elementId, "Piles", pages) }),
+            });
+        }
+
         private static Sidebar SidebarOf(WindowView view) => view.WidthRoot.Sidebar.Controls.OfType<Sidebar>().Single();
 
         private static WindowView OpenRebarX(TestWindow window, int width, PageBodies bodies)
@@ -131,6 +151,203 @@ namespace Platform.Tests.Window
 
                 tree.Fill(new WindowContent(new PageGroup[0]));
                 Assert.Empty(tree.Nodes);
+            }
+        }
+
+        // The element's rows as B1b lists them, each by what it shows: a page's title, a heading's words after
+        // ">", and "|" for a line.
+        private static string[] RowsOf(TreeNode element) => element.Nodes.Cast<TreeNode>().Select(node =>
+            node.Name.StartsWith("section:", StringComparison.Ordinal) ? ">" + node.Text
+                : node.Name.StartsWith("line:", StringComparison.Ordinal) ? "|" : node.Text).ToArray();
+
+        // A heading's or a line's row by its name, as Windows finds a row by its name. PageTree.Find gives neither.
+        private static TreeNode RowOf(PageTree tree, string name) => tree.Nodes.Find(name, true).Single();
+
+        // An element's pages in sections, each under a heading before its first page: a, b under Input, c under
+        // Output, and d under none, after a line. Sections are told apart by letter and by case; a page under none
+        // takes the line only after a page under one; the heading comes again where its section starts again
+        // (#1096; the concept, v26).
+        [Theory]
+        [InlineData("Input,Input,Output,-", ">Input,A,B,>Output,C,|,D")]
+        [InlineData("Input,Input", ">Input,A,B")]
+        [InlineData("Input,input", ">Input,A,>input,B")]
+        [InlineData("Input", ">Input,A")]
+        [InlineData("-,-,Input", "A,B,>Input,C")]
+        [InlineData("Input,-", ">Input,A,|,B")]
+        [InlineData("Input,-,Input", ">Input,A,|,B,>Input,C")]
+        [InlineData("-,-", "A,B")]
+        [InlineData("-", "A")]
+        public void A_section_heading_comes_before_the_first_page_of_each_section(string sections, string rows)
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                tree.Fill(InSections(sections));
+                Assert.Equal(rows.Split(','), RowsOf(tree.Find("rebarx.piles")));
+            }
+        }
+
+        // An element whose pages name no section has the rows it had: its pages, and nothing else, in their order
+        // (#1096).
+        [Fact]
+        public void An_element_without_sections_is_listed_as_before()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                tree.Fill(RebarX());
+                TreeNode piles = tree.Find("rebarx.piles");
+                Assert.Equal(new[] { "Bar schedule", "Inputs" }, RowsOf(piles));
+                Assert.All(piles.Nodes.Cast<TreeNode>(), node => Assert.IsType<WindowPage>(node.Tag));
+            }
+        }
+
+        // A heading's and a line's names are never a page's id: each holds its element and the index of the page
+        // it comes before. Their tags are of their own two classes, which hold neither a page nor a group nor
+        // an element (#1096).
+        [Fact]
+        public void A_heading_and_a_line_are_named_for_their_element_and_the_page_they_come_before()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                tree.Fill(InSections("Input,Input,Output,-"));
+                TreeNode[] rows = tree.Find("rebarx.piles").Nodes.Cast<TreeNode>().ToArray();
+                Assert.Equal(new[] { "Input", "A", "B", "Output", "C", "", "D" }, rows.Select(node => node.Text));
+                Assert.Equal(new[] { "section:rebarx.piles:0", "rebarx.piles.a", "rebarx.piles.b",
+                                 "section:rebarx.piles:2", "rebarx.piles.c", "line:rebarx.piles:3", "rebarx.piles.d" },
+                    rows.Select(node => node.Name));
+                // The two classes are PageTree's own and private to it.
+                var hidden = System.Reflection.BindingFlags.NonPublic;
+                Assert.Equal(typeof(PageTree).GetNestedType("SectionHeading", hidden), rows[0].Tag.GetType());
+                Assert.Equal(typeof(PageTree).GetNestedType("SectionHeading", hidden), rows[3].Tag.GetType());
+                Assert.Equal(typeof(PageTree).GetNestedType("SectionLine", hidden), rows[5].Tag.GetType());
+            }
+        }
+
+        // A heading and a line open nothing: a click anywhere on either, and Enter or Space on either as the
+        // selected row, raise no PageChosen. The pages round them open as before (#1096).
+        [Fact]
+        public void A_heading_and_a_line_open_nothing()
+        {
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                var chosen = new List<string>();
+                tree.PageChosen += chosen.Add;
+                tree.Fill(InSections("Input,Input,Output,-"));
+                TreeNode[] inert = { RowOf(tree, "section:rebarx.piles:0"), RowOf(tree, "section:rebarx.piles:2"),
+                                     RowOf(tree, "line:rebarx.piles:3") };
+                foreach (TreeNode row in inert)
+                {
+                    Click(tree, row, new Point(12, row.Bounds.Top + 4));
+                    Click(tree, row, new Point(tree.ClientSize.Width - 12, row.Bounds.Top + 4));
+                    tree.SelectedNode = row;
+                    Press(tree, Keys.Enter);
+                    Press(tree, Keys.Space);
+                    Assert.Same(row, tree.SelectedNode);
+                }
+                Assert.Empty(chosen);
+
+                TreeNode page = tree.Find("rebarx.piles.c");
+                Click(tree, page, new Point(12, page.Bounds.Top + 4));
+                Assert.Equal(new[] { "rebarx.piles.c" }, chosen);
+            }
+        }
+
+        // A heading and a line have no sign and no icon, and Find gives none of them: every page's id finds its
+        // page's row, and a heading's or a line's own name, which no page carries here, finds nothing (#1096).
+        [Fact]
+        public void A_heading_and_a_line_have_no_sign_and_are_not_found_by_a_page_id()
+        {
+            WindowContent content = InSections("Input,Input,Output,-");
+            using (var tree = new PageTree(Dark))
+            {
+                tree.Fill(content);
+                TreeNode[] inert = { RowOf(tree, "section:rebarx.piles:0"), RowOf(tree, "section:rebarx.piles:2"),
+                                     RowOf(tree, "line:rebarx.piles:3") };
+                Assert.All(inert, row => Assert.Null(PageTree.SignOf(row)));
+                Assert.All(inert, row => Assert.Null(PageTree.GlyphOf(row)));
+                foreach (WindowPage page in content.Groups[0].Elements[0].Pages)
+                    Assert.Same(page, tree.Find(page.Id)?.Tag);
+                Assert.Null(tree.Find("section:rebarx.piles:0"));
+                Assert.Null(tree.Find("line:rebarx.piles:3"));
+            }
+        }
+
+        // A page may carry the name a heading takes, "section:" and its element and its index: the heading and such
+        // a page then share one name. The page's own row is the one found, and the one marked as the open page's;
+        // the heading is neither (#1096).
+        [Fact]
+        public void A_page_whose_id_is_shaped_like_a_heading_s_name_keeps_its_own_row()
+        {
+            var first = new WindowPage("rebarx.piles.a", "A", section: "Input");
+            var shaped = new WindowPage("section:rebarx.piles:0", "A", section: "Input");
+            var content = new WindowContent(new[]
+            {
+                new PageGroup("rebarx", "RebarX", PageGroupKind.Module,
+                    new[] { new PageElement("rebarx.piles", "Piles", new[] { first, shaped }) }),
+            });
+            using (var tree = new PageTree(Dark) { Size = new Size(320, 300) })
+            {
+                IntPtr unused = tree.Handle;
+                tree.Fill(content);
+                TreeNode[] named = tree.Nodes.Find(shaped.Id, true);
+                Assert.Equal(2, named.Length);
+                Assert.Same(named[1], tree.Find(shaped.Id));
+                tree.ShowOpen(shaped.Id);
+                Assert.Same(named[1], tree.SelectedNode);
+                Assert.False(tree.IsOpenRow(named[0]));
+                Assert.True(tree.IsOpenRow(named[1]));
+            }
+        }
+
+        // A heading takes its group row's font and colour, as its group row is drawn: with the tree's own type
+        // and colours, and none of its own (#1027; #1096).
+        [Fact]
+        public void A_heading_takes_the_group_rows_font_and_colour()
+        {
+            using (var tree = new PageTree(Dark))
+            {
+                tree.Fill(InSections("Input,-,Output"));
+                TreeNode group = tree.Find("rebarx");
+                TreeNode[] headings = { RowOf(tree, "section:rebarx.piles:0"), RowOf(tree, "section:rebarx.piles:2") };
+                Assert.All(headings, heading => Assert.Equal(group.NodeFont, heading.NodeFont));
+                Assert.All(headings, heading => Assert.Equal(group.ForeColor, heading.ForeColor));
+                // What the group's row takes today: a row shows the tree's own by having none of its own.
+                Assert.Null(group.NodeFont);
+                Assert.True(group.ForeColor.IsEmpty);
+            }
+        }
+
+        // A line row is the ground and one line, and nothing else: 1 logical pixel high at the tree's DPI, in the
+        // border colour, across the row at its vertical middle. Under the pointer, and with the focus ring asked
+        // for, it draws the same (#1096).
+        [Theory]
+        [InlineData(96, 15, 1)]
+        [InlineData(144, 23, 2)]
+        [InlineData(192, 31, 2)]
+        public void A_line_is_drawn_one_logical_pixel_high_across_the_row_and_nothing_else(int dpi, int top, int height)
+        {
+            // The line must show on the ground for the rest to mean anything.
+            Assert.NotEqual(Dark.Background.ToArgb(), Dark.Border.ToArgb());
+            using (PageTree tree = TreeOf(Dark, dpi, InSections("Input,-")))
+            {
+                // Tall enough that no scrollbar narrows the rows at 192 DPI (six rows of 64 px overflow 300).
+                tree.Size = new Size(320, 1000);
+                TreeNode separator = RowOf(tree, "line:rebarx.piles:1");
+                var row = new Rectangle(0, 0, 320, tree.ItemHeight);
+                Assert.Equal(new Rectangle(0, top, 320, height), tree.LineBox(row));
+                foreach (bool hot in new[] { false, true })
+                    foreach (bool ring in new[] { false, true })
+                    {
+                        tree.SetHot(hot ? separator : null);
+                        using (Bitmap drawn = DrawRowOf(tree, separator, ring))
+                        {
+                            Rectangle band = new Rectangle(0, top, 320, height);
+                            Assert.True(AllAre(drawn, band, Dark.Border));
+                            Assert.True(AllAre(drawn, Rectangle.FromLTRB(0, 0, 320, top), Dark.Background));
+                            Rectangle below = Rectangle.FromLTRB(0, top + height, 320, drawn.Height);
+                            Assert.True(AllAre(drawn, below, Dark.Background));
+                        }
+                    }
             }
         }
 

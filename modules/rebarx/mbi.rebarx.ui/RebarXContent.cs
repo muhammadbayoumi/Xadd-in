@@ -15,14 +15,16 @@ using mbi.window.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's window content, R4 steps 1, 2a and 2b of plan #310: the tree, a read view of each input table, and Calculate,
+    /// RebarX's window content, R4 steps 1 to 2c of plan #310: the tree, a read view of each input table, and Calculate,
     /// which writes the BBS sheet from the status line. The seven tables are read when the window opens (UI thread) and again
     /// at each Recognize, since pressing RebarX again only brings the window forward (#992): "Recognize this workbook" on the
     /// first open's page, and "Recognize again" in each
     /// page's ⋯ More (A2.5). With none of them in the workbook the window shows the concept's first open, "No RebarX
     /// element in this workbook" (v26); choosing an element and creating the tables come with step 2e.
     /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
-    /// Pile caps after #788, Settings last as v22 has it). Cage holds the three zone tables whole, every type's zones, one
+    /// Pile caps after #788, Settings last as v22 has it). In the tree the four input pages sit under the heading
+    /// Input, and Settings is last under none, after a line (R4 step 2c; the Output heading comes with the Bar
+    /// schedule page, part 2d). Cage holds the three zone tables whole, every type's zones, one
     /// under the other (the owner's choice over v26's per-type switch, which a later step adds as a filter of these tables: #310 -7881533718). A page's
     /// tables are made when the shell asks for its body, never at <see cref="IShellContentFactory.Create"/>, when the window
     /// has no view yet (#975), in a container the content keeps and fills again at a Recognize. The window disposes the
@@ -45,6 +47,13 @@ namespace mbi.rebarx.ui
         internal const string PilesPage = "piles";
         internal const string PileCapsPage = "pile-caps";
         internal const string SettingsPage = "settings";
+
+        // The two headings of the concept's list, under which an element's pages sit in the tree (v26,
+        // docs/rebarx/pages/2026-12-16-piles-module-concept-v26/review-v26.html lines 187-188 and 594-597; README
+        // "v22"): RebarX's input pages under Input, and its output pages under Output, which the Bar schedule page
+        // takes when part 2d brings it (#1096). Settings is last, under neither, after a line.
+        internal const string InputSection = "Input";
+        internal const string OutputSection = "Output";
 
         // Recognize reads the seven tables again (#992): the first open's action, "Recognize this workbook", whose id is the
         // window core's tests' (RebarXFirstVersionTests), and each page's action in ⋯ More, "Recognize again" (concept v26,
@@ -340,10 +349,11 @@ namespace mbi.rebarx.ui
         {
             var pages = new[]
             {
-                Page(PileTypesPage),
-                Page(CagePage, "Cage"),
-                Page(PilesPage),
-                Page(PileCapsPage),
+                Page(PileTypesPage, section: InputSection),
+                Page(CagePage, "Cage", section: InputSection),
+                Page(PilesPage, section: InputSection),
+                Page(PileCapsPage, section: InputSection),
+                // Last, under neither heading, after a line (v22).
                 Page(SettingsPage),
             };
             // Calculate is the tree's one item in the status line. Its words are set as the tree is made, at the open and at
@@ -359,12 +369,14 @@ namespace mbi.rebarx.ui
 
         // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one
         // table is named as its sheet is, by the table's name in words ("PileTypes" reads "Pile types", RebarXTables.Words).
-        private WindowPage Page(string id, string title = null)
+        // A page given a section is listed under that heading in the tree.
+        private WindowPage Page(string id, string title = null, string section = null)
         {
             IReadOnlyList<(TableSchema Schema, string Caption)> tables = PageTables[id];
             // Each page makes its own Recognize again. Secondary, so the window puts it in ⋯ More (A2.5) and A2.2 stays empty.
             var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId),
-                actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) });
+                actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) },
+                section: section);
             if (tables.Count == 1 && id != SettingsPage)
             {
                 ReadResult read = _reads[tables[0].Schema];
