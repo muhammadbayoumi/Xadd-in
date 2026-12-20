@@ -144,6 +144,8 @@ namespace Platform.Tests.Drawing
                     StrokeOf(svg, f.Length(line.Stroke.Width, line.Stroke.Unit), line.Stroke);
                     break;
                 case Polygon area:
+                    // A hatch's pattern is defined before the path that fills with it (#141 phase 2). A picture pixel is one DIP.
+                    string hatch = area.Pattern == FillPattern.Hatch45 ? HatchFill(svg, area.FillRole, Polygon.HatchSpacingDip, Polygon.HatchWidthDip) : null;
                     svg.Append("<path d=\"");
                     foreach (IReadOnlyList<Point2> loop in new[] { area.Outer }.Concat(area.Holes))
                     {
@@ -151,9 +153,9 @@ namespace Platform.Tests.Drawing
                     }
 
                     svg.Append("\" fill-rule=\"evenodd\"");
-                    svg.Append(area.FillRole == null
+                    svg.Append(hatch ?? (area.FillRole == null
                         ? " fill=\"none\""
-                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"" + N(Polygon.FillOpacity) + "\" data-fill-role=\"" + Escape(area.FillRole) + "\"");
+                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"" + N(Polygon.FillOpacity) + "\" data-fill-role=\"" + Escape(area.FillRole) + "\""));
                     if (area.Stroke.HasValue)
                     {
                         StrokeOf(svg, f.Length(area.Stroke.Value.Width, area.Stroke.Value.Unit), area.Stroke.Value);
@@ -313,6 +315,20 @@ namespace Platform.Tests.Drawing
             }
 
             svg.Append(" data-role=\"").Append(Escape(stroke.Role)).Append('"');
+        }
+
+        /// <summary>Writes a hatch pattern for <paramref name="role"/>, <paramref name="spacing"/> picture pixels apart and <paramref name="width"/> wide, and returns the fill attribute that uses it.</summary>
+        internal static string HatchFill(StringBuilder svg, string role, double spacing, double width)
+        {
+            // The additions page's pattern (docs/platform/pages/2026-12-10-drawing-additions/build.py): a tile `spacing` square,
+            // turned 45°, with a line of its own left edge. Two areas of one colour write the same pattern under one id, which
+            // is accepted: the definitions are the same.
+            string colour = Colour(role), id = "hatch-" + colour.Substring(1);
+            svg.Append("<defs><pattern id=\"").Append(id).Append("\" width=\"").Append(N(spacing)).Append("\" height=\"")
+               .Append(N(spacing)).Append("\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\">")
+               .Append("<line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"").Append(N(spacing)).Append("\" stroke=\"").Append(colour)
+               .Append("\" stroke-width=\"").Append(N(width)).Append("\"/></pattern></defs>\n");
+            return " fill=\"url(#" + id + ")\" data-fill-role=\"" + Escape(role) + "\" data-fill-pattern=\"Hatch45\"";
         }
 
         internal static void Tail(StringBuilder svg, Primitive primitive)

@@ -5,6 +5,16 @@ using System.Linq;
 
 namespace mbi.platform.drawing
 {
+    /// <summary>How an area's fill is drawn (#141 phase 2).</summary>
+    public enum FillPattern
+    {
+        /// <summary>Its role's colour at <see cref="Polygon.FillOpacity"/>.</summary>
+        Solid,
+
+        /// <summary>Lines rising at 45° on the device, in its role's full colour, <see cref="Polygon.HatchSpacingDip"/> apart: a lap stretch on a shop drawing.</summary>
+        Hatch45,
+    }
+
     /// <summary>
     /// An area: an outer loop and the holes inside it (the voids of ruling 11), filled by the even-odd rule, and stroked
     /// along every loop. It has a fill, a stroke, or both. A void lies inside the outer loop and apart from the other
@@ -19,7 +29,15 @@ namespace mbi.platform.drawing
         /// </summary>
         public const double FillOpacity = 0.35;
 
-        /// <summary>Creates a polygon. The loops are copied; a loop is closed without repeating its first point.</summary>
+        /// <summary>
+        /// How far apart a hatch's lines are, in device-independent pixels, measured square to them: the additions page the owner approved (#141 issuecomment-7566356623; docs/platform/pages/2026-12-10-drawing-additions/build.py, the pattern 6 wide turned 45°).
+        /// </summary>
+        public const double HatchSpacingDip = 6;
+
+        /// <summary>How wide a hatch's lines are, in device-independent pixels: the same page's <c>.hat</c> stroke.</summary>
+        public const double HatchWidthDip = 1;
+
+        /// <summary>Creates a polygon with a solid fill: <see cref="Pattern"/> is <see cref="FillPattern.Solid"/>. The loops are copied; a loop is closed without repeating its first point.</summary>
         /// <param name="entity">What the area is; empty for drawing only.</param>
         /// <param name="outer">The outer loop, of three or more points.</param>
         /// <param name="holes">The holes, each of three or more points; null or empty for none.</param>
@@ -30,22 +48,42 @@ namespace mbi.platform.drawing
         /// <exception cref="ArgumentOutOfRangeException">A coordinate passes <see cref="Scene.MostCoordinate"/>.</exception>
         public Polygon(EntityRef entity, IReadOnlyList<Point2> outer, IReadOnlyList<IReadOnlyList<Point2>> holes,
                        string fillRole, StrokeStyle? stroke)
-            : this(entity, Require.Points(outer, 3, nameof(outer)), CopyHoles(holes), fillRole, stroke)
+            : this(entity, Require.Points(outer, 3, nameof(outer)), CopyHoles(holes), fillRole, stroke, FillPattern.Solid)
+        {
+        }
+
+        /// <summary>Creates a polygon, its fill drawn as <paramref name="pattern"/> says. The loops are copied; a loop is closed without repeating its first point.</summary>
+        /// <param name="entity">What the area is; empty for drawing only.</param>
+        /// <param name="outer">The outer loop, of three or more points.</param>
+        /// <param name="holes">The holes, each of three or more points; null or empty for none.</param>
+        /// <param name="fillRole">The colour role the area is filled with; null for no fill.</param>
+        /// <param name="stroke">How the loops are drawn; null for no stroke.</param>
+        /// <param name="pattern">How the fill is drawn: <see cref="FillPattern.Solid"/> or <see cref="FillPattern.Hatch45"/>.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="outer"/> or a hole is null.</exception>
+        /// <exception cref="ArgumentException">A loop has fewer than three points, the fill role is empty or white space, a stroke is empty, there is neither fill nor stroke, or a hatch is asked for with no fill role.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate passes <see cref="Scene.MostCoordinate"/>, or the pattern is not one of <see cref="FillPattern"/>'s.</exception>
+        public Polygon(EntityRef entity, IReadOnlyList<Point2> outer, IReadOnlyList<IReadOnlyList<Point2>> holes,
+                       string fillRole, StrokeStyle? stroke, FillPattern pattern)
+            : this(entity, Require.Points(outer, 3, nameof(outer)), CopyHoles(holes), fillRole, stroke, pattern)
         {
         }
 
         private Polygon(EntityRef entity, ReadOnlyCollection<Point2> outer, ReadOnlyCollection<IReadOnlyList<Point2>> holes,
-                        string fillRole, StrokeStyle? stroke)
+                        string fillRole, StrokeStyle? stroke, FillPattern pattern)
             : base(entity, holes.Aggregate(Bounds.Of(outer), (bounds, hole) => bounds.Union(Bounds.Of(hole))))
         {
             if (fillRole != null) Require.Text(fillRole, nameof(fillRole));
             if (stroke.HasValue) Require.Stroke(stroke.Value, nameof(stroke));
             if (fillRole == null && !stroke.HasValue)
                 throw new ArgumentException("A polygon has a fill, a stroke or both.", nameof(fillRole));
+            Require.Defined(pattern, nameof(pattern));
+            if (pattern == FillPattern.Hatch45 && fillRole == null)
+                throw new ArgumentException("A hatch is drawn in a fill role's colour, so it needs one.", nameof(pattern));
             Outer = outer;
             Holes = holes;
             FillRole = fillRole;
             Stroke = stroke;
+            Pattern = pattern;
         }
 
         /// <summary>The outer loop.</summary>
@@ -56,6 +94,9 @@ namespace mbi.platform.drawing
 
         /// <summary>The fill's colour role, or null for no fill.</summary>
         public string FillRole { get; }
+
+        /// <summary>How the fill is drawn; <see cref="FillPattern.Solid"/> for an area made without one.</summary>
+        public FillPattern Pattern { get; }
 
         /// <summary>How the loops are drawn, or null for no stroke.</summary>
         public StrokeStyle? Stroke { get; }
