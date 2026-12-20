@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Xml;
+using mbi.platform;
+using mbi.platform.drawing;
+using Xunit;
+using DrawingLabel = mbi.platform.drawing.Label;
+
+namespace Platform.Tests.Drawing
+{
+    /// <summary>
+    /// A dimension (#141 phase 2, D3): the distance from one point to another, shown on a line offset from them, drawn,
+    /// picked and pictured through the parts <see cref="DimensionLayout"/> lays out. Each test reads the pixels a scene
+    /// draws into an off-screen bitmap, as <see cref="SceneRendererTests"/> does, or the text of a picture, or the shape
+    /// a point picks, so a dimension drawn without its line, an extension line, a tick or its text, one highlighted in
+    /// part, one that cannot be picked on its line or its text, and one culled while it shows all fail.
+    /// </summary>
+    public class DimensionTests
+    {
+        private static readonly EntityRef Pile = new EntityRef("pile", "P1");
+        private const string Role = "drawing.annotation";
+
+        private static readonly Color Paper = Color.FromArgb(250, 249, 245);
+        private static readonly Color Ink = Color.FromArgb(20, 20, 19);
+        private static readonly Color Selected = Color.FromArgb(174, 86, 48);
+
+        private static readonly DrawingPalette Palette = new DrawingPalette(Paper, Ink, Selected, new Dictionary<string, Color>
+        {
+            [Role] = Ink,
+        });
+
+        [Fact]
+        public void A_dimension_keeps_what_it_is_given_and_lays_out_its_parts()
+        {
+            ViewTransform view = View();
+            Dimension dimension = TheDimension();
+
+            Assert.Equal(Pile, dimension.Entity);
+            Assert.Equal(new Point2(-40, 0), dimension.From);
+            Assert.Equal(new Point2(40, 0), dimension.To);
+            Assert.Equal(-20.0, dimension.Offset);
+            Assert.Equal("80", dimension.Text);
+            Assert.Equal(14.0, dimension.Size);
+            Assert.Equal(SizeUnit.Device, dimension.Unit);
+            Assert.Null(dimension.TextAt);
+            Assert.Equal(Role, dimension.Role);
+
+            // The parts are the layout's for the same values: two extension lines, the line, two ticks and the text.
+            IReadOnlyList<Primitive> parts = dimension.Parts(view);
+            Assert.Equal(6, parts.Count);
+            SameParts(parts, DimensionLayout.Parts(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, null, Role, view));
+
+            // The text placed away is kept where it was put, a leader among its parts.
+            Dimension away = new Dimension(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, new Point2(0, 30), Role);
+            Assert.True(away.TextAt.HasValue, "TextAt is not given.");
+            Assert.Equal(new Point2(0, 30), away.TextAt.Value);
+            IReadOnlyList<Primitive> led = away.Parts(view);
+            Assert.Equal(7, led.Count);
+            SameParts(led, DimensionLayout.Parts(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, new Point2(0, 30), Role, view));
+        }
+
+        [Fact]
+        public void A_dimension_refuses_what_it_cannot_draw()
+        {
+            // Each refusal names its argument. An argument that is the same, blank or null is an ArgumentException, one out
+            // of range an ArgumentOutOfRangeException; Assert.Throws asks for the exact kind, so neither stands in for the other.
+            ArgumentException same = Assert.Throws<ArgumentException>(() => Make(P(0, 0), P(0, 0)));
+            Assert.Equal("to", same.ParamName);
+            Assert.StartsWith("A dimension's two ends are different points.", same.Message);
+
+            // A length that underflows to 0 has no normal, so its ends are no points; and two ends a hair apart, at the
+            // last bit of 0.5, round to one point once the offset is taken off them.
+            double hair = 0.5 + Math.Pow(2, -53);
+            Assert.Equal("to", Assert.Throws<ArgumentException>(() => Make(P(0, 0), P(1e-200, 0), offset: 1)).ParamName);
+            Assert.Equal("to", Assert.Throws<ArgumentException>(() => Make(P(0.5, 0.5), P(hair, hair), offset: -3)).ParamName);
+
+            Assert.Equal("from", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(2e9, 0), P(1, 0))).ParamName);
+            Assert.Equal("to", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(0, 0), P(0, 2e9))).ParamName);
+            Assert.Equal("offset", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), offset: double.NaN)).ParamName);
+
+            ArgumentOutOfRangeException far = Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), offset: 2e9));
+            Assert.Equal("offset", far.ParamName);
+            Assert.StartsWith("The offset is within " + Scene.MostCoordinate + " m either way.", far.Message);
+
+            Assert.Equal("text", Assert.Throws<ArgumentException>(() => Make(P(-40, 0), P(40, 0), text: "  ")).ParamName);
+            Assert.Equal("size", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), size: 0)).ParamName);
+            Assert.Equal("unit", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), unit: (SizeUnit)9)).ParamName);
+            Assert.Equal("textAt", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), textAt: P(0, 2e9))).ParamName);
+            Assert.Equal("role", Assert.Throws<ArgumentException>(() => Make(P(-40, 0), P(40, 0), role: null)).ParamName);
+            Assert.Equal("view", Assert.Throws<ArgumentNullException>(() => TheDimension().Parts(null)).ParamName);
+        }
+
+        [Fact]
+        public void A_dimension_s_bounds_hold_its_ends_its_line_and_its_text()
+        {
+            // From (0, 0) to (2, 0) with the line 1 m below: the rectangle of the two points and the line's two ends. The
+            // text, sized on the device, adds nothing; placed away, its point is in the rectangle.
+            Assert.Equal(new Bounds(0, -1, 2, 0), Make(P(0, 0), P(2, 0), offset: -1, text: "2000", size: 12).Bounds);
+            Assert.Equal(new Bounds(0, -1, 2, 3), Make(P(0, 0), P(2, 0), offset: -1, text: "2000", size: 12, textAt: P(1, 3)).Bounds);
+
+            // Sized in metres, the text's box joins the bounds, as a world-sized label's does: about the middle of the
+            // line, (1, -1), a box 2 characters 0.15 m wide and one line 0.15 m tall reaches the diagonal, 0.335410197 m.
+            // Placed away, the box lies about where the text is put.
+            PrimitiveTests.AssertBounds(new Bounds(0, -1.335410197, 2, 0),
+                                       Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1, unit: SizeUnit.World).Bounds, 1e-9);
+            PrimitiveTests.AssertBounds(new Bounds(0, -1.335410197, 2, 3.335410197),
+                                       Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1, unit: SizeUnit.World, textAt: P(1, 3)).Bounds, 1e-9);
+        }
+
+        [Fact]
+        public void A_dimension_reaches_past_its_bounds_by_its_lines_or_its_text()
+        {
+            // "2000" at 12 DIP is held to a box 4 characters 1.5 em wide and 1.5 em tall: sqrt(72^2 + 18^2) from its
+            // anchor, and the halo's 2 DIP. That is past the 6.5 DIP its lines reach.
+            Assert.Equal(Math.Sqrt(5508) + 2, Make(P(-40, 0), P(40, 0), text: "2000", size: 12).DeviceReach(View()), 9);
+
+            // "1" at 1 DIP reaches sqrt(1.5^2 + 1.5^2) + 2, under the lines: an extension line's 6 DIP past the line and
+            // half its 1 DIP (a tick reaches 4 x sqrt(2) + 0.8, less). A DIP is 1 px at 96 DPI and 1.5 at 144.
+            Dimension small = Make(P(-40, 0), P(40, 0), text: "1", size: 1);
+            Assert.Equal(6.5, small.DeviceReach(View()), 9);
+            Assert.Equal(9.75, small.DeviceReach(new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 144)), 9);
+        }
+
+        [Fact]
+        public void A_dimension_is_drawn_with_its_lines_ticks_and_text()
+        {
+            Dimension dimension = TheDimension();
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = SceneRendererTests.Draw(Scene(dimension), View(), renderer))
+            {
+                // The line is on row 70 from x = 10 to x = 90, and each extension line on its column from row 52 to row 76.
+                Assert.True(Inked(picture, 20, 70), "Pixel (20, 70), on the line, is " + picture.GetPixel(20, 70) + ".");
+                Assert.True(Inked(picture, 80, 70), "Pixel (80, 70), on the line, is " + picture.GetPixel(80, 70) + ".");
+                Assert.True(Inked(picture, 10, 60), "Pixel (10, 60), on an extension line, is " + picture.GetPixel(10, 60) + ".");
+                Assert.True(Inked(picture, 90, 60), "Pixel (90, 60), on an extension line, is " + picture.GetPixel(90, 60) + ".");
+
+                // The extension line starts 2 px off the object, at row 52: the row between is the paper, and so is
+                // everything far above.
+                Assert.True(Near(picture.GetPixel(10, 50), Paper), "Pixel (10, 50), in the gap, is " + picture.GetPixel(10, 50) + ".");
+                Assert.True(Near(picture.GetPixel(10, 30), Paper), "Pixel (10, 30), far above, is " + picture.GetPixel(10, 30) + ".");
+
+                // Each tick rises to the right through an end of the line. So one inks (7, 72), below left of the left end
+                // at (10, 70), and (11, 68), above right of it, and the same at the right end; (8, 68) and (12, 72), above
+                // left and below right, are the paper, where a tick falling to the right would lie.
+                Assert.True(Inked(picture, 7, 72), "Pixel (7, 72), on a tick, is " + picture.GetPixel(7, 72) + ".");
+                Assert.True(Inked(picture, 11, 68), "Pixel (11, 68), on a tick, is " + picture.GetPixel(11, 68) + ".");
+                Assert.True(Inked(picture, 87, 72), "Pixel (87, 72), on a tick, is " + picture.GetPixel(87, 72) + ".");
+                Assert.True(Inked(picture, 91, 68), "Pixel (91, 68), on a tick, is " + picture.GetPixel(91, 68) + ".");
+                Assert.True(Near(picture.GetPixel(8, 68), Paper), "Pixel (8, 68), off the ticks, is " + picture.GetPixel(8, 68) + ".");
+                Assert.True(Near(picture.GetPixel(12, 72), Paper), "Pixel (12, 72), off the ticks, is " + picture.GetPixel(12, 72) + ".");
+                Assert.True(Near(picture.GetPixel(88, 68), Paper), "Pixel (88, 68), off the ticks, is " + picture.GetPixel(88, 68) + ".");
+                Assert.True(Near(picture.GetPixel(92, 72), Paper), "Pixel (92, 72), off the ticks, is " + picture.GetPixel(92, 72) + ".");
+
+                // The text, "80" centred on (50, 70): its digits stand from about row 66 to row 76, so the window round
+                // them holds ink off the line's row, which the line alone would ink.
+                int onRow = 0, offRow = 0;
+                for (int x = 40; x <= 60; x++)
+                {
+                    for (int y = 62; y <= 78; y++)
+                    {
+                        if (!Inked(picture, x, y)) continue;
+                        if (y == 70) onRow++;
+                        else offRow++;
+                    }
+                }
+
+                Assert.True(onRow + offRow > 0, "No pixel from (40, 62) to (60, 78) is inked.");
+                Assert.True(offRow > 0, "The window's ink is all on the line's row: the text is not drawn.");
+            }
+        }
+
+        [Fact]
+        public void A_highlighted_dimension_draws_every_part_in_the_highlight_colour()
+        {
+            Dimension dimension = TheDimension();
+            ViewTransform view = View();
+            using (var renderer = new SceneRenderer(Palette))
+            using (Bitmap picture = SceneRendererTests.Draw(Scene(dimension), view, renderer))
+            {
+                using (Graphics g = Graphics.FromImage(picture))
+                {
+                    renderer.Highlight(g, view, new Primitive[] { dimension }, Selected, 0);
+                }
+
+                // The line and an extension line. Each was the ink's, which differs from the selection's on every channel
+                // by more than 20.
+                Near(Selected, picture.GetPixel(20, 70), 20, "Pixel (20, 70), on the line,");
+                Near(Selected, picture.GetPixel(10, 60), 20, "Pixel (10, 60), on an extension line,");
+
+                // A tick too. The selection's red lies 88 above its green, the ink's 1 above and the paper's 1, so a pixel
+                // the selection covers by half already has 40 between the two.
+                Assert.True(picture.GetPixel(7, 72).R - picture.GetPixel(7, 72).G >= 40,
+                            "Pixel (7, 72), on a tick, is " + picture.GetPixel(7, 72) + ".");
+
+                // The text, above the line: a glyph's stem is about 1.3 px wide at 14 px to the em, so no pixel of it is
+                // quite the selection's own colour; its hue is read instead.
+                bool text = false;
+                for (int x = 40; x <= 60 && !text; x++)
+                {
+                    for (int y = 62; y <= 68 && !text; y++)
+                        text = picture.GetPixel(x, y).R - picture.GetPixel(x, y).G >= 40;
+                }
+
+                Assert.True(text, "No pixel under the text, above the line, carries the selection's colour.");
+
+                // The highlight wears no halo (#1101), so the line shows under the text where no glyph covers it: pixels
+                // of the line's own row between the text's ends are the selection's colour itself.
+                int bare = 0;
+                for (int x = 40; x <= 60; x++)
+                {
+                    if (Near(Selected, picture.GetPixel(x, 70), 20)) bare++;
+                }
+
+                Assert.True(bare >= 2, bare + " pixels of the line show under the text on row 70.");
+            }
+        }
+
+        [Fact]
+        public void A_dimension_is_picked_on_its_line_and_its_text()
+        {
+            Dimension dimension = TheDimension();
+            ViewTransform view = View();
+            Scene scene = Scene(dimension);
+
+            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(-30, -20), 3, HitTestingTests.Box));
+            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -20), 3, HitTestingTests.Box));
+
+            // 5 px above the line and past its own reach, 0.5 px, by more than the tolerance: the text's box alone holds
+            // the point, being 17.5 px tall about the line.
+            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -15), 3, HitTestingTests.Box));
+
+            // 15 px below the line, and about 13 px from the end of an extension line: past the tolerance.
+            Assert.Null(HitTesting.Pick(scene, view, new Point2(-30, -35), 3, HitTestingTests.Box));
+            Assert.Equal(0, HitTesting.Distance(dimension, view, new Point2(-30, -20), HitTestingTests.Box));
+        }
+
+        [Fact]
+        public void A_dimension_far_off_the_view_is_culled_and_one_near_it_is_kept()
+        {
+            Dimension dimension = TheDimension();
+            var layer = new Layer("dimensions", Role, new Primitive[] { dimension }, 0);
+
+            // The dimension reaches about 49 px past its bounds, which end at y = 0: a view 500 m up, of 100 px, shows
+            // none of it.
+            Assert.Empty(Culling.Visible(layer, new ViewTransform(1, 1, new Point2(0, 500), new Size(100, 100), 96), 0));
+            Assert.Equal(new[] { dimension }, Culling.Visible(layer, View(), 0));
+        }
+
+        [Fact]
+        public void The_dimensions_picture_matches_the_committed_one()
+        {
+            string drawn = SvgPicture.Draw(Additions(), 30, "A lap's length on its line, and a 75 mm clear spacing over a leader (#141 phase 2)");
+            new XmlDocument().LoadXml(drawn);   // well formed, so a browser draws it
+
+            // Each dimension's text is drawn over a halo of the paper, painted under its glyphs.
+            Assert.Equal(2, Times(drawn, "paint-order=\"stroke\""));
+
+            PictureCheck.WriteOrCompare("dimensions", drawn);
+        }
+
+        // The additions page's pile with its lap, as HatchTests draws it, and its two dimensions
+        // (docs/platform/pages/2026-12-10-drawing-additions/build.py): the lap's length on a line 0.4 m to the right of
+        // the pile, and a clear spacing of 75 mm placed a metre above its own line, over a leader.
+        private static Scene Additions()
+        {
+            var concrete = new Polygon(default(EntityRef), new[] { new Point2(-0.5, 0), new Point2(0.5, 0), new Point2(0.5, 12), new Point2(-0.5, 12) },
+                null, "drawing.concrete", null);
+            var lap = new Polygon(default(EntityRef), new[] { new Point2(-0.48, 6), new Point2(0.48, 6), new Point2(0.48, 7), new Point2(-0.48, 7) },
+                null, "drawing.lap", null, FillPattern.Hatch45);
+            Primitive[] dimensions =
+            {
+                new Dimension(Pile, new Point2(0.5, 6), new Point2(0.5, 7), -0.4, "1000", 12, SizeUnit.Device, null, Role),
+                new Dimension(Pile, new Point2(2, 3), new Point2(2.075, 3), 0, "75", 12, SizeUnit.Device, new Point2(2.0375, 4), Role),
+            };
+            return new Scene(new Point2(0, 0), new[]
+            {
+                new Layer("body", "drawing.concrete", new Primitive[] { concrete, lap }, 0),
+                new Layer("dimensions", Role, dimensions, 0),
+            }, 1, "picture:dimensions");
+        }
+
+        private static Point2 P(double x, double y) => new Point2(x, y);
+
+        // 100 by 100 pixels at 96 DPI, a metre a pixel, centred on (0, 0): world (x, y) lands on pixel (50 + x, 50 - y).
+        private static ViewTransform View() => new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 96);
+
+        // The dimension: 80 m from (-40, 0) to (40, 0), its line 20 m below them. So the line is on pixel row 70 from
+        // x = 10 to x = 90, the extension lines on columns 10 and 90 from row 52 to row 76, and the text centred on (50, 70).
+        private static Dimension TheDimension() => Make(P(-40, 0), P(40, 0));
+
+        // A dimension of the pile: "80" at 14 DIP, 20 m below its points, unless given otherwise.
+        private static Dimension Make(Point2 from, Point2 to, double offset = -20, string text = "80", double size = 14,
+                                      SizeUnit unit = SizeUnit.Device, Point2? textAt = null, string role = Role)
+            => new Dimension(Pile, from, to, offset, text, size, unit, textAt, role);
+
+        private static Scene Scene(params Primitive[] shapes)
+            => new Scene(new Point2(0, 0), new[] { new Layer("one", Role, shapes, 0) }, 1, "v1");
+
+        // Whether two layouts agree: as many parts, each of the other's kind, standing for the same entity and, for a
+        // line, at the same points, and for the text, at the same anchor.
+        private static void SameParts(IReadOnlyList<Primitive> ours, IReadOnlyList<Primitive> theirs)
+        {
+            Assert.Equal(theirs.Count, ours.Count);
+            for (int i = 0; i < ours.Count; i++)
+            {
+                Assert.Equal(theirs[i].GetType(), ours[i].GetType());
+                Assert.Equal(theirs[i].Entity, ours[i].Entity);
+                switch (ours[i])
+                {
+                    case Polyline line:
+                        Assert.Equal(((Polyline)theirs[i]).Points, line.Points);
+                        break;
+                    case DrawingLabel label:
+                        Assert.Equal(((DrawingLabel)theirs[i]).Anchor, label.Anchor);
+                        break;
+                }
+            }
+        }
+
+        // Inked over half: the pixel's green is at most 135, halfway between the ink's 20 and the paper's 249.
+        private static bool Inked(Bitmap picture, int x, int y) => picture.GetPixel(x, y).G <= 135;
+
+        // The folder's colour tolerance, each channel within 2 of the other's.
+        private static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) <= 2 && Math.Abs(a.G - b.G) <= 2 && Math.Abs(a.B - b.B) <= 2;
+
+        // Whether each channel of `actual` lies within `tolerance` of `expected`'s.
+        private static bool Near(Color expected, Color actual, int tolerance)
+            => Math.Abs(expected.R - actual.R) <= tolerance && Math.Abs(expected.G - actual.G) <= tolerance
+               && Math.Abs(expected.B - actual.B) <= tolerance;
+
+        private static void Near(Color expected, Color actual, int tolerance, string what)
+            => Assert.True(Near(expected, actual, tolerance), what + " is " + actual + ", not " + expected + " within " + tolerance + ".");
+
+        // How many times `part` is written in `text`.
+        private static int Times(string text, string part)
+        {
+            int count = 0;
+            for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
+}

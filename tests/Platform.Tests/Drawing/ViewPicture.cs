@@ -156,6 +156,7 @@ namespace Platform.Tests.Drawing
                     double size = view.DeviceLength(symbol.Size, SizeUnit.Device);
                     SvgPicture.SymbolAt(svg, place.X, place.Y, size, view.DeviceToWorldLength(size), symbol);
                     return 0;
+                case Dimension dimension: return dimension.Parts(view).Sum(part => Shape(svg, view, window, part));
                 default:
                     throw new InvalidOperationException("No picture for " + primitive.GetType().Name + ".");
             }
