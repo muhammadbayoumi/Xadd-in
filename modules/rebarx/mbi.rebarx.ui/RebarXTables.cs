@@ -232,6 +232,13 @@ namespace mbi.rebarx.ui
             return new ReadOnlyDictionary<string, CellValue>(settings.Columns.ToDictionary(c => c.Spec.Header, c => c.Start));
         }
 
+        /// <summary>
+        /// Each option of a table by its header, with the choice a blank cell takes: the one numbered 0, as the reading gives
+        /// it the core (<see cref="PileInput"/>, #278 item 11), and as creation writes it.
+        /// </summary>
+        internal static IReadOnlyList<KeyValuePair<string, CellValue>> BlankChoices(string table) =>
+            Get(table).Columns.Where(c => c.Choices != null).Select(c => new KeyValuePair<string, CellValue>(c.Spec.Header, c.Start)).ToList();
+
         /// <summary>The core's number of the choice an option cell holds, or null when the cell holds none of its choices.</summary>
         internal static int? ChoiceNumber(string table, string column, CellValue cell)
         {
