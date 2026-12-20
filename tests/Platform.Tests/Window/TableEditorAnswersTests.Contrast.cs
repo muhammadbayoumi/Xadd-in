@@ -75,14 +75,19 @@ namespace Platform.Tests.Window
                 IntPtr own = editor.Handle;
                 TableEditorRow added = editor.InsertRow(new Dictionary<string, CellValue> { { "Pile", T("C-01") } }, 0);
                 Assert.True(editor.SetRowPending(added, RowPending.Added));
-                // The added row's first cell is the current one, so the edge stands on its gutter, as the code draws it.
-                Rectangle pile = Place(editor, editor.Rows[0].Cells["Pile"]);
+                // The added row's first cell is selected (InsertRow made it current), and its edge stands on a gutter, as the
+                // code draws it. The selection is set here rather than left to that: unselected, a contrast theme's cell is
+                // Window already, so a gutter that went missing would still pass the checks below.
+                DataGridViewCell first = editor.Rows[0].Cells["Pile"];
+                editor.CurrentCell = first;
+                first.Selected = true;
+                Rectangle pile = Place(editor, first);
                 int middle = pile.Top + pile.Height / 2;
                 using (Bitmap drawn = Drawn(editor))
                 {
                     Assert.Equal(SystemColors.WindowText.ToArgb(), Pixel(drawn, pile.Left, middle));
                     Assert.Equal(SystemColors.WindowText.ToArgb(), Pixel(drawn, pile.Left + 1, middle));
-                    // The edge stands on a gutter 2 × its width (#147 N3), in Window and not in the selection's Highlight.
+                    // The gutter beside the edge, 2 × its width (#147 N3): in Window, and not in the selection's Highlight.
                     Assert.Equal(SystemColors.Window.ToArgb(), Pixel(drawn, pile.Left + 2, middle));
                     Assert.Equal(SystemColors.Window.ToArgb(), Pixel(drawn, pile.Left + 3, middle));
                 }
