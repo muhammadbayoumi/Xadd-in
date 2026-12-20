@@ -68,17 +68,22 @@ namespace mbi.platform.window
         // ---------------------------------------------------------------------------------------------------------------
         // Waits (#555: Waiting, PendingEnded)
 
-        /// <summary>Marks a cell as waiting for Excel, or ends the mark. False when the grid no longer shows the row.</summary>
+        /// <summary>
+        /// Marks a cell as waiting for Excel, or ends the mark. False when the grid no longer shows the row. The first wait,
+        /// when nothing waited before, is said once ("Waiting for Excel").
+        /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The editor has no such column.</exception>
         public bool SetPending(TableEditorRow row, string header, bool pending)
         {
             DataGridViewCell cell = ShownCell(row, header);
             if (cell == null) return false;
+            bool waitedBefore = AnyWaiting;
             if (pending) _pending.Add(cell);
             else _pending.Remove(cell);
             cell.ToolTipText = ToolTipOf(cell.ColumnIndex, cell.RowIndex) ?? string.Empty;
             InvalidateCell(cell);
+            if (pending && !waitedBefore) Announce(_words.Waiting);
             return true;
         }
 
@@ -89,16 +94,19 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Marks what a row waits for Excel to do. A row waiting to be deleted is struck through and takes no edit, paste or
-        /// clear (#147 N10); an edit open on it is closed without sending what it holds.
+        /// clear (#147 N10); an edit open on it is closed without sending what it holds. The first wait, when nothing waited
+        /// before, is said once, as <see cref="SetPending"/>'s is.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         public bool SetRowPending(TableEditorRow row, RowPending pending)
         {
             DataGridViewRow gridRow = GridRowOf(row);
             if (gridRow == null) return false;
+            bool waitedBefore = AnyWaiting;
             if (pending == RowPending.Deleted && IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
             row.Pending = pending;
             RowChanged(gridRow);
+            if (pending != RowPending.None && !waitedBefore) Announce(_words.Waiting);
             return true;
         }
 
@@ -206,6 +214,7 @@ namespace mbi.platform.window
         /// A cell whose write Excel refused because it no longer held what the window saw (#555's Conflict): the cell shows
         /// Excel's value again, ends its wait, and carries the message as an error until the user next changes that cell
         /// or a read no longer finds its row (#147 S5). An edit open on that cell is closed without sending what it holds.
+        /// The message is said once (#147 item 4).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank, or the editor has no such column.</exception>
@@ -225,12 +234,13 @@ namespace mbi.platform.window
             RefreshCell(cell);
             Recompute();
             RowChanged(cell.OwningRow);
+            Announce(Prefixed(Severity.Error, message));
             return true;
         }
 
         /// <summary>
         /// A delete Excel refused: the row no longer waits, and carries the message as an error until the user next changes
-        /// the row or asks to delete it again (#147 S5).
+        /// the row or asks to delete it again (#147 S5). The message is said once (#147 item 4).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank.</exception>
@@ -242,6 +252,7 @@ namespace mbi.platform.window
             row.Pending = RowPending.None;
             SetAnswer(row, RowAnswer, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
             RowChanged(gridRow);
+            Announce(Prefixed(Severity.Error, message));
             return true;
         }
 

@@ -18,7 +18,7 @@ namespace Platform.Tests.Window
     /// read-only table; and #976's frame, header height and refit. No window is shown: a form's handle is made, and
     /// nothing is drawn on screen.
     /// </summary>
-    public class TableEditorAnswersTests
+    public partial class TableEditorAnswersTests
     {
         private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
         {
