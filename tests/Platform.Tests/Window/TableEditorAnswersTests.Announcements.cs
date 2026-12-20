@@ -13,7 +13,17 @@ namespace Platform.Tests.Window
     /// </summary>
     public partial class TableEditorAnswersTests
     {
-        private const string Locked = "Error: " + TableEditorWords.Pending;
+        // Each sentence the grid may say gets its own words here, so a test tells which one was said (#1023's gate).
+        private const string PartlyWritten = "Excel wrote part of the batch.";
+        private const string DeletingRowLocked = "The row waits to be deleted.";
+        private const string AlreadyDeleting = "The row is already being deleted.";
+
+        private static void Distinct(TableEditor editor) => editor.Words = new TableEditorWords
+        {
+            PartlyWritten = PartlyWritten,
+            DeletingRowLocked = DeletingRowLocked,
+            AlreadyDeleting = AlreadyDeleting,
+        };
 
         [Fact]
         public void A_stage_1_refusal_is_said_once_and_again_when_the_user_tries_again()
@@ -37,6 +47,45 @@ namespace Platform.Tests.Window
                 editor.EndEdit();
                 Assert.Equal(2, editor.Announcements);
                 Assert.Equal(N(2), editor.FindRow("A-02")["Easting"]);
+            });
+        }
+
+        [Fact]
+        public void A_refusal_first_met_when_Windows_ends_the_edit_is_said_and_so_is_another_on_the_same_cell()
+        {
+            With(editor =>
+            {
+                IntPtr own = editor.Handle;
+                DataGridViewCell easting = editor.Cell("A-02", "Easting");
+
+                // No validation ran before: Windows ends the edit itself, and the refusal is new, so it is said.
+                editor.Type(easting, "east");
+                editor.EndEdit();
+                Assert.Equal(1, editor.Announcements);
+                Assert.StartsWith("Error: ", editor.LastAnnouncement);
+                string first = editor.LastAnnouncement;
+
+                // Another refusal on the cell that is already refused is new words, so it is said too.
+                editor.Type(easting, string.Empty);
+                editor.EndEdit();
+                Assert.Equal(2, editor.Announcements);
+                Assert.StartsWith("Error: ", editor.LastAnnouncement);
+                Assert.NotEqual(first, editor.LastAnnouncement);
+                Assert.Equal(easting.ErrorText, editor.LastAnnouncement);
+            });
+        }
+
+        [Fact]
+        public void An_added_row_s_wait_is_said_as_the_first_wait()
+        {
+            With(editor =>
+            {
+                IntPtr own = editor.Handle;
+                editor.SetRowPending(editor.FindRow("A-01"), RowPending.None);
+                Assert.Equal(0, editor.Announcements);
+                editor.SetRowPending(editor.FindRow("A-01"), RowPending.Added);
+                Assert.Equal(1, editor.Announcements);
+                Assert.Equal("Waiting for Excel", editor.LastAnnouncement);
             });
         }
 
@@ -73,6 +122,7 @@ namespace Platform.Tests.Window
             With(editor =>
             {
                 IntPtr own = editor.Handle;
+                Distinct(editor);
                 TableEditorRow a01 = editor.FindRow("A-01");
                 editor.ShowConflict(a01, "Easting", N(9), "Easting changed in Excel.");
                 Assert.Equal("Error: Easting changed in Excel.", editor.LastAnnouncement);
@@ -81,7 +131,7 @@ namespace Platform.Tests.Window
                 Assert.Equal("Error: The row is locked.", editor.LastAnnouncement);
 
                 editor.ShowPartlyWritten();
-                Assert.Equal(Locked, editor.LastAnnouncement);
+                Assert.Equal("Error: " + PartlyWritten, editor.LastAnnouncement);
                 Assert.Equal(3, editor.Announcements);
             });
         }
@@ -115,19 +165,20 @@ namespace Platform.Tests.Window
             With(editor =>
             {
                 IntPtr own = editor.Handle;
+                Distinct(editor);
                 editor.SetRowPending(editor.FindRow("A-01"), RowPending.Deleted);
                 int waited = editor.Announcements;
 
                 editor.CurrentCell = editor.Cell("A-01", "Pile");
                 Assert.False(editor.PasteText("A-09"));
-                Assert.Equal(Locked, editor.LastAnnouncement);
+                Assert.Equal("Error: " + DeletingRowLocked, editor.LastAnnouncement);
 
                 editor.CurrentCell = editor.Cell("A-01", "Length");
                 Assert.True(editor.Press(Keys.Delete));
-                Assert.Equal(Locked, editor.LastAnnouncement);
+                Assert.Equal("Error: " + DeletingRowLocked, editor.LastAnnouncement);
 
                 editor.ClickCell(editor.Cell("A-01", editor.DeleteColumn.Name));
-                Assert.Equal(editor.Words.AlreadyDeleting, editor.LastAnnouncement);
+                Assert.Equal(AlreadyDeleting, editor.LastAnnouncement);
                 Assert.Equal(waited + 3, editor.Announcements);
             });
         }
@@ -153,8 +204,9 @@ namespace Platform.Tests.Window
             {
                 editor.Bind(PilesRead());
                 Assert.False(editor.IsHandleCreated);
+                Distinct(editor);
                 editor.ShowPartlyWritten();
-                Assert.Equal(Locked, editor.LastAnnouncement);
+                Assert.Equal("Error: " + PartlyWritten, editor.LastAnnouncement);
                 Assert.False(editor.LastAnnouncementRaised);
                 Assert.False(editor.IsHandleCreated);
                 Assert.Empty(editor.DataErrors);
