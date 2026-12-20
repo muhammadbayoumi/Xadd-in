@@ -126,7 +126,8 @@ namespace StationX.Core.Tests
         [InlineData("-0,25", -0.25)]           // negative
         [InlineData("1,234.5", 1234.5)]        // a point decimal with commas for thousands
         [InlineData("1.234,5", 1234.5)]        // a comma decimal with points for thousands
-        [InlineData("+12,5", 12.5)]            // a leading plus sign
+        [InlineData("+12,5", 12.5)]            // a leading plus sign, in each pattern
+        [InlineData("+12.5", 12.5)]
         [InlineData("0,1", 0.1)]               // not exact in binary: the fix writes it with G17
         public void Text_with_one_reading_is_C_01_and_its_fix_offers_that_number(string text, double value)
         {
