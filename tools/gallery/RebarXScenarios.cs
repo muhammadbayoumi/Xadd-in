@@ -235,6 +235,11 @@ namespace mbi.gallery
             }
 
             public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);
+
+            // The canvas is named in full: a using of mbi.platform.drawing would make the file's Label (the control's)
+            // ambiguous with the scene's.
+            public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) =>
+                new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
         }
 
         /// <summary>The sample tables by id; a table not added is missing from the workbook.</summary>

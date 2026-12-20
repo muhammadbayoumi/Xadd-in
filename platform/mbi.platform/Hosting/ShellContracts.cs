@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.validation;
@@ -161,6 +162,19 @@ namespace mbi.platform.hosting
         /// <exception cref="InvalidOperationException">The window has no view yet, or draws none (a host made without one).</exception>
         /// <exception cref="ObjectDisposedException">The window is gone.</exception>
         TableView CreateTable(TableSchema schema);
+
+        /// <summary>
+        /// Makes a drawing canvas for the module, drawn as the window draws: in the palette of the window's pack, or the
+        /// contrast palette, at its DPI, and again when either changes (T6a, #1167; #149's canvas, so none themes its
+        /// own). The canvas's <c>AccessibleName</c> is <paramref name="caption"/>. Put it in a page's or a tab's body,
+        /// which the window owns and disposes. UI thread, from <see cref="IShellContent.CreatePageBody"/> or
+        /// <see cref="IShellContent.CreateTabBody"/> on: the window's view is made after the content, so there is none
+        /// while <see cref="IShellContentFactory.Create"/> runs.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="caption"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The window has no view yet, or draws none (a host made without one).</exception>
+        /// <exception cref="ObjectDisposedException">The window is gone.</exception>
+        DrawingCanvas CreateCanvas(string caption);
     }
 
     /// <summary>
