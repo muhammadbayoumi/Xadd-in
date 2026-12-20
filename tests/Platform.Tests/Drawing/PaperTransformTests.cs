@@ -77,6 +77,11 @@ namespace Platform.Tests.Drawing
             PaperTransform steep = PaperTransform.AtRatio(Viewport, 50, 2, Grid);
             Near(new Bounds(Grid.X - 7.5, Grid.Y - 2.5, Grid.X + 7.5, Grid.Y + 2.5), steep.VisibleWorld(0));
             Near(new Bounds(Grid.X - 8, Grid.Y - 2.75, Grid.X + 8, Grid.Y + 2.75), steep.VisibleWorld(10));
+
+            // A viewport of part millimetres shows its own size, not its view's device rounded up (#1228 gate, SHOULD-2):
+            // 300.5 x 200.25 mm at 1:50 is 15.025 x 10.0125 m.
+            Near(new Bounds(-7.5125, -5.00625, 7.5125, 5.00625),
+                 PaperTransform.AtRatio(new Bounds(100, 100, 400.5, 300.25), 50, 1, new Point2(0, 0)).VisibleWorld(0));
         }
 
         [Fact]
@@ -99,6 +104,12 @@ namespace Platform.Tests.Drawing
 
             // Extents a hair wide would ask a scale past the most a view draws: it is held there.
             Near(ViewTransform.MostScale, PaperTransform.Fit(Viewport, new Bounds(0, 0, 1e-20, 0), 10, 1).Scale);
+            // Extents far wider than any paper ask a scale under the least: it is held there, across and, with an
+            // exaggeration under 1, up (#1228 gate, SHOULD-1).
+            Near(ViewTransform.LeastScale, PaperTransform.Fit(Viewport, new Bounds(0, 0, 1e15, 1), 10, 1).Scale);
+            PaperTransform low = PaperTransform.Fit(Viewport, new Bounds(-1e9, -1e9, 1e9, 1e9), 10, 1e-6);
+            Near(1e-6, low.Scale);
+            Near(ViewTransform.LeastScale, low.ScaleUp);
 
             PaperTransform point = PaperTransform.Fit(Viewport, new Bounds(5, 5, 5, 5), 10, 1);
             Near(180, point.Scale);
@@ -133,6 +144,8 @@ namespace Platform.Tests.Drawing
             Assert.Equal("ratio", Assert.Throws<ArgumentOutOfRangeException>(() => PaperTransform.AtRatio(Viewport, -50, 1, Grid)).ParamName);
             Assert.Equal("verticalExaggeration",
                          Assert.Throws<ArgumentOutOfRangeException>(() => PaperTransform.AtRatio(Viewport, 50, 0, Grid)).ParamName);
+            // Fit checks the paper itself, before its margin reads the paper's size (#1228 gate, SHOULD-3).
+            Assert.Equal("paper", Assert.Throws<ArgumentException>(() => PaperTransform.Fit(Bounds.Empty, new Bounds(0, 0, 1, 1), 10, 1)).ParamName);
             Assert.Equal("marginMm", Assert.Throws<ArgumentOutOfRangeException>(() => PaperTransform.Fit(Viewport, new Bounds(0, 0, 1, 1), -1, 1)).ParamName);
             // A 100 mm margin leaves none of the viewport's 200 mm height.
             Assert.Equal("marginMm", Assert.Throws<ArgumentOutOfRangeException>(() => PaperTransform.Fit(Viewport, new Bounds(0, 0, 1, 1), 100, 1)).ParamName);
