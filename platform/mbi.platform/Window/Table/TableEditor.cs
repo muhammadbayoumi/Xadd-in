@@ -33,8 +33,15 @@ namespace mbi.platform.window
         /// <summary>A row's height, in logical pixels at 100 % (#147).</summary>
         public const int RowHeight = 28;
 
-        /// <summary>The width of the delete column and of the row headers, in logical pixels.</summary>
+        /// <summary>The width of the delete column, in logical pixels.</summary>
         private const int GlyphColumnWidth = 32;
+
+        /// <summary>
+        /// The width of the row headers, in logical pixels. Windows keeps a strip for the current-row arrow and draws the
+        /// row's error glyph (the owner's mark for an error or a warning, #147 -7748702806) only when the rest holds it:
+        /// measured at 96 dpi, 39 with the light pack's raised header and 35 with the dark pack's single border (#984).
+        /// </summary>
+        private const int RowHeaderWidth = 40;
 
         /// <summary>The delete button's text (#147: «one × per row»).</summary>
         private const string DeleteText = "×";
@@ -757,7 +764,7 @@ namespace mbi.platform.window
             // asks where the pointer is), and a grid whose handle is made in its constructor, before it has a parent, never takes
             // its host's layout and draws an empty client area (#984's red CI). OnHandleCreated sets it.
             if (IsHandleCreated) ColumnHeadersHeight = RowTemplate.Height;
-            if (RowHeadersVisible) RowHeadersWidth = Scaled(GlyphColumnWidth);
+            if (RowHeadersVisible) RowHeadersWidth = Scaled(RowHeaderWidth);
             Columns[DeleteColumnName].Width = Scaled(GlyphColumnWidth);
         }
 

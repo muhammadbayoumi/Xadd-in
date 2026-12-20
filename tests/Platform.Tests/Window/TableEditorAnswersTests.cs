@@ -78,6 +78,39 @@ namespace Platform.Tests.Window
             }
         }
 
+        [Fact]
+        public void A_row_with_an_error_shows_Windows_glyph_in_its_header()
+        {
+            // The owner's mark for an error or a warning is Windows' glyph in the row header (#147 -7748702806); at 32 px
+            // Windows had no room for it beside the current-row strip and drew nothing (#984's pictures).
+            With(editor =>
+            {
+                IntPtr own = editor.Handle;
+                // A form never shown lays out no displayed rows, so the header of row 2 is found from the sizes.
+                int top = editor.ColumnHeadersHeight + editor.Rows[0].Height + editor.Rows[1].Height;
+                var header = new Rectangle(0, top, editor.RowHeadersWidth, editor.Rows[2].Height);
+                using (Bitmap before = Drawn(editor))
+                {
+                    editor.Rows[2].ErrorText = "Error: refused.";
+                    using (Bitmap after = Drawn(editor))
+                    {
+                        int changed = 0;
+                        for (int y = header.Top; y < header.Bottom; y++)
+                            for (int x = header.Left; x < header.Right; x++)
+                                if (before.GetPixel(x, y) != after.GetPixel(x, y)) changed++;
+                        Assert.True(changed >= 40, $"The row header drew no glyph: {changed} pixel(s) changed.");
+                    }
+                }
+            });
+        }
+
+        private static Bitmap Drawn(Control control)
+        {
+            var bitmap = new Bitmap(control.Width, control.Height);
+            control.DrawToBitmap(bitmap, new Rectangle(Point.Empty, control.Size));
+            return bitmap;
+        }
+
         private sealed class Editor : TableEditor
         {
             public Editor() : base(Piles, TableEditorColours.From(PackRegistry.ClayLight))
