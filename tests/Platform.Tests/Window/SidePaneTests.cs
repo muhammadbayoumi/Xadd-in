@@ -24,6 +24,44 @@ namespace Platform.Tests.Window
 
         private static WindowTheme Dark => Theme("clay.dark");
 
+        [Fact]
+        public void D5_drawn_again_at_the_same_size_still_paints_its_heading()
+        {
+            // WinForms' Control.Font keeps its font when given an equal one; D5 used to dispose that font at its second
+            // draw, and the heading then threw "Parameter is not valid" when it painted (#900, the Activity capture).
+            using (var view = new ActivityView(Dark) { Size = new Size(320, 400) })
+            {
+                IntPtr unused = view.Handle;
+                view.ApplyTheme(Dark);
+                view.ApplyTheme(Dark);
+                Font font = view.Controls["D5.heading"].Font;
+                Assert.True(font.Bold);
+                // GDI+ refuses a disposed font: GetHeight throws where the heading's paint would.
+                Assert.True(font.GetHeight() > 0);
+            }
+        }
+
+        [Fact]
+        public void BoldFont_keeps_the_held_copy_when_the_new_one_is_equal_and_swaps_it_when_it_is_not()
+        {
+            using (var label = new Label())
+            using (var regular = new Font("Segoe UI", 9f))
+            using (var larger = new Font("Segoe UI", 12f))
+            {
+                Font first = BoldFont.Swap(null, regular, f => label.Font = f);
+                Font again = BoldFont.Swap(first, regular, f => label.Font = f);
+                Assert.Same(first, again);
+                Assert.Same(first, label.Font);
+                Assert.True(label.Font.GetHeight() > 0);
+
+                Font next = BoldFont.Swap(again, larger, f => label.Font = f);
+                Assert.NotSame(first, next);
+                Assert.Same(next, label.Font);
+                Assert.Equal(12f, next.Size);
+                next.Dispose();
+            }
+        }
+
         private static SideTab[] RebarXTabs() => new[]
         {
             new SideTab("rebarx.issues", "Issues", new[]

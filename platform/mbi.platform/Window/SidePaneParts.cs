@@ -231,10 +231,7 @@ namespace mbi.platform.window
 
             _header.Height = strip;
             _header.Padding = new Padding(Px(12), 0, Px(8), 0);
-            Font bold = new Font(Font, FontStyle.Bold);
-            _title.Font = bold;
-            _bold?.Dispose();
-            _bold = bold;
+            _bold = BoldFont.Swap(_bold, Font, f => _title.Font = f);
             _title.ForeColor = _theme.Foreground;
             _menu.Size = new Size(size, size);
             if (_menuSlot != null) _images.Add(SlotLook.Put(_menu, _menuSlot, WindowWords.Of(_menuSlot.Id), _theme, _dpi));
@@ -248,6 +245,29 @@ namespace mbi.platform.window
         private void DrawMain()
         {
             if (_mainSlot != null) SlotLook.PutState(_main, _mainSlot, _main.Text);
+        }
+    }
+
+    /// <summary>The bold font a part draws its heading with (D2's title, D5's heading).</summary>
+    internal static class BoldFont
+    {
+        /// <summary>
+        /// Puts a bold copy of <paramref name="from"/> on the heading through <paramref name="put"/>, disposes the copy it
+        /// held, and returns the one it holds now. A copy equal to the held one is dropped instead: WinForms'
+        /// <c>Control.Font</c> keeps its font when it is given an equal one, so disposing the held copy then would leave
+        /// the heading painting with a disposed font ("Parameter is not valid", #900).
+        /// </summary>
+        internal static Font Swap(Font held, Font from, Action<Font> put)
+        {
+            var bold = new Font(from, FontStyle.Bold);
+            if (bold.Equals(held))
+            {
+                bold.Dispose();
+                return held;
+            }
+            put(bold);
+            held?.Dispose();
+            return bold;
         }
     }
 
@@ -329,10 +349,7 @@ namespace mbi.platform.window
             _images.Clear();
             _heading.Height = Px(HeaderHeight);
             _heading.Padding = new Padding(Px(12), 0, 0, 0);
-            Font bold = new Font(Font, FontStyle.Bold);
-            _heading.Font = bold;
-            _bold?.Dispose();
-            _bold = bold;
+            _bold = BoldFont.Swap(_bold, Font, f => _heading.Font = f);
             _drawnWidth = _rows.ClientSize.Width;
             _tips.RemoveAll();
             var old = new List<Control>();
