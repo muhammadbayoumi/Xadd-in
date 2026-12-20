@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- The SBC button in Codes & Standards now shows a map of Saudi Arabia in place of the Saudi flag.
 - In the Module tab, the RebarX button now shows RebarX's icon: reinforcing bars over broken concrete, the same mark as in the RebarX window.
 
 ## 1.0.1.89
