@@ -241,6 +241,34 @@ namespace Gallery.Tests
                 Assert.Equal(editor.DeleteColumn.Index, editor.CurrentCell.ColumnIndex));
         }
 
+        [Fact]
+        public void The_answer_states_reach_what_they_name()
+        {
+            Step(Find("Piles, edits waiting for Excel, clay-light"), (host, editor) =>
+            {
+                Assert.True(host.Ready);
+                Assert.Equal("Waiting for Excel", editor.Rows[1].Cells["Easting"].ToolTipText);
+                Assert.True(editor.Rows[2].ReadOnly, "A row waiting to be deleted takes no edit.");
+                Assert.Equal(6, editor.EditorRows.Count);
+                Assert.Equal("B-03", editor.EditorRows[5]["Pile"].ToString());
+            });
+            Step(Find("Piles, a waiting cell and an added row selected, clay-dark"), (host, editor) =>
+            {
+                // Not Ready: its end waits on focus, which a hidden check never takes (as "a cell being edited").
+                Assert.Equal("Easting", editor.Columns[editor.CurrentCell.ColumnIndex].Name);
+                Assert.Equal(1, editor.CurrentCell.RowIndex);
+                Assert.True(editor.Rows[5].Cells["Pile"].Selected);
+                Assert.Equal("Waiting for Excel", editor.Rows[1].Cells["Easting"].ToolTipText);
+            });
+            Step(Find("Piles, findings and Excel's refusals, clay-light"), (host, editor) =>
+            {
+                Assert.True(host.Ready);
+                Assert.Equal("Warning: The toe is above the cut-off of the next pile.", editor.Rows[0].Cells["Toe"].ErrorText);
+                Assert.Equal("Error: Excel holds another value: it was changed by hand.", editor.Rows[1].Cells["Easting"].ErrorText);
+                Assert.Equal("Error: Excel refused the delete: the sheet is protected.", editor.Rows[3].ErrorText);
+            });
+        }
+
         /// <summary>Opens a scenario's window without showing it, runs its step as showing it would, and checks it.</summary>
         private static void Step(Scenario scenario, Action<TableEditorHost, TableEditor> check)
         {
