@@ -122,7 +122,8 @@ namespace mbi.platform.window
             _bodyFont = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, dpi), FontStyle.Regular, GraphicsUnit.Pixel);
             _buttonFont = ButtonFontFor(look, row, dpi);
 
-            _body = new BodyView(this) { Name = "body", TabIndex = 2 };
+            // Round 5, S2: the tab order reads as the card does: the body (a stop only when it scrolls), Cancel, the second, the action.
+            _body = new BodyView(this) { Name = "body", TabIndex = 0 };
             Controls.Add(_body);
             if (CloseX)
             {
@@ -130,19 +131,19 @@ namespace mbi.platform.window
                 _x.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
                 Controls.Add(_x);
             }
-            _cancel = new CardButton(this, action == AlertAction.CloseOnly ? "Close" : "Cancel", AlertAction.CloseOnly) { Name = "cancel", TabIndex = 0 };
+            _cancel = new CardButton(this, action == AlertAction.CloseOnly ? "Close" : "Cancel", AlertAction.CloseOnly) { Name = "cancel", TabIndex = 1 };
             _cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
             Controls.Add(_cancel);
             CancelButton = _cancel;
             if (action != AlertAction.CloseOnly && SecondLabel != null)
             {
-                _second = new CardButton(this, SecondLabel, AlertAction.CloseOnly) { Name = "second", TabIndex = 1 };
+                _second = new CardButton(this, SecondLabel, AlertAction.CloseOnly) { Name = "second", TabIndex = 2 };
                 _second.Click += (s, e) => { DialogResult = DialogResult.No; Close(); };
                 Controls.Add(_second);
             }
             if (action != AlertAction.CloseOnly)
             {
-                _action = new CardButton(this, actionLabel, action) { Name = "action", TabIndex = 2 };
+                _action = new CardButton(this, actionLabel, action) { Name = "action", TabIndex = 3 };
                 _action.Click += (s, e) => { DialogResult = DialogResult.OK; Close(); };
                 Controls.Add(_action);
             }
