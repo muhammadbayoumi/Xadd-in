@@ -19,7 +19,7 @@ namespace mbi.platform.window
         /// 5C, Clay's source (Oxygen 0029): Claude desktop's own confirm ("Delete session?"), measured from the owner's
         /// crop, 2026-12-19, light theme only, app version not given. Read at 150 %: a 400-wide card in the card fill,
         /// padding 24, a bold title, 8 to a grey body, 24 to the buttons at the end; no rules. Cancel grey-filled with no
-        /// edge; the destructive action a pale red fill with red words and a red outline. Corner about 12 (Windows 11 gives 8).
+        /// edge; the destructive action a pale red fill with red words, no edge at rest (the red outline in the crop is its focus ring). Corner about 12 (Windows 11 gives 8).
         /// </summary>
         Claude,
 
@@ -88,6 +88,7 @@ namespace mbi.platform.window
         private readonly CardButton _cancel;
         private readonly CardButton _action;
         private readonly BodyView _body;
+        private readonly CloseGlyph _x;
         private readonly int _toneMark;
         private Rectangle _titleBox, _band, _markBox;
         private bool _drawnEdge;
@@ -120,8 +121,14 @@ namespace mbi.platform.window
             _bodyFont = new Font(SceneRenderer.LabelTypeface, DpiScale.ToPixels(14, dpi), FontStyle.Regular, GraphicsUnit.Pixel);
             _buttonFont = ButtonFontFor(look, row, dpi);
 
-            _body = new BodyView(this) { Name = "body" };
+            _body = new BodyView(this) { Name = "body", TabIndex = 2 };
             Controls.Add(_body);
+            if (CloseX)
+            {
+                _x = new CloseGlyph(this) { Name = "x", TabStop = false };
+                _x.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
+                Controls.Add(_x);
+            }
             _cancel = new CardButton(this, action == AlertAction.CloseOnly ? "Close" : "Cancel", AlertAction.CloseOnly) { Name = "cancel", TabIndex = 0 };
             _cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
             Controls.Add(_cancel);
@@ -147,6 +154,12 @@ namespace mbi.platform.window
         internal AlertLook Look => _look;
         internal Font ButtonFont => _buttonFont;
         internal WinFormsColors Tokens => new WinFormsColors(PackOf(_theme).Colors);
+
+        /// <summary>
+        /// MOCK (round 3, M2; Q10): the X close at the title's end, as #778 row 8b and #822 keep it (10A). False draws 10B,
+        /// Claude's and Supabase's alert dialog, which have none. The X answers as Cancel and Esc do.
+        /// </summary>
+        public static bool CloseX = true;
 
         /// <summary>MOCK: stands in for a card opened from the keyboard, where Windows shows focus cues (S6).</summary>
         public bool KeyboardCues { get; set; }
@@ -206,6 +219,7 @@ namespace mbi.platform.window
             | (Bidi.IsRightToLeft(_message) ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : 0);
 
         internal string Message => _message;
+        internal IWindowFrameApi Frame => _frame;
         internal Font BodyFont => _bodyFont;
         internal Color BodyColour => _theme.IsContrast ? SystemColors.WindowText
             : _look == AlertLook.Fluent ? _theme.Foreground
@@ -222,11 +236,15 @@ namespace mbi.platform.window
             int width = Math.Min(Px(MaxWidth), Math.Max(Px(BaseWidth(_look)), row + 2 * pad));
             int inner = width - 2 * pad;
             int mark = _toneMark == 0 ? 0 : Px(16) + Px(8);
-            Size titleSize = TextRenderer.MeasureText(_title, _titleFont, new Size(inner - mark, int.MaxValue), TitleFlags);
+            int xw = _x == null ? 0 : Px(28) + Px(8);
+            Size titleSize = TextRenderer.MeasureText(_title, _titleFont, new Size(inner - mark - xw, int.MaxValue), TitleFlags);
             Size bodySize = TextRenderer.MeasureText(_message, _bodyFont, new Size(inner, int.MaxValue), BodyFlags);
             int titleTop = _look == AlertLook.Supabase ? Px(12) : pad;
             bool rtlTitle = Bidi.IsRightToLeft(_title);
-            _titleBox = new Rectangle(rtlTitle ? pad : pad + mark, titleTop, inner - mark, titleSize.Height);
+            _titleBox = new Rectangle(rtlTitle ? pad + xw : pad + mark, titleTop, inner - mark - xw, titleSize.Height);
+            // #822: the X at the top end (start in a right-to-left title), centred on the title's first line.
+            if (_x != null)
+                _x.Bounds = new Rectangle(rtlTitle ? pad - Px(6) : width - pad - Px(28) + Px(6), titleTop + (_titleFont.Height - Px(28)) / 2, Px(28), Px(28));
             _markBox = mark == 0 ? Rectangle.Empty
                 : new Rectangle(rtlTitle ? width - pad - Px(16) : pad, titleTop + (_titleFont.Height - Px(16)) / 2, Px(16), Px(16));
             int bodyTop = _look == AlertLook.Supabase ? _titleBox.Bottom + Px(12) + Px(14)
@@ -340,6 +358,9 @@ namespace mbi.platform.window
                     g.DrawLine(pen, 0, _band.Top, Width, _band.Top);
                 }
                 if (_drawnEdge) g.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+                if (_body.Focused)
+                    using (var ring = new Pen(_theme.IsContrast ? SystemColors.Highlight : _theme.Focus, Math.Max(1, Px(1))))
+                        g.DrawRectangle(ring, Rectangle.Inflate(_body.Bounds, Px(2), Px(2)));
             }
         }
 
@@ -452,7 +473,8 @@ namespace mbi.platform.window
         /// window's DPI (S7: not the primary monitor's), centred on it; centred on the screen when there is none.
         /// </summary>
         public static AlertCard Alone(WindowTheme theme, AlertLook look, string title, string message, AlertAction action,
-            string label, int toneMark = 0, AlertRow row = AlertRow.Approved, IntPtr owner = default(IntPtr), IWindowFrameApi frame = null)
+            string label, int toneMark = 0, AlertRow row = AlertRow.Approved, IntPtr owner = default(IntPtr), IWindowFrameApi frame = null,
+            int maxLogicalHeight = 0)
         {
             AlertCard card = null;
             PerMonitor(() =>
@@ -461,7 +483,8 @@ namespace mbi.platform.window
                 if (owner != IntPtr.Zero) dpi = GetDpiForWindow(owner);
                 else using (var probe = new Form { StartPosition = FormStartPosition.CenterScreen }) { IntPtr h = probe.Handle; dpi = GetDpiForWindow(h); }
                 Rectangle area = Screen.FromHandle(owner != IntPtr.Zero ? owner : IntPtr.Zero).WorkingArea;
-                card = new AlertCard(theme, dpi, look, title, message, action, label, toneMark, row, area.Height, frame)
+                int room = maxLogicalHeight > 0 ? Math.Min(area.Height, DpiScale.ToPixels(maxLogicalHeight, dpi)) : area.Height;
+                card = new AlertCard(theme, dpi, look, title, message, action, label, toneMark, row, room, frame)
                 { StartPosition = FormStartPosition.CenterScreen };
                 IntPtr made = card.Handle;
             });
@@ -499,6 +522,8 @@ namespace mbi.platform.window
                 Color muted = theme.IsContrast ? SystemColors.WindowText : theme.MutedForeground;
                 TextRenderer.DrawText(e.Graphics, title, strong, new Point(s(16), s(13)), text, TextFormatFlags.NoPadding);
                 TextRenderer.DrawText(e.Graphics, line, small, new Point(s(16), s(35)), muted, TextFormatFlags.NoPadding);
+                using (Bitmap x = LucideIcons.Draw("x", muted, dpi))
+                    e.Graphics.DrawImageUnscaled(x, toast.Width - s(16) - x.Width, s(13));
             };
             toast.HandleCreated += (o, e) =>
             {
@@ -521,9 +546,10 @@ namespace mbi.platform.window
         private sealed class ToastForm : Form
         {
             protected override bool ShowWithoutActivation => true;
+            // Round 3, S6: Sonner's toast has a shadow (CS_DROPSHADOW) and, at the pin, a close button.
             protected override CreateParams CreateParams
             {
-                get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000000; return cp; }
+                get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000000; cp.ClassStyle |= 0x00020000; return cp; }
             }
         }
 
@@ -561,12 +587,14 @@ namespace mbi.platform.window
             // S7 (round 2): a body that scrolls takes focus in the tab order and scrolls by the arrows and Page Up/Down
             // (WCAG 2.1.1), as Fluent's ContentDialog body (a ScrollViewer) does.
             protected override bool IsInputKey(Keys keyData) =>
-                keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.PageUp || keyData == Keys.PageDown || base.IsInputKey(keyData);
+                keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.PageUp || keyData == Keys.PageDown
+                || keyData == Keys.Home || keyData == Keys.End || base.IsInputKey(keyData);
 
             protected override void OnKeyDown(KeyEventArgs e)
             {
                 int line = _card.BodyFont.Height, step = e.KeyCode == Keys.Up ? -line : e.KeyCode == Keys.Down ? line
-                    : e.KeyCode == Keys.PageUp ? -Height : e.KeyCode == Keys.PageDown ? Height : 0;
+                    : e.KeyCode == Keys.PageUp ? -Height : e.KeyCode == Keys.PageDown ? Height
+                    : e.KeyCode == Keys.Home ? -100000 : e.KeyCode == Keys.End ? 100000 : 0;
                 if (step != 0) { AutoScrollPosition = new Point(0, -AutoScrollPosition.Y + step); e.Handled = true; }
                 base.OnKeyDown(e);
             }
@@ -586,7 +614,46 @@ namespace mbi.platform.window
             }
 
             protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(_card.Fill); _content.BackColor = _card.Fill; }
+
+            // Round 3, S2: a focused body shows the pack's focus ring round it, as the buttons do.
+            protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Parent?.Invalidate(Bounds, false); }
+            protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Parent?.Invalidate(Bounds, false); }
+
+            // Round 3, S2: the scroll bar takes Windows' Explorer look, dark in a dark pack (IWindowFrameApi.SetExplorerLook).
+            protected override void OnHandleCreated(EventArgs e)
+            {
+                base.OnHandleCreated(e);
+                _card.Frame?.SetExplorerLook(Handle, !_card.Theme.IsContrast, _card.Theme.IsDark);
+            }
         }
+
+        /// <summary>The X close: a 16 Lucide "x" in the muted colour on a 28 square, its hover the pack's muted fill.</summary>
+        private sealed class CloseGlyph : Control
+        {
+            private readonly AlertCard _card;
+            private bool _hover;
+            internal CloseGlyph(AlertCard card)
+            {
+                _card = card;
+                AccessibleName = "Close";
+                AccessibleRole = AccessibleRole.PushButton;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            }
+            protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+            protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                WindowTheme t = _card.Theme;
+                e.Graphics.Clear(_card.Fill);
+                if (_hover && !t.IsContrast)
+                    using (var b = new SolidBrush(PackColours.Over(_card.Fill, _card.Tokens.Muted))) e.Graphics.FillRectangle(b, ClientRectangle);
+                Color glyph = t.IsContrast ? SystemColors.WindowText : _card.BodyColour;
+                using (Bitmap x = LucideIcons.Draw("x", glyph, _card.DeviceDpiOf()))
+                    e.Graphics.DrawImageUnscaled(x, (Width - x.Width) / 2, (Height - x.Height) / 2);
+            }
+        }
+
+        internal int DeviceDpiOf() => _dpi;
 
         /// <summary>A drawn button in the pack's colours, per look.</summary>
         internal sealed class CardButton : Button
@@ -664,12 +731,12 @@ namespace mbi.platform.window
                     switch (_kind)
                     {
                         case AlertAction.Destructive:
-                            // Measured: a pale red fill (FAE7E7), red words (A42528), a red outline; Clay's destructive-300,
+                            // Measured: a pale red fill (FAE7E7), red words (A42528), no resting edge; Clay's destructive-300,
                             // destructive-600 and border-destructive.
                             // S4 (round 2): the red outline in the crop is Claude's focus ring, so at rest no edge.
                             fill = PackColours.Over(bg, c.Destructive300);
                             edge = fill;
-                            words = PackColours.Over(fill, c.Destructive600); // part 3's StopsWork words: 4.8:1 in Clay dark, where destructive-default gives 2.83
+                            words = PackColours.Over(fill, c.Destructive600); // part 3's StopsWork words: 4.57:1 in Clay dark (pixels), where destructive-default gives 2.83
                             return;
                         case AlertAction.Primary:
                             fill = PackColours.Over(bg, c.Primary); edge = fill; words = PackColours.Over(fill, c.BrandFillForeground);

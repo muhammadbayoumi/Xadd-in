@@ -94,6 +94,14 @@ namespace mbi.gallery
                 return c;
             });
 
+            // Q10 (round 3, M2): 10B, no X, as Claude's and Supabase's alert dialogs.
+            yield return Over("g2-claude-clay-light-nox", ClayL, only, (w, t) =>
+            {
+                AlertCard.CloseX = false;
+                try { return AlertCard.ShowOver(w, t, AlertLook.Claude, G2Title, G2Message, AlertAction.Destructive, G2Label, frame: Frame887); }
+                finally { AlertCard.CloseX = true; }
+            });
+
             // 2 · A ribbon command's message with no window open (Q1, split by tone): the product's own words.
             DialogCopy failed = CommandDialogCopy.Failed("sync your data", CommandDialogCopy.Count(3, "table") + " could not be updated.");
             DialogCopy offline = CommandDialogCopy.Offline("sync your data", "Your saved data stays available and fully usable.");
@@ -101,6 +109,9 @@ namespace mbi.gallery
             DialogCopy updated = CommandDialogCopy.Updated("data", details, footer: "The new data is in your sheets immediately.");
             yield return Alone("alone-today-error", () => DialogScenarios.Buzzless(new ModernDialog(failed.Body, failed.Title,
                 MessageBoxIcon.Error, MessageBoxButtons.OK, MessageBoxDefaultButton.Button1, false)));
+            // Q1 1B (round 3, M1): the window opens on its last page and shows the ribbon's Error card over its dim.
+            yield return Over("ribbon-1b-error-clay-light", ClayL, only,
+                (w, t) => AlertCard.ShowOver(w, t, AlertLook.Claude, failed.Title, failed.Body, AlertAction.CloseOnly, null, frame: Frame887));
             // Confirm (S4): the Update button's real words, a Confirmation Modal case.
             yield return Alone("alone-claude-clay-light-update-confirm", () => Card(ClayL(), AlertLook.Claude,
                 new DialogCopy(UpdateAvailable, UpdateBody(false), DialogTone.Info), AlertAction.Primary, "Install update"));
@@ -177,23 +188,8 @@ namespace mbi.gallery
             return c;
         }
 
-        private static AlertCard Card(WindowTheme theme, AlertLook look, DialogCopy copy, AlertAction action, string label, int mark = 0, int maxHeight = 0)
-        {
-            AlertCard c = AlertCard.Alone(theme, look, copy.Title, copy.Body, action, label, mark, frame: Frame887);
-            if (maxHeight <= 0) return c;
-            c.Dispose();
-            AlertCard made = null;
-            AlertCard.PerMonitor(() =>
-            {
-                int dpi;
-                using (var probe = new Form()) { IntPtr h = probe.Handle; dpi = DeviceDpi(probe); }
-                made = new AlertCard(theme, dpi, look, copy.Title, copy.Body, action, label, mark, AlertRow.Approved,
-                    DpiScale.ToPixels(maxHeight, dpi), Frame887) { StartPosition = FormStartPosition.CenterScreen };
-            });
-            return made;
-        }
-
-        private static int DeviceDpi(Form f) => f.DeviceDpi;
+        private static AlertCard Card(WindowTheme theme, AlertLook look, DialogCopy copy, AlertAction action, string label, int mark = 0, int maxHeight = 0) =>
+            AlertCard.Alone(theme, look, copy.Title, copy.Body, action, label, mark, frame: Frame887, maxLogicalHeight: maxHeight);
 
         private static Scenario Alone(string state, Func<Form> open) =>
             new Scenario(Surface887, state, new[] { ScenarioSize.Content }, ShowMode.Modeless, open,
@@ -201,7 +197,7 @@ namespace mbi.gallery
 
         private static Scenario Over(string state, Func<WindowTheme> theme, ScenarioSize[] sizes, Func<Form, WindowTheme, Form> show)
         {
-            bool g2 = state.StartsWith("g2-", StringComparison.Ordinal) && state != "g2-today-clay-light";
+            bool g2 = (state.StartsWith("g2-", StringComparison.Ordinal) || state.StartsWith("ribbon-", StringComparison.Ordinal)) && state != "g2-today-clay-light";
             WindowTheme made = null;
             return new Scenario(Surface887, state, sizes, ShowMode.Modeless,
                 () => Open(made = theme(), null, false, SidebarCollapse.Hidden, FixtureAccount),
