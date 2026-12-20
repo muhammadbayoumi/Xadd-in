@@ -17,6 +17,9 @@ namespace mbi.platform.drawing.pdf
         // The Save() calls still open. A Restore() past the last of them throws.
         private int saved;
 
+        // The fill opacities written so far, each once, in the order first written: /A0, /A1 and on.
+        private readonly List<string> alphas = new List<string>();
+
         // The font subset ShowText writes in, or null for a content made without one.
         private readonly FontSubset font;
 
@@ -149,6 +152,30 @@ namespace mbi.platform.drawing.pdf
         /// <summary>Sets the gray level of the paths filled from now on: 0 is black and 1 white.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is below 0, above 1, NaN or infinite.</exception>
         public PdfContent FillGray(double level) => Line("g", Level(level));
+
+        /// <summary>
+        /// Sets how opaque the paths and text filled from now on are, from 0, clear, to 1, opaque, until the next
+        /// <see cref="Restore"/> or call. It is written as a graphics state the page's resources name /A0, /A1 and on,
+        /// one for each level the content uses (<see cref="FillAlphas"/>).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="alpha"/> is below 0, above 1, NaN or infinite.</exception>
+        public PdfContent FillAlpha(double alpha)
+        {
+            if (Require.Finite(alpha, nameof(alpha)) < 0 || alpha > 1)
+                throw new ArgumentOutOfRangeException(nameof(alpha), alpha, "The opacity is from 0 to 1.");
+            string level = Number(alpha);
+            int index = alphas.IndexOf(level);
+            if (index < 0)
+            {
+                index = alphas.Count;
+                alphas.Add(level);
+            }
+
+            return Line("gs", "/A" + index.ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>The fill opacities <see cref="FillAlpha"/> has written so far, as written: /A<i>i</i> is the <i>i</i>th.</summary>
+        internal IReadOnlyList<string> FillAlphas => alphas.ToList();
 
         /// <summary>
         /// Writes one line of text in the font subset, <paramref name="sizeMm"/> millimetres high, its baseline starting

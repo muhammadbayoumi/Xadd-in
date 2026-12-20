@@ -95,13 +95,18 @@ namespace Platform.Tests.Drawing.Pdf
             var expected = new StringBuilder();
             expected.Append("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\n");
 
-            // Paper space: the frame, 10 mm inside the A4's edge, thick, solid and black.
+            // Paper space, clipped to the whole A4: the frame, 10 mm inside the A4's edge, thick, solid and black.
+            expected.Append("q\n0 0 297 210 re\nW* n\n");
             expected.Append("0.5 w\n[] 0 d\n0 G\n10 10 m\n287 10 l\n287 200 l\n10 200 l\nh\nS\n");
+            expected.Append("Q\n");
+
+            // The model viewport, clipped to its rectangle; the restore leaves the state unknown, so it is written again.
+            expected.Append("q\n20 20 100 100 re\nW* n\n");
 
             // The hatch: Hatching.Lines over the viewport's window, each end taken to paper, thin.
             IReadOnlyList<(Point2 From, Point2 To)> lines = Hatching.Lines(Hatch, model.View, model.VisibleWorld(0));
             Assert.True(lines.Count >= 2, "the hatch has lines");
-            expected.Append("0.25 w\n");
+            expected.Append("0.25 w\n[] 0 d\n0 G\n");
             foreach ((Point2 From, Point2 To) segment in lines)
             {
                 Point2 a = model.ToPaper(segment.From), b = model.ToPaper(segment.To);
@@ -133,6 +138,7 @@ namespace Platform.Tests.Drawing.Pdf
             // The label: its box's bottom left corner on (30, 110), so its baseline the descent above it.
             expected.Append("BT\n/F1 3.5 Tf\n1 0 0 1 30 ").Append(N(110 + down)).Append(" Tm\n<")
                     .Append(Glyphs(subset, "P1")).Append("> Tj\nET\n");
+            expected.Append("Q\n");
 
             Assert.Equal(expected.ToString(), SheetPdf.Content(sheet, SegoeUI, subset).Text);
         }
@@ -191,7 +197,8 @@ namespace Platform.Tests.Drawing.Pdf
             string content = ContentOf(ModelOnly(Concrete, 1,
                 new Polyline(default(EntityRef), new[] { new Point2(3, 3), new Point2(4, 4) }, false, Stroke(Concrete))));
 
-            Assert.Equal("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\n", content);
+            // Only the viewport's clip, saved and restored: no line.
+            Assert.Equal("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\nq\n20 20 100 100 re\nW* n\nQ\n", content);
         }
 
         [Fact]
@@ -240,6 +247,23 @@ namespace Platform.Tests.Drawing.Pdf
         }
 
         [Fact]
+        public void A_whole_circle_as_chords_is_closed_once_without_its_first_point_again()
+        {
+            // Exaggerated, so its chords: each one a line from the last, the path closed by h, not by a line back to the start.
+            Sheet sheet = ModelOnly(Bars, 2, new Arc(default(EntityRef), new Point2(0, 0), 0.5, 0, 2 * Math.PI, Stroke(Bars)));
+            PaperTransform paper = sheet.Find("model").Transform;
+            IReadOnlyList<Point2> chords = Flattening.Arc(new Point2(0, 0), 0.5, 0, 2 * Math.PI, paper.View, paper.VisibleWorld(0), SheetPdf.ChordToleranceMm);
+
+            string content = ContentOf(sheet);
+            string path = content.Substring(content.IndexOf(" m\n", StringComparison.Ordinal));
+
+            Assert.Equal(chords[0], chords[chords.Count - 1]);
+            Assert.Equal(chords.Count - 2, Count(content, " l\n"));
+            Assert.EndsWith(" l\nh\nS\nQ\n", content);
+            Assert.Equal(1, Count(content, " m\n"));
+            Assert.DoesNotContain(" c\n", path);
+        }
+        [Fact]
         public void A_solid_fill_is_its_colour_at_the_fill_opacity_and_the_concrete_s_white_is_left_to_the_paper()
         {
             string bar = ContentOf(ModelOnly(Bars, 1,
@@ -247,7 +271,8 @@ namespace Platform.Tests.Drawing.Pdf
             string concrete = ContentOf(ModelOnly(Concrete, 1,
                 new Polygon(default(EntityRef), Square(0, 0, 1, 1), null, DrawingPalettes.ConcreteArea, Stroke(Concrete))));
 
-            Assert.Contains(N(1 - Polygon.FillOpacity) + " g\n70 70 m\n90 70 l\n90 90 l\n70 90 l\nh\n75 75 m\n85 75 l\n85 85 l\n75 85 l\nh\nf*\n", bar);
+            Assert.Contains("q\n/A0 gs\n0 g\n70 70 m\n90 70 l\n90 90 l\n70 90 l\nh\n75 75 m\n85 75 l\n85 85 l\n75 85 l\nh\nf*\nQ\n", bar);
+            Assert.DoesNotContain("gs", concrete);
             Assert.DoesNotContain(" g\n", concrete);
             Assert.Contains("0.25 w\n[] 0 d\n0 G\n70 70 m\n90 70 l\n90 90 l\n70 90 l\nh\nS\n", concrete);
         }
@@ -260,15 +285,44 @@ namespace Platform.Tests.Drawing.Pdf
 
             // The square from 110 to 160 mm keeps its corner inside the viewport, from 110 to 120: one closed loop of the
             // four corners, in the order the clip gives them.
-            string fill = content.Substring(content.IndexOf("0.65 g\n", StringComparison.Ordinal) + "0.65 g\n".Length);
+            string fill = content.Substring(content.IndexOf("/A0 gs\n0 g\n", StringComparison.Ordinal) + "/A0 gs\n0 g\n".Length);
             string[] path = fill.Substring(0, fill.IndexOf("h\nf*\n", StringComparison.Ordinal)).TrimEnd('\n').Split('\n');
             Assert.Equal(4, path.Length);
             Assert.EndsWith(" m", path[0]);
             Assert.All(path.Skip(1), op => Assert.EndsWith(" l", op));
             Assert.Equal(new[] { "110 110", "110 120", "120 110", "120 120" }, path.Select(op => op.Substring(0, op.Length - 2)).OrderBy(p => p, StringComparer.Ordinal));
-            Assert.EndsWith("h\nf*\n", content);
+            Assert.EndsWith("h\nf*\nQ\nQ\n", content);
         }
 
+        [Fact]
+        public void A_solid_fill_lets_what_is_under_it_show_through_its_wash()
+        {
+            // A line under a filled square: the line is stroked first, then the square washed over it at the fill opacity.
+            Sheet sheet = ModelOnly(Bars, 1,
+                new Polyline(default(EntityRef), new[] { new Point2(-1, 0.5), new Point2(2, 0.5) }, false, Stroke(Bars)),
+                new Polygon(default(EntityRef), Square(0, 0, 1, 1), null, Bars, null));
+
+            string content = ContentOf(sheet);
+            byte[] bytes = SheetPdf.Write(sheet, SegoeUI);
+
+            Assert.True(content.IndexOf("50 80 m", StringComparison.Ordinal) < content.IndexOf("q\n/A0 gs\n", StringComparison.Ordinal));
+            Assert.Contains("/ExtGState << /A0 << /ca 0.35 >> >>", Latin1.GetString(bytes));
+        }
+
+        [Fact]
+        public void Each_viewport_is_clipped_to_its_rectangle_so_a_halo_never_covers_the_sheet_round_it()
+        {
+            // A dimension whose points lie inside the viewport, its line and text 10 mm below its bottom edge at y = 20 mm.
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Dimension(default(EntityRef), new Point2(-1, -2.4), new Point2(1, -2.4), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions));
+
+            string content = ContentOf(sheet);
+
+            Assert.StartsWith("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\nq\n20 20 100 100 re\nW* n\n", content);
+            Assert.Contains("1 g\n", content);
+            Assert.EndsWith("ET\nQ\n", content);
+            Assert.Equal(1, Count(content, "q\n"));
+        }
         [Fact]
         public void Text_whose_anchor_lies_outside_its_viewport_is_left_out()
         {
@@ -295,6 +349,33 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Contains("1 0 0 1 70 " + N(70 - up - line) + " Tm\n", content);
         }
 
+        [Theory]
+        [InlineData(LabelAlignment.TopCentre, 0.5)]
+        [InlineData(LabelAlignment.TopRight, 1)]
+        public void The_lines_of_a_label_are_aligned_in_its_box_as_the_screen_aligns_them(LabelAlignment alignment, double share)
+        {
+            // The box is as wide as its longer line, its anchor at (70, 70): the shorter line sits `share` of the gap to the right.
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(0, 0), "P1\n\u00D81000", 3.5, SizeUnit.Paper, alignment, 0, Dimensions));
+            FontSubset subset = FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet));
+            double shortLine = Advance(subset, "P1", 3.5), longLine = Advance(subset, "\u00D81000", 3.5), left = 70 - share * longLine;
+
+            string content = SheetPdf.Content(sheet, SegoeUI, subset).Text;
+
+            Assert.Contains("1 0 0 1 " + N(left + share * (longLine - shortLine)) + " ", content);
+            Assert.Contains("1 0 0 1 " + N(left) + " ", content);
+        }
+
+        [Fact]
+        public void A_lone_carriage_return_breaks_a_label_s_line()
+        {
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(0, 0), "A\rB", 3.5, SizeUnit.Paper, LabelAlignment.TopLeft, 0, Dimensions));
+
+            Assert.Equal("AB", SheetPdf.TextOf(sheet));
+            Assert.Equal(2, Count(ContentOf(sheet), "BT\n"));
+            Assert.NotEmpty(SheetPdf.Write(sheet, SegoeUI));
+        }
         [Fact]
         public void A_turned_label_writes_its_paper_angle()
         {
@@ -321,6 +402,12 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Contains("0.25 w\n[] 0 d\n0 G\n69 70 m\n71 70 l\n70 69 m\n70 71 l\nS\n", content);
             Assert.Contains("0 g\n91 70 m\n", content);
             Assert.Contains(" c\nh\nf\n", content);
+            // A ring: a closed circle of four curves, stroked at the role's weight.
+            string ring = ContentOf(ModelOnly(Dimensions, 1, new Marker(default(EntityRef), new Point2(0, 0), MarkerKind.Ring, 2, SizeUnit.Paper, Dimensions)));
+            Assert.Contains("0.25 w\n[] 0 d\n0 G\n71 70 m\n", ring);
+            Assert.Equal(4, Count(ring, " c\n"));
+            Assert.Contains(" c\nh\nS\n", ring);
+            Assert.DoesNotContain(" f\n", ring);
             // The north arrow's head, its tip half its size above the anchor (30, 30).
             Assert.Contains("30 " + N(30 + s / 2) + " m\n" + N(30 + s / 4) + " " + N(30 - s / 2) + " l\n30 " + N(30 - s / 4) + " l\n"
                             + N(30 - s / 4) + " " + N(30 - s / 2) + " l\nh\nf\n", content);

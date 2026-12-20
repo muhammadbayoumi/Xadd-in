@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 
@@ -13,14 +12,14 @@ namespace mbi.platform.drawing.pdf
     /// <list type="bullet">
     /// <item>The viewports are drawn in the sheet's order, each scene's layers and shapes in theirs. Every point goes through
     /// the viewport's <see cref="PaperTransform.ToPaper"/>, and a line, an arc and a fill are cut to the viewport's
-    /// rectangle (<see cref="PaperTransform.VisibleWorld"/>) first. A label, a dimension, a marker and a symbol are not cut:
-    /// each is written whole when its anchor (a dimension's two points) lies in the viewport, and left out when it does
-    /// not, as the CAD writer does (#1200).</item>
+    /// rectangle (<see cref="PaperTransform.VisibleWorld"/>) first. A label, a dimension, a marker and a symbol are
+    /// written whole when its anchor (a dimension's two points) lies in the viewport, and left out when it does not, as
+    /// the CAD writer does (#1200); the page then clips each viewport to its rectangle, so nothing reaches past it.</item>
     /// <item>A line prints at <see cref="PrintPalette.WeightMm"/> of its role; a hatch's, a dimension's, a leader's and a
     /// symbol's lines at <see cref="PrintPalette.ThinMm"/>. A stroke's own width is not used on paper. A dashed kind is
     /// <see cref="LinePattern.Dip"/> in millimetres.</item>
-    /// <item>Colours are <see cref="PrintPalette.Colours"/> as gray levels. A solid fill is its colour at
-    /// <see cref="Polygon.FillOpacity"/> over the white paper, opaque; a fill that comes out white is not written. A hatch
+    /// <item>Colours are <see cref="PrintPalette.Colours"/> as gray levels. A solid fill is its colour washed at
+    /// <see cref="Polygon.FillOpacity"/>, as on screen, so what is under it shows; a white fill is not written. A hatch
     /// is <see cref="Hatching.Lines"/> in the viewport's <see cref="PaperTransform.View"/>.</item>
     /// <item>Text is written through <see cref="PdfContent.ShowText"/> in the sheet's font subset, a line at a time, its box
     /// laid out from the font's ascent, descent and advances; a halo is a white box round it.</item>
@@ -117,9 +116,17 @@ namespace mbi.platform.drawing.pdf
                 foreach (Viewport viewport in sheet.Viewports)
                 {
                     PaperTransform paper = viewport.Transform;
-                    Bounds window = paper.VisibleWorld(0);
+                    Bounds window = paper.VisibleWorld(0), rectangle = viewport.Paper;
+                    // What the viewport draws is clipped to its rectangle (Viewport.Paper): a label, a dimension, a marker
+                    // or a symbol written whole is cut there too, and its halo never covers the sheet round it.
+                    content.Save();
+                    content.Rectangle(rectangle.MinX, rectangle.MinY, rectangle.Width, rectangle.Height).ClipEvenOdd();
                     foreach (Layer layer in viewport.Scene.Layers)
                         foreach (Primitive primitive in layer.Primitives) Shape(primitive, paper, window);
+                    content.Restore();
+                    // The restore brings back the state before the save, which the writer no longer knows: written again.
+                    width = strokeGray = fillGray = double.NaN;
+                    dash = null;
                 }
             }
 
@@ -209,16 +216,17 @@ namespace mbi.platform.drawing.pdf
                 }
                 else if (area.FillRole != null)
                 {
-                    // The role's colour at the fill's opacity over white paper; white leaves the paper as it is.
-                    double tint = 1 - Polygon.FillOpacity * (1 - Gray(area.FillRole));
+                    // The role's colour at the fill's opacity, as the screen washes it, so what earlier layers drew
+                    // under it still shows; white leaves the paper as it is. Its own saved state keeps the opacity to it.
+                    double gray = Gray(area.FillRole);
                     List<IReadOnlyList<Point2>> inside = window.Contains(area.Bounds)
                         ? loops
                         : loops.Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();
-                    if (tint < 1 && inside.Count > 0)
+                    if (gray < 1 && inside.Count > 0)
                     {
-                        Ink(tint);
+                        content.Save().FillAlpha(Polygon.FillOpacity).FillGray(gray);
                         foreach (IReadOnlyList<Point2> loop in inside) Trace(loop.Select(paper.ToPaper).ToList(), true);
-                        content.FillEvenOdd();
+                        content.FillEvenOdd().Restore();
                     }
                 }
 
@@ -299,7 +307,7 @@ namespace mbi.platform.drawing.pdf
                 Trace(new[] { new Point2(x, y - tick), new Point2(x, y + tick) }, false);
                 Trace(new[] { new Point2(x + s, y - tick), new Point2(x + s, y + tick) }, false);
                 content.Stroke();
-                string metres = Math.Round(s / paper.Scale, 3, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture) + " m";
+                string metres = SceneRenderer.ScaleBarText(paper.View, s);
                 Words(metres, new Point2(x + s / 2, y + s / 6), s / 3, 0, LabelAlignment.BottomCentre, false, ink);
             }
 
@@ -313,7 +321,8 @@ namespace mbi.platform.drawing.pdf
             // box grown by Label.HaloDip on every side, filled in the paper's colour under the text.
             private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, bool halo, double gray)
             {
-                string[] lines = text.Replace("\r\n", "\n").Split('\n');
+                // A carriage return alone breaks the line too: ShowText refuses one inside a line.
+                string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
                 if (font == null)
                 {
                     foreach (string line in lines.Where(line => !string.IsNullOrWhiteSpace(line))) Texts.Append(line);
