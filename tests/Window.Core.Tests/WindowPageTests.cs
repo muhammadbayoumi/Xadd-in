@@ -153,6 +153,40 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_page_has_no_section_unless_one_is_given()
+        {
+            // A page is under no section by default, and where every argument before the section is left out too.
+            Assert.Null(new WindowPage("rebarx.piles", "Piles").Section);
+            Assert.Null(new WindowPage("rebarx.piles", "Piles", null, null, null, null, null).Section);
+            // The section is the last argument, given by name or in place, and its words come back as they were given.
+            Assert.Equal("Input", new WindowPage("rebarx.pile-types", "Pile types", section: "Input").Section);
+            var page = new WindowPage("rebarx.pile-types", "Pile types", null, "rebarx.types", "Nothing yet", null,
+                null, "Output");
+            Assert.Equal(("rebarx.types", "Nothing yet", "Output"), (page.OpensWithTab, page.EmptyText, page.Section));
+        }
+
+        // A section that is empty or only white space. A tab and a no-break space come by their code points.
+        public static IEnumerable<object[]> BlankSections()
+        {
+            yield return new object[] { "" };
+            yield return new object[] { " " };
+            yield return new object[] { "  " };
+            yield return new object[] { new string((char)0x09, 1) };
+            yield return new object[] { new string((char)0xA0, 2) };
+        }
+
+        [Theory]
+        [MemberData(nameof(BlankSections))]
+        public void A_blank_section_is_refused(string section)
+        {
+            // As a page's empty words are refused: null is none, and the rest are words that are not empty.
+            var error = Assert.Throws<ArgumentException>(
+                () => new WindowPage("rebarx.piles", "Piles", section: section));
+
+            Assert.Equal("section", error.ParamName);
+        }
+
+        [Fact]
         public void A_page_refuses_two_actions_with_one_id()
         {
             var error = Assert.Throws<ArgumentException>(() => new WindowPage("rebarx.piles", "Piles", new[]

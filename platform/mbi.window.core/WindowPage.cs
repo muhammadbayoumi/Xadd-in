@@ -6,11 +6,12 @@ namespace mbi.window.core
     /// <summary>
     /// One page of a product, as the core holds it for the window (#306, part 6): what the sidebar's B1b lists for it,
     /// and what the open page brings to the title bar: its title, its one main action for A2, its other actions for
-    /// the menu A2.5's ⋯ More opens (#526), and the side-pane tab it opens with. A page's actions are built once and kept while their
-    /// work may run, because a run belongs to its <see cref="ButtonAction"/> object (#342 item 10). The page's state
-    /// and its banners change while it is open, and the core gives no signal for it: the window reads them again
-    /// when it redraws, as for <see cref="Count"/> and a status item's words (#438, task 6c). The core holds the page
-    /// as data, made, changed and read on the window's UI thread.
+    /// the menu A2.5's ⋯ More opens (#526), and the side-pane tab it opens with. A page may name the section of its
+    /// element that B1b lists it under (<see cref="Section"/>). A page's actions are built once and kept while
+    /// their work may run, because a run belongs to its <see cref="ButtonAction"/> object (#342 item 10). The page's
+    /// state and its banners change while it is open, and the core gives no signal for it: the window reads them
+    /// again when it redraws, as for <see cref="Count"/> and a status item's words (#438, task 6c). The core holds
+    /// the page as data, made, changed and read on the window's UI thread.
     /// </summary>
     public sealed class WindowPage
     {
@@ -41,16 +42,21 @@ namespace mbi.window.core
         /// The drop-down the page's empty state offers before its action, such as the product's list of what to make
         /// first, or null where it offers none (the owner's two actions of 2026-12-15, #306 issuecomment-7746678292).
         /// </param>
+        /// <param name="section">
+        /// The words of the heading B1b lists the page under in its element, such as Input, or null where the page
+        /// is under none (<see cref="Section"/>).
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="id"/> or <paramref name="title"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="id"/>, <paramref name="title"/>, <paramref name="opensWithTab"/> or
-        /// <paramref name="emptyText"/> is empty or only white space, or <paramref name="actions"/> holds a null
-        /// entry, two entries with one id, or two main actions, or <paramref name="emptyAction"/> is not one of
-        /// <paramref name="actions"/> and has the id of one of them, or <paramref name="emptyChoice"/> has the id of one
-        /// of <paramref name="actions"/> or of <paramref name="emptyAction"/>, or <paramref name="emptyAction"/> or an item
-        /// of <paramref name="emptyChoice"/> asks first (<see cref="ButtonAction.ConfirmText"/>): the empty state runs
+        /// <paramref name="id"/>, <paramref name="title"/>, <paramref name="opensWithTab"/>,
+        /// <paramref name="emptyText"/> or <paramref name="section"/> is empty or only white space, or
+        /// <paramref name="actions"/> holds a null entry, two entries with one id, or two main actions, or
+        /// <paramref name="emptyAction"/> is not one of <paramref name="actions"/> and has the id of one of them, or
+        /// <paramref name="emptyChoice"/> has the id of one of <paramref name="actions"/> or of
+        /// <paramref name="emptyAction"/>, or <paramref name="emptyAction"/> or an item of
+        /// <paramref name="emptyChoice"/> asks first (<see cref="ButtonAction.ConfirmText"/>): the empty state runs
         /// them at once (W-S6 part 3, #903).
         /// </exception>
         public WindowPage(
@@ -60,7 +66,8 @@ namespace mbi.window.core
             string opensWithTab = null,
             string emptyText = null,
             PageAction emptyAction = null,
-            PageChoice emptyChoice = null)
+            PageChoice emptyChoice = null,
+            string section = null)
         {
             CoreText.Require(id, nameof(id), "A page needs an id that is not empty.");
             CoreText.Require(title, nameof(title), "A page needs a title that is not empty.");
@@ -137,6 +144,11 @@ namespace mbi.window.core
                 throw new ArgumentException(
                     "A page's empty words are null, or words that are not empty.", nameof(emptyText));
             }
+            if (section != null && string.IsNullOrWhiteSpace(section))
+            {
+                throw new ArgumentException(
+                    "A page's section is null, or words that are not empty.", nameof(section));
+            }
             if (hasTheIdOfAnother)
             {
                 throw new ArgumentException(
@@ -153,6 +165,7 @@ namespace mbi.window.core
             EmptyText = emptyText;
             EmptyAction = emptyAction;
             EmptyChoice = emptyChoice;
+            Section = section;
             banners = new List<PageBanner>().AsReadOnly();
         }
 
@@ -196,6 +209,16 @@ namespace mbi.window.core
         /// issuecomment-7746445570, relayed on #306 issuecomment-7746678292).
         /// </summary>
         public PageChoice EmptyChoice { get; }
+
+        /// <summary>
+        /// The words of the heading B1b lists the page under in its element, such as Input, or null where the page
+        /// is under none. The element's pages stay in the order given: B1b draws a heading before the first page of
+        /// each section, and a line before a page of no section that follows a page of one. The concept the owner
+        /// approved, v26 (docs/rebarx/pages/2026-12-16-piles-module-concept-v26/review-v26.html lines 187-188 and
+        /// 594-597; README "v22"), lists RebarX's input pages under Input and its output pages under Output, with
+        /// Settings last, under neither, after a line (#1096).
+        /// </summary>
+        public string Section { get; }
 
         /// <summary>The count a page's row shows in B1b, such as its number of issues, or null for none.</summary>
         /// <exception cref="ArgumentOutOfRangeException">A value below 0 is set.</exception>
