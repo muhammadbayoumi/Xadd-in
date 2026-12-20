@@ -578,8 +578,10 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             // ── Fast-lookup indexes ──
-            // One row per ENTITY_KEY reaches here: online, ConfigKeyRepeats kept the first and logged the rest
-            // (#967); offline, SQLite's primary key holds one. The first still wins if a repeat ever arrives.
+            // One row per ENTITY_KEY reaches here from a live fetch: ConfigKeyRepeats kept the first active row
+            // (the first row when none is active) and logged the rest (#967), and a cache this build wrote holds
+            // the same rows. A cache written before #967 can still hold case variants, since SQLite's key is
+            // case-sensitive, until the next live sync rewrites it (#983). The first active one wins here.
             var defsMap = new Dictionary<string, TableDefinitionEntity>(StringComparer.OrdinalIgnoreCase);
             foreach (var d in activeDefs)
             {
@@ -865,7 +867,8 @@ namespace mbiXaddin.Infrastructure.Services
             "The row is left out: not saved and not registered; fix it in the sheet.";
 
         /// <summary>
-        /// The config keys this run's live fetch left out for a Critical finding. SyncManager hands them to
+        /// The config keys this run's live fetch left out for a Critical finding (#729) or as a repeated
+        /// SOURCE_KEY (#967). SyncManager hands them to
         /// reconciliation so orphan cleanup keeps their local data (the owner's answer on #729). Reset at the
         /// start of every online run; meaningful only when that run's metadata is Fresh.
         /// </summary>

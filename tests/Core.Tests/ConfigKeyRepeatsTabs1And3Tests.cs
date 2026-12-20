@@ -24,6 +24,11 @@ namespace Core.Tests
             TsvParser.Parse<DataSourceEntity>(
                 "SOURCE_KEY\tTARGET_ENTITY_KEY\tPROFILE_KEY\tDISPLAY_LABEL\n" + string.Join("\n", rows));
 
+        // T_A on every sheet row from 2 to last (the header is row 1), each row named "Row" + its sheet row:
+        // sheet row active is TRUE, every other row FALSE.
+        private static string DefsWithOneActiveRow(int active, int last) =>
+            string.Join("\n", Enumerable.Range(2, last - 1).Select(r => $"T_A\tRow{r}\t{(r == active ? "TRUE" : "FALSE")}"));
+
         // ── Tab 1: SYS_DEFINITIONS ──────────────────────────────────────────────────────────────────────
 
         [Fact]
@@ -106,6 +111,41 @@ namespace Core.Tests
 
             Assert.Contains("Row 2 is kept; row 3 is left out", Assert.Single(ConfigKeyRepeats.KeepFirst(tab)));
             Assert.Equal("Off1", Assert.Single(tab.Valid).DISPLAY_NAME);
+        }
+
+        [Fact]
+        public void Definitions_KeptRowPastTheListedRows_IsNamed()
+        {
+            // T_A on 13 rows (sheet rows 2 to 14); only row 13 is active. A long line lists the first ten rows
+            // and the last, and the kept row is neither: it said "Row 13 is kept" without listing row 13 (#983).
+            var tab = TsvParser.Parse<TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tIS_ACTIVE\n" + DefsWithOneActiveRow(active: 13, last: 14));
+
+            var line = Assert.Single(ConfigKeyRepeats.KeepFirst(tab));
+
+            Assert.Contains(
+                "sheet rows 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 ... row 13 ... row 14 (13 in all). " +
+                "Row 13 is kept; the other 12 rows are left out", line);
+            var kept = Assert.Single(tab.Valid);
+            Assert.Equal("Row13", kept.DISPLAY_NAME);
+            Assert.True(kept.IS_ACTIVE);
+        }
+
+        [Fact]
+        public void Definitions_KeptRowIsTheLastRow_IsNamedOnce()
+        {
+            // T_A on 12 rows (sheet rows 2 to 13); row 13 is active and the last, which the line already ends
+            // with: it is not named a second time.
+            var tab = TsvParser.Parse<TableDefinitionEntity>(
+                "ENTITY_KEY\tDISPLAY_NAME\tIS_ACTIVE\n" + DefsWithOneActiveRow(active: 13, last: 13));
+
+            var line = Assert.Single(ConfigKeyRepeats.KeepFirst(tab));
+
+            Assert.Contains(
+                "sheet rows 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 ... row 13 (12 in all). " +
+                "Row 13 is kept; the other 11 rows are left out", line);
+            Assert.DoesNotContain("row 13 ... row 13", line);
+            Assert.Equal("Row13", Assert.Single(tab.Valid).DISPLAY_NAME);
         }
 
         // ── Tab 3: SYS_DATA_SOURCES ─────────────────────────────────────────────────────────────────────
@@ -194,6 +234,28 @@ namespace Core.Tests
 
             Assert.Equal(new[] { ("SRC_A", "T_A", "First") }, online);
             Assert.Equal(online, offline);
+        }
+
+        // Tab 3 keeps its first row even when it is inactive and a later repeat is active (the owner, #967). The
+        // table then keeps the rows it has and is not refreshed until the sheet is fixed; the Error line says so (#983).
+        [Fact]
+        public void Sources_AnInactiveFirstRow_IsStillKept()
+        {
+            var tab = TsvParser.Parse<DataSourceEntity>(
+                "SOURCE_KEY\tTARGET_ENTITY_KEY\tPROFILE_KEY\tDISPLAY_LABEL\tIS_ACTIVE\n" +
+                "SRC_A\tT_A\tP\tOff\tFALSE\nSRC_B\tT_B\tP\tB\tTRUE\nSRC_A\tT_A\tP\tOn\tTRUE");
+            var leftOut = new List<DataSourceEntity>();
+
+            var line = Assert.Single(ConfigKeyRepeats.KeepFirst(tab, leftOut));
+
+            Assert.StartsWith(
+                "SYS_DATA_SOURCES: 'SRC_A' SOURCE_KEY → the key is on 2 rows: sheet rows 2, 4. " +
+                "Row 2 is kept; row 4 is left out", line);
+            Assert.Equal(new[] { "Off", "B" }, tab.Valid.Select(s => s.DISPLAY_LABEL).ToArray());
+            Assert.False(tab.Valid[0].IS_ACTIVE);
+            var left = Assert.Single(leftOut);
+            Assert.Equal("On", left.DISPLAY_LABEL);
+            Assert.True(left.IS_ACTIVE);
         }
 
         // The save writes "INSERT OR IGNORE" into the real Tier-1 table (LocalDbManager.BulkInsert); the cache

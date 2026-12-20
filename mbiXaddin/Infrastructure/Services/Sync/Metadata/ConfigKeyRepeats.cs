@@ -175,6 +175,8 @@ namespace mbiXaddin.Infrastructure.Services
                 }
                 else
                 {
+                    // Tab 1 can keep a row past the rows listed, its first active row: name it too (#983).
+                    if (!g.Rows.Contains(keptRow) && keptRow != g.Last) rowsText += $" ... row {RowText(keptRow)}";
                     rowsText += $" ... row {RowText(g.Last)} ({g.Count} in all)";
                     lostText = $"the other {g.Count - 1} rows are";
                 }
