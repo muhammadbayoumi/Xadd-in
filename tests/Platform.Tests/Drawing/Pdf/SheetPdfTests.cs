@@ -114,6 +114,19 @@ namespace Platform.Tests.Drawing.Pdf
             }
             expected.Append("S\n");
 
+            // Its text stands beside the line, 2 DIP above its middle (#1328 part a1): its box's bottom centre 2 DIP over
+            // (70, 40), the box as wide as its glyphs' advances and one line tall, over a white halo 2 DIP round it. It is
+            // written before the dimension's lines, so its halo never covers the line it stands beside (#1335).
+            double width = Advance(subset, "2000", em);
+            double left = 70 - width / 2, right = 70 + width / 2, bottom = 40 + 2 * Dip, top = bottom + line;
+            expected.Append("1 g\n")
+                    .Append(N(left - halo)).Append(' ').Append(N(top + halo)).Append(" m\n")
+                    .Append(N(right + halo)).Append(' ').Append(N(top + halo)).Append(" l\n")
+                    .Append(N(right + halo)).Append(' ').Append(N(bottom - halo)).Append(" l\n")
+                    .Append(N(left - halo)).Append(' ').Append(N(bottom - halo)).Append(" l\nh\nf\n");
+            expected.Append("0 g\nBT\n/F1 3.5 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(top - up)).Append(" Tm\n<")
+                    .Append(Glyphs(subset, "2000")).Append("> Tj\nET\n");
+
             // The dimension, from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40. Each extension line starts
             // 2 DIP off its point and runs 6 DIP past the line; each tick reaches 4 DIP along both axes from its end.
             expected.Append("50 ").Append(N(50 - 2 * Dip)).Append(" m\n50 ").Append(N(40 - 6 * Dip)).Append(" l\nS\n");
@@ -123,17 +136,6 @@ namespace Platform.Tests.Drawing.Pdf
                     .Append(N(50 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
             expected.Append(N(90 - 4 * Dip)).Append(' ').Append(N(40 - 4 * Dip)).Append(" m\n")
                     .Append(N(90 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
-
-            // Its text, centred on the line's middle (70, 40) over a white halo 2 DIP round its box.
-            double width = Advance(subset, "2000", em);
-            double left = 70 - width / 2, right = 70 + width / 2, top = 40 + line / 2, bottom = 40 - line / 2;
-            expected.Append("1 g\n")
-                    .Append(N(left - halo)).Append(' ').Append(N(top + halo)).Append(" m\n")
-                    .Append(N(right + halo)).Append(' ').Append(N(top + halo)).Append(" l\n")
-                    .Append(N(right + halo)).Append(' ').Append(N(bottom - halo)).Append(" l\n")
-                    .Append(N(left - halo)).Append(' ').Append(N(bottom - halo)).Append(" l\nh\nf\n");
-            expected.Append("0 g\nBT\n/F1 3.5 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(top - up)).Append(" Tm\n<")
-                    .Append(Glyphs(subset, "2000")).Append("> Tj\nET\n");
 
             // The label: its box's bottom left corner on (30, 110), so its baseline the descent above it.
             expected.Append("BT\n/F1 3.5 Tf\n1 0 0 1 30 ").Append(N(110 + down)).Append(" Tm\n<")
@@ -320,8 +322,29 @@ namespace Platform.Tests.Drawing.Pdf
 
             Assert.StartsWith("2.834646 0 0 2.834646 0 0 cm\n1 J 1 j\nq\n20 20 100 100 re\nW* n\n", content);
             Assert.Contains("1 g\n", content);
-            Assert.EndsWith("ET\nQ\n", content);
+            // The text and its halo inside the one clip, before its restore; the dimension's lines follow its text (#1335).
+            Assert.True(content.IndexOf("ET\n", StringComparison.Ordinal) < content.LastIndexOf("Q\n", StringComparison.Ordinal));
+            Assert.EndsWith("S\nQ\n", content);
             Assert.Equal(1, Count(content, "q\n"));
+        }
+
+        [Fact]
+        public void A_dimensions_text_placed_away_keeps_the_parts_order_so_its_leader_is_under_its_halo()
+        {
+            // The dimension from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40, and its text placed at
+            // (0, 0.5) m, (70, 80) on paper, over a leader from the middle of the line up to there. Only a text that stands
+            // beside its line is written first (#1335). A text placed away keeps the parts' order, so the leader is stroked
+            // after the dimension's lines and before the text's halo and its glyphs, which cover its end.
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Dimension(default(EntityRef), new Point2(-1, -1), new Point2(1, -1), -0.5, "2000", 3.5, SizeUnit.Paper, new Point2(0, 0.5), Dimensions));
+            string content = ContentOf(sheet);
+
+            const string line = "50 40 m\n90 40 l\nS\n", leader = "70 40 m\n70 80 l\nS\n";
+            Assert.Contains(leader, content);
+            int stroked = content.IndexOf(leader, StringComparison.Ordinal);
+            Assert.True(content.IndexOf(line, StringComparison.Ordinal) < stroked, "The leader is stroked before the dimension's line.");
+            Assert.True(stroked < content.IndexOf("h\nf\n", StringComparison.Ordinal), "The text's halo is painted before the leader is stroked.");
+            Assert.True(stroked < content.IndexOf("BT\n", StringComparison.Ordinal), "The text is written before the leader is stroked.");
         }
         [Fact]
         public void Text_wholly_outside_its_viewport_is_left_out()

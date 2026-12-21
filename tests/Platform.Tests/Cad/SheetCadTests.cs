@@ -201,6 +201,92 @@ namespace Platform.Tests.Cad
             Assert.Equal(DimensionLayout.OvershootDip * 25.4 / 96, style.ExtensionLineExtension, 9);
         }
 
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimensions_text_side_is_its_styles_vertical_place(string format)
+        {
+            // Two dimensions of one text height, the text of one above its line and of the other below it (#1328 part a1):
+            // two styles, one a height and a side, each saying where its text stands. CAD's above and below are in the
+            // text's reading frame, as DimensionTextSide's are.
+            Sheet sheet = With(1,
+                new Dimension(default(EntityRef), new Point2(-1, -2), new Point2(1, -2), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              DimensionTextSide.Above),
+                new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), -0.5, "4000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              DimensionTextSide.Below));
+            CadDocument read = RoundTrip(format, sheet);
+
+            List<DimensionAligned> dimensions = read.Entities.OfType<DimensionAligned>().ToList();
+            Assert.Equal(2, dimensions.Count);
+            DimensionStyle above = dimensions.Single(d => d.Text == "2000").Style;
+            DimensionStyle below = dimensions.Single(d => d.Text == "4000").Style;
+            Assert.Equal(DimensionTextVerticalAlignment.Above, above.TextVerticalAlignment);
+            Assert.Equal(DimensionTextVerticalAlignment.Below, below.TextVerticalAlignment);
+            Assert.Equal("RX-DIM-3.5", above.Name);
+            Assert.Equal("RX-DIM-3.5-BELOW", below.Name);
+            Assert.Equal(3.5, above.TextHeight, 9);
+            Assert.Equal(3.5, below.TextHeight, 9);
+            Assert.Equal(2, read.DimensionStyles.Count(s => s.Name.StartsWith("RX-DIM-", StringComparison.Ordinal)));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimensions_block_stands_its_text_where_the_screen_does(string format)
+        {
+            // Dimensions of one text height, 3.5 mm (#1328 part a1): "2000" as Sample's, its line under its points, so
+            // written the other way round; "4000", its line over its points; "6000", its text below its line; and "8000",
+            // a line from (70, 140) up to (70, 180) with its text below it, which reads from below and so stands on the
+            // line's right. On the screen each text stands Label.HaloDip, 2 DIP, off its line, so the middle of its box is
+            // that and half the text's height from the line, on the text's side.
+            Sheet sheet = With(1,
+                new Dimension(default(EntityRef), new Point2(-1, -2), new Point2(1, -2), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions),
+                new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), 0.5, "4000", 3.5, SizeUnit.Paper, null, Dimensions),
+                new Dimension(default(EntityRef), new Point2(-1, 0), new Point2(1, 0), 0.5, "6000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              DimensionTextSide.Below),
+                new Dimension(default(EntityRef), new Point2(-3, -1), new Point2(-3, 1), 0.5, "8000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              DimensionTextSide.Below));
+            CadDocument read = RoundTrip(format, sheet);
+
+            // 2 DIP on paper and half the text's height, 2.279 mm. The first three lines lie at y = 110, 210 and 170,
+            // their middles at x = 140; the fourth at x = 70, its middle at y = 160. ACadSharp's own block stands each
+            // text a gap off its line toward its definition point instead: "2000" under its line, "6000" and "8000" on
+            // the side the screen puts above it, and the line through the text.
+            double off = 2 * 25.4 / 96 + 3.5 / 2;
+            var expected = new[]
+            {
+                (Text: "2000", X: 140.0, Y: 110.0 + off),
+                (Text: "4000", X: 140.0, Y: 210.0 + off),
+                (Text: "6000", X: 140.0, Y: 170.0 - off),
+                (Text: "8000", X: 70.0 + off, Y: 160.0),
+            };
+            foreach (var (text, x, y) in expected)
+            {
+                DimensionAligned dimension = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == text);
+                MText label = dimension.Block.Entities.OfType<MText>().Single();
+
+                Assert.True(dimension.IsTextUserDefinedLocation, text + "'s text is not at the dimension's own place.");
+                Assert.Equal(x, label.InsertPoint.X, 6);
+                Assert.Equal(y, label.InsertPoint.Y, 6);
+            }
+        }
+
+        [Fact]
+        public void A_dimension_too_small_for_its_paper_view_is_written_without_a_text_place_of_its_own()
+        {
+            // At 1:1,000,000,000 a millimetre of paper is a million metres, so an extension line's 6 DIP past the dimension
+            // line, 1.6e6 m, would pass the scene's edge for a dimension 5e5 m inside it: the layout lays out nothing, on
+            // paper as on the screen (#1208), and there is no text box whose middle could be the text's place. The dimension
+            // is still written, a native one, and its text is left where a CAD program puts it when it draws it.
+            var dimension = new Dimension(default(EntityRef), new Point2(9.99e8, 0), new Point2(9.995e8, 0), 0.5, "500", 3.5, SizeUnit.Paper, null, Bars);
+            var model = new Scene(new Point2(0, 0), new[] { new Layer("only", Bars, new Primitive[] { dimension }, 0) }, 1, "far");
+            var viewport = new Viewport("far", model, new PaperTransform(ModelPaper, 1e-6, 1, new Point2(9.9925e8, 0)));
+            Assert.Empty(dimension.Parts(viewport.Transform.View));
+
+            DimensionAligned cad = SheetCad.Build(new Sheet(SheetSize.A3, new[] { viewport })).Entities.OfType<DimensionAligned>().Single();
+
+            Assert.Equal("500", cad.Text);
+            Assert.False(cad.IsTextUserDefinedLocation);
+        }
+
         [Fact]
         public void A_dimensions_line_under_an_exaggeration_is_where_DimensionLayout_puts_it()
         {

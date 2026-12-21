@@ -12,8 +12,9 @@ namespace Platform.Tests.Drawing
     /// <summary>
     /// A dimension laid out as the parts the drawing core draws (#141 phase 2, D3): <see cref="DimensionLayout.Parts"/>
     /// turns a dimension's values and a view into extension lines, the dimension line, two ticks, an optional leader
-    /// and the text with a halo. Every number is worked out by hand and typed, never taken from the layout's formulas,
-    /// so a length that is not kept on the device, a tick turned the other way or a text that reads upside down fails.
+    /// and the text with a halo, standing beside the line on its side (#1328 part a1). Every number is worked out by hand
+    /// and typed, never taken from the layout's formulas, so a length that is not kept on the device, a tick turned the
+    /// other way or a text that reads upside down fails.
     /// </summary>
     public class DimensionLayoutTests
     {
@@ -26,10 +27,10 @@ namespace Platform.Tests.Drawing
         private static ViewTransform View(double scale, double ve = 1, double dpi = 96)
             => new ViewTransform(scale, ve, new Point2(0, 0), new Size(400, 300), dpi);
 
-        // The parts of a dimension of the pile, "2000" at 12 DIP, its text on the line unless `textAt` is given.
+        // The parts of a dimension of the pile, "2000" at 12 DIP, its text beside the line, above it, unless `textAt` is given.
         private static IReadOnlyList<Primitive> Parts(Point2 from, Point2 to, double offset, ViewTransform view,
                                                       Point2? textAt = null)
-            => DimensionLayout.Parts(Pile, from, to, offset, "2000", 12, SizeUnit.Device, textAt, Role, view);
+            => DimensionLayout.Parts(Pile, from, to, offset, "2000", 12, SizeUnit.Device, textAt, DimensionTextSide.Above, Role, view);
 
         [Fact]
         public void A_dimension_with_an_offset_lays_out_extension_lines_a_line_ticks_and_its_text()
@@ -37,7 +38,8 @@ namespace Platform.Tests.Drawing
             // 2 m across at 50 px a metre is 100 px. The offset of -1 m puts the dimension line a metre below the
             // object: on the right of from -> to, whose left is up. Each extension line starts 2 px (0.04 m) off the
             // object and runs 6 px (0.12 m) past the dimension line. A tick reaches 4 px (0.08 m) along each axis of
-            // the line, so it rises to the right.
+            // the line, so it rises to the right. The text stands 2 px (0.04 m) above the line's middle, its box's bottom
+            // centre on that anchor: it reads left to right, so "above" is over the line.
             IReadOnlyList<Primitive> parts = Parts(P(0, 0), P(2, 0), -1, View(50));
 
             Are(parts, Pile,
@@ -46,14 +48,14 @@ namespace Platform.Tests.Drawing
                 line => Line(line, P(0, -1), P(2, -1), 1),
                 line => Line(line, P(-0.08, -1.08), P(0.08, -0.92), 1.6),
                 line => Line(line, P(1.92, -1.08), P(2.08, -0.92), 1.6),
-                text => Text(text, P(1, -1), LabelAlignment.Centre, 0));
+                text => Text(text, P(1, -0.96), LabelAlignment.BottomCentre, 0));
         }
 
         [Fact]
         public void Under_an_exaggeration_lengths_on_the_device_keep_their_size()
         {
             // At an exaggeration of 0.5 a metre up is 25 px, half of one across. So the 2 px gap is 0.08 m up, the 6 px
-            // overshoot 0.24 m and a tick's 4 px 0.16 m; across, nothing changes.
+            // overshoot 0.24 m and a tick's 4 px 0.16 m; across, nothing changes. The text's 2 px off the line is 0.08 m up.
             IReadOnlyList<Primitive> parts = Parts(P(0, 0), P(2, 0), -1, View(50, ve: 0.5));
 
             Are(parts, Pile,
@@ -62,14 +64,15 @@ namespace Platform.Tests.Drawing
                 line => Line(line, P(0, -1), P(2, -1), 1),
                 line => Line(line, P(-0.08, -1.16), P(0.08, -0.84), 1.6),
                 line => Line(line, P(1.92, -1.16), P(2.08, -0.84), 1.6),
-                text => Text(text, P(1, -1), LabelAlignment.Centre, 0));
+                text => Text(text, P(1, -0.92), LabelAlignment.BottomCentre, 0));
         }
 
         [Fact]
         public void At_150_percent_the_lengths_grow_with_the_dpi()
         {
             // At 144 DPI a DIP is 1.5 px: the gap is 3 px (0.06 m), the overshoot 9 px (0.18 m) and a tick's reach 6 px
-            // (0.12 m). The strokes keep their width in DIP, 1 and 1.6, which the renderer scales.
+            // (0.12 m). The text's 2 DIP off the line is 3 px (0.06 m). The strokes keep their width in DIP, 1 and 1.6,
+            // which the renderer scales.
             IReadOnlyList<Primitive> parts = Parts(P(0, 0), P(2, 0), -1, View(50, dpi: 144));
 
             Are(parts, Pile,
@@ -78,7 +81,7 @@ namespace Platform.Tests.Drawing
                 line => Line(line, P(0, -1), P(2, -1), 1),
                 line => Line(line, P(-0.12, -1.12), P(0.12, -0.88), 1.6),
                 line => Line(line, P(1.88, -1.12), P(2.12, -0.88), 1.6),
-                text => Text(text, P(1, -1), LabelAlignment.Centre, 0));
+                text => Text(text, P(1, -0.94), LabelAlignment.BottomCentre, 0));
         }
 
         [Fact]
@@ -87,6 +90,8 @@ namespace Platform.Tests.Drawing
             // Up from (0, 0), the offset of 0.5 m puts the dimension line half a metre to the left, and the line's
             // angle is π/2: it reads from below as it is. Given the other way round, the line's angle is -π/2, which
             // is turned by π, and the line lies half a metre to the left of that way round, at x = 0.5.
+            // Both read from below, so "above" is the line's left on the device: the text's anchor is 2 px (0.04 m)
+            // left of the line, whichever way round the dimension is given.
             IReadOnlyList<Primitive> up = Parts(P(0, 0), P(0, 3), 0.5, View(50));
 
             Are(up, Pile,
@@ -95,7 +100,7 @@ namespace Platform.Tests.Drawing
                 line => Line(line, P(-0.5, 0), P(-0.5, 3), 1),
                 line => Line(line, P(-0.42, -0.08), P(-0.58, 0.08), 1.6),
                 line => Line(line, P(-0.42, 2.92), P(-0.58, 3.08), 1.6),
-                text => Text(text, P(-0.5, 1.5), LabelAlignment.Centre, Math.PI / 2));
+                text => Text(text, P(-0.54, 1.5), LabelAlignment.BottomCentre, Math.PI / 2));
 
             IReadOnlyList<Primitive> down = Parts(P(0, 3), P(0, 0), 0.5, View(50));
 
@@ -103,7 +108,7 @@ namespace Platform.Tests.Drawing
                 IsLine, IsLine,
                 line => Line(line, P(0.5, 3), P(0.5, 0), 1),
                 IsLine, IsLine,
-                text => Text(text, P(0.5, 1.5), LabelAlignment.Centre, Math.PI / 2));
+                text => Text(text, P(0.46, 1.5), LabelAlignment.BottomCentre, Math.PI / 2));
         }
 
         [Fact]
@@ -131,14 +136,15 @@ namespace Platform.Tests.Drawing
         public void A_dimension_on_its_object_has_no_extension_lines()
         {
             // With no offset the dimension line lies on the object from (0, 0) to (2, 0): there is nothing for an
-            // extension line to run to, so none is laid out, and the ticks stand on the object.
+            // extension line to run to, so none is laid out, and the ticks stand on the object. The text stands 2 px
+            // (0.04 m) above the line, clear of the object.
             IReadOnlyList<Primitive> parts = Parts(P(0, 0), P(2, 0), 0, View(50));
 
             Are(parts, Pile,
                 line => Line(line, P(0, 0), P(2, 0), 1),
                 line => Line(line, P(-0.08, -0.08), P(0.08, 0.08), 1.6),
                 line => Line(line, P(1.92, -0.08), P(2.08, 0.08), 1.6),
-                text => Text(text, P(1, 0), LabelAlignment.Centre, 0));
+                text => Text(text, P(1, 0.04), LabelAlignment.BottomCentre, 0));
         }
 
         [Fact]
@@ -198,7 +204,7 @@ namespace Platform.Tests.Drawing
         {
             // A clear spacing of 75 mm at 1000 px a metre is 75 px, at grid coordinates: 2.7 million metres out, where
             // a double steps 4.7e-10 m and a float a quarter of a metre. A tick's 4 px are 4 mm along each axis, and
-            // the text sits halfway between the two points.
+            // the text stands 2 px (2 mm) above the line's middle, halfway between the two points.
             var from = new Point2(2_700_100.125, 1_234_050.25);
             var to = new Point2(2_700_100.2, 1_234_050.25);
             IReadOnlyList<Primitive> parts = Parts(from, to, 0, View(1000));
@@ -207,7 +213,7 @@ namespace Platform.Tests.Drawing
                 line => Line(line, from, to, 1, 1e-8),
                 line => Line(line, P(2_700_100.121, 1_234_050.246), P(2_700_100.129, 1_234_050.254), 1.6, 1e-8),
                 IsLine,
-                text => Text(text, P(2_700_100.1625, 1_234_050.25), LabelAlignment.Centre, 0, 1e-8));
+                text => Text(text, P(2_700_100.1625, 1_234_050.252), LabelAlignment.BottomCentre, 0, 1e-8));
         }
 
         [Fact]
@@ -215,7 +221,7 @@ namespace Platform.Tests.Drawing
         {
             // Case 1 for an empty entity: drawing only, and every part says so.
             IReadOnlyList<Primitive> parts = DimensionLayout.Parts(default(EntityRef), P(0, 0), P(2, 0), -1, "2000", 12,
-                                                                   SizeUnit.Device, null, Role, View(50));
+                                                                   SizeUnit.Device, null, DimensionTextSide.Above, Role, View(50));
 
             Are(parts, default(EntityRef), IsLine, IsLine, IsLine, IsLine, IsLine, IsText);
             Assert.All(parts, part => Assert.True(part.Entity.IsEmpty));
@@ -238,7 +244,7 @@ namespace Platform.Tests.Drawing
             // here: the leader's stroke and the text's among them.
             IReadOnlyList<Primitive> parts = DimensionLayout.Parts(Pile, P(0, 0), P(0.1, 0), 0, "3 500", 9,
                                                                    SizeUnit.Paper, P(0.05, 0.5),
-                                                                   "drawing.structure", View(50));
+                                                                   DimensionTextSide.Above, "drawing.structure", View(50));
 
             Are(parts, Pile, IsLine, IsLine, IsLine, IsLine, IsText);
             Assert.All(parts.Take(4), part => Assert.Equal("drawing.structure", ((Polyline)part).Stroke.Role));
