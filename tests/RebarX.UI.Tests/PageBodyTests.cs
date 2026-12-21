@@ -253,9 +253,9 @@ namespace RebarX.UI.Tests
                 TableView settings = Child<TableView>(body);
                 Assert.True(before.IsDisposed);
                 // TableView.Record is the platform's own internal, out of this project's reach: the record is found as the
-                // two tests above find it, by the grids of its four sections, over the table's own grid.
+                // two tests above find it, by the grids of its three sections, over the table's own grid.
                 DataGridView table = Grid(settings);
-                Assert.Equal(new[] { "From the code", "Bars", "Project specs", "Drawing sheet" },
+                Assert.Equal(new[] { "Design and code", "Detailing and fabrication", "Drawing sheet" },
                              Descendants(settings).OfType<DataGridView>().Where(g => g != table).Select(g => g.AccessibleName));
             });
         }
@@ -298,9 +298,11 @@ namespace RebarX.UI.Tests
 
         // The grid under the view: TableView.Editor is the platform's own, so the test finds it among the controls.
         [Fact]
-        public void Settings_shows_its_one_row_as_v26_s_three_sections_with_the_owner_s_placement()
+        public void Settings_ThreeSections_InOrder()
         {
-            // #1022: v26's sections (review-v26.html:599-613) and the owner's placement of four columns (#986 -7882466896).
+            // #1291 Q4, option A, the owner's «By who decides (Recommended)» (-7904100550): three sections in the order of ACI
+            // 315R-18's parts, the engineer's and then the detailer's and the supplier's, then the drawing sheet's, each
+            // column in its place.
             WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
             {
                 Panel body = Body(content, RebarXContent.SettingsPage);
@@ -309,36 +311,104 @@ namespace RebarX.UI.Tests
                 IntPtr made = form.Handle;
                 Assert.False(settings.ShowsEmpty);
                 DataGridView table = Grid(settings);
-                List<DataGridView> sections = Descendants(settings).OfType<DataGridView>().Where(g => g != table).ToList();
-                Assert.Equal(new[] { "From the code", "Bars", "Project specs", "Drawing sheet" }, sections.Select(g => g.AccessibleName));
+                List<DataGridView> sections = Sections(settings);
                 string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
-                Assert.Equal(new[] { "Minimum lap", H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing), H(PileTables.SpiralEndTurns), H(PileTables.BarShapeReference) },
-                             Column(sections[0]));
+                Assert.Equal(new[] { "Design and code", "Detailing and fabrication", "Drawing sheet" }, sections.Select(g => g.AccessibleName));
+                // Design and code, ACI 315R-18 Part A: the code's minimum lap, which no column holds, first, then the engineer's columns.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral), H(PileTables.LapRing),
-                    H(PileTables.SizeChangeLapBar), H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart),
-                    H(PileTables.RingDistribution), H(PileTables.CutLengthRounding),
+                    "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
+                    H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
+                    H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
+                }, Column(sections[0]));
+                // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
+                Assert.Equal(new[]
+                {
+                    H(PileTables.StockLength), H(PileTables.CutLengthRounding), H(PileTables.SizeChangeLapBar),
+                    H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                 }, Column(sections[1]));
-                // Projection beside Embedment, as the approved study places it (#986 -7882444070).
-                Assert.Equal(new[] { H(PileTables.Cover), H(PileTables.Embedment), H(PileTables.Projection), H(PileTables.KeyPlanPiles) },
-                             Column(sections[2]));
-                // The drawing sheet's values, its title block and notes (#755, #681).
+                // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
                 {
-                    H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy), H(RebarXTables.ApprovedBy),
-                    H(RebarXTables.Notes),
-                }, Column(sections[3]));
+                    H(PileTables.KeyPlanPiles), H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy),
+                    H(RebarXTables.ApprovedBy), H(RebarXTables.Notes),
+                }, Column(sections[2]));
                 // The values are the table's one row's: the stock length as the grid shows it, with its unit.
-                int stock = table.Columns[H(PileTables.StockLength)].Index;
-                Assert.Equal(table.Rows[0].Cells[stock].FormattedValue, sections[1].Rows[0].Cells["Value"].Value);
-                Assert.Equal("mm", sections[1].Rows[0].Cells["Unit"].Value);
-                Assert.Equal("The supplier", sections[1].Rows[0].Cells["Source"].Value);
-                // The fixed row is the schedule's own minimum lap (K-03), and the laps' Sources say the same minimum.
+                DataGridViewRow stock = Row(sections, H(PileTables.StockLength));
+                int stockColumn = table.Columns[H(PileTables.StockLength)].Index;
+                Assert.Equal(table.Rows[0].Cells[stockColumn].FormattedValue, stock.Cells["Value"].Value);
+                Assert.Equal("mm", stock.Cells["Unit"].Value);
+                // The fixed row is the schedule's own minimum lap (K-03), and it is the first.
                 string minimum = PilePreferences.MinimumLap.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 Assert.Equal(minimum, sections[0].Rows[0].Cells["Value"].Value);
-                Assert.Equal("The engineer; at least " + minimum + " mm", sections[1].Rows[1].Cells["Source"].Value);
-                Assert.Equal("The engineer; at least " + minimum + " mm", sections[1].Rows[2].Cells["Source"].Value);
+                Assert.Equal("mm", sections[0].Rows[0].Cells["Unit"].Value);
+            });
+        }
+
+        [Fact]
+        public void Settings_EveryColumnInExactlyOneSection()
+        {
+            // #1291 Q4, option A: the three sections share Settings' columns among them, so each value is in one section alone,
+            // and the code's minimum lap is the one row that is no column's.
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SettingsPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                EveryColumnOnce(Child<TableView>(body));
+            });
+
+            // A sheet that holds the columns in another order than the table lists them (#1300 rule 3): each is read by its
+            // header, so the record shows the same rows from the same values.
+            object[] headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header).ToArray();
+            object[] cells = new object[headers.Length];
+            Array.Copy(Example.SettingsRow(), cells, Example.SettingsRow().Length);
+            Array.Reverse(headers);
+            Array.Reverse(cells);
+            TableSnapshot moved = Sheet.ReadUnder(RebarXTables.Settings, headers, cells);
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => t.TableId == PileTables.Settings ? moved : Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SettingsPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                EveryColumnOnce(Child<TableView>(body));
+            });
+        }
+
+        [Fact]
+        public void Settings_SectionSources()
+        {
+            // #1291 Q4, option A: each section's line says who decides and cites its source, ACI 315R-18's part. The rows keep
+            // the Sources they had, as a grouping alone moves no value (#1300).
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SettingsPage);
+                TableView settings = Child<TableView>(body);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                List<DataGridView> sections = Sections(settings);
+                string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
+                // A screen reader hears the line under a heading with the section's grid.
+                Assert.Equal(new[]
+                {
+                    "What the engineer sets from the code and the design drawings. ACI 315R-18, Part A.",
+                    "What the detailer and the supplier decide. ACI 315R-18, Part B.",
+                    "What every drawing sheet prints in its title block and notes.",
+                }, sections.Select(g => g.AccessibleDescription));
+                string minimum = PilePreferences.MinimumLap.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                // The rows that say where their value comes from; every other row says nothing.
+                var sources = new Dictionary<string, string>
+                {
+                    { "Minimum lap", "ACI 318-19 Table 25.5.2.1 and §25.7.3.6" },
+                    { H(PileTables.LapLongitudinal), "The engineer; at least " + minimum + " mm" },
+                    { H(PileTables.LapSpiral), "The engineer; at least " + minimum + " mm" },
+                    { H(PileTables.LapRing), "The engineer; a welded ring takes its weld" },
+                    { H(PileTables.Cover), "The engineer; a pile type may give its own" },
+                    { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
+                    { H(PileTables.StockLength), "The supplier" },
+                };
+                Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
+                             Sources(sections).Where(p => p.Value != string.Empty).OrderBy(p => p.Key, StringComparer.Ordinal));
             });
         }
 
@@ -421,6 +491,8 @@ namespace RebarX.UI.Tests
         [InlineData("BS 8666:2005")]
         [InlineData("Default: MNL-66 drilled pier detail")]
         [InlineData("The engineer; at least 300 mm")]
+        // A section's line, which cites ACI 315R-18's part (#1291 Q4).
+        [InlineData("What the engineer sets from the code and the design drawings. ACI 315R-18, Part A.")]
         public void The_internal_code_guard_lets_a_standard_s_name_through(string words)
         {
             Assert.DoesNotMatch(InternalCode, words);
@@ -437,6 +509,36 @@ namespace RebarX.UI.Tests
 
         private static string[] Column(DataGridView grid) =>
             grid.Rows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Column"].Value).ToArray();
+
+        // The record's grids, one per section in its order, under a Settings view. TableView.Record is the platform's own
+        // internal, so they are found as the tests above find them, over the table's own grid.
+        private static List<DataGridView> Sections(TableView settings) =>
+            Descendants(settings).OfType<DataGridView>().Where(g => g != Grid(settings)).ToList();
+
+        // A record row by the words in its Column cell.
+        private static DataGridViewRow Row(IReadOnlyList<DataGridView> sections, string label) =>
+            sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
+                     .Single(r => string.Equals((string)r.Cells["Column"].Value, label, StringComparison.Ordinal));
+
+        // Each record row's Source, by the words in its Column cell.
+        private static Dictionary<string, string> Sources(IReadOnlyList<DataGridView> sections) =>
+            sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
+                     .ToDictionary(r => (string)r.Cells["Column"].Value, r => (string)r.Cells["Source"].Value, StringComparer.Ordinal);
+
+        // What a Settings record owes the table it is made from: every column is a row of one section alone, the code's minimum
+        // lap is the one row that is no column's, and each row shows its own column's value from the table's one row.
+        private static void EveryColumnOnce(TableView settings)
+        {
+            DataGridView table = Grid(settings);
+            string[] columns = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
+            List<DataGridView> sections = Sections(settings);
+            List<string> rows = sections.SelectMany(Column).ToList();
+            Assert.Equal(new[] { "Minimum lap" }, rows.Where(r => !columns.Contains(r, StringComparer.OrdinalIgnoreCase)));
+            Assert.Equal(columns.OrderBy(h => h, StringComparer.Ordinal),
+                         rows.Where(r => columns.Contains(r, StringComparer.OrdinalIgnoreCase)).OrderBy(h => h, StringComparer.Ordinal));
+            foreach (string header in columns)
+                Assert.Equal(table.Rows[0].Cells[header].FormattedValue as string ?? string.Empty, Row(sections, header).Cells["Value"].Value);
+        }
 
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();
 
