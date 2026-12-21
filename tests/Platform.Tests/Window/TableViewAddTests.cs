@@ -93,6 +93,7 @@ namespace Platform.Tests.Window
                 view.Caption = "Spiral";
                 view.SetAdd("Add zone");
                 AssertDraws(view.CaptionControl);
+                Assert.True(view.CaptionControl.Font.Bold);
 
                 view.ApplyTheme(Light);
                 AssertDraws(view.CaptionControl);
@@ -106,6 +107,7 @@ namespace Platform.Tests.Window
                 view.ApplyDpi(144);
                 AssertDraws(view.CaptionControl);
                 AssertDraws(view.AddButton);
+                Assert.True(view.CaptionControl.Font.Bold);
             }, attach: false);
         }
 

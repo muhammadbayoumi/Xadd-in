@@ -323,7 +323,7 @@ namespace Platform.Tests.Hosting
         {
             // #1357 fault 2: the new row's first cell showed selected after Add, but the keys went to the Add button. The pile
             // typed was lost, Tab moved into the grid's first cell, and Enter pressed Add again (fault 3's second row).
-            WithTableInShell(TwoPiles(), (table, store) =>
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
                 table.SetAdd("Add pile");
                 table.ShowNewRowLine = true;
@@ -351,7 +351,7 @@ namespace Platform.Tests.Hosting
         {
             // #1357 fault 3: one press of the centre Add, then Enter, must leave one new row, with the keys in the grid and
             // not on the Add button the empty state hid.
-            WithTableInShell(new CellValue[0][], (table, store) =>
+            WithTableInShell(new CellValue[0][], (owner, window, table, store) =>
             {
                 table.ShowNewRowLine = true;
                 table.SetEmpty("No piles yet.", null, new PageAction("piles.add", "Add pile", null, new ButtonAction(table.AddRow, () => table.CanAddRow)));
@@ -370,6 +370,28 @@ namespace Platform.Tests.Hosting
             });
         }
 
+        [Fact]
+        public void An_Add_made_while_Excel_is_active_takes_no_focus_from_it()
+        {
+            // AddRow selects the grid and never focuses it: Windows' SetFocus would activate the window, and take the focus
+            // from Excel. The grid takes the keys once the window is active again.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                owner.Activate();
+                PumpLikeExcel();
+                Assert.False(window.ContainsFocus);
+
+                table.AddRow();
+                PumpLikeExcel();
+                Assert.Equal(3, table.Editor.RowCount);
+                Assert.False(window.ContainsFocus);
+
+                window.Activate();
+                PumpLikeExcel();
+                Assert.True(table.Editor.ContainsFocus);
+            });
+        }
+
         private static CellValue[][] TwoPiles() => new[]
         {
             new[] { CellValue.FromText("A-01"), CellValue.FromNumber(12) },
@@ -380,7 +402,7 @@ namespace Platform.Tests.Hosting
         /// A table of <paramref name="rows"/> piles, attached to an in-memory store, in a shell window on the real route,
         /// owned by a form standing in for Excel, both shown: the window is active and holds the focus.
         /// </summary>
-        private static void WithTableInShell(CellValue[][] rows, Action<TableView, InMemoryTableStore> act)
+        private static void WithTableInShell(CellValue[][] rows, Action<Form, ShellWindow, TableView, InMemoryTableStore> act)
         {
             Sta.Run(() =>
             {
@@ -406,7 +428,7 @@ namespace Platform.Tests.Hosting
                         owner.Show();
                         window.ShowOwned();
                         PumpLikeExcel();
-                        act(table, store);
+                        act(owner, window, table, store);
                     }
                 }
             });
