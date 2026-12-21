@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
+using mbi.testing;
 
 namespace mbi.gallery
 {
@@ -27,11 +28,31 @@ namespace mbi.gallery
         /// (the reasons are in the file) or the run could not finish (on <paramref name="error"/>).
         /// --capture &lt;folder&gt;: every picture, then 0, or 1 when one is missing (the reason is in capture.json,
         /// or on <paramref name="error"/> when the run could not start, such as a folder it cannot write). Anything
-        /// else: the usage on <paramref name="error"/>, then 2. A script reads the code and the reason, so nothing
+        /// else: the usage on <paramref name="error"/>, then 2. Either run on the interactive desktop: 3 (below). A script reads the code and the reason, so nothing
         /// here opens a dialog that would hold it waiting.
         /// </summary>
         internal static int RunCommand(GalleryArguments parsed, IReadOnlyList<Scenario> scenarios, TextWriter error)
         {
+            return RunCommand(parsed, scenarios, error, HiddenDesktop.Refusal);
+        }
+
+        /// <summary>
+        /// As above, with the desktop check given: a capture or a budget opens windows, so it asks
+        /// <paramref name="refusal"/> first and, when that refuses (the owner's desktop, #1316), writes the reason on
+        /// <paramref name="error"/> and exits 3 before anything opens. The picker is the owner's own, and is not asked.
+        /// </summary>
+        internal static int RunCommand(GalleryArguments parsed, IReadOnlyList<Scenario> scenarios, TextWriter error, Func<string, string> refusal)
+        {
+            if (parsed.Command == GalleryCommand.Budget || parsed.Command == GalleryCommand.Capture)
+            {
+                string refused = refusal(parsed.Command == GalleryCommand.Budget ? "The gallery's budget" : "The gallery's capture");
+                if (refused != null)
+                {
+                    error.WriteLine(refused);
+                    return 3;
+                }
+            }
+
             if (parsed.Command == GalleryCommand.Budget)
             {
                 try
