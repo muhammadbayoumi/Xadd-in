@@ -159,6 +159,8 @@ not.
 Gallery.Tests, Platform.Tests and RebarX.UI.Tests open WinForms windows. On the interactive desktop, the one the
 owner sees, every test of those projects fails at once with the reason, and none runs (#879, #1316;
 `tests/Shared/HiddenDesktopFramework.cs`). The gallery's `--capture` and `--budget` exit 3 there. Run them on a
-desktop of their own with `docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1 -Exe <full path of dotnet.exe>
--Arguments "test tests/Platform.Tests ..."`. A GitHub-hosted CI runner is let through. A new test project that
+desktop of their own with `powershell -NoProfile -ExecutionPolicy Bypass -File docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1
+-Exe <full path of dotnet.exe> -Arguments "test tests/Platform.Tests ..."`, from the repository root: the program starts in
+`-WorkingDirectory` (the caller's folder by default), and the script exits with its code (99 on a timeout, 1 if it never
+started; #1330). The tests' output does not reach the console: add `--logger trx` to read it. A GitHub-hosted CI runner is let through. A new test project that
 references WinForms declares the same framework in its csproj, or Gallery.Tests' `HiddenDesktopGuardTests` fails.
