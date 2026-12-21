@@ -277,6 +277,106 @@ namespace RebarX.UI.Tests
             }, withStore: false);
         }
 
+        [Fact]
+        public void OpenAndRecognize_ReadEachTableOnce()
+        {
+            // #1318's gate, performance S1: the service's reload is the one read of each table, at the open and at a Recognize.
+            var store = new Store();
+            With(store, rig =>
+            {
+                Assert.All(RebarXTables.All, schema => Assert.Equal(1, store.Counted.ReadsOf(schema.TableId)));
+                Assert.True(rig.Content.Reads[RebarXTables.Piles].Found);
+
+                rig.Open(RebarXContent.PilesPage);
+                Press(RecognizeAgain(rig, RebarXContent.PilesPage));
+                Assert.All(RebarXTables.All, schema => Assert.Equal(2, store.Counted.ReadsOf(schema.TableId)));
+                Assert.Equal(Example.Rows()[PileTables.Piles].Length, rig.Content.Reads[RebarXTables.Piles].Snapshot.Rows.Count);
+            });
+        }
+
+        [Fact]
+        public void StarLine_ShowsNoDerivedOrFallbackValue()
+        {
+            // #1318's gate, quality S1: the zone tables' italic From, and Pile types' Cover from Settings, stay off the «*» row.
+            var store = new Store();
+            With(store, rig =>
+            {
+                foreach (TableView view in rig.Open(RebarXContent.CagePage))
+                {
+                    TableEditor zones = Grid(view);
+                    DataGridViewRow star = zones.Rows[zones.RowCount - 1];
+                    Assert.Equal("*", star.HeaderCell.Value);
+                    Assert.True(star.Cells[PileTables.From].Value == null || ((CellValue)star.Cells[PileTables.From].Value).IsBlank,
+                                Grid(view).Schema.TableId);
+                    // A row above still has its From.
+                    Assert.False(((CellValue)zones.Rows[0].Cells[PileTables.From].Value).IsBlank);
+                }
+
+                TableEditor types = Grid(rig.Open(RebarXContent.PileTypesPage).Single());
+                string cover = RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover);
+                DataGridViewRow typeStar = types.Rows[types.RowCount - 1];
+                Assert.Equal("*", typeStar.HeaderCell.Value);
+                Assert.True(string.IsNullOrEmpty(typeStar.Cells[cover].FormattedValue as string));
+            });
+        }
+
+        [Fact]
+        public void TypeFallbacks_FollowSettingsAndPiles_WithoutRecognize()
+        {
+            // #1318's gate, quality S2: the italic Cover and Pile count follow a change in the sheet.
+            var store = new Store();
+            string cover = RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover);
+            string count = RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount);
+            store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 1, cover, CellValue.Empty);
+            store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 1, count, CellValue.Empty);
+            With(store, rig =>
+            {
+                TableEditor types = Grid(rig.Open(RebarXContent.PileTypesPage).Single());
+                Assert.Equal("75", types.Rows[0].Cells[cover].FormattedValue);
+                Assert.Equal("24", types.Rows[0].Cells[count].FormattedValue);
+
+                store.Tables.SetCell(PileTables.Settings, Sheet.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover),
+                                     CellValue.FromNumber(80));
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type),
+                                     CellValue.FromText("P2"));
+                store.Changed(null);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Equal("80", types.Rows[0].Cells[cover].FormattedValue);
+                Assert.Equal("23", types.Rows[0].Cells[count].FormattedValue);
+            });
+        }
+
+        [Fact]
+        public void UndoNotice_ClosedByItsX_DoesNotComeBackAtRecognize()
+        {
+            // #1318's gate, requirements S1: the window's × counts as seen, as Got it does (rule 9).
+            var store = new Store();
+            int claims = 0;
+            With(store, rig =>
+            {
+                WindowPage caps() => rig.Content.Content.Page(RebarXContent.PileCapsPage);
+                TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
+                Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
+                Assert.Single(caps().Banners);
+
+                // Open, it stays on its page across a Recognize.
+                Press(RecognizeAgain(rig, RebarXContent.PileCapsPage));
+                Assert.Single(caps().Banners, b => b.Id == "rebarx.undo-notice");
+
+                // The ×, as PageArea.CloseBanner closes it: on the page, with nothing said to the content.
+                Assert.True(caps().Close("rebarx.undo-notice"));
+                Press(RecognizeAgain(rig, RebarXContent.PileCapsPage));
+                Assert.Empty(caps().Banners);
+                Assert.Equal(1, claims);
+            }, make: context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: store,
+                                                  claimUndoNotice: () => claims++ == 0));
+        }
+
+        private static PageAction RecognizeAgain(Rig rig, string pageId) =>
+            rig.Content.Content.Page(pageId).OtherActions.Single(a => a.Id == RebarXContent.RecognizeAgainAction);
+
         // ---- The rig ----
 
         private static TableEditor Grid(TableView view) => view.Controls.OfType<TableEditor>().Single();
@@ -343,7 +443,7 @@ namespace RebarX.UI.Tests
             {
                 var context = new EditingContext(view);
                 RebarXContent made = make != null ? make(context)
-                    : new RebarXContent(context, store.Tables, hasher: TextHasher.Instance, workbook: Workbook, store: withStore ? store : null);
+                    : new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: withStore ? store : null);
                 using (RebarXContent content = made)
                 using (var form = new Form { ShowInTaskbar = false, Size = new Size(800, 600) })
                     act(new Rig { Content = content, Context = context, Form = form });
@@ -363,17 +463,21 @@ namespace RebarX.UI.Tests
                                rows.Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, schema.Columns.Count)
                                                                                      .Select(i => Cell(i < r.Length ? r[i] : null)).ToArray()));
                 }
+                Counted = new CountingStore(Tables);
             }
 
             public InMemoryTableStore Tables { get; }
+
+            /// <summary>The tables as the window reads and writes them, counting each table's reads.</summary>
+            public CountingStore Counted { get; private set; }
 
             public List<Action<string>> Watchers { get; } = new List<Action<string>>();
 
             public int WatchesDisposed { get; private set; }
 
-            public ITableStore StoreFor(WorkbookRef workbook) => Tables;
+            public ITableStore StoreFor(WorkbookRef workbook) => Counted;
 
-            public ITableReader ReaderFor(WorkbookRef workbook) => Tables;
+            public ITableReader ReaderFor(WorkbookRef workbook) => Counted;
 
             public IDisposable WatchChanges(WorkbookRef workbook, IReadOnlyList<TableSchema> schemas, Action<string> changed)
             {
@@ -407,6 +511,37 @@ namespace RebarX.UI.Tests
                     _store.WatchesDisposed++;
                 }
             }
+        }
+
+        /// <summary>A store that counts the reads of each table and passes everything on.</summary>
+        internal sealed class CountingStore : ITableStore
+        {
+            private readonly ITableStore _store;
+            private readonly Dictionary<string, int> _reads = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            public CountingStore(ITableStore store)
+            {
+                _store = store;
+            }
+
+            public int ReadsOf(string tableId)
+            {
+                int reads;
+                return _reads.TryGetValue(tableId, out reads) ? reads : 0;
+            }
+
+            public ReadResult Read(TableSchema schema)
+            {
+                _reads[schema.TableId] = ReadsOf(schema.TableId) + 1;
+                return _store.Read(schema);
+            }
+
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
+                _store.InsertRows(schema, position, rows);
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _store.DeleteRows(schema, rows);
         }
 
         private sealed class Shell : IShell

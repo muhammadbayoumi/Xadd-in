@@ -372,7 +372,8 @@ namespace mbi.platform.window
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
             bool italic = _derived.ContainsKey(column.Name);
             BlankFallback fallback;
-            if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback))
+            // The «*» row shows no fallback: it is blank until it takes a value (#1285 rule 6).
+            if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback) && !ReferenceEquals(row, NewRowLine))
             {
                 CellValue shown = fallback.Value(row);
                 if (!shown.IsBlank)
@@ -658,7 +659,7 @@ namespace mbi.platform.window
             if (_derived.TryGetValue(name, out derived)) return derived.Description;
             BlankFallback fallback;
             TableEditorRow row = TableRowAt(rowIndex);
-            if (row == null || !_fallbacks.TryGetValue(name, out fallback) || !row[name].IsBlank) return null;
+            if (row == null || !_fallbacks.TryGetValue(name, out fallback) || !row[name].IsBlank || ReferenceEquals(row, NewRowLine)) return null;
             return fallback.Value(row).IsBlank ? null : fallback.Description;
         }
 
@@ -939,19 +940,24 @@ namespace mbi.platform.window
             foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
         }
 
-        /// <summary>Computes every derived column again from the rows as the window holds them.</summary>
+        /// <summary>
+        /// Computes every derived column again from the rows as the window holds them. The «*» row's derived cells stay
+        /// blank: it is blank until it takes a value (#1285 rule 6).
+        /// </summary>
         /// <exception cref="InvalidOperationException">A derived column gave no value for each row.</exception>
         private void Recompute()
         {
             if (_derived.Count == 0 || _rows.Count == 0) return;
             IReadOnlyList<TableEditorRow> rows = _rows.AsReadOnly();
+            TableEditorRow star = NewRowLine;
             foreach (DerivedColumn derived in _derived.Values)
             {
                 IReadOnlyList<CellValue> values = derived.Values(rows);
                 if (values == null || values.Count != rows.Count)
                     throw new InvalidOperationException("The derived column '" + derived.Header + "' gave no value for each row.");
                 int column = Columns[derived.Header].Index;
-                for (int i = 0; i < rows.Count; i++) _gridRowOf[rows[i]].Cells[column].Value = values[i];
+                for (int i = 0; i < rows.Count; i++)
+                    _gridRowOf[rows[i]].Cells[column].Value = ReferenceEquals(rows[i], star) ? CellValue.Empty : values[i];
             }
         }
 

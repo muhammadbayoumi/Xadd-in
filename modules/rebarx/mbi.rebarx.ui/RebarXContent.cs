@@ -147,7 +147,13 @@ namespace mbi.rebarx.ui
         private bool _wrote;
         // The page that shows the undo notice, or null while none does.
         private string _noticePage;
-        // A Recognize is reading the tables again: the service's reload is the Recognize's own read.
+        // What the service's store last gave for each table, kept by KeptReads: a table it could not read keeps its outcome
+        // here, as Current does not hold it. Null where there is no service.
+        private readonly KeptReads _kept;
+        // Pile types' views now shown: their italic Cover and Pile count follow Settings and Piles (#1318's gate, quality S2).
+        private readonly List<TableView> _typeViews = new List<TableView>();
+        // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
+        // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
         private bool _disposed;
 
@@ -178,18 +184,21 @@ namespace mbi.rebarx.ui
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
                 ButtonEmphasis.Primary);
-            _reads = ReadAll();
             _claimUndoNotice = claimUndoNotice;
-            // One service per window, after the open's read (#1285 rule 2); none where the host cannot write.
+            // One service per window (#1285 rule 2); none where the host cannot write. Its reload is the open's one read of
+            // each table, and the reads are made from it (#1318's gate, performance S1); without it the reader reads them.
             if (store != null && workbook != null && hasher != null)
             {
-                _edits = new EditService(RebarXTables.All, store.StoreFor(workbook), hasher);
+                _kept = new KeptReads(store.StoreFor(workbook));
+                _edits = new EditService(RebarXTables.All, _kept, hasher);
                 _edits.Reload();
+                _reads = ReadsOfService();
                 _edits.ModelChanged += OnModelChanged;
                 // Live follow (rule 10): the store's own debounce (150 ms); the reads are posted through the window's
                 // dispatcher, never run inside the store's signal (#1282's gate, SHOULD-2). No dispatcher, no window to follow.
                 if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
             }
+            else _reads = ReadAll();
             BuildContent();
         }
 
@@ -202,12 +211,35 @@ namespace mbi.rebarx.ui
             foreach (TableSchema schema in RebarXTables.All)
             {
                 ReadResult read = _reader?.Read(schema) ?? ReadResult.Fail(WriteOutcome.Missing, null);
-                // Why a table was not read goes to the log: the page says only that it was not (#987's gate, SHOULD-1).
-                if (!read.Found && read.Outcome != WriteOutcome.Missing)
-                    _context?.Log?.Warning("RebarX could not read " + schema.DefaultName + " (" + read.Outcome + "): " + (read.Detail ?? "no detail"));
+                Note(schema, read);
                 reads[schema] = read;
             }
             return reads;
+        }
+
+        // The seven tables as the service's reload just read them, one read each: a table it holds is its Current, and one it
+        // could not read says why, as ReadAll's read would.
+        private IReadOnlyDictionary<TableSchema, ReadResult> ReadsOfService()
+        {
+            var reads = new Dictionary<TableSchema, ReadResult>();
+            foreach (TableSchema schema in RebarXTables.All)
+            {
+                ReadResult last = _kept.Last(schema.TableId);
+                TableSnapshot table;
+                ReadResult read = last != null && !last.Found ? last
+                    : _edits.Current.Tables.TryGetValue(schema.TableId, out table) ? ReadResult.Of(table)
+                    : ReadResult.Fail(WriteOutcome.Missing, null);
+                Note(schema, read);
+                reads[schema] = read;
+            }
+            return reads;
+        }
+
+        // Why a table was not read goes to the log: the page says only that it was not (#987's gate, SHOULD-1).
+        private void Note(TableSchema schema, ReadResult read)
+        {
+            if (!read.Found && read.Outcome != WriteOutcome.Missing)
+                _context?.Log?.Warning("RebarX could not read " + schema.DefaultName + " (" + read.Outcome + "): " + (read.Detail ?? "no detail"));
         }
 
         // The content the reads give: only a workbook that holds none of the tables is without a RebarX element: a table Excel
@@ -290,20 +322,25 @@ namespace mbi.rebarx.ui
         }
 
         // Recognize, and Recognize again: reads the seven tables once more and shows what the workbook holds now, by the
-        // open's rule. The window's thread, from the press; the reads are synchronous there, as at the open. The service
-        // reads them again too (rule 11).
+        // open's rule. The window's thread, from the press; the reads are synchronous there, as at the open. Where there is a
+        // service, its reload (rule 11) is the one read of each table, and the reads are made from it.
         private void Recognize()
         {
-            _recognizing = true;
-            try
+            ForgetClosedNotice();
+            if (_edits != null)
             {
-                _edits?.Reload();
+                _recognizing = true;
+                try
+                {
+                    _edits.Reload();
+                }
+                finally
+                {
+                    _recognizing = false;
+                }
+                _reads = ReadsOfService();
             }
-            finally
-            {
-                _recognizing = false;
-            }
-            _reads = ReadAll();
+            else _reads = ReadAll();
             BuildContent();
             Refill();
             _drawing.Refill(_reads);
@@ -464,8 +501,10 @@ namespace mbi.rebarx.ui
             }
             else if (schema == RebarXTables.PileTypes)
             {
-                foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
-                    view.SetFallback(fallback);
+                SetTypeFallbacks(view);
+                // Kept while shown, so live follow sets them again (OnModelChanged).
+                _typeViews.Add(view);
+                view.Disposed += (s, e) => _typeViews.Remove(view);
             }
             // Settings, one row, as its record in v26's three sections, a blank option in italics as the choice it takes (#1022).
             else if (schema == RebarXTables.Settings)
@@ -535,6 +574,11 @@ namespace mbi.rebarx.ui
                 reads[schema] = _edits.Current.Tables.TryGetValue(tableId, out table) ? ReadResult.Of(table) : ReadResult.Fail(WriteOutcome.Missing, null);
             }
             _reads = reads;
+            // Pile types' italic Cover and Pile count come from Settings and Piles: set again when either changed.
+            if (change.Tables.Any(id => id == RebarXTables.Settings.TableId || id == RebarXTables.Piles.TableId))
+            {
+                foreach (TableView view in _typeViews.ToList()) SetTypeFallbacks(view);
+            }
             if (change.Origin == ChangeOrigin.Window && !_wrote)
             {
                 _wrote = true;
@@ -574,6 +618,22 @@ namespace mbi.rebarx.ui
         private PageBanner UndoNotice() =>
             new PageBanner(RebarXWords.UndoNoticeId, RebarXWords.UndoNoticeText, BannerKind.Info,
                 new[] { new PageAction(RebarXWords.UndoNoticeCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(CloseUndoNotice)) });
+
+        // The window's × closes the notice without the content (PageArea.CloseBanner): a notice no longer on its page counts as
+        // seen, as Got it does, so the pages a Recognize makes do not show it again (rule 9, #1318's gate, requirements S1).
+        private void ForgetClosedNotice()
+        {
+            if (_noticePage == null) return;
+            WindowPage page = Content?.Page(_noticePage);
+            if (page == null || !page.Banners.Any(b => b.Id == RebarXWords.UndoNoticeId)) _noticePage = null;
+        }
+
+        // Pile types' italic values from Settings and Piles as read now.
+        private void SetTypeFallbacks(TableView view)
+        {
+            foreach (BlankFallback fallback in RebarXDerived.TypeFallbacks(SnapshotOf(RebarXTables.Settings), SnapshotOf(RebarXTables.Piles)))
+                view.SetFallback(fallback);
+        }
 
         // Got it: the notice goes, and does not come back in this workbook.
         private void CloseUndoNotice()
@@ -645,6 +705,42 @@ namespace mbi.rebarx.ui
             {
                 new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, NoElementTitle, new[] { page }) }, Glyph),
             });
+        }
+
+        /// <summary>
+        /// The host's store as the service sees it, keeping what each read gave, so a table the store could not read still
+        /// says why without a second read. Writes pass through.
+        /// </summary>
+        private sealed class KeptReads : ITableStore
+        {
+            private readonly ITableStore _store;
+            private readonly Dictionary<string, ReadResult> _last = new Dictionary<string, ReadResult>(StringComparer.Ordinal);
+
+            public KeptReads(ITableStore store)
+            {
+                _store = store;
+            }
+
+            /// <summary>What the last read of the table gave, or null where none was made.</summary>
+            public ReadResult Last(string tableId)
+            {
+                ReadResult read;
+                return _last.TryGetValue(tableId, out read) ? read : null;
+            }
+
+            public ReadResult Read(TableSchema schema)
+            {
+                ReadResult read = _store.Read(schema);
+                _last[schema.TableId] = read;
+                return read;
+            }
+
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
+                _store.InsertRows(schema, position, rows);
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _store.DeleteRows(schema, rows);
         }
     }
 }
