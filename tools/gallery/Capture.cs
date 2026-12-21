@@ -84,7 +84,7 @@ namespace mbi.gallery
                 record.Markers.AddRange(markers.Select(m => new MarkerRow(m.Element, m.Type)));
 
                 string path;
-                using (Bitmap picture = CopyArea(area, Native.CopyScreen, a => Native.ComposeWindows(a, BackdropColour), out path))
+                using (Bitmap picture = CopyArea(area, Native.CopyScreen, a => Native.ComposeWindows(a, BackdropColour), Native.OnInputDesktop(), out path))
                 {
                     PaintMarkers(picture, area.Location, placed);
 
@@ -126,7 +126,7 @@ namespace mbi.gallery
 
         // The screen when it can be read ("screen"); on a desktop of its own (no window on the user's screen), where only
         // the input desktop is composed and BitBlt is refused, the gallery's windows composed ("composed", no shadows; #648).
-        internal static Bitmap CopyArea(Rectangle area, Func<Rectangle, Bitmap> copyScreen, Func<Rectangle, Bitmap> compose, out string path)
+        internal static Bitmap CopyArea(Rectangle area, Func<Rectangle, Bitmap> copyScreen, Func<Rectangle, Bitmap> compose, bool onInputDesktop, out string path)
         {
             try
             {
@@ -134,7 +134,7 @@ namespace mbi.gallery
                 path = "screen";
                 return screen;
             }
-            catch (ScreenCopyException ex) when (ComposesInstead(ex))
+            catch (ScreenCopyException ex) when (ComposesInstead(ex, onInputDesktop))
             {
                 path = "composed";
                 return compose(area);
@@ -142,10 +142,13 @@ namespace mbi.gallery
         }
 
         /// <summary>
-        /// Whether a refused screen copy is the one a desktop of its own gives (ERROR_ACCESS_DENIED), so the windows are
-        /// composed instead. Any other failure stays a failure: a picture on the user's desktop never loses its shadows unseen.
+        /// Whether a refused screen copy gives way to the windows composed: the refusal a desktop of its own gives
+        /// (ERROR_ACCESS_DENIED), and on a desktop that is not the user's any refusal, as the screen there is never read (a
+        /// burst of ERROR_NOT_ENOUGH_MEMORY failed six states of a run, #1369). On the user's desktop any other failure stays
+        /// a failure: a picture there never loses its shadows unseen.
         /// </summary>
-        internal static bool ComposesInstead(ScreenCopyException ex) => ex != null && ex.Error == ErrorAccessDenied;
+        internal static bool ComposesInstead(ScreenCopyException ex, bool onInputDesktop) =>
+            ex != null && (ex.Error == ErrorAccessDenied || !onInputDesktop);
 
         private const int ErrorAccessDenied = 5;
 

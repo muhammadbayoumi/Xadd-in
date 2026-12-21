@@ -274,6 +274,13 @@ namespace mbi.platform.drawing
                     }
 
                     return;
+                case ArcDimension arcDimension:
+                    foreach (Primitive part in arcDimension.Parts(view))
+                    {
+                        Shape(g, view, window, part, pens, over, widen);
+                    }
+
+                    return;
                 default:
                     throw new InvalidOperationException("The renderer has no drawing for " + primitive.GetType().Name + ".");
             }

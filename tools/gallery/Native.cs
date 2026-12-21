@@ -48,6 +48,32 @@ namespace mbi.gallery
         }
 
         /// <summary>
+        /// Whether this thread's desktop is the one the user sees (Windows' input desktop), compared by name. A capture run on
+        /// a desktop of its own (hidden-run.ps1, #648) is not; nor is a thread that may not open the input desktop.
+        /// </summary>
+        public static bool OnInputDesktop()
+        {
+            IntPtr input = OpenInputDesktop(0, false, DesktopReadObjects);
+            if (input == IntPtr.Zero) return false;
+            try
+            {
+                string own = DesktopName(GetThreadDesktop(GetCurrentThreadId()));
+                return own != null && string.Equals(own, DesktopName(input), StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                CloseDesktop(input);
+            }
+        }
+
+        private static string DesktopName(IntPtr desktop)
+        {
+            var name = new System.Text.StringBuilder(256);
+            int needed;
+            return desktop != IntPtr.Zero && GetUserObjectInformation(desktop, UoiName, name, name.Capacity * 2, out needed) ? name.ToString() : null;
+        }
+
+        /// <summary>
         /// On a desktop the screen cannot be read from (a capture run on its own desktop, so no window shows on the user's
         /// screen): composes this process's visible top-level windows that meet the area, bottom first, each as Windows
         /// renders it (PrintWindow, PW_RENDERFULLCONTENT), cut to the frame it draws. Shadows are not drawn.
@@ -218,6 +244,14 @@ namespace mbi.gallery
 
         private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr dc, ref RECT clip, IntPtr data);
 
+        private const uint DesktopReadObjects = 0x0001;
+        private const int UoiName = 2;
+        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool CloseDesktop(IntPtr desktop);
+        [DllImport("user32.dll")] private static extern IntPtr GetThreadDesktop(uint threadId);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool GetUserObjectInformation(IntPtr handle, int index, System.Text.StringBuilder info, int length, out int needed);
         [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
         [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
         [DllImport("gdi32.dll", SetLastError = true)]

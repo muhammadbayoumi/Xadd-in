@@ -149,7 +149,13 @@ namespace mbi.platform.drawing.pdf
                         if (Shows(label, paper, window)) Text(label, paper);
                         return;
                     case Dimension dimension:
-                        if (Shows(dimension, paper, window)) Measure(dimension, paper);
+                        if (Shows(dimension, paper, window))
+                            Measure(dimension.TextAt.HasValue ? dimension.Parts(paper.View) : TextFirst(dimension.Parts(paper.View)),
+                                    dimension.Entity, dimension.Role, paper);
+                        return;
+                    case ArcDimension arcDimension:
+                        if (Shows(arcDimension, paper, window))
+                            Measure(TextFirst(arcDimension.Parts(paper.View)), arcDimension.Entity, arcDimension.Role, paper);
                         return;
                     case Marker marker:
                         if (Shows(marker, paper, window)) Mark(marker, paper);
@@ -167,9 +173,14 @@ namespace mbi.platform.drawing.pdf
             private static bool Shows(Primitive primitive, PaperTransform paper, Bounds window)
                 => Culling.Grown(primitive, paper.View).Intersects(window);
 
+            // A polyline cut to the viewport, stroked as one path at its stroke's weight and colour.
+            private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, PaperTransform paper, Bounds window)
+                => Lines(points, closed, PrintPalette.WeightMm(stroke.Role), stroke.Kind, Gray(stroke.Role), paper, window);
+
             // A polyline cut to the viewport, stroked as one path: a subpath a piece, closed where the viewport holds a
             // closed one whole.
-            private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, PaperTransform paper, Bounds window)
+            private void Lines(IReadOnlyList<Point2> points, bool closed, double mm, LineKind kind, double gray,
+                               PaperTransform paper, Bounds window)
             {
                 var pieces = new List<(List<Point2> Points, bool Closed)>();
                 foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(points, closed, window))
@@ -182,18 +193,23 @@ namespace mbi.platform.drawing.pdf
                 }
 
                 if (pieces.Count == 0) return;
-                Pen(PrintPalette.WeightMm(stroke.Role), stroke.Kind, Gray(stroke.Role));
+                Pen(mm, kind, gray);
                 foreach ((List<Point2> Points, bool Closed) piece in pieces) Trace(piece.Points.Select(paper.ToPaper).ToList(), piece.Closed);
                 content.Stroke();
             }
 
             // An arc: as curves where the viewport holds it whole and draws it round; else its chords, cut to the viewport.
             private void Curve(Arc arc, PaperTransform paper, Bounds window)
+                => Curve(arc, PrintPalette.WeightMm(arc.Stroke.Role), Gray(arc.Stroke.Role), paper, window);
+
+            // An arc printed `mm` wide in `gray`: as curves where the viewport holds it whole and draws it round; else its
+            // chords, cut to the viewport.
+            private void Curve(Arc arc, double mm, double gray, PaperTransform paper, Bounds window)
             {
                 bool full = Math.Abs(arc.SweepAngle) >= 2 * Math.PI;
                 if (paper.VerticalExaggeration == 1 && window.Contains(arc.Bounds))
                 {
-                    Pen(PrintPalette.WeightMm(arc.Stroke.Role), arc.Stroke.Kind, Gray(arc.Stroke.Role));
+                    Pen(mm, arc.Stroke.Kind, gray);
                     Bezier(paper.ToPaper(arc.Centre), paper.PaperLength(arc.Radius, SizeUnit.World), arc.StartAngle, arc.SweepAngle, full);
                     content.Stroke();
                     return;
@@ -202,7 +218,7 @@ namespace mbi.platform.drawing.pdf
                 IReadOnlyList<Point2> chords = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, paper.View, window, ChordToleranceMm);
                 // A whole circle's chords end back on its first point: drawn closed without that last point.
                 if (full && chords.Count > 3) chords = chords.Take(chords.Count - 1).ToList();
-                Lines(chords, full, arc.Stroke, paper, window);
+                Lines(chords, full, mm, arc.Stroke.Kind, gray, paper, window);
             }
 
             // An area: its fill, a hatch's lines or a solid tint of its loops cut to the viewport, then each loop's stroke.
@@ -241,18 +257,17 @@ namespace mbi.platform.drawing.pdf
                     foreach (IReadOnlyList<Point2> loop in loops) Lines(loop, true, area.Stroke.Value, paper, window);
             }
 
-            // A dimension: the parts the screen draws, laid out on the viewport's paper view, its lines thin. A text that
-            // stands beside its line (no TextAt) is written first: its halo, the box grown by Label.HaloDip, reaches the
-            // line it stands HaloDip off, so written last it would paint over half the line's width under the text. Written
-            // first, it still masks what earlier drawings put under the text, and the dimension's own lines print whole
-            // (#1335). A text placed away keeps the parts' order, its leader under its halo.
-            private void Measure(Dimension dimension, PaperTransform paper)
+            // A dimension, straight or an arc's: the parts the screen draws, laid out on the viewport's paper view, its
+            // lines and its arc thin, the arc as any arc is written and whole as its lines are, in its own rectangle as
+            // its window, which holds it always. No part is cut at the viewport's frame before the page's own clip, which
+            // cuts them all alike (#1338 gate, round 1). A text that stands beside its line or outside its arc (no TextAt)
+            // is written first, by TextFirst: its halo, the box grown by Label.HaloDip, reaches the line it stands
+            // HaloDip off, so written last it would paint over half the line's width under the text. Written first, it
+            // still masks what earlier drawings put under the text, and the dimension's own lines print whole (#1335). A
+            // text placed away keeps the parts' order, its leader under its halo.
+            private void Measure(IEnumerable<Primitive> parts, EntityRef entity, string role, PaperTransform paper)
             {
-                IReadOnlyList<Primitive> parts = dimension.Parts(paper.View);
-                IEnumerable<Primitive> ordered = dimension.TextAt.HasValue
-                    ? parts
-                    : parts.Where(part => part is Label).Concat(parts.Where(part => !(part is Label)));
-                foreach (Primitive part in ordered)
+                foreach (Primitive part in parts)
                 {
                     if (part is Label label)
                     {
@@ -260,12 +275,20 @@ namespace mbi.platform.drawing.pdf
                     }
                     else if (part is Polyline line)
                     {
-                        Pen(PrintPalette.ThinMm, LineKind.Solid, Gray(dimension.Role));
+                        Pen(PrintPalette.ThinMm, LineKind.Solid, Gray(role));
                         Trace(line.Points.Select(paper.ToPaper).ToList(), line.Closed);
                         content.Stroke();
                     }
+                    else if (part is Arc arc)
+                    {
+                        Curve(arc, PrintPalette.ThinMm, Gray(role), paper, arc.Bounds);
+                    }
                 }
             }
+
+            // A dimension's parts with its text first and every other part after it, in their order.
+            private static IEnumerable<Primitive> TextFirst(IReadOnlyList<Primitive> parts)
+                => parts.Where(part => part is Label).Concat(parts.Where(part => !(part is Label)));
 
             // A marker on paper: a dot filled round, a ring stroked round, a cross two strokes.
             private void Mark(Marker marker, PaperTransform paper)

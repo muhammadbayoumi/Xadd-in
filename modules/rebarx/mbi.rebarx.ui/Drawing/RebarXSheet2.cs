@@ -161,6 +161,17 @@ namespace mbi.rebarx.ui.drawing
             ["keyplan"] = "KEY PLAN (NTS)",
         };
 
+        // Each party block's role, by its id in SheetBlocks.OwnerOrder (#1264): the first party of that role prints in its block.
+        private static readonly IReadOnlyDictionary<string, PartyRole> PartyRoles = new Dictionary<string, PartyRole>(StringComparer.Ordinal)
+        {
+            ["contractor"] = PartyRole.Contractor,
+            ["contractor-designer"] = PartyRole.ContractorDesigner,
+            ["owner-consultant"] = PartyRole.OwnerConsultant,
+            ["owner-designer"] = PartyRole.OwnerDesigner,
+            ["pmo"] = PartyRole.Pmo,
+            ["owner"] = PartyRole.Owner,
+        };
+
         /// <summary>The blocks column: <see cref="ColumnWidthMm"/> wide against the frame's right side, the frame's height (blk:28-29, :119-124).</summary>
         public static Bounds BlocksColumn
         {
@@ -209,10 +220,45 @@ namespace mbi.rebarx.ui.drawing
         /// frame, or a drawing passes its box. The message names the box.
         /// </exception>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, int sheets, string version)
+            => Of(type, titleBlock, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), sheets, version);
+
+        /// <summary>
+        /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
+        /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
+        /// one section per cut (<see cref="PileSections.Cuts"/>), each at the builders' scale and place.
+        /// </summary>
+        /// <param name="type">The pile type's schedule, as the core computed it.</param>
+        /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
+        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
+        /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
+        /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
+        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more.</param>
+        /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
+        /// <returns>The sheet, its viewports in drawing order.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
+        /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
+        /// <exception cref="ArgumentException">
+        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// one a scene takes, the version is blank, one of the three lists holds a null item, or the blocks do not fit the column.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 2.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The type does not fit the sheet: the sections do not fit the middle column, two boxes overlap or one passes the
+        /// frame, or a drawing passes its box. The message names the box.
+        /// </exception>
+        public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
+                               IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, int sheets, string version)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
             if (notes == null) throw new ArgumentNullException(nameof(notes));
+            if (parties == null) throw new ArgumentNullException(nameof(parties));
+            if (revisions == null) throw new ArgumentNullException(nameof(revisions));
+            if (references == null) throw new ArgumentNullException(nameof(references));
+            NoNullItem(parties, nameof(parties));
+            NoNullItem(revisions, nameof(revisions));
+            NoNullItem(references, nameof(references));
             if (sheets < 2) throw new ArgumentOutOfRangeException(nameof(sheets), sheets, "Sheet 2 is one of 2 sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
             if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
@@ -230,7 +276,7 @@ namespace mbi.rebarx.ui.drawing
             Layout layout = Layout.Of(type);
             Check(layout.Boxes(), SheetFrame.Inside(size, Margin));
 
-            var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, Paper(type, titleBlock, notes, sheets, version, size), size) };
+            var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, Paper(type, titleBlock, notes, parties, revisions, references, sheets, version, size), size) };
 
             Scene elevation = ElevationScene.Draw(type, version, exaggeration);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ElevationRatio, elevation.VerticalExaggeration, layout.CutOff))));
@@ -249,6 +295,13 @@ namespace mbi.rebarx.ui.drawing
                 viewports.Add(Holding(new Viewport(SectionId(cut), SectionScene.Draw(type, cut, version), Placed(unit, SectionRatio, 1, axis))));
             }
             return new Sheet(size, viewports);
+        }
+
+        // Refuses a list of the blocks that holds a null item, naming the list, as the platform's own checks name theirs.
+        private static void NoNullItem<T>(IReadOnlyList<T> items, string name) where T : class
+        {
+            for (int i = 0; i < items.Count; i++)
+                if (items[i] == null) throw new ArgumentException("Item " + i + " is null.", name);
         }
 
         /// <summary>
@@ -320,7 +373,8 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the paper space: the frame, its grid reference and the blocks -------------------------------------------------
 
-        private static Scene Paper(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, int sheets, string version, SheetSize size)
+        private static Scene Paper(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
+                                   IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, int sheets, string version, SheetSize size)
         {
             var blocks = new List<SheetBlock>();
             foreach (string id in SheetBlocks.OwnerOrder)
@@ -328,7 +382,7 @@ namespace mbi.rebarx.ui.drawing
                 // The code block is optional (the owner's item 6, #1106 -7891703007): left out, as no field of it is read yet.
                 if (id == "code") continue;
                 Labels.TryGetValue(id, out string label);
-                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes.Count)));
+                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes.Count, revisions, references)));
             }
             IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn, blocks, SheetBlocks.GapMm);
 
@@ -340,30 +394,31 @@ namespace mbi.rebarx.ui.drawing
             };
             foreach ((SheetBlock block, Bounds box) in boxes)
             {
-                IReadOnlyList<Primitive> content = Content(block.Id, box, type, titleBlock, notes, sheets);
+                IReadOnlyList<Primitive> content = Content(block.Id, box, type, titleBlock, notes, parties, revisions, references, sheets);
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
         }
 
         // Each block's height from its content (SheetBlockContent's heights, the example's).
-        private static double Height(string id, int notes)
+        private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references)
         {
             switch (id)
             {
                 case "title": return SheetBlockContent.TitleBlockHeightMm();
                 case "project": return SheetBlockContent.ProjectHeightMm();
-                case "revisions": return SheetBlockContent.RevisionsHeightMm(RevisionRows, 0);
-                case "references": return SheetBlockContent.ReferencesHeightMm(0);
+                case "revisions": return SheetBlockContent.RevisionsHeightMm(RevisionRows, Shown(revisions).Count);
+                case "references": return SheetBlockContent.ReferencesHeightMm(references.Count);
                 case "notes": return SheetBlockContent.NotesHeightMm(notes);
                 default: return SheetBlockContent.PartyHeightMm();
             }
         }
 
-        // What each block holds. The parties, the revisions and the references are drawn from their tables once #1264 lands:
-        // until then the parties are their frames alone, the revisions its header and blank rows, the references its header.
+        // What each block holds: the title and the project from Settings, the parties, the revisions and the references from
+        // their tables (#1264), the notes from Settings; the key plan is empty (#1360).
         private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, TitleBlock titleBlock,
-                                                        IReadOnlyList<string> notes, int sheets)
+                                                        IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
+                                                        IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, int sheets)
         {
             switch (id)
             {
@@ -378,15 +433,27 @@ namespace mbi.rebarx.ui.drawing
                 case "project":
                     return SheetBlockContent.Project(box, titleBlock.Project, null, null);
                 case "revisions":
-                    return SheetBlockContent.Revisions(box, Array.Empty<SheetRevision>(), RevisionColumns.All, RevisionRows);
+                    // The last RevisionRows revisions, oldest first: the table grows upward, so the newest is the highest.
+                    IReadOnlyList<SheetRevision> shown = Shown(revisions)
+                        .Select(r => new SheetRevision(r.Rev, r.Date, r.Description, r.By, r.Checked, r.Approved)).ToArray();
+                    return SheetBlockContent.Revisions(box, shown, RevisionColumns.All, RevisionRows);
                 case "references":
-                    return SheetBlockContent.References(box, Array.Empty<(string, string)>());
+                    return SheetBlockContent.References(box, references.Select(r => (r.Type, r.Document)).ToArray());
                 case "notes":
                     return SheetBlockContent.Notes(box, notes);
                 default:
+                    // A party block prints the first party of its role, and is its frame alone without one. Its logos come from a
+                    // Logos folder later (#1106): none yet. An id that is no party's, the key plan's, prints nothing.
+                    if (PartyRoles.TryGetValue(id, out PartyRole role) && parties.FirstOrDefault(p => p.Role == role) is Party party)
+                        return SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, 0);
                     return Array.Empty<Primitive>();
             }
         }
+
+        // The revisions the revisions block shows: its last RevisionRows, all of them when there are fewer, oldest first as the
+        // list gives them.
+        private static IReadOnlyList<Revision> Shown(IReadOnlyList<Revision> revisions)
+            => revisions.Skip(Math.Max(0, revisions.Count - RevisionRows)).ToArray();
 
         private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
 

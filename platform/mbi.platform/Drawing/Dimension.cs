@@ -112,8 +112,8 @@ namespace mbi.platform.drawing
 
             // Zoomed so far out that an overshoot's 6 DIP, the furthest a part reaches past the points in either axis,
             // carries a point past the scene's edge, the dimension is far under a pixel: it draws nothing (#1208 gate,
-            // MUST-1). Past this test the device scale is at least 6e-9, where a line of LeastLength or more stays long
-            // enough on the device for its ticks to take a direction (the hair case in DimensionTests).
+            // MUST-1). Past this test the device scale is at least 6e-9, where a line of DimensionLayout.LeastLength or
+            // more stays long enough on the device for its ticks to take a direction (the hair case in DimensionTests).
             (Point2 A, Point2 B) ends = DimensionLayout.Ends(From, To, Offset);
             double reach = DimensionLayout.OvershootDip * view.Dpi / 96 / Math.Min(view.Scale, view.ScaleUp);
             double far = Math.Max(Math.Max(Far(From), Far(To)), Math.Max(Far(ends.A), Far(ends.B)));
@@ -121,13 +121,7 @@ namespace mbi.platform.drawing
             return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, TextSide, Role, view);
         }
 
-        // The shortest dimension, in metres, on either axis. Its ticks take their direction from the line's length on the
-        // device, squared and rooted in double, and a length that underflows when squared leaves them none: the parts then
-        // hold points that are not numbers. At the least scale a view draws (ViewTransform.LeastScale), the square root of
-        // double.Epsilon metres is the least whose square is not 0.
         private static double Far(Point2 point) => Math.Max(Math.Abs(point.X), Math.Abs(point.Y));
-
-        private static readonly double LeastLength = Math.Sqrt(double.Epsilon) / ViewTransform.LeastScale;
 
         // The checks, each after the ones before it, then the bounds: the rectangle of the two points, the dimension line's
         // two ends and the text's place. A text sized in metres adds its box, as a world-sized label's bounds hold its own:
@@ -143,11 +137,13 @@ namespace mbi.platform.drawing
                 throw new ArgumentOutOfRangeException(nameof(offset), offset, "The offset is within " + Scene.MostCoordinate + " m either way.");
 
             // Two ends a hair apart give a zero length or span, which Parts would turn into NaN points and a Polyline that
-            // throws on the first paint (#1150 gate, SHOULD-2). The length is held to a bound, and not to its square's
-            // underflow, which is not one answer on every build: a 32-bit Release build keeps the square in a register
-            // wider than a double, where 1e-200 m squared is not 0, and took a dimension that a 64-bit build refuses.
+            // throws on the first paint (#1150 gate, SHOULD-2). The length is held to DimensionLayout.LeastLength, the
+            // bound an arc dimension's arc shares, and not to its square's underflow, which is not one answer on every
+            // build: a 32-bit Release build keeps the square in a register wider than a double, where 1e-200 m squared is
+            // not 0, and took a dimension that a 64-bit build refuses.
             double across = to.X - from.X, up = to.Y - from.Y;
-            if (Math.Max(Math.Abs(across), Math.Abs(up)) < LeastLength) throw new ArgumentException("A dimension's two ends are different points.", nameof(to));
+            if (Math.Max(Math.Abs(across), Math.Abs(up)) < DimensionLayout.LeastLength)
+                throw new ArgumentException("A dimension's two ends are different points.", nameof(to));
 
             // With that length and an offset within MostCoordinate both ends are finite points. Two still round to one
             // when the points are a hair apart: the line then has no length.

@@ -189,6 +189,14 @@ namespace Platform.Tests.Drawing
                     }
 
                     return;
+                case ArcDimension arcDimension:
+                    // Laid out for the same view as a dimension's parts.
+                    foreach (Primitive part in arcDimension.Parts(new ViewTransform(f.K, f.Ve, new Point2(0, 0), new Size(1, 1), 96)))
+                    {
+                        Shape(svg, f, part);
+                    }
+
+                    return;
                 default:
                     throw new InvalidOperationException("No picture for " + primitive.GetType().Name + ".");
             }
