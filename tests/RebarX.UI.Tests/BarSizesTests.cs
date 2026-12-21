@@ -77,6 +77,8 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData("8, 10x", "10x")]      // letters after the digits
         [InlineData("8, 12.5", "12.5")]    // a point
+        [InlineData("8, 2 5", "2 5")]      // a space inside: digits alone or refused, not read as 25 or 45
+        [InlineData("8, 4.", "4.")]        // a point whose digits alone would fall in range
         [InlineData("8, 3", "3")]          // under the core's smallest bar
         [InlineData("8, 61", "61")]        // over the core's largest bar
         [InlineData("8,,10", "")]          // an empty entry: two commas with nothing between
