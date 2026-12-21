@@ -67,6 +67,7 @@ namespace mbi.platform.hosting
         private bool _shown;
         private bool _destroyed;
         private bool _wasForeground;
+        private IDisposable _keys;
 
         /// <summary>
         /// A window owned by <paramref name="owner"/>, whose client area is at least the given logical size at its DPI.
@@ -231,6 +232,8 @@ namespace mbi.platform.hosting
         {
             base.OnHandleCreated(e);
             ApplyMinimum(Dpi);
+            // Once, for the window's life: the route follows the window, not one handle, so a re-creation keeps it (#1332).
+            if (_keys == null && !_destroyed) _keys = _api.RouteKeys(this);
         }
 
         /// <inheritdoc/>
@@ -255,6 +258,8 @@ namespace mbi.platform.hosting
             base.OnHandleDestroyed(e);
             if (RecreatingHandle || _destroyed) return;
             _destroyed = true;
+            _keys?.Dispose();
+            _keys = null;
             Destroyed?.Invoke(this, EventArgs.Empty);
         }
 

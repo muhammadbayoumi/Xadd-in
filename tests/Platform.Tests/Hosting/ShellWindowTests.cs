@@ -561,6 +561,30 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void Its_keys_are_routed_from_its_first_handle_until_it_is_destroyed()
+        {
+            // #1332: Excel's loop keeps the keys it pumps, so the window asks the host to route its own once it has a
+            // handle; a re-creation keeps the one route, and the end of the window ends it.
+            var api = new FakeShellWindowApi();
+            var w = Create(api, withHandle: false);
+            Assert.Empty(api.Routed);
+
+            Assert.NotEqual(IntPtr.Zero, w.Handle);
+            Assert.Equal(new Control[] { w }, api.Routed);
+
+            w.Recreate();
+            Assert.Single(api.Routed);
+            Assert.Equal(0, api.RoutesEnded);
+
+            w.Kill();
+            Assert.Equal(1, api.RoutesEnded);
+            Assert.NotEqual(IntPtr.Zero, w.Handle); // a later touch makes a handle the window no longer lives in
+            Assert.Single(api.Routed);
+            w.Dispose();
+            Assert.Equal(1, api.RoutesEnded);
+        }
+
+        [Fact]
         public void IsUiThread_is_true_on_the_creating_thread_only()
         {
             using (var w = Create(new FakeShellWindowApi()))

@@ -56,5 +56,15 @@ namespace mbi.platform.hosting
 
         /// <summary>Brings the window to the foreground and activates it.</summary>
         void Activate(IntPtr hwnd);
+
+        /// <summary>
+        /// Takes the keys typed into <paramref name="window"/> past the message loop of the thread it lives on, until the
+        /// returned handle is disposed (#1332). The window is modeless on Excel's thread, and Excel's own loop takes every
+        /// keystroke it pumps for itself ("Message Hooks in Add-ins", Andrew Whitechapel, Microsoft): without this, a key
+        /// typed into a focused cell goes to the active worksheet cell behind the window. Keys aimed at any other window,
+        /// Excel's included, are left to the loop as they were. Called on the window's thread once its first handle
+        /// exists.
+        /// </summary>
+        IDisposable RouteKeys(System.Windows.Forms.Control window);
     }
 }
