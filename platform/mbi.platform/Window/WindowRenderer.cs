@@ -116,12 +116,13 @@ namespace mbi.platform.window
             var split = (ToolStripSplitButton)e.Item;
             bool mainActive = !(split is ExportSplit export) || export.MainActive;
             bool onChevron = split.DropDownButtonSelected || split.DropDownButtonPressed;
-            bool onMain = mainActive && !onChevron && (split.ButtonSelected || split.ButtonPressed);
-            if (split.Enabled && (onChevron || onMain))
+            SplitPart part = SplitFill(split.Enabled, mainActive, split.ButtonSelected, split.ButtonPressed,
+                split.DropDownButtonSelected, split.DropDownButtonPressed);
+            if (part != SplitPart.None)
             {
-                Rectangle part = onChevron ? split.DropDownButtonBounds : split.ButtonBounds;
-                bool pressed = onChevron ? split.DropDownButtonPressed : split.ButtonPressed;
-                using (var fill = new SolidBrush(pressed ? _theme.Pressed : _theme.Hover)) e.Graphics.FillRectangle(fill, part);
+                Rectangle area = part == SplitPart.Main || part == SplitPart.MainPressed ? split.ButtonBounds : split.DropDownButtonBounds;
+                bool pressed = part == SplitPart.MainPressed || part == SplitPart.ChevronPressed;
+                using (var fill = new SolidBrush(pressed ? _theme.Pressed : _theme.Hover)) e.Graphics.FillRectangle(fill, area);
             }
             using (var pen = new Pen(_theme.Border))
             {
@@ -135,6 +136,29 @@ namespace mbi.platform.window
                 e.Graphics.DrawImage(chevron, arrow.X + (arrow.Width - chevron.Width) / 2, arrow.Y + (arrow.Height - chevron.Height) / 2,
                     chevron.Width, chevron.Height);
             DrawFocus(e, _theme, _dpi());
+        }
+
+        /// <summary>Which part of a split takes a fill, and whether the press's or the hover's.</summary>
+        internal enum SplitPart
+        {
+            None,
+            Main,
+            MainPressed,
+            Chevron,
+            ChevronPressed,
+        }
+
+        /// <summary>
+        /// The part of a split button under the pointer or pressed that takes a fill: none while the button is disabled; the
+        /// chevron's part whenever the pointer or a press is on it; else the main part, only while its command can act.
+        /// </summary>
+        internal static SplitPart SplitFill(bool enabled, bool mainActive, bool mainSelected, bool mainPressed,
+            bool chevronSelected, bool chevronPressed)
+        {
+            if (!enabled) return SplitPart.None;
+            if (chevronSelected || chevronPressed) return chevronPressed ? SplitPart.ChevronPressed : SplitPart.Chevron;
+            if (!mainActive || !(mainSelected || mainPressed)) return SplitPart.None;
+            return mainPressed ? SplitPart.MainPressed : SplitPart.Main;
         }
 
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)

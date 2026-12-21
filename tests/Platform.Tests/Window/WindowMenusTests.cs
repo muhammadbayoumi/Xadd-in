@@ -486,6 +486,7 @@ namespace Platform.Tests.Window
                 // A screen reader reads a split button named by the export, whose one child is the chevron, «Export options».
                 AccessibleObject reader = split.AccessibilityObject;
                 Assert.Equal(AccessibleRole.SplitButton, reader.Role);
+                Assert.Equal(WindowWords.Press, reader.DefaultAction);
                 Assert.Equal("Export PDF", reader.Name);
                 Assert.Equal(1, reader.GetChildCount());
                 AccessibleObject chevron = reader.GetChild(0);
@@ -493,6 +494,17 @@ namespace Platform.Tests.Window
                 Assert.Equal(AccessibleRole.ButtonDropDown, chevron.Role);
                 Assert.Same(reader, chevron.Parent);
                 Assert.True((chevron.State & AccessibleStates.Collapsed) != 0);
+                Assert.True((chevron.State & AccessibleStates.Focusable) != 0);
+                Assert.True((chevron.State & (AccessibleStates.Unavailable | AccessibleStates.Invisible)) == 0);
+                // The chevron's place on the screen: the split's right end, as wide as its drop-down part. The split's own
+                // accessible bounds are empty in a window never shown, so its place is read from its strip.
+                Rectangle whole = top.A2End.RectangleToScreen(split.Bounds);
+                Rectangle part = chevron.Bounds;
+                Assert.Equal(split.DropDownButtonWidth, part.Width);
+                Assert.Equal(whole.Left + split.DropDownButtonBounds.Left, part.Left);
+                Assert.True(part.Left > whole.Left && part.Right <= whole.Right, part + " in " + whole);
+                // The drop-down part is as wide as an icon button, 28 at 96 DPI (#1194's mock-up).
+                Assert.Equal(28, split.DropDownButtonWidth);
                 Assert.Equal(WindowWords.Open, chevron.DefaultAction);
                 chevron.DoDefaultAction();
                 Assert.True(split.DropDown.Visible);
@@ -534,8 +546,46 @@ namespace Platform.Tests.Window
             using (var window = new TestWindow())
             using (WindowView view = OpenView(window, 1100, Content(page)))
             {
-                // Neither can act: the whole button is inactive.
-                Assert.False(Top(view).A2End.Items[WindowButtons.ShareId].Enabled);
+                // Neither can act: the whole button is inactive, and its chevron says so and opens nothing.
+                var split = (ExportSplit)Top(view).A2End.Items[WindowButtons.ShareId];
+                Assert.False(split.Enabled);
+                AccessibleObject chevron = split.AccessibilityObject.GetChild(0);
+                Assert.True((chevron.State & AccessibleStates.Unavailable) != 0);
+                chevron.DoDefaultAction();
+                Assert.False(split.DropDown.Visible);
+            }
+        }
+
+        // A new theme or DPI gives the split a new menu in its look, and frees the old one; the icon margin shows only where an
+        // alternative has an icon.
+        [Fact]
+        public void A_new_theme_or_DPI_remakes_the_split_s_menu_and_the_icon_margin_follows_the_icons()
+        {
+            var plain = new WindowPage("rebarx.drawing", "Drawing", export: ExportOf(() => { }, () => { }));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(plain)))
+            {
+                TopRow top = Top(view);
+                var split = (ExportSplit)top.A2End.Items[WindowButtons.ShareId];
+                Assert.False(((ToolStripDropDownMenu)split.DropDown).ShowImageMargin);
+                ToolStripDropDown first = split.DropDown;
+                top.ApplyTheme(Theme("clay.dark"));
+                Assert.NotSame(first, split.DropDown);
+                Assert.True(first.IsDisposed);
+                Assert.Equal(Theme("clay.dark").Page.Popover, split.DropDown.BackColor);
+                ToolStripDropDown second = split.DropDown;
+                top.ApplyDpi(144);
+                Assert.NotSame(second, split.DropDown);
+                Assert.True(second.IsDisposed);
+                Assert.Single(split.DropDownItems);
+            }
+            var icons = new WindowPage("rebarx.drawing", "Drawing", export: new PageAction("rebarx.export-pdf", "Export PDF", null,
+                new ButtonAction(() => { }), new[] { new PageAction("rebarx.export-cad", "Export CAD", "rotate-cw", new ButtonAction(() => { })) }));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(icons)))
+            {
+                var split = (ExportSplit)Top(view).A2End.Items[WindowButtons.ShareId];
+                Assert.True(((ToolStripDropDownMenu)split.DropDown).ShowImageMargin);
             }
         }
 
@@ -567,6 +617,7 @@ namespace Platform.Tests.Window
                 Assert.True(top.A2End.Items[WindowButtons.ShareId].Available);
                 Choose(view, "rebarx.inputs");
                 Assert.False(top.A2End.Items[WindowButtons.ShareId].Available);
+                Assert.True((top.A2End.Items[WindowButtons.ShareId].AccessibilityObject.GetChild(0).State & AccessibleStates.Invisible) != 0);
                 Assert.Empty(((ExportSplit)top.A2End.Items[WindowButtons.ShareId]).DropDownItems);
                 Choose(view, "rebarx.drawing");
                 Assert.True(top.A2End.Items[WindowButtons.ShareId].Available);

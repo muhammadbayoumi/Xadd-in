@@ -199,6 +199,66 @@ namespace Platform.Tests.Window
             }
         }
 
+        // Which part takes a fill: the chevron's whenever the pointer or a press is on it, the main part's only while its
+        // command can act, none while the button is disabled; the press's fill for a pressed part.
+        [Theory]
+        [InlineData(true, true, true, false, false, false, "Main")]
+        [InlineData(true, true, true, true, false, false, "MainPressed")]
+        [InlineData(true, false, true, false, false, false, "None")]
+        [InlineData(true, false, true, true, false, false, "None")]
+        [InlineData(true, true, false, false, false, false, "None")]
+        [InlineData(true, false, false, false, true, false, "Chevron")]
+        [InlineData(true, true, true, false, true, false, "Chevron")]
+        [InlineData(true, true, false, false, true, true, "ChevronPressed")]
+        [InlineData(false, true, true, true, true, true, "None")]
+        public void A_split_fills_the_part_under_the_pointer_and_the_main_part_only_while_it_acts(
+            bool enabled, bool mainActive, bool mainSelected, bool mainPressed, bool chevronSelected, bool chevronPressed, string expected)
+        {
+            Assert.Equal(expected, WindowRenderer.SplitFill(enabled, mainActive, mainSelected, mainPressed, chevronSelected, chevronPressed).ToString());
+        }
+
+        // The chevron in the inactive icon colour while the button is disabled, else the rest colour: in Clay dark the rest
+        // colour stands farther from the background, so the enabled chevron's ink is the farther of the two.
+        [Fact]
+        public void The_split_s_chevron_takes_the_inactive_icon_colour_while_the_button_is_disabled()
+        {
+            WindowTheme theme = Dark;
+            Assert.True(Distance(theme.IconForeground, theme.Background) > Distance(theme.IconDisabled, theme.Background));
+            Assert.True(Distance(ChevronInk(true), theme.Background) > Distance(ChevronInk(false), theme.Background));
+        }
+
+        private static Color ChevronInk(bool enabled)
+        {
+            WindowTheme theme = Dark;
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var strip = new ToolStrip { AutoSize = false, Size = new Size(200, 40), Renderer = renderer })
+            using (var bitmap = new Bitmap(120, 28))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                var split = new ExportSplit { AutoSize = false, Size = new Size(120, 28), DropDownButtonWidth = 28, Enabled = enabled, Text = "Export" };
+                strip.Items.Add(split);
+                strip.PerformLayout();
+                g.Clear(theme.Background);
+                renderer.DrawSplitButton(new ToolStripItemRenderEventArgs(g, split));
+                Rectangle chevron = split.DropDownButtonBounds;
+                chevron.Inflate(-2, -2);
+                // The stroke is anti-aliased: its pixel farthest from the background stands for its colour.
+                return Farthest(bitmap, chevron, theme.Background);
+            }
+        }
+
+        private static Color Farthest(Bitmap bitmap, Rectangle area, Color from)
+        {
+            Color best = from;
+            for (int y = area.Top; y < area.Bottom; y++)
+                for (int x = area.Left; x < area.Right; x++)
+                    if (Distance(bitmap.GetPixel(x, y), from) > Distance(best, from)) best = bitmap.GetPixel(x, y);
+            return best;
+        }
+
+        private static int Distance(Color a, Color b) =>
+            Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+
         [Fact]
         public void An_export_split_whose_main_command_cannot_act_draws_its_words_inactive_while_enabled()
         {
