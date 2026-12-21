@@ -14,6 +14,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
+## Unreleased
+
+- In RebarX, sheet 2 now draws the main bars beside the elevation: each bar at the elevation's scale with its mark, count, size and length, and each lap with its length.
+
 ## 1.0.1.90
 
 - In the RebarX window, what you type into a table cell now goes into the cell. Before, the keys went to the Excel cell behind the window.
