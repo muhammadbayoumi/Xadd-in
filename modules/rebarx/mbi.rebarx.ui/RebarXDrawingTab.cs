@@ -94,10 +94,10 @@ namespace mbi.rebarx.ui
         // The tables read now, the content's; and what the content does when the status line changes.
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>> _reads;
         private readonly Action _statusChanged;
-        // The project read from the reads last asked of, and the sheet of the mark last asked of: the split asks whether it
-        // can act each time the window redraws.
-        private IReadOnlyDictionary<TableSchema, ReadResult> _projectReads;
-        private SheetProject _project;
+        // What the reads last asked of give the tab (Current), and the sheet of the mark last asked of: the split asks
+        // whether it can act each time the window redraws, and the body is filled at each Recognize, from the one read.
+        private IReadOnlyDictionary<TableSchema, ReadResult> _readOf;
+        private TabRead _read;
         private string _sheetMark;
         private Sheet _sheet;
         // The timer that takes "Saved …" from the status line again.
@@ -151,11 +151,13 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Fills the body again from <paramref name="reads"/>, if it was made and the window still holds it, keeping the
-        /// chosen mark when it is still drawn, and else the first.
+        /// Forgets what the tab read, as the content calls it at each Recognize and at each change it follows, then fills the
+        /// body again from <paramref name="reads"/>, if it was made and the window still holds it, keeping the chosen mark
+        /// when it is still drawn, and else the first.
         /// </summary>
         internal void Refill(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
+            _readOf = null;
             if (_body == null) return;
             if (_body.IsDisposed)
             {
@@ -166,20 +168,44 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// The tab's one path from the tables read to the drawings: the found tables as one snapshot, read as Calculate reads
-        /// them (<see cref="PileInput.Read"/>), the core's schedule of its project, and <see cref="PileDrawings.Draw"/> of it.
-        /// Null when a table was refused (<see cref="RebarXCalculate.Usable"/>, the rule Calculate runs by), or when there is
-        /// no hasher to build the snapshot with. Each scene's version is the snapshot's fingerprint, the inputs' fingerprint
-        /// that <see cref="mbi.platform.drawing.Scene.Version"/> and <see cref="PileDrawings.Draw"/> define it as (#1196's
-        /// correction from #1248's gate).
+        /// The tab's one path from the tables read to the drawings and the sheets: the found tables as one snapshot, read as
+        /// Calculate reads them (<see cref="PileInput.Read"/>), the core's schedule of its project, and
+        /// <see cref="PileDrawings.Draw"/> of it. Null when a table was refused (<see cref="RebarXCalculate.Usable"/>, the
+        /// rule Calculate runs by), or when there is no hasher to build the snapshot with. Each scene's version is the
+        /// snapshot's fingerprint, the inputs' fingerprint that <see cref="mbi.platform.drawing.Scene.Version"/> and
+        /// <see cref="PileDrawings.Draw"/> define it as (#1196's correction from #1248's gate).
         /// </summary>
-        internal static PileDrawings Drawings(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
+        private static TabRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
         {
             if (reads == null || hasher == null) return null;
             if (!RebarXCalculate.Usable(reads)) return null;
             WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, hasher);
-            PileSchedule schedule = PileSchedule.Build(PileInput.Read(snapshot).Project);
-            return PileDrawings.Draw(schedule, snapshot.Fingerprint);
+            PileInput input = PileInput.Read(snapshot);
+            PileSchedule schedule = PileSchedule.Build(input.Project);
+            return new TabRead(input, schedule, PileDrawings.Draw(schedule, snapshot.Fingerprint), snapshot.Fingerprint);
+        }
+
+        // What the reads give the tab, read once for each reads (ReadOf): the body's drawings and the export's sheets are
+        // both made of it. A new reads, or one forgotten (Refill), forgets the sheet made of the old. Null where ReadOf is,
+        // or where it failed, which is logged once.
+        private TabRead Current(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            if (reads == null) return null;
+            if (ReferenceEquals(reads, _readOf)) return _read;
+            _readOf = reads;
+            _read = null;
+            _sheetMark = null;
+            _sheet = null;
+            try
+            {
+                _read = ReadOf(reads, _hasher);
+            }
+            catch (Exception ex)
+            {
+                // The type alone: a message may hold a cell's text or a path.
+                _context?.Log?.Warning("RebarX could not draw the pile types (" + ex.GetType().Name + ").");
+            }
+            return _read;
         }
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
@@ -197,17 +223,7 @@ namespace mbi.rebarx.ui
             _failed.Clear();
             _drawings = null;
 
-            PileDrawings drawings;
-            try
-            {
-                drawings = Drawings(reads, _hasher);
-            }
-            catch (Exception ex)
-            {
-                // The type alone: a message may hold a cell's text or a path.
-                _context.Log?.Warning("RebarX could not draw the pile types (" + ex.GetType().Name + ").");
-                drawings = null;
-            }
+            PileDrawings drawings = Current(reads)?.Drawings;
             if (drawings == null || drawings.Types.Count == 0)
             {
                 _body.Controls.Add(new Label { Text = DrawingCanvas.EmptyText, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
@@ -396,8 +412,7 @@ namespace mbi.rebarx.ui
         {
             string picked = _picker != null && !_picker.IsDisposed ? _picker.SelectedItem as string : null;
             if (picked != null) return picked;
-            SheetProject project = ProjectOf(_reads?.Invoke());
-            return project?.FirstDrawn;
+            return Current(_reads?.Invoke())?.FirstDrawn;
         }
 
         // The chosen type's sheet 2, or null where the reads are not usable, the schedule does not compute, or the sheet does
@@ -405,7 +420,7 @@ namespace mbi.rebarx.ui
         private Sheet SheetOf(string mark)
         {
             if (mark == null) return null;
-            SheetProject project = ProjectOf(_reads?.Invoke());
+            TabRead project = Current(_reads?.Invoke());
             if (project == null) return null;
             if (_sheetMark == mark) return _sheet;
             _sheetMark = mark;
@@ -422,30 +437,6 @@ namespace mbi.rebarx.ui
                 _context?.Log?.Warning("RebarX has no sheet 2 of pile type " + mark + " (" + ex.GetType().Name + ").");
             }
             return _sheet;
-        }
-
-        // The project the sheets are made of, read once for each reads: the schedule, the title block, the notes and the
-        // inputs' fingerprint, as the tab's drawings read them (Drawings). Null where the drawings would be.
-        private SheetProject ProjectOf(IReadOnlyDictionary<TableSchema, ReadResult> reads)
-        {
-            if (reads == null) return null;
-            if (ReferenceEquals(reads, _projectReads)) return _project;
-            _projectReads = reads;
-            _project = null;
-            _sheetMark = null;
-            _sheet = null;
-            if (_hasher == null || !RebarXCalculate.Usable(reads)) return null;
-            try
-            {
-                WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, _hasher);
-                PileInput input = PileInput.Read(snapshot);
-                _project = new SheetProject(PileSchedule.Build(input.Project), input.ProjectNotes, snapshot);
-            }
-            catch (Exception ex)
-            {
-                _context?.Log?.Warning("RebarX could not read the project for sheet 2 (" + ex.GetType().Name + ").");
-            }
-            return _project;
         }
 
         // An export's press: asks where to save, then writes the chosen type's sheet there. Cancel writes nothing. A write
@@ -504,18 +495,20 @@ namespace mbi.rebarx.ui
         }
 
         // Writes each file to a temporary name in its folder, then moves them all to their names, so a write that fails
-        // leaves no part of a file: what was written is deleted, and a file it would have replaced is left as it was, apart
-        // from a DWG already moved when its DXF then fails, which is deleted with it.
+        // leaves the folder as it was (#1315 rule 4): what was written is deleted, and a file a move would replace is first
+        // kept under a backup name in its folder (File.Replace's backup), put back if a later move fails, and deleted only
+        // once every file is in place. So no part of a file is left, and no earlier file is lost: a DXF that cannot be
+        // replaced, as when it is open in a CAD program, leaves the earlier DWG beside it.
         internal static void WriteAll(IReadOnlyList<KeyValuePair<string, Action<Stream>>> targets)
         {
             var temps = new List<string>();
-            var moved = new List<string>();
+            // Each target a move began, with the backup of the file it replaced, or null where there was none.
+            var moved = new List<KeyValuePair<string, string>>();
             try
             {
                 foreach (KeyValuePair<string, Action<Stream>> target in targets)
                 {
-                    string temp = Path.Combine(Path.GetDirectoryName(target.Key),
-                                               "~" + Path.GetFileName(target.Key) + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp");
+                    string temp = Beside(target.Key, ".tmp");
                     using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
                         temps.Add(temp);
@@ -525,29 +518,78 @@ namespace mbi.rebarx.ui
                 for (int i = 0; i < targets.Count; i++)
                 {
                     string name = targets[i].Key;
-                    if (File.Exists(name)) File.Replace(temps[i], name, null);
-                    else File.Move(temps[i], name);
-                    moved.Add(name);
+                    if (File.Exists(name))
+                    {
+                        string backup = Beside(name, ".bak");
+                        // Listed before the call: a Replace that fails after it moved the old file to its backup puts it back.
+                        moved.Add(new KeyValuePair<string, string>(name, backup));
+                        File.Replace(temps[i], name, backup);
+                    }
+                    else
+                    {
+                        File.Move(temps[i], name);
+                        moved.Add(new KeyValuePair<string, string>(name, null));
+                    }
                 }
             }
             catch
             {
-                foreach (string file in temps.Concat(moved)) TryDelete(file);
+                // The last move first: each new file goes, and the file it replaced comes back under its name.
+                for (int i = moved.Count - 1; i >= 0; i--) Restore(moved[i].Key, moved[i].Value);
+                foreach (string temp in temps) TryDelete(temp);
                 throw;
+            }
+            foreach (KeyValuePair<string, string> done in moved)
+                if (done.Value != null) TryDelete(done.Value);
+        }
+
+        // A name in the file's folder that no one chose: "~<file>.<8 hex>" and the extension.
+        private static string Beside(string file, string extension) =>
+            Path.Combine(Path.GetDirectoryName(file), "~" + Path.GetFileName(file) + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + extension);
+
+        // Undoes one move: without a backup the new file is deleted; with one, the backup takes its name again, over the new
+        // file where the move put it there. A backup that cannot be put back stays in the folder under its own name, so the
+        // earlier file is never deleted.
+        private static void Restore(string name, string backup)
+        {
+            if (backup == null)
+            {
+                TryDelete(name);
+                return;
+            }
+            if (!File.Exists(backup)) return;
+            try
+            {
+                if (File.Exists(name)) File.Replace(backup, name, null);
+                else File.Move(backup, name);
+            }
+            catch (IOException)
+            {
+                // The earlier file stays as the backup: the error the export shows is the write's, which comes first.
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // As above: the backup is kept, never deleted.
+                return;
             }
         }
 
-        private static void TryDelete(string file)
+        // Deletes a file the export made, where it can; one it cannot is left, and the export's own error, if any, is shown.
+        private static bool TryDelete(string file)
         {
             try
             {
                 if (File.Exists(file)) File.Delete(file);
+                return true;
             }
             catch (IOException)
             {
+                return false;
             }
             catch (UnauthorizedAccessException)
             {
+                return false;
             }
         }
 
@@ -555,7 +597,7 @@ namespace mbi.rebarx.ui
         // and the sheet, "Bridge - P1 - Sheet 2"; a character a file name cannot hold is written as "_".
         private string FileBaseName(string mark)
         {
-            string name = _project?.Name;
+            string name = _read?.Name;
             if (string.IsNullOrWhiteSpace(name))
             {
                 string workbook = _context?.Workbook?.DisplayName;
@@ -585,43 +627,34 @@ namespace mbi.rebarx.ui
             _savedTimer.Start();
         }
 
-        /// <summary>What every sheet 2 of a read is made of: the schedule, the title block, the notes and the version.</summary>
-        private sealed class SheetProject
+        /// <summary>
+        /// What one read of the tables gives the tab: the drawings the body shows, and what every sheet 2 of the read is made
+        /// of, the schedule, the title block, the notes and the version.
+        /// </summary>
+        private sealed class TabRead
         {
-            internal SheetProject(PileSchedule schedule, IReadOnlyList<string> notes, WorkbookSnapshot snapshot)
+            internal TabRead(PileInput input, PileSchedule schedule, PileDrawings drawings, string version)
             {
                 Schedule = schedule;
-                Notes = notes;
-                Version = snapshot.Fingerprint;
-                Func<string, string> setting = column => SettingText(snapshot, column);
-                Name = setting(RebarXTables.ProjectName);
+                Drawings = drawings;
+                Notes = input.ProjectNotes;
+                Version = version;
+                Name = input.SettingText(RebarXTables.ProjectName);
                 // The values Settings has a column for; the legal owner, the client and the drawing number's prefix are blank
                 // until their columns come (#1323), and the status is a new project's.
-                Title = new TitleBlock("", Name, "", setting(RebarXTables.DrawnBy), setting(RebarXTables.CheckedBy),
-                                       setting(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
-                IReadOnlyList<string> repeated = RepeatedMarks.Of(schedule);
-                FirstDrawn = schedule.Types
-                    .Where(t => PileScenes.Refusal(t) == null && !repeated.Contains(t.Mark, PileMarks.Comparer))
-                    .Select(t => t.Mark).FirstOrDefault();
+                Title = new TitleBlock("", Name, "", input.SettingText(RebarXTables.DrawnBy), input.SettingText(RebarXTables.CheckedBy),
+                                       input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
             }
 
             internal PileSchedule Schedule { get; }
+            internal PileDrawings Drawings { get; }
             internal IReadOnlyList<string> Notes { get; }
             internal string Version { get; }
             internal string Name { get; }
             internal TitleBlock Title { get; }
-            internal string FirstDrawn { get; }
 
-            // A Settings cell of the first row as text: an error as blank, as the reading takes a mark.
-            private static string SettingText(WorkbookSnapshot snapshot, string column)
-            {
-                TableSnapshot settings;
-                if (!snapshot.Tables.TryGetValue(PileTables.Settings, out settings)) return "";
-                RowSnapshot row = settings.Rows.FirstOrDefault();
-                if (row == null) return "";
-                CellValue cell = row[RebarXTables.HeaderOf(PileTables.Settings, column)];
-                return cell.Kind == CellKind.Error ? "" : cell.ToString().Trim();
-            }
+            // The type the tab shows first: the first PileDrawings.Draw draws, by its own rule.
+            internal string FirstDrawn => Drawings.Types.Count == 0 ? null : Drawings.Types[0].Mark;
         }
 
         internal static string SectionCaption(PileSectionDrawing section, string mark) => "Section " + section.Cut.Letter + ", " + mark;
