@@ -10,8 +10,8 @@ namespace mbi.rebarx.ui
 {
     /// <summary>
     /// RebarX's Calculate (plan #310, part R4 step 2b; #1095): the press that builds the bar bending schedule from the seven
-    /// tables as they were read and writes the sheet "RebarX BBS" through the host's <see cref="IResultSheets"/> (#638). It is
-    /// an item of the window's status line, where the owner chose it ("In the status bar", #310 -7749859719):
+    /// pile tables as they were read (<see cref="RebarXTables.BbsTables"/>) and writes the sheet "RebarX BBS" through the
+    /// host's <see cref="IResultSheets"/> (#638). It is an item of the window's status line, where the owner chose it ("In the status bar", #310 -7749859719):
     /// <see cref="RebarXContent"/> puts it there, asks whether it can run and presses it. All of it runs on the window's
     /// thread, as the write does (<see cref="IResultSheets.Write"/>).
     /// <para>
@@ -76,16 +76,17 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Whether a press can run: the host gives its result sheets and its hasher, the press gives a workbook, and each of
-        /// the seven tables was read or is missing from the workbook. A table Excel refused (Busy, Locked, Failed) stops the
-        /// press: the core would read it as one the workbook lacks, and the sheet would be written of half the inputs.
+        /// the seven pile tables (<see cref="RebarXTables.BbsTables"/>) was read or is missing from the workbook. A table Excel
+        /// refused (Busy, Locked, Failed) stops the press: the core would read it as one the workbook lacks, and the sheet would
+        /// be written of half the inputs. The sheet's blocks' tables, which the BBS never reads, do not stop it.
         /// </summary>
         internal bool CanRun(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            _sheets != null && _hasher != null && _workbook != null && Usable(reads);
+            _sheets != null && _hasher != null && _workbook != null && Usable(BbsReads(reads));
 
         /// <summary>
         /// Whether the reads can be used as RebarX's inputs: each table was read or is missing from the workbook. A table Excel
-        /// refused (Busy, Locked, Failed) stops them, since the core would read it as one the workbook lacks. Calculate and the
-        /// Drawing tab (<see cref="RebarXDrawingTab"/>) both ask this, so the BBS and the drawings read the same inputs.
+        /// refused (Busy, Locked, Failed) stops them, since the core would read it as one the workbook lacks. Calculate asks it
+        /// of the pile tables (<see cref="BbsReads"/>), the Drawing tab (<see cref="RebarXDrawingTab"/>) of every table read.
         /// </summary>
         internal static bool Usable(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
             reads.Values.All(read => read.Found || read.Outcome == WriteOutcome.Missing);
@@ -98,9 +99,16 @@ namespace mbi.rebarx.ui
             new WorkbookSnapshot(reads.Values.Where(read => read.Found).Select(read => read.Snapshot), version, hasher);
 
         /// <summary>
-        /// The fingerprint of the tables read, which the BBS sheet is stamped with as its input fingerprint: the found tables
-        /// as one snapshot (<see cref="WorkbookSnapshot.Fingerprint"/>). The same reads give the same fingerprint, call after
-        /// call.
+        /// The reads of the seven pile tables alone (<see cref="RebarXTables.BbsTables"/>), the BBS's inputs: a table
+        /// <paramref name="reads"/> lacks stays out.
+        /// </summary>
+        internal static IReadOnlyDictionary<TableSchema, ReadResult> BbsReads(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            RebarXTables.BbsTables.Where(reads.ContainsKey).ToDictionary(schema => schema, schema => reads[schema]);
+
+        /// <summary>
+        /// The fingerprint of the pile tables read, which the BBS sheet is stamped with as its input fingerprint: the found
+        /// tables of <see cref="BbsReads"/> as one snapshot (<see cref="WorkbookSnapshot.Fingerprint"/>), so an edit to a sheet's
+        /// block table leaves it unchanged. The same reads give the same fingerprint, call after call.
         /// </summary>
         internal string FingerprintOf(IReadOnlyDictionary<TableSchema, ReadResult> reads) => Snapshot(reads).Fingerprint;
 
@@ -131,7 +139,8 @@ namespace mbi.rebarx.ui
             return write;
         }
 
-        // The tables that were read, as one snapshot of the workbook, numbered by this instance's count.
-        private WorkbookSnapshot Snapshot(IReadOnlyDictionary<TableSchema, ReadResult> reads) => SnapshotOf(reads, ++_version, _hasher);
+        // The pile tables that were read, as one snapshot of the workbook, numbered by this instance's count.
+        private WorkbookSnapshot Snapshot(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            SnapshotOf(BbsReads(reads), ++_version, _hasher);
     }
 }

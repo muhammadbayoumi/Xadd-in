@@ -10,8 +10,9 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's seven input tables, as the platform creates and reads them (plan #310, part R1; the seventh, the pile caps,
-    /// the owner's «جدول Pile caps (مُوصى به)», #788 issuecomment-7836615841). The owner chose them on the
+    /// RebarX's ten input tables, as the platform creates and reads them (plan #310, part R1; the seventh, the pile caps,
+    /// the owner's «جدول Pile caps (مُوصى به)», #788 issuecomment-7836615841; the last three, the parties, the revisions
+    /// and the references the drawing sheet's blocks print, #1106 -7891703007, #1264). The owner chose them on the
     /// input tables' page, 2026-12-10, and the record quotes the four answers word for word (#310 issuecomment-7584260191):
     /// - each table and its key, the zone tables keyed by Type and From (answer 4);
     /// - headers in words with no unit, the units in the sheet's description line (answer 2);
@@ -118,6 +119,16 @@ namespace mbi.rebarx.ui
                 [CheckedBy] = ("Checked by", null),
                 [ApprovedBy] = ("Approved by", null),
                 [Notes] = ("Project notes", null),
+                [PileTables.Name] = ("Name", null),
+                [PileTables.ArabicName] = ("Arabic name", null),
+                [PileTables.Address] = ("Address", null),
+                [PileTables.Rev] = ("Rev", null),
+                [PileTables.Date] = ("Date", null),
+                [PileTables.Description] = ("Description", null),
+                [PileTables.By] = ("By", null),
+                [PileTables.Checked] = ("Checked", null),
+                [PileTables.Approved] = ("Approved", null),
+                [PileTables.Document] = ("Document no.", null),
             };
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
@@ -212,7 +223,47 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Thickness),
             }, PileTables.Cap);
 
-            All = new ReadOnlyCollection<TableSchema>(new[] { Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles, PileCaps });
+            // The sheet's blocks' tables (#1106 -7891703007, #1264), which creation leaves empty. The parties' logos are no
+            // column: the sheet reads them from a Logos folder beside the workbook, one image per role (#1106, 2026-12-21).
+            Parties = Add(PileTables.Parties, "One row for each party the drawing sheet prints a block for, by its " + Words(PileTables.Role)
+                                              + ". Its block prints its " + Header(PileTables.Name) + ", its " + Header(PileTables.ArabicName)
+                                              + " and its " + Header(PileTables.Address) + "; a blank " + Header(PileTables.ArabicName)
+                                              + " or " + Header(PileTables.Address) + " prints nothing.", new[]
+            {
+                Option<PartyRole>(PileTables.Role, PartyRoleName, required: true),
+                Mark(PileTables.Name),
+                Text(PileTables.ArabicName),
+                Text(PileTables.Address),
+            }, PileTables.Role);
+
+            Revisions = Add(PileTables.Revisions, "One row for each revision of the drawing sheets. The sheet's revisions block prints its "
+                                                  + Header(PileTables.Rev) + ", " + Header(PileTables.Date) + ", " + Header(PileTables.Description)
+                                                  + ", " + Header(PileTables.By) + ", " + Header(PileTables.Checked) + " and "
+                                                  + Header(PileTables.Approved) + ", the oldest " + Header(PileTables.Rev) + " first. A "
+                                                  + Header(PileTables.Date) + " is an Excel date, printed as 2025-12-09, or text, printed as typed.", new[]
+            {
+                Mark(PileTables.Rev),
+                // A text column, so the cell takes an Excel date (a number) or text; the reading prints either (PileInput).
+                Text(PileTables.Date),
+                Mark(PileTables.Description),
+                Text(PileTables.By),
+                Text(PileTables.Checked),
+                Text(PileTables.Approved),
+            }, PileTables.Rev);
+
+            References = Add(PileTables.References, "One row for each drawing or document the sheet refers to. The sheet's references block prints its "
+                                                    + Header(PileTables.Type) + ", such as GENERAL ARRANGEMENT, and its " + Header(PileTables.Document)
+                                                    + ", in the order of the " + Header(PileTables.Document) + ".", new[]
+            {
+                Mark(PileTables.Type),
+                Mark(PileTables.Document),
+            }, PileTables.Document);
+
+            All = new ReadOnlyCollection<TableSchema>(new[]
+            {
+                Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles, PileCaps, Parties, Revisions, References,
+            });
+            BbsTables = new ReadOnlyCollection<TableSchema>(All.Take(7).ToArray());
         }
 
         /// <summary>The project's values and options, one row with no key: <c>RebarX_Settings</c>.</summary>
@@ -236,8 +287,24 @@ namespace mbi.rebarx.ui
         /// <summary>The pile caps, keyed by Cap: <c>RebarX_PileCaps</c> (#788).</summary>
         public static TableSchema PileCaps { get; }
 
-        /// <summary>The seven, in the order they are created.</summary>
+        /// <summary>The parties the drawing sheet prints a block for, keyed by Role: <c>RebarX_Parties</c> (#1264).</summary>
+        public static TableSchema Parties { get; }
+
+        /// <summary>The drawing sheets' revisions, keyed by Rev: <c>RebarX_Revisions</c> (#1264).</summary>
+        public static TableSchema Revisions { get; }
+
+        /// <summary>The drawings and documents the sheet refers to, keyed by Document no.: <c>RebarX_References</c> (#1264).</summary>
+        public static TableSchema References { get; }
+
+        /// <summary>The ten, in the order they are created: the piles' seven, then the sheet's blocks' three.</summary>
         public static IReadOnlyList<TableSchema> All { get; }
+
+        /// <summary>
+        /// The piles' seven, the tables the BBS reads: Calculate checks, reads and fingerprints these alone, so a sheet's
+        /// block table, which the calculation never reads, neither stops it nor marks its inputs changed (#1321's gate, the
+        /// task owner's ruling).
+        /// </summary>
+        public static IReadOnlyList<TableSchema> BbsTables { get; }
 
         /// <summary>The table the core names so, such as <see cref="PileTables.Types"/>, or <c>null</c> when there is none.</summary>
         public static TableSchema Find(string table)
@@ -344,16 +411,34 @@ namespace mbi.rebarx.ui
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the
         /// order of their numbers, and its starting value the choice numbered 0, the recommended one. A blank cell is not
         /// a finding: it takes that choice too (#278 item 11). An option whose values are names people already write, such as
-        /// a standard's "BS 8666:2005" (#669), gives them in <paramref name="name"/> in place of the words.
+        /// a standard's "BS 8666:2005" (#669), gives them in <paramref name="name"/> in place of the words. A
+        /// <paramref name="required"/> option is a row's key, such as a party's Role (#1264): a blank cell is a finding, and
+        /// it has no starting value.
         /// </summary>
-        private static Column Option<T>(string core, Func<T, string> name = null) where T : struct, Enum
+        private static Column Option<T>(string core, Func<T, string> name = null, bool required = false) where T : struct, Enum
         {
             Func<T, string> text = name ?? (v => Words(v.ToString()));
             var choices = Enum.GetValues(typeof(T)).Cast<T>()
                               .ToDictionary(text, v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
             string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
-            var spec = new ColumnSpec(Words(core), ColumnType.Choice, required: false, choices: words);
-            return new Column(core, spec, CellValue.FromText(words.First(w => choices[w] == 0)), choices);
+            var spec = new ColumnSpec(Words(core), ColumnType.Choice, required, choices: words);
+            CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
+            return new Column(core, spec, start, choices);
+        }
+
+        /// <summary>A party's role as its Role cell offers it: the owner's words for his six blocks (#1106 -7891703007, #1264).</summary>
+        private static string PartyRoleName(PartyRole role)
+        {
+            switch (role)
+            {
+                case PartyRole.Contractor: return "Contractor";
+                case PartyRole.ContractorDesigner: return "Contractor's designer";
+                case PartyRole.OwnerConsultant: return "Owner's consultant";
+                case PartyRole.OwnerDesigner: return "Owner's designer";
+                case PartyRole.Pmo: return "PMO";
+                case PartyRole.Owner: return "Owner";
+                default: throw new ArgumentOutOfRangeException(nameof(role));
+            }
         }
 
         /// <summary>One column: the core's name of it, its spec, what creation writes in it, and an option's choices with their numbers.</summary>

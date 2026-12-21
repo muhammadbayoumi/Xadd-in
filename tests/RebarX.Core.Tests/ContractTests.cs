@@ -64,6 +64,20 @@ namespace RebarX.Core.Tests
                 { "Cap", "Cap" },
                 { "Thickness", "Thickness" },
                 { "Embedment", "Embedment" },
+                { "Parties", "Parties" },
+                { "Revisions", "Revisions" },
+                { "References", "References" },
+                { "Role", "Role" },
+                { "Name", "Name" },
+                { "ArabicName", "ArabicName" },
+                { "Address", "Address" },
+                { "Rev", "Rev" },
+                { "Date", "Date" },
+                { "Description", "Description" },
+                { "By", "By" },
+                { "Checked", "Checked" },
+                { "Approved", "Approved" },
+                { "Document", "Document" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileTables))));

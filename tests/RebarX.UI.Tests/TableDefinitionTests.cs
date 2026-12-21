@@ -21,7 +21,7 @@ namespace RebarX.UI.Tests
     public class TableDefinitionTests
     {
         [Fact]
-        public void The_seven_tables_have_the_owners_names_sheets_and_keys()
+        public void The_ten_tables_have_the_owners_names_sheets_and_keys()
         {
             string[] expected =
             {
@@ -32,6 +32,9 @@ namespace RebarX.UI.Tests
                 "RingZones | RebarX_RingZones | RebarX Ring zones | Type, No.",
                 "Piles | RebarX_Piles | RebarX Piles | Pile",
                 "PileCaps | RebarX_PileCaps | RebarX Pile caps | Cap",
+                "Parties | RebarX_Parties | RebarX Parties | Role",
+                "Revisions | RebarX_Revisions | RebarX Revisions | Rev",
+                "References | RebarX_References | RebarX References | Document no.",
             };
 
             Assert.Equal(expected, RebarXTables.All.Select(t => t.TableId + " | " + t.DefaultName + " | " + t.Layout.SheetName + " | "
@@ -109,6 +112,17 @@ namespace RebarX.UI.Tests
                     "On key plan | Choice | optional |  | No; Yes", "Cap | Text | optional | ",
                 },
                 [PileTables.Caps] = new[] { "Cap | Text | required | ", "Thickness | Number | required | mm" },
+                [PileTables.Parties] = new[]
+                {
+                    "Role | Choice | required |  | Contractor; Contractor's designer; Owner's consultant; Owner's designer; PMO; Owner",
+                    "Name | Text | required | ", "Arabic name | Text | optional | ", "Address | Text | optional | ",
+                },
+                [PileTables.Revisions] = new[]
+                {
+                    "Rev | Text | required | ", "Date | Text | optional | ", "Description | Text | required | ",
+                    "By | Text | optional | ", "Checked | Text | optional | ", "Approved | Text | optional | ",
+                },
+                [PileTables.References] = new[] { "Type | Text | required | ", "Document no. | Text | required | " },
             };
 
             foreach (TableSchema table in RebarXTables.All)
@@ -173,7 +187,8 @@ namespace RebarX.UI.Tests
                     + RebarXTables.HeaderOf(PileTables.Caps, PileTables.Thickness) + ", typed once for every pile under it. Units: millimetres.",
             };
 
-            Assert.Equal(expected, RebarXTables.All.Select(t => t.Layout.Description));
+            // The three tables of the sheet's blocks (#1264) are pinned by SheetPartiesTests.Descriptions_NameEveryColumn.
+            Assert.Equal(expected, RebarXTables.All.Take(7).Select(t => t.Layout.Description));
 
             string Zones(string table, string bars)
                 => "Each zone of a type's " + bars + ", numbered from the top of the cage by its " + RebarXTables.HeaderOf(table, RebarXTables.Zone)
@@ -191,7 +206,7 @@ namespace RebarX.UI.Tests
         public void Every_table_and_column_is_named_from_the_cores_names()
         {
             string[] tables = { PileTables.Settings, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles,
-                                PileTables.Caps };
+                                PileTables.Caps, PileTables.Parties, PileTables.Revisions, PileTables.References };
             Assert.Equal(tables, RebarXTables.All.Select(t => t.TableId));
 
             var used = new HashSet<string>(StringComparer.Ordinal);

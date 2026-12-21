@@ -16,11 +16,11 @@ namespace mbi.rebarx.ui
 {
     /// <summary>
     /// RebarX's window content, R4 steps 1 to 2c of plan #310: the tree, a read view of each input table, and Calculate,
-    /// which writes the BBS sheet from the status line. The seven tables are read when the window opens (UI thread) and again
+    /// which writes the BBS sheet from the status line. The ten tables are read when the window opens (UI thread) and again
     /// at each Recognize, since pressing RebarX again only brings the window forward (#992): "Recognize this workbook" on the
     /// first open's page, and "Recognize again" in each
     /// page's ⋯ More (A2.5). With none of them in the workbook the window shows the concept's first open, "No RebarX
-    /// element in this workbook" (v26): Choose element › Pile creates the seven tables and the Settings row, then recognizes
+    /// element in this workbook" (v26): Choose element › Pile creates the ten tables and the Settings row, then recognizes
     /// the workbook (step 2e, <see cref="RebarXCreate"/>).
     /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
     /// Pile caps after #788, Settings last as v22 has it). In the tree the four input pages sit under the heading
@@ -42,7 +42,7 @@ namespace mbi.rebarx.ui
     /// </para>
     /// <para>
     /// The window takes data (#1277 part 3, #1285) where the host gives its table store (<see cref="IWorkbookTableStore"/>)
-    /// and the press a workbook: one <see cref="EditService"/> over the seven tables writes what is typed in each table found
+    /// and the press a workbook: one <see cref="EditService"/> over the ten tables writes what is typed in each table found
     /// (<see cref="TableEdits"/>), each keyed table has its Add button, its «*» row and its empty state's words
     /// (<see cref="RebarXWords"/>), Settings takes its values as Sets, and the store's change signal (150 ms, #139) brings
     /// the sheet's changes into the tables, the counts and the Drawing tab with no Recognize. The wiring is per table view,
@@ -69,7 +69,7 @@ namespace mbi.rebarx.ui
         internal const string InputSection = "Input";
         internal const string OutputSection = "Output";
 
-        // Recognize reads the seven tables again (#992): the first open's action, "Recognize this workbook", whose id is the
+        // Recognize reads the ten tables again (#992): the first open's action, "Recognize this workbook", whose id is the
         // window core's tests' (RebarXFirstVersionTests), and each page's action in ⋯ More, "Recognize again" (concept v26,
         // review-v26.html line 133).
         internal const string RecognizeAction = "rebarx.recognize";
@@ -121,11 +121,11 @@ namespace mbi.rebarx.ui
         private readonly ITableReader _reader;
         // Calculate: writes the BBS sheet of the tables read, through the host's result sheets.
         private readonly RebarXCalculate _calculate;
-        // Choose element › Pile: creates the seven tables and the Settings row, through the host's table creation.
+        // Choose element › Pile: creates the ten tables and the Settings row, through the host's table creation.
         private readonly RebarXCreate _create;
         // The first open's choice, built once: a page's actions are kept while their work may run (WindowPage).
         private readonly PageChoice _chooseElement;
-        // The seven tables as they were read last: at the open, then at each Recognize.
+        // The ten tables as they were read last: at the open, then at each Recognize.
         private IReadOnlyDictionary<TableSchema, ReadResult> _reads;
         // Calculate's item in the status line, one for the content's life: its words are set again at each read and after each
         // press, and the window reads them when it redraws, as the core gives no signal (StatusItem).
@@ -158,7 +158,7 @@ namespace mbi.rebarx.ui
         private bool _disposed;
 
         /// <summary>
-        /// Reads RebarX's seven tables through <paramref name="reader"/>, as each Recognize does again; a null reader (a host
+        /// Reads RebarX's ten tables through <paramref name="reader"/>, as each Recognize does again; a null reader (a host
         /// without one) finds none. <paramref name="context"/> makes the pages' tables, and is null only where no window is
         /// (tests). <paramref name="sheets"/>, <paramref name="hasher"/> and <paramref name="workbook"/> are what Calculate
         /// needs of the host and of the press (<see cref="RebarXCalculate"/>): each is null where there is none, and its item
@@ -202,11 +202,11 @@ namespace mbi.rebarx.ui
             BuildContent();
         }
 
-        // The seven tables as the workbook holds them now.
+        // The ten tables as the workbook holds them now.
         private IReadOnlyDictionary<TableSchema, ReadResult> ReadAll()
         {
             var reads = new Dictionary<TableSchema, ReadResult>();
-            // Synchronous COM on the press's path (profile §2, #56): bounded at seven tables, each one header, one body and one
+            // Synchronous COM on the press's path (profile §2, #56): bounded at ten tables, each one header, one body and one
             // formula read of its ListObject (ITableReader); Excel in edit mode answers Busy at once instead of waiting (#963).
             foreach (TableSchema schema in RebarXTables.All)
             {
@@ -217,7 +217,7 @@ namespace mbi.rebarx.ui
             return reads;
         }
 
-        // The seven tables as the service's reload just read them, one read each: a table it holds is its Current, and one it
+        // The ten tables as the service's reload just read them, one read each: a table it holds is its Current, and one it
         // could not read says why, as ReadAll's read would.
         private IReadOnlyDictionary<TableSchema, ReadResult> ReadsOfService()
         {
@@ -251,7 +251,7 @@ namespace mbi.rebarx.ui
 
         public WindowContent Content { get; private set; }
 
-        /// <summary>The seven tables as they were read last, for tests: at the open, at each Recognize, and as the service follows them.</summary>
+        /// <summary>The ten tables as they were read last, for tests: at the open, at each Recognize, and as the service follows them.</summary>
         internal IReadOnlyDictionary<TableSchema, ReadResult> Reads => _reads;
 
         /// <summary>
@@ -321,7 +321,7 @@ namespace mbi.rebarx.ui
             if (_edits != null) _edits.ModelChanged -= OnModelChanged;
         }
 
-        // Recognize, and Recognize again: reads the seven tables once more and shows what the workbook holds now, by the
+        // Recognize, and Recognize again: reads the ten tables once more and shows what the workbook holds now, by the
         // open's rule. The window's thread, from the press; the reads are synchronous there, as at the open. Where there is a
         // service, its reload (rule 11) is the one read of each table, and the reads are made from it.
         private void Recognize()
@@ -433,7 +433,7 @@ namespace mbi.rebarx.ui
             _context?.Dialogs?.Warn(RebarXCalculate.WriteFailedTitle(RebarXModule.Name), RebarXCalculate.WriteFailedBody);
         }
 
-        // Choose element › Pile, from the press of its item: creates the seven tables and the Settings row, logs what the
+        // Choose element › Pile, from the press of its item: creates the ten tables and the Settings row, logs what the
         // creation left out, and recognizes the workbook. The window's thread, as the creation must be (IWorkbookTableCreation).
         private void CreatePile()
         {
@@ -697,7 +697,7 @@ namespace mbi.rebarx.ui
         private WindowContent NoElement()
         {
             // Recognize this workbook is Secondary, the emphasis a button takes by default: not a main action, so A2.2 stays
-            // empty. Choose element › Pile creates the seven tables and the Settings row, then recognizes the workbook (step 2e).
+            // empty. Choose element › Pile creates the ten tables and the Settings row, then recognizes the workbook (step 2e).
             var page = new WindowPage(NoElementPage, NoElementPageTitle, emptyText: NoElementText,
                 emptyAction: new PageAction(RecognizeAction, RecognizeText, null, new ButtonAction(Recognize)),
                 emptyChoice: _chooseElement, emptyDetail: NoElementDetail);

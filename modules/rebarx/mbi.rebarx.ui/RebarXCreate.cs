@@ -6,7 +6,7 @@ using mbi.platform.modules;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's Choose element › Pile (plan #310, part R4 step 2e-2; #1221): the press that creates RebarX's seven tables
+    /// RebarX's Choose element › Pile (plan #310, part R4 step 2e-2; #1221): the press that creates RebarX's ten tables
     /// (<see cref="RebarXTables.All"/>) in the press's workbook through the host's <see cref="IWorkbookTableCreation"/>
     /// (#1220). It writes the Settings row alone, as <see cref="RebarXTables.StartingSettingsRow"/> gives it, and leaves
     /// every other table empty: the owner's answer «Settings row only (Recommended)» of 2026-12-20, recorded on #310.
@@ -49,7 +49,7 @@ namespace mbi.rebarx.ui
         internal bool CanRun => _creation != null && _workbook != null;
 
         /// <summary>
-        /// Creates RebarX's seven tables in the press's workbook, with the Settings row as their one starting row, and gives
+        /// Creates RebarX's ten tables in the press's workbook, with the Settings row as their one starting row, and gives
         /// the service's result. An exception the service throws is not caught here: <see cref="RebarXContent"/> logs it and
         /// tells the user.
         /// </summary>
