@@ -21,7 +21,7 @@ choices.py beside this file.
 Rev 5 (2026-12-21) builds the owner's answers on that page (#1230 -7904392836): Q1 B, close levels' labels in one
 column with the upper line breaking up; Q3 A, plain bar ends; Q4, the toe's own detail at 1:20 (its bottom cover an
 example until #1304), drawn in the two places it can stand: A, beside the head's detail in the top row; S3, on
-sheet 3.
+sheet 3. Rev 6 keeps A, the owner's choice (#1230 -7904580659).
 
 Every bar number comes from tools/rebarx/pile_model.py's schedule of the vector "example-p1-whole-mm", the case the
 sheet's drawings use; the drawings themselves are step 11's (docs/rebarx/pages/2026-12-18-drawing-sheet-arranged).
@@ -610,7 +610,7 @@ def sheet(option):
             + "".join(FRAME) + marks_by_number("".join(parts)) + "</svg>")
 
 
-SHEETS = {k: sheet(k) for k in ("A", "S3")}
+SHEETS = {"A": sheet("A")}       # the owner chose A for the toe (#1230 -7904580659); S3 is kept in rev 5
 
 TPL = open(os.path.join(PAGES, "2026-12-18-drawing-sheet-arranged", "template.html"), encoding="utf-8").read()
 ROOT = re.search(r":root\{color-scheme[^\n]*", TPL).group(0)
@@ -647,10 +647,6 @@ for(const s of shapes){let L=0;try{L=s.getTotalLength();}catch(e){continue;}if(!
 out[svg.dataset.option]={texts:words.length,shapes:shapes.length,walked,problems:[...new Set(res)]};svg.style.width=keep[0];svg.style.maxWidth=keep[1];}
 window.__layout=out;document.getElementById('lc').textContent=JSON.stringify(Object.fromEntries(Object.entries(out).map(([k,v])=>[k,v.problems.length])));})();
 """
-_vb = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', TOE_SVG)
-_head = re.match(r"<svg[^>]*>", TOE_SVG).group(0)
-TOE_ALONE = (_head.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" data-xr="0" data-option="toe" ', 1)
-             + '<g data-part="toe">' + TOE_SVG[len(_head):-len("</svg>")] + "</g></svg>")
 for k in SHEETS:
     SHEETS[k] = SHEETS[k].replace('data-option=', f'data-xr="{XR:g}" data-option=', 1)
 
@@ -661,20 +657,14 @@ h1{{font-size:22px;font-weight:500;margin:0 0 6px}} h2{{font-size:18px;font-weig
 .rec{{color:#2b7a3d;font-weight:600}} .wait{{color:#9a6a00;font-weight:600}} .sheet{{background:#fff;box-shadow:0 0 0 1px #ccc;max-width:1500px}}
 svg{{direction:ltr;display:block;width:100%;height:auto;font-family:Segoe UI,Arial,sans-serif}} #lc{{font-size:12px;color:#888}}
 {CSS}</style></head><body>
-<h1>اللوحة 2 لنوع P1: أين تقف تفصيلة قاع الخازوق</h1>
+<h1>اللوحة 2 لنوع P1: تفصيلة قاع الخازوق بجانب تفصيلة الرأس</h1>
 <p>نفّذت هنا اختياراتك من صفحة الاختيارات (#1230، 2026-12-21):</p>
 <p><b>Q1:</b> المناسيب المتقاربة تقف أسماؤها في عمود واحد، وخط المنسوب الأعلى يمشي أفقياً {RUN:g} مم ثم ينكسر لأعلى. هذا في تفصيلة الرأس (CUT-OFF وSOFFIT) وفي تفصيلة القاع (CAGE BOTTOM وTOE).<br>
 <b>Q2:</b> الوحدة على الوصلة فقط، كما في rev 4.<br>
 <b>Q3:</b> نهاية السيخ بلا علامة.<br>
 <b>Q4:</b> تفصيلة مستقلة باسم {DETAIL_TOE} بمقياس 1:{TOE_SC:g}، وحولها في الـ elevation مربع منقّط وخط إشارة إلى اسمها، مثل الرأس. الغطاء السفلي فيها {BOTTOM_COVER:g} مم كمثال فقط، لأنك اخترت له مدخلاً خاصاً، والنموذج لا يحمله بعد (#1304). لذلك ما زال الـ elevation يرسم القفص نازلاً حتى قاع الخازوق، إلى أن يحمل النموذج هذا المدخل.</p>
-<p>العمود الأوسط كان ممتلئاً، فالسؤال الآن أين تقف تفصيلة القاع:</p>
-<h2>A: بجانب تفصيلة الرأس، في الصف العلوي <span class="rec">(موصى به)</span></h2>
-<p>تفصيلة الرأس كان على يسارها هامش فارغ، قصصته ولم أحذف منها شيئاً. فاتسع الصف العلوي للتفصيلتين معاً بنفس المقياس 1:20. التفصيلة في نفس اللوحة مع الـ elevation الذي يشير إليها، فلا يحتاج القارئ أن يقلب إلى لوحة أخرى. التوصية من عندي.</p>
+<p>العمود الأوسط كان ممتلئاً، فاخترت أن تقف تفصيلة القاع بجانب تفصيلة الرأس في الصف العلوي («A: بجانب تفصيلة الرأس (موصى به)»). تفصيلة الرأس كان على يسارها هامش فارغ، قصصته ولم أحذف منها شيئاً. الاختيار الآخر، أي اللوحة 3، محفوظ في rev 5.</p>
 <div class="sheet">{SHEETS['A']}</div>
-<h2>B: في اللوحة 3، مع جدول الحديد</h2>
-<p>اللوحة 2 تبقى كما هي، والـ elevation يقول «{DETAIL_TOE} (SHEET 3)». اللوحة 3 لم نراجعها بعد، فمكان التفصيلة فيها يتحدد في مراجعتها. هذه هي التفصيلة نفسها:</p>
-<div class="sheet">{SHEETS['S3']}</div>
-<div class="sheet" style="max-width:700px;margin-top:10px">{TOE_ALONE}</div>
 <div id="lc"></div>
 <script>{CHECK}</script></body></html>"""
 open(OUT, "w", encoding="utf-8").write(page)
