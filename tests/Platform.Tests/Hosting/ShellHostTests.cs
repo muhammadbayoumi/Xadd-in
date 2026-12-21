@@ -315,7 +315,11 @@ namespace Platform.Tests.Hosting
 
             public Control Root => RootControl;
 
-            public void OpenTab(string tabId) => TabsOpened.Add(tabId);
+            public void OpenTab(string tabId)
+            {
+                _trail.Add("view-tab");
+                TabsOpened.Add(tabId);
+            }
 
             public IWindowFrame Frame => FrameHook;
 
@@ -988,6 +992,33 @@ namespace Platform.Tests.Hosting
             Assert.Single(_views[0].Redraws);
             b.Context.Redraw();
             Assert.Single(_views[1].Redraws);
+        }
+
+        [Fact]
+        public void A_tab_asked_for_opens_only_on_its_own_held_view_inside_the_dpi_block()
+        {
+            // #1318's gate, tests SHOULD-5 (#1287): the shell's context shows a content's tab through its own view, as Redraw.
+            var host = HostWithViews();
+            var a = OpenOn(host, "stationx");
+            var b = OpenOn(host, "rebarx");
+
+            IShellTabs tabs = Assert.IsAssignableFrom<IShellTabs>(a.Context);
+            a.Context.ShowTab("drawing");
+
+            Assert.Equal(new[] { "enter", "view-tab", "leave" }, _trail.Skip(_trail.Count - 3));
+            Assert.Equal(new[] { "drawing" }, _views[0].TabsOpened);
+            Assert.Empty(_views[1].TabsOpened);
+
+            // No tab named opens nothing.
+            tabs.ShowTab(null);
+            Assert.Single(_views[0].TabsOpened);
+
+            // A window no longer held opens nothing; the other still opens its own.
+            _f.Made[0].Kill();
+            tabs.ShowTab("drawing");
+            Assert.Single(_views[0].TabsOpened);
+            b.Context.ShowTab("drawing");
+            Assert.Equal(new[] { "drawing" }, _views[1].TabsOpened);
         }
 
         [Fact]

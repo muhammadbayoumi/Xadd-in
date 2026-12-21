@@ -168,6 +168,15 @@ namespace RebarX.UI.Tests
                 TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
                 Assert.Empty(caps().Banners);
 
+                // A change typed in the sheet is not the window's write: no notice, and the workbook's one is kept (rule 9,
+                // #1318's gate, tests SHOULD-3).
+                store.Tables.SetCell(PileTables.Caps, Sheet.HeaderRow + 1, RebarXTables.PileCaps.Columns[1].Header, CellValue.FromNumber(1100));
+                store.Changed(PileTables.Caps);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+                Assert.Equal(CellValue.FromNumber(1100), rig.Content.Reads[RebarXTables.PileCaps].Snapshot.Rows[0][RebarXTables.PileCaps.Columns[1].Header]);
+                Assert.Empty(caps().Banners);
+
                 Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
                 PageBanner notice = Assert.Single(caps().Banners);
                 Assert.Equal("rebarx.undo-notice", notice.Id);
@@ -253,28 +262,43 @@ namespace RebarX.UI.Tests
         public void NoStore_OpensReadOnly_AsToday()
         {
             var store = new Store(PileTables.Caps);
-            With(store, rig =>
-            {
-                TableView piles = rig.Open(RebarXContent.PilesPage).Single();
-                TableEditor grid = Grid(piles);
-                int rows = Example.Rows()[PileTables.Piles].Length;
-                Assert.Equal(rows, grid.RowCount);
-                Assert.All(grid.Rows.Cast<DataGridViewRow>(), r => Assert.Null(r.HeaderCell.Value));
-                Assert.DoesNotContain(Descendants(piles).OfType<Button>(), b => b.Name == "table.add");
+            With(store, rig => AssertOnlyShows(store, rig), withStore: false);
+        }
 
-                // Typed in the window, nothing reaches the workbook.
-                Type(grid, 0, RebarXTables.Piles.Columns[2].Header, "77");
-                Application.DoEvents();
-                Assert.Equal(0, store.Tables.Calls);
+        [Fact]
+        public void NoWorkbookOrNoHasher_OpensReadOnly_AsToday()
+        {
+            // Rule 1, #1318's gate, tests SHOULD-6: a store with no workbook, or with no hasher, only shows, as with no store.
+            var noWorkbook = new Store(PileTables.Caps);
+            With(noWorkbook, rig => AssertOnlyShows(noWorkbook, rig),
+                 make: context => new RebarXContent(context, noWorkbook.Counted, hasher: TextHasher.Instance, workbook: null, store: noWorkbook));
+            var noHasher = new Store(PileTables.Caps);
+            With(noHasher, rig => AssertOnlyShows(noHasher, rig),
+                 make: context => new RebarXContent(context, noHasher.Counted, hasher: null, workbook: Workbook, store: noHasher));
+        }
 
-                // An empty table says so, with no Add to press.
-                TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
-                Assert.True(caps.ShowsEmpty);
-                Assert.Contains("No pile caps yet.", Descendants(caps).OfType<Label>().Select(l => l.Text));
-                Assert.Empty(Descendants(caps).OfType<Button>());
-                Assert.Equal(0, Grid(caps).RowCount);
-                Assert.Empty(store.Watchers);
-            }, withStore: false);
+        // The window as it opens with no way to write: the tables show, with no Add, no «*» row, no write and no watch.
+        private static void AssertOnlyShows(Store store, Rig rig)
+        {
+            TableView piles = rig.Open(RebarXContent.PilesPage).Single();
+            TableEditor grid = Grid(piles);
+            int rows = Example.Rows()[PileTables.Piles].Length;
+            Assert.Equal(rows, grid.RowCount);
+            Assert.All(grid.Rows.Cast<DataGridViewRow>(), r => Assert.Null(r.HeaderCell.Value));
+            Assert.DoesNotContain(Descendants(piles).OfType<Button>(), b => b.Name == "table.add");
+
+            // Typed in the window, nothing reaches the workbook.
+            Type(grid, 0, RebarXTables.Piles.Columns[2].Header, "77");
+            Application.DoEvents();
+            Assert.Equal(0, store.Tables.Calls);
+
+            // An empty table says so, with no Add to press.
+            TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
+            Assert.True(caps.ShowsEmpty);
+            Assert.Contains("No pile caps yet.", Descendants(caps).OfType<Label>().Select(l => l.Text));
+            Assert.Empty(Descendants(caps).OfType<Button>());
+            Assert.Equal(0, Grid(caps).RowCount);
+            Assert.Empty(store.Watchers);
         }
 
         [Fact]
@@ -372,6 +396,114 @@ namespace RebarX.UI.Tests
                 Assert.Equal(1, claims);
             }, make: context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: store,
                                                   claimUndoNotice: () => claims++ == 0));
+        }
+
+        [Fact]
+        public void Recognize_WithAStore_ReloadsOnce_AndOnlyTheNewViewsTakeData()
+        {
+            // Rules 3 and 11, #1318's gate, tests SHOULD-1: a Recognize reloads the service, which is not followed as a change
+            // of its own; the old views are detached and the new ones attached, one connection each.
+            var store = new Store();
+            With(store, rig =>
+            {
+                string key = RebarXTables.PileCaps.Columns[0].Header;
+                string depth = RebarXTables.PileCaps.Columns[1].Header;
+                TableEditor old = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
+                Assert.Single(Attached(rig));
+                Type(old, 1, key, "PC2");
+                Assert.Equal(1, store.Tables.Calls);
+                Application.DoEvents();
+
+                // Changed in the sheet with no signal: only the Recognize's reload brings it.
+                store.Tables.SetCell(PileTables.Caps, Sheet.HeaderRow + 1, depth, CellValue.FromNumber(1700));
+                int redraws = rig.Context.Redraws;
+                Press(RecognizeAgain(rig, RebarXContent.PileCapsPage));
+                Assert.Equal(redraws + 1, rig.Context.Redraws);
+                Assert.True(old.IsDisposed);
+
+                TableEditor fresh = Grid(Descendants(rig.Form).OfType<TableView>().Single(v => !v.IsDisposed));
+                Assert.Single(Attached(rig));
+                Assert.Equal(CellValue.FromNumber(1700), fresh.Rows[0].Cells[depth].Value);
+                Assert.Equal("PC2", fresh.EditorRows[1].Key);
+                Assert.Equal("*", fresh.Rows[2].HeaderCell.Value);
+
+                // A write from the new view is one call, as before the Recognize.
+                Type(fresh, 2, key, "PC3");
+                Assert.Equal(2, store.Tables.Calls);
+                Assert.Equal(new[] { "PC1", "PC2", "PC3" }, store.Tables.Read(RebarXTables.PileCaps).Snapshot.Rows.Select(r => r.Key));
+            });
+        }
+
+        [Fact]
+        public void Dispose_DetachesTheTablesAndTheService()
+        {
+            // Rule 2, #1318's gate, tests SHOULD-2: with the content go its tables' connections, its handler on the service,
+            // and a read already posted.
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                string depth = RebarXTables.PileCaps.Columns[1].Header;
+                Assert.Single(Attached(rig));
+                Assert.Contains(rig.Content, ServiceHandlers(rig));
+
+                // A change in the sheet whose read is posted, then the content goes before the post runs.
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, RebarXTables.Piles.Columns[2].Header, CellValue.FromNumber(1900));
+                store.Changed(PileTables.Piles);
+                Assert.Equal(1, rig.Context.Posted);
+                int reads = store.Counted.ReadsOf(PileTables.Piles);
+                IReadOnlyDictionary<TableSchema, ReadResult> before = rig.Content.Reads;
+                rig.Content.Dispose();
+                Assert.Empty(Attached(rig));
+                Assert.DoesNotContain(rig.Content, ServiceHandlers(rig));
+
+                int redraws = rig.Context.Redraws;
+                int canvases = rig.Context.Canvases;
+                rig.Context.RunPosted();
+                Application.DoEvents();
+                Assert.Equal(reads, store.Counted.ReadsOf(PileTables.Piles));
+                Assert.Same(before, rig.Content.Reads);
+                Assert.Equal(redraws, rig.Context.Redraws);
+                Assert.Equal(canvases, rig.Context.Canvases);
+
+                // A value typed in the view after the content went reaches nothing.
+                Type(grid, 0, depth, "1650");
+                Application.DoEvents();
+                Assert.Equal(0, store.Tables.Calls);
+                drawing.Dispose();
+            });
+        }
+
+        [Fact]
+        public void ReadOnlyTable_ItsEmptyStateAdd_AddsNothing()
+        {
+            // #1318's gate, tests SHOULD-4: the empty state's Add asks the view whether a row can be added now.
+            var store = new Store(PileTables.Caps);
+            With(store, rig =>
+            {
+                TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
+                Button empty = Descendants(caps).OfType<Button>().Single(b => b.Text == "Add pile cap" && b.Name != "table.add");
+                Grid(caps).SetReadOnly("The workbook is read-only.");
+                Assert.Equal(0, Grid(caps).RowCount);
+
+                Press(empty);
+                Assert.Equal(0, Grid(caps).RowCount);
+                Assert.True(caps.ShowsEmpty);
+                Assert.Equal(0, store.Tables.Calls);
+            });
+        }
+
+        // The content's connections to the service now (RebarXContent._attached).
+        private static List<IDisposable> Attached(Rig rig) =>
+            (List<IDisposable>)typeof(RebarXContent).GetField("_attached", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(rig.Content);
+
+        // Whose handlers the content's service holds on its ModelChanged.
+        private static object[] ServiceHandlers(Rig rig)
+        {
+            var edits = (EditService)typeof(RebarXContent).GetField("_edits", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(rig.Content);
+            var handlers = (Delegate)typeof(EditService).GetField("ModelChanged", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(edits);
+            return handlers == null ? new object[0] : handlers.GetInvocationList().Select(d => d.Target).ToArray();
         }
 
         private static PageAction RecognizeAgain(Rig rig, string pageId) =>

@@ -161,6 +161,56 @@ namespace Platform.Tests.Window
             }, rows: new CellValue[0][]);
         }
 
+        [Fact]
+        public void ReadOnly_HasNoStar_AndAddDoesNothing_UntilItCanBeChangedAgain()
+        {
+            // #1318's gate, tests SHOULD-4: a table that cannot be changed has no «*» row, and its Add adds nothing.
+            With((store, edits, view) =>
+            {
+                view.SetAdd("Add pile");
+                view.ShowNewRowLine = true;
+                AssertOneStarAtTheEnd(view, 3);
+
+                view.Editor.SetReadOnly("The workbook is read-only.");
+                Assert.Equal(2, view.Editor.RowCount);
+                Assert.Null(view.Editor.NewRowLine);
+                Assert.All(view.Editor.Rows.Cast<DataGridViewRow>(), r => Assert.Null(r.HeaderCell.Value));
+                Assert.False(view.CanAddRow);
+                Press(view.AddButton);
+                Assert.Equal(2, view.Editor.RowCount);
+                // A read while it cannot be changed brings no star back.
+                view.Bind(edits.Current.Tables[Piles.TableId]);
+                Assert.Equal(2, view.Editor.RowCount);
+
+                view.Editor.SetReadOnly(null);
+                Assert.True(view.CanAddRow);
+                AssertOneStarAtTheEnd(view, 3);
+                Press(view.AddButton);
+                AssertOneStarAtTheEnd(view, 4);
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        [Fact]
+        public void WhileRead_HasNoStar_AndAddDoesNothing_UntilTheRead()
+        {
+            // #1318's gate, tests SHOULD-4: a table being read has no «*» row, and its Add adds nothing.
+            With((store, edits, view) =>
+            {
+                view.SetAdd("Add pile");
+                view.BeginLoading();
+                view.ShowNewRowLine = true;
+                Assert.Equal(0, view.Editor.RowCount);
+                Assert.False(view.CanAddRow);
+                Press(view.AddButton);
+                Assert.Equal(0, view.Editor.RowCount);
+
+                view.Bind(edits.Current.Tables[Piles.TableId]);
+                Assert.True(view.CanAddRow);
+                AssertOneStarAtTheEnd(view, 3);
+            });
+        }
+
         private static void AssertOneStarAtTheEnd(TableView view, int rows)
         {
             Assert.Equal(rows, view.Editor.RowCount);
