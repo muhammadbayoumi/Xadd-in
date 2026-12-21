@@ -252,13 +252,13 @@ namespace mbi.platform.drawing
         // The angle a text laid along a direction takes to read: left to right, or from below where the direction is
         // vertical; and whether it was turned by π, where it would read upside down. Whether to turn is read off the
         // direction's signs, which are exact, and not off the angle against π/2: a 32-bit Release build keeps atan2's
-        // result for a direction straight up a hair over the double π/2, which turned its text to read from above.
+        // result for a direction straight up a hair over the double π/2, which turned its text to read from above. The
+        // turned angle is the reversed direction's own atan2, not atan2 ± π: on that build the sum is taken in the wider
+        // register, and a line given right to left read a hair off 0 (#1338 gate, round 2, CI's x86 leg).
         private static (double Angle, bool Turned) Upright(double run, double rise)
         {
-            double angle = Math.Atan2(rise, run);
             bool turned = run < 0 || run == 0 && rise < 0;
-            if (turned) angle += angle < 0 ? Math.PI : -Math.PI;
-            return (angle, turned);
+            return (turned ? Math.Atan2(-rise, -run) : Math.Atan2(rise, run), turned);
         }
     }
 }
