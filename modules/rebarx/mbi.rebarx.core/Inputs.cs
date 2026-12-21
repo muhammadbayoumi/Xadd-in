@@ -102,7 +102,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string Embedment = "Embedment";
 
-        /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
+        /// <summary>Column: a pile type's mark, in the types, zone and pile tables; in the references table, a reference's kind.</summary>
         public const string Type = "Type";
 
         /// <summary>Column: the pile's diameter, mm.</summary>
@@ -164,6 +164,54 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: a pile cap's thickness, mm (#788): its top is its soffit and this.</summary>
         public const string Thickness = "Thickness";
+
+        /// <summary>
+        /// The parties the drawing sheet prints a block for, one row per party, keyed by its <see cref="Role"/> (#1106 T5a,
+        /// the owner's blocks of -7891703007; #1264). The calculation never reads it: the sheet does (<see cref="Party"/>).
+        /// </summary>
+        public const string Parties = "Parties";
+
+        /// <summary>The drawing sheets' revisions, one row per revision, keyed by its <see cref="Rev"/> (#1264; <see cref="Revision"/>).</summary>
+        public const string Revisions = "Revisions";
+
+        /// <summary>
+        /// The drawings and documents the sheet refers to, one row each, keyed by its <see cref="Document"/> (#1264;
+        /// <see cref="Reference"/>).
+        /// </summary>
+        public const string References = "References";
+
+        /// <summary>Column: a party's role, which places its block on the sheet (<see cref="PartyRole"/>).</summary>
+        public const string Role = "Role";
+
+        /// <summary>Column: a party's name in English.</summary>
+        public const string Name = "Name";
+
+        /// <summary>Column: a party's name in Arabic, optional.</summary>
+        public const string ArabicName = "ArabicName";
+
+        /// <summary>Column: a party's address, optional.</summary>
+        public const string Address = "Address";
+
+        /// <summary>Column: a revision's number or letter, such as 0, 1 or A.</summary>
+        public const string Rev = "Rev";
+
+        /// <summary>Column: a revision's date, an Excel date or text, optional.</summary>
+        public const string Date = "Date";
+
+        /// <summary>Column: what a revision changed.</summary>
+        public const string Description = "Description";
+
+        /// <summary>Column: who drew a revision, optional.</summary>
+        public const string By = "By";
+
+        /// <summary>Column: who checked a revision, optional.</summary>
+        public const string Checked = "Checked";
+
+        /// <summary>Column: who approved a revision, optional.</summary>
+        public const string Approved = "Approved";
+
+        /// <summary>Column: a reference's document number. A reference's kind is in <see cref="Type"/>, such as GENERAL ARRANGEMENT.</summary>
+        public const string Document = "Document";
     }
 
     /// <summary>
