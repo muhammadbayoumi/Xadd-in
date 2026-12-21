@@ -3,7 +3,7 @@
 The blocks stand in a vertical column 150 mm wide, the owner's default (#1106 -7902054322), which leaves the drawing
 671 mm. Sheet 2 holds what step 11 settled (#660): the elevation with the cap outline, DETAIL 1 through the cap, and
 the three sections at 1:10. #1230 adds, by the owner's words of 2026-12-20:
-  - the main bars drawn beside the elevation, each with its mark, its count and length, and where its lap is and how
+  - the main bars drawn beside the elevation, on its left (owner 2026-12-21), each with its mark, its count and length, and where its lap is and how
     long («يجب تفريد الحديد الرئيسى ويوضح مكان الوصلة وطولها», «symbol للاسياخ بجانب الخازوق»);
   - the spiral and the ring drawn on their own by the sections («تفريدة لل spiral بحيث تكون فوق section»,
     «وايضا تفريدة للring»), at the sections' own scale (2026-12-21: «sections و التفريد يجب ان يكون بنفس scale»).
@@ -248,11 +248,12 @@ def zone_of(kind, z):
 
 def sheet(option):
     parts = []
-    el, ew, eh = nest(s11.ELEV_SVG, M - 2, M - 2, "elevation")
-    parts.append(el)
-    mb, mbw = main_bars(M + s11.ELEV_W + 6)
+    # the main bars stand left of the pile (owner 2026-12-21: «خلى تفريدالحديد الرئيسىى شمال الخازوق»)
+    mb, mbw = main_bars(M + 4)
     parts.append(mb)
-    x_mid = M + s11.ELEV_W + 6 + mbw + 8
+    el, ew, eh = nest(s11.ELEV_SVG, M + 4 + mbw - 2, M - 2, "elevation")
+    parts.append(el)
+    x_mid = M + 4 + mbw + s11.ELEV_W + 4
     g = Draw()
     FN = {"spiral": spiral_detail, "ring": ring_detail}
     cap, cw, ch = s11.CAP_SVG, *nest(s11.CAP_SVG, 0, 0, "x")[1:]
@@ -340,7 +341,7 @@ svg{{direction:ltr;display:block;width:100%;height:auto;font-family:Segoe UI,Ari
 {CSS}</style></head><body>
 <h1>اللوحة 2 لنوع P1: محتواها بعد عمود الـ blocks بعرض 150 مم</h1>
 <p>مساحة الرسم صارت 671 مم بدل 560. اللوحة تحمل ما اتفقنا عليه في #660: الـ elevation وعليه حدود رأس الخازوق، وDETAIL 1 في الرأس، والـ sections الثلاثة. وأضفت ما طلبته في #1230:</p>
-<p>• <b>الحديد الرئيسي بجانب الخازوق:</b> كل سيخ بعلامته وعدده وطوله، وبنفس مقياس الـ elevation الرأسي، فيقف كل سيخ أمام الجزء الذي يملؤه من الخازوق. الوصلة بين P1-01 وP1-02 مرسومة بمكانها وطولها: LAP {RUNS[0]['lap']:,.0f} ({PREF['lapLongitudinal']:g}Ø).<br>
+<p>• <b>الحديد الرئيسي على يسار الخازوق:</b> كل سيخ بعلامته وعدده وطوله، وبنفس مقياس الـ elevation الرأسي، فيقف كل سيخ أمام الجزء الذي يملؤه من الخازوق. الوصلة بين P1-01 وP1-02 مرسومة بمكانها وطولها: LAP {RUNS[0]['lap']:,.0f} ({PREF['lapLongitudinal']:g}Ø).<br>
 • <b>الحلزون والـ ring وحدهما، بنفس مقياس الـ sections</b> كما طلبت: قطر الحلزون A وخطوته B مرسومان بالمقياس، وكذلك قطر الـ ring ووصلته. كل منطقة حلزون عند أول section تظهر فيه، والـ ring مرة واحدة لأنه واحد في الخازوق كله، عند الـ section الباقي.</p>
 <p>الحلزون فوق كل section لا يتسع بمقياس 1:10: الـ sections الثلاثة مع DETAIL 1 تأخذ 573 من 574 مم. لذلك رسمت الطريقتين اللتين تتسعان:</p>
 <h2>A: التفاصيل بجانب كل section، والـ sections تبقى 1:10 <span class="rec">(اخترته: «A: بجانبها 1:10»، 2026-12-21)</span></h2>
