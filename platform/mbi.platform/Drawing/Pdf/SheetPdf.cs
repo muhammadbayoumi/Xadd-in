@@ -241,10 +241,18 @@ namespace mbi.platform.drawing.pdf
                     foreach (IReadOnlyList<Point2> loop in loops) Lines(loop, true, area.Stroke.Value, paper, window);
             }
 
-            // A dimension: the parts the screen draws, laid out on the viewport's paper view, its lines thin.
+            // A dimension: the parts the screen draws, laid out on the viewport's paper view, its lines thin. A text that
+            // stands beside its line (no TextAt) is written first: its halo, the box grown by Label.HaloDip, reaches the
+            // line it stands HaloDip off, so written last it would paint over half the line's width under the text. Written
+            // first, it still masks what earlier drawings put under the text, and the dimension's own lines print whole
+            // (#1335). A text placed away keeps the parts' order, its leader under its halo.
             private void Measure(Dimension dimension, PaperTransform paper)
             {
-                foreach (Primitive part in dimension.Parts(paper.View))
+                IReadOnlyList<Primitive> parts = dimension.Parts(paper.View);
+                IEnumerable<Primitive> ordered = dimension.TextAt.HasValue
+                    ? parts
+                    : parts.Where(part => part is Label).Concat(parts.Where(part => !(part is Label)));
+                foreach (Primitive part in ordered)
                 {
                     if (part is Label label)
                     {

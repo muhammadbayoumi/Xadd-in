@@ -62,6 +62,7 @@
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Shipped\Identity.cs" />
     <!-- The module window (W-S6 part 1, #306): Windows' own calls behind the shell window and its drawn frame. -->
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Shipped\NativeShellWindowApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeKeyRoute.cs" Link="Shipped\NativeKeyRoute.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeWindowFrameApi.cs" Link="Shipped\NativeWindowFrameApi.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Shipped\NativeDpiApi.cs" />
     <!-- The TableEditor (W-S7, #147): Windows' dark look of the grid's own parts. -->

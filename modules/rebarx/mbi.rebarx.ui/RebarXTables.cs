@@ -73,6 +73,19 @@ namespace mbi.rebarx.ui
         public const string Notes = "ProjectNotes";
 
         /// <summary>
+        /// The Settings column the project's bar sizes are typed in, a list separated by commas (#1301, part a): each entry
+        /// checked by <see cref="CheckBarSizes"/> against the core's range (<see cref="PileTables.MinBar"/> to
+        /// <see cref="PileTables.MaxBar"/>), and read by <see cref="PileInput.BarSizes"/>. A name of the reading's own.
+        /// </summary>
+        public const string BarSizes = "BarSizes";
+
+        /// <summary>
+        /// The bar sizes a new project's <see cref="BarSizes"/> cell starts with, mm: BS 4449's preferred sizes (#1301). The
+        /// list a blank cell takes, and a workbook made before the column (<see cref="PileInput.BarSizes"/>).
+        /// </summary>
+        public const string DefaultBarSizes = "8, 10, 12, 16, 20, 25, 32, 40";
+
+        /// <summary>
         /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
         /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
         /// </summary>
@@ -119,6 +132,7 @@ namespace mbi.rebarx.ui
                 [CheckedBy] = ("Checked by", null),
                 [ApprovedBy] = ("Approved by", null),
                 [Notes] = ("Project notes", null),
+                [BarSizes] = ("Bar sizes", Millimetres),
                 [PileTables.Name] = ("Name", null),
                 [PileTables.ArabicName] = ("Arabic name", null),
                 [PileTables.Address] = ("Address", null),
@@ -178,6 +192,9 @@ namespace mbi.rebarx.ui
                 Text(CheckedBy),
                 Text(ApprovedBy),
                 Text(Notes),
+                // The project's bar sizes (#1301, part a): a list separated by commas, which starts with BS 4449's preferred
+                // sizes, each entry checked by V-01 (CheckBarSizes). Appended last, so every column before it keeps its place.
+                Text(BarSizes, CellValue.FromText(DefaultBarSizes), CheckBarSizes),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -325,8 +342,9 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The Settings row creation writes, by header: the stock length, the bars' projection into the pile cap, the piles'
-        /// embedment in it, the minimum clear spacing and the cover at the core's defaults, each option at its choice numbered 0, and the three laps blank, which the engineer types by
-        /// the project's code (the owner's answer 1 on the input tables' page). No other table gets a row.
+        /// embedment in it, the minimum clear spacing and the cover at the core's defaults, each option at its choice numbered 0, the three laps blank, which the engineer types by
+        /// the project's code (the owner's answer 1 on the input tables' page), and the bar sizes as <see cref="DefaultBarSizes"/>
+        /// lists them. No other table gets a row.
         /// </summary>
         public static IReadOnlyDictionary<string, CellValue> StartingSettingsRow()
         {
@@ -403,9 +421,73 @@ namespace mbi.rebarx.ui
         private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);
 
-        /// <summary>An optional text column, which creation writes <paramref name="start"/> in (blank by default).</summary>
-        private static Column Text(string core, CellValue start = default(CellValue))
-            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false), start);
+        /// <summary>
+        /// An optional text column, which creation writes <paramref name="start"/> in (blank by default), with its unit, and the
+        /// module's own check (<paramref name="check"/>) when it has one.
+        /// </summary>
+        private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check), start);
+
+        /// <summary>
+        /// V-01 on a Bar sizes cell (<see cref="BarSizes"/>), the column's own check, which the platform runs on a cell that
+        /// is not blank (#1301, part a). An entry is a bar size when it is digits alone (U+0030 to U+0039, at least one, nothing
+        /// else: no sign, no point and no space inside) and, read as a whole number, is from <see cref="PileTables.MinBar"/> to
+        /// <see cref="PileTables.MaxBar"/>, both included; a number cell holds one size, when it is a whole number in that range;
+        /// an empty entry (two commas with nothing between, or a comma first or last) is refused. The first entry refused gives
+        /// the problem, naming it as typed and trimmed; a cell with none refused gives <c>null</c>. The words are the owner's to
+        /// approve (#1301 Q4).
+        /// </summary>
+        /// <param name="cell">
+        /// The cell. A blank one gives <c>null</c>, since it takes the default list (<see cref="PileInput.BarSizes"/>), and so does
+        /// one that holds an error, which the platform reports in its own words.
+        /// </param>
+        internal static ValueProblem CheckBarSizes(CellValue cell)
+        {
+            if (cell.IsBlank || cell.Kind == CellKind.Error) return null;
+            foreach (string entry in BarSizeEntries(cell))
+            {
+                double size;
+                if (!IsBarSize(entry, out size))
+                {
+                    return new ValueProblem(PileRules.ValueImpossible,
+                        Header(BarSizes) + " holds \"" + entry + "\", which is not a whole number of millimetres from "
+                        + PileTables.MinBar.ToString(CultureInfo.InvariantCulture) + " to " + PileTables.MaxBar.ToString(CultureInfo.InvariantCulture) + ".");
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Each entry of a Bar sizes cell as typed and trimmed (<see cref="CheckBarSizes"/>): a text split at U+002C (comma)
+        /// alone, an empty entry kept; any other cell, one entry, its text as the platform shows it, so a number cell is a bar
+        /// size exactly when it is a whole number in the core's range. The check and the reading (<see cref="PileInput.BarSizes"/>)
+        /// both read a cell by this, so they cannot drift apart.
+        /// </summary>
+        internal static string[] BarSizeEntries(CellValue cell)
+            => cell.Kind == CellKind.Text
+                ? cell.Text.Split(',').Select(entry => entry.Trim()).ToArray()
+                : new[] { cell.ToString() };
+
+        /// <summary>
+        /// Whether an entry of a Bar sizes cell is a bar size (<see cref="CheckBarSizes"/>): digits alone, read as a whole
+        /// number from <see cref="PileTables.MinBar"/> to <see cref="PileTables.MaxBar"/>, both included. An empty entry is not.
+        /// </summary>
+        /// <param name="entry">The entry, trimmed (<see cref="BarSizeEntries"/>).</param>
+        /// <param name="size">The bar size, mm, when the entry is one; 0 when it is not.</param>
+        internal static bool IsBarSize(string entry, out double size)
+        {
+            size = 0;
+            foreach (char digit in entry)
+            {
+                if (digit < '0' || digit > '9')
+                {
+                    size = 0;
+                    return false;
+                }
+                size = size * 10 + (digit - '0');
+            }
+            return entry.Length > 0 && size >= PileTables.MinBar && size <= PileTables.MaxBar;
+        }
 
         /// <summary>
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the

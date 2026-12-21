@@ -19,7 +19,6 @@ namespace mbi.rebarx.core
         private const double MaxProjection = MaxLap;
         private const double MaxMinSpacing = 1000;
         private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
-        private const double MinBar = 4, MaxBar = 60;
         private const double MaxPitch = 2000;
         private const double MaxCount = 1000;
         private const double MaxPiles = 100000;
@@ -39,7 +38,7 @@ namespace mbi.rebarx.core
 
         // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
         // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
-        private static readonly ValueRange BarRange = new ValueRange(MinBar, false, MaxBar, false);
+        private static readonly ValueRange BarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
         private static readonly ValueRange CountRange = new ValueRange(1, false, MaxCount, true);
 
         private static readonly BarRole[] AllRoles = { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring };

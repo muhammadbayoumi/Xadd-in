@@ -4,10 +4,26 @@ using System.Collections.Generic;
 namespace mbi.platform.drawing
 {
     /// <summary>
+    /// The side of its dimension line a <see cref="Dimension"/>'s text stands on (#1328 part a1, decision 5), in the text's
+    /// own reading frame: "as the text reads" is after the turn that keeps the text from reading upside down. A horizontal
+    /// line's text reads left to right, so <see cref="Above"/> is over the line; a vertical line's text reads from below, so
+    /// <see cref="Above"/> is on the line's left.
+    /// </summary>
+    public enum DimensionTextSide
+    {
+        /// <summary>The text stands on the side of the dimension line that is up as the text reads.</summary>
+        Above = 0,
+
+        /// <summary>The text stands on the side of the dimension line that is down as the text reads.</summary>
+        Below = 1,
+    }
+
+    /// <summary>
     /// A dimension (#141 phase 2, D3): the distance from <see cref="From"/> to <see cref="To"/>, shown on a line
-    /// <see cref="Offset"/> metres to their left, with extension lines, ticks at 45° and the module's text over a halo, on
-    /// the line or over a leader at <see cref="TextAt"/>. The text is the module's, from its model, never measured from the
-    /// drawing, so an exaggerated elevation still reads true. Its parts are laid out for each view (<see cref="Parts"/>).
+    /// <see cref="Offset"/> metres to their left, with extension lines, ticks at 45° and the module's text over a halo,
+    /// turned along the line and standing beside it on its <see cref="TextSide"/>, or over a leader at
+    /// <see cref="TextAt"/>. The text is the module's, from its model, never measured from the drawing, so an exaggerated
+    /// elevation still reads true. Its parts are laid out for each view (<see cref="Parts"/>).
     /// </summary>
     public sealed class Dimension : Primitive
     {
@@ -19,12 +35,13 @@ namespace mbi.platform.drawing
         /// <param name="text">The text, as the module gives it.</param>
         /// <param name="size">The text's em size, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>: the size of the font it is drawn with.</param>
         /// <param name="unit">The unit of <paramref name="size"/>.</param>
-        /// <param name="textAt">Where the text is placed, hanging level over a leader from the middle of the line; null to lay it along the line's middle.</param>
+        /// <param name="textAt">Where the text is placed, hanging level over a leader from the middle of the line; null to stand it along the line, beside it.</param>
         /// <param name="role">The colour role of every part.</param>
+        /// <param name="textSide">The side of the line the text stands on, up or down as the text reads. It is not used when <paramref name="textAt"/> is given.</param>
         /// <exception cref="ArgumentException">The two points are the same, or so close that the dimension line has no two ends, or the text or the role is null, empty or white space.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">A coordinate of a point passes <see cref="Scene.MostCoordinate"/>, the offset is not finite or passes <see cref="Scene.MostCoordinate"/>, the size is out of range, or the unit is undefined.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate of a point passes <see cref="Scene.MostCoordinate"/>, the offset is not finite or passes <see cref="Scene.MostCoordinate"/>, the size is out of range, or the unit or the text side is undefined.</exception>
         public Dimension(EntityRef entity, Point2 from, Point2 to, double offset, string text, double size, SizeUnit unit,
-                         Point2? textAt, string role)
+                         Point2? textAt, string role, DimensionTextSide textSide = DimensionTextSide.Above)
             : base(entity, WorldBounds(from, to, offset, text, size, unit, textAt, role))
         {
             From = from;
@@ -35,6 +52,7 @@ namespace mbi.platform.drawing
             Unit = unit;
             TextAt = textAt;
             Role = role;
+            TextSide = Require.Defined(textSide, nameof(textSide));
         }
 
         /// <summary>The first of the two points the distance lies between.</summary>
@@ -58,23 +76,33 @@ namespace mbi.platform.drawing
         /// <summary>The unit of <see cref="Size"/>.</summary>
         public SizeUnit Unit { get; }
 
-        /// <summary>Where the text is placed, level over a leader from the middle of the line; null when it lies along the line's middle.</summary>
+        /// <summary>Where the text is placed, level over a leader from the middle of the line; null when it stands along the line, beside it.</summary>
         public Point2? TextAt { get; }
+
+        /// <summary>
+        /// The side of the dimension line the text stands on, up or down as the text reads (<see cref="DimensionTextSide"/>).
+        /// It is not used when <see cref="TextAt"/> is given.
+        /// </summary>
+        public DimensionTextSide TextSide { get; }
 
         /// <summary>The colour role of every part.</summary>
         public string Role { get; }
 
         // The furthest a line or a tick reaches past the points in the bounds: an extension line's 6 DIP past the dimension
         // line and half its 1 DIP, or a tick's 4 DIP along each axis and half its 1.6. Then the text with its halo, from an
-        // anchor that lies in the bounds. A size on the device adds to the reach and not to the world bounds.
+        // anchor Label.HaloDip off the line's middle, which lies in the bounds: the term is the halo's band, Label.HaloDip,
+        // and the anchor's lift, the same again. The box's diagonal alone covers the lift for a wide text, but a single
+        // character's box, as tall as it is wide, reaches past it at 3.5 DIP. A size on the device adds to the reach and not
+        // to the world bounds.
         internal override double DeviceReach(ViewTransform view)
             => Math.Max(view.PixelsOf(Math.Max(DimensionLayout.OvershootDip + DimensionLayout.LineWidthDip / 2,
                                                DimensionLayout.TickDip * Math.Sqrt(2) + DimensionLayout.TickWidthDip / 2), SizeUnit.Device),
-                       view.PixelsOf(Label.Reach(Text, Size), Unit) + view.PixelsOf(Label.HaloDip, SizeUnit.Device));
+                       view.PixelsOf(Label.Reach(Text, Size), Unit) + 2 * view.PixelsOf(Label.HaloDip, SizeUnit.Device));
 
         /// <summary>
         /// The polylines and the label that draw this dimension in <paramref name="view"/>, each carrying its entity:
-        /// extension lines, the dimension line, two ticks, a leader when the text is placed away, and the text with a halo.
+        /// extension lines, the dimension line, two ticks, a leader when the text is placed away, and the text with a halo,
+        /// standing beside the line on its <see cref="TextSide"/> or hanging level over its leader.
         /// The renderer, the hit test and a later export draw these.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="view"/> is null.</exception>
@@ -90,7 +118,7 @@ namespace mbi.platform.drawing
             double reach = DimensionLayout.OvershootDip * view.Dpi / 96 / Math.Min(view.Scale, view.ScaleUp);
             double far = Math.Max(Math.Max(Far(From), Far(To)), Math.Max(Far(ends.A), Far(ends.B)));
             if (far + reach > Scene.MostCoordinate) return new Primitive[0];
-            return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, Role, view);
+            return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, TextSide, Role, view);
         }
 
         // The shortest dimension, in metres, on either axis. Its ticks take their direction from the line's length on the
@@ -102,7 +130,8 @@ namespace mbi.platform.drawing
         private static readonly double LeastLength = Math.Sqrt(double.Epsilon) / ViewTransform.LeastScale;
 
         // The checks, each after the ones before it, then the bounds: the rectangle of the two points, the dimension line's
-        // two ends and the text's place. A text sized in metres adds its box, as a world-sized label's bounds hold its own.
+        // two ends and the text's place. A text sized in metres adds its box, as a world-sized label's bounds hold its own:
+        // about the line's middle, as its anchor stands Label.HaloDip, a device length, off it, within the box's reach.
         private static Bounds WorldBounds(Point2 from, Point2 to, double offset, string text, double size, SizeUnit unit,
                                           Point2? textAt, string role)
         {

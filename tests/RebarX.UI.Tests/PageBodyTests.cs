@@ -317,7 +317,7 @@ namespace RebarX.UI.Tests
                 // Design and code, ACI 315R-18 Part A: the code's minimum lap, which no column holds, first, then the engineer's columns.
                 Assert.Equal(new[]
                 {
-                    "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
+                    "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
                 }, Column(sections[0]));
@@ -707,6 +707,13 @@ namespace RebarX.UI.Tests
             public void Restore(IntPtr hwnd) { }
             public IntPtr Foreground() => IntPtr.Zero;
             public void Activate(IntPtr hwnd) { }
+
+            public IDisposable RouteKeys(Control window) => new NoRoute();
+
+            private sealed class NoRoute : IDisposable
+            {
+                public void Dispose() { }
+            }
         }
 
         private sealed class FrameApi : IWindowFrameApi

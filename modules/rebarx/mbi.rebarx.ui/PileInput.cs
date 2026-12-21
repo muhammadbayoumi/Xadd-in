@@ -100,6 +100,39 @@ namespace mbi.rebarx.ui
             return row == null ? string.Empty : Text(Cell(row, PileTables.Settings, column));
         }
 
+        /// <summary>
+        /// The project's bar sizes, mm, from the first Settings row's Bar sizes cell (<see cref="RebarXTables.BarSizes"/>; #1301
+        /// part a). Without a snapshot or a Settings row, or with a cell that is blank, as a workbook made before the column
+        /// reads, or holds an error, which the platform reports, it is the default list (<see cref="RebarXTables.DefaultBarSizes"/>).
+        /// Otherwise the cell is read as its check reads it (<see cref="RebarXTables.CheckBarSizes"/>): a number cell holds one
+        /// size, and a text cell is split at U+002C (comma) alone, each entry trimmed. The sizes come in the order typed, a size
+        /// repeated kept once at its first place, and an entry the check refuses is left out, so a cell with none accepted gives
+        /// an empty list: the check, not the reading, tells the user. Nothing else reads the list yet: a zone's Bar is still
+        /// checked by V-01 against the core's range (#1301 rule 5).
+        /// </summary>
+        /// <param name="settings">The Settings table as the platform read it; <c>null</c> when there is no snapshot.</param>
+        public static IReadOnlyList<double> BarSizes(TableSnapshot settings)
+        {
+            RowSnapshot row = settings == null ? null : settings.Rows.FirstOrDefault();
+            CellValue cell = row == null ? CellValue.Empty : row[RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.BarSizes)];
+            return cell.IsBlank || cell.Kind == CellKind.Error ? Sizes(CellValue.FromText(RebarXTables.DefaultBarSizes)) : Sizes(cell);
+        }
+
+        /// <summary>
+        /// The bar sizes a Bar sizes cell holds: each entry its check accepts (<see cref="RebarXTables.CheckBarSizes"/>), in the
+        /// order typed, a size repeated kept once at its first place.
+        /// </summary>
+        private static IReadOnlyList<double> Sizes(CellValue cell)
+        {
+            var sizes = new List<double>();
+            foreach (string entry in RebarXTables.BarSizeEntries(cell))
+            {
+                double size;
+                if (RebarXTables.IsBarSize(entry, out size) && !sizes.Contains(size)) sizes.Add(size);
+            }
+            return new ReadOnlyCollection<double>(sizes);
+        }
+
         /// <summary>The tables the read held, by table id, with the platform's own findings on each.</summary>
         internal IReadOnlyDictionary<string, TableSnapshot> Tables => _tables;
 

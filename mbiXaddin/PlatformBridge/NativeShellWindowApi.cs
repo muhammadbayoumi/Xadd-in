@@ -118,6 +118,9 @@ namespace mbiXaddin.PlatformBridge
         /// <inheritdoc/>
         public void Activate(IntPtr hwnd) => SetForegroundWindow(hwnd);
 
+        /// <inheritdoc/>
+        public IDisposable RouteKeys(System.Windows.Forms.Control window) => new NativeKeyRoute(window);
+
         private static bool TryRead(IntPtr monitor, out MonitorInfo info)
         {
             var mi = new MonitorInfoNative { cbSize = Marshal.SizeOf(typeof(MonitorInfoNative)) };

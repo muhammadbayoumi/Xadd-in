@@ -10,13 +10,15 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// RebarX's sheet 2 of a pile type as a platform <see cref="Sheet"/> (#1313, #1106 T5b part 1): A1 landscape, the
-    /// frame 10 mm in, the elevation in the left band, the three sections at 1:10 in the middle column, and the blocks in a
-    /// 150 mm column at the right, as the owner agreed it on #1230. The places that are still open are reserved
-    /// (<see cref="Slots"/>): the main bars left of the elevation, a details slot beside each section, and the pile head's
-    /// and the pile toe's details in the top row. Nothing is drawn in them.
+    /// frame 10 mm in, the main bars in the left band, the elevation beside them, the three sections at 1:10 in the middle
+    /// column, and the blocks in a 150 mm column at the right, as the owner agreed it on #1230. The main bars are a viewport
+    /// of their own (<see cref="MainBarsSlot"/>, drawn by <see cref="MainBarsScene"/>: #1314 part a, sheet 2 rev 7), no
+    /// longer a reserved slot. The places that are still open are reserved (<see cref="Slots"/>): a details slot beside
+    /// each section, and the pile head's and the pile toe's details in the top row. Nothing is drawn in them.
     /// <para>
     /// Every place is read from the builders of the agreed pages, cited where it is used: "s2" is
-    /// docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 6), "s11" docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py
+    /// docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 6; rev 7, the owner's reference page, for its main bars,
+    /// s2:651-682), "s11" docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py
     /// (step 11), "blk" docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py, and "s3"
     /// docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py. A value the builders compute is the one they print for
     /// "example-p1-whole-mm", the case they draw (rev 6 run, 2026-12-21). The builders' y runs down from the sheet's top;
@@ -31,7 +33,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The elevation's viewport's id.</summary>
         public const string ElevationId = "elevation";
 
-        /// <summary>The main bars' slot, left of the elevation (#1230 -7902353891).</summary>
+        /// <summary>
+        /// The main bars' viewport's id: the column left of the elevation (#1230 -7902353891), a reserved slot until #1314
+        /// part a drew it. The layout still keeps its box under this name, so no other viewport takes it.
+        /// </summary>
         public const string MainBarsSlot = "main-bars";
 
         /// <summary>DETAIL: PILE HEAD's slot, at the top of the middle column (#1230 -7904392836, note 5).</summary>
@@ -184,7 +189,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
-        /// the elevation and one section per cut (<see cref="PileSections.Cuts"/>), each at the builders' scale and place.
+        /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
+        /// one section per cut (<see cref="PileSections.Cuts"/>), each at the builders' scale and place.
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
@@ -229,6 +235,12 @@ namespace mbi.rebarx.ui.drawing
             Scene elevation = ElevationScene.Draw(type, version, exaggeration);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ElevationRatio, elevation.VerticalExaggeration, layout.CutOff))));
 
+            // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
+            // the same level as the elevation's, so each bar stands level with the part of the pile it fills (s2:652-653).
+            Bounds slot = layout.MainBars;
+            viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(type, version, exaggeration),
+                                              Placed(slot, ElevationRatio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
+
             for (int i = 0; i < layout.Cuts.Count; i++)
             {
                 SectionCut cut = layout.Cuts[i];
@@ -261,8 +273,9 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The reserved slots of a pile type's sheet 2, none printed: the main bars, DETAIL: PILE HEAD, DETAIL: PILE TOE, then
-        /// each section's details in the cuts' order.
+        /// The reserved slots of a pile type's sheet 2, none printed: DETAIL: PILE HEAD, DETAIL: PILE TOE, then each
+        /// section's details in the cuts' order. The main bars (<see cref="MainBarsSlot"/>) are no longer among them: they
+        /// are drawn, in the viewport of that id, whose box the layout keeps apart from the slots.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         /// <exception cref="InvalidOperationException">The sections do not fit the middle column.</exception>
@@ -382,6 +395,7 @@ namespace mbi.rebarx.ui.drawing
         private sealed class Layout
         {
             public Bounds Elevation;
+            public Bounds MainBars;
             public Point2 CutOff;
             public IReadOnlyList<SectionCut> Cuts;
             public List<Bounds> Sections;
@@ -416,6 +430,9 @@ namespace mbi.rebarx.ui.drawing
 
                 var layout = new Layout
                 {
+                    // The main bars' box, their viewport's since #1314 part a: from the frame to half the 6 mm gap before the elevation
+                    // (s2:567-569). No longer a slot, it is still a box no other drawing may take: Boxes() keeps it under the viewport's name.
+                    MainBars = new Bounds(inside.MinX, inside.MinY, mainBarsRight + MainBarsGap / 2, inside.MaxY),
                     Elevation = new Bounds(mainBarsRight + MainBarsGap / 2, inside.MinY, middleX - MiddleGap / 2, inside.MaxY),
                     // The cut-off TOP + CAP_BAND under the frame's top (s11:360, step 10's :94).
                     CutOff = new Point2(elevationX + ElevationAxis, up(Margin + RoomTop + Room - CageHeight(type))),
@@ -425,7 +442,6 @@ namespace mbi.rebarx.ui.drawing
                     Sections = new List<Bounds>(),
                     Slots = new List<SheetSlot>
                     {
-                        new SheetSlot(MainBarsSlot, new Bounds(inside.MinX, inside.MinY, mainBarsRight + MainBarsGap / 2, inside.MaxY)),
                         new SheetSlot(HeadDetailSlot, new Bounds(middleX, up(y + RowHeight), middleX + HeadWidth, up(y + RowHeight - HeadHeight))),
                         new SheetSlot(ToeDetailSlot, new Bounds(middleX + HeadWidth + ToeGap, up(y + RowHeight),
                                                                 middleX + HeadWidth + ToeGap + ToeWidth, up(y + RowHeight - ToeHeight))),
@@ -460,10 +476,11 @@ namespace mbi.rebarx.ui.drawing
                 return right;
             }
 
-            // Every box the sheet prints in or keeps, the paper space aside: the elevation, the sections, the slots and the blocks column.
+            // Every box the sheet prints in or keeps, the paper space aside: the main bars, the elevation, the sections, the slots and
+            // the blocks column. The main bars' box is named as their viewport (MainBarsSlot): Slots leaves it out, so Of draws in it.
             public IReadOnlyList<(string Id, Bounds Paper)> Boxes()
             {
-                var boxes = new List<(string, Bounds)> { (ElevationId, Elevation) };
+                var boxes = new List<(string, Bounds)> { (ElevationId, Elevation), (MainBarsSlot, MainBars) };
                 for (int i = 0; i < Cuts.Count; i++) boxes.Add((SectionId(Cuts[i]), Sections[i]));
                 boxes.AddRange(Slots.Select(s => (s.Id, s.Paper)));
                 boxes.Add(("blocks", BlocksColumn));

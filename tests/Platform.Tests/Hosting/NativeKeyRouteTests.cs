@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.window;
+using mbiXaddin.PlatformBridge;
+using Oxygen.Tokens;
+using Platform.Tests.Editing;
+using Platform.Tests.Window;
+using Xunit;
+
+namespace Platform.Tests.Hosting
+{
+    /// <summary>
+    /// #1332: the shell window is modeless on Excel's thread, and Excel's loop keeps every keystroke it pumps for itself,
+    /// so a digit typed into a focused cell went to the worksheet cell behind the window. <see cref="PumpLikeExcel"/> is
+    /// that loop: it dispatches every message but the keys, which it keeps. A window on it gets its keys only through
+    /// <see cref="NativeKeyRoute"/>, which the shell window holds while it is active. Keys are posted to the thread's
+    /// focused window, as Windows posts a typed key, and a typed key is WM_KEYDOWN: its WM_CHAR is TranslateMessage's.
+    /// </summary>
+    public class NativeKeyRouteTests
+    {
+        private const int WM_KEYDOWN = 0x0100;
+        private const int WM_KEYUP = 0x0101;
+        private const int WM_CHAR = 0x0102;
+        private const int WM_KEYFIRST = 0x0100;
+        private const int WM_KEYLAST = 0x0109;
+        private const int WM_LBUTTONDOWN = 0x0201;
+        private const int WM_LBUTTONUP = 0x0202;
+        private const int MK_LBUTTON = 0x0001;
+        private const int PM_NOREMOVE = 0;
+        private const int PM_REMOVE = 1;
+
+        private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
+        {
+            new ColumnSpec("Pile", ColumnType.Text, true),
+            new ColumnSpec("Length", ColumnType.Number, false),
+        }, new TableSheetLayout("Piles"));
+
+        // A cell's editor: its text, the keys WinForms' pre-processing showed it (ProcessCmdKey runs only there), the keys
+        // dispatched to it, and F2, which its ProcessCmdKey handles, so F2 must never be dispatched too.
+        private sealed class Cell : TextBox
+        {
+            public readonly List<Keys> Commands = new List<Keys>();
+            public readonly List<Keys> Dispatched = new List<Keys>();
+            public bool ThrowOnF3;
+
+            protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+            {
+                Commands.Add(keyData);
+                if (keyData == Keys.F3 && ThrowOnF3) throw new InvalidOperationException("F3 failed");
+                if (keyData == Keys.F2) return true;
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            protected override void OnKeyDown(KeyEventArgs e)
+            {
+                Dispatched.Add(e.KeyCode);
+                base.OnKeyDown(e);
+            }
+        }
+
+        /// <summary>A shell window on the real route, owned by a form standing in for Excel, with a cell two panels deep.</summary>
+        private static void WithShell(Action<Form, ShellWindow, Cell> act)
+        {
+            Sta.Run(() =>
+            {
+                using (var owner = new Form { ShowInTaskbar = false })
+                using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 300, 200))
+                {
+                    var cell = new Cell { Dock = DockStyle.Top };
+                    var inner = new Panel { Dock = DockStyle.Fill };
+                    inner.Controls.Add(cell);
+                    var outer = new Panel();
+                    outer.Controls.Add(inner);
+                    window.SetContent(outer);
+                    owner.Show();
+                    window.ShowOwned();
+                    PumpLikeExcel();
+                    cell.Focus();
+                    Assert.Equal(cell.Handle, GetFocus());
+                    act(owner, window, cell);
+                }
+            });
+        }
+
+        [Fact]
+        public void Without_a_route_the_host_loop_takes_the_keys_typed_into_a_modeless_window()
+        {
+            // The symptom as it was: the keys never reach the focused box, the host's loop has them.
+            Sta.Run(() =>
+            {
+                using (var owner = new Form { ShowInTaskbar = false })
+                using (var window = new Form { ShowInTaskbar = false })
+                {
+                    var cell = new Cell();
+                    window.Controls.Add(cell);
+                    window.Show(owner);
+                    cell.Focus();
+
+                    List<int> taken = Type("15");
+
+                    Assert.Equal(string.Empty, cell.Text);
+                    Assert.Contains(WM_KEYDOWN, taken);
+                }
+            });
+        }
+
+        [Fact]
+        public void A_shell_window_gets_the_keys_typed_into_a_cell_nested_in_it()
+        {
+            WithShell((owner, window, cell) =>
+            {
+                List<int> taken = Type("15");
+                taken.AddRange(Press(Keys.Enter));
+
+                Assert.Equal("15", cell.Text);
+                Assert.Contains(Keys.Enter, cell.Commands);
+                Assert.Empty(taken);
+            });
+        }
+
+        [Fact]
+        public void A_key_its_ProcessCmdKey_handled_is_not_dispatched_too()
+        {
+            WithShell((owner, window, cell) =>
+            {
+                Assert.Empty(Press(Keys.F2));
+                Assert.Empty(Press(Keys.F4));
+
+                Assert.Contains(Keys.F2, cell.Commands);
+                Assert.DoesNotContain(Keys.F2, cell.Dispatched);
+                Assert.Contains(Keys.F4, cell.Dispatched);
+            });
+        }
+
+        [Fact]
+        public void Keys_aimed_at_the_owner_stay_with_the_host_loop()
+        {
+            // Excel's own keys still work while Excel is active: a key to the owner is left to its loop untouched.
+            WithShell((owner, window, cell) =>
+            {
+                Post(owner.Handle, WM_KEYDOWN, '7');
+                Post(owner.Handle, WM_CHAR, '7');
+                List<int> taken = PumpLikeExcel();
+
+                Assert.Equal(new[] { WM_KEYDOWN, WM_CHAR }, taken);
+            });
+        }
+
+        [Fact]
+        public void A_deactivated_shell_window_leaves_its_keys_to_the_loop_until_it_is_active_again()
+        {
+            WithShell((owner, window, cell) =>
+            {
+                Assert.True(window.ContainsFocus);
+                owner.Activate();
+                PumpLikeExcel();
+                Assert.False(window.ContainsFocus);
+
+                // Typed at the window's own cell while Excel is active: Excel's loop keeps it, as before #1332.
+                Post(cell.Handle, WM_KEYDOWN, (int)Keys.D3);
+                List<int> taken = PumpLikeExcel();
+                Assert.Equal(string.Empty, cell.Text);
+                Assert.Contains(WM_KEYDOWN, taken);
+
+                window.Activate();
+                PumpLikeExcel();
+                cell.Focus();
+                Assert.Empty(Type("4"));
+                Assert.Equal("4", cell.Text);
+            });
+        }
+
+        [Fact]
+        public void A_disposed_route_hands_the_same_window_back_to_the_loop()
+        {
+            Sta.Run(() =>
+            {
+                using (var window = new Form { ShowInTaskbar = false })
+                {
+                    var cell = new Cell();
+                    window.Controls.Add(cell);
+                    window.Show();
+                    cell.Focus();
+                    var route = new NativeKeyRoute(window);
+                    Assert.True(route.IsRouting);
+                    Assert.Empty(Type("1"));
+                    Assert.Equal("1", cell.Text);
+
+                    route.Dispose();
+                    Assert.False(route.IsRouting);
+                    route.Dispose();
+
+                    List<int> taken = Type("2");
+                    Assert.Equal("1", cell.Text);
+                    Assert.Contains(WM_KEYDOWN, taken);
+                }
+            });
+            Assert.Throws<ArgumentNullException>(() => new NativeKeyRoute(null));
+        }
+
+        [Fact]
+        public void A_key_that_throws_is_reported_and_never_reaches_Windows()
+        {
+            var reports = new List<string>();
+            Action<string, Exception> before = NativeKeyRoute.Failed;
+            try
+            {
+                NativeKeyRoute.Failed = (message, ex) => reports.Add(ex.Message);
+                WithShell((owner, window, cell) =>
+                {
+                    cell.ThrowOnF3 = true;
+                    Assert.Empty(Press(Keys.F3));
+                    Assert.Equal(new[] { "F3 failed" }, reports);
+
+                    // A reporter that throws is itself caught: the loop goes on, and the next key arrives.
+                    NativeKeyRoute.Failed = (message, ex) => { throw new InvalidOperationException("reporter"); };
+                    Assert.Empty(Press(Keys.F3));
+                    Assert.Empty(Type("5"));
+                    Assert.Equal("5", cell.Text);
+                });
+            }
+            finally
+            {
+                NativeKeyRoute.Failed = before;
+            }
+        }
+
+        [Fact]
+        public void A_route_left_live_in_an_unloaded_domain_is_unhooked_with_it()
+        {
+            // Before the fix the test host crashed here with AppDomainUnloadedException (#1337, risk SHOULD-2).
+            Sta.Run(() =>
+            {
+                AppDomain child = AppDomain.CreateDomain("route-unload", null, AppDomain.CurrentDomain.SetupInformation);
+                child.DoCallBack(LeakARoute);
+                AppDomain.Unload(child);
+
+                using (var window = new Form { ShowInTaskbar = false })
+                {
+                    var cell = new Cell();
+                    window.Controls.Add(cell);
+                    window.Show();
+                    cell.Focus();
+                    Assert.Contains(WM_KEYDOWN, Type("9"));
+                }
+            });
+        }
+
+        private static void LeakARoute()
+        {
+            var window = new Form { ShowInTaskbar = false };
+            IntPtr unused = window.Handle;
+            GC.KeepAlive(new NativeKeyRoute(window));
+        }
+
+        [Fact]
+        public void Digits_typed_into_a_clicked_table_cell_reach_the_table_on_Enter()
+        {
+            // The owner's case (#1332): click a cell of a table in the shell window, type 1500, press Enter.
+            Sta.Run(() =>
+            {
+                var store = new InMemoryTableStore(TextHasher.Instance);
+                store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), new[]
+                {
+                    new[] { CellValue.FromText("A-01"), CellValue.FromNumber(12) },
+                    new[] { CellValue.FromText("A-02"), CellValue.FromNumber(14) },
+                });
+                var edits = new EditService(new[] { Piles }, new GateStore(store), TextHasher.Instance);
+                edits.Reload();
+
+                using (var owner = new Form { ShowInTaskbar = false })
+                using (var viewWindow = new ShellWindow(new FakeShellWindowApi(), owner.Handle, 600, 400))
+                using (var view = new WindowView(viewWindow, WindowTheme.From(PackRegistry.ClayLight), new DrawnFrameTests.FakeApi(), new ControlThemes()))
+                using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 600, 400) { Size = new Size(900, 500) })
+                {
+                    IntPtr unused = viewWindow.Handle;
+                    TableView table = view.CreateTable(Piles);
+                    table.Dock = DockStyle.Fill;
+                    var page = new Panel();
+                    page.Controls.Add(table);
+                    window.SetContent(page);
+                    table.Bind(edits.Current.Tables[Piles.TableId]);
+                    using (TableEdits.Attach(table, edits, Piles.TableId))
+                    {
+                        owner.Show();
+                        window.ShowOwned();
+                        PumpLikeExcel();
+
+                        TableEditor grid = table.Editor;
+                        Rectangle length = grid.GetCellDisplayRectangle(grid.Columns["Length"].Index, 0, false);
+                        Assert.False(length.IsEmpty);
+                        IntPtr at = (IntPtr)(((length.Y + length.Height / 2) << 16) | (length.X + length.Width / 2));
+                        PostMessage(grid.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at);
+                        PostMessage(grid.Handle, WM_LBUTTONUP, IntPtr.Zero, at);
+                        PumpLikeExcel();
+                        Assert.Equal(0, grid.CurrentCell.RowIndex);
+                        Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+                        Assert.True(grid.ContainsFocus);
+
+                        List<int> taken = Type("1500");
+                        Assert.True(grid.IsCurrentCellInEditMode);
+                        Assert.Equal("1500", grid.EditingControl.Text);
+                        taken.AddRange(Press(Keys.Enter));
+
+                        Assert.Empty(taken);
+                        Assert.False(grid.IsCurrentCellInEditMode);
+                        Assert.Equal(CellValue.FromNumber(1500), store.Read(Piles).Snapshot.Rows[0]["Length"]);
+                        Assert.Equal(CellValue.FromNumber(14), store.Read(Piles).Snapshot.Rows[1]["Length"]);
+                    }
+                }
+            });
+        }
+
+        private sealed class ControlThemes : IControlThemeApi
+        {
+            public void SetDarkParts(IntPtr hwnd, bool dark)
+            {
+            }
+
+            public void SetDarkField(IntPtr hwnd, bool dark)
+            {
+            }
+        }
+
+        // Each digit as a typed key, WM_KEYDOWN then WM_KEYUP to the focused window: its WM_CHAR is TranslateMessage's.
+        private static List<int> Type(string digits)
+        {
+            var taken = new List<int>();
+            foreach (char c in digits) taken.AddRange(Press((Keys)c));
+            return taken;
+        }
+
+        private static List<int> Press(Keys key)
+        {
+            // The release goes where the focus is once the press is handled, as Windows sends it: Enter can close the editor.
+            Post(GetFocus(), WM_KEYDOWN, (int)key);
+            List<int> taken = PumpLikeExcel();
+            Post(GetFocus(), WM_KEYUP, (int)key);
+            taken.AddRange(PumpLikeExcel());
+            return taken;
+        }
+
+        // lParam as Windows sets it for a typed key: a repeat count of 1, and for a release the previous-state and
+        // transition bits, without which TranslateMessage reads a release as a second press.
+        private static void Post(IntPtr hwnd, int message, int wParam)
+        {
+            IntPtr lParam = message == WM_KEYUP ? new IntPtr(unchecked((int)0xC0000001)) : new IntPtr(1);
+            Assert.True(PostMessage(hwnd, message, new IntPtr(wParam), lParam));
+        }
+
+        /// <summary>
+        /// Excel's loop, as far as keys go: every message but a key is dispatched; the keys it keeps. Each pass first only
+        /// looks at the next message (PM_NOREMOVE), as Excel's loop does, so a route that handled a peeked key would type
+        /// it twice.
+        /// </summary>
+        private static List<int> PumpLikeExcel()
+        {
+            var taken = new List<int>();
+            Msg msg;
+            while (PeekMessage(out msg, IntPtr.Zero, 0, 0, PM_NOREMOVE) && PeekMessage(out msg, IntPtr.Zero, 0, 0, PM_REMOVE))
+            {
+                if (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST)
+                {
+                    taken.Add(msg.message);
+                    continue;
+                }
+
+                TranslateMessage(ref msg);
+                DispatchMessage(ref msg);
+            }
+
+            return taken;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Msg
+        {
+            public IntPtr hwnd;
+            public int message;
+            public IntPtr wParam;
+            public IntPtr lParam;
+            public int time;
+            public int ptX;
+            public int ptY;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PeekMessage(out Msg msg, IntPtr hwnd, uint filterMin, uint filterMax, uint remove);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TranslateMessage(ref Msg msg);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr DispatchMessage(ref Msg msg);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetFocus();
+    }
+}

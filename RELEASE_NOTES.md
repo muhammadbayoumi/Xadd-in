@@ -14,8 +14,14 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
+## Unreleased
+
+- In RebarX's window, Settings has a Bar sizes list: the bar sizes the project uses, separated by commas, starting with 8, 10, 12, 16, 20, 25, 32 and 40 mm. An entry that is not a whole number of millimetres from 4 to 60 is marked.
+- In RebarX, sheet 2 now draws the main bars beside the elevation: each bar at the elevation's scale with its mark, count, size and length, and each lap with its length.
+
 ## 1.0.1.90
 
+- In the RebarX window, what you type into a table cell now goes into the cell. Before, the keys went to the Excel cell behind the window.
 - In RebarX's window, the Settings page now takes typing: click a value, type, and press Enter, and the value is written to the Settings sheet. A value the sheet would refuse stays in the window with the reason on its tooltip.
 - Arabic names now print correctly in exported PDF sheets: their letters are joined and read right to left, with Latin marks and numbers on the same line kept in order.
 - In RebarX, Choose element › Pile now also creates three empty tables for the drawing sheet's blocks: Parties, Revisions and References.

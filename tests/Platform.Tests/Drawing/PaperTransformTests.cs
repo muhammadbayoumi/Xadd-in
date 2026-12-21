@@ -158,7 +158,8 @@ namespace Platform.Tests.Drawing
         {
             PaperTransform paper = PaperTransform.AtRatio(Viewport, 50, 1, new Point2(0, 0));
             IReadOnlyList<Primitive> parts = DimensionLayout.Parts(new EntityRef("pile", "P1"), new Point2(0, 0), new Point2(2, 0), 0,
-                                                                   "2000", 2.5, SizeUnit.Paper, null, "drawing.annotation", paper.View);
+                                                                   "2000", 2.5, SizeUnit.Paper, null, DimensionTextSide.Above,
+                                                                   "drawing.annotation", paper.View);
 
             // The tick at from rises to the right on paper, 4 DIP = 1.06 mm along each axis.
             var tick = Assert.IsType<Polyline>(parts[1]);

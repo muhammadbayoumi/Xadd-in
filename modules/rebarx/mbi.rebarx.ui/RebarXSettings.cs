@@ -50,11 +50,14 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static IReadOnlyList<RecordSection> Sections { get; } = new[]
         {
-            // The engineer's: the code's minimum lap, which no column holds, first. Bar sizes, which the lists task adds, joins here.
+            // The engineer's: the code's minimum lap, which no column holds, first.
             new RecordSection(DesignTitle, DesignLine, new[]
             {
                 RecordRow.Fixed(MinimumLapLabel, MinimumLapValue, MinimumLapUnit, MinimumLapSource),
                 Row(PileTables.BarShapeReference),
+                // The project's bar sizes (#1301, part a), after the standard its bars' shapes are read from: the study's order
+                // (docs/rebarx/pages/2026-12-21-data-entry/build.py). Its Source is blank until #296 writes the window's words.
+                Row(RebarXTables.BarSizes),
                 Row(PileTables.LapLongitudinal, LapSource),
                 Row(PileTables.LapSpiral, LapSource),
                 Row(PileTables.LapRing, "The engineer; a welded ring takes its weld"),
