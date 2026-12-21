@@ -26,12 +26,12 @@ namespace mbi.platform.drawing
         }
 
         // Whether any of the control is inside the panel's client area: its bounds, carried up to the panel's coordinates.
+        // WinForms asks only for a control inside the panel.
         private bool Shows(Control control)
         {
             Rectangle bounds = control.Bounds;
-            Control above = control.Parent;
-            for (; above != null && above != this; above = above.Parent) bounds.Offset(above.Location);
-            return above == this && ClientRectangle.IntersectsWith(bounds);
+            for (Control above = control.Parent; above != null && above != this; above = above.Parent) bounds.Offset(above.Location);
+            return ClientRectangle.IntersectsWith(bounds);
         }
     }
 }

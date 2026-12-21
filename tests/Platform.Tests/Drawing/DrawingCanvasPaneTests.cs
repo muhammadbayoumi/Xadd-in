@@ -99,6 +99,30 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        [Fact]
+        public void A_canvas_in_a_box_in_the_pane_is_placed_by_the_box()
+        {
+            // The pane's client area is 183 px high once its scroll bars show. A canvas 20 px down a box at 170 starts at 190,
+            // out of view, though its own top (20) alone would say it shows; at the box's top it starts at 170, in view.
+            using (var form = new Form { ClientSize = new Size(300, 200), ShowInTaskbar = false })
+            using (var pane = new ScrollTo { Dock = DockStyle.Fill })
+            using (var box = new Panel())
+            using (var canvas = new DrawingCanvas())
+            {
+                form.Controls.Add(pane);
+                pane.Controls.Add(box);
+                box.Bounds = new Rectangle(0, 170, 300, 500);
+                box.Controls.Add(canvas);
+                canvas.Bounds = new Rectangle(0, 20, 300, 400);
+                // the handles, parent first, so WinForms' own placing of an out-of-view control has screens to work from
+                foreach (Control made in new Control[] { form, pane, box, canvas }) Assert.NotEqual(IntPtr.Zero, made.Handle);
+                Assert.NotEqual(pane.DisplayRectangle.Location, pane.To(canvas));
+
+                canvas.Bounds = new Rectangle(0, 0, 300, 400);
+                Assert.Equal(pane.DisplayRectangle.Location, pane.To(canvas));
+            }
+        }
+
         // ---------- the paper's cap ----------
 
         [Theory]
