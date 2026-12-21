@@ -22,7 +22,8 @@ namespace mbi.platform.drawing.pdf
     /// <see cref="Polygon.FillOpacity"/>, as on screen, so what is under it shows; a white fill is not written. A hatch
     /// is <see cref="Hatching.Lines"/> in the viewport's <see cref="PaperTransform.View"/>.</item>
     /// <item>Text is written through <see cref="PdfContent.ShowText"/> in the sheet's font subset, a line at a time, its box
-    /// laid out from the font's ascent, descent and advances; a halo is a white box round it.</item>
+    /// laid out from the font's ascent, descent and advances; a halo is a white box round it. Each line is first put in
+    /// display order with its Arabic letters shaped (<see cref="VisualText.Of"/>, #1265).</item>
     /// </list>
     /// </summary>
     public static class SheetPdf
@@ -42,7 +43,8 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>
         /// Every text the sheet writes, in the order it is written and without line feeds: what the sheet's font subset is
-        /// made of (<see cref="FontSubset.Of"/>). Text left out of the page is left out here too.
+        /// made of (<see cref="FontSubset.Of"/>). Text left out of the page is left out here too. Each line is as it is
+        /// written, in display order with its Arabic letters shaped (<see cref="VisualText.Of"/>).
         /// </summary>
         /// <param name="sheet">The sheet.</param>
         /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
@@ -322,8 +324,9 @@ namespace mbi.platform.drawing.pdf
             // box grown by Label.HaloDip on every side, filled in the paper's colour under the text.
             private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, bool halo, double gray)
             {
-                // A carriage return alone breaks the line too: ShowText refuses one inside a line.
-                string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                // A carriage return alone breaks the line too: ShowText refuses one inside a line. Each line is written in
+                // display order, its Arabic letters shaped, as ShowText lays its glyphs left to right (#1265).
+                string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').Select(VisualText.Of).ToArray();
                 if (font == null)
                 {
                     foreach (string line in lines.Where(line => !string.IsNullOrWhiteSpace(line))) Texts.Append(line);
