@@ -20,5 +20,15 @@ namespace mbi.platform.drawing
 
         /// <summary>The lines between a grid reference's fields in the frame's margin (ISO 5457).</summary>
         public const string Grid = "drawing.sheet.grid";
+
+        /// <summary>The paper's edge, drawn on screen only (<see cref="SheetScene"/>); the PDF page is the paper itself.</summary>
+        public const string Paper = "drawing.sheet.paper";
+
+        /// <summary>
+        /// A north arrow's or a scale bar's parts in <see cref="SheetScene"/>. No palette names it, so it draws in the
+        /// palette's ink, as the screen and the PDF draw a symbol; only the north arrow's head shows as a 35 % wash on screen
+        /// (a Solid polygon), where the PDF fills it in full ink, until #1271/#1257.
+        /// </summary>
+        public const string Symbol = "drawing.sheet.symbol";
     }
 }
