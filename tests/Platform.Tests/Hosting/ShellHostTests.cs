@@ -311,8 +311,11 @@ namespace Platform.Tests.Hosting
             public IShellContent ShownBodies;
             public ShellViewInfo ShownInfo;
             public readonly List<ShellViewInfo> Redraws = new List<ShellViewInfo>();
+            public readonly List<string> TabsOpened = new List<string>();
 
             public Control Root => RootControl;
+
+            public void OpenTab(string tabId) => TabsOpened.Add(tabId);
 
             public IWindowFrame Frame => FrameHook;
 

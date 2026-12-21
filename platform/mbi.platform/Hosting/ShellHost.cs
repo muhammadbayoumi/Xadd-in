@@ -307,6 +307,16 @@ namespace mbi.platform.hosting
             }
         }
 
+        // A content asks for one of its tabs (#1287): only a window still held, as Redraw, inside the window's DPI context.
+        private void ShowTab(Session session, string tabId)
+        {
+            Session held;
+            if (tabId == null || session == null || session.View == null) return;
+            if (!_sessions.TryGetValue(session.Window, out held) || !ReferenceEquals(held, session)) return;
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpi))
+                session.View.OpenTab(tabId);
+        }
+
         private static ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook, ShellAccount account)
             => new ShellViewInfo(productName, glyph, workbook.DisplayName, account);
 
@@ -424,7 +434,7 @@ namespace mbi.platform.hosting
             }
         }
 
-        private sealed class ShellContext : IShellContext
+        private sealed class ShellContext : IShellContext, IShellTabs
         {
             private readonly ShellHost _host;
 
@@ -452,6 +462,8 @@ namespace mbi.platform.hosting
             public IShellView View { get; set; }
 
             public void Redraw() => _host.Redraw(Session);
+
+            public void ShowTab(string tabId) => _host.ShowTab(Session, tabId);
 
             public TableView CreateTable(TableSchema schema)
             {

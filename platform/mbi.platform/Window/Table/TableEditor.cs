@@ -294,6 +294,8 @@ namespace mbi.platform.window
             {
                 _rebinding = was;
             }
+            // The «*» row stays last, or a blank one follows the row it was (#1285 rule 6).
+            KeepNewRowLine();
         }
 
         /// <summary>The row the table holds under this key, or <c>null</c>.</summary>

@@ -38,6 +38,15 @@ namespace mbi.rebarx.ui
     /// <para>
     /// The side pane's Drawing tab shows a pile type's elevation and sections, drawn from the tables read
     /// (<see cref="RebarXDrawingTab"/>, T6b of #1167): Pile types, Cage and Piles open with it; the first open has no tab.
+    /// A Calculate that writes the BBS opens it, so the user sees that the pane has content (#1287).
+    /// </para>
+    /// <para>
+    /// The window takes data (#1277 part 3, #1285) where the host gives its table store (<see cref="IWorkbookTableStore"/>)
+    /// and the press a workbook: one <see cref="EditService"/> over the seven tables writes what is typed in each table found
+    /// (<see cref="TableEdits"/>), each keyed table has its Add button, its «*» row and its empty state's words
+    /// (<see cref="RebarXWords"/>), Settings takes its values as Sets, and the store's change signal (150 ms, #139) brings
+    /// the sheet's changes into the tables, the counts and the Drawing tab with no Recognize. The wiring is per table view,
+    /// whatever page holds it and whatever rows it shows (#1285's comments). Without a store the window only reads, as before.
     /// </para>
     /// </summary>
     internal sealed class RebarXContent : IShellContent
@@ -125,6 +134,22 @@ namespace mbi.rebarx.ui
         private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
         // The Drawing tab's body: made when the window asks for it, and filled again at each Recognize.
         private readonly RebarXDrawingTab _drawing;
+        // What the window writes through (#1285): null where the host has no table store, or the press no workbook, and the
+        // window then only reads.
+        private readonly EditService _edits;
+        // The store's change signal, disposed with the content; null where there is none.
+        private readonly IDisposable _watch;
+        // Each table view's connection to the service, disposed with its view or with the content.
+        private readonly List<IDisposable> _attached = new List<IDisposable>();
+        // Asks the module whether this workbook has had its undo notice in this Excel session (#1285 rule 9): true once.
+        private readonly Func<bool> _claimUndoNotice;
+        // Whether the window has written in this content: the notice is asked for at the first write only.
+        private bool _wrote;
+        // The page that shows the undo notice, or null while none does.
+        private string _noticePage;
+        // A Recognize is reading the tables again: the service's reload is the Recognize's own read.
+        private bool _recognizing;
+        private bool _disposed;
 
         /// <summary>
         /// Reads RebarX's seven tables through <paramref name="reader"/>, as each Recognize does again; a null reader (a host
@@ -133,10 +158,13 @@ namespace mbi.rebarx.ui
         /// needs of the host and of the press (<see cref="RebarXCalculate"/>): each is null where there is none, and its item
         /// is then inactive. <paramref name="clock"/> gives the moment of a write; where none is given, it is the wall clock's.
         /// <paramref name="creation"/> is what Choose element creates through, null where the host has none; its item is then
-        /// inactive.
+        /// inactive. <paramref name="store"/> is what the window writes through (#1285): with it, a workbook and a hasher, the
+        /// tables take data; without one of them they only show. <paramref name="claimUndoNotice"/> answers true the first time
+        /// the window writes in this workbook in this Excel session (the module keeps it); null shows no notice.
         /// </summary>
         internal RebarXContent(IShellContext context, ITableReader reader, IResultSheets sheets = null, IContentHasher hasher = null,
-                               WorkbookRef workbook = null, Func<DateTimeOffset> clock = null, IWorkbookTableCreation creation = null)
+                               WorkbookRef workbook = null, Func<DateTimeOffset> clock = null, IWorkbookTableCreation creation = null,
+                               IWorkbookTableStore store = null, Func<bool> claimUndoNotice = null)
         {
             _context = context;
             _reader = reader;
@@ -151,6 +179,17 @@ namespace mbi.rebarx.ui
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
                 ButtonEmphasis.Primary);
             _reads = ReadAll();
+            _claimUndoNotice = claimUndoNotice;
+            // One service per window, after the open's read (#1285 rule 2); none where the host cannot write.
+            if (store != null && workbook != null && hasher != null)
+            {
+                _edits = new EditService(RebarXTables.All, store.StoreFor(workbook), hasher);
+                _edits.Reload();
+                _edits.ModelChanged += OnModelChanged;
+                // Live follow (rule 10): the store's own debounce (150 ms); the reads are posted through the window's
+                // dispatcher, never run inside the store's signal (#1282's gate, SHOULD-2). No dispatcher, no window to follow.
+                if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
+            }
             BuildContent();
         }
 
@@ -179,6 +218,9 @@ namespace mbi.rebarx.ui
         }
 
         public WindowContent Content { get; private set; }
+
+        /// <summary>The seven tables as they were read last, for tests: at the open, at each Recognize, and as the service follows them.</summary>
+        internal IReadOnlyDictionary<TableSchema, ReadResult> Reads => _reads;
 
         /// <summary>
         /// The page's tables, read: one fills the page; Cage's three share it, each under its heading. A table the workbook
@@ -236,14 +278,31 @@ namespace mbi.rebarx.ui
         // RebarX's checks come with R4's later steps.
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
 
+        /// <summary>Stops following the workbook and detaches every table from the service.</summary>
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
+            _watch?.Dispose();
+            foreach (IDisposable attached in _attached.ToList()) attached.Dispose();
+            _attached.Clear();
+            if (_edits != null) _edits.ModelChanged -= OnModelChanged;
         }
 
         // Recognize, and Recognize again: reads the seven tables once more and shows what the workbook holds now, by the
-        // open's rule. The window's thread, from the press; the reads are synchronous there, as at the open.
+        // open's rule. The window's thread, from the press; the reads are synchronous there, as at the open. The service
+        // reads them again too (rule 11).
         private void Recognize()
         {
+            _recognizing = true;
+            try
+            {
+                _edits?.Reload();
+            }
+            finally
+            {
+                _recognizing = false;
+            }
             _reads = ReadAll();
             BuildContent();
             Refill();
@@ -293,7 +352,12 @@ namespace mbi.rebarx.ui
             // The window reads the item's words again when it redraws.
             _context?.Redraw();
 
-            if (write.Status == ResultSheetsWriteStatus.Written) return;
+            if (write.Status == ResultSheetsWriteStatus.Written)
+            {
+                // The side pane opens on the drawing of the tables just calculated, so the user sees it has content (#1287).
+                _context?.ShowTab(RebarXDrawingTab.TabId);
+                return;
+            }
             if (write.CutOffSheet != null)
             {
                 // The sheet is left as far as the write got, and the next press may refuse it: the owner's words say what to do
@@ -410,9 +474,114 @@ namespace mbi.rebarx.ui
                 view.ShowAsRecord(RebarXSettings.Sections);
             }
             ReadResult read = _reads[schema];
-            if (read.Found) view.Bind(read.Snapshot);
+            RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
+            bool takesData = read.Found && _edits != null;
+            if (read.Found)
+            {
+                view.Bind(read.Snapshot);
+                // A found table with no row says so in the owner's words (rule 5), and offers its Add where it can take one.
+                if (words != null)
+                    view.SetEmpty(words.Empty, null, takesData ? new PageAction(RebarXWords.AddActionId(schema.TableId), words.Add, null, new ButtonAction(view.AddRow, () => view.CanAddRow)) : null);
+            }
             else view.SetEmpty(Unread(schema, read), null, null);
+            if (takesData) Attach(view, schema, words);
             return view;
+        }
+
+        // The view takes data (rules 3, 4, 6 and 8): what is typed goes through the service, and the service's reads come back
+        // into it. A keyed table has its Add and its «*» row; Settings has neither. The connection goes with the view, which a
+        // Recognize replaces, or with the content.
+        private void Attach(TableView view, TableSchema schema, RebarXWords.TableWords words)
+        {
+            if (words != null)
+            {
+                view.SetAdd(words.Add);
+                view.ShowNewRowLine = true;
+            }
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId);
+            _attached.Add(attached);
+            view.Disposed += (s, e) =>
+            {
+                attached.Dispose();
+                _attached.Remove(attached);
+            };
+        }
+
+        // The store's signal, on Excel's thread: the service reads the changed tables from the window's own message handling
+        // (rule 10, as #1282's gate amends it). Null names no table: every table is read again.
+        private void TablesChanged(string tableId)
+        {
+            _context.Dispatcher.Post(() =>
+            {
+                if (_disposed) return;
+                if (tableId == null) _edits.MarkChanged(ChangeOrigin.Manual);
+                else _edits.MarkChanged(ChangeOrigin.Manual, tableId);
+                _edits.ReadChanged();
+            });
+        }
+
+        // The service read tables anew, after a write of the window's or a change in the sheet: the reads Calculate, the counts
+        // and the Drawing tab go by follow it, with no Recognize (rule 10); the views follow through their TableEdits. The
+        // window's first write in the workbook shows the undo notice (rule 9).
+        private void OnModelChanged(object sender, ModelChange change)
+        {
+            if (_disposed || _recognizing) return;
+            Dictionary<TableSchema, ReadResult> reads = _reads.ToDictionary(p => p.Key, p => p.Value);
+            foreach (string tableId in change.Tables)
+            {
+                TableSchema schema = RebarXTables.All.FirstOrDefault(s => string.Equals(s.TableId, tableId, StringComparison.Ordinal));
+                if (schema == null) continue;
+                TableSnapshot table;
+                reads[schema] = _edits.Current.Tables.TryGetValue(tableId, out table) ? ReadResult.Of(table) : ReadResult.Fail(WriteOutcome.Missing, null);
+            }
+            _reads = reads;
+            if (change.Origin == ChangeOrigin.Window && !_wrote)
+            {
+                _wrote = true;
+                ShowUndoNotice(change.Tables);
+            }
+            CountRows();
+            SetCalculateText();
+            _drawing.Refill(_reads);
+            _context?.Redraw();
+        }
+
+        // The tree's counts of rows, from the reads now: a page of one table counts its rows, as Page sets them.
+        private void CountRows()
+        {
+            foreach (KeyValuePair<string, IReadOnlyList<(TableSchema Schema, string Caption)>> page in PageTables)
+            {
+                if (page.Value.Count != 1 || page.Key == SettingsPage) continue;
+                WindowPage shown = Content.Page(page.Key);
+                if (shown == null) continue;
+                ReadResult read = _reads[page.Value[0].Schema];
+                shown.Count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
+            }
+        }
+
+        // The notice once per workbook in this Excel session, the module's to keep (Q3): on the page of the table written.
+        private void ShowUndoNotice(IReadOnlyList<string> tables)
+        {
+            string pageId = PageTables.Where(p => p.Value.Any(t => tables.Contains(t.Schema.TableId, StringComparer.Ordinal)))
+                                      .Select(p => p.Key).FirstOrDefault();
+            WindowPage page = pageId == null ? null : Content.Page(pageId);
+            // Asked only where a page can show it, so a write the tree does not show keeps the workbook's notice.
+            if (page == null || _claimUndoNotice == null || !_claimUndoNotice()) return;
+            _noticePage = pageId;
+            page.Show(UndoNotice());
+        }
+
+        private PageBanner UndoNotice() =>
+            new PageBanner(RebarXWords.UndoNoticeId, RebarXWords.UndoNoticeText, BannerKind.Info,
+                new[] { new PageAction(RebarXWords.UndoNoticeCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(CloseUndoNotice)) });
+
+        // Got it: the notice goes, and does not come back in this workbook.
+        private void CloseUndoNotice()
+        {
+            string pageId = _noticePage;
+            _noticePage = null;
+            if (pageId != null) Content.Page(pageId)?.Close(RebarXWords.UndoNoticeId);
+            _context?.Redraw();
         }
 
         private TableSnapshot SnapshotOf(TableSchema schema)
@@ -455,6 +624,8 @@ namespace mbi.rebarx.ui
             var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId),
                 actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) },
                 opensWithTab: opensWithTab, section: section);
+            // The undo notice stays on its page when a Recognize makes the pages again, until Got it.
+            if (_noticePage == id) page.Show(UndoNotice());
             if (tables.Count == 1 && id != SettingsPage)
             {
                 ReadResult read = _reads[tables[0].Schema];
