@@ -181,7 +181,8 @@ namespace mbi.platform.drawing.pdf
         /// Writes one line of text in the font subset, <paramref name="sizeMm"/> millimetres high, its baseline starting
         /// at (<paramref name="x"/>, <paramref name="y"/>) and turned <paramref name="angle"/> radians anticlockwise.
         /// Each code point is written as its glyph's number, so a reader draws the subset's glyph and copies back the
-        /// code point through the file's ToUnicode map.
+        /// code point through the file's ToUnicode map. The glyphs are laid left to right in the order given: right-to-left or
+        /// Arabic text is given in display order and shaped, as <see cref="VisualText.Of"/> gives it (#1265).
         /// </summary>
         /// <remarks>
         /// Named ShowText, after the PDF's text-showing operators (ISO 32000-1 9.4.3), since <see cref="Text"/> is the
