@@ -1,6 +1,8 @@
 """RebarX: the window next to concept v26 and the approved data entry page, screen by screen, and the gaps with their
-issues (#1289; #1357 part 2). Revision 2, 2026-12-21 evening; revision 1 (the morning's, built by this file's first
-version) stays beside it as rev-1.html, unchanged, linked from the strip at the top.
+issues (#1289; #1357 part 2). Revision 3, 2026-12-21 night, after PR #1375's gate; revisions 1 (morning) and 2
+(evening) stay beside it as rev-1.html and rev-2.html, unchanged, linked from the strip at the top. Revision 3 replaces
+the pictures: #1375's gate found the gallery's Drawing states drew on a bare canvas (Clay light's paper, 96 DPI) and
+Calculate inactive, where Excel draws the window's canvas at its DPI and Calculate active.
 
 The owner, 2026-12-21: «شكل اللوحة بعيد عن concept جدا خصوصا فى ادخال البيانات والعرض» (#1289), and after trying the
 path in Excel: «كمان شكل window بعيد تماما عن اللشكل فى concept» (#1357 -7913114203).
@@ -9,11 +11,11 @@ Pictures:
   concept-*.webp  concept v26 (docs/rebarx/pages/2026-12-16-piles-module-concept-v26/v26.html), as revision 1 took them;
   mock-a-cage.webp  the approved data entry page's mock A (docs/rebarx/pages/2026-12-21-data-entry, option A of Q1),
                  rendered by headless Edge at 2x in light (--blink-settings=preferredColorScheme=1), its Cage panel only;
-  now-*.webp       main at fa877f6b (#1367 merged) through the gallery's "data" states (PR #1375: RebarX given the host's
-                 store, so its pages take data, and the add-in's hashing, so the Drawing tab draws), Clay light,
+  r3-*.webp        main at 3ee8da68 (#1375 merged) through the gallery's "data" states (RebarX given the host's store,
+                 result sheets and hashing, its canvases the window's), Clay light,
                  1100x640 logical at 150 %, run on a hidden desktop (docs/platform/pages/2026-12-18-window-audit/
                  hidden-run.ps1), scaled to 1320 px wide;
-  today-*.webp     revision 1's, kept for rev-1.html.
+  now-*.webp       revision 2's, kept for rev-2.html; today-*.webp revision 1's, kept for rev-1.html.
 
 usage: python -I build.py <out folder> [<gallery shots folder> <mock folder>]
   With the two folders, the new pictures are copied in (the gallery's scaled to 1320 px); without them, the page is
@@ -28,16 +30,16 @@ OUT = sys.argv[1]
 SHOTS = os.path.join(OUT, "shots")
 
 NOW = {  # gallery capture -> name here
-    "RebarX-clay-light-no-element.png": "now-start.webp",
-    "RebarX-clay-light-data-pile-types.png": "now-pile-types.webp",
-    "RebarX-clay-light-data-new-pile-types.png": "now-pile-types-new.webp",
-    "RebarX-clay-light-data-cage.png": "now-cage.webp",
-    "RebarX-clay-light-data-new-cage.png": "now-cage-new.webp",
-    "RebarX-clay-light-data-piles.png": "now-piles.webp",
-    "RebarX-clay-light-data-pile-caps.png": "now-pile-caps.webp",
-    "RebarX-clay-light-data-settings.png": "now-settings.webp",
-    "RebarX-clay-light-data-drawing.png": "now-drawing.webp",
-    "RebarX-clay-light-data-sheet-2.png": "now-sheet-2.webp",
+    "RebarX-clay-light-no-element.png": "r3-start.webp",
+    "RebarX-clay-light-data-pile-types.png": "r3-pile-types.webp",
+    "RebarX-clay-light-data-new-pile-types.png": "r3-pile-types-new.webp",
+    "RebarX-clay-light-data-cage.png": "r3-cage.webp",
+    "RebarX-clay-light-data-new-cage.png": "r3-cage-new.webp",
+    "RebarX-clay-light-data-piles.png": "r3-piles.webp",
+    "RebarX-clay-light-data-pile-caps.png": "r3-pile-caps.webp",
+    "RebarX-clay-light-data-settings.png": "r3-settings.webp",
+    "RebarX-clay-light-data-drawing.png": "r3-drawing.webp",
+    "RebarX-clay-light-data-sheet-2.png": "r3-sheet-2.webp",
 }
 MOCK = {"mock-a-cage.png": "mock-a-cage.webp"}
 
@@ -54,34 +56,35 @@ if len(sys.argv) > 3:
 # The screens: (id, title, concept picture or None, mock A picture or None, today's pictures with their captions, text).
 SCREENS = [
     ("cage", "Cage", "concept-cage.webp", "mock-a-cage.webp",
-     [("now-cage.webp", "with the samples"), ("now-cage-new.webp", "a workbook just given its tables")],
+     [("r3-cage.webp", "with the samples"), ("r3-cage-new.webp", "a workbook just given its tables")],
      "Still the furthest screen. Today the three zone tables list every pile type at once, Type and No. typed on each "
      "row. Mock A, the approved page the owner pasted on #1357: the P1 · P2 · P3 row with the type's line (Ø, cover, "
      "cage length, piles), «Longitudinal zones» with «+ Add zone», units in every header, one italic From–to column, "
      "× at each row's end and «* New zone». Since revision 1: every table takes data (Add zone, the «*» row, ×, #1285), "
      "and the headings paint their names instead of red boxes (#1367). One type at a time is in flight (#1299)."),
     ("pile-types", "Pile types", "concept-pile-types.webp", None,
-     [("now-pile-types.webp", "with the samples"), ("now-pile-types-new.webp", "a workbook just given its tables")],
+     [("r3-pile-types.webp", "with the samples"), ("r3-pile-types-new.webp", "a workbook just given its tables")],
      "Takes data since revision 1: Add pile type above the table, the «*» row, ×; empty, it says «No pile types yet.» "
      "with its Add. Missing against v26: units in the headers, the results on each row (Steel per pile, Total (t), the "
      "Checks badge) and the typed / inherited / derived legend; the grid keeps Windows' blue selection and ▸ row header."),
-    ("piles", "Piles", "concept-piles.webp", None, [("now-piles.webp", "with the samples")],
+    ("piles", "Piles", "concept-piles.webp", None, [("r3-piles.webp", "with the samples")],
      "Close: Add pile, the «*» row and × came with #1285. Missing: units in the headers, × at each row's end (v26), the "
      "page's line on units, and the side pane's Plan tab."),
-    ("pile-caps", "Pile caps", None, None, [("now-pile-caps.webp", "with the samples")],
+    ("pile-caps", "Pile caps", None, None, [("r3-pile-caps.webp", "with the samples")],
      "Concept v26 draws no Pile caps page. Its table is a plain grid, as Piles' is, with the same gaps of look."),
-    ("settings", "Settings", "concept-settings.webp", None, [("now-settings.webp", "with the samples")],
+    ("settings", "Settings", "concept-settings.webp", None, [("r3-settings.webp", "with the samples")],
      "The nearest screen, and it takes typing since #1300 and #1343: a value typed goes to the Settings sheet. Missing: "
      "v26's reference card (the code edition, the bar mass formula), the fixed badge on Minimum lap, and the side pane's "
      "laps and cover sketch."),
     ("drawing", "Drawing pane", None, None,
-     [("now-drawing.webp", "opened as Calculate opens it, on its drawings"), ("now-sheet-2.webp", "on Sheet 2")],
-     "Opened beside Pile types as Calculate opens it. «Drawing» shows twice (the tab, then the toolbar's title); the type "
-     "is a bare full-width drop-down; the elevation is crowded with spiral lines at the pane's width, and the sections "
-     "sit below the fold. v26 draws the pane on Pile types, Cage and Piles with the zone labels left and right and the "
-     "three sections in one row. Sheet 2 opens fitted here: the zoom the coordinator saw in Excel (#1357 fault e) is "
-     "not reproduced, and its steps are asked for."),
-    ("start", "Start (first open)", "concept-start.webp", None, [("now-start.webp", "no element yet")],
+     [("r3-drawing.webp", "opened as Calculate opens it, on its drawings"), ("r3-sheet-2.webp", "on Sheet 2")],
+     "Opened beside Pile types as Calculate opens it, on the window's own canvas at its DPI (#1375's gate). «Drawing» "
+     "shows twice (the tab, then the toolbar's title); the type is a bare full-width drop-down; the spiral's turns are "
+     "drawn densely over the cage's length, and at 144 DPI the elevation alone fills the pane's height, so the three "
+     "sections are reached only by scrolling. v26 draws the pane on Pile types, Cage and Piles with the zone labels left "
+     "and right and the three sections in one row. Sheet 2 opens fitted whole: the zoom the coordinator saw in Excel "
+     "(#1357 fault e) is not reproduced on the window's canvas either, and its steps are asked for."),
+    ("start", "Start (first open)", "concept-start.webp", None, [("r3-start.webp", "no element yet")],
      "Unchanged since revision 1: v26 draws an icon over the heading and Choose element as the filled button; today "
      "both buttons are plain."),
     ("bar-schedule", "Bar schedule (Output)", "concept-bar-schedule.webp", None, [],
@@ -110,9 +113,11 @@ GAPS = [
      "skips the cells that take no input.", "#1377"),
     ("6", "display", "The input pages show no results: Steel per pile, Total (t), Checks; the zones' turns, lengths, bars "
      "and clear spacing.", "Filed; design first.", "#1378"),
-    ("7", "display", "The Drawing pane: «Drawing» twice, a bare type list, a crowded elevation, sections below the fold.",
-     "Filed. Sheet 2's zoom (#1357 fault e) not reproduced; steps asked for.", "#1379"),
-    ("8", "display", "No Issues tab and no error count; Calculate is grey text in the status line.",
+    ("7", "display", "The Drawing pane: «Drawing» twice, a bare type list, dense spiral turns, the sections below the "
+     "fold (the elevation fills the pane's height at 144 DPI).",
+     "Filed; re-checked on the window's canvas. Sheet 2's zoom (#1357 fault e) not reproduced; steps asked for.", "#1379"),
+    ("8", "display", "No Issues tab and no error count; Calculate is a line of text in the status line, not the "
+     "concept's filled button.",
      "Decided by the owner on 2026-12-21: the findings view first (#870), planned by data entry 4; #526 holds the "
      "status line's action.", "#870"),
     ("9", "display", "No Bar schedule page under Output.", "This lane's next, after the comparison; GLM builds it.",
@@ -138,7 +143,7 @@ assert [g[0] for g in GAPS] == [str(i) for i in range(1, len(GAPS) + 1)]
 for _, _, c, m, ts, _ in SCREENS:
     for f in [x for x in (c, m) if x] + [t for t, _ in ts]:
         assert os.path.exists(os.path.join(SHOTS, f)), f
-assert os.path.exists(os.path.join(OUT, "rev-1.html")), "revision 1 stays beside this one"
+assert all(os.path.exists(os.path.join(OUT, f)) for f in ("rev-1.html", "rev-2.html")), "revisions 1 and 2 stay beside this one"
 e = html.escape
 REPO = "https://github.com/muhammadbayoumi/Xadd-in/issues/"
 
@@ -157,7 +162,7 @@ def col(label, body):
 
 
 def today(title, ts):
-    return col("Main today (fa877f6b)", "".join(fig(t, title + ", " + cap + ", main today") for t, cap in ts)
+    return col("Main today (3ee8da68)", "".join(fig(t, title + ", " + cap + ", main today") for t, cap in ts)
                if ts else '<div class="none">Not in the window</div>')
 
 
@@ -213,10 +218,10 @@ ol li{{margin:6px 0}}.small{{font-size:13px;color:var(--mute)}}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
 <script>new MutationObserver(()=>{{for(const c of document.querySelectorAll('.stack td:not([data-l])')){{let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}}}).observe(document,{{childList:true,subtree:true}})</script>
 </head><body><main>
-<div class="revs"><span>Revision 2 · evening · after #1367</span><a href="rev-1.html">Revision 1 · morning</a></div>
-<p class="small">RebarX · <a href="{REPO}1289">#1289</a> · <a href="{REPO}1357">#1357</a> part 2 · 2026-12-21 · main at fa877f6b against concept v26 and mock A</p>
+<div class="revs"><span>Revision 3 · night · after the gate of <a href="{REPO}1375">#1375</a></span><a href="rev-2.html">Revision 2 · evening</a><a href="rev-1.html">Revision 1 · morning</a></div>
+<p class="small">RebarX · <a href="{REPO}1289">#1289</a> · <a href="{REPO}1357">#1357</a> part 2 · 2026-12-21 · main at 3ee8da68 against concept v26 and mock A</p>
 <h1>Typing now reaches Excel; Cage is still furthest from the concept, and one type at a time is in flight</h1>
-<p class="lead">The owner: <bdi class="q" dir="rtl">«كمان شكل window بعيد تماما عن اللشكل فى concept»</bdi>. Since this morning gap 1 is closed, and every page takes data. Each of the other eleven gaps now has its issue; two questions about the grid wait for the owner (<a href="{REPO}1377">#1377</a>): where × goes, and whether Tab skips the cells that take no input.</p>
+<p class="lead">The owner: <bdi class="q" dir="rtl">«كمان شكل window بعيد تماما عن اللشكل فى concept»</bdi>. Since this morning gap 1 is closed, and every page takes data. Revision 3 redraws the pictures as Excel draws them: the window's own drawing canvas at its DPI, and Calculate active (the gate of <a href="{REPO}1375">#1375</a>). Each of the other eleven gaps now has its issue; two questions about the grid wait for the owner (<a href="{REPO}1377">#1377</a>): where × goes, and whether Tab skips the cells that take no input.</p>
 <nav class="scroll"><a href="#gaps">Gaps</a><a href="#order">Order</a><a href="#cage">Cage</a><a href="#pile-types">Pile types</a><a href="#piles">Piles</a><a href="#pile-caps">Pile caps</a><a href="#settings">Settings</a><a href="#drawing">Drawing pane</a><a href="#start">Start</a><a href="#bar-schedule">Bar schedule</a><a href="#issues">Issues</a></nav>
 <h2 id="gaps">The gaps, and where each is kept</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Kind</th><th>Gap</th><th>State</th><th>Issue</th></tr></thead><tbody>{rows}</tbody></table></div>
