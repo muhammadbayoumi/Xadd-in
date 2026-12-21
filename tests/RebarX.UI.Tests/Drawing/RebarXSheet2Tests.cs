@@ -11,16 +11,20 @@ using mbi.rebarx.ui.drawing;
 using Xunit;
 using PlatformSheet = mbi.platform.drawing.Sheet;
 
-namespace RebarX.UI.Tests
+namespace RebarX.UI.Tests.Drawing
 {
     /// <summary>
     /// RebarX's sheet 2 as a platform sheet (#1313, #1106 T5b part 1). Every place and size is read from the builders of
-    /// the agreed pages: "s2" is docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 6), "s11" is
-    /// docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py (step 11), "blk" is
+    /// the agreed pages: "s2" is docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 6; rev 7 for its main bars),
+    /// "s11" is docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py (step 11), "blk" is
     /// docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py, and "s3" is
     /// docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py. A value the builders compute is the one they print
     /// for the example "example-p1-whole-mm" (rev 6 run on main, 2026-12-21). The builders' y runs down from the sheet's
     /// top; the sheet's runs up, so a builder's y is 594 less it.
+    /// <para>
+    /// The class sits in the namespace <c>RebarX.UI.Tests.Drawing</c>, with <see cref="MainBarsSceneTests"/>, so that the
+    /// filter FullyQualifiedName~RebarX.UI.Tests.Drawing runs it: in RebarX.UI.Tests it matched nothing.
+    /// </para>
     /// </summary>
     public class RebarXSheet2Tests
     {
@@ -30,7 +34,7 @@ namespace RebarX.UI.Tests
         // tests/RebarX.Core.Tests/vectors/pile_schedule.json, the case "example-p1-whole-mm", built in code: P1, 1200 mm,
         // 18 m, 24 piles, its rounding to a whole mm; the vector has no cap. The projection is 40 bar diameters, as s2:68-71
         // runs the case (step 10's ANCH): its two longitudinal runs are then both lapped, as s2's main bars draw them.
-        private static PileTypeSchedule P1()
+        internal static PileTypeSchedule P1()
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40),
@@ -50,6 +54,9 @@ namespace RebarX.UI.Tests
         private static PlatformSheet Sheet2() => RebarXSheet2.Of(P1(), Title, Notes, 3, "v1");
 
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - Tolerance, expected + Tolerance);
+
+        // To within a millionth of a millimetre on paper.
+        private static void Level(double expected, double actual) => Assert.InRange(actual, expected - 1e-6, expected + 1e-6);
 
         private static void Box(double minX, double minY, double maxX, double maxY, Bounds actual)
         {
@@ -142,6 +149,59 @@ namespace RebarX.UI.Tests
             Near(524 / (1 + 1425.0 / 18000) * 20 / 18000, elevation.Scene.VerticalExaggeration);
         }
 
+        private static Polyline Line(Polyline[] pieces, string mark) => Assert.Single(pieces, p => p.Entity.Key == mark);
+
+        private static Polyline[] MainBars(Viewport viewport)
+            => viewport.Scene.Layers.Single(l => l.Id == "main-bars").Primitives.OfType<Polyline>().ToArray();
+
+        [Fact]
+        public void Sheet2_MainBars_StandLevelWithTheElevation()
+        {
+            // #1314 part a: the main bars are drawn in the elevation's own world, y the depth below the cut-off, and placed with
+            // their origin on the elevation's cut-off, under its exaggeration (s2:652-653: at the elevation's own vertical scale, so
+            // each bar stands level with the part of the pile it fills). The same mark has the same paper y at its top and at its
+            // foot in the elevation and beside it.
+            PlatformSheet sheet = Sheet2();
+            Viewport bars = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.MainBarsSlot));
+            Viewport elevation = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.ElevationId));
+            Near(elevation.Scene.VerticalExaggeration, bars.Scene.VerticalExaggeration);
+
+            Polyline[] pieces = MainBars(bars);
+            Assert.Equal(4, pieces.Length);
+            foreach (Polyline piece in pieces)
+            {
+                // P1's longitudinal marks, 01 to 04: the elevation draws each of them on both sides of the pile's axis.
+                Polyline[] drawn = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
+                Assert.NotEmpty(drawn);
+                Point2 top = bars.Transform.ToPaper(piece.Points[0]), foot = bars.Transform.ToPaper(piece.Points[1]);
+                foreach (Polyline line in drawn)
+                {
+                    Level(top.Y, elevation.Transform.ToPaper(line.Points[0]).Y);
+                    Level(foot.Y, elevation.Transform.ToPaper(line.Points[1]).Y);
+                }
+            }
+        }
+
+        [Fact]
+        public void Sheet2_MainBars_RunZeroStandsAt26mm()
+        {
+            // s2:567: x0 = M + 16 = 26; s2:661: the first run stands at x0, the second 38 mm on (COL_W, s2:644), and a lapped bar
+            // 3.5 mm left of its run's line (BAR_GAP, s2:663). The viewport is at the elevation's 1:20 across, in the box the slot
+            // kept: from the frame to half the 6 mm gap before the elevation (s2:567-569), the frame's height.
+            Viewport bars = Assert.IsType<Viewport>(Sheet2().Find(RebarXSheet2.MainBarsSlot));
+            Near(RebarXSheet2.ElevationRatio, bars.Transform.Ratio);
+            Box(10, 10, 74.2, 584, bars.Paper);
+
+            Polyline[] pieces = MainBars(bars);
+            // The scene's origin is the first run's line, at the cut-off's level.
+            Point2 origin = bars.Transform.ToPaper(new Point2(0, 0));
+            Level(26, origin.X);
+            Level(26, bars.Transform.ToPaper(Line(pieces, "P1-01").Points[0]).X);
+            Level(22.5, bars.Transform.ToPaper(Line(pieces, "P1-02").Points[0]).X);
+            Level(64, bars.Transform.ToPaper(Line(pieces, "P1-03").Points[0]).X);
+            Level(60.5, bars.Transform.ToPaper(Line(pieces, "P1-04").Points[0]).X);
+        }
+
         [Fact]
         public void Sheet2_Sections_At1To10_InTheMiddleColumn()
         {
@@ -163,8 +223,8 @@ namespace RebarX.UI.Tests
                 Near(292.68 + 72, axis.X);
                 Near(A1Height - tops[i] - 73, axis.Y);
             }
-            // The paper, the elevation and the three sections: nothing else is printed.
-            Assert.Equal(new[] { "paper", "elevation", "section-A", "section-B", "section-C" }, sheet.Viewports.Select(v => v.Id));
+            // The paper, the elevation, the main bars after it (#1314 part a) and the three sections: nothing else is printed.
+            Assert.Equal(new[] { "paper", "elevation", "main-bars", "section-A", "section-B", "section-C" }, sheet.Viewports.Select(v => v.Id));
         }
 
         [Fact]
@@ -173,10 +233,10 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = P1();
             IReadOnlyList<SheetSlot> slots = RebarXSheet2.Slots(type);
 
-            Assert.Equal(new[] { "main-bars", "detail-pile-head", "detail-pile-toe", "details-A", "details-B", "details-C" }, slots.Select(s => s.Id));
+            // The main bars are no longer a slot (#1314 part a): they are drawn, in the viewport of the same id, whose box
+            // Sheet2_MainBars_RunZeroStandsAt26mm checks.
+            Assert.Equal(new[] { "detail-pile-head", "detail-pile-toe", "details-A", "details-B", "details-C" }, slots.Select(s => s.Id));
             Dictionary<string, Bounds> at = slots.ToDictionary(s => s.Id, s => s.Paper);
-            // The main bars: from the frame to half the 6 mm gap before the elevation (s2:567-569), the frame's height.
-            Box(10, 10, 74.2, 584, at["main-bars"]);
             // The head's detail where s2:585 nests the cap section, 177.88 by 114.25 (its viewBox) at (292.68, 11.5) down.
             Box(292.68, A1Height - 11.5 - 114.25, 292.68 + 177.88, A1Height - 11.5, at["detail-pile-head"]);
             // The toe's detail beside it, 6 mm on (s2:588), 170.12 by 91 at (476.56, 34.75) down (s2:589).
@@ -237,7 +297,7 @@ namespace RebarX.UI.Tests
 
         // A type built like P1 with the values a test changes: its diameter, its cage, its zones and its cap (75 mm
         // embedment, step 10's at docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:79; 40 diameters' projection, :80).
-        private static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null)
+        internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null)
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40, embedment: 75),
@@ -316,12 +376,14 @@ namespace RebarX.UI.Tests
             var runs = type.Bars.Where(b => b.Role == BarRole.Longitudinal).GroupBy(b => (b.From, b.To, b.Bar)).ToList();
             Assert.Equal(3, runs.Count);
 
-            Dictionary<string, Bounds> at = RebarXSheet2.Slots(type).ToDictionary(s => s.Id, s => s.Paper);
+            // The main bars are drawn now (#1314 part a): their box is their viewport's, the numbers the builder gives the slot.
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            Viewport mainBars = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.MainBarsSlot));
             double right = 26 + 2 * 38 + 1.2;
-            Box(10, 10, right + 3, 584, at[RebarXSheet2.MainBarsSlot]);
+            Box(10, 10, right + 3, 584, mainBars.Paper);
 
             // The elevation and the middle column follow it (s2:569, s2:573), and nothing overlaps.
-            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            Dictionary<string, Bounds> at = RebarXSheet2.Slots(type).ToDictionary(s => s.Id, s => s.Paper);
             Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
             Box(right + 3, 10, right + 6 - 8.52 + 220 + 2, 584, elevation.Paper);
             Near(right + 6 - 8.52 + 113.775, elevation.Transform.ToPaper(new Point2(0, 0)).X);
