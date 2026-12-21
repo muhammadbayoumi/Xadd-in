@@ -124,8 +124,26 @@ namespace mbi.platform.editing
         /// </summary>
         public bool PartlyWritten { get; }
 
-        internal static EditTicket Written(EditBatch batch, EditNotice notice = EditNotice.None) =>
-            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false) { Notice = notice };
+        /// <summary>
+        /// Where each row the batch inserted sits when the ticket is given (returned by <see cref="EditService.Submit"/>, or
+        /// raised by <see cref="EditService.PendingEnded"/>), by the key Excel holds it under and its sheet row, in the order of
+        /// <see cref="EditBatch.Inserts"/>: later batches written in the same call, which delete or insert rows above it, are
+        /// counted in. An entry is <c>null</c> for a row such a later batch deleted. Empty unless written. Only the service knows
+        /// where a queued insert landed.
+        /// </summary>
+        public IReadOnlyList<RowRef> Inserted { get; private set; } = NoRows;
+
+        /// <summary>Names where the batch's inserted rows sit now (<see cref="Inserted"/>).</summary>
+        internal void SetInserted(IList<RowRef> inserted) => Inserted = new ReadOnlyCollection<RowRef>(inserted);
+
+        private static readonly IReadOnlyList<RowRef> NoRows = new ReadOnlyCollection<RowRef>(new RowRef[0]);
+
+        internal static EditTicket Written(EditBatch batch, EditNotice notice = EditNotice.None, IList<RowRef> inserted = null) =>
+            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false)
+            {
+                Notice = notice,
+                Inserted = inserted == null ? NoRows : new ReadOnlyCollection<RowRef>(inserted),
+            };
 
         internal static EditTicket Waiting(EditBatch batch, WaitReason reason, string detail) =>
             new EditTicket(batch, EditStatus.Waiting, EditRefusal.None, reason, None, detail, false);
