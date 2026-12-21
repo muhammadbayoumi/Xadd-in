@@ -19,6 +19,12 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double MaxCageLength = 200000;
 
+        /// <summary>The smallest bar size the core accepts, mm: V-01's range, the core's own.</summary>
+        public const double MinBar = 4;
+
+        /// <summary>The largest bar size the core accepts, mm: V-01's range, the core's own.</summary>
+        public const double MaxBar = 60;
+
         /// <summary>
         /// The project's values, Settings, the page's name the owner chose (#310 issuecomment-7761283160): stock length,
         /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three

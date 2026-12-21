@@ -81,6 +81,7 @@ namespace RebarX.UI.Tests
                     "Checked by | Text | optional | ",
                     "Approved by | Text | optional | ",
                     "Project notes | Text | optional | ",
+                    "Bar sizes | Text | optional | mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -131,7 +132,9 @@ namespace RebarX.UI.Tests
 
                 // The platform writes no unit into the sheet and the owner chose none in the headers, so the units
                 // sentence carries them.
-                Assert.All(table.Columns, c => Assert.Null(c.Check));
+                // Bar sizes alone carries a check of RebarX's own: V-01 on its entries (#1301).
+                Assert.All(table.Columns.Where(c => c.Header != RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.BarSizes)),
+                           c => Assert.Null(c.Check));
             }
         }
 
@@ -218,7 +221,7 @@ namespace RebarX.UI.Tests
                 used.UnionWith(core.Except(new[]
                 {
                     RebarXTables.Zone, RebarXTables.Length, RebarXTables.ProjectName, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
-                    RebarXTables.ApprovedBy, RebarXTables.Notes,
+                    RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
                 }));
             }
 
@@ -283,6 +286,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromNumber(PilePreferences.DefaultEmbedment),      // 75 mm into the cap (#788, #344, #660)
                 // The drawing sheet's values (#755, #681), all blank.
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
+                CellValue.FromText(RebarXTables.DefaultBarSizes),     // BS 4449's preferred sizes, the project's bar list (#1301)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

@@ -788,9 +788,10 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy),
-                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes),
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.BarSizes) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(5, settings.Problems.Count);
+            Assert.Equal(6, settings.Problems.Count);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 
