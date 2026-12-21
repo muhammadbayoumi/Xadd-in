@@ -51,6 +51,7 @@
     <Compile Include="..\..\mbiXaddin\PlatformBridge\TableCreationMap.cs" Link="Host\TableCreationMap.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelTableRead.cs" Link="Host\ExcelTableRead.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\TableReadMap.cs" Link="Host\TableReadMap.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\TableWriteMap.cs" Link="Host\TableWriteMap.cs" />
     <!-- The host's module catalogue, linked so guard G6 loads every descriptor by its names (#657). LicenseTier comes
          from UserProfile.cs, which needs Newtonsoft's attributes. -->
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleCatalog.cs" Link="Host\ModuleCatalog.cs" />
