@@ -1,0 +1,12 @@
+diff --git a/platform/mbi.platform/Drawing/PrintPalette.cs b/platform/mbi.platform/Drawing/PrintPalette.cs
+index 435e8a89..b1f674ee 100644
+--- a/platform/mbi.platform/Drawing/PrintPalette.cs
++++ b/platform/mbi.platform/Drawing/PrintPalette.cs
+@@ -52,6 +52,7 @@ namespace mbi.platform.drawing
+             foreach (string role in DrawingPalettes.Roles) roles[role] = black;
+             // A concrete area is not tinted on paper, so its outline carries it, as Contrast() does.
+             roles[DrawingPalettes.ConcreteArea] = white;
++            roles["drawing.concrete.disc"] = Color.FromArgb(255, 166, 166, 166);   // #1258 option B only: never committed
+             return new DrawingPalette(white, black, black, black, roles);
+         }
+     }

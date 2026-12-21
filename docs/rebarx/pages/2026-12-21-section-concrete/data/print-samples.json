@@ -1,0 +1,11 @@
+{
+ "print.A.section_concrete": "#A6A6A6",
+ "print.A.section_bar": "#000000",
+ "print.A.elevation_concrete": "#A6A6A6",
+ "print.B.section_concrete": "#A5A6A5",
+ "print.B.section_bar": "#000000",
+ "print.B.elevation_concrete": "#A6A6A6",
+ "print.C.section_concrete": "#000000",
+ "print.C.section_bar": "#000000",
+ "print.C.elevation_concrete": "#A6A6A6"
+}

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RebarX: خرسانة المقطع، ثلاثة خيارات حقيقية</title>
+<meta name="claude:search" content="A decision page for an engineering drawing tool: three ways to draw a pile cross-section's concrete, each shown as real rendered output in light, dark, high-contrast and printed PDF modes, beside the pile elevation. Captions in Arabic give the sampled colours and bar contrast for each picture.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111,#eef);--zone:light-dark(#eef2ff,#151a2c);--strip:#1240e0;--ok:light-dark(#11702f,#5fd38a);--no:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--strip);color:#fff;padding:20px 16px}
+header h1{margin:0 auto;max-width:1240px;font-size:clamp(26px,4vw,40px);line-height:1.15}
+header p{margin:8px auto 0;max-width:1240px}
+main{max-width:1240px;margin:0 auto;padding:16px}
+code{font-family:Consolas,monospace;font-size:.92em;direction:ltr;unicode-bidi:isolate}
+.opt{margin:28px 0;padding:16px;background:var(--zone);border-radius:6px}
+.opt.rec{outline:3px solid var(--strip)}
+.opt h2{margin:0 0 6px;font-size:24px;line-height:1.25}
+.what,.why{max-width:80ch;margin:6px 0}.why{font-size:14px;opacity:.85}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.cell{margin:0;background:var(--bg);border-radius:4px;padding:8px}
+.cell p{font-size:13.5px;margin:6px 0 0}
+.mode{font-weight:600}
+.pair{display:flex;gap:6px;align-items:center;justify-content:center;border-radius:3px;padding:6px}
+.light .pair{background:#FAF9F5}.dark .pair{background:#262624}.contrast .pair{background:#fff}
+.sec{width:58%;height:auto}.ele{width:38%;height:auto}.prt{width:100%;height:auto;background:#fff}
+.note{border-inline-start:4px solid var(--no);padding-inline-start:10px}
+.ok{color:var(--ok)}.no{color:var(--no)}
+#layout-check{white-space:pre-wrap;background:#fde;color:#600;padding:8px}
+footer{max-width:1240px;margin:0 auto;padding:16px;font-size:13.5px}
+</style>
+</head>
+<body>
+<header><h1>خرسانة مقطع الخازوق: كيف تُرسم؟ ثلاثة خيارات، بصور حقيقية</h1>
+<p>لكل خيار: المقطع بجوار الواجهة، في الفاتح والداكن والتباين العالي، ثم ورقة PDF. كل صورة من كود المشروع نفسه، لا رسم يدوي.</p></header>
+<main>
+<pre id="layout-check" hidden></pre>
+<p>خازوق المثال في المستودع <code>P1</code>: قطره <span class="v" data-k="diameter_mm">1200</span> مم، وطول القفص <span class="v" data-k="cage_mm">18000</span> مم، والغطاء <span class="v" data-k="cover_mm">75</span> مم. المقطع المرسوم هو المقطع <b><span class="v" data-k="cut_letter">A</span></b> على عمق <span class="v" data-k="cut_at_mm">1500</span> مم: <span class="v" data-k="bars_at_cut">20</span> سيخًا قطر <span class="v" data-k="bar_mm">25</span> مم، وحلزون قطر <span class="v" data-k="spiral_mm">12</span> مم كل <span class="v" data-k="spiral_pitch_mm">100</span> مم. على الورق المقطع بمقياس <span class="v" data-k="section_ratio_txt">1:25</span>، فقطر القرص <span class="v" data-k="print.section_disc_mm">48</span> مم.</p>
+<p class="note"><b>ملاحظة تخص الخيارات كلها:</b> في الوضع الداكن تغسل الواجهة خرسانتها بدور <code>drawing.concrete</code> لا بدور <code>drawing.concrete.area</code>، فتصير <code data-k="screen.dark.elevation_concrete">#54524C</code>، والسيخ عليها <span class="v" data-k="ratio.dark.A">1.6</span>:<span class="v" data-k="one">1</span> فقط. الخيار أ ينقل هذا إلى المقطع كما هو؛ إصلاحه (الدور أو اللون) سؤال منفصل.</p>
+<p>الألوان المكتوبة تحت كل صورة مقيسة من بكسلات الصورة نفسها: خرسانة المقطع في مركزه، وخرسانة الواجهة في الغطاء بين الحلزون والوجه. نسبة التباين بين السيخ والخرسانة تحته بمعيار WCAG.</p>
+<section id="option-a" class="opt rec">
+<h2>أ (الموصى به): الخرسانة في المقطع مساحة مملوءة، مثل الواجهة</h2>
+<p class="what">المقطع يرسم الخرسانة <b>Polygon</b> دائريًا في دور <code>drawing.concrete</code> نفسه، بغسلة <span class="v" data-k="fill_pct">35</span>٪ نفسها التي ترسم بها الواجهة خرسانتها. فيطابق المقطعُ الواجهةَ في الأوضاع الأربعة، وعلى الورق رمادي فاتح تحت أسياخ سوداء كما قرّر المالك. وفي الداكن يرث باهتَ الأسياخ الذي في الواجهة (الملاحظة أعلاه).</p>
+<p class="why">السبب: لون الخرسانة في المقطع هو لونها في الواجهة في كل وضع، بالقياس على الصور أدناه، بلا لون جديد. المصدر: قرار المالك على <cite>#1258</cite> بتاريخ <time>2026-12-21</time> (غسلة رمادية فاتحة على الورق مثل الشاشة)، والقياس في هذه الصفحة.</p>
+<div class="grid"><figure class="cell light">
+  <figcaption class="mode">الشاشة، الوضع الفاتح</figcaption>
+  <div class="pair"><img src="img/section-A-light.png" alt="المقطع A، الشاشة، الوضع الفاتح" class="sec">
+  <img src="img/elevation-light.png" alt="الواجهة، الشاشة، الوضع الفاتح" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.light.A.concrete">#D6D4CC</code>، الواجهة <code data-k="screen.light.elevation_concrete">#D6D4CC</code>: <b class="ok">يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.light.A">3.7</span>:<span class="v" data-k="one">1</span>، الأسياخ ظاهرة.</p>
+</figure><figure class="cell dark">
+  <figcaption class="mode">الشاشة، الوضع الداكن</figcaption>
+  <div class="pair"><img src="img/section-A-dark.png" alt="المقطع A، الشاشة، الوضع الداكن" class="sec">
+  <img src="img/elevation-dark.png" alt="الواجهة، الشاشة، الوضع الداكن" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.dark.A.concrete">#54524C</code>، الواجهة <code data-k="screen.dark.elevation_concrete">#54524C</code>: <b class="ok">يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.dark.A">1.6</span>:<span class="v" data-k="one">1</span>، الأسياخ باهتة.</p>
+</figure><figure class="cell contrast">
+  <figcaption class="mode">الشاشة، تباين عالٍ (Windows)</figcaption>
+  <div class="pair"><img src="img/section-A-contrast.png" alt="المقطع A، الشاشة، تباين عالٍ (Windows)" class="sec">
+  <img src="img/elevation-contrast.png" alt="الواجهة، الشاشة، تباين عالٍ (Windows)" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.contrast.A.concrete">#A6A6A6</code>، الواجهة <code data-k="screen.contrast.elevation_concrete">#A6A6A6</code>: <b class="ok">يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.contrast.A">8.6</span>:<span class="v" data-k="one">1</span>، الأسياخ ظاهرة.</p>
+</figure><figure class="cell print">
+  <figcaption class="mode">الورق (PDF)</figcaption>
+  <img src="img/print-A.png" alt="ورقة PDF للخيار A" class="prt">
+  <p>خرسانة المقطع <code data-k="print.A.section_concrete">#A6A6A6</code>، الواجهة <code data-k="print.A.elevation_concrete">#A6A6A6</code>: <b class="ok">يطابق الواجهة</b>.
+  السيخ الأسود على الخرسانة <span class="v" data-k="ratio.print.A">8.6</span>:<span class="v" data-k="one">1</span>، الأسياخ ظاهرة.</p>
+</figure></div>
+</section><section id="option-b" class="opt">
+<h2>ب: تبقى النقطة المعتمة، ويأخذ الوضع الداكن رماديًا ثابتًا</h2>
+<p class="what">المقطع يُبقي <b>Dot</b> المعتمة في دور خاص بها: الفاتح <code data-k="light.disc">#938E81</code>، الداكن <code data-k="dark.disc">#A8A398</code> ثابت، التباين العالي بلون النافذة <code data-k="contrast.disc">#FFFFFF</code>، والورق رمادي ثابت <code data-k="print.disc">#A6A6A6</code> (ما تتركه غسلة سوداء <span class="v" data-k="fill_pct">35</span>٪ على الأبيض). على الشاشة الفاتحة والداكنة صورته هي صورة اليوم نفسها بالبكسل؛ المقطع أغمق من الواجهة.</p>
+<p class="why">رأي الجلسة: يصلح الورق والتباين العالي، ولا يجعل المقطع يطابق الواجهة على الشاشة. قيمة الورق الرمادية الثابتة هنا قراءة الجلسة لقرار الطباعة، وتحتاج تعديلًا صغيرًا في <code>PrintPalette</code>.</p>
+<div class="grid"><figure class="cell light">
+  <figcaption class="mode">الشاشة، الوضع الفاتح</figcaption>
+  <div class="pair"><img src="img/section-B-light.png" alt="المقطع B، الشاشة، الوضع الفاتح" class="sec">
+  <img src="img/elevation-light.png" alt="الواجهة، الشاشة، الوضع الفاتح" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.light.B.concrete">#938E81</code>، الواجهة <code data-k="screen.light.elevation_concrete">#D6D4CC</code>: <b class="no">لا يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.light.B">1.7</span>:<span class="v" data-k="one">1</span>، الأسياخ باهتة.</p>
+</figure><figure class="cell dark">
+  <figcaption class="mode">الشاشة، الوضع الداكن</figcaption>
+  <div class="pair"><img src="img/section-B-dark.png" alt="المقطع B، الشاشة، الوضع الداكن" class="sec">
+  <img src="img/elevation-dark.png" alt="الواجهة، الشاشة، الوضع الداكن" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.dark.B.concrete">#A8A398</code>، الواجهة <code data-k="screen.dark.elevation_concrete">#54524C</code>: <b class="no">لا يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.dark.B">1.9</span>:<span class="v" data-k="one">1</span>، الأسياخ باهتة.</p>
+</figure><figure class="cell contrast">
+  <figcaption class="mode">الشاشة، تباين عالٍ (Windows)</figcaption>
+  <div class="pair"><img src="img/section-B-contrast.png" alt="المقطع B، الشاشة، تباين عالٍ (Windows)" class="sec">
+  <img src="img/elevation-contrast.png" alt="الواجهة، الشاشة، تباين عالٍ (Windows)" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.contrast.B.concrete">#FFFFFF</code>، الواجهة <code data-k="screen.contrast.elevation_concrete">#A6A6A6</code>: <b class="no">لا يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.contrast.B">21</span>:<span class="v" data-k="one">1</span>، الأسياخ ظاهرة.</p>
+</figure><figure class="cell print">
+  <figcaption class="mode">الورق (PDF)</figcaption>
+  <img src="img/print-B.png" alt="ورقة PDF للخيار B" class="prt">
+  <p>خرسانة المقطع <code data-k="print.B.section_concrete">#A5A6A5</code>، الواجهة <code data-k="print.B.elevation_concrete">#A6A6A6</code>: <b class="ok">يطابق الواجهة</b>.
+  السيخ الأسود على الخرسانة <span class="v" data-k="ratio.print.B">8.6</span>:<span class="v" data-k="one">1</span>، الأسياخ ظاهرة.</p>
+</figure></div>
+</section><section id="option-c" class="opt">
+<h2>ج: كما هو اليوم (للمقارنة)</h2>
+<p class="what">المقطع يرسم الخرسانة <b>Dot</b> معتمة في دور <code>drawing.concrete</code> (<code>SectionScene.cs:53</code>). على الورق وفي التباين العالي تصير قرصًا أسود تختفي عليه الأسياخ السوداء.</p>
+<p class="why">هذا هو العيب الذي فتح <cite>#1258</cite>.</p>
+<div class="grid"><figure class="cell light">
+  <figcaption class="mode">الشاشة، الوضع الفاتح</figcaption>
+  <div class="pair"><img src="img/section-C-light.png" alt="المقطع C، الشاشة، الوضع الفاتح" class="sec">
+  <img src="img/elevation-light.png" alt="الواجهة، الشاشة، الوضع الفاتح" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.light.C.concrete">#938E81</code>، الواجهة <code data-k="screen.light.elevation_concrete">#D6D4CC</code>: <b class="no">لا يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.light.C">1.7</span>:<span class="v" data-k="one">1</span>، الأسياخ باهتة.</p>
+</figure><figure class="cell dark">
+  <figcaption class="mode">الشاشة، الوضع الداكن</figcaption>
+  <div class="pair"><img src="img/section-C-dark.png" alt="المقطع C، الشاشة، الوضع الداكن" class="sec">
+  <img src="img/elevation-dark.png" alt="الواجهة، الشاشة، الوضع الداكن" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.dark.C.concrete">#A8A398</code>، الواجهة <code data-k="screen.dark.elevation_concrete">#54524C</code>: <b class="no">لا يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.dark.C">1.9</span>:<span class="v" data-k="one">1</span>، الأسياخ باهتة.</p>
+</figure><figure class="cell contrast">
+  <figcaption class="mode">الشاشة، تباين عالٍ (Windows)</figcaption>
+  <div class="pair"><img src="img/section-C-contrast.png" alt="المقطع C، الشاشة، تباين عالٍ (Windows)" class="sec">
+  <img src="img/elevation-contrast.png" alt="الواجهة، الشاشة، تباين عالٍ (Windows)" class="ele"></div>
+  <p>خرسانة المقطع <code data-k="screen.contrast.C.concrete">#000000</code>، الواجهة <code data-k="screen.contrast.elevation_concrete">#A6A6A6</code>: <b class="no">لا يطابق الواجهة</b>.
+  السيخ على الخرسانة <span class="v" data-k="ratio.contrast.C">1</span>:<span class="v" data-k="one">1</span>، الأسياخ مختفية.</p>
+</figure><figure class="cell print">
+  <figcaption class="mode">الورق (PDF)</figcaption>
+  <img src="img/print-C.png" alt="ورقة PDF للخيار C" class="prt">
+  <p>خرسانة المقطع <code data-k="print.C.section_concrete">#000000</code>، الواجهة <code data-k="print.C.elevation_concrete">#A6A6A6</code>: <b class="no">لا يطابق الواجهة</b>.
+  السيخ الأسود على الخرسانة <span class="v" data-k="ratio.print.C">1</span>:<span class="v" data-k="one">1</span>، الأسياخ مختفية.</p>
+</figure></div>
+</section>
+</main>
+<footer>
+<p>كيف صُنعت: <code>SectionScene.Draw</code> و<code>ElevationScene.Draw</code> عبر <code>PileDrawings.Draw</code> على <code>PileSchedule.Build</code> لمشروع المثال (<code>tests/RebarX.UI.Tests/Fixtures.cs</code>)؛
+الشاشة عبر <code>SceneRenderer</code> إلى صورة في الذاكرة بلا نافذة، بألوان <code>DrawingPalettes.From(Clay)</code> و<code>DrawingPalettes.Contrast()</code>؛ الورق عبر <code>SheetPdf.Write</code> ثم PyMuPDF.
+التباين العالي يأخذ ألوان Windows لحظة الرسم: على هذا الجهاز نافذة <code data-k="contrast.paper">#FFFFFF</code> ونص <code data-k="contrast.bar1">#000000</code>.
+الواجهة هنا تُعرض كلها في عرض صغير، فتتراكب بعض عناوينها (CAP و SOFFIT): هذا من المشهد الحقيقي في هذا الحجم، لا من الخيارات.
+المصدر والباني: <code>docs/rebarx/pages/2026-12-21-section-concrete/</code>.</p>
+</footer>
+<script>// The layout check (mbi-ask's overlap pass, adapted): the drawings here are pictures the project's renderer made, not
+// SVG text, so the pass checks each figure instead. A picture or a caption that runs past the edge of its figure, two
+// figures that overlap, or a picture that did not load is reported, in #layout-check and on the console.
+// `checkLayout()` runs the pass again and returns its report.
+function checkLayout() {
+  const found = [];
+  const cells = [...document.querySelectorAll("figure.cell")];
+  const inside = (b, e) => b.left >= e.left - 0.5 && b.right <= e.right + 0.5 && b.top >= e.top - 0.5 && b.bottom <= e.bottom + 0.5;
+  cells.forEach((cell, n) => {
+    const edge = cell.getBoundingClientRect();
+    const name = `${cell.closest("section").id} / ${cell.querySelector(".mode").textContent}`;
+    cell.querySelectorAll("img, p, figcaption").forEach((el) => {
+      if (el.tagName === "IMG" && !(el.complete && el.naturalWidth > 0)) found.push(`${name}: ${el.getAttribute("src")} did not load`);
+      if (!inside(el.getBoundingClientRect(), edge)) found.push(`${name}: ${el.tagName.toLowerCase()} runs past the edge of its figure`);
+    });
+    cells.slice(n + 1).forEach((other) => {
+      const b = other.getBoundingClientRect();
+      const across = Math.min(edge.right, b.right) - Math.max(edge.left, b.left);
+      const down = Math.min(edge.bottom, b.bottom) - Math.max(edge.top, b.top);
+      if (across > 1 && down > 1) found.push(`${name} overlaps ${other.closest("section").id} / ${other.querySelector(".mode").textContent}`);
+    });
+  });
+  if (!cells.length) found.push("no figure on the page to check");
+  const report = found.length ? `layout: ${found.length} to fix in ${cells.length} figures\n${found.join("\n")}` : `layout: clean, ${cells.length} figures`;
+  const out = document.getElementById("layout-check");
+  if (out) { out.textContent = report; out.hidden = found.length === 0; }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>
