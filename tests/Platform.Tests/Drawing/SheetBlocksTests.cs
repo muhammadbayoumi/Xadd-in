@@ -204,7 +204,7 @@ namespace Platform.Tests.Drawing
         // ---- revisions ------------------------------------------------------------------------------------------
 
         [Fact]
-        public void Revisions_HeaderAtTheBottom_NewestAboveIt()
+        public void Revisions_HeaderAtTheBottom_OldestAboveIt()
         {
             // 5 rows: the table is 36 mm tall, its bottom on the box's bottom; the header is the lowest row.
             Bounds box = Bottom(Box, SheetBlockContent.RevisionsHeightMm(5, 2));
@@ -482,6 +482,217 @@ namespace Platform.Tests.Drawing
             Assert.Equal(Color.FromArgb(255, 0x77, 0x77, 0x77).ToArgb(), print.Of(SheetRoles.BlockLabel).ToArgb());
             Assert.Equal(Color.Black.ToArgb(), print.Of(SheetRoles.Text).ToArgb());
             Assert.Equal(PrintPalette.ThinMm, PrintPalette.WeightMm(SheetRoles.BlockLabel));
+        }
+
+        // ---- the gate's gaps (#1269 tests verdict) --------------------------------------------------------------
+
+        [Fact]
+        public void Stack_FillingBlockInTheMiddle_TakesWhatIsLeft()
+        {
+            // 574 less 40, 30 and two gaps: 500, and the block above it ends on its own height.
+            var boxes = SheetBlocks.Stack(Column, new[] { new SheetBlock("a", "A", 40), SheetBlock.Filling("k", "K"), new SheetBlock("c", "C", 30) }, 2);
+
+            Assert.Equal(new Bounds(570, 52, 831, 552), boxes[1].Box);
+            Assert.Equal(new Bounds(570, 554, 831, 584), boxes[2].Box);
+        }
+
+        [Fact]
+        public void Stack_LastFillingBlock_EndsExactlyOnTheColumnTop()
+        {
+            // 10.1 + 0.1 + 0.1 + (573.9 - 0.2) falls a rounding short of 584: the filling block still ends on 584.
+            var column = new Bounds(570, 10.1, 831, 584);
+            var boxes = SheetBlocks.Stack(column, new[] { new SheetBlock("a", "A", 0.1), SheetBlock.Filling("k", "K") }, 0.1);
+
+            Assert.Equal(584, boxes[1].Box.MaxY);
+        }
+
+        [Fact]
+        public void Stack_ExactFit_IsTakenAndStaysInTheColumn()
+        {
+            // 40 + 2 + 20 fill a 62 mm column to the millimetre.
+            var exact = SheetBlocks.Stack(new Bounds(570, 10, 831, 72), new[] { new SheetBlock("a", "A", 40), new SheetBlock("b", "B", 20) }, 2);
+            Assert.Equal(72, exact[1].Box.MaxY);
+
+            // 0.1 + 0.2 is a rounding over 0.3: taken, and the top block is held to the column's top.
+            var rounded = SheetBlocks.Stack(new Bounds(0, 0, 1, 0.3), new[] { new SheetBlock("a", "A", 0.1), new SheetBlock("b", "B", 0.2) }, 0);
+            Assert.Equal(0.3, rounded[1].Box.MaxY);
+        }
+
+        [Fact]
+        public void Stack_RefusesAColumnWithNoHeight()
+        {
+            var flat = Assert.Throws<ArgumentException>(() => SheetBlocks.Stack(new Bounds(570, 10, 831, 10), new[] { new SheetBlock("a", "A", 10) }, 2));
+            Assert.StartsWith("The column has a width and a height.", flat.Message);
+            Assert.Throws<ArgumentException>(() => SheetBlocks.Stack(new Bounds(570, 10, 831, 10), new SheetBlock[0], 2));
+        }
+
+        [Fact]
+        public void Frames_CornersInOrder_AndRefusals()
+        {
+            var boxes = SheetBlocks.Stack(Column, new[] { new SheetBlock("a", "A", 30) }, 2);
+            Polyline frame = Lines(SheetBlocks.Frames("blocks", boxes).Primitives).Single();
+
+            Assert.Equal(new[] { new Point2(570, 10), new Point2(831, 10), new Point2(831, 40), new Point2(570, 40) }, frame.Points);
+
+            Assert.Throws<ArgumentException>(() => SheetBlocks.Frames("blocks", new[] { ((SheetBlock)null, Box) }));
+            Assert.Throws<ArgumentException>(() => SheetBlocks.Frames("blocks", new[] { (new SheetBlock("a", "A", 10), Bounds.Empty) }));
+        }
+
+        [Fact]
+        public void Revisions_EachValueInItsColumn()
+        {
+            Bounds box = Bottom(Box, SheetBlockContent.RevisionsHeightMm(1, 1));
+            IReadOnlyList<Primitive> drawn = SheetBlockContent.Revisions(box, Revisions(1), RevisionColumns.All, 1);
+
+            // REV 14, DATE 26, DESCRIPTION 261 - 100 = 161, then BY, CHK and APP 20 each; revision 0's row is 106 to 112.
+            var expected = new[] { ("0", 577.0), ("2026-12-20", 597), ("ISSUE 0", 690.5), ("AB", 781), ("CD", 801), ("EF", 821) };
+            foreach ((string text, double x) in expected)
+            {
+                Label value = Text(drawn, text);
+                Assert.Equal(x, value.Anchor.X, Digits);
+                Assert.Equal(109, value.Anchor.Y, Digits);
+                Assert.Equal(SheetRoles.Text, value.Role);
+            }
+        }
+
+        [Fact]
+        public void Revisions_Refusals()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.RevisionsHeightMm(-1, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.RevisionsHeightMm(0, -1));
+            Bounds box = Bottom(Box, SheetBlockContent.RevisionsHeightMm(3, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.Revisions(box, Revisions(1), RevisionColumns.All, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.Revisions(box, Revisions(1), (RevisionColumns)8, 3));
+
+            // REV, DATE and three person columns take all of a 100 mm box.
+            var narrow = Assert.Throws<ArgumentException>(() => SheetBlockContent.Revisions(new Bounds(570, 100, 670, 200), Revisions(1), RevisionColumns.All, 3));
+            Assert.StartsWith("The revision table needs more than 100 mm and the block is 100 mm wide.", narrow.Message);
+        }
+
+        [Fact]
+        public void References_HeaderAt19_BodyAt21_AndRefusals()
+        {
+            var refs = new List<(string Type, string Number)> { ("GENERAL ARRANGEMENT", "GA-000") };
+            Bounds box = Bottom(Box, SheetBlockContent.ReferencesHeightMm(1));
+            IReadOnlyList<Primitive> drawn = SheetBlockContent.References(box, refs);
+
+            Assert.Equal(1.9, Text(drawn, "TYPE").Size);
+            Assert.Equal(1.9, Text(drawn, "DOCUMENT NO.").Size);
+            Assert.Equal(2.1, Text(drawn, "GA-000").Size);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.ReferencesHeightMm(-1));
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.References(Bottom(Box, SheetBlockContent.ReferencesHeightMm(1) - 0.1), refs));
+        }
+
+        [Fact]
+        public void Notes_NumbersAndText_InkAt22_AndRefusals()
+        {
+            var notes = new[] { "ONE", "TWO" };
+            Bounds box = Bottom(Box, SheetBlockContent.NotesHeightMm(2));
+            IReadOnlyList<Primitive> drawn = SheetBlockContent.Notes(box, notes);
+
+            Assert.All(Labels(drawn), l =>
+            {
+                Assert.Equal(2.2, l.Size);
+                Assert.Equal(SheetRoles.Text, l.Role);
+            });
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.NotesHeightMm(-1));
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.Notes(Bottom(Box, SheetBlockContent.NotesHeightMm(2) - 0.1), notes));
+        }
+
+        [Fact]
+        public void Party_InkAndCentre_AndRefusals()
+        {
+            Bounds box = Bottom(Box, SheetBlockContent.PartyHeightMm());
+            IReadOnlyList<Primitive> drawn = SheetBlockContent.Party(box, "CONTRACTOR A JV", "مقاول", "ADDRESS · CITY", 2);
+
+            Assert.All(Labels(drawn), l =>
+            {
+                Assert.Equal(SheetRoles.Text, l.Role);
+                Assert.Equal(570 + 261 / 2.0, l.Anchor.X, Digits);
+            });
+
+            // Too low, two logos (73 mm) in a 70 mm box, and a negative count: Party refuses them as its slots do.
+            Bounds low = Bottom(Box, SheetBlockContent.PartyHeightMm() - 0.1), narrow = new Bounds(570, 100, 640, 100 + SheetBlockContent.PartyHeightMm());
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.Party(low, "A", "B", "C", 0));
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.Party(narrow, "A", "B", "C", 2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.Party(box, "A", "B", "C", -1));
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.PartyLogoSlots(low, 0));
+            var wide = Assert.Throws<ArgumentException>(() => SheetBlockContent.PartyLogoSlots(narrow, 2));
+            Assert.StartsWith("2 logos need 73 mm and the block is 70 mm wide.", wide.Message);
+            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.PartyLogoSlots(box, -1));
+        }
+
+        [Fact]
+        public void Project_EveryLineCentredInInk_AndRefusals()
+        {
+            Bounds box = Bottom(Box, 22);
+            IReadOnlyList<Primitive> drawn = SheetBlockContent.Project(box, "PROJECT", "مشروع", "PROJECT NO. 1");
+
+            Assert.Equal(3, Labels(drawn).Count);
+            Assert.All(Labels(drawn), l =>
+            {
+                Assert.Equal(570 + 261 / 2.0, l.Anchor.X, Digits);
+                Assert.Equal(LabelAlignment.BottomCentre, l.Alignment);
+                Assert.Equal(SheetRoles.Text, l.Role);
+            });
+
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.Project(Bottom(Box, 21.9), "A", "B", "C"));
+            // A box with no width is refused before its height is read.
+            var flat = Assert.Throws<ArgumentException>(() => SheetBlockContent.Project(new Bounds(570, 100, 570, 200), "A", "B", "C"));
+            Assert.StartsWith("The block's box has a width and a height.", flat.Message);
+        }
+
+        [Fact]
+        public void Code_RulesAndTextWhereTheExamplePutsThem()
+        {
+            Bounds box = Bottom(Box, 16);
+            var fields = new List<(string Label, string Value)> { ("PROJECT", "PRJ"), ("ZONE", "Z1"), ("DISCIPLINE", "ST") };
+            IReadOnlyList<Primitive> drawn = SheetBlockContent.Code(box, fields);
+
+            // The band ends at 112: a rule under it, and the column rules from it down to the box's foot.
+            var rules = Lines(drawn).Select(p => string.Join(" ", p.Points.Select(pt => pt.X + "," + pt.Y))).ToList();
+            Assert.Equal(new[] { "570,112 831,112", "657,112 657,100", "744,112 744,100" }, rules);
+            Assert.All(Lines(drawn), p =>
+            {
+                Assert.Equal(0.25, p.Stroke.Width);
+                Assert.Equal(SizeUnit.Paper, p.Stroke.Unit);
+            });
+            Assert.Equal(112 - 3.2, Text(drawn, "ZONE").Anchor.Y, Digits);
+            Assert.Equal(112 - 9, Text(drawn, "Z1").Anchor.Y, Digits);
+
+            Assert.Empty(SheetBlockContent.Code(box, new List<(string, string)>()));
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.Code(Bottom(Box, 15.9), fields));
+        }
+
+        [Fact]
+        public void TitleBlock_EveryRuleAndValue_AsTheExample()
+        {
+            Bounds box = Bottom(Box, 40);
+            IReadOnlyList<Primitive> drawn = SheetBlockContent.TitleBlock(box, "PILE TYPE P1", "24 PILES", "AB", "CD", "EF", "2026-12-20",
+                                                                          "PRJ-ORG-Z1-ST-DR-P1-0002", "AS SHOWN", "2 OF 3");
+            double top = box.MaxY, q = 261 / 4.0;
+
+            // Row 2 parted in quarters (124 to 114), row 3 at its half and three quarters (114 to 100).
+            var vertical = Lines(drawn).Where(p => Math.Abs(p.Points[0].X - p.Points[1].X) < 1e-9)
+                                       .Select(p => (Math.Round(p.Points[0].X, 9), Math.Round(p.Points[0].Y, 9), Math.Round(p.Points[1].Y, 9)))
+                                       .OrderBy(s => s.Item2).ThenBy(s => s.Item1);
+            Assert.Equal(new[]
+            {
+                (Math.Round(570 + 2 * q, 9), top - 26, top - 40), (Math.Round(570 + 3 * q, 9), top - 26, top - 40),
+                (Math.Round(570 + q, 9), top - 16, top - 26), (Math.Round(570 + 2 * q, 9), top - 16, top - 26), (Math.Round(570 + 3 * q, 9), top - 16, top - 26),
+            }, vertical);
+            Assert.All(Lines(drawn), p => Assert.Equal(0.25, p.Stroke.Width));
+
+            Assert.Equal(570 + 130.5, Text(drawn, "24 PILES").Anchor.X, Digits);
+            foreach (string value in new[] { "AB", "CD", "EF", "2026-12-20" })
+                Assert.Equal(2.6, Text(drawn, value).Size);
+            Assert.Equal(3, Text(drawn, "2 OF 3").Size);
+            foreach (string value in new[] { "PILE TYPE P1", "24 PILES", "AB", "CD", "EF", "2026-12-20", "PRJ-ORG-Z1-ST-DR-P1-0002", "AS SHOWN", "2 OF 3" })
+                Assert.Equal(SheetRoles.Text, Text(drawn, value).Role);
+
+            Assert.Throws<ArgumentException>(() => SheetBlockContent.TitleBlock(Bottom(Box, 39.9), "T", "S", "A", "B", "C", "D", "N", "SC", "SH"));
         }
     }
 }
