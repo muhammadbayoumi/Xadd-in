@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -229,6 +230,23 @@ namespace mbi.platform.window
             _problems = snapshot.Problems;
             _sheetRow = snapshot.Rows.Count > 0 ? snapshot.Rows[0].SheetRow : 0;
             _record?.Fill(_problems, _sheetRow);
+            ShowEmpty();
+            Parent?.PerformLayout();
+        }
+
+        /// <summary>
+        /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277): blank, the
+        /// window's until a value is sent for it (<see cref="TableEdits"/>), with the cursor in its first cell that takes input.
+        /// The empty state goes, as the table now holds a row.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The table is still being read, or cannot be changed now.</exception>
+        public void AddRow()
+        {
+            TableEditorRow row = _editor.InsertRow(new Dictionary<string, CellValue>(TableHeaders.Comparer));
+            DataGridViewRow gridRow = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Tag == row);
+            DataGridViewColumn first = _editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly)
+                                              .OrderBy(c => c.DisplayIndex).FirstOrDefault();
+            if (gridRow != null && first != null) _editor.CurrentCell = gridRow.Cells[first.Index];
             ShowEmpty();
             Parent?.PerformLayout();
         }
