@@ -59,5 +59,30 @@ namespace Platform.Tests.Hosting
         public IntPtr Foreground() => ForegroundWindow;
 
         public void Activate(IntPtr hwnd) => Activated.Add(hwnd);
+
+        /// <summary>Each window a key route was asked for, in order.</summary>
+        public readonly List<System.Windows.Forms.Control> Routed = new List<System.Windows.Forms.Control>();
+
+        /// <summary>How many routes were disposed.</summary>
+        public int RoutesEnded;
+
+        public IDisposable RouteKeys(System.Windows.Forms.Control window)
+        {
+            Routed.Add(window);
+            return new Route(this);
+        }
+
+        private sealed class Route : IDisposable
+        {
+            private FakeShellWindowApi _api;
+
+            public Route(FakeShellWindowApi api) => _api = api;
+
+            public void Dispose()
+            {
+                if (_api != null) _api.RoutesEnded++;
+                _api = null;
+            }
+        }
     }
 }

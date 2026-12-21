@@ -373,14 +373,22 @@ Facts:
 
 | Option | What | For | Against |
 |---|---|---|---|
-| **A. Forward (preferred)** | the host's `MessageFilter` also implements the COM `IServiceProvider` and forwards `QueryService` to `_oldFilter` | restores the integration WinForms was designed for; a small change in one host file; no hook | unverified that Office's filter answers it in this Excel; COM interop details |
-| **B. Route (fallback)** | a thread-scoped `WH_GETMESSAGE` hook, installed only while a shell window is active, passes key messages aimed at shell controls through `Control.PreProcessControlMessage` and swallows the ones it handled | works whatever the host's filter does; the pattern the same post describes | a hook in the message path of Excel's thread ("inserting a hook obviously slows down the whole system slightly", same post); careful unhooking |
+| A. Forward (ruled out, see below) | the host's `MessageFilter` also implements the COM `IServiceProvider` and forwards `QueryService` to `_oldFilter` | restores the integration WinForms was designed for; a small change in one host file; no hook | unverified that Office's filter answers it in this Excel; COM interop details |
+| **B. Route (chosen)** | a thread-scoped `WH_GETMESSAGE` hook, installed only while a shell window is active, passes key messages aimed at shell controls through `Control.PreProcessControlMessage` and swallows the ones it handled | works whatever the host's filter does; the pattern the same post describes | a hook in the message path of Excel's thread ("inserting a hook obviously slows down the whole system slightly", same post); careful unhooking |
 | C. Nothing | rely on what happens to work | none | Tab, Enter, Escape, arrows and mnemonics are the core of editing |
 
-**Choice: A, with B ready.** The spike tests the Log Viewer as it is, then with A, then with B (spike S1, extending
-`facts-ui-build.md` 9 Q2). The shell's keyboard model (section 10) is written against WinForms' ordinary
-pre-processing (`ProcessCmdKey`, `ProcessDialogKey`, `IsInputKey`), which both A and B deliver, so the choice changes
-no other code. B's hook is thread-scoped, unlike FluentDialog's global `WH_MOUSE_LL` hook (`FluentDialog.cs:268-280`).
+**Choice: B (#1332, PR #1337, 2026-12-21).** The design first chose "A, with B ready". A probe on a hidden desktop then
+ruled A out on .NET Framework 4.8, for two reasons. First, a modeless form shown and activated outside `Application.Run`
+never asks the thread's message filter for a component manager: a filter that implemented COM `IServiceProvider` saw
+`QueryService` called 0 times, and WinForms' `ThreadContext.componentManager` stayed null. Second, even if WinForms did
+ask, `Marshal.GetObjectForIUnknown` on Xadd-in's managed filter returns the managed object itself, so WinForms' cast to
+its internal `IOleServiceProvider` would fail. B is built as `NativeKeyRoute`
+(`mbiXaddin/PlatformBridge/NativeKeyRoute.cs`), behind `IShellWindowApi.RouteKeys`. The shell window holds the route
+only while it is active, and the route is unhooked on deactivation, on destruction and on the AppDomain's unload. Tests
+pin it on a loop that keeps keys as Excel's does (`NativeKeyRouteTests`). The proof in Excel itself is the owner's check
+on #1332. The shell's keyboard model (section 10) is written against WinForms' ordinary pre-processing
+(`ProcessCmdKey`, `ProcessDialogKey`, `IsInputKey`), which B delivers. B's hook is thread-scoped, unlike FluentDialog's
+global `WH_MOUSE_LL` hook (`FluentDialog.cs:268-280`).
 
 ## 4. DPI strategy
 
@@ -1624,7 +1632,7 @@ undo); the drawing host; printing.
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R-S1 | Keys do not reach the modeless window on Excel's loop (3.7) | editing by keyboard broken | spike S1 first; option A or B; the keyboard model does not depend on which |
+| R-S1 | Keys do not reach the modeless window on Excel's loop (3.7) | editing by keyboard broken | it happened (#1332); option B is built and runs while a window is active (PR #1337), and A is ruled out on .NET Framework 4.8 (3.7); proof in Excel is the owner's check on #1332 |
 | R-S2 | Per Monitor v2 inside Excel misbehaves: WinForms internals at system metrics, an owner in another mode | blurry or mis-sized parts | the System aware fallback (4.4); spikes S2, S6 and `facts-ui-build.md` 9 Q8 |
 | R-S3 | Code touches controls outside the dispatcher (after an `await`, from an Excel event) | controls in the wrong DPI mode, or refused creation (4.3 rule 2) | the dispatcher as the only door; the Debug check of 14 |
 | R-S4 | A native owner's destruction skips `FormClosing` | leaked subscriptions and held references | cleanup in `OnHandleDestroyed` (3.4); spike S3 |

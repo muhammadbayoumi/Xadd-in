@@ -39,6 +39,10 @@ namespace Platform.Tests.Hosting
 
             public void Kill() => DestroyHandle();
 
+            public void RaiseActivated() => OnActivated(EventArgs.Empty);
+
+            public void RaiseDeactivate() => OnDeactivate(EventArgs.Empty);
+
             protected override void ShowCore(IWin32Window owner) => ShownWith = owner;
         }
 
@@ -558,6 +562,40 @@ namespace Platform.Tests.Hosting
             Assert.Equal(96, w.Dpi);
             w.Post(() => { });
             Assert.Throws<ArgumentNullException>(() => w.Post(null));
+        }
+
+        [Fact]
+        public void Its_keys_are_routed_only_while_it_is_active()
+        {
+            // #1332, design-shell 3.7 option B: Excel's loop keeps the keys it pumps, so the window asks the host to route
+            // its own while it is active, and ends the route when it is deactivated or destroyed.
+            var api = new FakeShellWindowApi();
+            var w = Create(api);
+            Assert.Empty(api.Routed);
+
+            w.RaiseActivated();
+            Assert.Equal(new Control[] { w }, api.Routed);
+            w.RaiseActivated();
+            Assert.Single(api.Routed);
+
+            w.RaiseDeactivate();
+            Assert.Equal(1, api.RoutesEnded);
+            w.RaiseDeactivate();
+            Assert.Equal(1, api.RoutesEnded);
+
+            w.RaiseActivated();
+            Assert.Equal(2, api.Routed.Count);
+            // A re-creation keeps the route: the hook follows the window, not one handle.
+            w.Recreate();
+            Assert.Equal(2, api.Routed.Count);
+            Assert.Equal(1, api.RoutesEnded);
+
+            w.Kill();
+            Assert.Equal(2, api.RoutesEnded);
+            w.RaiseActivated(); // a destroyed window asks for no route
+            Assert.Equal(2, api.Routed.Count);
+            w.Dispose();
+            Assert.Equal(2, api.RoutesEnded);
         }
 
         [Fact]

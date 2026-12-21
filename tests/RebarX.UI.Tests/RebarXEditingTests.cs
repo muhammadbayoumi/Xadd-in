@@ -789,6 +789,13 @@ namespace RebarX.UI.Tests
         public void Restore(IntPtr hwnd) { }
         public IntPtr Foreground() => IntPtr.Zero;
         public void Activate(IntPtr hwnd) { }
+
+        public IDisposable RouteKeys(Control window) => new NoRoute();
+
+        private sealed class NoRoute : IDisposable
+        {
+            public void Dispose() { }
+        }
     }
 
     internal sealed class EditingFrameApi : IWindowFrameApi
