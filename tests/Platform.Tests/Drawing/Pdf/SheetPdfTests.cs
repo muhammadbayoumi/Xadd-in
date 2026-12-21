@@ -327,6 +327,25 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.EndsWith("S\nQ\n", content);
             Assert.Equal(1, Count(content, "q\n"));
         }
+
+        [Fact]
+        public void A_dimensions_text_placed_away_keeps_the_parts_order_so_its_leader_is_under_its_halo()
+        {
+            // The dimension from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40, and its text placed at
+            // (0, 0.5) m, (70, 80) on paper, over a leader from the middle of the line up to there. Only a text that stands
+            // beside its line is written first (#1335). A text placed away keeps the parts' order, so the leader is stroked
+            // after the dimension's lines and before the text's halo and its glyphs, which cover its end.
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Dimension(default(EntityRef), new Point2(-1, -1), new Point2(1, -1), -0.5, "2000", 3.5, SizeUnit.Paper, new Point2(0, 0.5), Dimensions));
+            string content = ContentOf(sheet);
+
+            const string line = "50 40 m\n90 40 l\nS\n", leader = "70 40 m\n70 80 l\nS\n";
+            Assert.Contains(leader, content);
+            int stroked = content.IndexOf(leader, StringComparison.Ordinal);
+            Assert.True(content.IndexOf(line, StringComparison.Ordinal) < stroked, "The leader is stroked before the dimension's line.");
+            Assert.True(stroked < content.IndexOf("h\nf\n", StringComparison.Ordinal), "The text's halo is painted before the leader is stroked.");
+            Assert.True(stroked < content.IndexOf("BT\n", StringComparison.Ordinal), "The text is written before the leader is stroked.");
+        }
         [Fact]
         public void Text_wholly_outside_its_viewport_is_left_out()
         {
