@@ -140,6 +140,44 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Revision_DateNumberFromOADateRefuses_ReadsAsItsText()
+        {
+            // Under the old guard's bound of 2958466 yet past 9999-12-31 once rounded to the millisecond, and below the
+            // lowest OLE date: FromOADate throws on each, so each reads as its text, as 1e300 does, and the read does not
+            // throw.
+            TableSnapshot revisions = Sheet.Read(RebarXTables.Revisions,
+                Sheet.Row("0", 2958465.999999999, "Just under the bound"),
+                Sheet.Row("1", -700000, "Before year 100"));
+            PileInput input = PileInput.Read(Example.Workbook(revisions));
+
+            Assert.Equal(new[] { "2958465.9999999991", "-700000" }, input.Revisions.Select(r => r.Date));
+        }
+
+        [Fact]
+        public void Revision_BlankDescription_IsLeftOut()
+        {
+            TableSnapshot revisions = Sheet.Read(RebarXTables.Revisions,
+                Sheet.Row("0", null, "Issued for approval"),
+                Sheet.Row("1", null, null),
+                Sheet.Row("2", null, "   "));
+            PileInput input = PileInput.Read(Example.Workbook(revisions));
+
+            Assert.Equal(new[] { "0 0" }, input.Revisions.Select(r => r.Row + " " + r.Rev));
+        }
+
+        [Fact]
+        public void References_SharingAKey_OrderedByTheirCells_NotTheirRows()
+        {
+            // Two rows with one Document no., which the platform reports: they read in the order of their cells, Type "A"
+            // before "B", whichever row comes first in the table (the task owner's answer 4 on #1264).
+            TableSnapshot bFirst = Sheet.Read(RebarXTables.References, Sheet.Row("B", "GA-1"), Sheet.Row("A", "GA-1"));
+            TableSnapshot aFirst = Sheet.Read(RebarXTables.References, Sheet.Row("A", "GA-1"), Sheet.Row("B", "GA-1"));
+
+            Assert.Equal(new[] { "A", "B" }, PileInput.Read(Example.Workbook(bFirst)).References.Select(r => r.Type));
+            Assert.Equal(new[] { "A", "B" }, PileInput.Read(Example.Workbook(aFirst)).References.Select(r => r.Type));
+        }
+
+        [Fact]
         public void Revision_DateText_KeptAsTyped()
         {
             TableSnapshot revisions = Sheet.Read(RebarXTables.Revisions,

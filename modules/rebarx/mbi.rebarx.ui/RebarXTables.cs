@@ -263,6 +263,7 @@ namespace mbi.rebarx.ui
             {
                 Settings, PileTypes, LongitudinalZones, SpiralZones, RingZones, Piles, PileCaps, Parties, Revisions, References,
             });
+            BbsTables = new ReadOnlyCollection<TableSchema>(All.Take(7).ToArray());
         }
 
         /// <summary>The project's values and options, one row with no key: <c>RebarX_Settings</c>.</summary>
@@ -297,6 +298,13 @@ namespace mbi.rebarx.ui
 
         /// <summary>The ten, in the order they are created: the piles' seven, then the sheet's blocks' three.</summary>
         public static IReadOnlyList<TableSchema> All { get; }
+
+        /// <summary>
+        /// The piles' seven, the tables the BBS reads: Calculate checks, reads and fingerprints these alone, so a sheet's
+        /// block table, which the calculation never reads, neither stops it nor marks its inputs changed (#1321's gate, the
+        /// task owner's ruling).
+        /// </summary>
+        public static IReadOnlyList<TableSchema> BbsTables { get; }
 
         /// <summary>The table the core names so, such as <see cref="PileTables.Types"/>, or <c>null</c> when there is none.</summary>
         public static TableSchema Find(string table)

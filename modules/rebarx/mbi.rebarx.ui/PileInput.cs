@@ -214,10 +214,18 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static string DateOf(CellValue cell)
         {
-            // FromOADate takes a number greater than -657435 and less than 2958466 (years 100 to 9999).
-            if (cell.Kind == CellKind.Number && cell.Number > -657435.0 && cell.Number < 2958466.0)
+            if (cell.Kind != CellKind.Number) return Text(cell);
+            // FromOADate refuses NaN and a number outside -657435 to 2958466, and also one just under 2958466, from
+            // 2958465.9999999942 on, that rounds to the millisecond past 9999-12-31: each throws ArgumentException, so any
+            // number it refuses reads as its text.
+            try
+            {
                 return DateTime.FromOADate(cell.Number).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            return Text(cell);
+            }
+            catch (ArgumentException)
+            {
+                return Text(cell);
+            }
         }
 
         /// <summary>
