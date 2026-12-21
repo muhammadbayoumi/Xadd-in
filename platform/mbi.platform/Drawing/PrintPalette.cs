@@ -41,9 +41,10 @@ namespace mbi.platform.drawing
         public static double WeightMm(string role) => role != null && ThickSet.Contains(role) ? ThickMm : ThinMm;
 
         /// <summary>
-        /// The colours a drawing prints in: every role in black on white paper, and the concrete's area in the
-        /// paper's white, so a label's halo is white and a hatch is black. A role the palette does not name prints
-        /// in the black ink.
+        /// The colours a drawing prints in: every role in black on white paper, the concrete's area in the paper's
+        /// white, so a label's halo is white and a hatch is black, and a sheet block's label
+        /// (<see cref="SheetRoles.BlockLabel"/>) in gray #777777, the agreed example's (#1263). A role the palette does
+        /// not name prints in the black ink.
         /// </summary>
         public static DrawingPalette Colours()
         {
@@ -52,6 +53,7 @@ namespace mbi.platform.drawing
             foreach (string role in DrawingPalettes.Roles) roles[role] = black;
             // A concrete area is not tinted on paper, so its outline carries it, as Contrast() does.
             roles[DrawingPalettes.ConcreteArea] = white;
+            roles[SheetRoles.BlockLabel] = Color.FromArgb(255, 0x77, 0x77, 0x77);
             return new DrawingPalette(white, black, black, black, roles);
         }
     }

@@ -20,5 +20,8 @@ namespace mbi.platform.drawing
 
         /// <summary>The lines between a grid reference's fields in the frame's margin (ISO 5457).</summary>
         public const string Grid = "drawing.sheet.grid";
+
+        /// <summary>A block's small label and a cell's name in the sheet's right-hand column, printed gray (#1263).</summary>
+        public const string BlockLabel = "drawing.sheet.label";
     }
 }
