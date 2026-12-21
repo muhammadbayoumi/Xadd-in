@@ -477,6 +477,197 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("AS SHOWN", title);
         }
 
+        // ---- the parties, the revisions and the references, from their tables (#1360) ---------------------------------
+
+        // The six party blocks: their id in SheetBlocks.OwnerOrder, their label and their role.
+        private static readonly (string Id, string Label, PartyRole Role)[] PartyBlocks =
+        {
+            ("contractor", "CONTRACTOR", PartyRole.Contractor),
+            ("contractor-designer", "CONTRACTOR'S DESIGNER", PartyRole.ContractorDesigner),
+            ("owner-consultant", "OWNER'S CONSULTANT", PartyRole.OwnerConsultant),
+            ("owner-designer", "OWNER'S DESIGNER", PartyRole.OwnerDesigner),
+            ("pmo", "PROJECT MANAGEMENT (PMO)", PartyRole.Pmo),
+            ("owner", "OWNER", PartyRole.Owner),
+        };
+
+        // P1's sheet 2 with the parties, the revisions and the references given: its paper scene.
+        private static Scene Paper(IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references)
+            => RebarXSheet2.Of(P1(), Title, Notes, parties, revisions, references, 3, "v1").Viewports[0].Scene;
+
+        // A block's texts: the labels of its layer, which the sheet adds only when the block has content.
+        private static string[] BlockTexts(Scene paper, string id)
+            => paper.Layers.Single(l => l.Id == "block." + id).Primitives.OfType<Label>().Select(l => l.Text).ToArray();
+
+        // A block's frame box, found by its label as Sheet2_Blocks_HoldTheirContent finds one.
+        private static Bounds Frame(Scene paper, string label)
+        {
+            Layer frames = paper.Layers.Single(l => l.Id == "sheet.blocks");
+            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
+            return boxes.Single(b => b.Contains(frames.Primitives.OfType<Label>().Single(l => l.Text == label).Anchor));
+        }
+
+        // A layer's labels' anchors, by text: each text is the layer's once.
+        private static Point2 Anchor(Layer layer, string text) => Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == text).Anchor;
+
+        [Fact]
+        public void Sheet2_EachPartyBlock_PrintsItsRolesParty()
+        {
+            // One party per role, each of its texts its role's own, given in no role's order: a block prints its own role's
+            // party, wherever it comes in the list, and no other's.
+            PartyRole[] order = { PartyRole.Owner, PartyRole.Pmo, PartyRole.OwnerDesigner, PartyRole.OwnerConsultant, PartyRole.ContractorDesigner, PartyRole.Contractor };
+            IReadOnlyList<Party> parties = order.Select(role => new Party(0, role, "Name " + role, "\u0639\u0631\u0628\u064A " + (int)role, "Address " + role)).ToArray();
+            Scene paper = Paper(parties, Array.Empty<Revision>(), Array.Empty<Reference>());
+
+            foreach (var (id, _, role) in PartyBlocks)
+                Assert.Equal(new[] { "Name " + role, "\u0639\u0631\u0628\u064A " + (int)role, "Address " + role }, BlockTexts(paper, id));
+        }
+
+        [Fact]
+        public void Sheet2_APartyBlockWithNoParty_IsEmpty()
+        {
+            // Only a contractor: its block prints it, and a role with no party has no layer at all.
+            IReadOnlyList<Party> parties = new[] { new Party(0, PartyRole.Contractor, "Acme Builders", "", "Jeddah") };
+            Scene paper = Paper(parties, Array.Empty<Revision>(), Array.Empty<Reference>());
+            Scene bare = Sheet2().Viewports[0].Scene;
+
+            Assert.Equal(new[] { "Acme Builders", "Jeddah" }, BlockTexts(paper, "contractor"));
+            foreach (string other in PartyBlocks.Select(b => b.Id).Where(id => id != "contractor"))
+                Assert.DoesNotContain(paper.Layers, l => l.Id == "block." + other);
+
+            // Each of the six keeps its height with a party and without.
+            foreach (var (_, label, _) in PartyBlocks)
+            {
+                Near(SheetBlockContent.PartyHeightMm(), Frame(paper, label).Height);
+                Near(SheetBlockContent.PartyHeightMm(), Frame(bare, label).Height);
+            }
+        }
+
+        [Fact]
+        public void Sheet2_APartysBlankArabicNameAndAddress_PrintOnlyItsName()
+        {
+            IReadOnlyList<Party> parties = new[] { new Party(0, PartyRole.Pmo, "The PMO", "", "") };
+            Scene paper = Paper(parties, Array.Empty<Revision>(), Array.Empty<Reference>());
+
+            Assert.Equal(new[] { "The PMO" }, BlockTexts(paper, "pmo"));
+        }
+
+        [Fact]
+        public void Sheet2_TwoPartiesOfOneRole_TheFirstPrints()
+        {
+            // PileInput never gives two parties of one role, as Role is the table's key; the rule is for a caller that does:
+            // the first in the list's order prints.
+            IReadOnlyList<Party> parties = new[] { new Party(0, PartyRole.Owner, "First", "", ""), new Party(1, PartyRole.Owner, "Second", "", "") };
+            Scene paper = Paper(parties, Array.Empty<Revision>(), Array.Empty<Reference>());
+
+            string[] texts = BlockTexts(paper, "owner");
+            Assert.Contains("First", texts);
+            Assert.DoesNotContain("Second", texts);
+        }
+
+        [Fact]
+        public void Sheet2_Revisions_PrintOldestToNewest()
+        {
+            IReadOnlyList<Revision> revisions = new[]
+            {
+                new Revision(0, "0", "2026-01-01", "FOR APPROVAL", "AB", "CD", "EF"),
+                new Revision(1, "1", "2026-02-01", "REVISED", "AB", "CD", "EF"),
+                new Revision(2, "2", "2026-03-01", "FOR CONSTRUCTION", "AB", "CD", "EF"),
+            };
+            Layer block = Paper(Array.Empty<Party>(), revisions, Array.Empty<Reference>()).Layers.Single(l => l.Id == "block.revisions");
+
+            foreach (string text in new[] { "0", "1", "2", "2026-01-01", "2026-02-01", "2026-03-01", "FOR APPROVAL", "REVISED", "FOR CONSTRUCTION", "AB", "CD", "EF" })
+                Assert.Contains(block.Primitives.OfType<Label>(), l => l.Text == text);
+
+            // The table grows upward (SheetBlockContent.Revisions): the newest revision is the highest, each older one below it.
+            Assert.True(Anchor(block, "2").Y > Anchor(block, "1").Y);
+            Assert.True(Anchor(block, "1").Y > Anchor(block, "0").Y);
+        }
+
+        [Fact]
+        public void Sheet2_SixRevisions_ShowTheLastFive()
+        {
+            // Six revisions, 0 to 5, in a block of five rows: the last five print, 1 to 5, and 0 is left out.
+            IReadOnlyList<Revision> revisions = Enumerable.Range(0, 6).Select(i => new Revision(i, "" + i, "2026-01-0" + (i + 1), "D" + i, "AB", "CD", "EF")).ToArray();
+            Scene paper = Paper(Array.Empty<Party>(), revisions, Array.Empty<Reference>());
+
+            string[] texts = BlockTexts(paper, "revisions");
+            Assert.All(Enumerable.Range(1, 5), i => Assert.Contains("D" + i, texts));
+            Assert.DoesNotContain("D0", texts);
+            // Five shown at most: the block keeps the height it has with none.
+            Near(Frame(Sheet2().Viewports[0].Scene, "REVISIONS").Height, Frame(paper, "REVISIONS").Height);
+        }
+
+        [Fact]
+        public void Sheet2_References_PrintInTheirOrder()
+        {
+            IReadOnlyList<Reference> references = new[] { new Reference(0, "GENERAL ARRANGEMENT", "GA-001"), new Reference(1, "PILE LAYOUT", "PL-002") };
+            Scene paper = Paper(Array.Empty<Party>(), Array.Empty<Revision>(), references);
+            Layer block = paper.Layers.Single(l => l.Id == "block.references");
+
+            string[] texts = block.Primitives.OfType<Label>().Select(l => l.Text).ToArray();
+            foreach (string text in new[] { "GENERAL ARRANGEMENT", "GA-001", "PILE LAYOUT", "PL-002" }) Assert.Contains(text, texts);
+
+            // The header on top, then a row for each document in the list's order: the first is the higher.
+            Assert.True(Anchor(block, "GA-001").Y > Anchor(block, "PL-002").Y);
+
+            // So the block is one document's row taller than with none.
+            const string label = "REFERENCE DRAWINGS AND DOCUMENTS";
+            double taller = Frame(paper, label).Height - Frame(Sheet2().Viewports[0].Scene, label).Height;
+            Near(SheetBlockContent.ReferencesHeightMm(2) - SheetBlockContent.ReferencesHeightMm(0), taller);
+        }
+
+        [Fact]
+        public void Sheet2_TooManyReferences_AreRefused()
+        {
+            // So many references that the blocks do not fit the column are refused by the stack (SheetBlocks.Stack), as too
+            // many notes are (Sheet2_NothingOverlaps_AndAllInsideTheFrame).
+            IReadOnlyList<Reference> references = Enumerable.Range(0, 200).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
+
+            Assert.ThrowsAny<ArgumentException>(() => RebarXSheet2.Of(P1(), Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, 3, "v1"));
+        }
+
+        [Fact]
+        public void Sheet2_NullLists_AreRefused()
+        {
+            PileTypeSchedule type = P1();
+            IReadOnlyList<Party> parties = new[] { new Party(0, PartyRole.Owner, "The owner", "", "") };
+            IReadOnlyList<Revision> revisions = new[] { new Revision(0, "0", "2026-01-01", "FOR APPROVAL", "AB", "CD", "EF") };
+            IReadOnlyList<Reference> references = new[] { new Reference(0, "GENERAL ARRANGEMENT", "GA-001") };
+
+            // A null list is refused by its name, with the other null checks.
+            Assert.Equal("parties", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(type, Title, Notes, null, revisions, references, 3, "v1")).ParamName);
+            Assert.Equal("revisions", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(type, Title, Notes, parties, null, references, 3, "v1")).ParamName);
+            Assert.Equal("references", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(type, Title, Notes, parties, revisions, null, 3, "v1")).ParamName);
+
+            // Before anything is composed: a type whose sheet cannot be laid out (Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox)
+            // is refused for its null list first.
+            PileTypeSchedule wide = Type(1500, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
+                                         new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) });
+            Assert.Equal("references", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(wide, Title, Notes, parties, revisions, null, 3, "v1")).ParamName);
+
+            // A list that holds a null item is refused by its name too.
+            Assert.Equal("parties", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(type, Title, Notes, new Party[] { null }, revisions, references, 3, "v1")).ParamName);
+            Assert.Equal("revisions", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(type, Title, Notes, parties, new Revision[] { null }, references, 3, "v1")).ParamName);
+            Assert.Equal("references", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(type, Title, Notes, parties, revisions, new Reference[] { null }, 3, "v1")).ParamName);
+        }
+
+        [Fact]
+        public void Sheet2_TheFiveArgumentOf_IsTheNewOneWithNoRows()
+        {
+            // The five-argument Of is the new one with no parties, revisions or references: the same block layers, each with
+            // the same texts in the same order.
+            Scene five = Sheet2().Viewports[0].Scene;
+            Scene eight = Paper(Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>());
+            // The ids of the blocks that have a layer, in the scene's order.
+            string[] Blocks(Scene paper) => paper.Layers.Select(l => l.Id).Where(id => id.StartsWith("block.", StringComparison.Ordinal))
+                                                   .Select(id => id.Substring("block.".Length)).ToArray();
+
+            string[] ids = Blocks(five);
+            Assert.NotEmpty(ids);
+            Assert.Equal(ids, Blocks(eight));
+            foreach (string id in ids) Assert.Equal(BlockTexts(five, id), BlockTexts(eight, id));
+        }
+
         [Fact]
         public void Sheet2_WritesAPdf_AndADwg()
         {
