@@ -26,8 +26,10 @@ namespace Platform.Tests.Drawing.Pdf
         // The SHA-256 of the Windows 11 Segoe UI the pinned bytes were measured on, as PdfTextTests pins it.
         private const string MeasuredSegoeUI = "704eada12961a27fd271f7d3b09e2066520e758390c1776744eff430fee30f6e";
 
-        // The SHA-256 of the Latin sheet's file, written by origin/main 503dcf11 before the shaping pass (#1265).
-        private const string LatinSheetBefore = "37f54c33229b1ef57c88a5fe92d91cc2f174677bf53d5be50d42805601e3265f";
+        // The SHA-256 of the Latin sheet's file as the shaping pass (#1265) leaves it, with a dimension's text standing
+        // beside its line (#1335, #1328 part a1): the hash of the #1335 builder's own run on 2026-12-21, on a machine whose
+        // Segoe UI is the measured font (MeasuredSegoeUI).
+        private const string LatinSheetBefore = "edde7d622ccd696cd5253c90e3bd2027a6ac2e494bdc8bb05b37848135999296";
 
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 

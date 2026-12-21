@@ -201,6 +201,33 @@ namespace Platform.Tests.Cad
             Assert.Equal(DimensionLayout.OvershootDip * 25.4 / 96, style.ExtensionLineExtension, 9);
         }
 
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimensions_text_side_is_its_styles_vertical_place(string format)
+        {
+            // Two dimensions of one text height, the text of one above its line and of the other below it (#1328 part a1):
+            // two styles, one a height and a side, each saying where its text stands. CAD's above and below are in the
+            // text's reading frame, as DimensionTextSide's are.
+            Sheet sheet = With(1,
+                new Dimension(default(EntityRef), new Point2(-1, -2), new Point2(1, -2), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              DimensionTextSide.Above),
+                new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), -0.5, "4000", 3.5, SizeUnit.Paper, null, Dimensions,
+                              DimensionTextSide.Below));
+            CadDocument read = RoundTrip(format, sheet);
+
+            List<DimensionAligned> dimensions = read.Entities.OfType<DimensionAligned>().ToList();
+            Assert.Equal(2, dimensions.Count);
+            DimensionStyle above = dimensions.Single(d => d.Text == "2000").Style;
+            DimensionStyle below = dimensions.Single(d => d.Text == "4000").Style;
+            Assert.Equal(DimensionTextVerticalAlignment.Above, above.TextVerticalAlignment);
+            Assert.Equal(DimensionTextVerticalAlignment.Below, below.TextVerticalAlignment);
+            Assert.Equal("RX-DIM-3.5", above.Name);
+            Assert.Equal("RX-DIM-3.5-BELOW", below.Name);
+            Assert.Equal(3.5, above.TextHeight, 9);
+            Assert.Equal(3.5, below.TextHeight, 9);
+            Assert.Equal(2, read.DimensionStyles.Count(s => s.Name.StartsWith("RX-DIM-", StringComparison.Ordinal)));
+        }
+
         [Fact]
         public void A_dimensions_line_under_an_exaggeration_is_where_DimensionLayout_puts_it()
         {

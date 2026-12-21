@@ -44,12 +44,14 @@ namespace Platform.Tests.Drawing
             Assert.Equal(14.0, dimension.Size);
             Assert.Equal(SizeUnit.Device, dimension.Unit);
             Assert.Null(dimension.TextAt);
+            Assert.Equal(DimensionTextSide.Above, dimension.TextSide);
             Assert.Equal(Role, dimension.Role);
 
             // The parts are the layout's for the same values: two extension lines, the line, two ticks and the text.
             IReadOnlyList<Primitive> parts = dimension.Parts(view);
             Assert.Equal(6, parts.Count);
-            SameParts(parts, DimensionLayout.Parts(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, null, Role, view));
+            SameParts(parts, DimensionLayout.Parts(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, null,
+                                                   DimensionTextSide.Above, Role, view));
 
             // The text placed away is kept where it was put, a leader among its parts.
             Dimension away = new Dimension(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, new Point2(0, 30), Role);
@@ -57,7 +59,8 @@ namespace Platform.Tests.Drawing
             Assert.Equal(new Point2(0, 30), away.TextAt.Value);
             IReadOnlyList<Primitive> led = away.Parts(view);
             Assert.Equal(7, led.Count);
-            SameParts(led, DimensionLayout.Parts(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, new Point2(0, 30), Role, view));
+            SameParts(led, DimensionLayout.Parts(Pile, new Point2(-40, 0), new Point2(40, 0), -20, "80", 14, SizeUnit.Device, new Point2(0, 30),
+                                                 DimensionTextSide.Above, Role, view));
         }
 
         [Fact]
@@ -93,6 +96,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal("size", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), size: 0)).ParamName);
             Assert.Equal("unit", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), unit: (SizeUnit)9)).ParamName);
             Assert.Equal("textAt", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), textAt: P(0, 2e9))).ParamName);
+            Assert.Equal("textSide", Assert.Throws<ArgumentOutOfRangeException>(() => Make(P(-40, 0), P(40, 0), textSide: (DimensionTextSide)2)).ParamName);
             Assert.Equal("role", Assert.Throws<ArgumentException>(() => Make(P(-40, 0), P(40, 0), role: null)).ParamName);
             Assert.Equal("view", Assert.Throws<ArgumentNullException>(() => TheDimension().Parts(null)).ParamName);
         }
@@ -118,8 +122,11 @@ namespace Platform.Tests.Drawing
         public void A_dimension_reaches_past_its_bounds_by_its_lines_or_its_text()
         {
             // "2000" at 12 DIP is held to a box 4 characters 1.5 em wide and 1.5 em tall: sqrt(72^2 + 18^2) from its
-            // anchor, and the halo's 2 DIP. That is past the 6.5 DIP its lines reach.
+            // anchor, and the halo's 2 DIP. That is past the 6.5 DIP its lines reach. Its anchor stands those 2 DIP off
+            // the line's middle, over the line or under it: the box's diagonal covers the lift as it covers the halo's
+            // band, so the side changes nothing (#1328 part a1).
             Assert.Equal(Math.Sqrt(5508) + 2, Make(P(-40, 0), P(40, 0), text: "2000", size: 12).DeviceReach(View()), 9);
+            Assert.Equal(Math.Sqrt(5508) + 2, Make(P(-40, 0), P(40, 0), text: "2000", size: 12, textSide: DimensionTextSide.Below).DeviceReach(View()), 9);
 
             // "1" at 1 DIP reaches sqrt(1.5^2 + 1.5^2) + 2, under the lines: an extension line's 6 DIP past the line and
             // half its 1 DIP (a tick reaches 4 x sqrt(2) + 0.8, less). A DIP is 1 px at 96 DPI and 1.5 at 144.
@@ -158,33 +165,90 @@ namespace Platform.Tests.Drawing
                 Assert.True(Near(picture.GetPixel(88, 68), Paper), "Pixel (88, 68), off the ticks, is " + picture.GetPixel(88, 68) + ".");
                 Assert.True(Near(picture.GetPixel(92, 72), Paper), "Pixel (92, 72), off the ticks, is " + picture.GetPixel(92, 72) + ".");
 
-                // The text, "80" centred on (50, 70): its digits stand from row 65 to row 75 here, so the window round
-                // them holds ink off the line's row, which the line alone would ink.
-                int onRow = 0, offRow = 0;
+                // The text, "80", stands beside the line, its box's bottom centre 2 px above the line's middle (#1328 part a1):
+                // its digits run from row 55 to row 65 here, so the window from (40, 55) to (60, 78) holds ink off the line's
+                // row, which the line alone would ink.
+                int onRow = 0, above = 0, below = 0;
                 for (int x = 40; x <= 60; x++)
                 {
-                    for (int y = 62; y <= 78; y++)
+                    for (int y = 55; y <= 78; y++)
                     {
                         if (!Inked(picture, x, y)) continue;
                         if (y == 70) onRow++;
-                        else offRow++;
+                        else if (y < 70) above++;
+                        else below++;
                     }
                 }
 
-                Assert.True(onRow + offRow > 0, "No pixel from (40, 62) to (60, 78) is inked.");
-                Assert.True(offRow > 0, "The window's ink is all on the line's row: the text is not drawn.");
+                Assert.True(above > 0, "No pixel from (40, 55) to (60, 69) is inked: the text is not drawn above the line.");
 
-                // Over a halo: its band knocks the line out where no glyph covers it, so somewhere across the text, which
-                // spans about x = 43 to x = 56, the line's own row is the paper. Without the halo the line would ink
-                // every pixel of it.
-                int knocked = 0;
-                for (int x = 42; x <= 57; x++)
-                {
-                    if (Near(picture.GetPixel(x, 70), Paper)) knocked++;
-                }
+                // No line passes over the text, so its halo has nothing to knock out: the line's row is inked at every x
+                // across the text, which spans about x = 43 to x = 56. Where the text sat on the line, the halo left some of
+                // that row the paper.
+                Assert.Equal(21, onRow);
 
-                Assert.True(knocked > 0, "No pixel of the line's row across the text is the paper: the halo knocks nothing out.");
+                // And the text's ink lies wholly above the line: nothing from (40, 71) to (60, 78) is inked. The ticks cross
+                // the line at its ends, x = 10 and x = 90, which this window does not reach.
+                Assert.Equal(0, below);
             }
+        }
+
+        [Fact]
+        public void A_dimensions_text_stands_above_or_below_its_line()
+        {
+            // The dimension's line runs along row 70, its middle at (50, 70), and its text reads left to right, so "above"
+            // is over the line (#1328 part a1). The label's anchor is the line's middle moved Label.HaloDip, 2 px, that way,
+            // and its box stands on the anchor, its bottom centre there. "Below" hangs the text under the line: the anchor
+            // 2 px the other way, and the box's top centre on it. Either way the text keeps its angle and its halo.
+            ViewTransform view = View();
+            DrawingLabel above = TextOf(TheDimension().Parts(view));
+
+            Assert.Equal(LabelAlignment.BottomCentre, above.Alignment);
+            Assert.Equal(0.0, above.Angle);
+            Assert.True(above.Halo, "The text above the line is not drawn over a halo.");
+            Near(new PointF(50, 68), view.ToDevice(above.Anchor));
+
+            DrawingLabel below = TextOf(Make(P(-40, 0), P(40, 0), textSide: DimensionTextSide.Below).Parts(view));
+
+            Assert.Equal(LabelAlignment.TopCentre, below.Alignment);
+            Assert.Equal(0.0, below.Angle);
+            Assert.True(below.Halo, "The text below the line is not drawn over a halo.");
+            Near(new PointF(50, 72), view.ToDevice(below.Anchor));
+        }
+
+        [Fact]
+        public void A_vertical_dimensions_text_reads_from_below_and_stands_on_its_side()
+        {
+            // Up from (0, -40) to (0, 40), its line 20 m to their right: the line runs up column 70, and its text is turned
+            // π/2 to read from below. So up as the text reads is the line's left on the device: "above" stands the text
+            // there, its anchor 2 px left of the line's middle at (68, 50), and "below" stands it on the right, at (72, 50).
+            ViewTransform view = View();
+            DrawingLabel above = TextOf(Make(P(0, -40), P(0, 40), textSide: DimensionTextSide.Above).Parts(view));
+            DrawingLabel below = TextOf(Make(P(0, -40), P(0, 40), textSide: DimensionTextSide.Below).Parts(view));
+
+            Assert.Equal(LabelAlignment.BottomCentre, above.Alignment);
+            Assert.Equal(LabelAlignment.TopCentre, below.Alignment);
+            Assert.Equal(Math.PI / 2, above.Angle);
+            Assert.Equal(Math.PI / 2, below.Angle);
+            Near(new PointF(68, 50), view.ToDevice(above.Anchor));
+            Near(new PointF(72, 50), view.ToDevice(below.Anchor));
+        }
+
+        [Fact]
+        public void A_dimension_placed_away_ignores_its_side()
+        {
+            // The text hangs level over its leader from where it is placed, on neither side of the line: the side given with
+            // `textAt` changes no part.
+            ViewTransform view = View();
+            IReadOnlyList<Primitive> above = Make(P(-40, 0), P(40, 0), textAt: P(0, 30)).Parts(view);
+            IReadOnlyList<Primitive> below = Make(P(-40, 0), P(40, 0), textAt: P(0, 30), textSide: DimensionTextSide.Below).Parts(view);
+
+            SameParts(above, below);
+            Assert.Equal(7, above.Count);
+            DrawingLabel text = TextOf(above);
+            Assert.Equal(new Point2(0, 30), text.Anchor);
+            Assert.Equal(LabelAlignment.BottomCentre, text.Alignment);
+            Assert.Equal(0.0, text.Angle);
         }
 
         [Fact]
@@ -221,10 +285,9 @@ namespace Platform.Tests.Drawing
 
                 Assert.True(text, "No pixel under the text, above the line, carries the selection's colour.");
 
-                // The highlight wears no halo (#1101), so the line shows under the text. Line and text are both the
-                // selection's colour, so every pixel of the line's row across the text, from about x = 42 to x = 57, is
-                // that colour itself; a halo would knock the line out under the letters and leave only what a glyph
-                // covers whole.
+                // The highlight wears no halo (#1101). Line and text are both the selection's colour, and the text stands
+                // beside the line (#1328 part a1), so every pixel of the line's row across the text, from about x = 42 to
+                // x = 57, is that colour itself, as it is where no text is: nothing covers the line there to knock it out.
                 int bare = 0;
                 for (int x = 42; x <= 57; x++)
                 {
@@ -246,7 +309,8 @@ namespace Platform.Tests.Drawing
             Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -20), 3, HitTestingTests.Box));
 
             // 5 px above the line and past its own reach, 0.5 px, by more than the tolerance: the text's box alone holds
-            // the point, being 17.5 px tall about the line.
+            // the point. The box stands on its anchor 2 px above the line (#1328 part a1) and is 17.5 px tall, so it reaches
+            // from 2 px to 19.5 px above the line.
             Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -15), 3, HitTestingTests.Box));
 
             // 15 px below the line, and about 13 px from the end of an extension line: past the tolerance.
@@ -332,16 +396,21 @@ namespace Platform.Tests.Drawing
         private static ViewTransform View() => new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 96);
 
         // The dimension: 80 m from (-40, 0) to (40, 0), its line 20 m below them. So the line is on pixel row 70 from
-        // x = 10 to x = 90, the extension lines on columns 10 and 90 from row 52 to row 76, and the text centred on (50, 70).
+        // x = 10 to x = 90, the extension lines on columns 10 and 90 from row 52 to row 76, and the text stands beside the
+        // line, 2 px above its middle: its anchor at (50, 68).
         private static Dimension TheDimension() => Make(P(-40, 0), P(40, 0));
 
-        // A dimension of the pile: "80" at 14 DIP, 20 m below its points, unless given otherwise.
+        // A dimension of the pile: "80" at 14 DIP, 20 m below its points, its text above its line, unless given otherwise.
         private static Dimension Make(Point2 from, Point2 to, double offset = -20, string text = "80", double size = 14,
-                                      SizeUnit unit = SizeUnit.Device, Point2? textAt = null, string role = Role)
-            => new Dimension(Pile, from, to, offset, text, size, unit, textAt, role);
+                                      SizeUnit unit = SizeUnit.Device, Point2? textAt = null, string role = Role,
+                                      DimensionTextSide textSide = DimensionTextSide.Above)
+            => new Dimension(Pile, from, to, offset, text, size, unit, textAt, role, textSide);
 
         private static Scene Scene(params Primitive[] shapes)
             => new Scene(new Point2(0, 0), new[] { new Layer("one", Role, shapes, 0) }, 1, "v1");
+
+        // A layout's text: its one label, the part laid out last.
+        private static DrawingLabel TextOf(IReadOnlyList<Primitive> parts) => Assert.IsType<DrawingLabel>(parts[parts.Count - 1]);
 
         // Whether two layouts agree: as many parts, each of the other's kind, standing for the same entity and, for a
         // line, at the same points, and for the text, at the same anchor.
@@ -369,6 +438,11 @@ namespace Platform.Tests.Drawing
 
         // The folder's colour tolerance, each channel within 2 of the other's.
         private static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) <= 2 && Math.Abs(a.G - b.G) <= 2 && Math.Abs(a.B - b.B) <= 2;
+
+        // Two places on the device, each coordinate within 1e-9 of the other's.
+        private static void Near(PointF expected, PointF actual)
+            => Assert.True(Math.Abs(expected.X - actual.X) <= 1e-9 && Math.Abs(expected.Y - actual.Y) <= 1e-9,
+                           "Expected " + expected + ", got " + actual + ".");
 
         // Whether each channel of `actual` lies within `tolerance` of `expected`'s.
         private static bool Near(Color expected, Color actual, int tolerance)

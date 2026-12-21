@@ -124,9 +124,10 @@ namespace Platform.Tests.Drawing.Pdf
             expected.Append(N(90 - 4 * Dip)).Append(' ').Append(N(40 - 4 * Dip)).Append(" m\n")
                     .Append(N(90 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
 
-            // Its text, centred on the line's middle (70, 40) over a white halo 2 DIP round its box.
+            // Its text stands beside the line, 2 DIP above its middle (#1328 part a1): its box's bottom centre 2 DIP over
+            // (70, 40), the box as wide as its glyphs' advances and one line tall, over a white halo 2 DIP round it.
             double width = Advance(subset, "2000", em);
-            double left = 70 - width / 2, right = 70 + width / 2, top = 40 + line / 2, bottom = 40 - line / 2;
+            double left = 70 - width / 2, right = 70 + width / 2, bottom = 40 + 2 * Dip, top = bottom + line;
             expected.Append("1 g\n")
                     .Append(N(left - halo)).Append(' ').Append(N(top + halo)).Append(" m\n")
                     .Append(N(right + halo)).Append(' ').Append(N(top + halo)).Append(" l\n")

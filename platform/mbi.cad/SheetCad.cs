@@ -39,7 +39,8 @@ namespace mbi.cad
     /// at another weight carries that weight itself, and a hatch, a dimension and a leader print thin whatever their role
     /// (<see cref="PrintPalette"/>). A stroke's own width is not used on paper (#1106, the note "For T3 and T4" from #1133's gate).</item>
     /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>.</item>
-    /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text; a
+    /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text, its text's side
+    /// (<see cref="Dimension.TextSide"/>) in its dimension style; a
     /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
     /// <item>An optional coordinate-system name (#1206) is kept in the XRECORD <see cref="CoordinateSystemKey"/> of the
     /// drawing's named-object dictionary, the place DWG and DXF both give an application's own data.</item>
@@ -164,7 +165,8 @@ namespace mbi.cad
             private readonly CadDocument document = CadFormat.NewDocument();
             private readonly Dictionary<string, Layer> layers = new Dictionary<string, Layer>(StringComparer.OrdinalIgnoreCase);
             private readonly Dictionary<LineKind, LineType> lineTypes = new Dictionary<LineKind, LineType>();
-            private readonly Dictionary<double, DimensionStyle> dimensionStyles = new Dictionary<double, DimensionStyle>();
+            private readonly Dictionary<(double Height, DimensionTextSide Side), DimensionStyle> dimensionStyles
+                = new Dictionary<(double Height, DimensionTextSide Side), DimensionStyle>();
             private readonly DrawingPalette colours = PrintPalette.Colours();
             private readonly TextStyle textStyle;
             private readonly string coordinateSystem;
@@ -405,7 +407,7 @@ namespace mbi.cad
                 {
                     DefinitionPoint = new XYZ(to.X + nx * offset, to.Y + ny * offset, 0),
                     Text = MTextValue(dimension.Text),
-                    Style = DimensionStyleOf(height),
+                    Style = DimensionStyleOf(height, dimension.TextSide),
                 };
                 Add(cad, layer, null, LineKind.Solid);
                 // Its anonymous *D block: the geometry a CAD program shows until it recomputes the dimension itself.
@@ -511,16 +513,20 @@ namespace mbi.cad
                 return type;
             }
 
-            // One dimension style a text height, "RX-DIM-" and the height in millimetres: ticks, not arrows, and
-            // DimensionLayout's gap and overshoot, in the Segoe UI text style.
-            private DimensionStyle DimensionStyleOf(double height)
+            // One dimension style a text height and a text side (#1328 part a1), "RX-DIM-" and the height in millimetres, and
+            // "-BELOW" for text that stands below its line: the text above or below the line as it reads, ticks, not arrows,
+            // and DimensionLayout's gap and overshoot, in the Segoe UI text style. CAD's above and below are in the text's
+            // reading frame, as DimensionTextSide's are, so the two points written the other way round keep the side.
+            private DimensionStyle DimensionStyleOf(double height, DimensionTextSide side)
             {
                 double key = Math.Round(height, 3);
-                if (dimensionStyles.TryGetValue(key, out DimensionStyle style)) return style;
-                style = new DimensionStyle("RX-DIM-" + key.ToString("0.###", CultureInfo.InvariantCulture))
+                if (dimensionStyles.TryGetValue((key, side), out DimensionStyle style)) return style;
+                bool below = side == DimensionTextSide.Below;
+                style = new DimensionStyle("RX-DIM-" + key.ToString("0.###", CultureInfo.InvariantCulture) + (below ? "-BELOW" : ""))
                 {
                     TextHeight = key,
                     Style = textStyle,
+                    TextVerticalAlignment = below ? DimensionTextVerticalAlignment.Below : DimensionTextVerticalAlignment.Above,
                     TickSize = DimensionLayout.TickDip * MmPerDip,
                     ExtensionLineOffset = DimensionLayout.GapDip * MmPerDip,
                     ExtensionLineExtension = DimensionLayout.OvershootDip * MmPerDip,
@@ -529,7 +535,7 @@ namespace mbi.cad
                     ExtensionLineWeight = Nearest(PrintPalette.ThinMm),
                 };
                 document.DimensionStyles.Add(style);
-                dimensionStyles.Add(key, style);
+                dimensionStyles.Add((key, side), style);
                 return style;
             }
 
