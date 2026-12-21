@@ -45,7 +45,16 @@ namespace mbiXaddin.PlatformBridge
             // The held RCW is the key table's: never released here.
             Excel.Workbook book;
             if (!services.ExcelAnchors.TryFindHeld(workbook, out book)) return TableReadMap.Closed;
+            return ReadHeld(book, schema, services.Hasher);
+        }
 
+        /// <summary>
+        /// Reads one table of a held workbook, on Excel's thread: a workbook closed under the read is
+        /// <see cref="TableReadMap.Closed"/>, a COM refusal goes through <see cref="TableReadMap.Error"/>. The one read path
+        /// of the host's tables, shared with <see cref="ExcelTableStore"/>.
+        /// </summary>
+        internal static ReadResult ReadHeld(Excel.Workbook book, TableSchema schema, IContentHasher hasher)
+        {
             ExcelTableRead read;
             try
             {
@@ -59,7 +68,7 @@ namespace mbiXaddin.PlatformBridge
             {
                 return TableReadMap.Error(ex.ErrorCode);
             }
-            return TableReadMap.From(read, schema, services.Hasher);
+            return TableReadMap.From(read, schema, hasher);
         }
 
         /// <summary>One workbook's reader: the workbook's key, and nothing of Excel's.</summary>

@@ -54,11 +54,15 @@ assert blk.RW == 150.0
 
 # ---- the model: the schedule of the case the drawings use ---------------------------------------------------------
 VEC = json.load(open(os.path.join(REPO, "tests", "RebarX.Core.Tests", "vectors", "pile_schedule.json"), encoding="utf-8"))
-CASE = [c for c in VEC["cases"] if c["id"] == "example-p1-whole-mm"][0]["input"]
+CASE = json.loads(json.dumps([c for c in VEC["cases"] if c["id"] == "example-p1-whole-mm"][0]["input"]))
+# The elevation draws the bars going 40Ø up into the cap (step 10's ANCH, 1000 mm of T25); the schedule is run with the
+# same projection, set in memory, so the bars drawn beside the pile start in the cap as the elevation's do (owner
+# 2026-12-21: «الصيخ المفروض بدامن pile cap لية ممقطوع؟»). The vector itself is not changed.
+CASE["preferences"]["projection"] = s11.s10.ANCH
 PREF = CASE["preferences"]
 SCHED = pm.schedule(CASE)["types"][0]
 BARS = SCHED["bars"]
-assert [b["length"] for b in BARS] == [b["length"] for b in s11.BARS], "the sheet's drawings and the model disagree"
+assert [b["length"] for b in BARS if b["role"] != "longitudinal"] == [b["length"] for b in s11.BARS if b["role"] != "longitudinal"]
 STOCK, STEP = PREF["stockLength"], 1
 
 # ---- the frame and the blocks, without the drawing-area placeholder ------------------------------------------------
@@ -122,31 +126,44 @@ def runs():
 
 RUNS = runs()
 EL_TOP, EL_SU = s11._top, s11._su                 # the elevation's cut-off on paper, and its mm-to-paper scale
+# the elevation's leftmost drawn line, in its own mm (its block runs from 0; the dimension ticks start here)
+ELEV_LEFT = min(float(v) for v in re.findall(r'(?<![\w-])x[12]?="([-\d.]+)"', s11.ELEV_SVG.split('class="blk"/>', 1)[1]))
+
+
+BAR_GAP = TH          # a lapped bar stands one text height off the bar it laps (owner 2026-12-21)
+COL_W = 38.0          # from one bar line to the next (the session's own)
 
 
 def main_bars(x0):
-    """Drawn at the elevation's own vertical scale, so each bar stands level with the part of the pile it fills."""
+    """Drawn at the elevation's own vertical scale, so each bar stands level with the part of the pile it fills; its
+    words on its left (owner 2026-12-21: «وصف الصيخ المفرد انا بفضل يكون شمال السيخ»). Returns its right edge."""
     g = Draw()
     y = lambda z: M + EL_TOP + z * EL_SU
-    g.t(x0, y(0) - 11, "MAIN BARS", TT, bold=True)
-    g.t(x0, y(0) - 6, "LENGTHS TO THE ELEVATION'S SCALE", 2.5, cls="mut")
+    top = min(y(a) for r in RUNS for a, _, _ in r["pieces"])
+    g.t(x0 - 6, top - 11, "MAIN BARS", TT, bold=True)
+    g.t(x0 - 6, top - 6, "LENGTHS TO THE ELEVATION'S SCALE", 2.5, cls="mut")
+    right = x0
     for i, r in enumerate(RUNS):
-        x = x0 + 4 + i * 34
+        x = x0 + i * COL_W
         for j, (a, z, b) in enumerate(r["pieces"]):
-            xx = x + (1.2 if j % 2 else 0.0)
+            xx = x - (BAR_GAP if j % 2 else 0.0)            # a lapped bar stands to the left, its words left of it
             g.raw(f'<line x1="{xx:.2f}" y1="{y(a):.2f}" x2="{xx:.2f}" y2="{y(z):.2f}" class="bar" stroke-width="0.7"/>')
             for yy in (y(a), y(z)):
                 g.raw(f'<line x1="{xx - 1.2:.2f}" y1="{yy:.2f}" x2="{xx + 1.2:.2f}" y2="{yy:.2f}" class="bar" stroke-width="0.35"/>')
             mid = (y(a) + y(z)) / 2
-            g.raw(f'<circle cx="{xx + 5:.2f}" cy="{mid - 22:.2f}" r="3.6" class="num"/>')
-            g.t(xx + 5, mid - 20.8, b["mark"].split("-")[1], 2.5, "middle", "numt")
-            g.t(xx + 4.6, mid - 15.5, f'{b["mark"]} · {r["lines"]} {T(r["d"])} · L = {b["length"]:,}', TH, "start", rot=90)
+            words = f'{b["mark"]} · {r["lines"]} {T(r["d"])} · L = {b["length"]:,}'
+            half = s11.width(words, TH) / 2
+            g.t(xx - 1.2, mid, words, TH, "middle", rot=-90)
+            g.raw(f'<circle cx="{xx - 2.6:.2f}" cy="{mid - half - 5.5:.2f}" r="3.6" class="num"/>')
+            g.t(xx - 2.6, mid - half - 4.6, b["mark"].split("-")[1], 2.5, "middle", "numt")
             if j:
                 lo, hi = r["pieces"][j - 1][1], a       # the lap: from this bar's top to the bar above's end
-                g.raw(f'<path d="M{x + 2.6:.2f} {y(hi):.2f}H{x + 3.6:.2f}V{y(lo):.2f}H{x + 2.6:.2f}" class="dim" stroke-width="0.3"/>')
-                g.t(x + 4.6, (y(hi) + y(lo)) / 2 - 0.6, f"LAP {r['lap']:,.0f}", TH, "start", "dimt")
-                g.t(x + 4.6, (y(hi) + y(lo)) / 2 + 3.6, f"({PREF['lapLongitudinal']:g}Ø)", 2.5, "start", "dimt")
-    return g.svg("main bars"), 4 + (len(RUNS) - 1) * 34 + 22
+                g.raw(f'<path d="M{x + 1.5:.2f} {y(hi):.2f}H{x + 2.5:.2f}V{y(lo):.2f}H{x + 1.5:.2f}" class="dim" stroke-width="0.3"/>')
+                g.t(x + 3.5, (y(hi) + y(lo)) / 2 - 0.6, f"LAP {r['lap']:,.0f}", TH, "start", "dimt")
+                g.t(x + 3.5, (y(hi) + y(lo)) / 2 + 3.6, f"({PREF['lapLongitudinal']:g}Ø)", 2.5, "start", "dimt")
+                right = max(right, x + 3.5 + s11.width(f"LAP {r['lap']:,.0f}", TH))
+            right = max(right, xx + 1.2)
+    return g.svg("main bars"), right
 
 
 # ---- the spiral and the ring on their own --------------------------------------------------------------------------
@@ -249,11 +266,12 @@ def zone_of(kind, z):
 def sheet(option):
     parts = []
     # the main bars stand left of the pile (owner 2026-12-21: «خلى تفريدالحديد الرئيسىى شمال الخازوق»)
-    mb, mbw = main_bars(M + 4)
+    mb, mb_right = main_bars(M + 16)
     parts.append(mb)
-    el, ew, eh = nest(s11.ELEV_SVG, M + 4 + mbw - 2, M - 2, "elevation")
+    ex = mb_right + 6 - ELEV_LEFT                 # the elevation's first line 6 mm right of the bars (owner 2026-12-21)
+    el, ew, eh = nest(s11.ELEV_SVG, ex - 2, M - 2, "elevation")
     parts.append(el)
-    x_mid = M + 4 + mbw + s11.ELEV_W + 4
+    x_mid = ex + s11.ELEV_W + 4
     g = Draw()
     FN = {"spiral": spiral_detail, "ring": ring_detail}
     cap, cw, ch = s11.CAP_SVG, *nest(s11.CAP_SVG, 0, 0, "x")[1:]
@@ -325,7 +343,8 @@ const area={x:10,y:10,w:+svg.dataset.xr-10,h:574};
 for(const n of mine){const a=box(n);if(a.x<area.x||a.y<area.y||a.x+a.w>area.x+area.w||a.y+a.h>area.y+area.h)res.push('edge: '+n.textContent);
  for(const o of others){if(o===n)continue;if(hit(a,box(o)))res.push('overlap: '+n.textContent+' | '+o.textContent);}}
 const parts=[...svg.querySelectorAll('g[data-part]')].filter(g=>!['details','main bars'].includes(g.dataset.part));
-for(const n of mine){const a=box(n);for(const g of parts){for(const s of g.querySelectorAll('circle,line,path,rect')){if(hit(a,box(s))){res.push('on drawing: '+n.textContent+' | '+g.dataset.part);break;}}}}
+for(const n of mine){const a=box(n);for(const l of svg.querySelectorAll('g[data-part="main bars"] line, g[data-part="details"] line')){if(hit(a,box(l))){res.push('on own line: '+n.textContent);break;}}}
+for(const n of mine){const a=box(n);for(const g of parts){for(const s of g.querySelectorAll('circle,line,path,rect:not(.blk)')){if(hit(a,box(s))){res.push('on drawing: '+n.textContent+' | '+g.dataset.part);break;}}}}
 out[svg.dataset.option]={texts:mine.length,problems:[...new Set(res)]};}
 window.__layout=out;document.getElementById('lc').textContent=JSON.stringify(Object.fromEntries(Object.entries(out).map(([k,v])=>[k,v.problems.length])));})();
 """
@@ -341,7 +360,8 @@ svg{{direction:ltr;display:block;width:100%;height:auto;font-family:Segoe UI,Ari
 {CSS}</style></head><body>
 <h1>اللوحة 2 لنوع P1: محتواها بعد عمود الـ blocks بعرض 150 مم</h1>
 <p>مساحة الرسم صارت 671 مم بدل 560. اللوحة تحمل ما اتفقنا عليه في #660: الـ elevation وعليه حدود رأس الخازوق، وDETAIL 1 في الرأس، والـ sections الثلاثة. وأضفت ما طلبته في #1230:</p>
-<p>• <b>الحديد الرئيسي على يسار الخازوق:</b> كل سيخ بعلامته وعدده وطوله، وبنفس مقياس الـ elevation الرأسي، فيقف كل سيخ أمام الجزء الذي يملؤه من الخازوق. الوصلة بين P1-01 وP1-02 مرسومة بمكانها وطولها: LAP {RUNS[0]['lap']:,.0f} ({PREF['lapLongitudinal']:g}Ø).<br>
+<p>• <b>الحديد الرئيسي على يسار الخازوق:</b> كل سيخ بعلامته وعدده وطوله، ووصفه على يساره، وبنفس مقياس الـ elevation الرأسي. السيخ الذي يتراكب على غيره عند الوصلة يقف بعيداً عنه بارتفاع النص (3.5 مم)، والوصلة مرسومة بمكانها وطولها: LAP {RUNS[0]['lap']:,.0f} ({PREF['lapLongitudinal']:g}Ø).
+الأسياخ تبدأ من داخل رأس الخازوق، {PREF['projection']:g}Ø = {PREF['projection'] * RUNS[0]['d']:,.0f} مم فوق منسوب القطع كما يرسمها الـ elevation. بهذا يصير طول الأسياخ العشرة المضافة {RUNS[1]['pieces'][-1][1] - RUNS[1]['pieces'][0][0]:,.0f} مم، أطول من سيخ 12000، فيقسمها النموذج إلى {RUNS[1]['pieces'][0][2]['mark']} ({RUNS[1]['pieces'][0][2]['length']:,}) و{RUNS[1]['pieces'][1][2]['mark']} ({RUNS[1]['pieces'][1][2]['length']:,}). لذلك تزيد كل علامة بعدها واحداً، وعلامات الـ elevation والـ sections هنا ما زالت القديمة إلى أن يُعاد بناؤها.<br>
 • <b>الحلزون والـ ring وحدهما، بنفس مقياس الـ sections</b> كما طلبت: قطر الحلزون A وخطوته B مرسومان بالمقياس، وكذلك قطر الـ ring ووصلته. كل منطقة حلزون عند أول section تظهر فيه، والـ ring مرة واحدة لأنه واحد في الخازوق كله، عند الـ section الباقي.</p>
 <p>الحلزون فوق كل section لا يتسع بمقياس 1:10: الـ sections الثلاثة مع DETAIL 1 تأخذ 573 من 574 مم. لذلك رسمت الطريقتين اللتين تتسعان:</p>
 <h2>A: التفاصيل بجانب كل section، والـ sections تبقى 1:10 <span class="rec">(اخترته: «A: بجانبها 1:10»، 2026-12-21)</span></h2>
