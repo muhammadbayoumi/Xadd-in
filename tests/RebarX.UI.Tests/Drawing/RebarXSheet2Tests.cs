@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using mbi.cad;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -130,6 +131,14 @@ namespace RebarX.UI.Tests
             Point2 cutOff = elevation.Transform.ToPaper(new Point2(0, 0));
             Near(68.68 + 113.775, cutOff.X);
             Near(A1Height - (10 + 68.4401544401544), cutOff.Y);
+
+            // The cage at the builder's height down (s11:358, s2.ROOM = s10.ROOM_CAP; step 10's builder,
+            // docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:93, ROOM / (1 + ABOVE / CAGE) = 524 / (1 + 1425 / 18000)
+            // = 485.56 mm), not the Drawing tab's 4 D.
+            Point2 foot = elevation.Transform.ToPaper(new Point2(0, -18));
+            Assert.InRange(cutOff.Y - foot.Y, 485.555, 485.565);
+            Near(524 / (1 + 1425.0 / 18000), cutOff.Y - foot.Y);
+            Near(524 / (1 + 1425.0 / 18000) * 20 / 18000, elevation.Scene.VerticalExaggeration);
         }
 
         [Fact]
@@ -225,10 +234,8 @@ namespace RebarX.UI.Tests
             Assert.Contains("\"elevation\"", outside.Message);
         }
 
-        // The DWG half of the issue's Sheet2_WritesAPdf_AndADwg waits on a reference to mbi.cad in this project (#1313's
-        // report): SheetCad is not reachable from RebarX.UI.Tests today.
         [Fact]
-        public void Sheet2_WritesAPdf()
+        public void Sheet2_WritesAPdf_AndADwg()
         {
             PlatformSheet sheet = Sheet2();
 
@@ -237,6 +244,8 @@ namespace RebarX.UI.Tests
             Assert.True(pdf.Length > 0);
             // The screen's flatten takes it too.
             Assert.NotNull(SheetScene.Of(sheet));
+            // And the DWG's document (SheetCad, mbi.cad).
+            Assert.NotEmpty(SheetCad.Build(sheet).Entities);
         }
     }
 }

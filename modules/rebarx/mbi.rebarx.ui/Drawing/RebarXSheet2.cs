@@ -70,6 +70,26 @@ namespace mbi.rebarx.ui.drawing
         private const double ElevationAxis = (83.775 + 143.775) / 2;
         private const double ElevationCutOff = 68.4401544401544;
 
+        // The cage's height on paper, mm: s10.ROOM_CAP, 485.56 (s11:358-366, «دا الحجم الى شكله طبيعى للخازوق اريد تعديل
+        // elevation ليناسب هذا الحجم», the owner on step 11's page, 2026-12-18). Step 10 (docs/rebarx/pages/
+        // 2026-12-18-drawing-sheet-by-sheet/build.py) computes it as ROOM / (1 + ABOVE / CAGE) (:93): ROOM = 524, step 1's
+        // room (:92; ROOM_A, docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-drawn/build.py:306, :312); ABOVE = 1500 - 75,
+        // its cap's thickness less the embedment (:77-78, :84); CAGE = P1's 18000 (:66). Every type's cage takes this height,
+        // so its foot stands where the builder places P1's under the cut-off above.
+        internal const double CageHeight = 524 / (1 + (1500.0 - 75) / 18000);
+
+        /// <summary>
+        /// The elevation's vertical exaggeration on sheet 2: the cage <see cref="CageHeight"/> tall on paper while the pile
+        /// is at 1:<see cref="ElevationRatio"/> across (s11:354-356, ELEV_PILE_W = s10.D / s10.SC, s2.ROOM = s10.ROOM_CAP).
+        /// </summary>
+        /// <param name="row">The pile type's row: its cage's length, mm.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        public static double ElevationExaggeration(PileTypeRow row)
+        {
+            if (row == null) throw new ArgumentNullException(nameof(row));
+            return CageHeight * ElevationRatio / row.CageLength;
+        }
+
         // The middle column: x_mid = ex + ELEV_W + 4 (s2:573, ELEV_W = 220 at s11:55), 292.68. This session parts the 4 mm gap in
         // half between the elevation's viewport and the column.
         private const double ElevationWidth = 220, MiddleGap = 4;
@@ -149,8 +169,8 @@ namespace mbi.rebarx.ui.drawing
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// The type is not drawn (<see cref="PileDrawings"/> leaves it out), the version is blank, or the blocks do not fit
-        /// the column.
+        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// one a scene takes, the version is blank, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 2.</exception>
         /// <exception cref="InvalidOperationException">The sections do not fit the middle column, or two boxes overlap or one passes the frame.</exception>
@@ -161,8 +181,16 @@ namespace mbi.rebarx.ui.drawing
             if (notes == null) throw new ArgumentNullException(nameof(notes));
             if (sheets < 2) throw new ArgumentOutOfRangeException(nameof(sheets), sheets, "Sheet 2 is one of 2 sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
-            if (PileScenes.Refusal(type) != null)
-                throw new ArgumentException("The pile type is not drawn: an Error stopped it, or its elevation's proportion is not one a scene takes.", nameof(type));
+            if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
+                throw new ArgumentException("The pile type is not drawn: an Error stopped it.", nameof(type));
+            // The sheet draws the elevation under its own exaggeration, not the Drawing tab's. A cage so long or so short that
+            // this exaggeration is not one a scene takes (Scene.TakesExaggeration) gets no sheet 2: Of refuses the type, as
+            // ElevationScene.Draw would, before anything is composed; the type's other drawings are not touched.
+            double exaggeration = ElevationExaggeration(type.Row);
+            if (!Scene.TakesExaggeration(exaggeration))
+                throw new ArgumentException(string.Format(CultureInfo.InvariantCulture,
+                    "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
+                    type.Row.CageLength, CageHeight, ElevationRatio, exaggeration), nameof(type));
 
             SheetSize size = SheetSize.A1;
             Layout layout = Layout.Of(type);
@@ -170,7 +198,7 @@ namespace mbi.rebarx.ui.drawing
 
             var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, Paper(type, titleBlock, notes, sheets, version, size), size) };
 
-            Scene elevation = ElevationScene.Draw(type, version);
+            Scene elevation = ElevationScene.Draw(type, version, exaggeration);
             viewports.Add(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ElevationRatio, elevation.VerticalExaggeration, layout.CutOff)));
 
             for (int i = 0; i < layout.Cuts.Count; i++)

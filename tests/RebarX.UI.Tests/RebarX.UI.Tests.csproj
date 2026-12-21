@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+    <!-- Sheet 2 written as a DWG (SheetCad, #1313). -->
+    <ProjectReference Include="..\..\platform\mbi.cad\mbi.cad.csproj" />
   </ItemGroup>
 
   <ItemGroup>

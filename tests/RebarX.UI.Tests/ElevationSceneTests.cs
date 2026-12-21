@@ -587,6 +587,38 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_given_exaggeration_is_drawn_and_its_texts_follow_it()
+        {
+            // Sheet 2 (#1313) draws the cage at its own height: 0.5 on an 18 m cage of a 1200 mm pile is 7.5 times as tall as
+            // wide, so a page pixel down is 18 m / (7.5 x 110).
+            Scene scene = ElevationScene.Draw(Capped(), "v1", 0.5);
+            double across = 1.2 / 110, down = 18.0 / (7.5 * 110), half = 1.8;      // m
+            IReadOnlyList<Primitive> annotation = Layer(scene, "annotation").Primitives;
+
+            Assert.Equal(0.5, scene.VerticalExaggeration);
+            AssertLabel(Assert.IsType<Label>(annotation[18]), 0, -18 - 18 * down, "P1 \u00B7 rings H16 @ 2.00 m", LabelAlignment.Centre);
+            AssertLabel(Assert.IsType<Label>(annotation[19]), 0, -18 - 34 * down, "drawn 7.5\u00D7 as tall as wide \u00B7 vertical 0.50",
+                LabelAlignment.Centre);
+            // The cap's marks take the same pixel down.
+            AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
+
+            // The fixed overload is not changed by it.
+            Assert.Equal("drawn 4\u00D7 as tall as wide \u00B7 vertical 0.27",
+                         Assert.IsType<Label>(Layer(ElevationScene.Draw(Capped(), "v1"), "annotation").Primitives[19]).Text);
+        }
+
+        [Fact]
+        public void A_given_exaggeration_a_scene_does_not_take_is_refused()
+        {
+            Assert.False(Scene.TakesExaggeration(0));
+            Assert.Throws<ArgumentException>(() => ElevationScene.Draw(Capped(), "v1", 0));
+            Assert.Throws<ArgumentException>(() => ElevationScene.Draw(Capped(), "v1", 2e6));
+            Assert.Throws<ArgumentException>(() => ElevationScene.Draw(Capped(), "v1", double.NaN));
+            Assert.Throws<ArgumentNullException>(() => ElevationScene.Draw(null, "v1", 0.5));
+            Assert.Equal(1e6, ElevationScene.Draw(Capped(), "v1", 1e6).VerticalExaggeration);
+        }
+
+        [Fact]
         public void The_kinds_and_the_lap_role_are_the_agreed_ones()
         {
             Assert.Equal("type", PileEntities.Type);
