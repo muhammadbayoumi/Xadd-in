@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RebarX: why the drawing is empty</title>
+<meta name="claude:search" content="A decision page for the RebarX add-in: three ways the Drawing pane can say which input left a pile type undrawn and lead to the page that holds it. Each option is drawn as the side pane would show it, with its size and what it waits on.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1b1b1f);--ink:light-dark(#1f1f1f,#ececec);--mute:light-dark(#5e5e5e,#a9a9a9);--line:light-dark(#d9d9d9,#3a3a40);--pane:light-dark(#faf9f5,#262624);--err:light-dark(#b3261e,#ff8a80);--link:light-dark(#0b57d0,#8ab4f8);--rec:light-dark(#0b6b3a,#7ddca5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:24px 16px 48px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px}
+h2{font-size:22px;margin:0 0 6px}
+p{max-width:70ch}
+.case{background:var(--pane);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:20px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.opt.rec{border:2px solid var(--rec)}
+.badge{font-size:13px;font-weight:600;color:var(--rec)}
+.pane{direction:ltr;text-align:left;background:var(--pane);border:1px solid var(--line);border-radius:6px;width:100%;max-width:340px;height:300px;font:13px/1.45 "Segoe UI",sans-serif;display:flex;flex-direction:column}
+.tabs{border-bottom:1px solid var(--line);padding:6px 10px;font-weight:600}
+.list{padding:6px 10px;white-space:pre-line}
+.empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.pane a{color:var(--link);text-decoration:underline;cursor:pointer}
+.cell{direction:ltr;text-align:left;font:13px "Segoe UI",sans-serif;border:1px solid var(--line);border-radius:6px;padding:8px 10px;max-width:340px}
+.cell .bad{outline:2px solid var(--err);outline-offset:1px;padding:0 4px}
+ul{margin:0;padding-inline-start:20px}
+.src{font-size:13px;color:var(--mute)}
+</style></head><body><main>
+<h1>لماذا الرسم فارغ؟ ثلاث طرق لتقول النافذة ذلك</h1>
+<p>‎#1357 العيب a: بعد Calculate تقول لوحة الرسم «Nothing to draw yet.» ولا تذكر السبب. PR ‎#1358 (مدموج cc5562e0) جعلها تقول على الأقل «Not drawn: P1 (Error)». بقي سؤال واحد: كيف تذكر الخطأ نفسه، وكيف تقود إلى الصفحة التي فيها الإدخال الناقص؟</p>
+<div class="case"><b>المثال من اختبار المنسق (‎#1357 ‎-7913350717):</b> النوع P1 بلا منطقة spiral، والوصلات الثلاث في Settings فارغة. القلب يعطي لـ P1 خطأين (من تشغيل فعلي على main):
+<ul><li><b>Z-02</b> Error: نوع بلا مناطق طولية أو spiral، في صفحة Cage.</li><li><b>V-01</b> Error ×3: Longitudinal lap وSpiral lap وRing lap فارغة، في صفحة Settings.</li></ul>
+<p class="src">لوحة Settings تعلّم الوصلات الثلاث اليوم بالفعل («Error: 'Longitudinal lap' is empty»)، لكن لا شيء يقود إليها من الرسم. أخطاء القلب (Z-02) لا تظهر في النافذة إطلاقًا: <code>ValidateAsync</code> يعيد مجموعة فارغة، وواجهة النتائج والانتقال إلى الخلية (‎#870) لم تُوصل.</p></div>
+
+<div class="grid">
+<section class="opt rec" id="a">
+<span class="badge">مُوصى به</span>
+<h2>أ · السطر يسمي القاعدة والصفحة، واسم الصفحة يفتحها</h2>
+<div class="pane"><div class="tabs">Drawing</div><div class="list">Not drawn: P1 (Error V-01 on <a>Settings</a>; Z-02 on <a>Cage</a>)</div><div class="empty">Nothing to draw yet.</div></div>
+<ul>
+<li>الضغط على Settings يفتح صفحتها، وفيها الوصلات الثلاث معلّمة اليوم.</li>
+<li>الكلمات هي صيغة ورقة BBS نفسها المعتمدة: «P1 is not written: V-01, Z-02.» (‎#310 ‎-7651189388)، بجانب الرسم كما اخترتَ (‎#310 ‎-7736065657).</li>
+<li>دائم: يبقى بعد ‎#870، الذي يضيف لاحقًا العلامة على الخلية نفسها.</li>
+<li>الحجم: PR واحد لـ GLM، نحو 4 ملفات: مدخل في المنصة يفتح صفحة من المحتوى (لا يوجد اليوم إلا للتبويبات)، و<code>RebarXDrawingTab</code>، والاختبارات.</li>
+<li>الحد: يذكر رقم القاعدة (Z-02) لا جملتها، لأن كلمات الأخطاء لخطة الرسائل ‎#296 الموقوفة بأمرك.</li>
+</ul>
+</section>
+
+<section class="opt" id="b">
+<h2>ب · توصيل ‎#870 أولًا: الخطأ على خليته وقائمة نتائج</h2>
+<div class="pane"><div class="tabs">Drawing</div><div class="list">Not drawn: P1 (Error)</div><div class="empty">Nothing to draw yet.</div></div>
+<div class="cell">Cage › Pile types: <span class="bad">P1</span> ← Z-02 Error<br>Settings: <span class="bad">Longitudinal lap</span> <span class="bad">Spiral lap</span> <span class="bad">Ring lap</span> ← V-01</div>
+<ul>
+<li>كل خطأ من القلب يظهر على خليته في صفحته، وفي قائمة نتائج، كما يقول تصميم الإطار 6.2.</li>
+<li>الرسم لا يتغير عن ‎#1358 حتى يكتمل ذلك.</li>
+<li>الحجم: عدة PRs في المنصة (مُجدول الفحص، <code>IShellContext.Findings</code>، الانتقال إلى الخلية)، وينتظر ‎#136 (SH-1، مفتوح).</li>
+</ul>
+</section>
+
+<section class="opt" id="c">
+<h2>ج · مثل أ، مع جملة لكل خطأ يمنع الرسم</h2>
+<div class="pane"><div class="tabs">Drawing</div><div class="list">Not drawn: P1
+· Longitudinal, Spiral and Ring laps are empty (V-01) — <a>Settings</a>
+· P1 has no spiral zone (Z-02) — <a>Cage</a></div><div class="empty">Nothing to draw yet.</div></div>
+<ul>
+<li>أوضح لمستخدم جديد: يقرأ ما الناقص دون رقم قاعدة.</li>
+<li>لكنه يبدأ جزءًا من خطة الرسائل ‎#296، التي أبقيتها موقوفة في 2026-12-14 («تبقى موقوفة (مُوصى به)»).</li>
+<li>الحجم: كـ أ، مع جمل للقاعدتين اللتين تمنعان الرسم اليوم (Z-02، V-01) وتصميم الكلمات بـ mbi-design.</li>
+</ul>
+</section>
+</div>
+<p class="src">الأرقام: Z-02 وV-01 من تشغيل <code>BbsSchedule.Of</code> على main a12210a7 بالمدخلين أعلاه (P1=V-01,Z-02). الرسوم هنا رسم تقريبي للاتجاه فقط؛ الصور النهائية تمر بـ mbi-design على النافذة الحقيقية قبل البناء.</p>
+</main></body></html>
