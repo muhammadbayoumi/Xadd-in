@@ -114,10 +114,14 @@ namespace mbi.platform.window
         protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
         {
             var split = (ToolStripSplitButton)e.Item;
-            bool mainActive = !(split is ExportSplit export) || export.MainActive;
-            bool onChevron = split.DropDownButtonSelected || split.DropDownButtonPressed;
-            SplitPart part = SplitFill(split.Enabled, mainActive, split.ButtonSelected, split.ButtonPressed,
-                split.DropDownButtonSelected, split.DropDownButtonPressed);
+            var export = split as ExportSplit;
+            bool mainActive = export == null || export.MainActive;
+            // Windows tells only that the button is pointed at or selected; which part, the button keeps (ExportSplit). A
+            // keyboard selection, with no pointer on the chevron, is the main part's.
+            bool pointerOnChevron = export != null ? export.PointerOnChevron : split.DropDownButtonSelected;
+            SplitPart part = SplitFill(split.Enabled, mainActive, split.Selected && !pointerOnChevron, split.ButtonPressed,
+                split.Selected && pointerOnChevron, split.DropDownButtonPressed);
+            bool onChevron = part == SplitPart.Chevron || part == SplitPart.ChevronPressed;
             if (part != SplitPart.None)
             {
                 Rectangle area = part == SplitPart.Main || part == SplitPart.MainPressed ? split.ButtonBounds : split.DropDownButtonBounds;

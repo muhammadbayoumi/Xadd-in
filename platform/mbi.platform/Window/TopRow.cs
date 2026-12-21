@@ -417,13 +417,13 @@ namespace mbi.platform.window
         {
             string words = _exportSlot.Label ?? WindowWords.Of(_exportSlot.Id);
             _export.Text = words;
-            bool mainActive = SlotLook.PutState(_export, _exportSlot, words);
             bool optionActive = false;
             foreach (ButtonSlot option in _exportOptions)
                 if (option.State == ButtonState.Active) optionActive = true;
-            // PutState enables the item for its main command alone: the chevron also opens while only an alternative acts.
+            // The item takes presses while the main command or an alternative acts: the chevron also opens while only an
+            // alternative acts.
+            bool mainActive = SlotLook.PutState(_export, _exportSlot, words, _exportSlot.State == ButtonState.Active || optionActive);
             _export.MainActive = mainActive;
-            _export.Enabled = mainActive || optionActive;
             _export.Margin = new Padding(0, margin, Scale(ItemGap), margin);
             _export.Padding = new Padding(Scale(TextPad), 0, Scale(2), 0);
             _export.Height = size;

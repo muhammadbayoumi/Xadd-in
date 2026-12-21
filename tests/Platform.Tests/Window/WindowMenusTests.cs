@@ -537,8 +537,13 @@ namespace Platform.Tests.Window
                 Assert.False(split.MainActive);
                 Assert.Equal(WindowWords.NotDecided, split.AccessibleDescription);
                 Assert.Equal("Export PDF\n" + WindowWords.NotDecided, split.ToolTipText);
+                // A press on the inactive main part runs nothing, and the row's redraw keeps the split selected: its Enabled
+                // is written once, never turned off and on again (WinForms clears a selection when an item is turned off).
+                split.Select();
+                Assert.True(split.Selected);
                 split.PerformButtonClick();
                 Assert.Empty(pressed);
+                Assert.True(split.Selected, "the redraw dropped the split's selection");
 
                 // The alternatives' states are read again as the menu opens.
                 cadCan = false;

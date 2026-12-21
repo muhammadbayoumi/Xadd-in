@@ -20,6 +20,37 @@ namespace mbi.platform.window
         /// </summary>
         public bool MainActive { get; set; } = true;
 
+        /// <summary>
+        /// Whether the pointer is over the chevron's part. Windows' split button reports only that the pointer is on the
+        /// button (its <see cref="ToolStripSplitButton.ButtonSelected"/> and <see cref="ToolStripSplitButton.DropDownButtonSelected"/>
+        /// are both the item's <see cref="ToolStripItem.Selected"/> on .NET Framework), so the button keeps where the pointer
+        /// is, and <see cref="WindowRenderer"/> fills the part under it (#1286's gate).
+        /// </summary>
+        public bool PointerOnChevron { get; private set; }
+
+        /// <summary>Where the pointer is, in the button's own coordinates; the button draws again when it crosses parts.</summary>
+        /// <param name="location">The pointer's place.</param>
+        internal void PointAt(Point location) => PutPointer(DropDownButtonBounds.Contains(location));
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            PointAt(e.Location);
+        }
+
+        protected override void OnMouseLeave(System.EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            PutPointer(false);
+        }
+
+        private void PutPointer(bool onChevron)
+        {
+            if (PointerOnChevron == onChevron) return;
+            PointerOnChevron = onChevron;
+            Invalidate();
+        }
+
         protected override AccessibleObject CreateAccessibilityInstance() => new SplitAccessible(this);
 
         // The split, a split button whose one child is its chevron. Its default action presses the main part, as Windows'

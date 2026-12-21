@@ -186,16 +186,22 @@ namespace Platform.Tests.Window
                 Assert.Equal(theme.Border.ToArgb(), bitmap.GetPixel(chevron.Left, 3).ToArgb());
                 Assert.Equal(theme.Background.ToArgb(), bitmap.GetPixel(10, 3).ToArgb());
 
+                // The pointer over the main part: the main part takes the hover only while it acts; the chevron takes none.
                 split.Select();
-                Assert.True(split.ButtonSelected || split.DropDownButtonSelected, "the split is not selected");
+                split.PointAt(new Point(10, 14));
+                Assert.False(split.PointerOnChevron);
                 g.Clear(theme.Background);
                 renderer.DrawSplitButton(new ToolStripItemRenderEventArgs(g, split));
-                Color under = bitmap.GetPixel(split.DropDownButtonSelected ? chevron.Left + 3 : 10, 3);
-                bool mainHovered = split.ButtonSelected && !split.DropDownButtonSelected;
-                if (mainHovered)
-                    Assert.Equal((mainActive ? theme.Hover : theme.Background).ToArgb(), under.ToArgb());
-                else
-                    Assert.Equal(theme.Hover.ToArgb(), under.ToArgb());
+                Assert.Equal((mainActive ? theme.Hover : theme.Background).ToArgb(), bitmap.GetPixel(10, 3).ToArgb());
+                Assert.Equal(theme.Background.ToArgb(), bitmap.GetPixel(chevron.Left + 3, 3).ToArgb());
+
+                // The pointer over the chevron: the chevron takes the hover, the main part none, whether or not it acts.
+                split.PointAt(new Point(chevron.Left + 5, 14));
+                Assert.True(split.PointerOnChevron);
+                g.Clear(theme.Background);
+                renderer.DrawSplitButton(new ToolStripItemRenderEventArgs(g, split));
+                Assert.Equal(theme.Hover.ToArgb(), bitmap.GetPixel(chevron.Left + 3, 3).ToArgb());
+                Assert.Equal(theme.Background.ToArgb(), bitmap.GetPixel(10, 3).ToArgb());
             }
         }
 
