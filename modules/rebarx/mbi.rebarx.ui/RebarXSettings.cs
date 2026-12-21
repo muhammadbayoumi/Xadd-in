@@ -6,24 +6,28 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's Settings page as concept v26 groups it (R4 step 1b part 2, #1022): From the code, Bars, Project specs, each
-    /// row Column · Value · Unit · Source (docs/rebarx/pages/2026-12-16-piles-module-concept-v26/review-v26.html,
-    /// the v22 layer, :599-613). The owner placed the four columns v26 left out (#986 -7882466896, «شغّل الثلاث بالموصى به»):
-    /// Cut length rounding in Bars, Bar shape reference in From the code, Key plan piles and Projection in Project specs.
-    /// v26's rows that no column holds (Clear space below the cap top, Toe setback, the Project reference block) are not
-    /// shown (#1024). The fourth section, Drawing sheet, holds the drawing sheet's values: its title block and notes
-    /// (#755, #681).
+    /// RebarX's Settings page as a record in three sections, grouped by who decides each value (#1291 Q4, the owner's «By who
+    /// decides (Recommended)», -7904100550). ACI 315R-18 has a part for the engineer, who sets the cover, the laps and what
+    /// detailing needs (Part A), and a part for the detailer, the placing drawings and the bar list (Part B). So Design and code
+    /// is the engineer's, Detailing and fabrication is the detailer's and the supplier's, and Drawing sheet is what every sheet
+    /// prints in its title block and notes (#755, #681). The study that proposed the grouping, with each column's place, is
+    /// docs/rebarx/pages/2026-12-21-data-entry (its group A).
+    /// Each row is Column · Value · Unit · Source, as concept v26 drew it (review-v26.html:599-613; #1022). Only the record is
+    /// grouped: the workbook's table keeps its columns, named and ordered as they are, and a row takes its value by its column's
+    /// header. v26's rows that no column holds (Clear space below the cap top, Toe setback, the Project reference block) are not
+    /// shown (#1024).
     /// </summary>
     internal static class RebarXSettings
     {
-        // v26's section headings and the line under each (review-v26.html:606), in sentence case (#1022 -7883720469).
-        internal const string CodeTitle = "From the code";
-        internal const string CodeLine = "What the project's reference sets. RebarX checks against it.";
-        internal const string BarsTitle = "Bars";
-        internal const string BarsLine = "Stock, laps, and how the bars are cut and placed.";
-        internal const string SpecsTitle = "Project specs";
-        internal const string SpecsLine = "The project's own values. A pile type may override them.";
-        /// <summary>The fourth section's heading: the drawing sheet's values (#755, #681).</summary>
+        // The three sections' headings and the lines under them, in sentence case (#1022 -7883720469): the owner's line, then
+        // the part of ACI 315R-18 the section comes from. The third cites no standard: it is the sheet's own.
+        internal const string DesignTitle = "Design and code";
+        internal const string DesignSource = "ACI 315R-18, Part A";
+        internal const string DesignLine = "What the engineer sets from the code and the design drawings. " + DesignSource + ".";
+        internal const string DetailingTitle = "Detailing and fabrication";
+        internal const string DetailingSource = "ACI 315R-18, Part B";
+        internal const string DetailingLine = "What the detailer and the supplier decide. " + DetailingSource + ".";
+        /// <summary>The third section's heading: the drawing sheet's values (#755, #681).</summary>
         internal const string SheetTitle = "Drawing sheet";
         /// <summary>The line under <see cref="SheetTitle"/>.</summary>
         internal const string SheetLine = "What every drawing sheet prints in its title block and notes.";
@@ -38,44 +42,45 @@ namespace mbi.rebarx.ui
         internal static readonly string LapSource = "The engineer; at least " + MinimumLapValue + " " + MinimumLapUnit;
 
         /// <summary>
-        /// The four sections, v26's three in its order, then the drawing sheet's, with v26's Source words where it gives them (review-v26.html:601), in sentence
-        /// case, with no internal code: an issue number or a rule's id is never a user's word (#1022, B1 and -7883720469). A
-        /// Source that holds only while the value is the default says so ("Default: …"). The rest are blank until #296
-        /// writes the window's words (#1022, D1).
+        /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
+        /// and the supplier's, then the drawing sheet's. Every column of Settings is one section's row alone, and each row keeps
+        /// the Source it had: the grouping moves no value. A Source that holds only while the value is the default says so
+        /// ("Default: …"). The rest are blank until #296 writes the window's words (#1022, D1).
+        /// No internal code reaches a user: an issue number or a rule's id is never a user's word (#1022, B1 and -7883720469).
         /// </summary>
         internal static IReadOnlyList<RecordSection> Sections { get; } = new[]
         {
-            new RecordSection(CodeTitle, CodeLine, new[]
+            // The engineer's: the code's minimum lap, which no column holds, first. Bar sizes, which the lists task adds, joins here.
+            new RecordSection(DesignTitle, DesignLine, new[]
             {
                 RecordRow.Fixed(MinimumLapLabel, MinimumLapValue, MinimumLapUnit, MinimumLapSource),
-                Row(PileTables.MinClearSpacing, "Default: MNL-66 drilled pier detail"),
-                Row(PileTables.LapClearSpacing),
-                Row(PileTables.SpiralEndTurns),
                 Row(PileTables.BarShapeReference),
-            }),
-            new RecordSection(BarsTitle, BarsLine, new[]
-            {
-                Row(PileTables.StockLength, "The supplier"),
                 Row(PileTables.LapLongitudinal, LapSource),
                 Row(PileTables.LapSpiral, LapSource),
                 Row(PileTables.LapRing, "The engineer; a welded ring takes its weld"),
+                // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
+                Row(PileTables.Cover, "The engineer; a pile type may give its own"),
+                Row(PileTables.MinClearSpacing, "Default: MNL-66 drilled pier detail"),
+                Row(PileTables.LapClearSpacing),
+                Row(PileTables.SpiralEndTurns),
+                Row(PileTables.Projection),
+                Row(PileTables.Embedment),
+            }),
+            // The detailer's and the supplier's.
+            new RecordSection(DetailingTitle, DetailingLine, new[]
+            {
+                Row(PileTables.StockLength, "The supplier"),
+                Row(PileTables.CutLengthRounding),
                 Row(PileTables.SizeChangeLapBar),
                 Row(PileTables.SizeChangeLapPosition),
                 Row(PileTables.AddedBarsStart),
                 Row(PileTables.RingDistribution),
-                Row(PileTables.CutLengthRounding),
             }),
-            new RecordSection(SpecsTitle, SpecsLine, new[]
-            {
-                // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
-                Row(PileTables.Cover, "The engineer; a pile type may give its own"),
-                // Projection beside Embedment, as the approved study places it (#986 -7882444070).
-                Row(PileTables.Embedment),
-                Row(PileTables.Projection),
-                Row(PileTables.KeyPlanPiles),
-            }),
+            // The drawing sheet's values: its key plan, its title block and its notes (#755, #681). Those on main; the rest
+            // join when they land.
             new RecordSection(SheetTitle, SheetLine, new[]
             {
+                Row(PileTables.KeyPlanPiles),
                 Row(RebarXTables.ProjectName),
                 Row(RebarXTables.DrawnBy),
                 Row(RebarXTables.CheckedBy),

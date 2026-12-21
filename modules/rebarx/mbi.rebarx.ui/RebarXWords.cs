@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui
+{
+    /// <summary>
+    /// The words RebarX's window takes data with (#1277 part 3, #1285): each keyed table's empty state and its Add button,
+    /// the owner's table (option 1, #1277 -7902415745), and the one-time notice after the window's first write (Q3, #1277
+    /// -7902987302). One place, so the tables still to come (Parties, Revisions, References: #1264) each add one line.
+    /// </summary>
+    internal static class RebarXWords
+    {
+        /// <summary>A keyed table's words: what its empty state says, and its Add button.</summary>
+        internal sealed class TableWords
+        {
+            internal TableWords(string empty, string add)
+            {
+                Empty = empty;
+                Add = add;
+            }
+
+            /// <summary>What the table says while it holds no row.</summary>
+            internal string Empty { get; }
+
+            /// <summary>The Add button above the table, and the empty state's action.</summary>
+            internal string Add { get; }
+        }
+
+        // By table id. Settings, one row shown as its record, has no Add (#1285 rule 8).
+        private static readonly Dictionary<string, TableWords> Tables = new Dictionary<string, TableWords>(StringComparer.Ordinal)
+        {
+            [PileTables.Types] = new TableWords("No pile types yet.", "Add pile type"),
+            [PileTables.Longitudinal] = new TableWords("No longitudinal zones yet.", "Add zone"),
+            [PileTables.Spiral] = new TableWords("No spiral zones yet.", "Add zone"),
+            [PileTables.Rings] = new TableWords("No ring zones yet.", "Add zone"),
+            [PileTables.Piles] = new TableWords("No piles yet.", "Add pile"),
+            [PileTables.Caps] = new TableWords("No pile caps yet.", "Add pile cap"),
+        };
+
+        /// <summary>The words of a keyed table, or null for a table that has none (Settings).</summary>
+        internal static TableWords Of(string tableId)
+        {
+            TableWords words;
+            return tableId != null && Tables.TryGetValue(tableId, out words) ? words : null;
+        }
+
+        /// <summary>The id of a table's Add action, in its empty state.</summary>
+        internal static string AddActionId(string tableId) => "rebarx.add." + tableId;
+
+        /// <summary>The banner after the window's first write in a workbook (Q3), its words and its one action.</summary>
+        internal const string UndoNoticeId = "rebarx.undo-notice";
+
+        internal const string UndoNoticeText = "Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.";
+
+        internal const string UndoNoticeCloseId = "rebarx.undo-notice.got-it";
+
+        internal const string UndoNoticeCloseText = "Got it";
+    }
+}

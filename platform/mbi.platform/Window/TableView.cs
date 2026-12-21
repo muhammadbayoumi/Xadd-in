@@ -48,6 +48,13 @@ namespace mbi.platform.window
         private IReadOnlyList<TableProblem> _problems;
         // The sheet row of the read's first row, the one a record shows, or 0 for none.
         private int _sheetRow;
+        // The page's Add button in the caption line (SetAdd), or null for none.
+        private ActionButton _add;
+        // A check of the «*» row is posted and not yet run: the edits that come meanwhile need no other.
+        private bool _keepPosted;
+
+        /// <summary>The id of the Add button's action (<see cref="SetAdd"/>), and the button's name.</summary>
+        internal const string AddActionId = "table.add";
 
         /// <summary>Makes a table in <paramref name="theme"/> at <paramref name="dpi"/>; the window does, through <see cref="IShellView.CreateTable"/>.</summary>
         /// <param name="schema">The table.</param>
@@ -75,6 +82,11 @@ namespace mbi.platform.window
             // grid sets each row's height in turn, so the page is laid out once, after them, not once a row (#987's gate,
             // performance MUST-1); a DPI change lays it out itself (ApplyDpi).
             _editor.RowHeightChanged += (s, e) => RelayoutSoon();
+            // The «*» row that took a value is followed by a blank one, and one deleted comes back, from the next turn of the
+            // message loop, never inside the grid's own edit (#1285 rule 6). Wired before any TableEdits, which sends first.
+            _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
+            _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
+            _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
             ApplyDpi(dpi);
         }
 
@@ -121,6 +133,60 @@ namespace mbi.platform.window
         public bool ShowsEmpty => _emptyShown;
 
         /// <summary>
+        /// Whether the table always ends in one blank row of the window's, whose row header shows «*» (#1285 rule 6): typing
+        /// in it adds a row (<see cref="TableEdits"/> sends nothing until it has a value, then <c>InsertRow</c>), and a fresh
+        /// blank «*» row follows it. A read keeps exactly one at the end; a table being read, or one that cannot be changed,
+        /// has none. It is Windows' new-row line in look only: the grid's own stays off (#147 item 9). The empty state shows
+        /// while the table holds no row other than it. False by default.
+        /// </summary>
+        public bool ShowNewRowLine
+        {
+            get => _editor.NewRowLineOn;
+            set
+            {
+                if (_editor.NewRowLineOn == value) return;
+                _editor.NewRowLineOn = value;
+                ShowEmpty();
+                Parent?.PerformLayout();
+            }
+        }
+
+        /// <summary>
+        /// Shows a button of <paramref name="text"/> in the table's caption line, right of the caption (or alone where there
+        /// is none), which adds a row as <see cref="AddRow"/> does: the page's own Add (#1285 rule 4; #147 stage 3, "Add
+        /// pile"). A Secondary button, as the window draws an empty state's action. Null or empty removes it. A press while the
+        /// table is read or cannot be changed does nothing.
+        /// </summary>
+        public void SetAdd(string text)
+        {
+            if (_add != null)
+            {
+                _caption.Controls.Remove(_add);
+                _add.Dispose();
+                _add = null;
+            }
+            if (!string.IsNullOrEmpty(text))
+            {
+                MakeCaptionLine();
+                _add = new ActionButton(new PageAction(AddActionId, text, null, new ButtonAction(PressAdd))) { Name = AddActionId };
+                _caption.Controls.Add(_add);
+            }
+            if (_caption != null)
+            {
+                _caption.Visible = CaptionLineShown;
+                LookCaption();
+            }
+            PlaceEmpty();
+            Parent?.PerformLayout();
+        }
+
+        /// <summary>Whether <see cref="AddRow"/> can add a row now: the table is not being read and can be changed.</summary>
+        public bool CanAddRow => !_editor.IsLoading && _editor.ReadOnlyReason == null;
+
+        /// <summary>The Add button (<see cref="SetAdd"/>), for tests and the gallery; null where there is none.</summary>
+        internal Button AddButton => _add;
+
+        /// <summary>
         /// The heading drawn over the grid, in the window's colours, for a page that holds more than one table, such as
         /// RebarX's Cage and its three zone tables (R4, #310). Null or empty shows none, which is the default.
         /// </summary>
@@ -130,20 +196,28 @@ namespace mbi.platform.window
             set
             {
                 string text = string.IsNullOrEmpty(value) ? string.Empty : value;
-                if (_caption == null)
-                {
-                    if (text.Length == 0) return;
-                    _caption = new Label { Dock = DockStyle.Top, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
-                    // Added after the grid, so it is docked first, at the top, and the grid fills what is left.
-                    Controls.Add(_caption);
-                    LookCaption();
-                }
+                if (_caption == null && text.Length == 0) return;
+                MakeCaptionLine();
                 _caption.Text = text;
-                _caption.Visible = text.Length > 0;
+                _caption.Visible = CaptionLineShown;
                 PlaceEmpty();
                 Parent?.PerformLayout();
             }
         }
+
+        // The caption line, made once: the heading's words, and the Add button on its right (SetAdd).
+        private void MakeCaptionLine()
+        {
+            if (_caption != null) return;
+            _caption = new Label { Dock = DockStyle.Top, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+            _caption.Resize += (s, e) => PlaceAdd();
+            // Added after the grid, so it is docked first, at the top, and the grid fills what is left.
+            Controls.Add(_caption);
+            LookCaption();
+        }
+
+        // Whether the caption line shows: it has words, or the Add button.
+        private bool CaptionLineShown => _caption != null && (_caption.Text.Length > 0 || _add != null);
 
         /// <summary>
         /// The height that shows the whole table at the width proposed: its heading, its column headers, every row, and the
@@ -153,15 +227,16 @@ namespace mbi.platform.window
         /// </summary>
         public override Size GetPreferredSize(Size proposedSize)
         {
-            // Visible reads false until the window shows, so a caption counts by its words.
-            int height = _caption != null && _caption.Text.Length > 0 ? _caption.Height : 0;
+            // Visible reads false until the window shows, so a caption counts by its words and its button.
+            int height = CaptionLineShown ? _caption.Height : 0;
             if (_record != null)
             {
                 int record = _emptyShown ? DpiScale.ToPixels(EmptyRoom, _dpi) : _record.ContentHeight;
                 return new Size(proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width, height + record);
             }
             if (_editor.ColumnHeadersVisible) height += _editor.ColumnHeadersHeight;
-            int rows = _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+            // The «*» row alone is under the empty state, which keeps its own room.
+            int rows = _editor.RowsOtherThanNewRowLine > 0 ? _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible) : 0;
             height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
             int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
             int columns = _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
@@ -235,14 +310,15 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277): blank, the
-        /// window's until a value is sent for it (<see cref="TableEdits"/>), with the cursor in its first cell that takes input.
-        /// The empty state goes, as the table now holds a row.
+        /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277), before the «*»
+        /// row where there is one (<see cref="ShowNewRowLine"/>): blank, the window's until a value is sent for it
+        /// (<see cref="TableEdits"/>), with the cursor in its first cell that takes input. The empty state goes, as the table
+        /// now holds a row.
         /// </summary>
         /// <exception cref="InvalidOperationException">The table is still being read, or cannot be changed now.</exception>
         public void AddRow()
         {
-            TableEditorRow row = _editor.InsertRow(new Dictionary<string, CellValue>(TableHeaders.Comparer));
+            TableEditorRow row = _editor.InsertRow(new Dictionary<string, CellValue>(TableHeaders.Comparer), _editor.AddedRowPosition());
             DataGridViewRow gridRow = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Tag == row);
             DataGridViewColumn first = _editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly)
                                               .OrderBy(c => c.DisplayIndex).FirstOrDefault();
@@ -321,6 +397,45 @@ namespace mbi.platform.window
             }
         }
 
+        // The Add button's press: a row, unless the table is read or cannot be changed now.
+        private void PressAdd()
+        {
+            if (CanAddRow) AddRow();
+        }
+
+        // The Add button on the right of the caption line, in the middle of its height.
+        private void PlaceAdd()
+        {
+            if (_add == null || _caption == null) return;
+            Size size = _add.PreferredSize;
+            _add.Size = size;
+            _add.Location = new Point(Math.Max(0, _caption.ClientSize.Width - size.Width), Math.Max(0, (_caption.ClientSize.Height - size.Height) / 2));
+        }
+
+        // Checks the «*» row from the next turn of the message loop (#1285 rule 6); before the handle is made, at once.
+        private void KeepNewRowLineSoon()
+        {
+            if (!_editor.NewRowLineOn || _keepPosted) return;
+            if (!IsHandleCreated)
+            {
+                KeepNewRowLine();
+                return;
+            }
+            _keepPosted = true;
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                _keepPosted = false;
+                if (!IsDisposed) KeepNewRowLine();
+            }));
+        }
+
+        private void KeepNewRowLine()
+        {
+            _editor.KeepNewRowLine();
+            ShowEmpty();
+            Parent?.PerformLayout();
+        }
+
         // Posts one relayout of the page for the rows that change now. Before the handle is made nothing is posted: the
         // table's first layout sizes it.
         private void RelayoutSoon()
@@ -393,7 +508,15 @@ namespace mbi.platform.window
             _caption.BackColor = _theme.Background;
             int gap = DpiScale.ToPixels(8, _dpi);
             _caption.Padding = new Padding(0, gap, 0, gap / 2);
-            _caption.Height = _captionFont.Height + gap + gap / 2;
+            int line = _captionFont.Height + gap + gap / 2;
+            if (_add != null)
+            {
+                // The button in the table's own font, not the heading's bold; the line as high as it needs.
+                _add.Font = _font;
+                line = Math.Max(line, _add.PreferredSize.Height + gap / 2);
+            }
+            _caption.Height = line;
+            PlaceAdd();
             old?.Dispose();
         }
 
@@ -402,7 +525,7 @@ namespace mbi.platform.window
             if (_empty == null) return;
             // A record whose read found problems stays in place of the empty state, so its list of them is seen: a table
             // that holds no row says so there (#1054's gate).
-            bool show = !_editor.IsLoading && _editor.RowCount == 0 && (_record == null || !_record.ShowsProblems);
+            bool show = !_editor.IsLoading && _editor.RowsOtherThanNewRowLine == 0 && (_record == null || !_record.ShowsProblems);
             PlaceEmpty();
             _emptyShown = show;
             _empty.Visible = show;
