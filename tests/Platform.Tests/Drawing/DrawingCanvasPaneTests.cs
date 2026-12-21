@@ -19,6 +19,9 @@ namespace Platform.Tests.Drawing
     {
         private const int WmMouseWheel = 0x020A;
 
+        // The wheel message's key state for Ctrl held (WM_MOUSEWHEEL's MK_CONTROL).
+        private const int MkControl = 0x0008;
+
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
@@ -29,11 +32,76 @@ namespace Platform.Tests.Drawing
         {
             using (Host host = new Host(DrawingCanvasTests.Piles()))
             {
-                host.Wheel(-SystemInformation.MouseWheelScrollDelta);
+                host.Wheel(SystemInformation.MouseWheelScrollDelta);
 
-                Assert.True(host.Canvas.View.Scale < Fitted(host.Canvas), "the canvas zoomed out");
+                Assert.True(host.Canvas.View.Scale > Fitted(host.Canvas), "the canvas zoomed in");
                 Assert.Equal(0, host.Pane.Wheels);
             }
+        }
+
+        [Fact]
+        public void At_the_fit_zooming_out_still_stays_with_the_canvas()
+        {
+            using (Host host = new Host(DrawingCanvasTests.Piles()))
+            {
+                host.Wheel(-SystemInformation.MouseWheelScrollDelta);
+
+                Assert.Equal(Fitted(host.Canvas), host.Canvas.View.Scale, 9);
+                Assert.Equal(0, host.Pane.Wheels);
+            }
+        }
+
+        // ---------- in a pane that scrolls: the wheel scrolls, Ctrl+wheel zooms (the owner, 2026-12-21, #1288 Q1) ----------
+
+        [Fact]
+        public void Where_the_plain_wheel_does_not_zoom_it_scrolls_the_pane()
+        {
+            using (Host host = new Host(DrawingCanvasTests.Piles()))
+            {
+                host.Canvas.PlainWheelZooms = false;
+                host.Wheel(SystemInformation.MouseWheelScrollDelta);
+
+                Assert.Equal(1, host.Pane.Wheels);
+                Assert.Equal(Fitted(host.Canvas), host.Canvas.View.Scale, 9);
+            }
+        }
+
+        [Fact]
+        public void Ctrl_wheel_zooms_about_the_pointer_and_stays_with_the_canvas()
+        {
+            using (Host host = new Host(DrawingCanvasTests.Piles()))
+            {
+                host.Canvas.PlainWheelZooms = false;
+                host.Wheel(-SystemInformation.MouseWheelScrollDelta);   // sets the view, at the fit
+                ViewTransform before = host.Canvas.View;
+                Point2 under = before.ToWorld(Host.Pointer);
+                host.Wheel(SystemInformation.MouseWheelScrollDelta, MkControl);
+
+                Assert.Equal(1, host.Pane.Wheels);   // only the plain notch reached it
+                Assert.Equal(before.Scale * DrawingCanvas.ZoomStep, host.Canvas.View.Scale, 9);
+                PointF still = host.Canvas.View.ToDevice(under);
+                Assert.Equal(Host.Pointer.X, still.X, 3);
+                Assert.Equal(Host.Pointer.Y, still.Y, 3);
+            }
+        }
+
+        [Fact]
+        public void Ctrl_wheel_zooms_where_the_plain_wheel_zooms_too()
+        {
+            using (Host host = new Host(DrawingCanvasTests.Piles()))
+            {
+                host.Wheel(SystemInformation.MouseWheelScrollDelta, MkControl);
+
+                Assert.True(host.Canvas.View.Scale > Fitted(host.Canvas));
+                Assert.Equal(0, host.Pane.Wheels);
+            }
+        }
+
+        [Fact]
+        public void The_plain_wheel_zooms_by_default_as_on_a_page_with_one_drawing()
+        {
+            using (var canvas = new DrawingCanvas())
+                Assert.True(canvas.PlainWheelZooms);   // #149 Q1
         }
 
         [Fact]
@@ -248,10 +316,12 @@ namespace Platform.Tests.Drawing
 
             public DrawingCanvas Canvas { get; }
 
-            public void Wheel(int delta)
+            public static readonly Point Pointer = new Point(150, 100);
+
+            public void Wheel(int delta, int keys = 0)
             {
-                Point screen = Canvas.PointToScreen(new Point(150, 100));
-                var wParam = new IntPtr(delta << 16);
+                Point screen = Canvas.PointToScreen(Pointer);
+                var wParam = new IntPtr((delta << 16) | keys);
                 var lParam = new IntPtr((screen.Y << 16) | (screen.X & 0xFFFF));
                 SendMessage(Canvas.Handle, WmMouseWheel, wParam, lParam);
             }

@@ -138,8 +138,67 @@ namespace Platform.Tests.Drawing
                 PointF still = canvas.View.ToDevice(under);
                 Assert.Equal(pointer.X, still.X, 3);
                 Assert.Equal(pointer.Y, still.Y, 3);
-                canvas.Wheel(pointer, -2 * SystemInformation.MouseWheelScrollDelta);
-                Assert.Equal(before.Scale / DrawingCanvas.ZoomStep, canvas.View.Scale, 9);
+                canvas.Wheel(pointer, 2 * SystemInformation.MouseWheelScrollDelta);
+                canvas.Wheel(pointer, -SystemInformation.MouseWheelScrollDelta);
+                Assert.Equal(before.Scale * DrawingCanvas.ZoomStep * DrawingCanvas.ZoomStep, canvas.View.Scale, 9);
+            }
+        }
+
+        [Fact]
+        public void Zooming_out_stops_at_the_fit_and_shows_the_fit_again()
+        {
+            // the owner, 2026-12-21 (#1288 Q2): «not past the fit»
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                ViewTransform fitted = canvas.View;
+                canvas.Wheel(new Point(10, 10), 2 * SystemInformation.MouseWheelScrollDelta);
+                canvas.Wheel(new Point(390, 290), -5 * SystemInformation.MouseWheelScrollDelta);
+                canvas.PaintOnce();
+                Assert.Equal(fitted.Scale, canvas.View.Scale, 9);
+                Assert.Equal(fitted.WorldCentre.X, canvas.View.WorldCentre.X, 9);
+                Assert.Equal(fitted.WorldCentre.Y, canvas.View.WorldCentre.Y, 9);
+
+                canvas.Key(Keys.OemMinus);
+                canvas.Wheel(new Point(10, 10), -SystemInformation.MouseWheelScrollDelta);
+                canvas.PaintOnce();
+                Assert.Equal(fitted.Scale, canvas.View.Scale, 9);
+            }
+        }
+
+        [Theory]
+        [InlineData(40, 3)]
+        [InlineData(30, 7)]
+        public void Small_wheel_steps_out_land_on_the_fit_itself(int delta, int steps)
+        {
+            // a smooth wheel or a touchpad's pinch sends parts of a notch; their rounding must not stop a hair above the fit
+            // and leave the drawing off centre (#1305 gate, SHOULD-1)
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                ViewTransform fitted = canvas.View;
+                for (int i = 0; i < steps; i++) canvas.Wheel(new Point(10, 10), delta);
+                for (int i = 0; i < steps; i++) canvas.Wheel(new Point(390, 290), -delta);
+                canvas.PaintOnce();
+                Assert.Equal(fitted.Scale, canvas.View.Scale, 9);
+                Assert.Equal(fitted.WorldCentre.X, canvas.View.WorldCentre.X, 9);
+                Assert.Equal(fitted.WorldCentre.Y, canvas.View.WorldCentre.Y, 9);
+            }
+        }
+
+        [Fact]
+        public void A_fitted_view_zoomed_out_still_fits_the_canvas_when_resized()
+        {
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                canvas.Key(Keys.Oemplus);
+                canvas.Key(Keys.OemMinus);
+                canvas.Key(Keys.OemMinus);
+                canvas.Size = new Size(800, 600);
+                canvas.PaintOnce();
+                ViewTransform refit = ViewTransform.Fit(canvas.Scene.Extents, new Size(800, 600), 96, DrawingCanvas.FitMarginDip, 1);
+                Assert.Equal(refit.Scale, canvas.View.Scale, 9);
             }
         }
 
@@ -166,9 +225,11 @@ namespace Platform.Tests.Drawing
                 Assert.Equal(before.Scale * DrawingCanvas.ZoomStep, canvas.View.Scale, 9);
                 Assert.Equal(before.WorldCentre.X, canvas.View.WorldCentre.X, 9);
                 Assert.Equal(before.WorldCentre.Y, canvas.View.WorldCentre.Y, 9);
+                canvas.Key(Keys.Add);
+                canvas.Key(Keys.Oemplus);
                 canvas.Key(Keys.Subtract);
                 canvas.Key(Keys.OemMinus);
-                Assert.Equal(before.Scale / DrawingCanvas.ZoomStep, canvas.View.Scale, 9);
+                Assert.Equal(before.Scale * DrawingCanvas.ZoomStep, canvas.View.Scale, 9);
             }
         }
 
@@ -674,8 +735,9 @@ namespace Platform.Tests.Drawing
                 canvas.Key(Keys.Oemplus);
                 canvas.Wheel(new Point(100, 100), SystemInformation.MouseWheelScrollDelta);
                 Assert.Equal(most, canvas.View.Scale, 6);
-                canvas.Key(Keys.OemMinus);
-                Assert.Equal(most / DrawingCanvas.ZoomStep, canvas.View.Scale, 6);
+                canvas.Key(Keys.OemMinus);   // the fit is the cap here, and zooming out stops at the fit (#1288)
+                canvas.PaintOnce();
+                Assert.Equal(most, canvas.View.Scale, 6);
             }
         }
 

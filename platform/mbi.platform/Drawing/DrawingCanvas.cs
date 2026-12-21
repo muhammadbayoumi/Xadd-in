@@ -19,7 +19,8 @@ namespace mbi.platform.drawing
     /// takes about 85 ms at 2,000 shapes). The buffer is released while the canvas is hidden or has no size (design 3.2.5).
     /// <para>
     /// The owner's answers (#149 -7769594435): the wheel zooms by <see cref="ZoomStep"/> about the pointer, a drag pans,
-    /// and a scene opens fitted (Q1); Home fits, + and − zoom about the centre, Ctrl+arrows pan (Q3); the background is
+    /// and a scene opens fitted (Q1); in a pane that scrolls, the wheel scrolls the pane and Ctrl+wheel zooms
+    /// (<see cref="PlainWheelZooms"/>), and zooming out stops at the fit (#1288, the owner, 2026-12-21); Home fits, + and − zoom about the centre, Ctrl+arrows pan (Q3); the background is
     /// plain (Q4). The arrows move the selection in <see cref="SceneEntities.Order"/>, Enter asks for the selected
     /// entity's row, Escape clears it (stage 2 row 10). Keyboard focus draws the window's ring over a halo (#149
     /// -7800403240). A draw that throws shows a placeholder with a way to the log, reported once per scene version (row 12).
@@ -90,6 +91,8 @@ namespace mbi.platform.drawing
         private ViewTransform view;
         private bool viewIsFit = true;
         private double mostScaleDipPerUnit = MostScaleDipPerMetre;
+        // The key state of the wheel message being handled (WM_MOUSEWHEEL's low word), or null outside one.
+        private int? wheelKeys;
         private DrawingPalette palette = DrawingPalettes.From(PackRegistry.ClayLight);
         private SceneRenderer renderer;
         private int dpi = 96;
@@ -190,6 +193,13 @@ namespace mbi.platform.drawing
                 Invalidate();
             }
         }
+
+        /// <summary>
+        /// Whether the wheel zooms without Ctrl: true, the default, on a page with one drawing (#149 Q1); false in a pane that
+        /// scrolls, where the plain wheel is left to the pane and Ctrl+wheel zooms (the owner, 2026-12-21, #1288 Q1).
+        /// Ctrl+wheel zooms either way.
+        /// </summary>
+        public bool PlainWheelZooms { get; set; } = true;
 
         /// <summary>The view now shown; null until a scene has been painted.</summary>
         public ViewTransform View => view;
@@ -454,18 +464,40 @@ namespace mbi.platform.drawing
         }
 
         /// <summary>
-        /// The wheel zooms a drawing about the pointer, and is marked handled even at the cap, so Windows does not hand it on
-        /// to a parent that scrolls as well (#1288: one notch zoomed the canvas and scrolled RebarX's Drawing tab 120 px).
-        /// Over a message, or with nothing to draw, it is left to the parent.
+        /// The wheel zooms a drawing about the pointer (with Ctrl held, or always where <see cref="PlainWheelZooms"/>), and
+        /// is marked handled even at the cap or the fit, so Windows does not hand it on to a parent that scrolls as well
+        /// (#1288: one notch zoomed the canvas and scrolled RebarX's Drawing tab 120 px). Over a message, with nothing to
+        /// draw, or a plain wheel that does not zoom, it is left to the parent.
         /// </summary>
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
             ViewTransform at = Showing();
-            if (at == null) return;
+            if (at == null || !(PlainWheelZooms || WheelWithCtrl())) return;
             if (e is HandledMouseEventArgs handled) handled.Handled = true;
             if (e.Delta == 0) return;
             Zoom(at, e.Location, Math.Pow(ZoomStep, e.Delta / (double)SystemInformation.MouseWheelScrollDelta));
+        }
+
+        /// <inheritdoc />
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg != WmMouseWheel)
+            {
+                base.WndProc(ref m);
+                return;
+            }
+
+            // Ctrl as the message carries it, held when the wheel turned; MouseEventArgs does not carry the keys.
+            wheelKeys = (int)((long)m.WParam & 0xFFFF);
+            try
+            {
+                base.WndProc(ref m);
+            }
+            finally
+            {
+                wheelKeys = null;
+            }
         }
 
         /// <inheritdoc />
@@ -555,6 +587,11 @@ namespace mbi.platform.drawing
             base.Dispose(disposing);
         }
 
+        private const int WmMouseWheel = 0x020A, MkControl = 0x0008;
+
+        // Whether Ctrl is held with the wheel: the message's key state, or the keyboard's when OnMouseWheel is called outside one.
+        private bool WheelWithCtrl() => wheelKeys.HasValue ? (wheelKeys.Value & MkControl) != 0 : (ModifierKeys & Keys.Control) != 0;
+
         // Keeps a device coordinate within a million pixels, far past any screen and well inside GDI+'s range (the
         // session's own value), before it is rounded into a Rectangle.
         private static float Clamp(float v) => Math.Max(-1e6f, Math.Min(1e6f, v));
@@ -591,6 +628,19 @@ namespace mbi.platform.drawing
             double most = MostScale();
             // Zooming in stops at the cap and never turns into zooming out.
             if (factor > 1 && at.Scale * factor > most) factor = Math.Max(1, most / at.Scale);
+            if (factor < 1)
+            {
+                // Zooming out stops at the fit, and shows the fit itself, centred (the owner, 2026-12-21, #1288 Q2).
+                if (viewIsFit) return;
+                ViewTransform fit = FitWithLabels(ClientSize);
+                // within a billionth of it: parts of a notch (a smooth wheel, a touchpad's pinch) come back with rounding
+                if (at.Scale * factor <= fit.Scale * (1 + 1e-9))
+                {
+                    FitToExtents();
+                    return;
+                }
+            }
+
             if (factor == 1) return;
             view = at.ZoomAt(about, factor);
             viewIsFit = false;
