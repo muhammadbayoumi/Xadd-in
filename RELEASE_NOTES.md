@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## 1.0.1.90
 
+- In RebarX's window, the Settings page now takes typing: click a value, type, and press Enter, and the value is written to the Settings sheet. A value the sheet would refuse stays in the window with the reason on its tooltip.
 - Arabic names now print correctly in exported PDF sheets: their letters are joined and read right to left, with Latin marks and numbers on the same line kept in order.
 - In RebarX, Choose element › Pile now also creates three empty tables for the drawing sheet's blocks: Parties, Revisions and References.
 - In RebarX, the Pile types, Cage and Piles pages can now export the chosen pile type's sheet 2: Export PDF writes it as a PDF, and Export CAD writes a DWG with a DXF beside it. The Drawing tab can also show the sheet itself.

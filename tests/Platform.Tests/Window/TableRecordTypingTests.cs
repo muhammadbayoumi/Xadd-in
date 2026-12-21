@@ -1,0 +1,435 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.window;
+using Oxygen.Tokens;
+using Platform.Tests.Editing;
+using Xunit;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// A value typed into a table's record (#1319, the owner's «Settings editable», #1277 -7902987302): it leaves through the
+    /// grid's commit as one Set, as a typed cell does. The view is never shown: handles are made, nothing is drawn on screen,
+    /// and the store is in memory, as in <see cref="TableViewAddTests"/>.
+    /// </summary>
+    public class TableRecordTypingTests
+    {
+        private static readonly WindowTheme Light = WindowTheme.From(PackRegistry.ClayLight);
+
+        private static readonly TableSchema Settings = new TableSchema("settings", "Settings", new string[0], new[]
+        {
+            new ColumnSpec("Stock length", ColumnType.Number, true, unit: "mm"),
+            new ColumnSpec("Cover", ColumnType.Number, false, unit: "mm"),
+            new ColumnSpec("Ring distribution", ColumnType.Choice, false, choices: new[] { "Even", "Ends first", "Middle first" }),
+        }, new TableSheetLayout("Settings"));
+
+        private static readonly RecordSection[] Sections =
+        {
+            new RecordSection("From the code", null, new[]
+            {
+                RecordRow.Fixed("Minimum lap", "300", "mm", "ACI 318-19"),
+                RecordRow.Column("Ring distribution", null),
+            }),
+            new RecordSection("Bars", null, new[]
+            {
+                RecordRow.Column("Stock length", "the supplier"),
+                RecordRow.Column("Cover", null),
+            }),
+        };
+
+        // Section 1's rows: Stock length, Cover.
+        private const int Bars = 1;
+        private const int Stock = 0;
+        private const int Cover = 1;
+
+        [Fact]
+        public void Typing_a_value_and_leaving_the_cell_sends_one_Set_that_the_store_holds()
+        {
+            With((store, edits, view) =>
+            {
+                Assert.True(Type(view, Bars, Cover, "75"));
+
+                Assert.Equal(1, store.Calls);
+                Assert.Equal(CellValue.FromNumber(75), store.Read(Settings).Snapshot.Rows[0]["Cover"]);
+                // The read that follows shows it, in the grid's format.
+                Application.DoEvents();
+                Assert.Equal(Shown(view, "Cover"), Value(view, Bars, Cover));
+                Assert.Equal(CellValue.FromNumber(75), view.Editor.EditorRows[0]["Cover"]);
+            });
+        }
+
+        [Fact]
+        public void A_value_typed_back_sends_nothing()
+        {
+            With((store, edits, view) =>
+            {
+                Assert.True(Type(view, Bars, Stock, "12000"));
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        [Fact]
+        public void A_value_the_check_refuses_keeps_the_editor_open_says_why_and_sends_nothing()
+        {
+            With((store, edits, view) =>
+            {
+                // A required number left blank: the platform's check refuses it, as the table's cell would, and moving on
+                // (Enter, Tab, an arrow) is held.
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Stock, "");
+                Assert.False(MoveTo(grid, Cover));
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.False(string.IsNullOrEmpty(grid.Rows[Stock].Cells[TableRecord.ValueName].ToolTipText));
+                Assert.NotNull(grid.Rows[Stock].Tag);
+                Assert.Equal(0, store.Calls);
+
+                // Escape takes the value and the words back.
+                grid.CancelEdit();
+                Assert.True(grid.EndEdit());
+                Assert.Null(grid.Rows[Stock].Tag);
+                Assert.Equal(Shown(view, "Stock length"), Value(view, Bars, Stock));
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        [Fact]
+        public void Only_a_value_takes_typing_labels_units_sources_and_fixed_rows_stay_read_only()
+        {
+            With((store, edits, view) =>
+            {
+                DataGridView code = view.Record.Grids[0];
+                // The fixed row's value is the record's own, never typed into. The record was read before its TableEdits
+                // attached, as RebarX does: the value the user enters asks again whether it takes typing.
+                code.CurrentCell = code.Rows[1].Cells[TableRecord.ValueName];
+                Assert.True(code.Rows[0].Cells[TableRecord.ValueName].ReadOnly);
+                Assert.False(code.Rows[1].Cells[TableRecord.ValueName].ReadOnly);
+                foreach (DataGridView grid in view.Record.Grids)
+                    foreach (string name in new[] { TableRecord.ColumnName, TableRecord.UnitName, TableRecord.SourceName })
+                        Assert.All(grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Cells[name].ReadOnly));
+                Assert.False(Type(view, 0, 0, "400"));
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        [Fact]
+        public void A_choice_typed_in_its_own_words_is_sent()
+        {
+            With((store, edits, view) =>
+            {
+                Assert.True(Type(view, 0, 1, "Middle first"));
+                Assert.Equal(1, store.Calls);
+                Assert.Equal(CellValue.FromText("Middle first"), store.Read(Settings).Snapshot.Rows[0]["Ring distribution"]);
+            });
+        }
+
+        [Fact]
+        public void A_table_that_cannot_be_changed_takes_no_typing()
+        {
+            With((store, edits, view) =>
+            {
+                view.Editor.SetReadOnly("The workbook is read-only.");
+                view.Bind(edits.Current.Tables[Settings.TableId]);
+                Assert.True(view.Record.Grids[Bars].Rows[Cover].Cells[TableRecord.ValueName].ReadOnly);
+                Assert.False(Type(view, Bars, Cover, "75"));
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        [Fact]
+        public void A_refused_value_closed_without_validating_never_leaves_and_the_row_says_why()
+        {
+            With((store, edits, view) =>
+            {
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Stock, "");
+                // As when the window closes the editor itself: EndEdit does not validate.
+                Assert.True(grid.EndEdit());
+                Assert.Equal(0, store.Calls);
+                Assert.Equal(Shown(view, "Stock length"), Value(view, Bars, Stock));
+                Assert.NotNull(grid.Rows[Stock].Tag);
+                Assert.False(string.IsNullOrEmpty(grid.Rows[Stock].Cells[TableRecord.ValueName].ToolTipText));
+            });
+        }
+
+        [Fact]
+        public void A_table_made_read_only_without_a_read_takes_no_typing_in_the_value_the_user_is_on()
+        {
+            With((store, edits, view) =>
+            {
+                // As TableEdits follows a read-only workbook: the grid is set read-only and the record is not filled again,
+                // so the value keeps the ReadOnly the last read gave it, and only the editor opening says no.
+                DataGridView grid = view.Record.Grids[Bars];
+                grid.Focus();
+                grid.CurrentCell = grid.Rows[Cover].Cells[TableRecord.ValueName];
+                Assert.False(grid.CurrentCell.ReadOnly);
+                view.Editor.SetReadOnly("The workbook is read-only.");
+                Assert.False(grid.BeginEdit(true));
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        [Fact]
+        public void A_record_with_no_TableEdits_attached_takes_no_typing()
+        {
+            // A table with no store stays read-only (#1319): nothing would send what is typed.
+            With((store, edits, view) =>
+            {
+                foreach (DataGridView grid in view.Record.Grids)
+                    Assert.All(grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Cells[TableRecord.ValueName].ReadOnly));
+                Assert.False(Type(view, Bars, Cover, "75"));
+                Assert.False(Type(view, 0, 1, "Middle first"));
+                Assert.Equal(0, store.Calls);
+            }, attach: false);
+        }
+
+        [Fact]
+        public void The_same_value_typed_in_other_words_sends_nothing()
+        {
+            With((store, edits, view) =>
+            {
+                // Not the text the cell showed, so the grid's commit sees it: the row holds 12000 already (#979).
+                Assert.NotEqual("12000.0", Value(view, Bars, Stock));
+                Assert.True(Type(view, Bars, Stock, "12000.0"));
+                Assert.Equal(0, store.Calls);
+                Assert.Equal(CellValue.FromNumber(12000), store.Read(Settings).Snapshot.Rows[0]["Stock length"]);
+            });
+        }
+
+        [Fact]
+        public void A_blank_value_with_a_fallback_opens_empty_and_Enter_keeps_the_blank()
+        {
+            With((store, edits, view) =>
+            {
+                DataGridView grid = view.Record.Grids[0];
+                // The fallback's choice shows, in italics; the editor opens empty, as the table's does.
+                Assert.Equal("Even", Value(view, 0, 1));
+                grid.Focus();
+                grid.CurrentCell = grid.Rows[1].Cells[TableRecord.ValueName];
+                Assert.True(grid.BeginEdit(true));
+                Assert.Equal(string.Empty, grid.EditingControl.Text);
+                grid.NotifyCurrentCellDirty(true);
+                Assert.True(grid.EndEdit());
+                Assert.Equal(0, store.Calls);
+                Assert.True(store.Read(Settings).Snapshot.Rows[0]["Ring distribution"].IsBlank);
+                Assert.Equal("Even", Value(view, 0, 1));
+            }, blankRing: true);
+        }
+
+        [Fact]
+        public void Escape_on_a_blank_value_with_a_fallback_sends_nothing()
+        {
+            With((store, edits, view) =>
+            {
+                DataGridView grid = view.Record.Grids[0];
+                Open(grid, 1, "Middle first");
+                // Escape puts the cell's shown text back: the fallback's word, never typed by the user.
+                grid.CancelEdit();
+                Assert.True(grid.EndEdit());
+                Assert.Equal(0, store.Calls);
+                Assert.True(store.Read(Settings).Snapshot.Rows[0]["Ring distribution"].IsBlank);
+                Assert.Equal("Even", Value(view, 0, 1));
+            }, blankRing: true);
+        }
+
+        [Fact]
+        public void A_read_while_a_value_is_typed_keeps_what_the_user_typed()
+        {
+            With((store, edits, view) =>
+            {
+                DataGridView grid = view.Record.Grids[Bars];
+                string before = Value(view, Bars, Cover);
+                Open(grid, Cover, "7");
+                // Excel changes the cell by hand meanwhile, and the read comes in while the editor is open.
+                store.SetCell(Settings.TableId, view.Editor.EditorRows[0].SheetRow, "Cover", CellValue.FromNumber(60));
+                edits.Reload();
+                view.Bind(edits.Current.Tables[Settings.TableId]);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.Equal("7", grid.EditingControl.Text);
+                // The read shows once the editor closes.
+                Assert.Equal(before, Value(view, Bars, Cover));
+                Assert.Equal(0, store.Calls);
+
+                Assert.True(grid.EndEdit());
+                Assert.Equal(1, store.Calls);
+                Assert.Equal(CellValue.FromNumber(7), store.Read(Settings).Snapshot.Rows[0]["Cover"]);
+            });
+        }
+
+        [Fact]
+        public void A_read_with_no_row_while_a_value_is_typed_drops_the_edit_and_sends_nothing()
+        {
+            With((store, edits, view) =>
+            {
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "75");
+                // The Settings row deleted by hand in Excel while the user types in the window.
+                TableEditorRow row = view.Editor.EditorRows[0];
+                store.DeleteRows(Settings, new[] { new RowRef(row.Key, row.SheetRow) });
+                int calls = store.Calls;
+                edits.Reload();
+                view.Bind(edits.Current.Tables[Settings.TableId]);
+                Assert.False(grid.IsCurrentCellInEditMode);
+                grid.CancelEdit();
+                Assert.True(grid.EndEdit());
+                Assert.Equal(calls, store.Calls);
+                Assert.Equal(string.Empty, Value(view, Bars, Cover));
+                Assert.True(grid.Rows[Cover].Cells[TableRecord.ValueName].ReadOnly);
+            });
+        }
+
+        [Fact]
+        public void A_read_starting_while_a_value_is_typed_drops_the_edit_and_sends_nothing()
+        {
+            With((store, edits, view) =>
+            {
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "75");
+                view.BeginLoading();
+                Assert.False(grid.IsCurrentCellInEditMode);
+                grid.CancelEdit();
+                Assert.True(grid.EndEdit());
+                Assert.Equal(0, store.Calls);
+                Assert.Equal(string.Empty, Value(view, Bars, Cover));
+                // The read that ends the load shows the row again, unchanged.
+                view.Bind(edits.Current.Tables[Settings.TableId]);
+                Assert.Equal(Shown(view, "Cover"), Value(view, Bars, Cover));
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+
+        private static void Open(DataGridView grid, int row, string text)
+        {
+            grid.Focus();
+            grid.CurrentCell = grid.Rows[row].Cells[TableRecord.ValueName];
+            Assert.True(grid.BeginEdit(true));
+            grid.EditingControl.Text = text;
+            grid.NotifyCurrentCellDirty(true);
+        }
+
+        // Moves to another value, as Enter or an arrow does: false when the grid held the cell.
+        private static bool MoveTo(DataGridView grid, int row)
+        {
+            try
+            {
+                grid.CurrentCell = grid.Rows[row].Cells[TableRecord.ValueName];
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            return grid.CurrentCell.RowIndex == row;
+        }
+
+        /// <summary>
+        /// Types into a record value and commits it, as Enter does: false when the editor did not open, or the value was
+        /// refused and the editor stays open.
+        /// </summary>
+        private static bool Type(TableView view, int section, int row, string text)
+        {
+            DataGridView grid = view.Record.Grids[section];
+            grid.Focus();
+            grid.CurrentCell = grid.Rows[row].Cells[TableRecord.ValueName];
+            if (!grid.BeginEdit(true)) return false;
+            grid.EditingControl.Text = text;
+            grid.NotifyCurrentCellDirty(true);
+            return grid.EndEdit();
+        }
+
+        private static string Value(TableView view, int section, int row) =>
+            view.Record.Grids[section].Rows[row].Cells[TableRecord.ValueName].Value as string;
+
+        // What the table's grid shows for its first row's column.
+        private static string Shown(TableView view, string header)
+        {
+            int column = view.Editor.Columns[header].Index;
+            return view.Editor.FormatCell(column, 0, view.Editor.Rows[0].Cells[column].Value, new DataGridViewCellStyle()).Value as string;
+        }
+
+        /// <summary>
+        /// One Settings row in an in-memory store, read by a service, shown as its record in a window table that is never
+        /// shown, attached to the service after the first read, as RebarX attaches it (<paramref name="attach"/> false: never
+        /// attached). The handles are made, so a post runs at the next DoEvents. <paramref name="blankRing"/> stores the ring
+        /// distribution blank, with "Even" as its fallback.
+        /// </summary>
+        private static void With(Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false)
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            CellValue ring = blankRing ? CellValue.Empty : CellValue.FromText("Even");
+            store.Add(Settings.TableId, Settings.DefaultName, TableSheetLayout.HeaderRow, Settings.Columns.Select(c => c.Header).ToArray(),
+                      new[] { new[] { CellValue.FromNumber(12000), CellValue.FromNumber(50), ring } });
+            var edits = new EditService(new[] { Settings }, store, TextHasher.Instance);
+            edits.Reload();
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi(), new FakeControlThemeApi()))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                TableView table = view.CreateTable(Settings);
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(900, 600) })
+                {
+                    table.Dock = DockStyle.Fill;
+                    form.Controls.Add(table);
+                    if (blankRing) table.SetFallback(new BlankFallback("Ring distribution", r => CellValue.FromText("Even"), "From Preferences"));
+                    table.ShowAsRecord(Sections);
+                    IntPtr made = form.Handle;
+                    IntPtr own = table.Handle;
+                    IntPtr record = table.Record.Handle;
+                    foreach (DataGridView grid in table.Record.Grids) { IntPtr g = grid.Handle; }
+                    table.Bind(edits.Current.Tables[Settings.TableId]);
+                    if (!attach)
+                    {
+                        act(store, edits, table);
+                        return;
+                    }
+                    using (TableEdits.Attach(table, edits, Settings.TableId))
+                    {
+                        act(store, edits, table);
+                    }
+                }
+            }
+        }
+
+        private sealed class FakeControlThemeApi : IControlThemeApi
+        {
+            public void SetDarkParts(IntPtr hwnd, bool dark)
+            {
+            }
+
+            public void SetDarkField(IntPtr hwnd, bool dark)
+            {
+            }
+        }
+
+        // A real hidden owner, never shown, as TableEditsTests' window.
+        private sealed class TestWindow : ShellWindow
+        {
+            private readonly Form _owner;
+
+            public TestWindow() : this(new Form { ShowInTaskbar = false })
+            {
+            }
+
+            private TestWindow(Form owner) : base(new Platform.Tests.Hosting.FakeShellWindowApi(), owner.Handle, 600, 400)
+            {
+                _owner = owner;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing) _owner.Dispose();
+            }
+
+            protected override void ShowCore(IWin32Window owner)
+            {
+            }
+        }
+    }
+}
