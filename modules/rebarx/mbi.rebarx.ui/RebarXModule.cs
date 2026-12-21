@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
@@ -28,6 +29,10 @@ namespace mbi.rebarx.ui
                                                                          ModuleContract.Major, ModuleContract.Minor, new[] { EntryCapability });
 
         private IModuleHost _host;
+
+        // The workbooks, by key, whose window has shown the one-time undo notice in this Excel session (#1285 rule 9): a
+        // second window on the same workbook does not show it again.
+        private readonly HashSet<string> _undoNoticed = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>The module's version, the add-in's, as its identity gives it; the stamp of its results writes it.</summary>
         internal static Version Version => Own.Version;
@@ -74,10 +79,22 @@ namespace mbi.rebarx.ui
             // then cannot run.
             IWorkbookTableCreation creation;
             _host.TryGetService(out creation);
+            // What the window writes the user's edits through, and follows the sheet's changes by (#1277 part 3, #1285); null
+            // where the host has none, and the window then only reads, as before.
+            IWorkbookTableStore store;
+            _host.TryGetService(out store);
+            WorkbookRef workbook = context.Workbook;
             _host.Shell.OpenOrActivate(
-                new RebarXWindow(reader, sheets, hasher, context.Workbook, () => DateTimeOffset.Now, creation), context.Workbook);
+                new RebarXWindow(reader, sheets, hasher, workbook, () => DateTimeOffset.Now, creation, store, () => ClaimUndoNotice(workbook)),
+                workbook);
             return Task.CompletedTask;
         }
+
+        /// <summary>
+        /// True the first time it is asked for a workbook in this Excel session, false after: whether the window's first write
+        /// in it shows the undo notice (#1285 rule 9). Null names no workbook, and has none.
+        /// </summary>
+        internal bool ClaimUndoNotice(WorkbookRef workbook) => workbook != null && _undoNoticed.Add(workbook.Key);
 
         /// <summary>Has nothing to stop: the shell closes RebarX's windows itself.</summary>
         public void Shutdown()
@@ -98,14 +115,18 @@ namespace mbi.rebarx.ui
             private readonly WorkbookRef _workbook;
             private readonly Func<DateTimeOffset> _clock;
             private readonly IWorkbookTableCreation _creation;
+            private readonly IWorkbookTableStore _store;
+            private readonly Func<bool> _claimUndoNotice;
 
             /// <summary>
-            /// Keeps what the content needs: the press's workbook's reader, what Calculate writes through, and the table
-            /// creation Choose element creates through, each null where the host has none. <paramref name="clock"/> gives the
-            /// moment of a write.
+            /// Keeps what the content needs: the press's workbook's reader, what Calculate writes through, the table
+            /// creation Choose element creates through, and the store the tables write through, each null where the host has
+            /// none. <paramref name="clock"/> gives the moment of a write; <paramref name="claimUndoNotice"/> whether the
+            /// first write shows the undo notice.
             /// </summary>
             public RebarXWindow(ITableReader reader, IResultSheets sheets, IContentHasher hasher, WorkbookRef workbook,
-                                Func<DateTimeOffset> clock, IWorkbookTableCreation creation)
+                                Func<DateTimeOffset> clock, IWorkbookTableCreation creation, IWorkbookTableStore store,
+                                Func<bool> claimUndoNotice)
             {
                 _reader = reader;
                 _sheets = sheets;
@@ -113,6 +134,8 @@ namespace mbi.rebarx.ui
                 _workbook = workbook;
                 _clock = clock ?? throw new ArgumentNullException(nameof(clock));
                 _creation = creation;
+                _store = store;
+                _claimUndoNotice = claimUndoNotice;
             }
 
             public string ContentId => ModuleId;
@@ -120,7 +143,7 @@ namespace mbi.rebarx.ui
             public string Glyph => null;
 
             public IShellContent Create(IShellContext context) =>
-                new RebarXContent(context, _reader, _sheets, _hasher, _workbook, _clock, _creation);
+                new RebarXContent(context, _reader, _sheets, _hasher, _workbook, _clock, _creation, _store, _claimUndoNotice);
         }
     }
 }
