@@ -469,13 +469,14 @@ namespace mbi.platform.window
             return _menuImages;
         }
 
-        // A2 for the open page: its title beside A2.1's ⌄, A2.2 its main action and ⋯ More its other ones; none without a page.
+        // A2 for the open page: its title beside A2.1's ⌄, A2.2 its main action, A2.3 its export and ⋯ More its other ones;
+        // none without a page.
         // E2 follows the page too: the open product's status items after E1 (#1128), read again at each open and redraw.
         private void ShowPageButtons(string pageId)
         {
             WindowPage page = pageId == null ? null : _shown?.Page(pageId);
             if (page == null) _opener.Close(); else _opener.Open(_shown, pageId);
-            _top.ShowPage(page?.Title);
+            _top.ShowPage(page?.Title, _opener.ExportPlaces);
             _status.ShowItems(_opener.StatusItems, OpenStatusItem);
         }
 

@@ -19,6 +19,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - The SBC button in Codes & Standards now shows a map of Saudi Arabia in place of the Saudi flag.
 - In the Module tab, the RebarX button now shows RebarX's icon: reinforcing bars over broken concrete, the same mark as in the RebarX window.
 - In RebarX's pile drawings, the cross-section now shows its concrete in the same light wash as the elevation, on screen and on paper, so the bars inside it stay visible.
+- In the mbi window, the top row no longer shows an unused Share button. Its place is kept for a page's Export button.
 
 ## 1.0.1.89
 

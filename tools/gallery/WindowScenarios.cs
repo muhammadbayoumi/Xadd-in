@@ -143,6 +143,53 @@ namespace mbi.gallery
                 yield return Part5(pack.Item1 + "-p5-more-menu", pack.Item2, new[] { Sizes[2] }, WindowButtons.MoreId);
             }
             yield return Part5("contrast-p5-account-menu", null, new[] { Sizes[1], Sizes[2] }, WindowButtons.AccountId);
+            // #1191: A2.3 is the page's export, a split button, closed and with its chevron's menu open, in Clay (Claude's)
+            // and Mint (Supabase's), light and dark, and in Windows' contrast colours.
+            foreach (var pack in new[] { Tuple.Create("clay-light", PackRegistry.ClayLight), Tuple.Create("clay-dark", PackRegistry.ClayDark),
+                Tuple.Create("mint-light", PackRegistry.SupabaseLight), Tuple.Create("mint-dark", PackRegistry.SupabaseDark),
+                Tuple.Create("contrast", (Pack)null) })
+            {
+                yield return Export(pack.Item1 + "-export", pack.Item2, new[] { Sizes[1], Sizes[2] }, openMenu: false);
+                yield return Export(pack.Item1 + "-export-menu", pack.Item2, new[] { Sizes[2] }, openMenu: true);
+            }
+        }
+
+        // #1191: the open page with its fixture actions and its export at A2.3; the export's menu opened once the window shows,
+        // as a press on its chevron opens it. The menu stays open on a desktop that is never active, as ShowMenu's stayOpen.
+        private static Scenario Export(string state, Pack pack, ScenarioSize[] sizes, bool openMenu)
+        {
+            ToolStripSplitButton[] opened = new ToolStripSplitButton[1];
+            return new Scenario(
+                Surface,
+                state,
+                sizes,
+                ShowMode.Modeless,
+                () => Open(pack == null ? WindowTheme.Contrast() : WindowTheme.From(pack), null, false, SidebarCollapse.Hidden,
+                    FixtureAccount, pageActions: true, export: true),
+                form => form.Visible && (!openMenu || (opened[0] != null && opened[0].DropDown.Visible)),
+                Markers,
+                form =>
+                {
+                    opened[0] = null;
+                    if (!openMenu) return;
+                    form.Shown += (s, e) => form.BeginInvoke((Action)(() =>
+                    {
+                        ToolStripSplitButton split = ExportSplitOf(form);
+                        split.DropDown.AutoClose = false;
+                        split.ShowDropDown();
+                        opened[0] = split;
+                    }));
+                });
+        }
+
+        /// <summary>A2.3's export split in a window the gallery built.</summary>
+        public static ToolStripSplitButton ExportSplitOf(Form form)
+        {
+            foreach (Control part in Descendants(form))
+            {
+                if ((part as ToolStrip)?.Items[WindowButtons.ShareId] is ToolStripSplitButton split) return split;
+            }
+            throw new InvalidOperationException("The window has no export split.");
         }
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, WindowView> Views =
@@ -398,7 +445,7 @@ namespace mbi.gallery
         }
 
         private static Form Open(WindowTheme theme, Action<WindowPage> arrange, bool emptyText, SidebarCollapse collapse,
-            ShellAccount account, bool pageActions = false, bool emptyDetail = false)
+            ShellAccount account, bool pageActions = false, bool emptyDetail = false, bool export = false)
         {
             // A shell window always has an owner (Excel's window in the add-in); here a hidden form that is never shown.
             var owner = new Form { ShowInTaskbar = false };
@@ -413,7 +460,7 @@ namespace mbi.gallery
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, theme, StillFrameApi.Instance);
                     WindowPage schedule;
-                    WindowContent content = RebarX(arrange, emptyText, out schedule, pageActions, emptyDetail);
+                    WindowContent content = RebarX(arrange, emptyText, out schedule, pageActions, emptyDetail, export);
                     var info = new ShellViewInfo("RebarX", null, "Piles.xlsx", account);
                     ShellViews.Mount(window, view, content, new NoBodies(content), info);
                     // The scenario's collapse mode; F's Window row will set it in the add-in (#807 -7846513733, -7861734826).
@@ -443,10 +490,11 @@ namespace mbi.gallery
         /// page carries its empty state's choice and action, as 6e2 holds them (#497). The part 5 states give the open page
         /// three fixture actions, a main one and two for ⋯ More (W-S6 part 5, #961). With <paramref name="emptyDetail"/>,
         /// the empty state draws a heading, a sentence under it and a Primary choice, as RebarX's concept's first open (v5,
-        /// #1224).
+        /// #1224). With <paramref name="export"/>, the page has an export at A2.3, in the owner's words for RebarX's (#1191):
+        /// «Export PDF», with «Export CAD (DWG + DXF)» in its chevron's menu, as #1194's mock-up drew it.
         /// </summary>
         private static WindowContent RebarX(Action<WindowPage> arrange, bool emptyText, out WindowPage schedule,
-            bool pageActions = false, bool emptyDetail = false)
+            bool pageActions = false, bool emptyDetail = false, bool export = false)
         {
             // The empty state's choice and action, as RebarXFirstVersionTests holds them: Choose element (Pile, Footing), then
             // Recognize this workbook (6e2, #497).
@@ -476,7 +524,11 @@ namespace mbi.gallery
                 opensWithTab: "rebarx.issues",
                 emptyAction: new PageAction("rebarx.recognize", "Recognize this workbook", null, recognize), emptyChoice: choose,
                 emptyDetail: emptyDetail
-                    ? "Fixture: Choose an element to create its tables, or recognize a workbook that RebarX made before." : null) { Count = 3 };
+                    ? "Fixture: Choose an element to create its tables, or recognize a workbook that RebarX made before." : null,
+                export: export
+                    ? new PageAction("fixture.export-pdf", "Export PDF", null, new ButtonAction(() => { }),
+                        new[] { new PageAction("fixture.export-cad", "Export CAD (DWG + DXF)", null, new ButtonAction(() => { })) })
+                    : null) { Count = 3 };
             arrange?.Invoke(page);
             schedule = page;
             var inputs = new WindowPage("rebarx.inputs", "Inputs");

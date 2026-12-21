@@ -25,6 +25,18 @@ namespace mbi.platform.window
         /// <summary>The default action UI Automation names for a drawn button (MSAA's "Press", as a Button reports).</summary>
         public const string Press = "Press";
 
+        /// <summary>
+        /// The name of A2.3's chevron, which opens the menu of the page's export's alternatives, and of that menu: the seam
+        /// agreed on #1167 (2026-12-20, for #1191).
+        /// </summary>
+        public const string ExportOptions = "Export options";
+
+        /// <summary>The default action UI Automation names for a drop-down button whose menu is closed (MSAA's "Open").</summary>
+        public const string Open = "Open";
+
+        /// <summary>The default action UI Automation names for a drop-down button whose menu is open (MSAA's "Close").</summary>
+        public const string Close = "Close";
+
         /// <summary>The window's name for one of its own buttons, by its id in the button list (#267).</summary>
         /// <param name="id">The button's id.</param>
         /// <param name="open">For the sidebar toggle: whether the sidebar shows open now, so a press closes it.</param>
