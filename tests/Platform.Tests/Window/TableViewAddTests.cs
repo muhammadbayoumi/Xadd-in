@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -78,6 +79,33 @@ namespace Platform.Tests.Window
                 view.SetAdd(string.Empty);
                 Assert.Null(view.AddButton);
                 Assert.Equal("Spiral", view.Caption);
+            }, attach: false);
+        }
+
+        [Fact]
+        public void Caption_AndAdd_KeepFontsTheyCanDrawWith()
+        {
+            // #1357 fault 4: WinForms' Control.Font keeps its font when it is given an equal one, so the caption's font, made
+            // again for the Add button, a theme or a DPI, was the one disposed, and the Cage page's headings painted as red X
+            // boxes. The same DPI passed twice did as much to the Add button's font.
+            With((store, edits, view) =>
+            {
+                view.Caption = "Spiral";
+                view.SetAdd("Add zone");
+                AssertDraws(view.CaptionControl);
+
+                view.ApplyTheme(Light);
+                AssertDraws(view.CaptionControl);
+
+                view.ApplyDpi(96);
+                view.ApplyDpi(96);
+                AssertDraws(view.CaptionControl);
+                AssertDraws(view.AddButton);
+                view.ApplyTheme(Light);
+
+                view.ApplyDpi(144);
+                AssertDraws(view.CaptionControl);
+                AssertDraws(view.AddButton);
             }, attach: false);
         }
 
@@ -233,6 +261,23 @@ namespace Platform.Tests.Window
             editor.NotifyCurrentCellDirty(true);
             Assert.True(editor.EndEdit());
         }
+
+        // A control's font as WinForms draws with it, and a paint of the control as WM_PAINT does it: a disposed font throws
+        // there ("Parameter is not valid"), which a shown window draws as a red X.
+        private static void AssertDraws(Control control)
+        {
+            Assert.True(DeleteObject(control.Font.ToHfont()));
+            using (var bitmap = new Bitmap(Math.Max(1, control.Width), Math.Max(1, control.Height)))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                typeof(Control).GetMethod("OnPaint", BindingFlags.Instance | BindingFlags.NonPublic)
+                               .Invoke(control, new object[] { new PaintEventArgs(graphics, new Rectangle(Point.Empty, bitmap.Size)) });
+            }
+        }
+
+        [DllImport("gdi32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DeleteObject(IntPtr handle);
 
         // A click on a button of a view never shown: Windows' PerformClick asks for a button that can be selected.
         private static void Press(Button button) =>

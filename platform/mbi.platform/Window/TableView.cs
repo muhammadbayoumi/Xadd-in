@@ -346,8 +346,8 @@ namespace mbi.platform.window
         /// <summary>
         /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277), before the «*»
         /// row where there is one (<see cref="ShowNewRowLine"/>): blank, the window's until a value is sent for it
-        /// (<see cref="TableEdits"/>), with the cursor in its first cell that takes input. The empty state goes, as the table
-        /// now holds a row.
+        /// (<see cref="TableEdits"/>), with the cursor in its first cell that takes input, and the grid the control the keys
+        /// go to. The empty state goes, as the table now holds a row.
         /// </summary>
         /// <exception cref="InvalidOperationException">The table is still being read, or cannot be changed now.</exception>
         public void AddRow()
@@ -357,6 +357,10 @@ namespace mbi.platform.window
             DataGridViewColumn first = _editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly)
                                               .OrderBy(c => c.DisplayIndex).FirstOrDefault();
             if (gridRow != null && first != null) _editor.CurrentCell = gridRow.Cells[first.Index];
+            // The keys typed next go to the new row (#1357 fault 2): left on the Add button just pressed, they lost the first
+            // value, Tab moved into the grid's first cell, and Enter pressed Add again. Select makes the grid the window's
+            // active control, focused only while the window holds the focus, so it takes none from Excel.
+            _editor.Select();
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -412,8 +416,19 @@ namespace mbi.platform.window
             {
                 _editor.ApplyDpi(_dpi);
                 _record?.ApplyDpi(_dpi);
-                Font old = _font;
-                _font = PageArea.NewFont(_dpi);
+                // A font equal to the one held is dropped instead, as TopRow's is: WinForms' Control.Font keeps its font when
+                // it is given an equal one, so the Add button would draw with the old one once it was disposed (#1357).
+                Font made = PageArea.NewFont(_dpi);
+                Font old = null;
+                if (made.Equals(_font))
+                {
+                    made.Dispose();
+                }
+                else
+                {
+                    old = _font;
+                    _font = made;
+                }
                 LookCaption();
                 RemakeEmpty();
                 old?.Dispose();
@@ -535,9 +550,9 @@ namespace mbi.platform.window
         private void LookCaption()
         {
             if (_caption == null || _font == null) return;
-            Font old = _captionFont;
-            _captionFont = new Font(_font, FontStyle.Bold);
-            _caption.Font = _captionFont;
+            // Through BoldFont.Swap: a caption font made again for the Add button, a theme or a DPI, equal to the one the
+            // heading holds, is one the heading never takes, and the held one disposed painted it as a red X (#1357 fault 4).
+            _captionFont = BoldFont.Swap(_captionFont, _font, f => _caption.Font = f);
             _caption.ForeColor = _theme.Foreground;
             _caption.BackColor = _theme.Background;
             int gap = DpiScale.ToPixels(8, _dpi);
@@ -551,7 +566,6 @@ namespace mbi.platform.window
             }
             _caption.Height = line;
             PlaceAdd();
-            old?.Dispose();
         }
 
         private void ShowEmpty()
