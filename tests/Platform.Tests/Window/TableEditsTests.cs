@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -36,6 +37,7 @@ namespace Platform.Tests.Window
         private sealed class Rig
         {
             public InMemoryTableStore Store;
+            public GateStore Gate;
             public EditService Edits;
             public TableView View;
 
@@ -49,6 +51,21 @@ namespace Platform.Tests.Window
                 Editor.EditingControl.Text = text;
                 Editor.NotifyCurrentCellDirty(true);
                 Assert.True(Editor.EndEdit());
+            }
+
+            /// <summary>Clicks the row menu's first item, "Delete row", on a row.</summary>
+            public void Delete(int row)
+            {
+                Assert.True(Editor.PrepareMenu(row));
+                Editor.RowMenu.Items[0].PerformClick();
+            }
+
+            /// <summary>The ticket of every wait that ends from now on.</summary>
+            public List<EditTicket> Ended()
+            {
+                var ended = new List<EditTicket>();
+                Edits.PendingEnded += (s, t) => ended.Add(t);
+                return ended;
             }
 
             public CellValue Shown(int row, string column) => (CellValue)Editor.Rows[row].Cells[column].Value;
@@ -68,7 +85,8 @@ namespace Platform.Tests.Window
                 new[] { T("A-01"), N(12) },
                 new[] { T("A-02"), N(14) },
             });
-            var edits = new EditService(new[] { Piles }, store, TextHasher.Instance);
+            var gate = new GateStore(store);
+            var edits = new EditService(new[] { Piles }, gate, TextHasher.Instance);
             edits.Reload();
             edits.ReadOnly = readOnly;
             using (var window = new TestWindow())
@@ -84,7 +102,7 @@ namespace Platform.Tests.Window
                     IntPtr made = form.Handle;
                     IntPtr own = table.Handle;
                     table.Bind(edits.Current.Tables[Piles.TableId]);
-                    var rig = new Rig { Store = store, Edits = edits, View = table };
+                    var rig = new Rig { Store = store, Gate = gate, Edits = edits, View = table };
                     if (!attach)
                     {
                         act(rig);
@@ -338,6 +356,253 @@ namespace Platform.Tests.Window
                 var field = typeof(EditService).GetField("ModelChanged", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 Assert.Null(field.GetValue(rig.Edits));
                 attached.Dispose();
+            }, attach: false);
+        }
+
+        private const string Refused = "Refused as asked (Conflict).";
+
+        [Fact]
+        public void NewRow_InsertWaits_RowShowsAdded_ThenIsTheTables()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                TableEditorRow row = rig.Editor.EditorRows[2];
+                Assert.Equal(RowPending.Added, row.Pending);
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Assert.Equal(RowPending.None, row.Pending);
+                Assert.False(row.IsNew);
+            });
+        }
+
+        [Fact]
+        public void Delete_Waits_RowShowsDeleted_ThenLeaves()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.Delete(0);
+                Assert.Equal(RowPending.Deleted, rig.Editor.EditorRows[0].Pending);
+                Assert.Equal(2, rig.Stored.Rows.Count);
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Assert.Equal("A-02", Assert.Single(rig.Stored.Rows).Key);
+                Assert.Equal("A-02", Assert.Single(rig.Editor.EditorRows).Key);
+            });
+        }
+
+        [Fact]
+        public void WaitingInsert_EndsRefused_ShowsTheServiceWords_AndIsSentAgain()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                List<EditTicket> ended = rig.Ended();
+                rig.Store.FailNext(WriteOutcome.Conflict);
+                Assert.Equal(0, rig.Edits.RetryPending());
+
+                Assert.Equal(EditStatus.Refused, Assert.Single(ended).Status);
+                Assert.Equal(2, rig.Stored.Rows.Count);
+                TableEditorRow row = rig.Editor.EditorRows[2];
+                Assert.True(row.IsNew);
+                Assert.Equal(RowPending.None, row.Pending);
+                Assert.Equal("Error: " + Refused, rig.Editor.Rows[2].Cells["Pile"].ErrorText);
+                Assert.Equal("Error: " + Refused, rig.Editor.LastAnnouncement);
+
+                // The row is the window's again: its next value sends its insert once more.
+                Application.DoEvents();
+                rig.Type(2, "Length", "4");
+                Assert.Equal(3, rig.Stored.Rows.Count);
+                Assert.Equal("C-01", rig.Stored.Rows[2].Key);
+                Assert.Equal(N(4), rig.Stored.Rows[2]["Length"]);
+            });
+        }
+
+        [Fact]
+        public void WaitingInsert_DeletedThenRefused_LeavesTheGrid_AndSendsNoDelete()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                rig.Delete(2);
+                Assert.Equal(RowPending.Deleted, rig.Editor.EditorRows[2].Pending);
+                rig.Store.FailNext(WriteOutcome.Conflict);
+                int calls = rig.Store.Calls;
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+
+                Assert.Equal(calls + 1, rig.Store.Calls);
+                Assert.Equal(2, rig.Editor.EditorRows.Count);
+                Assert.Equal(2, rig.Stored.Rows.Count);
+            });
+        }
+
+        [Fact]
+        public void RefusedDelete_ShowsTheServiceWords_OnTheRow()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Conflict);
+                rig.Delete(0);
+
+                Assert.Equal(2, rig.Stored.Rows.Count);
+                Assert.Equal(2, rig.Editor.EditorRows.Count);
+                Assert.Equal(RowPending.None, rig.Editor.EditorRows[0].Pending);
+                Assert.Equal("Error: " + Refused, rig.Editor.Rows[0].ErrorText);
+                Assert.Equal("Error: " + Refused, rig.Editor.LastAnnouncement);
+            });
+        }
+
+        [Fact]
+        public void PasteRefusedAfterItsSetWasWritten_SaysPartlyWritten()
+        {
+            With(rig =>
+            {
+                rig.Gate.FailInserts = WriteOutcome.Conflict;
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+                int announced = rig.Editor.Announcements;
+                Assert.True(rig.Editor.PasteText("A-02\t20\r\nC-05\t30\r\n"));
+
+                Assert.Equal(N(20), rig.Stored.Rows[1]["Length"]);
+                Assert.Equal(2, rig.Stored.Rows.Count);
+                // The refusal is said, then, last, that the paste was written only in part.
+                Assert.True(rig.Editor.Announcements >= announced + 2);
+                Assert.StartsWith("Error: ", rig.Editor.LastAnnouncement);
+                Assert.DoesNotContain("refused as asked", rig.Editor.LastAnnouncement, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+
+        [Fact]
+        public void PasteAddingRows_InsertsThemAtTheEnd_AndBlankLinesSendNothing()
+        {
+            With(rig =>
+            {
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+                Assert.True(rig.Editor.PasteText("A-02\t20\r\nC-05\t30\r\nC-06\t31\r\n"));
+
+                Assert.Equal(4, rig.Stored.Rows.Count);
+                Assert.Equal("C-05", rig.Stored.Rows[2].Key);
+                Assert.Equal("C-06", rig.Stored.Rows[3].Key);
+                Assert.Equal(FirstRow + 2, rig.Editor.EditorRows[2].SheetRow);
+                Assert.Equal(FirstRow + 3, rig.Editor.EditorRows[3].SheetRow);
+                Assert.Equal("C-06", rig.Editor.EditorRows[3].Key);
+
+                // A line of blank cells past the end adds a window row and sends nothing for it.
+                int calls = rig.Store.Calls;
+                rig.Editor.CurrentCell = rig.Editor.Rows[3].Cells["Length"];
+                Assert.True(rig.Editor.PasteText("40\r\n \r\n"));
+                Assert.Equal(calls + 1, rig.Store.Calls);
+                Assert.Equal(4, rig.Stored.Rows.Count);
+                Assert.True(rig.Editor.EditorRows[4].IsNew);
+            });
+        }
+
+        [Fact]
+        public void TwoExcelChanges_EachIsBound()
+        {
+            With(rig =>
+            {
+                rig.Store.SetCell(Piles.TableId, FirstRow + 1, "Length", N(77));
+                rig.Edits.MarkChanged(ChangeOrigin.Manual, Piles.TableId);
+                rig.Edits.ReadChanged();
+                Application.DoEvents();
+                Assert.Equal(N(77), rig.Shown(1, "Length"));
+
+                rig.Store.SetCell(Piles.TableId, FirstRow, "Length", N(55));
+                rig.Edits.MarkChanged(ChangeOrigin.Manual, Piles.TableId);
+                rig.Edits.ReadChanged();
+                Application.DoEvents();
+                Assert.Equal(N(55), rig.Shown(0, "Length"));
+            });
+        }
+
+        [Fact]
+        public void TwoWaitingInserts_EndingApart_EachSendsItsLaterValue()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                rig.Type(2, "Length", "9");
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Assert.Equal(N(9), rig.Stored.Rows[2]["Length"]);
+
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(3, "Pile", "C-02");
+                rig.Type(3, "Length", "8");
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Assert.Equal(N(8), rig.Stored.Rows[3]["Length"]);
+            });
+        }
+
+        [Fact]
+        public void NeverSentRow_Deleted_LeavesTheGrid_WithNoCall()
+        {
+            With(rig =>
+            {
+                rig.View.AddRow();
+                rig.Delete(2);
+
+                Assert.Equal(0, rig.Store.Calls);
+                Assert.Equal(2, rig.Editor.EditorRows.Count);
+                Assert.Equal(2, rig.Stored.Rows.Count);
+            });
+        }
+
+        [Fact]
+        public void WaitingInsert_Ended_SendsNothingMoreWhenNothingChanged()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+
+                // The refused try and the written insert; nothing is set again.
+                Assert.Equal(2, rig.Store.Calls);
+                Assert.Equal(EditStatus.Written, rig.Edits.Undo().Status);
+                Assert.False(rig.Edits.CanUndo);
+            });
+        }
+
+        [Fact]
+        public void StoreThrow_TheRowIsTheWindowsAgain()
+        {
+            With(rig =>
+            {
+                rig.View.AddRow();
+                rig.Gate.ThrowNext = true;
+                Assert.ThrowsAny<Exception>(() => rig.Type(2, "Pile", "C-01"));
+                Application.DoEvents();
+
+                rig.Type(2, "Length", "4");
+                Assert.Equal(3, rig.Stored.Rows.Count);
+                Assert.Equal("C-01", rig.Stored.Rows[2].Key);
+            });
+        }
+
+        [Fact]
+        public void Attach_ChecksItsArguments()
+        {
+            With(rig =>
+            {
+                Assert.Throws<ArgumentNullException>(() => TableEdits.Attach(null, rig.Edits, Piles.TableId));
+                Assert.Throws<ArgumentNullException>(() => TableEdits.Attach(rig.View, null, Piles.TableId));
+                Assert.Throws<ArgumentNullException>(() => TableEdits.Attach(rig.View, rig.Edits, null));
+                Assert.Throws<ArgumentException>(() => TableEdits.Attach(rig.View, rig.Edits, "zones"));
             }, attach: false);
         }
 
