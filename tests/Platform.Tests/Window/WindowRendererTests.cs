@@ -202,6 +202,14 @@ namespace Platform.Tests.Window
                 renderer.DrawSplitButton(new ToolStripItemRenderEventArgs(g, split));
                 Assert.Equal(theme.Hover.ToArgb(), bitmap.GetPixel(chevron.Left + 3, 3).ToArgb());
                 Assert.Equal(theme.Background.ToArgb(), bitmap.GetPixel(10, 3).ToArgb());
+
+                // Windows' own mouse events move the pointer between parts, and its leaving puts it off the chevron.
+                Mouse(split, "OnMouseLeave", EventArgs.Empty);
+                Assert.False(split.PointerOnChevron);
+                Mouse(split, "OnMouseMove", new MouseEventArgs(MouseButtons.None, 0, chevron.Left + 5, 14, 0));
+                Assert.True(split.PointerOnChevron);
+                Mouse(split, "OnMouseMove", new MouseEventArgs(MouseButtons.None, 0, 10, 14, 0));
+                Assert.False(split.PointerOnChevron);
             }
         }
 
@@ -252,6 +260,11 @@ namespace Platform.Tests.Window
                 return Farthest(bitmap, chevron, theme.Background);
             }
         }
+
+        // Raises an item's own mouse event, as its strip does for a pointer over it (the item's protected handler).
+        private static void Mouse(ToolStripItem item, string handler, EventArgs e) =>
+            item.GetType().GetMethod(handler, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance,
+                null, new[] { e.GetType() }, null).Invoke(item, new object[] { e });
 
         private static Color Farthest(Bitmap bitmap, Rectangle area, Color from)
         {
