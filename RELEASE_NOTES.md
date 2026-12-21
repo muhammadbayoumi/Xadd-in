@@ -16,8 +16,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX's Drawing tab, the mouse wheel over a drawing now only zooms it: the side pane no longer scrolls at the same time, and clicking a drawing no longer makes the pane jump.
 - The SBC button in Codes & Standards now shows a map of Saudi Arabia in place of the Saudi flag.
 - In the Module tab, the RebarX button now shows RebarX's icon: reinforcing bars over broken concrete, the same mark as in the RebarX window.
+- In RebarX's pile drawings, the cross-section now shows its concrete in the same light wash as the elevation, on screen and on paper, so the bars inside it stay visible.
 
 ## 1.0.1.89
 
