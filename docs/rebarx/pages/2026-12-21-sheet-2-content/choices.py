@@ -228,16 +228,16 @@ CSS = ROOT + "\n" + "\n".join(l for l in TPL.split("\n") if l.startswith("svg ."
 CSS += "\n:root{color-scheme:light} svg .ink{fill:#111}"
 
 CHECK = r"""
-(function(){const res={};for(const svg of document.querySelectorAll('svg[data-check]')){const out=[];const inv=svg.getScreenCTM().inverse();
+(function(){const res={};for(const svg of document.querySelectorAll('svg[data-check]')){const out=[];const keep=[svg.style.width,svg.style.maxWidth];svg.style.maxWidth='none';svg.style.width=(svg.viewBox.baseVal.width*4)+'px';const inv=svg.getScreenCTM().inverse();
 const box=n=>{const r=n.getBoundingClientRect();const p=svg.createSVGPoint();p.x=r.left;p.y=r.top;const a=p.matrixTransform(inv);p.x=r.right;p.y=r.bottom;const b=p.matrixTransform(inv);return {x:a.x,y:a.y,w:b.x-a.x,h:b.y-a.y};};
 const vb=svg.viewBox.baseVal;const words=[...svg.querySelectorAll('text')].filter(n=>n.textContent.trim());
 for(const n of words){const a=box(n);if(a.x<vb.x-0.05||a.y<vb.y-0.05||a.x+a.w>vb.x+vb.width+0.05||a.y+a.h>vb.y+vb.height+0.05)out.push('edge: '+n.textContent);
  for(const o of words){if(o===n)continue;const b=box(o);if(a.x<b.x+b.w-0.05&&b.x<a.x+a.w-0.05&&a.y<b.y+b.h-0.05&&b.y<a.y+a.h-0.05)out.push('overlap: '+n.textContent+' | '+o.textContent);}}
-const tb=words.map(n=>{const b=box(n);const v=Math.abs(b.h)*0.18;return {n,x0:b.x+0.15,x1:b.x+b.w-0.15,y0:b.y+v,y1:b.y+b.h-v};});
+const tb=words.map(n=>{const b=box(n);const rot=/rotate\(\s*-?90/.test(n.getAttribute('transform')||'');const v=(rot?b.w:b.h)*0.18;return rot?{n,x0:b.x+v,x1:b.x+b.w-v,y0:b.y+0.15,y1:b.y+b.h-0.15}:{n,x0:b.x+0.15,x1:b.x+b.w-0.15,y0:b.y+v,y1:b.y+b.h-v};});
 for(const s of svg.querySelectorAll('line,path,rect,circle')){if(getComputedStyle(s).stroke==='none')continue;let L=0;try{L=s.getTotalLength();}catch(e){continue;}
  const m=inv.multiply(s.getScreenCTM());const step=0.2/(Math.hypot(m.a,m.b)||1);const p=svg.createSVGPoint();
  for(let d=0;d<=L;d+=step){const q=s.getPointAtLength(d);p.x=q.x;p.y=q.y;const r=p.matrixTransform(m);for(const t of tb){if(r.x>t.x0&&r.x<t.x1&&r.y>t.y0&&r.y<t.y1){out.push('line over text: '+t.n.textContent);t.x1=-1e9;}}}}
-res[svg.dataset.check]=[...new Set(out)];}
+res[svg.dataset.check]=[...new Set(out)];svg.style.width=keep[0];svg.style.maxWidth=keep[1];}
 window.__layout=res;document.getElementById('lc').textContent=JSON.stringify(Object.fromEntries(Object.entries(res).map(([k,v])=>[k,v.length])));})();
 """
 
