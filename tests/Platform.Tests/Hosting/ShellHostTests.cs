@@ -209,6 +209,7 @@ namespace Platform.Tests.Hosting
             public void Warn(string title, string message) { }
             public void Error(string title, string message) { }
             public bool Confirm(string title, string message, string confirmLabel) => false;
+            public string SaveFile(string title, string fileName, string filter) => null;
         }
 
         private sealed class TestContent : IShellContent
