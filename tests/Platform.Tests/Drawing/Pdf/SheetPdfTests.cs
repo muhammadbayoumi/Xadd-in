@@ -351,7 +351,8 @@ namespace Platform.Tests.Drawing.Pdf
         {
             // The dimension arc, 30 mm round (70, 70) from -30° to +30°, is one curve of at most a quarter turn, from
             // (95.9808, 55) to (95.9808, 85). The text is written once; two extension lines, the arc and two ticks are
-            // stroked, each at the thin width of a dimension's lines, the one width the page writes.
+            // stroked, each at the thin width of a dimension's lines, the one width the page writes. The role is a bar's,
+            // which prints thick on its own: the arc is not written at its own stroke's weight.
             Sheet sheet = ArcSheet();
             string content = ContentOf(sheet);
 
@@ -363,6 +364,10 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.Equal(5, Count(content, "S\n"));
             Assert.Equal(1, Count(content, " w\n"));
             Assert.Contains("0.25 w\n", content);
+            // Drawn with its own stroke instead of the thin one, the arc would be stroked after the lines at its role's
+            // thick weight, a second width on the page.
+            Assert.Equal(PrintPalette.ThickMm, PrintPalette.WeightMm(Bars));
+            Assert.DoesNotContain(N(PrintPalette.ThickMm) + " w\n", content);
         }
 
         [Fact]
@@ -381,11 +386,33 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.EndsWith("S\nQ\n", content);
         }
 
+        [Fact]
+        public void An_arc_dimension_crossing_the_viewport_s_frame_is_written_whole_as_its_lines()
+        {
+            // The length of an arc of a metre's radius round (2, 0) m, from 0° to 90°, shown on an arc 1.5 m out: it
+            // starts at (140, 70) mm, a metre past the viewport's right edge at 2.5 m, 120 mm, and ends at (110, 100),
+            // inside. A dimension is written whole when any of it may show, and none of its lines is cut at the frame
+            // before the page's own clip: its extension line at 0° runs from (130.5292, 70) to (141.5875, 70), both
+            // past the frame. Its arc is written whole as they are, one curve from its start to its end, and not chords
+            // cut at the frame.
+            Sheet sheet = ModelOnly(Bars, 1, new ArcDimension(new EntityRef("pile", "P1"), new Point2(2, 0), 1, 0, Math.PI / 2, 0.5,
+                                                                "1571", 3.5, SizeUnit.Paper, Bars));
+            string content = ContentOf(sheet);
+
+            Assert.Equal("1571", SheetPdf.TextOf(sheet));
+            Assert.Equal(1, Count(content, " c\n"));
+            double k = 4.0 / 3 * Math.Tan(Math.PI / 8) * 30;
+            string curve = "140 70 m\n140 " + N(70 + k) + " " + N(110 + k) + " 100 " + N(110 + 30 * Math.Cos(Math.PI / 2)) + " 100 c\nS\n";
+            Assert.Contains(curve, content);
+            Assert.Contains(N(130 + 2 * Dip) + " 70 m\n" + N(140 + 6 * Dip) + " 70 l\nS\n", content);
+        }
+
         // A sheet of one arc dimension: the length of an arc of a metre's radius turning π/3, to the millimetre, shown on
-        // an arc 0.5 m outside it, 30 mm round (70, 70), its text outside that at its middle.
+        // an arc 0.5 m outside it, 30 mm round (70, 70), its text outside that at its middle. Its role is a bar's, which
+        // prints thick on its own: a dimension's lines and its arc print thin whatever the role.
         private static Sheet ArcSheet()
-            => ModelOnly(Dimensions, 1, new ArcDimension(new EntityRef("pile", "P1"), new Point2(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.5,
-                                                          "1047", 3.5, SizeUnit.Paper, Dimensions));
+            => ModelOnly(Bars, 1, new ArcDimension(new EntityRef("pile", "P1"), new Point2(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.5,
+                                                          "1047", 3.5, SizeUnit.Paper, Bars));
 
         [Fact]
         public void Text_wholly_outside_its_viewport_is_left_out()

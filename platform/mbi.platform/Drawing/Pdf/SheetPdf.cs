@@ -151,11 +151,11 @@ namespace mbi.platform.drawing.pdf
                     case Dimension dimension:
                         if (Shows(dimension, paper, window))
                             Measure(dimension.TextAt.HasValue ? dimension.Parts(paper.View) : TextFirst(dimension.Parts(paper.View)),
-                                    dimension.Entity, dimension.Role, paper, window);
+                                    dimension.Entity, dimension.Role, paper);
                         return;
                     case ArcDimension arcDimension:
                         if (Shows(arcDimension, paper, window))
-                            Measure(TextFirst(arcDimension.Parts(paper.View)), arcDimension.Entity, arcDimension.Role, paper, window);
+                            Measure(TextFirst(arcDimension.Parts(paper.View)), arcDimension.Entity, arcDimension.Role, paper);
                         return;
                     case Marker marker:
                         if (Shows(marker, paper, window)) Mark(marker, paper);
@@ -258,12 +258,14 @@ namespace mbi.platform.drawing.pdf
             }
 
             // A dimension, straight or an arc's: the parts the screen draws, laid out on the viewport's paper view, its
-            // lines and its arc thin, the arc as any arc is written. A text that stands beside its line or outside its
-            // arc (no TextAt) is written first, by TextFirst: its halo, the box grown by Label.HaloDip, reaches the line
-            // it stands HaloDip off, so written last it would paint over half the line's width under the text. Written
-            // first, it still masks what earlier drawings put under the text, and the dimension's own lines print whole
-            // (#1335). A text placed away keeps the parts' order, its leader under its halo.
-            private void Measure(IEnumerable<Primitive> parts, EntityRef entity, string role, PaperTransform paper, Bounds window)
+            // lines and its arc thin, the arc as any arc is written and whole as its lines are, in its own rectangle as
+            // its window, which holds it always. No part is cut at the viewport's frame before the page's own clip, which
+            // cuts them all alike (#1338 gate, round 1). A text that stands beside its line or outside its arc (no TextAt)
+            // is written first, by TextFirst: its halo, the box grown by Label.HaloDip, reaches the line it stands
+            // HaloDip off, so written last it would paint over half the line's width under the text. Written first, it
+            // still masks what earlier drawings put under the text, and the dimension's own lines print whole (#1335). A
+            // text placed away keeps the parts' order, its leader under its halo.
+            private void Measure(IEnumerable<Primitive> parts, EntityRef entity, string role, PaperTransform paper)
             {
                 foreach (Primitive part in parts)
                 {
@@ -279,7 +281,7 @@ namespace mbi.platform.drawing.pdf
                     }
                     else if (part is Arc arc)
                     {
-                        Curve(arc, PrintPalette.ThinMm, Gray(role), paper, window);
+                        Curve(arc, PrintPalette.ThinMm, Gray(role), paper, arc.Bounds);
                     }
                 }
             }

@@ -116,13 +116,8 @@ namespace mbi.platform.drawing
             else
             {
                 // Along the line, turned by π where it would read upside down: left to right, or from below when the
-                // line is vertical. Whether to turn is read off the direction's signs, which are exact, and not off
-                // the angle against π/2: a 32-bit Release build keeps atan2's result for a line straight up a hair
-                // over the double π/2, which turned its text to read from above.
-                double run = b.X - a.X, rise = b.Y - a.Y;
-                double angle = Math.Atan2(rise, run);
-                bool turned = run < 0 || run == 0 && rise < 0;
-                if (turned) angle += angle < 0 ? Math.PI : -Math.PI;
+                // line is vertical.
+                (double angle, bool turned) = Upright(b.X - a.X, b.Y - a.Y);
 
                 // Beside the line, so that no line passes over the text (#1328 part a1, decision 5): its anchor is the
                 // line's middle moved Label.HaloDip on the device, measured there and taken back to the world as the
@@ -196,10 +191,7 @@ namespace mbi.platform.drawing
             double halo = Px(view, Label.HaloDip);
             Point2 anchor = Moved(mid, ToWorld(view, outward.X / span * halo, outward.Y / span * halo));
 
-            double run = -way * Math.Sin(middle), rise = way * Math.Cos(middle);
-            double angle = Math.Atan2(rise, run);
-            bool turned = run < 0 || run == 0 && rise < 0;
-            if (turned) angle += angle < 0 ? Math.PI : -Math.PI;
+            double angle = Upright(-way * Math.Sin(middle), way * Math.Cos(middle)).Angle;
 
             // As the text reads, up is (-sin a, cos a). Across its reading the arc turns one way or the other: outward
             // is up as it reads, and the box's bottom centre stands on the anchor, or it is down, and its top centre
@@ -255,6 +247,18 @@ namespace mbi.platform.drawing
             (double X, double Y) t = ToDevice(view, -way * Math.Sin(angle), way * Math.Cos(angle));
             double span = Math.Sqrt(t.X * t.X + t.Y * t.Y);
             return (t.X / span, t.Y / span);
+        }
+
+        // The angle a text laid along a direction takes to read: left to right, or from below where the direction is
+        // vertical; and whether it was turned by π, where it would read upside down. Whether to turn is read off the
+        // direction's signs, which are exact, and not off the angle against π/2: a 32-bit Release build keeps atan2's
+        // result for a direction straight up a hair over the double π/2, which turned its text to read from above.
+        private static (double Angle, bool Turned) Upright(double run, double rise)
+        {
+            double angle = Math.Atan2(rise, run);
+            bool turned = run < 0 || run == 0 && rise < 0;
+            if (turned) angle += angle < 0 ? Math.PI : -Math.PI;
+            return (angle, turned);
         }
     }
 }

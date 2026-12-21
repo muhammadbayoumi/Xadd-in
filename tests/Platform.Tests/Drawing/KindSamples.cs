@@ -92,7 +92,7 @@ namespace Platform.Tests.Drawing
                     double font = Pixels(arcDimension.Size, arcDimension.Unit, view);
                     double wide = words.Max(line => line.Length) * 1.36 * font, tall = words.Length * 1.33 * font;
                     return Math.Max(Pixels(6.5, SizeUnit.Device, view),
-                                    Math.Sqrt(wide * wide + tall * tall) + 3 * Pixels(Label.HaloDip, SizeUnit.Device, view));
+                                    Math.Sqrt(wide * wide + tall * tall) + 2 * Pixels(Label.HaloDip, SizeUnit.Device, view));
                 default:
                     throw new InvalidOperationException("No drawing rule for " + primitive.GetType().Name + ".");
             }

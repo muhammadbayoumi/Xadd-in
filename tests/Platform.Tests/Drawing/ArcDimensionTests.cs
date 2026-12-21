@@ -222,6 +222,60 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void An_arc_dimension_at_144_DPI_lifts_its_text_one_and_a_half_times_as_far()
+        {
+            // A DIP is 1.5 px at 144 DPI, and the text's lift off the arc is a halo's band of 2 DIP, measured on the
+            // device: the anchor stands 3 px out from the arc's middle at (80, 50), at (83, 50), where 96 DPI puts it at
+            // (82, 50). The text is turned and aligned as it is at 96 DPI.
+            IReadOnlyList<Primitive> parts = TheArc().Parts(new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 144));
+
+            Assert.Equal(6, parts.Count);
+            DrawingLabel text = Assert.IsType<DrawingLabel>(parts[5]);
+            Near(83, 50, text.Anchor);
+            Assert.Equal(Math.PI / 2, text.Angle, 9);
+            Assert.Equal(LabelAlignment.TopCentre, text.Alignment);
+        }
+
+        [Fact]
+        public void An_arc_dimension_under_an_exaggeration_stands_its_text_out_along_the_device_s_outward()
+        {
+            // The same arc turned to put its middle at 45°, from 15° turning 60°, in a view that draws y twice as long as
+            // x. The middle of the dimension arc, (30 cos 45°, 30 sin 45°) m, is at (71.2132, 7.5736) on the device.
+            // Outward is (cos 45°, sin 45°) in the scene, (0.7071, -1.4142) through the view and (0.4472, -0.8944) as a
+            // unit. 2 px along it the anchor is at (72.1076, 5.7847), off the arc and away from the centre. The tangent
+            // at the middle runs up and left, so the text is turned to read down and right, at -π/4; outward is up as it
+            // reads, so its box's bottom centre stands on the anchor.
+            ViewTransform view = new ViewTransform(1, 2, new Point2(0, 0), new Size(100, 100), 96);
+            IReadOnlyList<Primitive> parts = Make(startAngle: Math.PI / 12).Parts(view);
+
+            Assert.Equal(6, parts.Count);
+            DrawingLabel text = Assert.IsType<DrawingLabel>(parts[5]);
+            double lift = 2 / Math.Sqrt(5);
+            Near(50 + 30 * Math.Cos(Math.PI / 4) + lift, 50 - 60 * Math.Cos(Math.PI / 4) - 2 * lift, text.Anchor, 2);
+            Assert.Equal(-Math.PI / 4, text.Angle, 9);
+            Assert.Equal(LabelAlignment.BottomCentre, text.Alignment);
+        }
+
+        [Fact]
+        public void An_arc_dimension_under_an_exaggeration_lays_its_ticks_along_the_device_tangent()
+        {
+            // The same view and arc. At the first end, 15°, the dimension arc's end is (30 cos 15°, 30 sin 15°) m, at
+            // (78.9778, 34.4709) on the device. Its tangent is (-sin 15°, cos 15°) in the scene, (-0.258819, -1.931852)
+            // through the view, 1.949112 long: as a unit on the device, u = (-0.132788, -0.991144). Turned a quarter turn
+            // anticlockwise on the screen, v = (uy, -ux), so the tick reaches 4(u + v) = (-4.495730, -3.433425) each way
+            // from the end: from (83.4735, 37.9043) to (74.4820, 31.0374). It follows the device's tangent, the steeper
+            // one: along the scene's, it would lie (-4.8990, -2.8284) from the end instead.
+            ViewTransform view = new ViewTransform(1, 2, new Point2(0, 0), new Size(100, 100), 96);
+            Polyline tick = Assert.IsType<Polyline>(Make(startAngle: Math.PI / 12).Parts(view)[3]);
+
+            double tx = -Math.Sin(Math.PI / 12), ty = -2 * Math.Cos(Math.PI / 12);
+            double span = Math.Sqrt(tx * tx + ty * ty), ux = tx / span, uy = ty / span;
+            double across = 4 * (ux + uy), down = 4 * (uy - ux);
+            Near(50 + 30 * Math.Cos(Math.PI / 12) - across, 50 - 60 * Math.Sin(Math.PI / 12) - down, tick.Points[0], 2);
+            Near(50 + 30 * Math.Cos(Math.PI / 12) + across, 50 - 60 * Math.Sin(Math.PI / 12) + down, tick.Points[1], 2);
+        }
+
+        [Fact]
         public void An_arc_dimension_is_drawn_with_its_arc_ticks_and_text()
         {
             // The arc with its text at 12 DIP. The renderer leaves out a label under 10 DIP (SceneRenderer.LeastLabelDip),
@@ -380,10 +434,11 @@ namespace Platform.Tests.Drawing
             }
         }
 
-        // A world point on the device, each coordinate within 1e-9 of (x, y).
-        private static void Near(double x, double y, Point2 world)
-            => Assert.True(Math.Abs(x - (50 + world.X)) <= 1e-9 && Math.Abs(y - (50 - world.Y)) <= 1e-9,
-                           "Expected (" + x + ", " + y + "), got (" + (50 + world.X) + ", " + (50 - world.Y) + ").");
+        // A world point on the device, each coordinate within 1e-9 of (x, y): a metre a pixel either way, unless the view
+        // draws y `exaggeration` times as long.
+        private static void Near(double x, double y, Point2 world, double exaggeration = 1)
+            => Assert.True(Math.Abs(x - (50 + world.X)) <= 1e-9 && Math.Abs(y - (50 - exaggeration * world.Y)) <= 1e-9,
+                           "Expected (" + x + ", " + y + "), got (" + (50 + world.X) + ", " + (50 - exaggeration * world.Y) + ").");
 
         // Inked over half: the pixel's green is at most 135, halfway between the ink's 20 and the paper's 249.
         private static bool Inked(Bitmap picture, int x, int y) => picture.GetPixel(x, y).G <= 135;

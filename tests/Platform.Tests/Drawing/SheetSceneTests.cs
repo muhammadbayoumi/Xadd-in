@@ -436,9 +436,11 @@ namespace Platform.Tests.Drawing
         {
             // The length of an arc of a metre's radius turning π/3, to the millimetre, shown on an arc 0.5 m outside it:
             // 20 mm round (70, 70) measured and 30 mm drawn. The parts the screen draws, on paper: two extension lines,
-            // the arc, two ticks and the text, the lines and the arc at a dimension's thin stroke whatever the role.
-            var arcDimension = new ArcDimension(Pile, new Point2(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.5, "1047", 3.5, SizeUnit.Paper, Dimensions);
-            Sheet sheet = ModelOnly(Dimensions, 1, arcDimension);
+            // the arc, two ticks and the text. Its role is a bar's, which prints thick on its own: the lines and the arc
+            // still take a dimension's thin stroke, whatever the role.
+            var arcDimension = new ArcDimension(Pile, new Point2(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.5, "1047", 3.5, SizeUnit.Paper, Bars);
+            Assert.Equal(PrintPalette.ThickMm, PrintPalette.WeightMm(Bars));
+            Sheet sheet = ModelOnly(Bars, 1, arcDimension);
             Scene scene = SheetScene.Of(sheet);
 
             IReadOnlyList<Primitive> parts = arcDimension.Parts(sheet.Viewports[0].Transform.View);
@@ -452,27 +454,86 @@ namespace Platform.Tests.Drawing
                 if (drawn[i] is Polyline line)
                 {
                     Assert.Equal(((Polyline)parts[i]).Points.Count, line.Points.Count);
-                    Assert.Equal(Dimensions, line.Stroke.Role);
-                    Assert.Equal(0.25, line.Stroke.Width);
+                    Assert.Equal(Bars, line.Stroke.Role);
+                    Assert.Equal(PrintPalette.ThinMm, line.Stroke.Width);
                     Assert.Equal(SizeUnit.World, line.Stroke.Unit);
                 }
             }
 
             // The arc stays an arc: whole in the viewport at no exaggeration, 30 mm round (70, 70) over the measured
-            // angles, with the thin stroke of a dimension's lines. The text keeps its em, in millimetres.
+            // angles, with the thin stroke of a dimension's lines and not the thick one its role prints. The text keeps
+            // its em, in millimetres.
             Arc arc = Assert.IsType<Arc>(drawn[2]);
             AssertPoint(arc.Centre, 70, 70);
             Assert.Equal(30, arc.Radius, Digits);
             Assert.Equal(-Math.PI / 6, arc.StartAngle);
             Assert.Equal(Math.PI / 3, arc.SweepAngle);
-            Assert.Equal(Dimensions, arc.Stroke.Role);
-            Assert.Equal(0.25, arc.Stroke.Width);
+            Assert.Equal(Bars, arc.Stroke.Role);
+            Assert.Equal(PrintPalette.ThinMm, arc.Stroke.Width);
             Assert.Equal(SizeUnit.World, arc.Stroke.Unit);
 
             Label label = Assert.IsType<Label>(drawn[5]);
             Assert.Equal("1047", label.Text);
             Assert.Equal(3.5, label.Size, Digits);
             Assert.Equal(SizeUnit.World, label.Unit);
+        }
+
+        [Fact]
+        public void An_arc_dimension_crossing_the_viewport_s_frame_keeps_its_arc_whole_as_its_lines()
+        {
+            // The length of an arc of a metre's radius round (2, 0) m, from 0° to 90°, shown on an arc 1.5 m out: it
+            // starts at (3.5, 0) m, (140, 70) mm, a metre past the viewport's right edge at 2.5 m, 120 mm, and comes
+            // back in to end at (2, 1.5) m, (110, 100). A dimension is kept whole when any of it may show, and none of
+            // its lines is cut at the frame: its extension line at 0° lies wholly past it. Its arc is whole as they are,
+            // one arc of the full sweep, and not chords cut at the frame.
+            var arcDimension = new ArcDimension(Pile, new Point2(2, 0), 1, 0, Math.PI / 2, 0.5, "1571", 3.5, SizeUnit.Paper, Bars);
+            Scene scene = SheetScene.Of(ModelOnly(Bars, 1, arcDimension));
+
+            List<Primitive> drawn = Drawn(scene);
+            Assert.Equal(new[] { typeof(Polyline), typeof(Polyline), typeof(Arc), typeof(Polyline), typeof(Polyline), typeof(Label) },
+                         drawn.Select(p => p.GetType()));
+
+            // Still one arc, 30 mm round (110, 70) over the full quarter turn: its start, (140, 70), is past the frame.
+            Arc arc = Assert.IsType<Arc>(drawn[2]);
+            AssertPoint(arc.Centre, 110, 70);
+            Assert.Equal(30, arc.Radius, Digits);
+            Assert.Equal(0, arc.StartAngle);
+            Assert.Equal(Math.PI / 2, arc.SweepAngle);
+            Assert.True(arc.Centre.X + arc.Radius > ModelPaper.MaxX, "The arc starts at " + (arc.Centre.X + arc.Radius) + " mm, not past the viewport's right edge.");
+            Assert.Equal(Pile, arc.Entity);
+            Assert.Equal(PrintPalette.ThinMm, arc.Stroke.Width);
+
+            // Its two extension lines are whole, 2 DIP off the measured arc and 6 DIP past the dimension arc, a DIP
+            // 25.4 / 96 mm: the one at 0° from (130.529, 70) to (141.5875, 70), both past the frame, and the one at 90°
+            // from (110, 90.529) to (110, 101.5875).
+            Polyline first = (Polyline)drawn[0], second = (Polyline)drawn[1];
+            AssertPoint(first.Points[0], 130 + 2 * 25.4 / 96, 70);
+            AssertPoint(first.Points[1], 140 + 6 * 25.4 / 96, 70);
+            AssertPoint(second.Points[0], 110, 90 + 2 * 25.4 / 96);
+            AssertPoint(second.Points[1], 110, 100 + 6 * 25.4 / 96);
+        }
+
+        [Fact]
+        public void An_arc_dimension_under_an_exaggeration_crossing_the_frame_keeps_its_arc_s_chords_whole()
+        {
+            // An arc of a metre's radius round (2, -0.5) m, from 0° to 90°, shown on an arc 1.5 m out, under an
+            // exaggeration of 2: the arc is no longer round on paper, so it is its chords, as any arc's are. They run
+            // from (140, 50) mm, past the viewport's right edge at 120 mm, back in across it to (110, 110). A dimension
+            // is kept whole when any of it may show, and none of its parts is cut at the frame: one open line from the
+            // arc's start to its end. Cut to the viewport as any other arc is, it would be only the piece inside, from
+            // (120, 106.569) on.
+            var arcDimension = new ArcDimension(Pile, new Point2(2, -0.5), 1, 0, Math.PI / 2, 0.5, "1571", 3.5, SizeUnit.Paper, Bars);
+            Scene scene = SheetScene.Of(ModelOnly(Bars, 2, arcDimension));
+
+            List<Primitive> drawn = Drawn(scene);
+            Polyline chords = (Polyline)drawn[2];
+            Assert.False(chords.Closed);
+            AssertPoint(chords.Points[0], 140, 50);
+            AssertPoint(chords.Points[chords.Points.Count - 1], 110, 110);
+            // A quarter turn of a 30 mm arc at the chords' tolerance is tens of chords, not three.
+            Assert.True(chords.Points.Count > 8, chords.Points.Count + " chord points.");
+            Assert.Equal(Pile, chords.Entity);
+            Assert.Equal(PrintPalette.ThinMm, chords.Stroke.Width);
         }
 
         [Fact]
