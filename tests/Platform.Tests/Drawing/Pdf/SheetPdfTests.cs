@@ -432,6 +432,12 @@ namespace Platform.Tests.Drawing.Pdf
             string metres = Math.Round(s / 20, 3, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture) + " m";
             Assert.Equal("N" + metres, SheetPdf.TextOf(sheet));
             Assert.Contains("30 110 m\n" + N(30 + s) + " 110 l\n", content);
+            // The screen's proportions (#1257): the N's em 0.4 of the size; the scale bar's ticks s/6 each way, its text's
+            // em s/3, and that text's bottom (the baseline less the descent) s/6 above the line.
+            Assert.Contains("/F1 " + N(s * 0.4) + " Tf\n", content);
+            Assert.Contains("30 " + N(110 - s / 6) + " m\n30 " + N(110 + s / 6) + " l\n", content);
+            Assert.Contains("/F1 " + N(s / 3) + " Tf\n", content);
+            Assert.Contains(" " + N(110 + s / 6 - (double)SegoeUI.Descent / SegoeUI.UnitsPerEm * (s / 3)) + " Tm\n", content);
         }
 
         [Fact]

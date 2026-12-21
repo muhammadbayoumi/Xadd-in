@@ -97,6 +97,7 @@ namespace mbi.platform.editing
             StartingRowCount = startingRows?.Count ?? 0;
             StartingValues = StartingRowCount == 0 ? null : Values(Columns, startingRows);
             TableLastRow = HeaderRow + StartingRowCount;
+            FormatLastRow = Math.Max(TableLastRow, FirstBodyRow);
         }
 
         /// <summary>The sheet's name.</summary>
@@ -141,9 +142,16 @@ namespace mbi.platform.editing
 
         /// <summary>
         /// The last row the table is created over: <see cref="HeaderRow"/> plus <see cref="StartingRowCount"/>, so its body is
-        /// exactly the starting rows. With none it is the header row alone, and Excel gives the table one blank body row.
+        /// exactly the starting rows. With none it is the header row alone, and Excel adds the blank row under it as the
+        /// table's insert row, which is not a body row: the table has no <c>DataBodyRange</c> (design 4.2.7 step 2, "headers only").
         /// </summary>
         public int TableLastRow { get; }
+
+        /// <summary>
+        /// The last row each column's number format and in-cell list are set on, from <see cref="FirstBodyRow"/>: the
+        /// table's body, or with no starting rows the blank insert row under the header, so the first row typed takes them.
+        /// </summary>
+        public int FormatLastRow { get; }
 
         /// <summary>
         /// Drafts the sheet a table is created on (design 4.2.2, 4.2.7 step 2), from its schema alone: the rows from

@@ -1,0 +1,565 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using ACadSharp;
+using ACadSharp.Entities;
+using ACadSharp.IO;
+using ACadSharp.Objects;
+using ACadSharp.Tables;
+using ACadSharp.Types.Units;
+using CSMath;
+using mbi.platform.drawing;
+using Arc = mbi.platform.drawing.Arc;
+using Layer = ACadSharp.Tables.Layer;
+using SceneLayer = mbi.platform.drawing.Layer;
+using Label = mbi.platform.drawing.Label;
+using Dimension = mbi.platform.drawing.Dimension;
+using Viewport = mbi.platform.drawing.Viewport;
+using MeasurementUnits = ACadSharp.Header.MeasurementUnits;
+using CadArc = ACadSharp.Entities.Arc;
+using CadLine = ACadSharp.Entities.Line;
+using Polyline = mbi.platform.drawing.Polyline;
+
+namespace mbi.cad
+{
+    /// <summary>
+    /// Writes a <see cref="Sheet"/> as one DWG or DXF document at <see cref="CadFormat.Version"/> (AC1032), through
+    /// ACadSharp (#1106 T4, #1200).
+    /// <list type="bullet">
+    /// <item>The sheet is drawn in model space, one drawing unit to one millimetre of paper, from the sheet's lower left
+    /// corner: <c>$INSUNITS</c> is 4 (millimetres) and <c>$MEASUREMENT</c> metric. Each viewport's scene is taken through its
+    /// <see cref="PaperTransform"/> and cut to its rectangle, as the screen draws it. A label, a dimension, a marker and a
+    /// symbol are not cut: each is written whole when its anchor (a dimension's two points) lies in the viewport, and left
+    /// out when it does not.</item>
+    /// <item>Each scene layer becomes the CAD layer <see cref="LayerName"/>: <see cref="LayerPrefix"/>, its role, a hyphen
+    /// and its id. A layer's lineweight is <see cref="PrintPalette.WeightMm"/> of its role; a shape whose own role prints
+    /// at another weight carries that weight itself, and a hatch, a dimension and a leader print thin whatever their role
+    /// (<see cref="PrintPalette"/>). A stroke's own width is not used on paper (#1106, the note "For T3 and T4" from #1133's gate).</item>
+    /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>.</item>
+    /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text; a
+    /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
+    /// <item>An optional coordinate-system name (#1206) is kept in the XRECORD <see cref="CoordinateSystemKey"/> of the
+    /// drawing's named-object dictionary, the place DWG and DXF both give an application's own data.</item>
+    /// </list>
+    /// The drawing file carries no notice: ACadSharp's MIT licence covers copies of the library, not the files it writes.
+    /// Its notice is ACadSharp-LICENSE.txt beside this file, and shipping it with the add-in is #625's.
+    /// </summary>
+    public static class SheetCad
+    {
+        /// <summary>What every CAD layer's name starts with: "RX-" (#1106 T4).</summary>
+        public const string LayerPrefix = "RX-";
+
+        /// <summary>The name of the text style every text and dimension uses.</summary>
+        public const string TextStyleName = "RX-Segoe UI";
+
+        /// <summary>The text style's font file: Segoe UI, the font the screen and the PDF draw with.</summary>
+        public const string FontFile = "segoeui.ttf";
+
+        /// <summary>
+        /// A CAD text height per em: Segoe UI's capital height, 1434 of its 2048 units (the OS/2 table's sCapHeight in
+        /// Windows 11's segoeui.ttf). A CAD text height is the height of the capitals. A label's and a dimension's size is
+        /// already that height: 3.5 mm text is 3.5 mm capitals, as ISO 3098-1 measures text (owner, #1200 2026-12-21), so
+        /// they are written as they are. Only a symbol's caption, whose size is an em share of the symbol
+        /// (<see cref="SymbolLayout"/>), goes through this ratio, to keep the proportions the screen draws.
+        /// </summary>
+        public const double CapHeightPerEm = 1434.0 / 2048;
+
+        /// <summary>The key, in the drawing's named-object dictionary, of the XRECORD that holds the coordinate-system name (#1206).</summary>
+        public const string CoordinateSystemKey = "MBI_COORDINATE_SYSTEM";
+
+        /// <summary>The group code the coordinate-system name is kept under in its XRECORD: 1, a string.</summary>
+        public const int CoordinateSystemCode = 1;
+
+        /// <summary>The user-defined hatch pattern a <see cref="FillPattern.Hatch45"/> fill is drawn with.</summary>
+        public const string Hatch45PatternName = "RX-HATCH45";
+
+        /// <summary>
+        /// How far a curve's chords may stray from it on paper, in millimetres, where a curve is cut by its viewport or
+        /// drawn under a vertical exaggeration and so cannot be a native ARC: <see cref="Flattening.SmallestTolerance"/>, a
+        /// hundredth of a millimetre, far under any pen.
+        /// </summary>
+        public const double ChordToleranceMm = Flattening.SmallestTolerance;
+
+        // A device-independent pixel on paper: 1/96 inch.
+        private const double MmPerDip = PaperTransform.MillimetresPerInch / 96;
+
+        /// <summary>Builds the CAD document of a sheet.</summary>
+        /// <param name="sheet">The sheet.</param>
+        /// <param name="coordinateSystem">The name of the coordinate system the drawing's coordinates are in (#1206), kept as given; null, empty or white space for none.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
+        public static CadDocument Build(Sheet sheet, string coordinateSystem = null)
+        {
+            if (sheet == null) throw new ArgumentNullException(nameof(sheet));
+            return new Writer(coordinateSystem).Draw(sheet);
+        }
+
+        /// <summary>Writes a sheet to a stream as a DWG file at <see cref="CadFormat.Version"/>.</summary>
+        /// <param name="stream">The stream written to; the writer may close it.</param>
+        /// <param name="sheet">The sheet.</param>
+        /// <param name="coordinateSystem">The coordinate system's name, as <see cref="Build"/> takes it; null for none.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="stream"/> or <paramref name="sheet"/> is null.</exception>
+        public static void WriteDwg(Stream stream, Sheet sheet, string coordinateSystem = null)
+        {
+            if (stream == null) throw new ArgumentNullException(nameof(stream));
+            DwgWriter.Write(stream, Build(sheet, coordinateSystem), null, null);
+        }
+
+        /// <summary>Writes a sheet to a stream as an ASCII DXF file at <see cref="CadFormat.Version"/>.</summary>
+        /// <param name="stream">The stream written to; the writer may close it.</param>
+        /// <param name="sheet">The sheet.</param>
+        /// <param name="coordinateSystem">The coordinate system's name, as <see cref="Build"/> takes it; null for none.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="stream"/> or <paramref name="sheet"/> is null.</exception>
+        public static void WriteDxf(Stream stream, Sheet sheet, string coordinateSystem = null)
+        {
+            if (stream == null) throw new ArgumentNullException(nameof(stream));
+            DxfWriter.Write(stream, Build(sheet, coordinateSystem), false, null, null);
+        }
+
+        /// <summary>
+        /// The CAD layer a scene layer is drawn on: <see cref="LayerPrefix"/>, the role, a hyphen and the id, each
+        /// character a CAD layer name refuses (&lt; &gt; / \ " : ; ? * | , = `) and each control character turned to "_".
+        /// </summary>
+        /// <param name="role">The scene layer's role.</param>
+        /// <param name="layerId">The scene layer's id.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="role"/> or <paramref name="layerId"/> is null.</exception>
+        public static string LayerName(string role, string layerId)
+        {
+            if (role == null) throw new ArgumentNullException(nameof(role));
+            if (layerId == null) throw new ArgumentNullException(nameof(layerId));
+            var name = new StringBuilder(LayerPrefix);
+            foreach (char c in role + "-" + layerId) name.Append(c < ' ' || "<>/\\\":;?*|,=`".IndexOf(c) >= 0 ? '_' : c);
+            return name.ToString();
+        }
+
+        /// <summary>The CAD lineweight <paramref name="role"/> prints at: <see cref="PrintPalette.WeightMm"/>, as the nearest standard lineweight.</summary>
+        /// <param name="role">The role; null or unknown prints thin.</param>
+        public static LineWeightType LineWeight(string role) => Nearest(PrintPalette.WeightMm(role));
+
+        /// <summary>The standard CAD lineweight nearest a width in millimetres; the narrower of two as near.</summary>
+        private static LineWeightType Nearest(double mm)
+        {
+            double hundredths = mm * 100;
+            return Enum.GetValues(typeof(LineWeightType)).Cast<LineWeightType>().Where(w => (short)w >= 0)
+                       .OrderBy(w => Math.Abs((short)w - hundredths)).ThenBy(w => (short)w).First();
+        }
+
+        /// <summary>
+        /// A fill's transparency in percent, as a CAD entity keeps it: 100 less the opacity's percent, rounded, at most 90,
+        /// the most DWG and DXF hold.
+        /// </summary>
+        /// <param name="opacity">The opacity, 0 to 1.</param>
+        public static short TransparencyPercent(double opacity)
+            => (short)Math.Min(90, Math.Max(0, Math.Round((1 - opacity) * 100, MidpointRounding.AwayFromZero)));
+
+        /// <summary>The text of an MTEXT, or of a dimension's text, as it reads: a backslash and braces escaped, a line feed a paragraph.</summary>
+        internal static string MTextValue(string text)
+            => text.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("\r\n", "\n").Replace("\n", "\\P");
+
+        // One sheet's writing: the document and the tables it fills as it goes.
+        private sealed class Writer
+        {
+            private readonly CadDocument document = CadFormat.NewDocument();
+            private readonly Dictionary<string, Layer> layers = new Dictionary<string, Layer>(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<LineKind, LineType> lineTypes = new Dictionary<LineKind, LineType>();
+            private readonly Dictionary<double, DimensionStyle> dimensionStyles = new Dictionary<double, DimensionStyle>();
+            private readonly DrawingPalette colours = PrintPalette.Colours();
+            private readonly TextStyle textStyle;
+            private readonly string coordinateSystem;
+
+            public Writer(string coordinateSystem)
+            {
+                this.coordinateSystem = string.IsNullOrWhiteSpace(coordinateSystem) ? null : coordinateSystem;
+                textStyle = new TextStyle(TextStyleName) { Filename = FontFile };
+                document.TextStyles.Add(textStyle);
+            }
+
+            public CadDocument Draw(Sheet sheet)
+            {
+                document.Header.InsUnits = UnitsType.Millimeters;
+                document.Header.MeasurementUnits = MeasurementUnits.Metric;
+                document.Header.CurrentTextStyleName = TextStyleName;
+                if (coordinateSystem != null)
+                {
+                    var record = new XRecord(CoordinateSystemKey);
+                    record.CreateEntry(CoordinateSystemCode, coordinateSystem);
+                    document.RootDictionary.Add(record);
+                }
+
+                foreach (Viewport viewport in sheet.Viewports)
+                {
+                    PaperTransform paper = viewport.Transform;
+                    Bounds window = paper.VisibleWorld(0);
+                    foreach (SceneLayer layer in viewport.Scene.Layers)
+                    {
+                        Layer cad = LayerOf(layer);
+                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, cad, paper, window);
+                    }
+                }
+
+                return document;
+            }
+
+            private Layer LayerOf(SceneLayer layer)
+            {
+                string name = LayerName(layer.Role, layer.Id);
+                if (!layers.TryGetValue(name, out Layer cad))
+                {
+                    cad = new Layer(name) { Color = new Color(7), LineWeight = LineWeight(layer.Role) };
+                    document.Layers.Add(cad);
+                    layers.Add(name, cad);
+                }
+
+                return cad;
+            }
+
+            private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window)
+            {
+                switch (primitive)
+                {
+                    case Polyline line:
+                        Lines(line.Points, line.Closed, line.Stroke, layer, paper, window);
+                        return;
+                    case Arc arc:
+                        Curve(arc, layer, paper, window);
+                        return;
+                    case Polygon area:
+                        Area(area, layer, paper, window);
+                        return;
+                    case Label label:
+                        if (window.Contains(label.Anchor)) Text(label, layer, paper);
+                        return;
+                    case Dimension dimension:
+                        if (window.Contains(dimension.From) && window.Contains(dimension.To)) Measure(dimension, layer, paper);
+                        return;
+                    case Marker marker:
+                        if (window.Contains(marker.Point)) Mark(marker, layer, paper);
+                        return;
+                    case Symbol symbol:
+                        if (window.Contains(symbol.Anchor)) Sign(symbol, layer, paper);
+                        return;
+                    default:
+                        throw new InvalidOperationException("The CAD writer has no drawing for " + primitive.GetType().Name + ".");
+                }
+            }
+
+            // A polyline cut to the viewport: one LWPOLYLINE a piece, closed where the viewport holds a closed one whole.
+            private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, Layer layer, PaperTransform paper, Bounds window)
+            {
+                foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(points, closed, window))
+                {
+                    bool whole = closed && piece.Count > 2 && piece[0] == piece[piece.Count - 1];
+                    IEnumerable<Point2> vertices = whole ? piece.Take(piece.Count - 1) : piece;
+                    // A piece that meets the viewport's edge at a vertex starts or ends on that vertex twice: kept once.
+                    List<Point2> distinct = vertices.Where((p, i) => i == 0 || p != piece[i - 1]).ToList();
+                    if (distinct.Count < 2) continue;
+                    var polyline = new LwPolyline(distinct.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = whole };
+                    Add(polyline, layer, stroke.Role, stroke.Kind);
+                }
+            }
+
+            // An arc: a native ARC or CIRCLE where the viewport holds it whole and draws it round; else its chords.
+            private void Curve(Arc arc, Layer layer, PaperTransform paper, Bounds window)
+            {
+                bool full = Math.Abs(arc.SweepAngle) >= 2 * Math.PI;
+                if (paper.VerticalExaggeration == 1 && window.Contains(arc.Bounds))
+                {
+                    XYZ centre = XYZ(paper.ToPaper(arc.Centre));
+                    double radius = paper.PaperLength(arc.Radius, SizeUnit.World);
+                    if (full)
+                    {
+                        Add(new Circle(centre, radius), layer, arc.Stroke.Role, arc.Stroke.Kind);
+                    }
+                    else
+                    {
+                        double start = arc.SweepAngle > 0 ? arc.StartAngle : arc.StartAngle + arc.SweepAngle;
+                        double end = start + Math.Abs(arc.SweepAngle);
+                        Add(new CadArc(centre, radius, Turn(start), Turn(end)), layer, arc.Stroke.Role, arc.Stroke.Kind);
+                    }
+
+                    return;
+                }
+
+                IReadOnlyList<Point2> chords = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, paper.View, window, ChordToleranceMm);
+                // A whole circle's chords end back on its first point: drawn closed without that last point, so no vertex
+                // repeats, whole or cut.
+                if (full && chords.Count > 3) chords = chords.Take(chords.Count - 1).ToList();
+                Lines(chords, full, arc.Stroke, layer, paper, window);
+            }
+
+            // An area: its fill as a HATCH of its loops cut to the viewport, then each loop's stroke.
+            private void Area(Polygon area, Layer layer, PaperTransform paper, Bounds window)
+            {
+                var loops = new List<IReadOnlyList<Point2>> { area.Outer };
+                loops.AddRange(area.Holes);
+                if (area.FillRole != null)
+                {
+                    List<IReadOnlyList<Point2>> inside = window.Contains(area.Bounds)
+                        ? loops
+                        : loops.Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();
+                    if (inside.Count > 0)
+                        Fill(inside.Select(loop => (IReadOnlyList<XYZ>)loop.Select(p => XYZ(paper.ToPaper(p))).ToList()).ToList(),
+                             area.Pattern, area.FillRole, layer, paper.ToPaper(new Point2(0, 0)),
+                             area.Pattern == FillPattern.Solid ? Polygon.FillOpacity : 1);
+                }
+
+                if (area.Stroke.HasValue)
+                    foreach (IReadOnlyList<Point2> loop in loops) Lines(loop, true, area.Stroke.Value, layer, paper, window);
+            }
+
+            // A HATCH of closed loops on paper, filled by the even-odd rule: SOLID, or RX-HATCH45's lines in phase with `origin`.
+            // An `opacity` under 1 is written as the hatch's transparency: a Polygon's solid fill is its role's colour at
+            // Polygon.FillOpacity (0.35), so 65 % transparent, as the screen and the PDF draw it.
+            private void Fill(IReadOnlyList<IReadOnlyList<XYZ>> loops, FillPattern pattern, string role, Layer layer, Point2 origin, double opacity)
+            {
+                var hatch = new Hatch { Style = HatchStyleType.Normal };
+                for (int i = 0; i < loops.Count; i++)
+                {
+                    var path = new Hatch.BoundaryPath { Flags = (i == 0 ? BoundaryPathFlags.External : BoundaryPathFlags.Default) | BoundaryPathFlags.Polyline };
+                    path.Edges.Add(new Hatch.BoundaryPath.Polyline(loops[i], true));
+                    hatch.Paths.Add(path);
+                }
+
+                if (pattern == FillPattern.Hatch45)
+                {
+                    // Lines rising at 45° on paper, Polygon.HatchSpacingDip apart square to them, as Hatching.Lines lays them
+                    // out; a user-defined pattern (DXF code 76 = 0), its offset given in the drawing's axes as DXF keeps it.
+                    double spacing = Polygon.HatchSpacingDip * MmPerDip, angle = Math.PI / 4;
+                    var line = new HatchPattern.Line
+                    {
+                        Angle = angle,
+                        BasePoint = new XY(origin.X, origin.Y),
+                        Offset = new XY(-spacing * Math.Sin(angle), spacing * Math.Cos(angle)),
+                    };
+                    var hatchPattern = new HatchPattern(Hatch45PatternName);
+                    hatchPattern.Lines.Add(line);
+                    hatch.IsSolid = false;
+                    hatch.PatternType = HatchPatternType.PatternFill;
+                    hatch.Pattern = hatchPattern;
+                    hatch.PatternAngle = 0;
+                    hatch.PatternScale = 1;
+                }
+                else
+                {
+                    hatch.IsSolid = true;
+                    hatch.PatternType = HatchPatternType.SolidFill;
+                    hatch.Pattern = HatchPattern.Solid;
+                }
+
+                hatch.Color = ColourOf(role);
+                if (opacity < 1) hatch.Transparency = new Transparency(TransparencyPercent(opacity));
+                Add(hatch, layer, null, LineKind.Solid);
+            }
+
+            // A label: an MTEXT whose attachment point is the label's alignment, over a background mask for a halo.
+            private void Text(Label label, Layer layer, PaperTransform paper)
+            {
+                double height = paper.PaperLength(label.Size, label.Unit), angle = paper.ToPaperAngle(label.Angle);
+                var text = new MText
+                {
+                    InsertPoint = XYZ(paper.ToPaper(label.Anchor)),
+                    Height = height,
+                    // MTEXT keeps its direction as the x axis's direction vector (DXF code 11).
+                    AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
+                    AttachmentPoint = Attachment(label.Alignment),
+                    Value = MTextValue(label.Text),
+                    Style = textStyle,
+                };
+                if (label.Halo)
+                {
+                    // The halo's band on every side, as a share of the text's height: a mask the background's colour.
+                    text.BackgroundFillFlags = BackgroundFillFlags.UseBackgroundFillColor | BackgroundFillFlags.UseDrawingWindowColor;
+                    text.BackgroundScale = Math.Min(5, Math.Max(1, 1 + 2 * Label.HaloDip * MmPerDip / height));
+                }
+
+                Add(text, layer, label.Role, LineKind.Solid);
+            }
+
+            // A dimension: a native aligned DIMENSION between From and To on paper, its line through the paper point of the
+            // scene's offset line, and the module's text. Under an exaggeration that line stays parallel to From → To.
+            // ACadSharp builds a dimension's *D block with the line on the left of its first point → second point only,
+            // so a line on the right is written with the two points the other way round: the text is the module's, and
+            // the distance is the same either way.
+            private void Measure(Dimension dimension, Layer layer, PaperTransform paper)
+            {
+                Point2 from = paper.ToPaper(dimension.From), to = paper.ToPaper(dimension.To);
+                // The scene's dimension line, by the drawing core's own rule (DimensionLayout.Ends), taken to paper.
+                Point2 end = paper.ToPaper(DimensionLayout.Ends(dimension.From, dimension.To, dimension.Offset).B);
+                double ux = to.X - from.X, uy = to.Y - from.Y, along = Math.Sqrt(ux * ux + uy * uy);
+                double offset = (end.X - to.X) * -uy / along + (end.Y - to.Y) * ux / along;
+                if (offset < 0)
+                {
+                    Point2 first = from;
+                    from = to;
+                    to = first;
+                    ux = -ux;
+                    uy = -uy;
+                    offset = -offset;
+                }
+
+                double nx = -uy / along, ny = ux / along;
+                double height = paper.PaperLength(dimension.Size, dimension.Unit);
+                var cad = new DimensionAligned(XYZ(from), XYZ(to))
+                {
+                    DefinitionPoint = new XYZ(to.X + nx * offset, to.Y + ny * offset, 0),
+                    Text = MTextValue(dimension.Text),
+                    Style = DimensionStyleOf(height),
+                };
+                Add(cad, layer, null, LineKind.Solid);
+                // Its anonymous *D block: the geometry a CAD program shows until it recomputes the dimension itself.
+                cad.UpdateBlock();
+                if (dimension.TextAt.HasValue)
+                {
+                    cad.IsTextUserDefinedLocation = true;
+                    cad.TextMiddlePoint = XYZ(paper.ToPaper(dimension.TextAt.Value));
+                    cad.UpdateBlock();
+                }
+            }
+
+            // A marker on paper: a dot is a SOLID hatch round, a ring a CIRCLE, a cross two LINEs.
+            private void Mark(Marker marker, Layer layer, PaperTransform paper)
+            {
+                Point2 at = paper.ToPaper(marker.Point);
+                double r = paper.PaperLength(marker.Size, marker.Unit) / 2;
+                switch (marker.Kind)
+                {
+                    case MarkerKind.Dot:
+                        var hatch = new Hatch { IsSolid = true, PatternType = HatchPatternType.SolidFill, Pattern = HatchPattern.Solid, Color = ColourOf(marker.Role) };
+                        var path = new Hatch.BoundaryPath { Flags = BoundaryPathFlags.External };
+                        path.Edges.Add(new Hatch.BoundaryPath.Arc { Center = new XY(at.X, at.Y), Radius = r, StartAngle = 0, EndAngle = 2 * Math.PI, CounterClockWise = true });
+                        hatch.Paths.Add(path);
+                        Add(hatch, layer, marker.Role, LineKind.Solid);
+                        return;
+                    case MarkerKind.Ring:
+                        Add(new Circle(XYZ(at), r), layer, marker.Role, LineKind.Solid);
+                        return;
+                    case MarkerKind.Cross:
+                        Add(new CadLine(new XYZ(at.X - r, at.Y, 0), new XYZ(at.X + r, at.Y, 0)), layer, marker.Role, LineKind.Solid);
+                        Add(new CadLine(new XYZ(at.X, at.Y - r, 0), new XYZ(at.X, at.Y + r, 0)), layer, marker.Role, LineKind.Solid);
+                        return;
+                    default:
+                        throw new InvalidOperationException("The CAD writer has no drawing for the marker " + marker.Kind + ".");
+                }
+            }
+
+            // A symbol on paper, from the proportions the screen draws it with (SymbolLayout, y up): a north arrow's filled
+            // head and its N, or a scale bar's line, end ticks and length in metres.
+            private void Sign(Symbol symbol, Layer layer, PaperTransform paper)
+            {
+                Point2 at = paper.ToPaper(symbol.Anchor);
+                double s = paper.PaperLength(symbol.Size, SizeUnit.Device), x = at.X, y = at.Y;
+                if (symbol.Kind == SymbolKind.NorthArrow)
+                {
+                    Fill(new[]
+                    {
+                        (IReadOnlyList<XYZ>)SymbolLayout.NorthArrowHead.Select(p => new XYZ(x + p.Across * s, y + p.Up * s, 0)).ToList(),
+                    }, FillPattern.Solid, null, layer, at, 1);
+                    Caption("N", x, y + SymbolLayout.NorthArrowHead[0].Up * s, s * SymbolLayout.NorthEm, layer);
+                    return;
+                }
+
+                if (symbol.Kind != SymbolKind.ScaleBar)
+                    throw new InvalidOperationException("The CAD writer has no drawing for the symbol " + symbol.Kind + ".");
+                double tick = s * SymbolLayout.ScaleBarTick;
+                Add(new CadLine(new XYZ(x, y, 0), new XYZ(x + s, y, 0)), layer, null, LineKind.Solid);
+                Add(new CadLine(new XYZ(x, y - tick, 0), new XYZ(x, y + tick, 0)), layer, null, LineKind.Solid);
+                Add(new CadLine(new XYZ(x + s, y - tick, 0), new XYZ(x + s, y + tick, 0)), layer, null, LineKind.Solid);
+                Caption(SymbolLayout.ScaleBarText(s / paper.Scale), x + s / 2, y + s * SymbolLayout.ScaleBarTextLift, s * SymbolLayout.ScaleBarEm, layer);
+            }
+
+            // A symbol's text, its bottom centre at (x, y).
+            private void Caption(string value, double x, double y, double em, Layer layer)
+            {
+                Add(new MText
+                {
+                    InsertPoint = new XYZ(x, y, 0),
+                    Height = em * CapHeightPerEm,
+                    AttachmentPoint = AttachmentPointType.BottomCenter,
+                    Value = MTextValue(value),
+                    Style = textStyle,
+                }, layer, null, LineKind.Solid);
+            }
+
+            // Puts an entity on its layer, in the line type of `kind`, at `role`'s weight where that is not the layer's.
+            // A null role is a hatch's, a dimension's or a leader's line, which prints thin.
+            private void Add(Entity entity, Layer layer, string role, LineKind kind)
+            {
+                entity.Layer = layer;
+                LineWeightType weight = role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role);
+                entity.LineWeight = weight == layer.LineWeight ? LineWeightType.ByLayer : weight;
+                if (kind != LineKind.Solid) entity.LineType = LineTypeOf(kind);
+                document.Entities.Add(entity);
+            }
+
+            private Color ColourOf(string role)
+            {
+                System.Drawing.Color colour = colours.Of(role);
+                return colour.R == 0 && colour.G == 0 && colour.B == 0 ? Color.ByLayer : new Color(colour.R, colour.G, colour.B);
+            }
+
+            // A dashed line type in paper millimetres, from LinePattern's DIP: "RX-" and the kind's name in capitals.
+            private LineType LineTypeOf(LineKind kind)
+            {
+                if (lineTypes.TryGetValue(kind, out LineType type)) return type;
+                type = new LineType(LayerPrefix + kind.ToString().ToUpperInvariant()) { Description = kind + ", ISO 128-2 on paper" };
+                IReadOnlyList<double> dip = LinePattern.Dip(kind);
+                for (int i = 0; i < dip.Count; i++) type.AddSegment(new LineType.Segment { Length = (i % 2 == 0 ? 1 : -1) * dip[i] * MmPerDip });
+                document.LineTypes.Add(type);
+                lineTypes.Add(kind, type);
+                return type;
+            }
+
+            // One dimension style a text height, "RX-DIM-" and the height in millimetres: ticks, not arrows, and
+            // DimensionLayout's gap and overshoot, in the Segoe UI text style.
+            private DimensionStyle DimensionStyleOf(double height)
+            {
+                double key = Math.Round(height, 3);
+                if (dimensionStyles.TryGetValue(key, out DimensionStyle style)) return style;
+                style = new DimensionStyle("RX-DIM-" + key.ToString("0.###", CultureInfo.InvariantCulture))
+                {
+                    TextHeight = key,
+                    Style = textStyle,
+                    TickSize = DimensionLayout.TickDip * MmPerDip,
+                    ExtensionLineOffset = DimensionLayout.GapDip * MmPerDip,
+                    ExtensionLineExtension = DimensionLayout.OvershootDip * MmPerDip,
+                    DimensionLineGap = Label.HaloDip * MmPerDip,
+                    DimensionLineWeight = Nearest(PrintPalette.ThinMm),
+                    ExtensionLineWeight = Nearest(PrintPalette.ThinMm),
+                };
+                document.DimensionStyles.Add(style);
+                dimensionStyles.Add(key, style);
+                return style;
+            }
+
+            private static AttachmentPointType Attachment(LabelAlignment alignment)
+            {
+                switch (alignment)
+                {
+                    case LabelAlignment.TopLeft: return AttachmentPointType.TopLeft;
+                    case LabelAlignment.TopCentre: return AttachmentPointType.TopCenter;
+                    case LabelAlignment.TopRight: return AttachmentPointType.TopRight;
+                    case LabelAlignment.MiddleLeft: return AttachmentPointType.MiddleLeft;
+                    case LabelAlignment.Centre: return AttachmentPointType.MiddleCenter;
+                    case LabelAlignment.MiddleRight: return AttachmentPointType.MiddleRight;
+                    case LabelAlignment.BottomLeft: return AttachmentPointType.BottomLeft;
+                    case LabelAlignment.BottomCentre: return AttachmentPointType.BottomCenter;
+                    case LabelAlignment.BottomRight: return AttachmentPointType.BottomRight;
+                    default: throw new InvalidOperationException("No attachment for a label aligned " + alignment + ".");
+                }
+            }
+
+            // An angle in [0, 2π).
+            private static double Turn(double angle)
+            {
+                double turn = angle % (2 * Math.PI);
+                return turn < 0 ? turn + 2 * Math.PI : turn;
+            }
+
+            private static XY XY(Point2 p) => new XY(p.X, p.Y);
+
+            private static XYZ XYZ(Point2 p) => new XYZ(p.X, p.Y, 0);
+        }
+    }
+}

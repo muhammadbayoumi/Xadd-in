@@ -70,14 +70,14 @@ namespace mbiXaddin.PlatformBridge
             return TableCreationMap.From(result);
         }
 
-        // An exception's type only, since its message may hold a path.
+        // An exception's type only, since its message may hold a path; our own InvalidOperationException's message too (ErrorForLog).
         private void Log(ExcelTableCreationResult result)
         {
             if (_logger == null) return;
             if (result.Status == ExcelTableCreationStatus.Failed)
             {
                 string left = result.SheetsLeft.Count == 0 ? "none" : string.Join(", ", result.SheetsLeft.Select(s => "'" + s + "'"));
-                _logger.LogWarning($"Creating a module's tables stopped midway ({result.Error.GetType().Name}); sheets left: {left}.", LogSource);
+                _logger.LogWarning($"Creating a module's tables stopped midway ({result.ErrorForLog}); sheets left: {left}.", LogSource);
             }
             else if (result.Status == ExcelTableCreationStatus.Created && result.ChoiceListsLeftOut.Count > 0)
             {

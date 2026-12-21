@@ -35,7 +35,7 @@ namespace RebarX.UI.Tests
 
             Layer concrete = Layer(scene, "concrete");
             Assert.Equal(2, concrete.Primitives.Count);
-            AssertDot((Marker)concrete.Primitives[0], 0, 0, 1, PileRoles.Concrete, "type", "P1");
+            AssertDisc(Assert.IsType<Polygon>(concrete.Primitives[0]), 0.5, "type", "P1");
             AssertCircle((Arc)concrete.Primitives[1], 0.5, PileRoles.Concrete, 1, "type", "P1");
 
             AssertCircle(Circle(scene, "spiral"), (850 - 10) / 2000.0, PileRoles.Spiral, 1.4, "bar", "P1-02");
@@ -339,6 +339,22 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void The_section_fills_its_concrete_as_the_elevation_does()
+        {
+            // The owner's choice A (#1258): one role and one wash for the concrete in both views, so the section prints the
+            // elevation's light grey under its bars and the dark theme washes it the same.
+            (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Uniform();
+            Layer concrete = Layer(SectionScene.Draw(type, At(cuts, 0, "A", 6000), "v1"), "concrete");
+            Polygon disc = Assert.IsType<Polygon>(concrete.Primitives[0]);
+            Polygon box = Assert.IsType<Polygon>(Layer(ElevationScene.Draw(type, "v1"), "concrete").Primitives[0]);
+
+            Assert.Equal((box.FillRole, box.Pattern, box.Holes.Count), (disc.FillRole, disc.Pattern, disc.Holes.Count));
+            Assert.Equal(PileRoles.Concrete, disc.FillRole);
+            Assert.Equal(FillPattern.Solid, disc.Pattern);
+            Assert.DoesNotContain(concrete.Primitives, primitive => primitive is Marker);
+        }
+
+        [Fact]
         public void The_sections_match_their_pictures()
         {
             AssertPicture("rebarx-section-default", Uniform(), 0, "P1, section A at 6.000 m");
@@ -472,6 +488,27 @@ namespace RebarX.UI.Tests
             Assert.Equal(SizeUnit.World, dot.Unit);
             Assert.Equal(role, dot.Role);
             Assert.Equal(new EntityRef(kind, key), dot.Entity);
+        }
+
+        /// <summary>
+        /// The pile's filled disc: 360 corners on a circle of the radius about the pile's axis, the first at the right and
+        /// then counter-clockwise, filled in the concrete role, no stroke and no holes, and what it stands for.
+        /// </summary>
+        private static void AssertDisc(Polygon disc, double radius, string kind, string key)
+        {
+            Assert.Equal(360, disc.Outer.Count);
+            for (int i = 0; i < disc.Outer.Count; i++)
+            {
+                double angle = 2 * Math.PI * i / disc.Outer.Count;
+                Assert.Equal(radius * Math.Cos(angle), disc.Outer[i].X, 9);
+                Assert.Equal(radius * Math.Sin(angle), disc.Outer[i].Y, 9);
+            }
+
+            Assert.Empty(disc.Holes);
+            Assert.Equal(PileRoles.Concrete, disc.FillRole);
+            Assert.Equal(FillPattern.Solid, disc.Pattern);
+            Assert.Null(disc.Stroke);
+            Assert.Equal(new EntityRef(kind, key), disc.Entity);
         }
 
         /// <summary>A circle about the pile's axis: its radius in metres to 6 places, its stroke, and what it stands for.</summary>
