@@ -1,0 +1,447 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.modules;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    // Cage shows one pile type's zones (#1299 part b, #1364): the chosen type's rows alone in each of the three zone tables; a
+    // row the window adds taking that type and its next No., after the type's last row; the first type chosen at the open and
+    // another chosen since; the Pile types table in Cage's body while there is no type. The workbook holds P1 and P2, each with
+    // zones, in the order the sheet holds them.
+    public partial class RebarXEditingTests
+    {
+        // The headers the three zone tables share.
+        private static readonly string TypeHeader = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Type);
+        private static readonly string NoHeader = RebarXTables.HeaderOf(PileTables.Longitudinal, RebarXTables.Zone);
+        private static readonly string LengthHeader = RebarXTables.HeaderOf(PileTables.Longitudinal, RebarXTables.Length);
+
+        [Fact]
+        public void Cage_ShowsTheChosenTypesRowsOnly()
+        {
+            With(TwoTypes(), rig =>
+            {
+                Assert.Equal("P1", rig.Content.CageType);
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
+
+                // P1's zones, each as the sheet holds it, then the «*» row.
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(views[0]));
+                Assert.Equal(3, Grid(views[0]).RowCount);
+                Assert.Equal("*", Grid(views[0]).Rows[2].HeaderCell.Value);
+                Assert.Equal(new[] { "P1|1" }, Shown(views[1]));
+                Assert.Equal(new[] { "P1|1" }, Shown(views[2]));
+            });
+        }
+
+        [Fact]
+        public void Cage_ChangeType_ShowsItsRows()
+        {
+            With(TwoTypes(), rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+
+                rig.Content.ChooseCageType("p2");
+
+                // Kept as Pile types spells it. The same views show P2's zones; Rings, which holds none of P2, shows its empty state.
+                Assert.Equal("P2", rig.Content.CageType);
+                Assert.Equal(new[] { "P2|1", "P2|2" }, Shown(views[0]));
+                Assert.Equal(new[] { "P2|1" }, Shown(views[1]));
+                Assert.Empty(Shown(views[2]));
+                Assert.Equal(1, Grid(views[2]).RowCount);
+                Assert.True(views[2].ShowsEmpty);
+            });
+        }
+
+        [Fact]
+        public void Cage_ChangeType_UnknownType_Throws()
+        {
+            With(TwoTypes(), rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+
+                Assert.Throws<ArgumentException>(() => rig.Content.ChooseCageType("P9"));
+                Assert.Throws<ArgumentNullException>(() => rig.Content.ChooseCageType(null));
+
+                // The chosen type is as it was, and the rows with it.
+                Assert.Equal("P1", rig.Content.CageType);
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(views[0]));
+            });
+        }
+
+        [Fact]
+        public void Cage_AddZone_FillsTypeAndNextNo()
+        {
+            var store = TwoTypes();
+            Recorded(store, (rig, written) =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P1");
+                TableEditor longitudinal = Grid(views[0]);
+                Press(Descendants(views[0]).OfType<Button>().Single(b => b.Name == "table.add"));
+                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "2000");
+
+                // One InsertRow: Length as typed, with Type and No. the page filled, after P1's last row in the sheet (P1, P2, P1, P2).
+                var call = Assert.Single(written.Inserts);
+                Assert.Equal(PileTables.Longitudinal, call.Table);
+                Assert.Equal(new[] { "P1|3|2000" }, call.Rows.Select(Zone));
+                Assert.Equal(3, call.Position);
+
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|10000", "P2|1|6000", "P1|2|8000", "P1|3|2000", "P2|2|6000" }, Stored(store, PileTables.Longitudinal));
+                // The view shows it after P1's zones, the «*» row still last.
+                Assert.Equal(new[] { "P1|1", "P1|2", "P1|3" }, Shown(views[0]));
+                Assert.Equal("*", longitudinal.Rows[3].HeaderCell.Value);
+                // No Set came after the insert that blanks Type or No.
+                Assert.DoesNotContain(written.Sets, set => set.Cells.Any(c => (c.Header == TypeHeader || c.Header == NoHeader) && c.Value.IsBlank));
+            });
+        }
+
+        [Fact]
+        public void Cage_PasteTwoRows_NumbersBothFromPlaced()
+        {
+            var store = TwoTypes();
+            Recorded(store, (rig, written) =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P1");
+                TableEditor longitudinal = Grid(views[0]);
+                longitudinal.CurrentCell = longitudinal.Rows[longitudinal.RowCount - 1].Cells[LengthHeader];
+                Assert.True(longitudinal.PasteText(string.Join(Environment.NewLine, new[] { "2000", "3000" }) + Environment.NewLine));
+
+                // Two InsertRows in one batch, which reach the store as one call: the second is numbered after the first, which the
+                // read does not hold yet, and takes the same place.
+                var call = Assert.Single(written.Inserts);
+                Assert.Equal(new[] { "P1|3|2000", "P1|4|3000" }, call.Rows.Select(Zone));
+                Assert.Equal(3, call.Position);
+
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|10000", "P2|1|6000", "P1|2|8000", "P1|3|2000", "P1|4|3000", "P2|2|6000" },
+                             Stored(store, PileTables.Longitudinal));
+                // A Length alone leaves Count and Bar blank, which the read reports on the two new rows: those are the only
+                // marks, so nothing of the paste, of its keys or of Excel's answer was refused.
+                Assert.Equal(new[] { "row 2", "row 2 Count", "row 2 Bar", "row 3", "row 3 Count", "row 3 Bar" }, Marked(longitudinal));
+                Assert.Empty(longitudinal.TableProblems);
+            });
+        }
+
+        [Fact]
+        public void Cage_StarLine_FillsTypeAndNextNo()
+        {
+            var store = TwoTypes();
+            Recorded(store, (rig, written) =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P2");
+                Type(Grid(views[1]), Grid(views[1]).RowCount - 1, LengthHeader, "500");
+
+                // One InsertRow: No. 2 after P2's one spiral zone, at the table's end, where P2's row is last.
+                var call = Assert.Single(written.Inserts);
+                Assert.Equal(PileTables.Spiral, call.Table);
+                Assert.Equal(new[] { "P2|2|500" }, call.Rows.Select(Zone));
+                Assert.Equal(2, call.Position);
+
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|18000", "P2|1|12000", "P2|2|500" }, Stored(store, PileTables.Spiral));
+            });
+        }
+
+        [Fact]
+        public void Cage_AddZone_TypeWithNoZones_GoesAtTheEndWithNo1()
+        {
+            var store = TwoTypes();
+            Recorded(store, (rig, written) =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P2");
+                TableEditor rings = Grid(views[2]);
+                Assert.True(views[2].ShowsEmpty);
+                Type(rings, rings.RowCount - 1, LengthHeader, "2500");
+
+                // P2 has no ring zone: No. 1, at the table's end.
+                var call = Assert.Single(written.Inserts);
+                Assert.Equal(PileTables.Rings, call.Table);
+                Assert.Equal(new[] { "P2|1|2500" }, call.Rows.Select(Zone));
+                Assert.Equal(1, call.Position);
+
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|18000", "P2|1|2500" }, Stored(store, PileTables.Rings));
+                Assert.False(views[2].ShowsEmpty);
+            });
+        }
+
+        [Fact]
+        public void Cage_TypeAndNo_AreReadOnly()
+        {
+            With(TwoTypes(), rig =>
+            {
+                foreach (TableView view in rig.Open(RebarXContent.CagePage))
+                {
+                    TableEditor grid = Grid(view);
+                    Assert.True(grid.Columns[TypeHeader].ReadOnly, grid.Schema.TableId);
+                    Assert.True(grid.Columns[NoHeader].ReadOnly, grid.Schema.TableId);
+                    // The typed columns take input as before.
+                    Assert.False(grid.Columns[LengthHeader].ReadOnly, grid.Schema.TableId);
+                }
+            });
+        }
+
+        [Fact]
+        public void Cage_NoTypes_ShowsPileTypesEmpty()
+        {
+            With(new Store(PileTables.Types), rig =>
+            {
+                TableView view = Assert.Single(rig.Open(RebarXContent.CagePage));
+
+                Assert.Equal(PileTables.Types, Grid(view).Schema.TableId);
+                Assert.True(view.ShowsEmpty);
+                Assert.Equal("Add pile type", Descendants(view).OfType<Button>().Single(b => b.Name == "table.add").Text);
+                Assert.Null(rig.Content.CageType);
+
+                // Pile types' own page says the same, as it did before #1299.
+                TableView page = Assert.Single(rig.Open(RebarXContent.PileTypesPage));
+                Assert.True(page.ShowsEmpty);
+                Assert.Contains("No pile types yet.", Descendants(page).OfType<Label>().Select(l => l.Text));
+                Assert.Equal(2, Descendants(page).OfType<Button>().Count(b => b.Text == "Add pile type"));
+                Assert.Equal(1, Grid(page).RowCount);
+                Assert.Equal("*", Grid(page).Rows[0].HeaderCell.Value);
+            });
+        }
+
+        [Fact]
+        public void Cage_TypeRemoved_ChoosesTheFirst()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P2");
+
+                // P2's row goes from the sheet, and the store signals its table.
+                store.Tables.DeleteRows(RebarXTables.PileTypes, new[] { new RowRef("P2", Sheet.HeaderRow + 2) });
+                store.Changed(PileTables.Types);
+                rig.Context.RunPosted();
+
+                Assert.Equal("P1", rig.Content.CageType);
+                // The views kept show P1's zones now.
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(views[0]));
+                Assert.Equal(new[] { "P1|1" }, Shown(views[2]));
+                Assert.False(views[2].ShowsEmpty);
+            });
+        }
+
+        [Fact]
+        public void Cage_PendingEdit_SurvivesAChange()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                EditService edits = Service(rig);
+
+                // Excel is busy for the next write: the edit waits for it.
+                store.Tables.FailNext(WriteOutcome.Busy);
+                Type(Grid(views[0]), 0, LengthHeader, "11000");
+                Assert.Single(edits.Pending);
+
+                rig.Content.ChooseCageType("P2");
+                Assert.Equal(new[] { "P2|1", "P2|2" }, Shown(views[0]));
+
+                // The wait ends as the window ends it, and the write goes through.
+                edits.RetryPending();
+                Application.DoEvents();
+
+                Assert.Equal(new[] { "P1|1|11000", "P2|1|6000", "P1|2|8000", "P2|2|6000" }, Stored(store, PileTables.Longitudinal));
+                Assert.Empty(edits.Pending);
+            });
+        }
+
+        [Fact]
+        public void Cage_TypeAddedThere_CageShowsTheZoneTablesAgain()
+        {
+            // A type typed into the Pile types table Cage shows: the window's own write makes Cage's body again, from the next turn
+            // of the message loop, once the gesture is done.
+            var store = new Store(PileTables.Types);
+            With(store, rig =>
+            {
+                TableView types = Assert.Single(rig.Open(RebarXContent.CagePage));
+                Panel body = rig.Form.Controls.OfType<Panel>().Single();
+                Type(Grid(types), Grid(types).RowCount - 1, TypeHeader, "P1");
+
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Equal("P1", rig.Content.CageType);
+                Assert.True(types.IsDisposed);
+                TableView[] views = Descendants(body).OfType<TableView>().Where(v => !v.IsDisposed).ToArray();
+                Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
+                // The other tables hold the example's P1 zones, and Type and No. are the page's to fill now.
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(views[0]));
+                Assert.True(Grid(views[0]).Columns[TypeHeader].ReadOnly);
+            });
+        }
+
+        [Fact]
+        public void Cage_LastTypeGoes_CageShowsPileTypes()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                Panel body = rig.Form.Controls.OfType<Panel>().Single();
+
+                store.Tables.DeleteRows(RebarXTables.PileTypes, new[] { new RowRef("P1", Sheet.HeaderRow + 1), new RowRef("P2", Sheet.HeaderRow + 2) });
+                store.Changed(PileTables.Types);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Null(rig.Content.CageType);
+                Assert.All(views, view => Assert.True(view.IsDisposed));
+                TableView types = Assert.Single(Descendants(body).OfType<TableView>(), v => !v.IsDisposed);
+                Assert.Equal(PileTables.Types, Grid(types).Schema.TableId);
+                Assert.True(types.ShowsEmpty);
+            });
+        }
+
+        [Fact]
+        public void Cage_PileTypesNotRead_ShowsTheZoneTablesAsToday()
+        {
+            // Pile types is gone from the workbook: there is no type to choose, and Cage's three zone tables are as before #1299,
+            // every row shown and Type and No. the user's to type.
+            var store = TwoTypes();
+            store.Tables.Remove(PileTables.Types);
+            With(store, rig =>
+            {
+                Assert.Null(rig.Content.CageType);
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
+                Assert.Equal(new[] { "P1|1", "P2|1", "P1|2", "P2|2" }, Shown(views[0]));
+                Assert.False(Grid(views[0]).Columns[TypeHeader].ReadOnly);
+                Assert.False(Grid(views[0]).Columns[NoHeader].ReadOnly);
+            });
+        }
+
+        // ---- The rows, and what the window wrote ----
+
+        // Two pile types, P1 and P2, each with zones, in the order the sheet holds them. P1's row and zones are the example's.
+        private static Store TwoTypes() => new Store(new Dictionary<string, object[][]>
+        {
+            [PileTables.Types] = new[] { Example.Rows()[PileTables.Types][0], Sheet.Row("P2", 900, 75, 12000, 4) },
+            [PileTables.Longitudinal] = new[]
+            {
+                Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P2", 1, 6000, 8, 20), Sheet.Row("P1", 2, 8000, 10, 25), Sheet.Row("P2", 2, 6000, 8, 20),
+            },
+            [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 18000, 12, 100), Sheet.Row("P2", 1, 12000, 10, 150) },
+            [PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 20, 2000) },
+        });
+
+        // The content over the store, as With makes it, with what the window's service wrote kept by the recorder.
+        private static void Recorded(Store store, Action<Rig, Recorder> act)
+        {
+            var recorder = new Recorder(store);
+            With(store, rig => act(rig, recorder),
+                 make: context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: recorder));
+        }
+
+        // The content's edit service (RebarXContent._edits), to end a wait as the window does.
+        private static EditService Service(Rig rig) =>
+            (EditService)typeof(RebarXContent).GetField("_edits", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(rig.Content);
+
+        // A zone row's Type, No. and Length, each as the cell holds it, for a row as sent, as the grid shows it, or as the store holds it.
+        private static string Zone(IReadOnlyDictionary<string, CellValue> row) => Text(row[TypeHeader], row[NoHeader], row[LengthHeader]);
+        private static string Zone(TableEditorRow row) => Text(row[TypeHeader], row[NoHeader], row[LengthHeader]);
+        private static string Zone(RowSnapshot row) => Text(row[TypeHeader], row[NoHeader], row[LengthHeader]);
+
+        // A zone view's rows of the sheet table as the grid shows them, by Type and No.: a row the window added and Excel does not
+        // hold yet is left out.
+        private static string[] Shown(TableView view) =>
+            Grid(view).EditorRows.Where(row => !row.IsNew).Select(row => Text(row[TypeHeader], row[NoHeader])).ToArray();
+
+        // A table's rows as the store holds them, in sheet order.
+        private static string[] Stored(Store store, string table) =>
+            store.Tables.Read(RebarXTables.Find(table)).Snapshot.Rows.Select(Zone).ToArray();
+
+        private static string Text(params CellValue[] cells) => string.Join("|", cells.Select(cell => cell.ToString()));
+
+        // Where a table shows an error mark: on a row's header ("row 2"), on one of its cells ("row 2 Count"), or on a column's
+        // header ("header Length").
+        private static IEnumerable<string> Marked(TableEditor grid)
+        {
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                if (!string.IsNullOrEmpty(row.ErrorText)) yield return "row " + row.Index;
+                foreach (DataGridViewCell cell in row.Cells)
+                {
+                    if (!string.IsNullOrEmpty(cell.ErrorText)) yield return "row " + row.Index + " " + grid.Columns[cell.ColumnIndex].Name;
+                }
+            }
+            foreach (DataGridViewColumn column in grid.Columns)
+            {
+                if (!string.IsNullOrEmpty(column.HeaderCell.ErrorText)) yield return "header " + column.Name;
+            }
+        }
+
+        /// <summary>
+        /// The host's store as the content sees it, keeping each call the window's service made to change a table: those that
+        /// inserted rows, with the rows as sent and their body position, and those that set cells. The rows a batch inserts at
+        /// one place reach the store in one call.
+        /// </summary>
+        private sealed class Recorder : IWorkbookTableStore
+        {
+            private readonly Store _store;
+
+            public Recorder(Store store)
+            {
+                _store = store;
+            }
+
+            public List<(string Table, int Position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> Rows)> Inserts { get; } =
+                new List<(string, int, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>)>();
+
+            public List<(string Table, IReadOnlyList<CellWrite> Cells)> Sets { get; } = new List<(string, IReadOnlyList<CellWrite>)>();
+
+            public ITableStore StoreFor(WorkbookRef workbook) => new Recording(_store.StoreFor(workbook), this);
+
+            public IDisposable WatchChanges(WorkbookRef workbook, IReadOnlyList<TableSchema> schemas, Action<string> changed) =>
+                _store.WatchChanges(workbook, schemas, changed);
+
+            // The store the service reads and writes, keeping the calls that changed a table.
+            private sealed class Recording : ITableStore
+            {
+                private readonly ITableStore _store;
+                private readonly Recorder _recorder;
+
+                public Recording(ITableStore store, Recorder recorder)
+                {
+                    _store = store;
+                    _recorder = recorder;
+                }
+
+                public ReadResult Read(TableSchema schema) => _store.Read(schema);
+
+                public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
+                {
+                    WriteResult result = _store.Write(schema, writes);
+                    _recorder.Sets.Add((schema.TableId, writes));
+                    return result;
+                }
+
+                public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
+                {
+                    WriteResult result = _store.InsertRows(schema, position, rows);
+                    _recorder.Inserts.Add((schema.TableId, position, rows));
+                    return result;
+                }
+
+                public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _store.DeleteRows(schema, rows);
+            }
+        }
+    }
+}

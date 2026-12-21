@@ -25,7 +25,7 @@ namespace RebarX.UI.Tests
     /// changes in with no Recognize. No window is shown: the bodies sit in a form whose handle is made and which is never
     /// shown, and the store is in memory.
     /// </summary>
-    public class RebarXEditingTests
+    public partial class RebarXEditingTests
     {
         private static readonly WorkbookRef Workbook = new WorkbookRef("wb-1", "Piles.xlsx");
 
@@ -43,11 +43,13 @@ namespace RebarX.UI.Tests
         [Fact]
         public void EmptyTable_ShowsItsWords_AndAdd()
         {
-            // Every keyed table is in the workbook with no row; Settings keeps its row.
-            var store = new Store(Keyed.Select(k => k.Table).ToArray());
+            // Every keyed table is in the workbook with no row, but Pile types, which keeps the example's row: with no type,
+            // Cage's body is the Pile types table and not its zone tables (#1299 part b). Pile types' own empty state is
+            // Cage_NoTypes_ShowsPileTypesEmpty's (RebarXEditingTests.Cage.cs). Settings keeps its row.
+            var store = new Store(Keyed.Where(k => k.Table != PileTables.Types).Select(k => k.Table).ToArray());
             With(store, rig =>
             {
-                foreach ((string page, string table, string empty, string add) in Keyed)
+                foreach ((string page, string table, string empty, string add) in Keyed.Where(k => k.Table != PileTables.Types))
                 {
                     TableView view = rig.Open(page).Single(v => Grid(v).Schema.TableId == table);
                     Assert.True(view.ShowsEmpty, table);
@@ -594,6 +596,24 @@ namespace RebarX.UI.Tests
                     Tables.Add(schema.TableId, schema.DefaultName, Sheet.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
                                rows.Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, schema.Columns.Count)
                                                                                      .Select(i => Cell(i < r.Length ? r[i] : null)).ToArray()));
+                }
+                Counted = new CountingStore(Tables);
+            }
+
+            /// <summary>
+            /// The same store, each table the dictionary names holding its rows, as typed into the sheet, and every other table
+            /// the example's (#1299 part b: two pile types and their zones).
+            /// </summary>
+            public Store(Dictionary<string, object[][]> rows)
+            {
+                Tables = new InMemoryTableStore(TextHasher.Instance);
+                foreach (TableSchema schema in RebarXTables.All)
+                {
+                    object[][] table;
+                    object[][] held = rows.TryGetValue(schema.TableId, out table) ? table : Example.Rows()[schema.TableId];
+                    Tables.Add(schema.TableId, schema.DefaultName, Sheet.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
+                               held.Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, schema.Columns.Count)
+                                                                                    .Select(i => Cell(i < r.Length ? r[i] : null)).ToArray()));
                 }
                 Counted = new CountingStore(Tables);
             }
