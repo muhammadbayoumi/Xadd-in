@@ -116,13 +116,10 @@ namespace Modules.Tests
 
             Assert.Null(plan.Refusal);
             Assert.Equal(2, plan.Inserts.Count);
+            // The first row is added with no position (AtEnd), the call that fills an empty table's insert row (8cf0da8d).
             TableRowInsert first = plan.Inserts[0];
-            Assert.True(first.IntoInsertRow);
             Assert.True(first.AtEnd);
-            Assert.Equal(5, first.SheetRow);
-            Assert.False(plan.Inserts[1].IntoInsertRow);
             Assert.True(plan.Inserts[1].AtEnd);
-            Assert.Equal(6, plan.Inserts[1].SheetRow);
             // Only the columns given are written, so a calculated column keeps its formula; a header the table lacks is dropped.
             Assert.Equal(new[] { 2, 3 }, first.Cells.Select(c => c.Column).OrderBy(c => c).ToArray());
             Assert.Equal("C9", first.Cells.Single(c => c.Column == 3).Value2);
@@ -140,9 +137,8 @@ namespace Modules.Tests
 
             TableRowInsert insert = Assert.Single(plan.Inserts);
             Assert.False(insert.AtEnd);
-            Assert.False(insert.IntoInsertRow);
             Assert.Equal(2, insert.Position);
-            Assert.Equal(6, insert.SheetRow);
+            Assert.Equal(6, Assert.Single(plan.Inserted).SheetRow);
             Assert.Equal(WriteOutcome.Missing, beyond.Refusal.Outcome);
         }
 
@@ -158,6 +154,68 @@ namespace Modules.Tests
             Assert.Equal(new[] { 3, 1 }, plan.Deletes.ToArray());
             Assert.Equal(WriteOutcome.Moved, moved.Refusal.Outcome);
             Assert.Empty(moved.Deletes);
+        }
+
+        [Theory]
+        [InlineData("=1+", "'=1+")]
+        [InlineData("=C1+1", "'=C1+1")]
+        [InlineData("+x", "'+x")]
+        [InlineData("-abc", "'-abc")]
+        [InlineData("@Cap", "'@Cap")]
+        [InlineData("'quoted", "''quoted")]
+        [InlineData("-5", "-5")]
+        [InlineData("+1.5E3", "+1.5E3")]
+        [InlineData("C1", "C1")]
+        [InlineData("a=b", "a=b")]
+        public void Text_Excel_would_read_as_a_formula_is_written_as_text(string text, string expected)
+        {
+            var write = new CellWrite(new RowRef("C1", 5), Cap, CellValue.FromText("C1"), CellValue.FromText(text));
+            var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText(text) };
+
+            TableWritePlan written = TableWriteMap.Write(TwoCaps(), Caps, new[] { write });
+            TableWritePlan inserted = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
+
+            Assert.Equal(expected, Assert.Single(written.Cells).Value2);
+            Assert.Equal(expected, Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+        }
+
+        [Fact]
+        public void A_rectangular_paste_is_one_block()
+        {
+            var cells = new List<TableCellWrite>();
+            for (int r = 3; r <= 5; r++)
+                for (int c = 2; c <= 4; c++)
+                    cells.Add(new TableCellWrite(r, c, r * 10.0 + c));
+            cells.Reverse();
+
+            TableCellBlock block = Assert.Single(TableWriteMap.Blocks(cells));
+
+            Assert.Equal(3, block.BodyRow);
+            Assert.Equal(2, block.Column);
+            Assert.Equal(3, block.Rows);
+            Assert.Equal(3, block.Columns);
+            Assert.Equal(32.0, block.Values[0, 0]);
+            Assert.Equal(54.0, block.Values[2, 2]);
+        }
+
+        [Fact]
+        public void Cells_that_are_not_one_rectangle_split_into_runs_and_keep_the_gaps()
+        {
+            var cells = new[]
+            {
+                new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"), new TableCellWrite(1, 4, "d"),
+                new TableCellWrite(2, 1, "e"), new TableCellWrite(2, 2, "f"), new TableCellWrite(4, 1, "g"),
+                new TableCellWrite(1, 2, "B"),
+            };
+
+            IReadOnlyList<TableCellBlock> blocks = TableWriteMap.Blocks(cells);
+
+            Assert.Equal(3, blocks.Count);
+            Assert.Equal(new object[] { "a", "B", "e", "f" }, blocks[0].Values.Cast<object>().ToArray());
+            Assert.Equal(2, blocks[0].Rows);
+            Assert.Equal((1, 4), (blocks[1].BodyRow, blocks[1].Column));
+            Assert.Equal((4, 1), (blocks[2].BodyRow, blocks[2].Column));
+            Assert.Empty(TableWriteMap.Blocks(new TableCellWrite[0]));
         }
 
         [Theory]

@@ -18,7 +18,8 @@ namespace mbiXaddin.PlatformBridge
     /// <summary>
     /// Writes, inserts and deletes rows in the tables of a press's workbook, and watches them for the user's own changes. It
     /// is made off Excel's thread as well as on it (the services map's factory), so it reaches the shell's services only
-    /// inside a call, after the thread check, as <see cref="ExcelWorkbookTables"/> does (<c>:41</c>).
+    /// inside a call, after the thread check, as <see cref="ExcelWorkbookTables"/> does (<c>:41</c>). <see cref="StoreFor"/>
+    /// touches nothing of Excel's and may be called on any thread; the store's calls and <see cref="WatchChanges"/> check it.
     /// </summary>
     internal sealed class ExcelTableStore : IWorkbookTableStore
     {
@@ -72,25 +73,7 @@ namespace mbiXaddin.PlatformBridge
             ShellHostServices services = _services();
             Excel.Workbook book;
             if (!services.ExcelAnchors.TryFindHeld(workbook, out book)) return TableReadMap.Closed;
-            return ReadHeld(book, schema, services);
-        }
-
-        private static ReadResult ReadHeld(Excel.Workbook book, TableSchema schema, ShellHostServices services)
-        {
-            ExcelTableRead read;
-            try
-            {
-                read = ExcelTables.ReadTable(book, schema.DefaultName);
-            }
-            catch (InvalidComObjectException)
-            {
-                return TableReadMap.Closed;
-            }
-            catch (COMException ex)
-            {
-                return TableReadMap.Error(ex.ErrorCode);
-            }
-            return TableReadMap.From(read, schema, services.Hasher);
+            return ExcelWorkbookTables.ReadHeld(book, schema, services.Hasher);
         }
 
         /// <summary>
@@ -108,17 +91,15 @@ namespace mbiXaddin.PlatformBridge
             Excel.Workbook book;
             if (!services.ExcelAnchors.TryFindHeld(workbook, out book)) return TableWriteMap.Closed;
 
-            TableWritePlan planned = plan(ReadHeld(book, schema, services));
+            TableWritePlan planned = plan(ExcelWorkbookTables.ReadHeld(book, schema, services.Hasher));
             if (planned.Refusal != null) return planned.Refusal;
 
             Excel.Worksheet worksheet = null;
             Excel.ListObject listObject = null;
-            bool sheetProtected = false;
             try
             {
                 if (!Find(book, schema.DefaultName, out worksheet, out listObject))
                     return WriteResult.Fail(WriteOutcome.Missing, "The workbook has no table named '" + schema.DefaultName + "'.");
-                sheetProtected = worksheet.ProtectContents;
                 return apply(worksheet, listObject, planned);
             }
             catch (InvalidComObjectException)
@@ -127,7 +108,9 @@ namespace mbiXaddin.PlatformBridge
             }
             catch (COMException ex)
             {
-                WriteResult result = TableWriteMap.Error(ex.ErrorCode, sheetProtected);
+                // A locked target cell on a protected sheet was already Locked before anything was written (ApplyCells), and an
+                // insert or delete on one never reaches Excel, so a refusal here is never a locked cell: edit mode is Busy.
+                WriteResult result = TableWriteMap.Error(ex.ErrorCode, lockedCell: false);
                 if (result.Outcome == WriteOutcome.Failed) _logger?.LogWarning("A table write failed: " + result.Detail, LogSource);
                 return result;
             }
@@ -138,7 +121,8 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        // Writes each planned cell with Value2. On a protected sheet a locked target cell is Locked before anything is written.
+        // Writes the planned cells with Value2, one array write per rectangle of them (TableWriteMap.Blocks), after the re-read
+        // has proved them. On a protected sheet a locked target cell is Locked before anything is written.
         private static WriteResult ApplyCells(Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan)
         {
             if (plan.Cells.Count == 0) return WriteResult.Written;
@@ -154,7 +138,7 @@ namespace mbiXaddin.PlatformBridge
                         if (IsLocked(body, cell)) return TableWriteMap.Locked(worksheet.Name);
                     }
                 }
-                foreach (TableCellWrite cell in plan.Cells) SetCell(body, cell);
+                foreach (TableCellBlock block in TableWriteMap.Blocks(plan.Cells)) SetBlock(worksheet, body, block);
                 return WriteResult.Written;
             }
             finally { ComInterop.Release(body); }
@@ -177,7 +161,7 @@ namespace mbiXaddin.PlatformBridge
                     {
                         row = insert.AtEnd ? rows.Add(Type.Missing) : rows.Add(insert.Position);
                         range = row.Range;
-                        foreach (TableCellWrite cell in insert.Cells) SetCell(range, cell);
+                        foreach (TableCellBlock block in TableWriteMap.Blocks(insert.Cells)) SetBlock(worksheet, range, block);
                     }
                     finally
                     {
@@ -214,15 +198,28 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(rows); }
         }
 
-        private static void SetCell(Excel.Range within, TableCellWrite cell)
+        // One Value2 write for a block of cells, its corners counted within the body or the inserted row.
+        private static void SetBlock(Excel.Worksheet worksheet, Excel.Range within, TableCellBlock block)
         {
-            Excel.Range target = null;
+            Excel.Range first = null, last = null, target = null;
             try
             {
-                target = (Excel.Range)within.Cells[cell.BodyRow, cell.Column];
-                target.Value2 = cell.Value2;
+                first = (Excel.Range)within.Cells[block.BodyRow, block.Column];
+                if (block.Rows == 1 && block.Columns == 1)
+                {
+                    first.Value2 = block.Values[0, 0];
+                    return;
+                }
+                last = (Excel.Range)within.Cells[block.BodyRow + block.Rows - 1, block.Column + block.Columns - 1];
+                target = worksheet.Range[first, last];
+                target.Value2 = block.Values;
             }
-            finally { ComInterop.Release(target); }
+            finally
+            {
+                ComInterop.Release(target);
+                ComInterop.Release(last);
+                ComInterop.Release(first);
+            }
         }
 
         private static bool IsLocked(Excel.Range within, TableCellWrite cell)

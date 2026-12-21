@@ -8,8 +8,9 @@ namespace mbi.platform.modules
     /// The host's store of a workbook's tables, the write half of SH-4 (#139; #1277 part 1, #1278), which a module reaches
     /// through <see cref="IModuleHost.TryGetService{T}"/>. A module's <see cref="EditService"/> writes the window's edits
     /// through <see cref="StoreFor"/>, and learns of the user's own changes in the sheet through <see cref="WatchChanges"/>.
-    /// It stands beside <see cref="IWorkbookTables"/>, which only reads. Every member runs on Excel's thread; a call from any
-    /// other thread throws <see cref="InvalidOperationException"/>.
+    /// It stands beside <see cref="IWorkbookTables"/>, which only reads. <see cref="StoreFor"/> holds nothing of Excel's and
+    /// may be called on any thread; the store's reads and writes, and <see cref="WatchChanges"/>, run on Excel's thread, and a
+    /// call to them from any other thread throws <see cref="InvalidOperationException"/>.
     /// </summary>
     public interface IWorkbookTableStore
     {

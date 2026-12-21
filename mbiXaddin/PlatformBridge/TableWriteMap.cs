@@ -35,12 +35,10 @@ namespace mbiXaddin.PlatformBridge
     /// <summary>One row to add with <c>ListRows.Add</c>, in the order the plan lists them.</summary>
     internal sealed class TableRowInsert
     {
-        public TableRowInsert(int position, bool atEnd, bool intoInsertRow, int sheetRow, IReadOnlyList<TableCellWrite> cells)
+        public TableRowInsert(int position, bool atEnd, IReadOnlyList<TableCellWrite> cells)
         {
             Position = position;
             AtEnd = atEnd;
-            IntoInsertRow = intoInsertRow;
-            SheetRow = sheetRow;
             Cells = cells;
         }
 
@@ -48,25 +46,43 @@ namespace mbiXaddin.PlatformBridge
         public int Position { get; }
 
         /// <summary>
-        /// The row goes under the last one: <c>ListRows.Add</c> is called without a position, the one call that also fills a
-        /// table's insert row (8cf0da8d).
+        /// The row goes under the last one: <c>ListRows.Add</c> is called without a position, the one call that also fills the
+        /// empty insert row of a table created with no rows, so the cells under the table do not move (8cf0da8d).
         /// </summary>
         public bool AtEnd { get; }
-
-        /// <summary>
-        /// The table has no data row, so the new row takes the empty insert row a table created with no rows shows, and the
-        /// cells under the table do not move (8cf0da8d).
-        /// </summary>
-        public bool IntoInsertRow { get; }
-
-        /// <summary>The sheet row the new row ends on.</summary>
-        public int SheetRow { get; }
 
         /// <summary>
         /// The cells given a value, each with <see cref="TableCellWrite.BodyRow"/> 1. The others are left to Excel, so a
         /// calculated column keeps its formula.
         /// </summary>
         public IReadOnlyList<TableCellWrite> Cells { get; }
+    }
+
+    /// <summary>
+    /// A rectangle of planned cells, set with one <c>Range.Value2</c> array write: its top-left corner in the body (or in the
+    /// inserted row), both from 1, and its values as a 0-based [row, column] array.
+    /// </summary>
+    internal sealed class TableCellBlock
+    {
+        public TableCellBlock(int bodyRow, int column, object[,] values)
+        {
+            BodyRow = bodyRow;
+            Column = column;
+            Values = values;
+        }
+
+        /// <summary>The top row, from 1.</summary>
+        public int BodyRow { get; }
+
+        /// <summary>The left column, from 1.</summary>
+        public int Column { get; }
+
+        /// <summary>The values, [row, column] from 0.</summary>
+        public object[,] Values { get; }
+
+        public int Rows => Values.GetLength(0);
+
+        public int Columns => Values.GetLength(1);
     }
 
     /// <summary>A plan for one store call: what to change, or why nothing may be changed.</summary>
@@ -150,7 +166,7 @@ namespace mbiXaddin.PlatformBridge
                     return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " +
                         Number(write.Row.SheetRow) + " no longer holds the value the window saw."));
                 }
-                cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, ExcelValues.ToValue2(write.Value)));
+                cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, ToValue2(write.Value)));
             }
             return TableWritePlan.ForCells(cells);
         }
@@ -188,13 +204,12 @@ namespace mbiXaddin.PlatformBridge
                     int column = ColumnOf(table, value.Key);
                     if (column < 0 || kept.ContainsKey(table.Headers[column])) continue;
                     kept.Add(table.Headers[column], value.Value);
-                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, ExcelValues.ToValue2(value.Value)));
+                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, ToValue2(value.Value)));
                 }
 
                 int at = position + i;
                 int sheetRow = table.HeaderRow + 1 + at;
-                inserts.Add(new TableRowInsert(at + 1, position == body, body == 0 && i == 0, sheetRow,
-                                               new ReadOnlyCollection<TableCellWrite>(cells)));
+                inserts.Add(new TableRowInsert(at + 1, position == body, new ReadOnlyCollection<TableCellWrite>(cells)));
                 inserted.Add(new RowRef(TableReading.KeyOf(schema, kept), sheetRow));
             }
             return TableWritePlan.ForInserts(inserts, inserted);
@@ -220,6 +235,90 @@ namespace mbiXaddin.PlatformBridge
             }
             return TableWritePlan.ForDeletes(positions.Reverse().ToList());
         }
+
+        /// <summary>
+        /// What <c>Range.Value2</c> is given for a value (<see cref="ExcelValues.ToValue2"/>), with text Excel would not keep as
+        /// typed written as text: a text that starts with <c>=</c>, <c>+</c>, <c>-</c> or <c>@</c> and is not a number, which
+        /// Excel would read as a formula (and refuse for good when it is a bad one, <see cref="ExcelRefusals.OutcomeOf"/>), or
+        /// one that starts with an apostrophe, which Excel would drop. It gets a leading apostrophe, Excel's mark for text, which
+        /// a read does not give back, so the cell reads as the text the window wrote.
+        /// </summary>
+        internal static object ToValue2(CellValue value)
+        {
+            object value2 = ExcelValues.ToValue2(value);
+            string text = value2 as string;
+            if (string.IsNullOrEmpty(text)) return value2;
+            char first = text[0];
+            if (first == '\'') return "'" + text;
+            if (first != '=' && first != '+' && first != '-' && first != '@') return value2;
+            double number;
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return value2;
+            return "'" + text;
+        }
+
+        /// <summary>
+        /// The planned cells as rectangles, each one <c>Range.Value2</c> write: the cells of a row in runs of next columns,
+        /// and runs of the same columns on next rows joined, so a rectangular paste is one block. A cell planned twice takes
+        /// its last value, as writing them one by one would leave it. Blank columns between runs are never written, so a
+        /// calculated column an insert skips keeps its formula.
+        /// </summary>
+        internal static IReadOnlyList<TableCellBlock> Blocks(IReadOnlyList<TableCellWrite> cells)
+        {
+            if (cells == null) throw new ArgumentNullException(nameof(cells));
+
+            var last = new Dictionary<long, TableCellWrite>();
+            foreach (TableCellWrite cell in cells) last[Place(cell.BodyRow, cell.Column)] = cell;
+            List<TableCellWrite> ordered = last.Values.OrderBy(c => c.BodyRow).ThenBy(c => c.Column).ToList();
+
+            // Runs of next columns in one row: row, first column, values.
+            var runs = new List<KeyValuePair<TableCellWrite, List<object>>>();
+            foreach (TableCellWrite cell in ordered)
+            {
+                if (runs.Count > 0)
+                {
+                    KeyValuePair<TableCellWrite, List<object>> run = runs[runs.Count - 1];
+                    if (run.Key.BodyRow == cell.BodyRow && run.Key.Column + run.Value.Count == cell.Column)
+                    {
+                        run.Value.Add(cell.Value2);
+                        continue;
+                    }
+                }
+                runs.Add(new KeyValuePair<TableCellWrite, List<object>>(cell, new List<object> { cell.Value2 }));
+            }
+
+            // Runs of the same columns on next rows make one block.
+            var blocks = new List<KeyValuePair<TableCellWrite, List<List<object>>>>();
+            var open = new Dictionary<long, int>();
+            foreach (KeyValuePair<TableCellWrite, List<object>> run in runs)
+            {
+                long span = Place(run.Key.Column, run.Value.Count);
+                int index;
+                if (open.TryGetValue(span, out index))
+                {
+                    KeyValuePair<TableCellWrite, List<List<object>>> block = blocks[index];
+                    if (block.Key.BodyRow + block.Value.Count == run.Key.BodyRow)
+                    {
+                        block.Value.Add(run.Value);
+                        continue;
+                    }
+                }
+                open[span] = blocks.Count;
+                blocks.Add(new KeyValuePair<TableCellWrite, List<List<object>>>(run.Key, new List<List<object>> { run.Value }));
+            }
+
+            var result = new List<TableCellBlock>(blocks.Count);
+            foreach (KeyValuePair<TableCellWrite, List<List<object>>> block in blocks)
+            {
+                var values = new object[block.Value.Count, block.Value[0].Count];
+                for (int r = 0; r < block.Value.Count; r++)
+                    for (int c = 0; c < block.Value[r].Count; c++)
+                        values[r, c] = block.Value[r][c];
+                result.Add(new TableCellBlock(block.Key.BodyRow, block.Key.Column, values));
+            }
+            return new ReadOnlyCollection<TableCellBlock>(result);
+        }
+
+        private static long Place(int a, int b) => ((long)a << 32) | (uint)b;
 
         /// <summary>
         /// A call that ended in a COM error: a code that means the workbook was closed under it is <see cref="Closed"/>; any
