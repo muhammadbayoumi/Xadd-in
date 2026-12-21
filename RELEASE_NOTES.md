@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- Arabic names now print correctly in exported PDF sheets: their letters are joined and read right to left, with Latin marks and numbers on the same line kept in order.
 - In RebarX's Drawing tab, the mouse wheel now scrolls the side pane and Ctrl+wheel zooms a drawing about the pointer. Clicking a drawing no longer makes the pane jump. Zooming out stops when the whole drawing fits.
 - The SBC button in Codes & Standards now shows a map of Saudi Arabia in place of the Saudi flag.
 - In the Module tab, the RebarX button now shows RebarX's icon: reinforcing bars over broken concrete, the same mark as in the RebarX window.

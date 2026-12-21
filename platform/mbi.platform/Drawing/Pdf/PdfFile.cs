@@ -168,7 +168,8 @@ namespace mbi.platform.drawing.pdf
                 return new string(sha.ComputeHash(data).Take(6).Select(b => (char)('A' + b % 26)).ToArray());
         }
 
-        // The ToUnicode CMap: each glyph other than 0 mapped to the first of the subset's code points that has it,
+        // The ToUnicode CMap: each glyph other than 0 mapped to the first of the subset's code points that has it, an Arabic
+        // presentation form to the letters it stands for (VisualText.LettersFor),
         // ordered by glyph, in blocks of at most 100 lines.
         private string ToUnicode()
         {
@@ -178,7 +179,8 @@ namespace mbi.platform.drawing.pdf
             {
                 int glyph = subset.GlyphOf[codePoint];
                 if (glyph == 0 || !seen.Add(glyph)) continue;
-                string utf16 = string.Concat(char.ConvertFromUtf32(codePoint).Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)));
+                // An Arabic presentation form copies back as its letters, a lam-alef as the lam and the alef (#1265).
+                string utf16 = string.Concat(VisualText.LettersFor(codePoint).Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)));
                 lines.Add(new KeyValuePair<int, string>(glyph, "<" + glyph.ToString("X4", CultureInfo.InvariantCulture) + "> <" + utf16 + ">"));
             }
 
