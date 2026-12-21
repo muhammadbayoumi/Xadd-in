@@ -18,13 +18,25 @@ namespace mbi.gallery
     /// (<see cref="RebarXContent"/>), which reads the gallery's sample tables and makes each page's tables through the
     /// window. Each page of the tree in Clay light and Clay dark (Cage's three zone tables under their headings), the first
     /// open of a workbook without RebarX's tables, and a page whose table the workbook does not hold. A page other than
-    /// the first is opened by selecting its row, which the tree takes as a pick (PageTree.OnAfterSelect).
+    /// the first is opened by selecting its row, which the tree takes as a pick (PageTree.OnAfterSelect). The "data" states
+    /// are the window as the user has it in Excel (#1357 part 2): RebarX given the host's store over the tables in memory,
+    /// so its pages take data (each table's Add, the «*» row, the ×), and given the add-in's hashing, so the Drawing tab
+    /// draws the tables read; each page with the samples, Pile types and Cage in a workbook just given its tables, and the
+    /// Drawing tab open, on its drawings and on Sheet 2.
     /// </summary>
     public static class RebarXScenarios
     {
         public const string Surface = "RebarX";
 
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
+
+        // The workbook the data states' store holds the tables of.
+        private static readonly mbi.platform.modules.WorkbookRef Workbook = new mbi.platform.modules.WorkbookRef("gallery-1", "Piles.xlsx");
+
+        private static readonly string[] Pages =
+        {
+            RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage, RebarXContent.SettingsPage,
+        };
 
         // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest. Project specs,
         // the last section, is pictured scrolled into view (settings-end): a window tall enough to show it whole is taller
@@ -39,8 +51,14 @@ namespace mbi.gallery
             foreach (var pack in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
             {
                 WindowTheme theme = WindowTheme.From(pack.Item2);
-                foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage, RebarXContent.SettingsPage })
+                foreach (string page in Pages)
                     yield return Make(pack.Item1 + "-" + page, () => Open(theme, Samples(all: true)), page);
+                foreach (string page in Pages)
+                    yield return Make(pack.Item1 + "-data-" + page, () => OpenTakingData(theme, newWorkbook: false), page);
+                foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage })
+                    yield return Make(pack.Item1 + "-data-new-" + page, () => OpenTakingData(theme, newWorkbook: true), page);
+                yield return Make(pack.Item1 + "-data-drawing", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: OpenDrawing);
+                yield return Make(pack.Item1 + "-data-sheet-2", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: ShowSheet);
                 yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
                 yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
                 // #1022's review: the states with no picture yet. Every option blank, each in italics as the choice RebarX
@@ -68,6 +86,20 @@ namespace mbi.gallery
 
         // The page's table starts a read and waits for it, as the window does while Excel answers.
         private static void Loading(Form form) => Descendants(form).OfType<TableView>().Single().BeginLoading();
+
+        // The Drawing tab open beside the page, as Calculate opens it (#1287): a page that opens with the tab names the tab
+        // the pane shows, and leaves the pane closed. The view is the window's (Open keeps it in the window's Tag).
+        private static void OpenDrawing(Form form) => ((WindowView)form.Tag).OpenTab(RebarXDrawingTab.TabId);
+
+        // The Drawing tab on Sheet 2 (#1315), as a click on its view picker chooses it (#1357 fault e: the sheet opened
+        // zoomed in on its top-left in Excel).
+        private static void ShowSheet(Form form)
+        {
+            OpenDrawing(form);
+            RadioButton sheet = Descendants(form).OfType<RadioButton>().SingleOrDefault(r => r.Text == RebarXDrawingTab.SheetView)
+                                ?? throw new InvalidOperationException("The Drawing tab shows no '" + RebarXDrawingTab.SheetView + "' view to choose.");
+            sheet.Checked = true;
+        }
 
         // The record scrolled to its end, so its last section, Project specs, is in the picture: the record is the one
         // scrolling panel inside the page's table view.
@@ -129,27 +161,63 @@ namespace mbi.gallery
         {
             var reader = new Reader();
             if (none) return reader;
-            if (settings) reader.Add(RebarXTables.Settings, settingsRows ?? TableEditorSamples.SettingsRows());
-            reader.Add(RebarXTables.PileTypes, TableEditorSamples.PileTypesRows());
-            reader.Add(RebarXTables.LongitudinalZones, TableEditorSamples.LongitudinalRows());
-            // Type, No., Length, Bar, Pitch.
-            reader.Add(RebarXTables.SpiralZones, new[]
-            {
-                Row("P1", 1, 3000, 12, 100), Row("P1", 2, 15000, 12, 150),
-                Row("P2", 1, 14000, 10, 150), Row("P3", 1, 10000, 10, 200),
-            });
-            // Type, No., Length, Bar, Spacing.
-            reader.Add(RebarXTables.RingZones, new[] { Row("P1", 1, 18000, 20, 2000), Row("P2", 1, 14000, 16, 2000) });
-            reader.Add(RebarXTables.Piles, TableEditorSamples.PilesRows());
-            // Cap, Thickness.
-            if (all) reader.Add(RebarXTables.PileCaps, new[] { Row("PC1", 1500), Row("PC2", 1200) });
+            if (settings) reader.Add(RebarXTables.Settings, settingsRows ?? SampleRows(RebarXTables.Settings));
+            foreach (TableSchema schema in new[] { RebarXTables.PileTypes, RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones, RebarXTables.Piles })
+                reader.Add(schema, SampleRows(schema));
+            if (all) reader.Add(RebarXTables.PileCaps, SampleRows(RebarXTables.PileCaps));
             return reader;
+        }
+
+        /// <summary>A table's sample rows: Settings' one row, and three pile types with their zones, piles and caps.</summary>
+        private static IReadOnlyList<CellValue[]> SampleRows(TableSchema schema)
+        {
+            if (schema == RebarXTables.Settings) return TableEditorSamples.SettingsRows();
+            if (schema == RebarXTables.PileTypes) return TableEditorSamples.PileTypesRows();
+            if (schema == RebarXTables.LongitudinalZones) return TableEditorSamples.LongitudinalRows();
+            // Type, No., Length, Bar, Pitch.
+            if (schema == RebarXTables.SpiralZones)
+                return new[] { Row("P1", 1, 3000, 12, 100), Row("P1", 2, 15000, 12, 150), Row("P2", 1, 14000, 10, 150), Row("P3", 1, 10000, 10, 200) };
+            // Type, No., Length, Bar, Spacing.
+            if (schema == RebarXTables.RingZones) return new[] { Row("P1", 1, 18000, 20, 2000), Row("P2", 1, 14000, 16, 2000) };
+            if (schema == RebarXTables.Piles) return TableEditorSamples.PilesRows();
+            // Cap, Thickness.
+            if (schema == RebarXTables.PileCaps) return new[] { Row("PC1", 1500), Row("PC2", 1200) };
+            return new CellValue[0][];
+        }
+
+        /// <summary>
+        /// Every one of RebarX's tables in memory, as the host holds them in Excel: with the samples' rows, or with
+        /// <paramref name="newWorkbook"/> as Choose element › Pile leaves a workbook, each input table empty and Settings in
+        /// its starting row.
+        /// </summary>
+        private static InMemoryTableStore Tables(bool newWorkbook)
+        {
+            var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            foreach (TableSchema schema in RebarXTables.All)
+            {
+                IReadOnlyList<CellValue[]> rows = !newWorkbook ? SampleRows(schema)
+                    : schema == RebarXTables.Settings ? new[] { schema.Columns.Select(c => start[c.Header]).ToArray() }
+                    : new CellValue[0][];
+                tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
+            }
+            return tables;
         }
 
         private static CellValue[] Row(params object[] cells) =>
             cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();
 
-        private static Form Open(WindowTheme theme, Reader reader)
+        private static Form Open(WindowTheme theme, Reader reader) => Open(theme, view => new RebarXContent(new Context(view), reader));
+
+        // RebarX as the host makes it in Excel: reading and writing the tables in memory, and drawing what it reads.
+        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook)
+        {
+            InMemoryTableStore tables = Tables(newWorkbook);
+            return Open(theme, view => new RebarXContent(new Context(view), tables, hasher: TableEditorSamples.Hasher.Instance,
+                                                         workbook: Workbook, store: new Store(tables)));
+        }
+
+        private static Form Open(WindowTheme theme, Func<WindowView, RebarXContent> make)
         {
             var owner = new Form { ShowInTaskbar = false };
             ShellWindow window = null;
@@ -162,7 +230,7 @@ namespace mbi.gallery
                     window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, theme, NativeWindowFrameApi.Instance, NativeControlThemeApi.Instance);
-                    content = new RebarXContent(new Context(view), reader);
+                    content = make(view);
                     ShellViews.Mount(window, view, content.Content, content, new ShellViewInfo("RebarX", null, "Piles.xlsx", WindowScenarios.FixtureAccount));
                     window.Tag = view;
                 }
@@ -240,6 +308,31 @@ namespace mbi.gallery
             // ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) =>
                 new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
+        }
+
+        /// <summary>
+        /// The host's store over the tables in memory: what the window writes stays there, and as no one else edits them it
+        /// never signals a change.
+        /// </summary>
+        private sealed class Store : mbi.platform.modules.IWorkbookTableStore
+        {
+            private readonly ITableStore _tables;
+
+            public Store(ITableStore tables)
+            {
+                _tables = tables;
+            }
+
+            public ITableStore StoreFor(mbi.platform.modules.WorkbookRef workbook) => _tables;
+
+            public IDisposable WatchChanges(mbi.platform.modules.WorkbookRef workbook, IReadOnlyList<TableSchema> schemas, Action<string> changed) => new Unwatched();
+
+            private sealed class Unwatched : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
         }
 
         /// <summary>The sample tables by id; a table not added is missing from the workbook.</summary>
