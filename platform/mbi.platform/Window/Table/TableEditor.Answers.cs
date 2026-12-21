@@ -70,6 +70,8 @@ namespace mbi.platform.window
                 foreach (DataGridViewColumn column in Columns) column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name);
                 foreach (DataGridViewRow gridRow in Rows) LockIfDeleting(gridRow);
             }
+            // A table that cannot be changed has no «*» row; one that can again has it back (#1285 rule 6).
+            KeepNewRowLine();
             ApplyTips();
             Invalidate();
         }

@@ -45,6 +45,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- A capture or a budget refuses the owner's desktop (#1316): the same check the WinForms test projects run. -->
+    <Compile Include="..\..\tests\Shared\HiddenDesktop.cs" Link="Shared\HiddenDesktop.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The shipped dialog family (design profile, section 3: the shared WinForms parts). -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\DialogTheme.cs" Link="Shipped\DialogTheme.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\FluentDialog.cs" Link="Shipped\FluentDialog.cs" />

@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+    <!-- Sheet 2 written as a DWG (SheetCad, #1313). -->
+    <ProjectReference Include="..\..\platform\mbi.cad\mbi.cad.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,6 +38,17 @@
     <Compile Include="..\Platform.Tests\Drawing\SvgPicture.cs" Link="Drawing\SvgPicture.cs" />
     <Compile Include="..\Platform.Tests\Drawing\PictureCheck.cs" Link="Drawing\PictureCheck.cs" />
     <EmbeddedResource Include="Drawing\Pictures\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The owner's no-window rule (#879, #1316): on the interactive desktop no test of this project runs; each fails with
+       the reason (tests/Shared/HiddenDesktopFramework.cs). Run it on a hidden desktop, as HiddenDesktop.Runner says. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="Xunit.TestFrameworkAttribute">
+      <_Parameter1>mbi.testing.HiddenDesktopFramework</_Parameter1>
+      <_Parameter2>$(AssemblyName)</_Parameter2>
+    </AssemblyAttribute>
+    <Compile Include="..\Shared\HiddenDesktop.cs" Link="Shared\HiddenDesktop.cs" />
+    <Compile Include="..\Shared\HiddenDesktopFramework.cs" Link="Shared\HiddenDesktopFramework.cs" />
   </ItemGroup>
 
 </Project>

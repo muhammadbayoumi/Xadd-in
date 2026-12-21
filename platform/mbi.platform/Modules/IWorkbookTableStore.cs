@@ -27,9 +27,11 @@ namespace mbi.platform.modules
         /// Reports changes to the workbook's tables until the returned handle is disposed, which the window does when it
         /// closes. <paramref name="changed"/> is called on Excel's thread, once per burst of changes (about 150 ms, #139),
         /// with the <see cref="TableSchema.TableId"/> of each table a change touched, or with <c>null</c> once when the host
-        /// cannot tell which ("read every table again"). The host never reads a table itself: the receiver calls
-        /// <see cref="EditService.MarkChanged(ChangeOrigin, string)"/> and then <see cref="EditService.ReadChanged"/>, which
-        /// compares quietly, so the window's own writes may be reported and raise nothing. A workbook the host no longer
+        /// cannot tell which ("read every table again"). The host never reads a table itself: the receiver posts, through the
+        /// window's dispatcher (<c>IShellDispatcher.Post</c>), a call of <see cref="EditService.MarkChanged(ChangeOrigin, string)"/>
+        /// and then <see cref="EditService.ReadChanged"/>, never calling them inside <paramref name="changed"/>: the service's
+        /// events change the window's tables (<c>TableEdits.Attach</c>, design 3.3 rule 2). The read compares quietly, so the
+        /// window's own writes may be reported and raise nothing. A workbook the host no longer
         /// holds is not watched, and its handle does nothing.
         /// </summary>
         /// <param name="workbook">The workbook the window holds.</param>
