@@ -166,6 +166,26 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        [Theory]
+        [InlineData(40, 3)]
+        [InlineData(30, 7)]
+        public void Small_wheel_steps_out_land_on_the_fit_itself(int delta, int steps)
+        {
+            // a smooth wheel or a touchpad's pinch sends parts of a notch; their rounding must not stop a hair above the fit
+            // and leave the drawing off centre (#1305 gate, SHOULD-1)
+            using (TestCanvas canvas = Canvas(Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                ViewTransform fitted = canvas.View;
+                for (int i = 0; i < steps; i++) canvas.Wheel(new Point(10, 10), delta);
+                for (int i = 0; i < steps; i++) canvas.Wheel(new Point(390, 290), -delta);
+                canvas.PaintOnce();
+                Assert.Equal(fitted.Scale, canvas.View.Scale, 9);
+                Assert.Equal(fitted.WorldCentre.X, canvas.View.WorldCentre.X, 9);
+                Assert.Equal(fitted.WorldCentre.Y, canvas.View.WorldCentre.Y, 9);
+            }
+        }
+
         [Fact]
         public void A_fitted_view_zoomed_out_still_fits_the_canvas_when_resized()
         {

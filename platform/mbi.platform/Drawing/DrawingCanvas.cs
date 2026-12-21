@@ -633,7 +633,8 @@ namespace mbi.platform.drawing
                 // Zooming out stops at the fit, and shows the fit itself, centred (the owner, 2026-12-21, #1288 Q2).
                 if (viewIsFit) return;
                 ViewTransform fit = FitWithLabels(ClientSize);
-                if (at.Scale * factor <= fit.Scale)
+                // within a billionth of it: parts of a notch (a smooth wheel, a touchpad's pinch) come back with rounding
+                if (at.Scale * factor <= fit.Scale * (1 + 1e-9))
                 {
                     FitToExtents();
                     return;
