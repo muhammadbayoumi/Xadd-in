@@ -175,7 +175,7 @@ namespace mbiXaddin.PlatformBridge
                     Excel.Range range = null;
                     try
                     {
-                        row = insert.AtEnd ? rows.Add(Type.Missing, true) : rows.Add(insert.Position, true);
+                        row = insert.AtEnd ? rows.Add(Type.Missing) : rows.Add(insert.Position);
                         range = row.Range;
                         foreach (TableCellWrite cell in insert.Cells) SetCell(range, cell);
                     }
