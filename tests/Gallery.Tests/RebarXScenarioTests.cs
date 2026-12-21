@@ -5,7 +5,9 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.gallery;
 using mbi.platform.drawing;
+using mbi.platform.hosting;
 using mbi.platform.window;
+using Oxygen.Tokens;
 using Xunit;
 
 namespace Gallery.Tests
@@ -48,6 +50,32 @@ namespace Gallery.Tests
                 TableView[] tables = Descendants(form).OfType<TableView>().ToArray();
                 Assert.NotEmpty(tables);
                 Assert.All(tables, table => Assert.False(table.ShowNewRowLine, state));
+                // With no host's result sheets, Calculate cannot run.
+                Assert.False(Calculate(form).Enabled, state);
+            });
+        }
+
+        [Theory]
+        [InlineData("clay-light-data-pile-types")]
+        [InlineData("clay-light-data-new-cage")]
+        public void A_data_state_can_Calculate_as_in_Excel(string state)
+        {
+            // #1375's gate: Excel's host gives RebarX its result sheets, so Calculate is active while the tables read are usable.
+            With(state, form => Assert.True(Calculate(form).Enabled, state));
+        }
+
+        [Theory]
+        [InlineData("clay-light-data-new-pile-types", true)]
+        [InlineData("clay-light-data-new-cage", true)]
+        [InlineData("clay-light-data-pile-types", false)]
+        [InlineData("clay-light-data-cage", false)]
+        public void A_new_workbook_shows_every_table_empty_and_the_samples_none(string state, bool empty)
+        {
+            With(state, form =>
+            {
+                TableView[] tables = Descendants(form).OfType<TableView>().ToArray();
+                Assert.NotEmpty(tables);
+                Assert.All(tables, table => Assert.Equal(empty, table.ShowsEmpty));
             });
         }
 
@@ -65,6 +93,29 @@ namespace Gallery.Tests
                 Assert.Contains(Descendants(form).OfType<RadioButton>(), view => view.Text == "Sheet 2" && view.Checked);
             });
         }
+
+        [Fact]
+        public void The_drawing_canvases_are_the_windows_in_its_pack_and_at_its_DPI()
+        {
+            // #1375's gate: the gallery's context made bare canvases, which drew Clay dark on Clay light's paper at 96 DPI;
+            // the window's own (WindowView.CreateCanvas) take its theme's palette and its DPI, as in Excel.
+            With("clay-dark-data-drawing", form =>
+            {
+                DrawingCanvas[] canvases = Descendants(form).OfType<DrawingCanvas>().Where(canvas => canvas.Visible).ToArray();
+                Assert.NotEmpty(canvases);
+                Color paper = DrawingPalettes.From(PackRegistry.ClayDark).Background;
+                Assert.All(canvases, canvas =>
+                {
+                    Assert.Equal(paper.ToArgb(), canvas.Palette.Background.ToArgb());
+                    Assert.Equal(((ShellWindow)form).Dpi, canvas.Dpi);
+                });
+            });
+        }
+
+        // Calculate's item in the status line (RebarXCalculate.InputsChangedText at an open).
+        private static ToolStripItem Calculate(Form form) =>
+            Descendants(form).OfType<ToolStrip>().SelectMany(strip => strip.Items.Cast<ToolStripItem>())
+                             .Single(item => item.Text == "Calculate · inputs changed");
 
         // The state built, shown off the screen and settled, as the catalogue's own tests do (ScenarioTests).
         private static void With(string state, Action<Form> check)

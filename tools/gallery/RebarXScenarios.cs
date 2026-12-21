@@ -213,7 +213,7 @@ namespace mbi.gallery
         private static Form OpenTakingData(WindowTheme theme, bool newWorkbook)
         {
             InMemoryTableStore tables = Tables(newWorkbook);
-            return Open(theme, view => new RebarXContent(new Context(view), tables, hasher: TableEditorSamples.Hasher.Instance,
+            return Open(theme, view => new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
                                                          workbook: Workbook, store: new Store(tables)));
         }
 
@@ -304,10 +304,10 @@ namespace mbi.gallery
 
             public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);
 
-            // The canvas is named in full: a using of mbi.platform.drawing would make the file's Label (the control's)
-            // ambiguous with the scene's.
-            public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) =>
-                new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
+            // The canvas is the view's, as ShellContext makes it: the theme's palette and the window's DPI, kept for later
+            // changes of either (#1375's gate: a bare canvas drew Clay dark on Clay light's paper, at 96 DPI). Named in
+            // full: a using of mbi.platform.drawing would make the file's Label (the control's) ambiguous with the scene's.
+            public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => _view.CreateCanvas(caption);
         }
 
         /// <summary>
@@ -333,6 +333,17 @@ namespace mbi.gallery
                 {
                 }
             }
+        }
+
+        /// <summary>
+        /// The host's result sheets, as Excel gives them (ModuleBridge), so Calculate shows as it does there: active while
+        /// the tables read are usable (#1375's gate). The gallery has no workbook to write in; a press touches no sheet.
+        /// </summary>
+        private sealed class Sheets : mbi.platform.modules.IResultSheets
+        {
+            public mbi.platform.modules.ResultSheetsWrite Write(mbi.platform.modules.WorkbookRef workbook, ResultSheetSet set,
+                                                                string inputFingerprint, ResultSheetAgreements agreed) =>
+                mbi.platform.modules.ResultSheetsWrite.Written(new mbi.platform.modules.WrittenResultSheet[0]);
         }
 
         /// <summary>The sample tables by id; a table not added is missing from the workbook.</summary>
