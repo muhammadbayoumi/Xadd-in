@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RebarX: إدخال البيانات</title>
+<meta name="claude:search" content="A decision page for a rebar detailing module's data entry: one window page for a pile type's longitudinal, spiral and ring zones, drop-down lists and data validation for every column, and a split of the settings table into groups with cited sources. Options side by side with the recommended one first, window and spreadsheet mock-ups, a validation table.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&family=Noto+Kufi+Arabic:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1512);--band:#00463c;--ink:light-dark(#0e1d19,#e3efe9);--mute:light-dark(#4b5e58,#9db5ab);--line:light-dark(#d5e2dc,#24413a);--card:light-dark(#f5f9f7,#11221d);--lime:#e6f5c8;--hot:#ff6f59;--acc:light-dark(#0a7a5c,#5fd3a7)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Kufi Arabic",Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:13px}
+header{background:var(--band);color:#fff;padding:28px 16px 32px}
+header .in,main{max-width:1240px;margin:auto}main{padding:8px 16px 64px}
+h1{font:700 clamp(28px,4.5vw,46px)/1.15 "Noto Kufi Arabic","Inter Tight",sans-serif;margin:.2em 0 .4em}
+h2{font-size:26px;line-height:1.2;margin:48px 0 8px;padding-top:12px;border-top:3px solid var(--ink)}
+h3{font-size:19px;margin:0 0 6px}h4{margin:0;font:700 15px/1.3 Inter,sans-serif;direction:ltr;text-align:left}
+.lead{font-size:18px;max-width:75ch;color:var(--lime)}.small{font-size:13px;color:var(--mute)}
+header .small{color:#bfe0d4}
+.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:18px}
+.qs a{display:block;background:#ffffff14;border:1px solid #ffffff33;border-radius:8px;padding:12px;color:#fff;text-decoration:none}
+.qs b{color:var(--lime)}
+nav.scroll{display:flex;gap:16px;white-space:nowrap;padding:10px 0;border-bottom:1px solid var(--line)}nav a{color:var(--ink)}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:16px;align-items:start}
+.opt{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--card)}
+.opt.rec{border:2px solid var(--acc)}
+.badge{display:inline-block;font-size:13px;padding:1px 10px;border-radius:10px;background:var(--acc);color:#fff;margin-inline-start:6px}
+.badge.no{background:none;border:1px solid var(--mute);color:var(--mute)}
+.num{font:700 15px Inter,sans-serif;direction:ltr;unicode-bidi:isolate}
+ul.pts{margin:8px 0;padding-inline-start:20px}ul.pts li{margin:3px 0}
+/* the window mock-ups: English UI, left to right */
+.win{direction:ltr;text-align:left;font:13px/1.35 "Segoe UI",Inter,sans-serif;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:light-dark(#fff,#1b1f1e);color:light-dark(#1f2321,#e6e9e8);margin:10px 0}
+.wbar{padding:6px 10px;border-bottom:1px solid var(--line);background:light-dark(#f3f3f3,#222827)}
+.wbody{padding:10px;max-height:560px;overflow:auto}
+.pick{display:flex;gap:4px;align-items:center;margin-bottom:6px}.lbl{margin-right:6px;color:var(--mute)}
+.seg{border:1px solid var(--line);border-radius:6px;padding:2px 10px}.seg.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.card{margin:4px 0 8px;color:var(--mute)}
+.th{display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px}
+.btn{border:1px solid var(--line);border-radius:6px;padding:1px 8px;font-size:12px}
+table.grid{border-collapse:collapse;width:100%}
+.grid th,.grid td{border-bottom:1px solid var(--line);padding:3px 6px;white-space:nowrap;font-size:12px}
+.grid th{font-weight:600;text-align:left}.grid .n{text-align:right}.grid .d{color:var(--mute);font-style:italic}
+.grid .auto{color:var(--mute)}.grid .x{color:var(--mute);text-align:center;width:20px}
+.grid .star td{color:var(--mute)}.dd{font-style:normal;color:var(--mute);font-size:10px}
+.more{color:var(--mute);font-style:italic;margin:8px 0 0}
+.xl{direction:ltr;overflow-x:auto;border:1px solid var(--line);border-radius:6px;margin:10px 0;background:light-dark(#fff,#1b1f1e)}
+.xl table{border-collapse:collapse;font:11px "Segoe UI",Inter,sans-serif;color:light-dark(#222,#ddd)}
+.xl td{border:1px solid light-dark(#e1e1e1,#333);padding:2px 5px;min-width:34px;height:20px;white-space:nowrap}
+.xl .rh,.xl .ch{background:light-dark(#f0f0f0,#262a29);color:var(--mute);text-align:center}
+.xl .title{font-weight:700;font-size:13px}.xl .desc{color:var(--mute)}.xl .cap{font-weight:700;background:light-dark(#e8f3ee,#163028)}
+.xl .hd{background:light-dark(#1f6f54,#1f6f54);color:#fff;font-weight:600}.xl .num{font:11px "Segoe UI";text-align:right}
+.xtabs{display:flex;gap:2px;border-top:1px solid var(--line);font:11px "Segoe UI";padding:3px}.xtabs span{padding:2px 8px}.xtabs .on{background:light-dark(#fff,#333);border-bottom:2px solid var(--acc)}
+/* tables */
+table.t,table.v{border-collapse:collapse;width:100%}
+.t th,.t td,.v th,.v td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:start;vertical-align:top;font-size:14px}
+.v{direction:ltr}.v th,.v td{text-align:left;font-family:Inter,sans-serif;font-size:13px}
+.v td:nth-child(3){direction:rtl;text-align:right;font-family:"Noto Kufi Arabic",sans-serif}
+.v tr.k-ref td:nth-child(3),.v tr.k-bars td:nth-child(3){color:var(--acc);font-weight:700}
+.dlg{direction:ltr;text-align:left;font:13px "Segoe UI",Inter,sans-serif;border:1px solid var(--line);border-radius:6px;padding:10px;background:light-dark(#fff,#1b1f1e);margin:8px 0}
+.dlg b{display:block;margin-bottom:4px}.dlg .bt{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:1px 10px;margin:6px 4px 0 0}
+.grps{display:grid;gap:10px}.grp{border:1px solid var(--line);border-radius:8px;padding:10px;background:light-dark(#fff,#0f1c18)}
+.grp ul{direction:ltr;text-align:left;margin:6px 0;padding-left:18px;font:13px Inter,sans-serif}
+.grp .ar{margin:2px 0;font-size:13px;color:var(--mute)}.grp .src{margin:0;font-size:12px;color:var(--acc);direction:ltr;text-align:left}
+.tag{font-size:11px;border:1px solid var(--mute);border-radius:8px;padding:0 6px;color:var(--mute)}.tag.new{border-color:var(--hot);color:var(--hot)}
+.src-list li{margin:6px 0}.src-list a{color:var(--acc)}
+.q{border-inline-start:4px solid var(--hot);padding:4px 12px;margin:12px 0}
+#layout-check{white-space:pre-wrap;background:var(--hot);color:#fff;padding:8px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<pre id="layout-check" hidden></pre>
+<header><div class="in">
+<p class="small">RebarX · #1291 · 2026-12-21 · main at c9bf942d · concept v26 · فجوات #1289 (2 و3)</p>
+<h1>صفحة واحدة لنوع الخازوق، وقوائم بدل الكتابة، وإعدادات مقسّمة حسب من يقرّر</h1>
+<p class="lead">أربعة أسئلة. الموصى به في كل سؤال أولًا، ومصدره مذكور. كل اسم عمود ووحدة وخيار ومدى في هذه الصفحة مقروء من الكود على main؛ الأمثلة هي النوع P1 من concept v26.</p>
+<div class="qs">
+<a href="#q1"><b>Q1</b> الصفحة الواحدة: Cage لنوع واحد في كل مرة، بجداوله الثلاثة (موصى به)</a>
+<a href="#q2"><b>Q2</b> في Excel: القائمة تمنع (Stop) أم تحذّر (Warning)؟</a>
+<a href="#q3"><b>Q3</b> عمود Bar: قائمة أقطار المشروع (موصى به) أم مدى رقمي</a>
+<a href="#q4"><b>Q4</b> تقسيم Settings: حسب من يقرّر، المهندس / المفرِّد / اللوحة (موصى به)</a>
+</div></div></header>
+<main>
+<nav class="scroll"><a href="#today">اليوم</a><a href="#q1">Q1 الصفحة</a><a href="#valid">جدول التحقق</a><a href="#q2">Q2</a><a href="#q3">Q3</a><a href="#q4">Q4 الإعدادات</a><a href="#sources">المصادر</a></nav>
+
+<h2 id="today">ما هو موجود اليوم</h2>
+<div class="scroll"><table class="t stack"><thead><tr><th>What</th><th>Where (file:line)</th><th>ماذا يعني</th></tr></thead><tbody>{{TODAY}}</tbody></table></div>
+<p class="small">ملاحظة: طلبك «Rebar Longitudinal zone / spiral / rings فى صفحة واحدة» يطابق أسماء أوراق Excel الثلاث. في النافذة هي بالفعل صفحة واحدة (Cage) لكن بكل الأنواع معًا. لذلك يسأل Q1 عن الاثنين.</p>
+
+<h2 id="q1">Q1 · الصفحة الواحدة للمناطق والحلزون والكانات</h2>
+<p>في كل الخيارات: زر <b>Add zone</b> فوق كل جدول، وسطر «*» في آخره، و× لكل صف، كما قرر #1277 من concept v26. قيم From–to مشتقة (رمادي مائل) ولا تُكتب.</p>
+<div class="opts">
+<div class="opt rec"><h3>A · Cage لنوع واحد في كل مرة <span class="badge">موصى به</span></h3>
+<ul class="pts"><li>اختيار النوع (P1 · P2 · P3) أعلى الصفحة، وسطر بيانات النوع تحته، ثم الجداول الثلاثة لهذا النوع فقط، واحدًا تحت الآخر.</li>
+<li>الصف الجديد يأخذ Type من الاختيار وNo. التالي وحده: تكتب <span class="num">{{TYPED_A}}</span> خانات من <span class="num">{{ZONE_COLS}}</span>.</li>
+<li>P1 يعرض <span class="num">{{P1_ROWS}}</span> صفوف فقط بدل صفوف كل الأنواع.</li>
+<li>المصدر: concept v26 يحرر نوعًا واحدًا في كل مرة (v26.html:303، «Cage · P1»)، وهي الفجوة 2 في #1289. Excel يبقى ثلاث أوراق.</li></ul>
+<div class="win mock" aria-label="Option A window">{{MOCK_A}}</div></div>
+<div class="opt"><h3>B · كما اليوم: كل الأنواع معًا <span class="badge no">بديل</span></h3>
+<ul class="pts"><li>الجداول الثلاثة لكل الأنواع، مع Add zone و«*» و×.</li>
+<li>Type يُختار من قائمة في كل صف، وNo. يُكتب: تكتب <span class="num">{{TYPED_B}}</span> خانات من <span class="num">{{ZONE_COLS}}</span>.</li>
+<li>المصدر: اختيارك في 2026-12-20 (#310 -7881533718). يبقى ممكنًا كخيار «All types» داخل A.</li></ul>
+<div class="win mock" aria-label="Option B window">{{MOCK_B}}</div></div>
+<div class="opt"><h3>C · A وأيضًا ورقة Excel واحدة <span class="badge no">إضافة</span></h3>
+<ul class="pts"><li>الجداول الثلاثة على ورقة واحدة «RebarX Cage»، متجاورة أفقيًا بعمود فارغ بينها، فلا يدفع جدولٌ جدولًا عند إضافة صفوف.</li>
+<li>التكلفة: المنصة تفترض اليوم جدولًا واحدًا في كل ورقة يبدأ في الصف 4 (TableSchema.cs، TableSheetLayout)؛ يلزم تغيير في الإنشاء والقراءة. والمصنف الموجود يُعاد إنشاؤه (أنت المستخدم الوحيد).</li>
+<li>رأي الجلسة: لا يُوصى به الآن. النافذة هي مكان الإدخال، وورقة لكل جدول أبسط وأمتن.</li></ul>
+<div class="mock" aria-label="Option C sheet">{{MOCK_C}}</div></div>
+</div>
+
+<h2 id="valid">جدول التحقق: كل عمود من الأعمدة الـ {{COLUMNS}}</h2>
+<p>الفكرة: كل عمود يشير إلى جدول آخر أو له خيارات يُختار من قائمة، في Excel وفي النافذة. القوائم اليوم <span class="num">{{LISTS_TODAY}}</span> (الخيارات فقط)؛ بعد الاقتراح <span class="num">{{LISTS_AFTER}}</span>: <span class="num">{{REFS}}</span> من جدول آخر (Type ×4، Cap)، و<span class="num">{{OPTS}}</span> خيارات ثابتة، و<span class="num">{{BARS}}</span> أعمدة Bar. و<span class="num">{{RANGES}}</span> عمودًا رقميًا تأخذ مدى الفحص نفسه (V-01) فلا يُقبل رقم سيرفضه الحساب.</p>
+<ul class="pts">
+<li><b>النافذة:</b> القائمة تفرض الاختيار فعلًا: الخلية لا تقبل إلا قيمة من القائمة، والفراغ فقط حيث العمود اختياري (Cap). النافذة تملك الإدخال، فلا نسخ ولصق يتجاوزها.</li>
+<li><b>Excel:</b> القائمة على عمود جدول آخر تُكتب كاسم معرّف يشير إلى العمود (مثل <code>=RebarX_TypeList</code> → <code>RebarX_PileTypes[Type]</code>)، فيكبر مع الجدول. هذا تغيير في المنصة: ChoiceLists.Inline يرفض اليوم قائمة تبدأ بـ «=».</li>
+<li><b>الفحص يبقى الحارس:</b> Microsoft تقول إن التحقق لا يعمل عند النسخ أو التعبئة («When data is copied or filled, the messages do not appear»). لذلك V-04 (Error) وC-03 (Warning) وV-01 تبقى كما هي، كما يقول design 4.2.3.</li>
+</ul>
+{{VTABLE}}
+
+<h2 id="q2">Q2 · في Excel: هل تمنع القائمة القيمة الخطأ؟</h2>
+<p>رغبتك «المستخدم يضطر الاختيار» تخالف design 4.2.3 الذي جعل القائمة مساعدة للكتابة بنمط Warning، والفحص هو الحارس. لذلك هو اختيارك:</p>
+<div class="opts">
+<div class="opt rec"><h3>1 · Stop للقوائم والمدى <span class="badge">موصى به</span></h3>
+<div class="dlg"><b>Microsoft Excel</b>This value doesn't match the data validation restrictions defined for this cell.<br><span class="bt">Retry</span><span class="bt">Cancel</span><span class="bt">Help</span></div>
+<p>القيمة المكتوبة خارج القائمة أو المدى تُرفض. الفحص يبقى لما يأتي بالنسخ. السبب: رغبتك، وMicrosoft: «Stop: Require users to fix the error before proceeding». يُسجَّل كانحراف عن 4.2.3 بأمرك.</p></div>
+<div class="opt"><h3>2 · Warning كما اليوم <span class="badge no">بديل</span></h3>
+<div class="dlg"><b>Microsoft Excel</b>This value doesn't match the data validation restrictions defined for this cell. Continue?<br><span class="bt">Yes</span><span class="bt">No</span><span class="bt">Cancel</span></div>
+<p>يسأل ويقبل بـ Yes؛ النوع غير الموجود يظهر بعد الحساب كـ V-04 Error. السبب: design 4.2.3.</p></div>
+</div>
+
+<h2 id="q3">Q3 · عمود Bar في جداول المناطق الثلاثة</h2>
+<div class="opts">
+<div class="opt rec"><h3>1 · قائمة أقطار المشروع <span class="badge">موصى به</span></h3>
+<p>سطر جديد في Settings: <b>Bar sizes</b>، يبدأ بأقطار BS 4449 المفضلة <span class="num">8, 10, 12, 16, 20, 25, 32, 40</span> (يتماشى مع BS 8666 المختار اليوم)، وتعدّله للمشروع (مثل إضافة 18 و22). Bar يُختار من هذه القائمة.</p>
+<p class="small">المصدر: Revit يحمّل Rebar Bar Types في المشروع، وTekla يقرأ أقطار التسليح من ملف بيئة لكل كود (rebar_database.inp). اقتراح الجلسة في تفصيله.</p></div>
+<div class="opt"><h3>2 · مدى رقمي كما اليوم <span class="badge no">بديل</span></h3>
+<p>Bar رقم بين <span class="num">{{MIN_BAR}}</span> و<span class="num">{{MAX_BAR}}</span> mm (حدود V-01)، بلا قائمة. أقل عملًا، لكن 17 أو 23 يُقبلان.</p></div>
+</div>
+
+<h2 id="q4">Q4 · تقسيم Settings</h2>
+<p>جدول Settings صف واحد من <span class="num">{{SETTINGS_COLS}}</span> عمودًا. في النافذة تظهر المجموعات أقسامًا (كما اليوم)، وفي Excel تُرتَّب الأعمدة بترتيب المجموعات ويذكرها سطر الوصف.</p>
+<div class="opts">
+<div class="opt rec"><h3>A · حسب من يقرّر <span class="badge">موصى به</span></h3>
+<div class="grps">{{GROUPS_A}}</div>
+<p class="small">السبب: ACI 315R-18 مقسوم إلى جزء للمهندس (يحدد الغطاء والوصلات وما يلزم للتفريد) وجزء للمفرِّد (رسومات التفريد وقوائم الحديد). كل قيمة إذن لها صاحب واضح. أما «تفضيلات المستخدم» فهي في Tekla على مستوى المستخدم (ملفه المحلي، تعمل في كل النماذج) وفي Revit في نافذة Options (Revit.ini)، أي خارج ملف المشروع. لا شيء في Settings اليوم من هذا النوع: كل قيمة فيه تغيّر الحديد ويجب أن تسافر مع المصنف. الصياغة النهائية للمجموعات الثلاث اقتراح الجلسة.</p></div>
+<div class="opt"><h3>B · كلماتك: الكود / تفضيلات المستخدم / المشروع <span class="badge no">بديل</span></h3>
+<div class="grps">{{GROUPS_B}}</div>
+<p class="small">المشكلة: طول السيخ والتقريب ومكان الوصلة ليست تفضيلًا شخصيًا؛ لو كانت لكل مستخدم لأخرج مهندسان من المصنف نفسه حديدًا مختلفًا. في Tekla مستوى User هو ملف المستخدم لا النموذج.</p></div>
+<div class="opt"><h3>C · كما اليوم (concept v22 + Drawing sheet) <span class="badge no">بديل</span></h3>
+<div class="grps">{{GROUPS_C}}</div>
+<p class="small">«From the code» يخلط الكود باختيارات المفرِّد، و«Bars» يخلط الوصلات (للمهندس) بطول المورّد.</p></div>
+</div>
+
+<h2 id="sources">المصادر</h2>
+<ul class="src-list">
+<li>ACI 315R-18, Guide to Presenting Reinforcing Steel Design Details: Part A للمهندس، Part B للمفرِّد. <a href="https://www.concrete.org/Portals/0/Files/PDF/Previews/315R-18_preview.pdf">concrete.org preview</a></li>
+<li>Tekla Structures, Settings defined by advanced options: مستويات USER وMODEL وSYSTEM وROLE وCompany. <a href="https://support.tekla.com/doc/tekla-structures/2025/sys_advanced_option_types">support.tekla.com</a></li>
+<li>Revit, Options و Revit.ini (إعدادات المستخدم): <a href="https://help.autodesk.com/cloudhelp/2026/ENU/Revit-Customize/files/GUID-30C62836-F3F1-4B78-B1AF-DB4E3FD79FDF.htm">UserInterface Settings in Revit.ini</a>؛ وReinforcement Settings على مستوى المشروع: <a href="https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/ca904bb8-c5f4-26bb-6220-9f8d5d1ebd1f.htm">ReinforcementSettings Class</a></li>
+<li>Microsoft, Apply data validation to cells (أنماط Stop وWarning): <a href="https://support.microsoft.com/en-us/office/apply-data-validation-to-cells-29fecbcc-d1b9-42c1-9d76-eff3ce5f7249">support.microsoft.com</a>؛ More on data validation (النسخ والتعبئة): <a href="https://support.microsoft.com/en-us/office/more-on-data-validation-f38dee73-9900-4ca6-9301-8a5f6e1f0c4c">support.microsoft.com</a></li>
+<li>BS 4449:2005+A3:2016، الأقطار المفضلة 8 إلى 40 mm (Table 1). <a href="https://knowledge.bsigroup.com/products/bs-4449-steel-for-the-reinforcement-of-concrete-weldable-reinforcing-steel-bar-coil-and-decoiled-product-specification">BSI</a></li>
+<li>المشروع: design 4.2.3 (docs/stationx/STATIONX-DESIGN.md:1938)، concept v26 (docs/rebarx/pages/2026-12-16-piles-module-concept-v26)، #1277، #1289.</li>
+</ul>
+<p class="small">Built by docs/rebarx/pages/2026-12-21-data-entry/build.py from the code on main; every column, unit, option, range and rule above is read from it.</p>
+<script type="application/json" id="facts">{{FACTS}}</script>
+<script>
+{
+function checkLayout(){
+  const found=[];
+  document.querySelectorAll('.mock').forEach((m,n)=>{
+    const name=m.getAttribute('aria-label')||('mock '+(n+1));
+    m.querySelectorAll('td,th,span,b,p').forEach(el=>{
+      if(el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).overflow!=='visible')found.push(name+': "'+el.textContent.trim().slice(0,40)+'" is cut');
+    });
+  });
+  const mocks=document.querySelectorAll('.mock').length;
+  const report=found.length?('layout: '+found.length+' to fix in '+mocks+' mock-ups\n'+found.join('\n')):('layout: clean in '+mocks+' mock-ups');
+  const out=document.getElementById('layout-check');out.textContent=report;out.hidden=!found.length;
+  document.documentElement.dataset.layout=found.length?'to-fix':'clean';
+  return report;
+}
+window.checkLayout=checkLayout;
+addEventListener('load',()=>(document.fonts?document.fonts.ready:Promise.resolve()).then(checkLayout));
+}
+</script>
+</main></body></html>

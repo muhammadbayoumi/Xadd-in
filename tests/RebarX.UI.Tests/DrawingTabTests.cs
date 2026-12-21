@@ -13,6 +13,7 @@ using mbi.rebarx.ui.drawing;
 using mbi.window.core;
 using Xunit;
 using DrawingCanvas = mbi.platform.drawing.DrawingCanvas;
+using PlaceKeepingPanel = mbi.platform.drawing.PlaceKeepingPanel;
 using Label = System.Windows.Forms.Label;
 using Scene = mbi.platform.drawing.Scene;
 
@@ -58,6 +59,8 @@ namespace RebarX.UI.Tests
                 Assert.NotEmpty(expected.Sections);
                 Assert.Equal(DockStyle.Fill, body.Dock);
                 Assert.True(body.AutoScroll);
+                // a click on a canvas half scrolled out keeps the pane where it is (#1288)
+                Assert.IsType<PlaceKeepingPanel>(body);
 
                 ComboBox picker = Picker(body);
                 Assert.Equal(ComboBoxStyle.DropDownList, picker.DropDownStyle);
@@ -373,7 +376,7 @@ namespace RebarX.UI.Tests
         private static RebarXContent Content(Context context, ITableReader reader) =>
             new RebarXContent(context, reader, hasher: TextHasher.Instance);
 
-        private static Panel Body(RebarXContent content) => Assert.IsType<Panel>(content.CreateTabBody("rebarx.drawing"));
+        private static Panel Body(RebarXContent content) => Assert.IsAssignableFrom<Panel>(content.CreateTabBody("rebarx.drawing"));
 
         // The body's controls from top to bottom: each docked to the top, the one in front lowest.
         private static Control[] Shown(Panel body) => body.Controls.Cast<Control>().Reverse().ToArray();

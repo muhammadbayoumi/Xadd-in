@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.rebarx.ui;
+using mbiXaddin.PlatformBridge;
+using Xunit;
+
+namespace Modules.Tests
+{
+    /// <summary>
+    /// The host's plan for one write, insert or delete on an Excel table, made from the table as it was read just before:
+    /// SH-4's write half (#139; #1277 part 1, #1278). The COM store only carries the plan out.
+    /// </summary>
+    public class TableWriteMapTests
+    {
+        private sealed class TextHasher : IContentHasher
+        {
+            public string Sha256Hex(string text) => text;
+        }
+
+        private static readonly TableSchema Caps = RebarXTables.PileCaps;
+        private static readonly string Cap = Caps.Columns[0].Header;
+        private static readonly string Thickness = Caps.Columns[1].Header;
+
+        private static object[,] Block(params object[][] rows)
+        {
+            var block = (object[,])Array.CreateInstance(typeof(object), new[] { rows.Length, rows[0].Length }, new[] { 1, 1 });
+            for (int r = 0; r < rows.Length; r++)
+                for (int c = 0; c < rows[r].Length; c++)
+                    block[r + 1, c + 1] = rows[r][c];
+            return block;
+        }
+
+        // The table at header row 4, as the store reads it again before a write; a user's own column "Notes" comes first,
+        // so a column is found by its header, never by the schema's order.
+        private static ReadResult Read(params object[][] body) =>
+            ReadWith(new object[] { "Notes", " " + Thickness.ToUpperInvariant() + " ", Cap }, body);
+
+        // The table at header row 4 under the given headers.
+        private static ReadResult ReadWith(object[] headers, params object[][] body)
+        {
+            var raw = new RawTable(Caps.DefaultName, 4, 3, Block(headers), body.Length, body.Length == 0 ? null : Block(body),
+                                   body.Length == 0 ? null : (object)false);
+            return TableReadMap.From(new ExcelTableRead(ExcelTableReadStatus.Read, raw, "RebarX Pile caps"), Caps, new TextHasher());
+        }
+
+        private static ReadResult TwoCaps() => Read(new object[] { null, 1200.0, "C1" }, new object[] { "x", 900.0, "C2" });
+
+        private static CellWrite Set(string key, int sheetRow, string header, double expected, double value) =>
+            new CellWrite(new RowRef(key, sheetRow), header, CellValue.FromNumber(expected), CellValue.FromNumber(value));
+
+        [Fact]
+        public void Write_FindsTheColumnByHeader()
+        {
+            TableWritePlan plan = TableWriteMap.Write(TwoCaps(), Caps, new[] { Set("C2", 6, Thickness, 900.0, 1000.0) });
+
+            Assert.Null(plan.Refusal);
+            TableCellWrite cell = Assert.Single(plan.Cells);
+            Assert.Equal(2, cell.BodyRow);
+            Assert.Equal(2, cell.Column);
+            Assert.Equal(1000.0, cell.Value2);
+        }
+
+        [Fact]
+        public void Write_RowMoved_IsMoved()
+        {
+            // A sort put C2 on row 5 and C1 on row 6; the window still holds C1 at row 5.
+            ReadResult sorted = Read(new object[] { "x", 900.0, "C2" }, new object[] { null, 1200.0, "C1" });
+
+            TableWritePlan plan = TableWriteMap.Write(sorted, Caps, new[] { Set("C1", 5, Thickness, 1200.0, 1300.0) });
+
+            Assert.Equal(WriteOutcome.Moved, plan.Refusal.Outcome);
+            Assert.Empty(plan.Cells);
+        }
+
+        [Fact]
+        public void Write_CellChangedSinceRead_IsConflict()
+        {
+            TableWritePlan plan = TableWriteMap.Write(TwoCaps(), Caps, new[]
+            {
+                Set("C1", 5, Thickness, 1200.0, 1250.0),
+                Set("C2", 6, Thickness, 850.0, 1000.0),
+            });
+
+            Assert.Equal(WriteOutcome.Conflict, plan.Refusal.Outcome);
+            Assert.Empty(plan.Cells);
+        }
+
+        [Fact]
+        public void Write_TableGone_IsMissing()
+        {
+            ReadResult gone = TableReadMap.From(new ExcelTableRead(ExcelTableReadStatus.Missing, null, null), Caps, new TextHasher());
+
+            TableWritePlan write = TableWriteMap.Write(gone, Caps, new[] { Set("C1", 5, Thickness, 1200.0, 1300.0) });
+            TableWritePlan delete = TableWriteMap.Delete(gone, Caps, new[] { new RowRef("C1", 5) });
+            TableWritePlan closed = TableWriteMap.Write(TableReadMap.Closed, Caps, new[] { Set("C1", 5, Thickness, 1200.0, 1300.0) });
+            TableWritePlan column = TableWriteMap.Write(TwoCaps(), Caps, new[] { Set("C1", 5, "Width", 1200.0, 1300.0) });
+
+            Assert.Equal(WriteOutcome.Missing, write.Refusal.Outcome);
+            Assert.Contains(Caps.DefaultName, write.Refusal.Detail);
+            Assert.Equal(WriteOutcome.Missing, delete.Refusal.Outcome);
+            Assert.Equal(WriteOutcome.Missing, closed.Refusal.Outcome);
+            Assert.Equal(WriteOutcome.Missing, column.Refusal.Outcome);
+        }
+
+        [Fact]
+        public void Insert_IntoEmptyTable_TakesTheInsertRow()
+        {
+            var row = new Dictionary<string, CellValue>
+            {
+                [Cap] = CellValue.FromText("C9"),
+                [Thickness] = CellValue.FromNumber(1500.0),
+                ["Width"] = CellValue.FromNumber(3.0),
+            };
+
+            TableWritePlan plan = TableWriteMap.Insert(Read(), Caps, 0, new[] { row, row });
+
+            Assert.Null(plan.Refusal);
+            Assert.Equal(2, plan.Inserts.Count);
+            // The first row is added with no position (AtEnd), the call that fills an empty table's insert row (8cf0da8d).
+            TableRowInsert first = plan.Inserts[0];
+            Assert.True(first.AtEnd);
+            Assert.True(plan.Inserts[1].AtEnd);
+            // Only the columns given are written, so a calculated column keeps its formula; a header the table lacks is dropped.
+            Assert.Equal(new[] { 2, 3 }, first.Cells.Select(c => c.Column).OrderBy(c => c).ToArray());
+            Assert.Equal("C9", first.Cells.Single(c => c.Column == 3).Value2);
+            Assert.Equal(new[] { 5, 6 }, plan.Inserted.Select(r => r.SheetRow).ToArray());
+            Assert.Equal("C9", plan.Inserted[0].Key);
+        }
+
+        [Fact]
+        public void Insert_OnATableGoneOrRefused_IsRefusedNotThrown()
+        {
+            ReadResult gone = TableReadMap.From(new ExcelTableRead(ExcelTableReadStatus.Missing, null, null), Caps, new TextHasher());
+            var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C3") };
+
+            TableWritePlan missing = TableWriteMap.Insert(gone, Caps, 0, new[] { row });
+            TableWritePlan busy = TableWriteMap.Insert(TableReadMap.Refused(ExcelRefusals.Suspended), Caps, 0, new[] { row });
+
+            Assert.Equal(WriteOutcome.Missing, missing.Refusal.Outcome);
+            Assert.Contains(Caps.DefaultName, missing.Refusal.Detail);
+            Assert.Empty(missing.Inserts);
+            Assert.Equal(WriteOutcome.Busy, busy.Refusal.Outcome);
+        }
+
+        [Fact]
+        public void Insert_LeavesABlankValueUnwritten_SoACalculatedColumnKeepsItsFormula()
+        {
+            var row = new Dictionary<string, CellValue>
+            {
+                [Cap] = CellValue.FromText("C3"),
+                ["Notes"] = CellValue.Empty,
+                [Thickness] = CellValue.FromText("  "),
+            };
+
+            TableWritePlan plan = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
+
+            TableCellWrite cell = Assert.Single(Assert.Single(plan.Inserts).Cells);
+            Assert.Equal(3, cell.Column);
+        }
+
+        [Fact]
+        public void Insert_AtANegativePosition_IsMissing()
+        {
+            var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C3") };
+
+            TableWritePlan plan = TableWriteMap.Insert(TwoCaps(), Caps, -1, new[] { row });
+
+            Assert.Equal(WriteOutcome.Missing, plan.Refusal.Outcome);
+            Assert.Contains("-1", plan.Refusal.Detail);
+            Assert.Empty(plan.Inserts);
+        }
+
+        [Fact]
+        public void A_header_is_matched_trimmed_and_the_first_column_wins()
+        {
+            // The window names the column with padding; the sheet repeats the header, and the first column is the one written.
+            ReadResult twice = ReadWith(new object[] { Cap, Thickness, " " + Thickness.ToLowerInvariant() }, new object[] { "C1", 1200.0, 7.0 });
+
+            TableWritePlan padded = TableWriteMap.Write(TwoCaps(), Caps, new[] { Set("C1", 5, " " + Thickness + " ", 1200.0, 1300.0) });
+            TableWritePlan first = TableWriteMap.Write(twice, Caps, new[] { Set("C1", 5, Thickness, 1200.0, 1300.0) });
+            var row = new Dictionary<string, CellValue>(StringComparer.Ordinal)
+            {
+                [Cap] = CellValue.FromText("C2"),
+                [" " + Cap.ToUpperInvariant() + " "] = CellValue.FromText("C9"),
+            };
+            TableWritePlan inserted = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
+
+            Assert.Null(padded.Refusal);
+            Assert.Equal(2, Assert.Single(padded.Cells).Column);
+            Assert.Null(first.Refusal);
+            Assert.Equal(2, Assert.Single(first.Cells).Column);
+            Assert.Equal("C2", Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+            Assert.Equal("C2", Assert.Single(inserted.Inserted).Key);
+        }
+
+        [Fact]
+        public void Refusals_name_the_key_and_the_code()
+        {
+            ReadResult sorted = Read(new object[] { "x", 900.0, "C2" }, new object[] { null, 1200.0, "C1" });
+
+            TableWritePlan moved = TableWriteMap.Write(sorted, Caps, new[] { Set("C1", 5, Thickness, 1200.0, 1300.0) });
+            WriteResult failed = TableWriteMap.Error(unchecked((int)0x80004005), false);
+
+            Assert.Contains("C1", moved.Refusal.Detail);
+            Assert.Contains("80004005", failed.Detail);
+        }
+
+        [Fact]
+        public void Insert_InTheMiddle_GoesAtItsPosition()
+        {
+            var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C3") };
+
+            TableWritePlan plan = TableWriteMap.Insert(TwoCaps(), Caps, 1, new[] { row });
+            TableWritePlan beyond = TableWriteMap.Insert(TwoCaps(), Caps, 3, new[] { row });
+
+            TableRowInsert insert = Assert.Single(plan.Inserts);
+            Assert.False(insert.AtEnd);
+            Assert.Equal(2, insert.Position);
+            Assert.Equal(6, Assert.Single(plan.Inserted).SheetRow);
+            Assert.Equal(WriteOutcome.Missing, beyond.Refusal.Outcome);
+        }
+
+        [Fact]
+        public void Delete_ManyRows_GoesBottomUp()
+        {
+            ReadResult three = Read(new object[] { null, 1200.0, "C1" }, new object[] { null, 900.0, "C2" }, new object[] { null, 800.0, "C3" });
+
+            TableWritePlan plan = TableWriteMap.Delete(three, Caps, new[] { new RowRef("C1", 5), new RowRef("C3", 7), new RowRef("C1", 5) });
+            TableWritePlan moved = TableWriteMap.Delete(three, Caps, new[] { new RowRef("C1", 5), new RowRef("C2", 7) });
+
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { 3, 1 }, plan.Deletes.ToArray());
+            Assert.Equal(WriteOutcome.Moved, moved.Refusal.Outcome);
+            Assert.Empty(moved.Deletes);
+        }
+
+        [Theory]
+        [InlineData("=1+", "'=1+")]
+        [InlineData("=C1+1", "'=C1+1")]
+        [InlineData("+x", "'+x")]
+        [InlineData("-abc", "'-abc")]
+        [InlineData("@Cap", "'@Cap")]
+        [InlineData("'quoted", "''quoted")]
+        [InlineData("-Infinity", "'-Infinity")]
+        [InlineData("+Infinity", "'+Infinity")]
+        [InlineData("-NaN", "'-NaN")]
+        [InlineData("Infinity", "Infinity")]
+        [InlineData("NaN", "NaN")]
+        [InlineData("-5", "-5")]
+        [InlineData("+1.5E3", "+1.5E3")]
+        [InlineData("C1", "C1")]
+        [InlineData("a=b", "a=b")]
+        public void Text_Excel_would_read_as_a_formula_is_written_as_text(string text, string expected)
+        {
+            var write = new CellWrite(new RowRef("C1", 5), Cap, CellValue.FromText("C1"), CellValue.FromText(text));
+            var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText(text) };
+
+            TableWritePlan written = TableWriteMap.Write(TwoCaps(), Caps, new[] { write });
+            TableWritePlan inserted = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
+
+            Assert.Equal(expected, Assert.Single(written.Cells).Value2);
+            Assert.Equal(expected, Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+        }
+
+        [Fact]
+        public void A_rectangular_paste_is_one_block()
+        {
+            var cells = new List<TableCellWrite>();
+            for (int r = 3; r <= 5; r++)
+                for (int c = 2; c <= 4; c++)
+                    cells.Add(new TableCellWrite(r, c, r * 10.0 + c));
+            cells.Reverse();
+
+            TableCellBlock block = Assert.Single(TableWriteMap.Blocks(cells));
+
+            Assert.Equal(3, block.BodyRow);
+            Assert.Equal(2, block.Column);
+            Assert.Equal(3, block.Rows);
+            Assert.Equal(3, block.Columns);
+            Assert.Equal(32.0, block.Values[0, 0]);
+            Assert.Equal(54.0, block.Values[2, 2]);
+        }
+
+        [Fact]
+        public void Cells_that_are_not_one_rectangle_split_into_runs_and_keep_the_gaps()
+        {
+            var cells = new[]
+            {
+                new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"), new TableCellWrite(1, 4, "d"),
+                new TableCellWrite(2, 1, "e"), new TableCellWrite(2, 2, "f"), new TableCellWrite(4, 1, "g"),
+                new TableCellWrite(1, 2, "B"),
+            };
+
+            IReadOnlyList<TableCellBlock> blocks = TableWriteMap.Blocks(cells);
+
+            Assert.Equal(3, blocks.Count);
+            Assert.Equal(new object[] { "a", "B", "e", "f" }, blocks[0].Values.Cast<object>().ToArray());
+            Assert.Equal(2, blocks[0].Rows);
+            Assert.Equal((1, 4), (blocks[1].BodyRow, blocks[1].Column));
+            Assert.Equal((4, 1), (blocks[2].BodyRow, blocks[2].Column));
+            Assert.Empty(TableWriteMap.Blocks(new TableCellWrite[0]));
+        }
+
+        // Each block as its top-left cell, its size and its values in row order.
+        private static string[] Shapes(IReadOnlyList<TableCellBlock> blocks) =>
+            blocks.Select(b => b.BodyRow + "," + b.Column + " " + b.Rows + "x" + b.Columns + " " +
+                               string.Join("", b.Values.Cast<object>())).ToArray();
+
+        [Fact]
+        public void A_gap_row_with_the_same_columns_makes_two_blocks()
+        {
+            var cells = new[]
+            {
+                new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"),
+                new TableCellWrite(3, 1, "c"), new TableCellWrite(3, 2, "d"),
+            };
+
+            Assert.Equal(new[] { "1,1 1x2 ab", "3,1 1x2 cd" }, Shapes(TableWriteMap.Blocks(cells)));
+        }
+
+        [Fact]
+        public void Next_rows_of_different_widths_make_two_blocks()
+        {
+            var cells = new[]
+            {
+                new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"), new TableCellWrite(1, 3, "c"),
+                new TableCellWrite(2, 1, "d"), new TableCellWrite(2, 2, "e"),
+            };
+
+            Assert.Equal(new[] { "1,1 1x3 abc", "2,1 1x2 de" }, Shapes(TableWriteMap.Blocks(cells)));
+        }
+
+        [Fact]
+        public void Next_rows_of_the_same_width_at_other_columns_make_two_blocks()
+        {
+            var shifted = new[] { new TableCellWrite(1, 4, "a"), new TableCellWrite(2, 1, "b") };
+            var wider = new[] { new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"), new TableCellWrite(2, 3, "c") };
+
+            Assert.Equal(new[] { "1,4 1x1 a", "2,1 1x1 b" }, Shapes(TableWriteMap.Blocks(shifted)));
+            Assert.Equal(new[] { "1,1 1x2 ab", "2,3 1x1 c" }, Shapes(TableWriteMap.Blocks(wider)));
+        }
+
+        [Theory]
+        [InlineData(unchecked((int)0x800A03EC), false, WriteOutcome.Busy)]
+        [InlineData(unchecked((int)0x800A03EC), true, WriteOutcome.Locked)]
+        [InlineData(unchecked((int)0x800AC472), false, WriteOutcome.Busy)]
+        [InlineData(unchecked((int)0x800A01A8), false, WriteOutcome.Missing)]
+        [InlineData(unchecked((int)0x80004005), false, WriteOutcome.Failed)]
+        public void A_refused_write_is_busy_locked_closed_or_failed_by_its_code(int hresult, bool lockedCell, WriteOutcome expected)
+        {
+            Assert.Equal(expected, TableWriteMap.Error(hresult, lockedCell).Outcome);
+        }
+
+        [Fact]
+        public void A_read_Excel_refused_refuses_the_write_the_same_way()
+        {
+            TableWritePlan plan = TableWriteMap.Write(TableReadMap.Refused(ExcelRefusals.Suspended), Caps,
+                                                      new[] { Set("C1", 5, Thickness, 1200.0, 1300.0) });
+
+            Assert.Equal(WriteOutcome.Busy, plan.Refusal.Outcome);
+        }
+
+        [Fact]
+        public void A_protected_sheet_is_locked_and_named()
+        {
+            WriteResult result = TableWriteMap.Locked("RebarX Pile caps");
+
+            Assert.Equal(WriteOutcome.Locked, result.Outcome);
+            Assert.Contains("RebarX Pile caps", result.Detail);
+        }
+    }
+}
