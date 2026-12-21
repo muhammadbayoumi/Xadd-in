@@ -296,10 +296,8 @@ namespace Platform.Tests.Window
                 Assert.Equal("Write schedule", main.Text);
                 main.PerformClick();
                 Assert.Equal(new[] { "write" }, pressed);
-                // A2.3 Share waits, drawn with its reason.
-                ToolStripItem share = top.A2End.Items[WindowButtons.ShareId];
-                Assert.True(share.Available);
-                Assert.False(share.Enabled);
+                // A2.3 is the page's export (#1191): a page that sets none draws nothing there, and Share is gone.
+                Assert.False(top.A2End.Items[WindowButtons.ShareId].Available);
                 Assert.True(top.A2End.Items[WindowButtons.MoreId].Available);
 
                 using (ContextMenuStrip g1 = view.ShowMenu(WindowButtons.TitleMenuId, stayOpen: true))
@@ -332,7 +330,7 @@ namespace Platform.Tests.Window
                 TopRow top = Top(view);
                 Assert.False(top.A2End.Items[WindowButtons.MainId].Available);
                 Assert.False(top.A2End.Items[WindowButtons.MoreId].Available);
-                Assert.True(top.A2End.Items[WindowButtons.ShareId].Available);
+                Assert.False(top.A2End.Items[WindowButtons.ShareId].Available);
             }
         }
 
@@ -426,6 +424,239 @@ namespace Platform.Tests.Window
                 Assert.True(top.A2.Items[WindowButtons.TitleTextName].Font.GetHeight() > 0);
             }
         }
+
+        // A2.3, the page's export (#1191; the seam agreed on #1167): a native split button, the export's label on its main
+        // part, its alternatives in the menu its chevron opens, named «Export options».
+        private static PageAction ExportOf(Action pdf, Action cad, Func<bool> pdfCan = null, Func<bool> cadCan = null) =>
+            new PageAction("rebarx.export-pdf", "Export PDF", null, new ButtonAction(pdf, pdfCan), new[]
+            {
+                new PageAction("rebarx.export-cad", "Export CAD (DWG + DXF)", null, new ButtonAction(cad, cadCan)),
+            });
+
+        [Fact]
+        public void A_page_s_export_is_a_split_button_at_A2_3_whose_chevron_lists_its_alternatives()
+        {
+            var pressed = new List<string>();
+            var page = new WindowPage("rebarx.drawing", "Drawing", export: ExportOf(() => pressed.Add("pdf"), () => pressed.Add("cad")));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(page)))
+            {
+                TopRow top = Top(view);
+                var split = Assert.IsType<ExportSplit>(top.A2End.Items[WindowButtons.ShareId]);
+                Assert.True(split.Available);
+                Assert.True(split.Enabled);
+                Assert.True(split.MainActive);
+                Assert.Equal("Export PDF", split.Text);
+                Assert.Equal("Export PDF", split.AccessibleName);
+                Assert.Equal("Export PDF", split.ToolTipText);
+                // It sits between A2.2's place and ⋯ More's, in A2.end, as Share did.
+                Assert.Equal(top.A2End.Items.IndexOf(top.A2End.Items[WindowButtons.MainId]) + 1, top.A2End.Items.IndexOf(split));
+                Assert.Equal(WindowWords.ExportOptions, split.DropDown.AccessibleName);
+                Assert.Equal(new[] { "rebarx.export-cad" }, split.DropDownItems.Cast<ToolStripItem>().Select(i => i.Name));
+                Assert.Equal("Export CAD (DWG + DXF)", split.DropDownItems[0].Text);
+                Assert.True(split.DropDownItems[0].Enabled);
+
+                split.PerformButtonClick();
+                split.DropDownItems[0].PerformClick();
+                Assert.Equal(new[] { "pdf", "cad" }, pressed);
+            }
+        }
+
+        [Fact]
+        public void The_split_s_main_part_and_chevron_take_the_keyboard_and_carry_their_names()
+        {
+            var pressed = new List<string>();
+            // A main action before the split, so the split does not start its strip and its chevron's place is offset.
+            var page = new WindowPage("rebarx.drawing", "Drawing",
+                actions: new[] { new PageAction("rebarx.write", "Write", null, new ButtonAction(() => { }, emphasis: ButtonEmphasis.Primary)) },
+                export: ExportOf(() => pressed.Add("pdf"), () => pressed.Add("cad")));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(page)))
+            {
+                TopRow top = Top(view);
+                var split = (ExportSplit)top.A2End.Items[WindowButtons.ShareId];
+                Assert.True(split.Bounds.Left > 0);
+                // F6 and Tab reach A2.end, a tab stop, and the split is one of its items the arrows move to.
+                Assert.True(top.A2End.TabStop);
+                Assert.True(split.CanSelect);
+
+                // Enter presses the main part; the Down arrow opens the chevron's menu, as Windows' split button does.
+                Assert.True(DialogKey(split, Keys.Enter));
+                Assert.Equal(new[] { "pdf" }, pressed);
+                Assert.True(DialogKey(split, Keys.Down));
+                Assert.True(split.DropDown.Visible);
+                split.HideDropDown();
+
+                // A screen reader reads a split button named by the export, whose one child is the chevron, «Export options».
+                AccessibleObject reader = split.AccessibilityObject;
+                Assert.Equal(AccessibleRole.SplitButton, reader.Role);
+                Assert.Equal(WindowWords.Press, reader.DefaultAction);
+                Assert.Equal("Export PDF", reader.Name);
+                Assert.Equal(1, reader.GetChildCount());
+                AccessibleObject chevron = reader.GetChild(0);
+                Assert.Equal(WindowWords.ExportOptions, chevron.Name);
+                Assert.Equal(AccessibleRole.ButtonDropDown, chevron.Role);
+                Assert.Same(reader, chevron.Parent);
+                Assert.True((chevron.State & AccessibleStates.Collapsed) != 0);
+                Assert.True((chevron.State & AccessibleStates.Focusable) != 0);
+                Assert.True((chevron.State & (AccessibleStates.Unavailable | AccessibleStates.Invisible)) == 0);
+                // The chevron's place on the screen: the split's right end, as wide as its drop-down part. The split's own
+                // accessible bounds are empty in a window never shown, so its place is read from its strip.
+                Rectangle whole = top.A2End.RectangleToScreen(split.Bounds);
+                Rectangle part = chevron.Bounds;
+                Assert.Equal(split.DropDownButtonWidth, part.Width);
+                Assert.Equal(whole.Left + split.DropDownButtonBounds.Left, part.Left);
+                Assert.True(part.Left > whole.Left && part.Right <= whole.Right, part + " in " + whole);
+                // The drop-down part is as wide as an icon button, 28 at 96 DPI (#1194's mock-up).
+                Assert.Equal(28, split.DropDownButtonWidth);
+                Assert.Equal(WindowWords.Open, chevron.DefaultAction);
+                chevron.DoDefaultAction();
+                Assert.True(split.DropDown.Visible);
+                Assert.True((chevron.State & AccessibleStates.Expanded) != 0);
+                Assert.Equal(WindowWords.Close, chevron.DefaultAction);
+                chevron.DoDefaultAction();
+                Assert.False(split.DropDown.Visible);
+                reader.DoDefaultAction();
+                Assert.Equal(new[] { "pdf", "pdf" }, pressed);
+            }
+        }
+
+        [Fact]
+        public void A_main_command_that_cannot_act_leaves_the_chevron_to_its_alternatives_and_says_why()
+        {
+            var pressed = new List<string>();
+            bool cadCan = true;
+            var page = new WindowPage("rebarx.drawing", "Drawing",
+                export: ExportOf(() => pressed.Add("pdf"), () => pressed.Add("cad"), () => false, () => cadCan));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(page)))
+            {
+                TopRow top = Top(view);
+                var split = (ExportSplit)top.A2End.Items[WindowButtons.ShareId];
+                Assert.True(split.Enabled);
+                Assert.False(split.MainActive);
+                Assert.Equal(WindowWords.NotDecided, split.AccessibleDescription);
+                Assert.Equal("Export PDF\n" + WindowWords.NotDecided, split.ToolTipText);
+                // A press on the inactive main part runs nothing, and the row's redraw keeps the split selected: its Enabled
+                // is written once, never turned off and on again (WinForms clears a selection when an item is turned off).
+                split.Select();
+                Assert.True(split.Selected);
+                split.PerformButtonClick();
+                Assert.Empty(pressed);
+                Assert.True(split.Selected, "the redraw dropped the split's selection");
+
+                // The alternatives' states are read again as the menu opens.
+                cadCan = false;
+                split.ShowDropDown();
+                Assert.False(split.DropDownItems[0].Enabled);
+                split.HideDropDown();
+            }
+            cadCan = false;
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(page)))
+            {
+                // Neither can act: the whole button is inactive, and its chevron says so and opens nothing.
+                var split = (ExportSplit)Top(view).A2End.Items[WindowButtons.ShareId];
+                Assert.False(split.Enabled);
+                AccessibleObject chevron = split.AccessibilityObject.GetChild(0);
+                Assert.True((chevron.State & AccessibleStates.Unavailable) != 0);
+                chevron.DoDefaultAction();
+                Assert.False(split.DropDown.Visible);
+            }
+        }
+
+        // A new theme or DPI gives the split a new menu in its look, and frees the old one; the icon margin shows only where an
+        // alternative has an icon.
+        [Fact]
+        public void A_new_theme_or_DPI_remakes_the_split_s_menu_and_the_icon_margin_follows_the_icons()
+        {
+            var plain = new WindowPage("rebarx.drawing", "Drawing", export: ExportOf(() => { }, () => { }));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(plain)))
+            {
+                TopRow top = Top(view);
+                var split = (ExportSplit)top.A2End.Items[WindowButtons.ShareId];
+                Assert.False(((ToolStripDropDownMenu)split.DropDown).ShowImageMargin);
+                ToolStripDropDown first = split.DropDown;
+                top.ApplyTheme(Theme("clay.dark"));
+                Assert.NotSame(first, split.DropDown);
+                Assert.True(first.IsDisposed);
+                Assert.Equal(Theme("clay.dark").Page.Popover, split.DropDown.BackColor);
+                ToolStripDropDown second = split.DropDown;
+                top.ApplyDpi(144);
+                Assert.NotSame(second, split.DropDown);
+                Assert.True(second.IsDisposed);
+                Assert.Single(split.DropDownItems);
+            }
+            var icons = new WindowPage("rebarx.drawing", "Drawing", export: new PageAction("rebarx.export-pdf", "Export PDF", null,
+                new ButtonAction(() => { }), new[] { new PageAction("rebarx.export-cad", "Export CAD", "rotate-cw", new ButtonAction(() => { })) }));
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(icons)))
+            {
+                var split = (ExportSplit)Top(view).A2End.Items[WindowButtons.ShareId];
+                Assert.True(((ToolStripDropDownMenu)split.DropDown).ShowImageMargin);
+            }
+        }
+
+        // The split's menu is the row's own: WinForms does not free a drop-down assigned to an item, so the row frees it.
+        [Fact]
+        public void The_row_frees_the_split_s_menu_with_itself()
+        {
+            ToolStripDropDown menu;
+            using (var top = new TopRow(Light, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
+            {
+                top.PutPageButtons(new ButtonPart("A2", id => null));
+                menu = ((ExportSplit)top.A2End.Items[WindowButtons.ShareId]).DropDown;
+                Assert.False(menu.IsDisposed);
+            }
+            Assert.True(menu.IsDisposed);
+        }
+
+        [Fact]
+        public void Only_the_page_that_sets_an_export_draws_A2_3()
+        {
+            var drawing = new WindowPage("rebarx.drawing", "Drawing", export: ExportOf(() => { }, () => { }));
+            var inputs = new WindowPage("rebarx.inputs", "Inputs");
+            var content = new WindowContent(new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module,
+                new[] { new PageElement("rebarx.piles", "Piles", new[] { drawing, inputs }) }) });
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, content))
+            {
+                TopRow top = Top(view);
+                Assert.True(top.A2End.Items[WindowButtons.ShareId].Available);
+                Choose(view, "rebarx.inputs");
+                Assert.False(top.A2End.Items[WindowButtons.ShareId].Available);
+                Assert.True((top.A2End.Items[WindowButtons.ShareId].AccessibilityObject.GetChild(0).State & AccessibleStates.Invisible) != 0);
+                Assert.Empty(((ExportSplit)top.A2End.Items[WindowButtons.ShareId]).DropDownItems);
+                Choose(view, "rebarx.drawing");
+                Assert.True(top.A2End.Items[WindowButtons.ShareId].Available);
+                Assert.Single(((ExportSplit)top.A2End.Items[WindowButtons.ShareId]).DropDownItems);
+            }
+        }
+
+        // A page picked in B1b, as a user picks it.
+        private static void Choose(WindowView view, string pageId)
+        {
+            PageTree tree = All(view.Root).OfType<PageTree>().Single();
+            IntPtr unused = tree.Handle;
+            tree.SelectedNode = tree.Find(pageId);
+            Assert.Equal(pageId, view.OpenPageId);
+        }
+
+        private static IEnumerable<Control> All(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control inner in All(child)) yield return inner;
+            }
+        }
+
+        // A key as the strip hands it to its selected item (ToolStripItem.ProcessDialogKey), as a key press on the focused
+        // strip does.
+        private static bool DialogKey(ToolStripItem item, Keys key) =>
+            (bool)typeof(ToolStripItem).GetMethod("ProcessDialogKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(item, new object[] { key });
 
         private static WindowContent Content(WindowPage page) => new WindowContent(
             new[] { new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { new PageElement("rebarx.piles", "Piles", new[] { page }) }) });

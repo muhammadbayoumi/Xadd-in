@@ -382,7 +382,7 @@ namespace Window.Core.Tests
             var window = new Window();
             WindowContent content = Content();
             window.Opener.Open(content, "rebarx.schedule");
-            window.A2["a2.share"].Put("rebarx.clash", null, (ButtonAction)null);
+            window.MorePlace.Put("rebarx.clash", null, (ButtonAction)null);
             var clash = new WindowPage("rebarx.clash-page", "Clash",
                 actions: new[] { Main("rebarx.clash", "Clash"), Other("rebarx.other", "Other") });
             var piles = new PageElement("rebarx.piles", "Piles", new[] { content.Page("rebarx.schedule"), clash });
