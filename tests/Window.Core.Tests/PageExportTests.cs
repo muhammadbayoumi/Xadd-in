@@ -78,6 +78,15 @@ namespace Window.Core.Tests
                 () => new PageAction("rebarx.pdf", "PDF", null, null, new[] { Plain("rebarx.pdf", "Again") })).ParamName);
         }
 
+        // Ids are told apart letter by letter, as every id of the window is: one differing only in case is another id.
+        [Fact]
+        public void Alternatives_whose_ids_differ_only_in_case_are_two()
+        {
+            var export = new PageAction("rebarx.pdf", "PDF", null, null, new[] { Plain("rebarx.dwg", "DWG"), Plain("REBARX.DWG", "DWG too"), Plain("Rebarx.Pdf", "PDF too") });
+
+            Assert.Equal(3, export.Alternatives.Count);
+        }
+
         [Fact]
         public void A_page_keeps_its_export_and_has_none_by_default()
         {
@@ -111,6 +120,20 @@ namespace Window.Core.Tests
                 () => new WindowPage("rebarx.drawing", "Drawing", emptyAction: empty, export: Export(Cad()))).ParamName);
             Assert.Equal("export", Assert.Throws<ArgumentException>(
                 () => new WindowPage("rebarx.drawing", "Drawing", emptyChoice: choice, export: Export(Cad()))).ParamName);
+        }
+
+        // The split runs its commands at once: ButtonSlot.Press refuses one that asks first, so the page refuses it when made.
+        [Fact]
+        public void A_page_refuses_an_export_or_an_alternative_that_asks_first()
+        {
+            var asks = new ButtonAction(() => { }, confirmText: "Export now?");
+            var mainAsks = new PageAction("rebarx.export-pdf", "Export PDF", null, asks, new[] { Cad() });
+            var optionAsks = Export(new PageAction("rebarx.export-cad", "Export CAD", null, asks));
+
+            Assert.Equal("export", Assert.Throws<ArgumentException>(
+                () => new WindowPage("rebarx.drawing", "Drawing", export: mainAsks)).ParamName);
+            Assert.Equal("export", Assert.Throws<ArgumentException>(
+                () => new WindowPage("rebarx.drawing", "Drawing", export: optionAsks)).ParamName);
         }
 
         [Fact]
@@ -216,6 +239,14 @@ namespace Window.Core.Tests
             window.Opener.Open(content, "rebarx.third");
             Assert.Equal(ButtonState.LeftOut, window.Place("A2.2").State);
             Assert.Equal("rebarx.y", window.Place("A2.3").Id);
+
+            // Closed, both places hold the ids and glyphs their rows made them with again (#267's list).
+            window.Opener.Close();
+            Assert.Equal(WindowButtons.MainId, window.Place("A2.2").Id);
+            Assert.Null(window.Place("A2.2").Glyph);
+            Assert.Equal(WindowButtons.ShareId, window.Place("A2.3").Id);
+            Assert.Equal("upload", window.Place("A2.3").Glyph);
+            Assert.Equal(ButtonState.LeftOut, window.Place("A2.3").State);
         }
 
         [Fact]

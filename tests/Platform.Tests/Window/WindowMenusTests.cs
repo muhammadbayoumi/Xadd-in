@@ -539,6 +539,20 @@ namespace Platform.Tests.Window
             }
         }
 
+        // The split's menu is the row's own: WinForms does not free a drop-down assigned to an item, so the row frees it.
+        [Fact]
+        public void The_row_frees_the_split_s_menu_with_itself()
+        {
+            ToolStripDropDown menu;
+            using (var top = new TopRow(Light, new ButtonPart("A1", id => null), new DrawnFrameTests.FakeApi()))
+            {
+                top.PutPageButtons(new ButtonPart("A2", id => null));
+                menu = ((ExportSplit)top.A2End.Items[WindowButtons.ShareId]).DropDown;
+                Assert.False(menu.IsDisposed);
+            }
+            Assert.True(menu.IsDisposed);
+        }
+
         [Fact]
         public void Only_the_page_that_sets_an_export_draws_A2_3()
         {

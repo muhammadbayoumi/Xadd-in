@@ -68,8 +68,8 @@ namespace mbi.window.core
         /// <paramref name="emptyChoice"/> asks first (<see cref="ButtonAction.ConfirmText"/>): the empty state runs
         /// them at once (W-S6 part 3, #903), or <paramref name="export"/> has no alternatives, or it or one of its alternatives
         /// has the id of one of <paramref name="actions"/>, of <paramref name="emptyAction"/> or of
-        /// <paramref name="emptyChoice"/>, or an action other than <paramref name="export"/> has alternatives: only A2.3
-        /// draws them.
+        /// <paramref name="emptyChoice"/>, or it or one of its alternatives asks first, or an action other than
+        /// <paramref name="export"/> has alternatives: only A2.3 draws them.
         /// </exception>
         public WindowPage(
             string id,
@@ -357,6 +357,8 @@ namespace mbi.window.core
         }
 
         // The export is a split: a main command and one alternative or more, each with an id no other action of the page has.
+        // The split runs its commands at once: the window has no confirm (G2) yet, and ButtonSlot.Press refuses a command
+        // that asks first, so such a command is refused here rather than thrown on the window's thread when pressed.
         private static void RequireExport(
             PageAction export, IEnumerable<PageAction> actions, PageAction emptyAction, PageChoice emptyChoice)
         {
@@ -364,6 +366,13 @@ namespace mbi.window.core
             {
                 throw new ArgumentException(
                     "A page's export is a split button: give its action one alternative or more.", nameof(export));
+            }
+            if (export.AsksFirst)
+                throw PageAction.AsksFirstIn("A page's export", export, nameof(export));
+            foreach (PageAction alternative in export.Alternatives)
+            {
+                if (alternative.AsksFirst)
+                    throw PageAction.AsksFirstIn("A page's export", alternative, nameof(export));
             }
             var taken = new HashSet<string>(StringComparer.Ordinal);
             if (actions != null)

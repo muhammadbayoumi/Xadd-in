@@ -159,6 +159,71 @@ namespace Platform.Tests.Window
             }
         }
 
+        // A2.3's export split (#1191): an outline in the border role with a line before its chevron; a hover fill under the
+        // main part only while its command can act; and, while it cannot, its words in the inactive colour though the
+        // button stays enabled for its chevron. Drawn through the renderer's own calls on a strip never shown.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_export_split_draws_its_outline_divider_and_a_hover_only_on_a_main_part_that_acts(bool mainActive)
+        {
+            WindowTheme theme = Dark;
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var strip = new ToolStrip { AutoSize = false, Size = new Size(200, 40), Renderer = renderer })
+            using (var bitmap = new Bitmap(120, 28))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                var split = new ExportSplit { AutoSize = false, Size = new Size(120, 28), DropDownButtonWidth = 28, MainActive = mainActive, Text = "Export" };
+                strip.Items.Add(split);
+                strip.PerformLayout();
+                Rectangle chevron = split.DropDownButtonBounds;
+                Assert.True(chevron.Width > 0 && chevron.Left > 0, "no chevron part: " + chevron);
+
+                g.Clear(theme.Background);
+                renderer.DrawSplitButton(new ToolStripItemRenderEventArgs(g, split));
+                Assert.Equal(theme.Border.ToArgb(), bitmap.GetPixel(0, 14).ToArgb());
+                Assert.Equal(theme.Border.ToArgb(), bitmap.GetPixel(119, 14).ToArgb());
+                Assert.Equal(theme.Border.ToArgb(), bitmap.GetPixel(chevron.Left, 3).ToArgb());
+                Assert.Equal(theme.Background.ToArgb(), bitmap.GetPixel(10, 3).ToArgb());
+
+                split.Select();
+                Assert.True(split.ButtonSelected || split.DropDownButtonSelected, "the split is not selected");
+                g.Clear(theme.Background);
+                renderer.DrawSplitButton(new ToolStripItemRenderEventArgs(g, split));
+                Color under = bitmap.GetPixel(split.DropDownButtonSelected ? chevron.Left + 3 : 10, 3);
+                bool mainHovered = split.ButtonSelected && !split.DropDownButtonSelected;
+                if (mainHovered)
+                    Assert.Equal((mainActive ? theme.Hover : theme.Background).ToArgb(), under.ToArgb());
+                else
+                    Assert.Equal(theme.Hover.ToArgb(), under.ToArgb());
+            }
+        }
+
+        [Fact]
+        public void An_export_split_whose_main_command_cannot_act_draws_its_words_inactive_while_enabled()
+        {
+            WindowTheme theme = Dark;
+            var renderer = new WindowRenderer(theme, () => 96);
+            using (var strip = new ToolStrip())
+            using (var font = new Font("Segoe UI", 28f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var bitmap = new Bitmap(120, 48))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                var split = new ExportSplit { Text = "IIII", MainActive = false };
+                strip.Items.Add(split);
+                Assert.True(split.Enabled);
+                g.Clear(theme.Background);
+                var args = new ToolStripItemTextRenderEventArgs(g, split, "IIII", new Rectangle(0, 0, 120, 48), Color.Red, font, TextFormatFlags.Default);
+                renderer.DrawItemText(args);
+                Assert.True(Has(bitmap, theme.InactiveForeground), "No pixel of the words is in the inactive colour.");
+
+                split.MainActive = true;
+                g.Clear(theme.Background);
+                renderer.DrawItemText(new ToolStripItemTextRenderEventArgs(g, split, "IIII", new Rectangle(0, 0, 120, 48), Color.Red, font, TextFormatFlags.Default));
+                Assert.False(Has(bitmap, theme.InactiveForeground) && theme.InactiveForeground.ToArgb() != theme.Foreground.ToArgb());
+            }
+        }
+
         private static bool Has(Bitmap bitmap, Color colour)
         {
             for (int y = 0; y < bitmap.Height; y++)

@@ -357,6 +357,8 @@ namespace mbi.platform.window
                 _images.Clear();
                 foreach (Image image in _exportImages) image.Dispose();
                 _exportImages.Clear();
+                // The split's menu is the row's own (PutExportMenu): WinForms does not free a drop-down assigned to an item.
+                _export?.DropDown.Dispose();
                 _text?.Dispose();
                 _bold?.Dispose();
             }
@@ -413,19 +415,15 @@ namespace mbi.platform.window
         // main part then draws its words inactive, and says why in its tooltip and accessible description.
         private void DrawExport(int size, int margin)
         {
-            ButtonState state = _exportSlot.State;
-            bool mainActive = state == ButtonState.Active;
+            string words = _exportSlot.Label ?? WindowWords.Of(_exportSlot.Id);
+            _export.Text = words;
+            bool mainActive = SlotLook.PutState(_export, _exportSlot, words);
             bool optionActive = false;
             foreach (ButtonSlot option in _exportOptions)
                 if (option.State == ButtonState.Active) optionActive = true;
-            string words = _exportSlot.Label ?? WindowWords.Of(_exportSlot.Id);
-            _export.Visible = state != ButtonState.Hidden && state != ButtonState.LeftOut;
+            // PutState enables the item for its main command alone: the chevron also opens while only an alternative acts.
             _export.MainActive = mainActive;
             _export.Enabled = mainActive || optionActive;
-            _export.Text = words;
-            _export.ToolTipText = SlotLook.Tip(_exportSlot, words, mainActive);
-            _export.AccessibleName = words;
-            _export.AccessibleDescription = mainActive ? null : SlotLook.Reason(_exportSlot);
             _export.Margin = new Padding(0, margin, Scale(ItemGap), margin);
             _export.Padding = new Padding(Scale(TextPad), 0, Scale(2), 0);
             _export.Height = size;

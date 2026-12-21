@@ -36,7 +36,9 @@ namespace mbi.window.core
         private readonly ButtonSlot _main;
         private readonly ButtonSlot _export;
         private readonly ButtonSlot _more;
-        private readonly string _exportGlyph;
+        // The id and glyph each of A2.2 and A2.3 was made with, read from the button list's rows (#267): Park puts them back.
+        private readonly NamedButton _mainMade;
+        private readonly NamedButton _exportMade;
 
         /// <summary>
         /// Makes the opener of the window's parts A2 and D2. A2.3 is left out until a page with an export opens, and
@@ -54,10 +56,12 @@ namespace mbi.window.core
         {
             RequirePart(a2, "A2", nameof(a2));
             RequirePart(d2, "D2", nameof(d2));
-            _main = a2.PlaceOf(RowOf(a2, "A2.2"));
+            ButtonRow mainRow = RowOf(a2, "A2.2");
             ButtonRow exportRow = RowOf(a2, "A2.3");
+            _main = a2.PlaceOf(mainRow);
             _export = a2.PlaceOf(exportRow);
-            _exportGlyph = exportRow.Buttons[0].Glyph;
+            _mainMade = mainRow.Buttons[0];
+            _exportMade = exportRow.Buttons[0];
             _more = a2.PlaceOf(RowOf(a2, "A2.5"));
             _more.Hide();
             _export.LeaveOut();
@@ -231,9 +235,9 @@ namespace mbi.window.core
         // the puts that follow never find their id held by the other place.
         private void Park()
         {
-            _main.Put(WindowButtons.MainId, null, (ButtonAction)null);
+            _main.Put(_mainMade.Id, _mainMade.Glyph, (ButtonAction)null);
             _main.LeaveOut();
-            _export.Put(WindowButtons.ShareId, _exportGlyph, (ButtonAction)null);
+            _export.Put(_exportMade.Id, _exportMade.Glyph, (ButtonAction)null);
             _export.LeaveOut();
         }
 
