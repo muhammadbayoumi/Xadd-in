@@ -568,7 +568,8 @@ namespace mbi.platform.editing
                 EditTicket end = RunTable(work, tableId);
                 if (end != null) return end;
             }
-            return EditTicket.Written(work.Batch, NoticeOf(work));
+            return EditTicket.Written(work.Batch, NoticeOf(work),
+                                      work.Batch.Inserts.Select(i => work.InsertedAt.TryGetValue(i, out PlannedRow at) ? at.Row : null).ToList());
         }
 
         /// <summary>
@@ -643,7 +644,9 @@ namespace mbi.platform.editing
                 }
             }
 
-            List<PlannedRow> tracked = step.Sets.Select(s => s.Row).Distinct().ToList();
+            // The rows the batch inserted here in an earlier run are followed too, so its ticket names where they end.
+            List<PlannedRow> tracked = step.Sets.Select(s => s.Row).Distinct()
+                                           .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
             List<PlannedRow> deletes = work.Deletes.Where(d => d.TableId == tableId).ToList();
             if (end == null && deletes.Count > 0)
             {
@@ -695,6 +698,13 @@ namespace mbi.platform.editing
                                                           .Concat(group.Select((i, n) => (TableReading.KeyOf(schema, i.Source.Values), first + n)))
                                                           .OrderBy(e => e.Item2).ToList();
                     Inserted(work, tableId, table.HeaderRow, group.Key, count, tracked);
+                    List<PlannedInsert> written = group.ToList();
+                    for (int n = 0; n < count; n++)
+                    {
+                        var at = new PlannedRow(tableId, new RowRef(keys[n], first + n));
+                        work.InsertedAt[written[n].Source] = at;
+                        tracked.Add(at);
+                    }
                 }
             }
 
@@ -1152,6 +1162,9 @@ namespace mbi.platform.editing
             public List<PlannedSet> Sets { get; } = new List<PlannedSet>();
             public List<PlannedRow> Deletes { get; } = new List<PlannedRow>();
             public List<PlannedInsert> Inserts { get; } = new List<PlannedInsert>();
+
+            /// <summary>Each row the batch inserted, where it sits now, by the insert that made it.</summary>
+            public Dictionary<RowInsert, PlannedRow> InsertedAt { get; } = new Dictionary<RowInsert, PlannedRow>();
             public WaitReason WaitingFor { get; set; }
             public bool PartlyWritten { get; set; }
 

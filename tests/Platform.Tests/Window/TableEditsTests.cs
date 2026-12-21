@@ -189,6 +189,118 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void NewRow_KeyTypedWhileInsertWaits_ReachesExcel()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                Assert.Single(rig.Edits.Pending);
+
+                // A new key while the insert waits: Excel holds C-01 once it is written, and the window names the row so.
+                rig.Type(2, "Pile", "C-02");
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+
+                Assert.Equal(3, rig.Stored.Rows.Count);
+                Assert.Equal("C-02", rig.Stored.Rows[2].Key);
+                Assert.Equal("C-02", rig.Editor.EditorRows[2].Key);
+                Assert.Empty(rig.Editor.Rows[2].Cells["Pile"].ErrorText);
+            });
+        }
+
+        [Fact]
+        public void NewRow_DeletedWhileInsertWaits_LeavesExcel()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                Assert.Single(rig.Edits.Pending);
+
+                Assert.True(rig.Editor.PrepareMenu(2));
+                rig.Editor.RowMenu.Items[0].PerformClick();
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+
+                Assert.Equal(2, rig.Stored.Rows.Count);
+                Assert.Equal(2, rig.Editor.EditorRows.Count);
+                Assert.DoesNotContain(rig.Stored.Rows, r => r.Key == "C-01");
+            });
+        }
+
+        [Fact]
+        public void TwoQueuedInserts_EachOnItsOwnRow()
+        {
+            With(rig =>
+            {
+                // Excel is busy for the first insert and when the second one retries it: both wait, then end together.
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                rig.View.AddRow();
+                rig.Type(3, "Pile", "C-02");
+                rig.Type(2, "Length", "5");
+                Assert.Equal(2, rig.Edits.Pending.Count);
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                TableEditorRow first = rig.Editor.EditorRows[2], second = rig.Editor.EditorRows[3];
+                Assert.Equal(FirstRow + 2, first.SheetRow);
+                Assert.Equal("C-01", first.Key);
+                Assert.Equal(FirstRow + 3, second.SheetRow);
+                Assert.Equal("C-02", second.Key);
+
+                Application.DoEvents();
+                Assert.Equal(4, rig.Stored.Rows.Count);
+                Assert.Equal("C-01", rig.Stored.Rows[2].Key);
+                Assert.Equal(N(5), rig.Stored.Rows[2]["Length"]);
+                Assert.Equal("C-02", rig.Stored.Rows[3].Key);
+                Assert.True(rig.Stored.Rows[3]["Length"].IsBlank);
+            });
+        }
+
+        [Fact]
+        public void LaterSet_IsSentOnTheNextTurn_NotInsidePendingEnded()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                rig.Type(2, "Length", "9");
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+
+                // Nothing more is written inside the event: the later Set goes from the next turn of the message loop.
+                Assert.True(rig.Stored.Rows[2]["Length"].IsBlank);
+                Application.DoEvents();
+                Assert.Equal(N(9), rig.Stored.Rows[2]["Length"]);
+            });
+        }
+
+        [Fact]
+        public void DisposedView_Detaches()
+        {
+            With(rig =>
+            {
+                IDisposable attached = TableEdits.Attach(rig.View, rig.Edits, Piles.TableId);
+                rig.View.Dispose();
+
+                rig.Store.SetCell(Piles.TableId, FirstRow + 1, "Length", N(77));
+                rig.Edits.MarkChanged(ChangeOrigin.Manual, Piles.TableId);
+                rig.Edits.ReadChanged();
+                Application.DoEvents();
+
+                // The service no longer holds the disposed view through its events.
+                var field = typeof(EditService).GetField("ModelChanged", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                Assert.Null(field.GetValue(rig.Edits));
+                attached.Dispose();
+            }, attach: false);
+        }
+
+        [Fact]
         public void Delete_IsDeleteRow()
         {
             With(rig =>

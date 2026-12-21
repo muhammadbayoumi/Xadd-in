@@ -33,6 +33,11 @@ namespace mbi.platform.window
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
         // The rows the window added whose InsertRow is sent and not yet ended, with the values it sent.
         private readonly Dictionary<TableEditorRow, Dictionary<string, CellValue>> _sent = new Dictionary<TableEditorRow, Dictionary<string, CellValue>>();
+        // The added rows the user deleted while their InsertRow waited: each is deleted once Excel holds it.
+        private readonly HashSet<TableEditorRow> _deleteOnEnd = new HashSet<TableEditorRow>();
+        // What a written insert leaves to send, sent from the next turn of the message loop, never inside the service's event.
+        private readonly List<Gesture> _later = new List<Gesture>();
+        private bool _laterPosted;
         private bool _rebindPosted;
         private bool _setReadOnly;
         private bool _detached;
@@ -48,6 +53,8 @@ namespace mbi.platform.window
             _editor.DeleteRequested += OnDeleteRequested;
             _edits.ModelChanged += OnModelChanged;
             _edits.PendingEnded += OnPendingEnded;
+            // A view disposed detaches, so the service never holds a disposed grid through its events.
+            _view.Disposed += OnViewDisposed;
             FollowReadOnly();
         }
 
@@ -79,7 +86,12 @@ namespace mbi.platform.window
             _edits.ModelChanged -= OnModelChanged;
             _edits.PendingEnded -= OnPendingEnded;
             _view.HandleCreated -= OnHandleCreated;
+            _view.HandleCreated -= OnHandleCreatedLater;
+            _view.Disposed -= OnViewDisposed;
+            _later.Clear();
         }
+
+        private void OnViewDisposed(object sender, EventArgs e) => Dispose();
 
         // ---------------------------------------------------------------------------------------------------------------
         // Gestures to batches
@@ -107,10 +119,16 @@ namespace mbi.platform.window
             var gesture = new Gesture();
             foreach (TableEditorRow row in e.Rows)
             {
+                if (row.IsNew && _sent.ContainsKey(row))
+                {
+                    // Its InsertRow waits: the row is deleted once Excel holds it (or leaves the grid if Excel refuses it).
+                    _deleteOnEnd.Add(row);
+                    _editor.SetRowPending(row, RowPending.Deleted);
+                    continue;
+                }
                 if (row.IsNew)
                 {
                     // Excel never held it: it leaves the grid, and nothing is sent.
-                    _sent.Remove(row);
                     row.Pending = RowPending.Deleted;
                     _editor.EndRowPending(row, 0);
                     continue;
@@ -131,7 +149,7 @@ namespace mbi.platform.window
                 return;
             }
             batch.Set(_tableId, RefOf(row), edit.Header, edit.After);
-            gesture.Cells.Add(new CellEdit(row, edit.Header, edit.Before));
+            gesture.Cells.Add(new CellEdit(row, edit.Header, edit.Before, edit.After));
         }
 
         /// <summary>
@@ -167,7 +185,7 @@ namespace mbi.platform.window
             switch (ticket.Status)
             {
                 case EditStatus.Written:
-                    Ended(gesture);
+                    Ended(ticket, gesture);
                     break;
                 case EditStatus.Waiting:
                     _waiting[ticket.Batch] = gesture;
@@ -186,39 +204,48 @@ namespace mbi.platform.window
             Gesture gesture;
             if (!_waiting.TryGetValue(ticket.Batch, out gesture)) return;
             _waiting.Remove(ticket.Batch);
-            if (ticket.Status == EditStatus.Written) Ended(gesture);
+            if (ticket.Status == EditStatus.Written) Ended(ticket, gesture);
             else Refused(ticket, gesture);
         }
 
         /// <summary>
-        /// Excel wrote the gesture: its waits end; each added row is the table's, on its sheet row at the end of the table,
-        /// and what was typed into it while its insert waited is set now; each deleted row leaves the grid.
+        /// Excel wrote the gesture: its waits end; each added row is the table's, on the row the service says it landed on and
+        /// under the key Excel holds it by, and what was typed into it while its insert waited is set from the next turn of the
+        /// message loop (or the row deleted, when the user deleted it meanwhile); each deleted row leaves the grid.
         /// </summary>
-        private void Ended(Gesture gesture)
+        private void Ended(EditTicket ticket, Gesture gesture)
         {
             foreach (CellEdit cell in gesture.Cells) _editor.EndPending(cell.Row, cell.Header);
-            TableSnapshot table;
-            _edits.Current.Tables.TryGetValue(_tableId, out table);
-            var later = new EditBatch("Edit");
-            var laterGesture = new Gesture();
+            var later = new Gesture { Description = "Edit" };
+            var deletes = new Gesture { Description = "Delete row" };
             for (int i = 0; i < gesture.Inserts.Count; i++)
             {
                 TableEditorRow row = gesture.Inserts[i];
                 Dictionary<string, CellValue> sent;
                 _sent.TryGetValue(row, out sent);
                 _sent.Remove(row);
-                // Not read back yet: the next read finds the row by the key its values make.
-                if (table == null) continue;
-                int sheetRow = table.HeaderRow + table.BodyRowCount - gesture.Inserts.Count + 1 + i;
+                bool delete = _deleteOnEnd.Remove(row);
+                RowRef at = i < ticket.Inserted.Count ? ticket.Inserted[i] : null;
+                if (at == null) continue;
                 row.Pending = RowPending.Added;
-                if (!_editor.EndRowPending(row, sheetRow) || sent == null || row.IsNew) continue;
+                if (!_editor.EndRowPending(row, at.SheetRow)) continue;
+                // Excel holds the row under the key the values it was sent make, not one typed since.
+                row.Key = at.Key;
+                if (delete)
+                {
+                    _editor.SetRowPending(row, RowPending.Deleted);
+                    deletes.Deletes.Add(row);
+                    continue;
+                }
+                if (sent == null) continue;
                 foreach (KeyValuePair<string, CellValue> value in row.Values)
                 {
                     CellValue was;
                     if (!sent.TryGetValue(value.Key, out was)) was = CellValue.Empty;
                     if (value.Value == was) continue;
-                    later.Set(_tableId, RefOf(row), value.Key, value.Value);
-                    laterGesture.Cells.Add(new CellEdit(row, value.Key, was));
+                    // Waiting from now, so a read bound before the Set goes keeps what the user typed.
+                    _editor.SetPending(row, value.Key, true);
+                    later.Cells.Add(new CellEdit(row, value.Key, was, value.Value));
                 }
             }
             foreach (TableEditorRow row in gesture.Deletes)
@@ -226,7 +253,62 @@ namespace mbi.platform.window
                 row.Pending = RowPending.Deleted;
                 _editor.EndRowPending(row, 0);
             }
-            Send(later, laterGesture);
+            if (later.Cells.Count > 0) SendSoon(later);
+            if (deletes.Deletes.Count > 0)
+            {
+                if (deletes.Deletes.Count > 1) deletes.Description = "Delete rows";
+                SendSoon(deletes);
+            }
+        }
+
+        /// <summary>Sends what a written insert left, from the next turn of the message loop (#979), as RebindSoon binds.</summary>
+        private void SendSoon(Gesture gesture)
+        {
+            if (_detached || _view.IsDisposed) return;
+            _later.Add(gesture);
+            if (_laterPosted) return;
+            _laterPosted = true;
+            if (_view.IsHandleCreated) _view.BeginInvoke((MethodInvoker)SendLater);
+            else _view.HandleCreated += OnHandleCreatedLater;
+        }
+
+        private void OnHandleCreatedLater(object sender, EventArgs e)
+        {
+            _view.HandleCreated -= OnHandleCreatedLater;
+            _view.BeginInvoke((MethodInvoker)SendLater);
+        }
+
+        /// <summary>
+        /// The later gestures, each one batch, each row named as the grid knows it now. A cell the user changed again since
+        /// was sent by that edit, so it is left out here.
+        /// </summary>
+        private void SendLater()
+        {
+            _laterPosted = false;
+            if (_detached || _view.IsDisposed) return;
+            List<Gesture> gestures = _later.ToList();
+            _later.Clear();
+            foreach (Gesture gesture in gestures)
+            {
+                var batch = new EditBatch(gesture.Description);
+                var sent = new Gesture();
+                foreach (CellEdit cell in gesture.Cells)
+                {
+                    if (cell.Row[cell.Header] != cell.After)
+                    {
+                        _editor.EndPending(cell.Row, cell.Header);
+                        continue;
+                    }
+                    batch.Set(_tableId, RefOf(cell.Row), cell.Header, cell.After);
+                    sent.Cells.Add(cell);
+                }
+                foreach (TableEditorRow row in gesture.Deletes)
+                {
+                    batch.DeleteRow(_tableId, RefOf(row));
+                    sent.Deletes.Add(row);
+                }
+                Send(batch, sent);
+            }
         }
 
         /// <summary>
@@ -246,6 +328,13 @@ namespace mbi.platform.window
             foreach (TableEditorRow row in gesture.Inserts)
             {
                 _sent.Remove(row);
+                if (_deleteOnEnd.Remove(row))
+                {
+                    // The user deleted it meanwhile, and Excel never took it: it leaves the grid.
+                    row.Pending = RowPending.Deleted;
+                    _editor.EndRowPending(row, 0);
+                    continue;
+                }
                 _editor.SetRowPending(row, RowPending.None);
                 string header = row.Values.Where(v => !v.Value.IsBlank).Select(v => v.Key).FirstOrDefault();
                 if (header != null) _editor.ShowConflict(row, header, row[header], words);
@@ -346,11 +435,12 @@ namespace mbi.platform.window
         /// <summary>A cell a gesture sets, with the value it held before.</summary>
         private sealed class CellEdit
         {
-            public CellEdit(TableEditorRow row, string header, CellValue before)
+            public CellEdit(TableEditorRow row, string header, CellValue before, CellValue after)
             {
                 Row = row;
                 Header = header;
                 Before = before;
+                After = after;
             }
 
             public TableEditorRow Row { get; }
@@ -358,11 +448,16 @@ namespace mbi.platform.window
             public string Header { get; }
 
             public CellValue Before { get; }
+
+            public CellValue After { get; }
         }
 
         /// <summary>What one gesture changed in the grid, to show Excel's answer on.</summary>
         private sealed class Gesture
         {
+            /// <summary>The batch's name, for a gesture sent later.</summary>
+            public string Description;
+
             public readonly List<CellEdit> Cells = new List<CellEdit>();
             public readonly List<TableEditorRow> Inserts = new List<TableEditorRow>();
             public readonly List<TableEditorRow> Deletes = new List<TableEditorRow>();

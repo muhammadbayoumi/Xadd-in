@@ -124,8 +124,20 @@ namespace mbi.platform.editing
         /// </summary>
         public bool PartlyWritten { get; }
 
-        internal static EditTicket Written(EditBatch batch, EditNotice notice = EditNotice.None) =>
-            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false) { Notice = notice };
+        /// <summary>
+        /// Where each row the batch inserted sits once written, by the key Excel holds it under and its sheet row, in the order
+        /// of <see cref="EditBatch.Inserts"/>; empty unless written. Only the service knows where a queued insert landed.
+        /// </summary>
+        public IReadOnlyList<RowRef> Inserted { get; private set; } = NoRows;
+
+        private static readonly IReadOnlyList<RowRef> NoRows = new ReadOnlyCollection<RowRef>(new RowRef[0]);
+
+        internal static EditTicket Written(EditBatch batch, EditNotice notice = EditNotice.None, IList<RowRef> inserted = null) =>
+            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false)
+            {
+                Notice = notice,
+                Inserted = inserted == null ? NoRows : new ReadOnlyCollection<RowRef>(inserted),
+            };
 
         internal static EditTicket Waiting(EditBatch batch, WaitReason reason, string detail) =>
             new EditTicket(batch, EditStatus.Waiting, EditRefusal.None, reason, None, detail, false);
