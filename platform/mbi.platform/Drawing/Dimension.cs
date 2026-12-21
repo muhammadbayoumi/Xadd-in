@@ -90,13 +90,14 @@ namespace mbi.platform.drawing
 
         // The furthest a line or a tick reaches past the points in the bounds: an extension line's 6 DIP past the dimension
         // line and half its 1 DIP, or a tick's 4 DIP along each axis and half its 1.6. Then the text with its halo, from an
-        // anchor Label.HaloDip off the line's middle, which lies in the bounds: the box's diagonal covers that lift as it
-        // covers the halo's band, so the one allowance stands for both. A size on the device adds to the reach and not to the
-        // world bounds.
+        // anchor Label.HaloDip off the line's middle, which lies in the bounds: the term is the halo's band, Label.HaloDip,
+        // and the anchor's lift, the same again. The box's diagonal alone covers the lift for a wide text, but a single
+        // character's box, as tall as it is wide, reaches past it at 3.5 DIP. A size on the device adds to the reach and not
+        // to the world bounds.
         internal override double DeviceReach(ViewTransform view)
             => Math.Max(view.PixelsOf(Math.Max(DimensionLayout.OvershootDip + DimensionLayout.LineWidthDip / 2,
                                                DimensionLayout.TickDip * Math.Sqrt(2) + DimensionLayout.TickWidthDip / 2), SizeUnit.Device),
-                       view.PixelsOf(Label.Reach(Text, Size), Unit) + view.PixelsOf(Label.HaloDip, SizeUnit.Device));
+                       view.PixelsOf(Label.Reach(Text, Size), Unit) + 2 * view.PixelsOf(Label.HaloDip, SizeUnit.Device));
 
         /// <summary>
         /// The polylines and the label that draw this dimension in <paramref name="view"/>, each carrying its entity:

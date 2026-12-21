@@ -122,13 +122,22 @@ namespace Platform.Tests.Drawing
         public void A_dimension_reaches_past_its_bounds_by_its_lines_or_its_text()
         {
             // "2000" at 12 DIP is held to a box 4 characters 1.5 em wide and 1.5 em tall: sqrt(72^2 + 18^2) from its
-            // anchor, and the halo's 2 DIP. That is past the 6.5 DIP its lines reach. Its anchor stands those 2 DIP off
-            // the line's middle, over the line or under it: the box's diagonal covers the lift as it covers the halo's
-            // band, so the side changes nothing (#1328 part a1).
-            Assert.Equal(Math.Sqrt(5508) + 2, Make(P(-40, 0), P(40, 0), text: "2000", size: 12).DeviceReach(View()), 9);
-            Assert.Equal(Math.Sqrt(5508) + 2, Make(P(-40, 0), P(40, 0), text: "2000", size: 12, textSide: DimensionTextSide.Below).DeviceReach(View()), 9);
+            // anchor, and the halo's 2 DIP. That is past the 6.5 DIP its lines reach. Its anchor stands another 2 DIP off
+            // the line's middle, which lies in the bounds, over the line or under it: the reach counts that lift too, the
+            // same on either side (#1328 part a1).
+            Assert.Equal(Math.Sqrt(5508) + 4, Make(P(-40, 0), P(40, 0), text: "2000", size: 12).DeviceReach(View()), 9);
+            Assert.Equal(Math.Sqrt(5508) + 4, Make(P(-40, 0), P(40, 0), text: "2000", size: 12, textSide: DimensionTextSide.Below).DeviceReach(View()), 9);
 
-            // "1" at 1 DIP reaches sqrt(1.5^2 + 1.5^2) + 2, under the lines: an extension line's 6 DIP past the line and
+            // The lift is not covered by every text's diagonal: "1" at 3.5 DIP is held to a box 5.25 DIP square standing on
+            // its anchor, 2 DIP off the line's middle, so its far top corners are sqrt(2.625^2 + 7.25^2) = 7.711 from that
+            // middle and 9.711 with the halo. Its reach is the box's diagonal and 4 DIP, 11.425: without the lift it was
+            // 9.425, short of that corner.
+            Dimension one = Make(P(-40, 0), P(40, 0), text: "1", size: 3.5);
+            double corner = Math.Sqrt(1.5 * 3.5 / 2 * (1.5 * 3.5 / 2) + (1.5 * 3.5 + 2) * (1.5 * 3.5 + 2)) + 2;
+            Assert.True(one.DeviceReach(View()) >= corner,
+                        "The reach is " + one.DeviceReach(View()) + ", under the text's far corner at " + corner + ".");
+
+            // "1" at 1 DIP reaches sqrt(1.5^2 + 1.5^2) + 4, under the lines: an extension line's 6 DIP past the line and
             // half its 1 DIP (a tick reaches 4 x sqrt(2) + 0.8, less). A DIP is 1 px at 96 DPI and 1.5 at 144.
             Dimension small = Make(P(-40, 0), P(40, 0), text: "1", size: 1);
             Assert.Equal(6.5, small.DeviceReach(View()), 9);
@@ -232,6 +241,36 @@ namespace Platform.Tests.Drawing
             Assert.Equal(Math.PI / 2, below.Angle);
             Near(new PointF(68, 50), view.ToDevice(above.Anchor));
             Near(new PointF(72, 50), view.ToDevice(below.Anchor));
+
+            // Given the other way round, down from (0, 40) to (0, -40) with the line 20 m to their left: the same line on
+            // column 70, its angle -π/2 turned by π, so the text still reads from below. The line's normal on the device
+            // now points right, not left: the turn flips the lift and "below" flips it back, so the anchor is still 2 px
+            // right of the line's middle, at (72, 50).
+            DrawingLabel turned = TextOf(Make(P(0, 40), P(0, -40), offset: 20, textSide: DimensionTextSide.Below).Parts(view));
+
+            Assert.Equal(LabelAlignment.TopCentre, turned.Alignment);
+            Assert.Equal(Math.PI / 2, turned.Angle);
+            Near(new PointF(72, 50), view.ToDevice(turned.Anchor));
+        }
+
+        [Fact]
+        public void A_horizontal_dimension_given_right_to_left_stands_its_text_above_or_below_its_line()
+        {
+            // From (40, 0) back to (-40, 0), its line 20 m above them, on row 30: the line's angle is π, which is turned
+            // by π, so the text reads left to right, as on the line given the other way round, and "above" is over the
+            // line and "below" under it. The line's normal v, as it is given, points down the screen now: the turn sends
+            // the text above the line against it, its anchor 2 px over the line's middle at (50, 28), and "below", the
+            // turn undone, sends it along v, 2 px under the middle at (50, 32).
+            ViewTransform view = View();
+            DrawingLabel above = TextOf(Make(P(40, 0), P(-40, 0), textSide: DimensionTextSide.Above).Parts(view));
+            DrawingLabel below = TextOf(Make(P(40, 0), P(-40, 0), textSide: DimensionTextSide.Below).Parts(view));
+
+            Assert.Equal(LabelAlignment.BottomCentre, above.Alignment);
+            Assert.Equal(LabelAlignment.TopCentre, below.Alignment);
+            Assert.Equal(0.0, above.Angle);
+            Assert.Equal(0.0, below.Angle);
+            Near(new PointF(50, 28), view.ToDevice(above.Anchor));
+            Near(new PointF(50, 32), view.ToDevice(below.Anchor));
         }
 
         [Fact]
@@ -324,7 +363,7 @@ namespace Platform.Tests.Drawing
             Dimension dimension = TheDimension();
             var layer = new Layer("dimensions", Role, new Primitive[] { dimension }, 0);
 
-            // The dimension reaches about 49 px past its bounds, which end at y = 0: a view 500 m up, of 100 px, shows
+            // The dimension reaches about 51 px past its bounds, which end at y = 0: a view 500 m up, of 100 px, shows
             // none of it.
             Assert.Empty(Culling.Visible(layer, new ViewTransform(1, 1, new Point2(0, 500), new Size(100, 100), 96), 0));
             Assert.Equal(new[] { dimension }, Culling.Visible(layer, View(), 0));
