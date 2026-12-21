@@ -17,12 +17,29 @@ namespace mbi.platform.drawing.pdf
         // The Save() calls still open. A Restore() past the last of them throws.
         private int saved;
 
+        // The fill opacities written so far, each once, in the order first written: /A0, /A1 and on.
+        private readonly List<string> alphas = new List<string>();
+
+        // The font subset ShowText writes in, or null for a content made without one.
+        private readonly FontSubset font;
+
         /// <summary>Starts the page: its points scaled to millimetres, and round caps and joins.</summary>
         public PdfContent()
         {
             // 72 / 25.4 to six places, a point being 25.4 / 72 of a millimetre; then 1 J and 1 j, round caps and joins.
             text.Append("2.834646 0 0 2.834646 0 0 cm\n");
             text.Append("1 J 1 j\n");
+        }
+
+        /// <summary>
+        /// Starts the page as <see cref="PdfContent()"/> does, with <paramref name="font"/> as the font that
+        /// <see cref="ShowText"/> writes in: the file's resource /F1, the subset the page's file embeds.
+        /// </summary>
+        /// <param name="font">The sheet's font subset, made of every text the page writes.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="font"/> is null.</exception>
+        public PdfContent(FontSubset font) : this()
+        {
+            this.font = font ?? throw new ArgumentNullException(nameof(font));
         }
 
         /// <summary>
@@ -135,6 +152,86 @@ namespace mbi.platform.drawing.pdf
         /// <summary>Sets the gray level of the paths filled from now on: 0 is black and 1 white.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is below 0, above 1, NaN or infinite.</exception>
         public PdfContent FillGray(double level) => Line("g", Level(level));
+
+        /// <summary>
+        /// Sets how opaque the paths and text filled from now on are, from 0, clear, to 1, opaque, until the next
+        /// <see cref="Restore"/> or call. It is written as a graphics state the page's resources name /A0, /A1 and on,
+        /// one for each level the content uses (<see cref="FillAlphas"/>).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="alpha"/> is below 0, above 1, NaN or infinite.</exception>
+        public PdfContent FillAlpha(double alpha)
+        {
+            if (Require.Finite(alpha, nameof(alpha)) < 0 || alpha > 1)
+                throw new ArgumentOutOfRangeException(nameof(alpha), alpha, "The opacity is from 0 to 1.");
+            string level = Number(alpha);
+            int index = alphas.IndexOf(level);
+            if (index < 0)
+            {
+                index = alphas.Count;
+                alphas.Add(level);
+            }
+
+            return Line("gs", "/A" + index.ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>The fill opacities <see cref="FillAlpha"/> has written so far, as written: /A<i>i</i> is the <i>i</i>th.</summary>
+        internal IReadOnlyList<string> FillAlphas => alphas.ToList();
+
+        /// <summary>
+        /// Writes one line of text in the font subset, <paramref name="sizeMm"/> millimetres high, its baseline starting
+        /// at (<paramref name="x"/>, <paramref name="y"/>) and turned <paramref name="angle"/> radians anticlockwise.
+        /// Each code point is written as its glyph's number, so a reader draws the subset's glyph and copies back the
+        /// code point through the file's ToUnicode map.
+        /// </summary>
+        /// <remarks>
+        /// Named ShowText, after the PDF's text-showing operators (ISO 32000-1 9.4.3), since <see cref="Text"/> is the
+        /// content's text written so far (#1125).
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The content was made without a font.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="x"/>, <paramref name="y"/> or <paramref name="angle"/> is NaN or infinite, or
+        /// <paramref name="sizeMm"/> is not over 0 or not finite.
+        /// </exception>
+        /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="text"/> is empty or white space, holds a line feed or a carriage return, or holds a code point
+        /// the subset was made without.
+        /// </exception>
+        public PdfContent ShowText(double x, double y, double sizeMm, double angle, string text)
+        {
+            if (font == null)
+                throw new InvalidOperationException("This content has no font: make it with the sheet's font subset.");
+            string written = Written(x, nameof(x)), height = Written(y, nameof(y));
+            double turn = Require.Finite(angle, nameof(angle));
+            string size = Number(Require.Positive(sizeMm, nameof(sizeMm)));
+            if (text == null) throw new ArgumentNullException(nameof(text));
+            if (string.IsNullOrWhiteSpace(text))
+                throw new ArgumentException("There is no text to write.", nameof(text));
+            if (text.IndexOf('\n') >= 0 || text.IndexOf('\r') >= 0)
+                throw new ArgumentException("One line of text at a time: the sheet writer splits the lines.", nameof(text));
+
+            // Each code point, a high and a low surrogate joined into one as FontSubset reads them, as its glyph in four
+            // hexadecimal digits: the Identity-H encoding's two bytes.
+            var glyphs = new StringBuilder();
+            for (int i = 0; i < text.Length; i++)
+            {
+                int codePoint = text[i];
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                    codePoint = char.ConvertToUtf32(text[i], text[++i]);
+                int glyph;
+                if (!font.GlyphOf.TryGetValue(codePoint, out glyph))
+                    throw new ArgumentException(
+                        "The font subset was made without U+" + codePoint.ToString("X4", CultureInfo.InvariantCulture) + ".", nameof(text));
+                glyphs.Append(glyph.ToString("X4", CultureInfo.InvariantCulture));
+            }
+
+            string cos = Number(Math.Cos(turn)), sin = Number(Math.Sin(turn));
+            Operator("BT");
+            Line("Tf", "/F1", size);
+            Line("Tm", cos, sin, Number(-Math.Sin(turn)), cos, written, height);
+            Line("Tj", "<" + glyphs + ">");
+            return Operator("ET");
+        }
 
         /// <summary>Everything written so far: the two first lines, then one line for each operator.</summary>
         public string Text => text.ToString();

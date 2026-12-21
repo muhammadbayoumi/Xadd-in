@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace mbi.platform.drawing.pdf
@@ -17,6 +18,35 @@ namespace mbi.platform.drawing.pdf
         private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
 
         private readonly List<Page> pages = new List<Page>();
+
+        // The font the pages' text is written in, its subset and its name, or all three null for a file without one.
+        private readonly TrueTypeFont font;
+        private readonly FontSubset subset;
+        private readonly string fontName;
+
+        /// <summary>A file without a font: its pages draw lines and fills, and no text.</summary>
+        public PdfFile()
+        {
+        }
+
+        /// <summary>
+        /// A file whose pages write their text in <paramref name="subset"/>, embedded as a Type0 font of
+        /// <paramref name="font"/> that each page names /F1.
+        /// </summary>
+        /// <param name="font">The font the subset was cut from, which gives the descriptor's metrics.</param>
+        /// <param name="subset">The subset of every text the pages write, as each page's content was made with.</param>
+        /// <param name="fontName">The font's name in the file, after its subset tag: one or more of A to Z, a to z and 0 to 9.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="font"/> or <paramref name="subset"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="fontName"/> is null, empty, or holds another character.</exception>
+        public PdfFile(TrueTypeFont font, FontSubset subset, string fontName)
+        {
+            this.font = font ?? throw new ArgumentNullException(nameof(font));
+            this.subset = subset ?? throw new ArgumentNullException(nameof(subset));
+            if (string.IsNullOrEmpty(fontName)
+                || fontName.Any(c => !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9')))
+                throw new ArgumentException("The font's name is one or more of A to Z, a to z and 0 to 9.", nameof(fontName));
+            this.fontName = fontName;
+        }
 
         /// <summary>The pages added so far.</summary>
         public int PageCount => pages.Count;
@@ -35,13 +65,14 @@ namespace mbi.platform.drawing.pdf
             if (content == null) throw new ArgumentNullException(nameof(content));
             // A point is 25.4 / 72 of a millimetre, so a page's size in points is its millimetres times 72 / 25.4.
             string size = PdfContent.Number(widthMm * 72 / 25.4) + " " + PdfContent.Number(heightMm * 72 / 25.4);
-            pages.Add(new Page(size, content.Text));
+            pages.Add(new Page(size, content.Text, content.FillAlphas));
         }
 
         /// <summary>
         /// The file's bytes, in ISO-8859-1: the header, the catalog, the page tree, each page and its content as a
         /// zlib stream that FlateDecode reads, the cross-reference table and the trailer. The same pages give the
-        /// same bytes.
+        /// same bytes. A file with a font adds its five objects after the last page: the Type0 font, its CIDFontType2,
+        /// its descriptor, the subset's font file and its ToUnicode map.
         /// </summary>
         /// <exception cref="InvalidOperationException">No page was added.</exception>
         public byte[] ToBytes()
@@ -50,8 +81,11 @@ namespace mbi.platform.drawing.pdf
                 throw new InvalidOperationException("A PDF has at least one page.");
 
             // The catalog is object 1 and the page tree object 2. Page i owns 3 + 2i, its dictionary, and 4 + 2i,
-            // its content. Each object's offset is kept for the cross-reference table.
-            var offsets = new long[2 + 2 * pages.Count + 1];
+            // its content. A font's five objects follow, from F = 3 + 2n. Each object's offset is kept for the
+            // cross-reference table.
+            int fontObject = 3 + 2 * pages.Count;
+            var offsets = new long[2 + 2 * pages.Count + 1 + (subset == null ? 0 : 5)];
+            string font = subset == null ? null : "/Font << /F1 " + Reference(fontObject) + " >>";
             using (var file = new MemoryStream())
             {
                 // The second line is a comment of four bytes over 127: it tells a reader that the file is binary.
@@ -68,13 +102,15 @@ namespace mbi.platform.drawing.pdf
                     byte[] zlib = Zlib(page.Content);
 
                     offsets[number] = file.Position;
-                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources << >> /Contents "
+                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources " + Resources(font, page) + " /Contents "
                         + Reference(number + 1) + " >>\nendobj\n");
                     offsets[number + 1] = file.Position;
                     Write(file, number + 1 + " 0 obj\n<< /Length " + zlib.Length + " /Filter /FlateDecode >>\nstream\n");
                     file.Write(zlib, 0, zlib.Length);
                     Write(file, "\nendstream\nendobj\n");
                 }
+                if (subset != null)
+                    WriteFont(file, offsets, fontObject);
 
                 // The table: its count line, the one object that is free, then one line per object.
                 long xref = file.Position;
@@ -87,11 +123,91 @@ namespace mbi.platform.drawing.pdf
             }
         }
 
+        // The font's five objects, from F: the Type0 font, its CIDFontType2 with each kept glyph's width, its
+        // descriptor in thousandths of an em, the subset's font file and the ToUnicode map.
+        private void WriteFont(Stream file, long[] offsets, int f)
+        {
+            string name = "/" + Tag(subset.Data) + "+" + fontName;
+            offsets[f] = file.Position;
+            Write(file, f + " 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont " + name + " /Encoding /Identity-H /DescendantFonts ["
+                + Reference(f + 1) + "] /ToUnicode " + Reference(f + 4) + " >>\nendobj\n");
+
+            string widths = string.Join(" ", subset.Glyphs.Select(g => g + " [" + subset.Width(g) + "]"));
+            offsets[f + 1] = file.Position;
+            Write(file, f + 1 + " 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont " + name
+                + " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor " + Reference(f + 2)
+                + " /W [" + widths + "] /CIDToGIDMap /Identity >>\nendobj\n");
+
+            offsets[f + 2] = file.Position;
+            Write(file, f + 2 + " 0 obj\n<< /Type /FontDescriptor /FontName " + name + " /Flags 32 /FontBBox [" + Em(font.XMin) + " "
+                + Em(font.YMin) + " " + Em(font.XMax) + " " + Em(font.YMax) + "] /ItalicAngle 0 /Ascent " + Em(font.Ascent)
+                + " /Descent " + Em(font.Descent) + " /CapHeight " + Em(font.CapHeight) + " /StemV 80 /FontFile2 "
+                + Reference(f + 3) + " >>\nendobj\n");
+
+            byte[] data = subset.Data, zlib = Zlib(data);
+            offsets[f + 3] = file.Position;
+            Write(file, f + 3 + " 0 obj\n<< /Length " + zlib.Length + " /Length1 " + data.Length + " /Filter /FlateDecode >>\nstream\n");
+            file.Write(zlib, 0, zlib.Length);
+            Write(file, "\nendstream\nendobj\n");
+
+            zlib = Zlib(Latin1.GetBytes(ToUnicode()));
+            offsets[f + 4] = file.Position;
+            Write(file, f + 4 + " 0 obj\n<< /Length " + zlib.Length + " /Filter /FlateDecode >>\nstream\n");
+            file.Write(zlib, 0, zlib.Length);
+            Write(file, "\nendstream\nendobj\n");
+        }
+
+        // A font unit of the font as thousandths of an em, rounded half away from zero.
+        private string Em(int units)
+            => ((int)Math.Round(units * 1000.0 / font.UnitsPerEm, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture);
+
+        // The subset tag: six capitals, each the byte mod 26 of the first six bytes of the font file's SHA-256.
+        private static string Tag(byte[] data)
+        {
+            using (var sha = SHA256.Create())
+                return new string(sha.ComputeHash(data).Take(6).Select(b => (char)('A' + b % 26)).ToArray());
+        }
+
+        // The ToUnicode CMap: each glyph other than 0 mapped to the first of the subset's code points that has it,
+        // ordered by glyph, in blocks of at most 100 lines.
+        private string ToUnicode()
+        {
+            var seen = new HashSet<int>();
+            var lines = new List<KeyValuePair<int, string>>();
+            foreach (int codePoint in subset.CodePoints)
+            {
+                int glyph = subset.GlyphOf[codePoint];
+                if (glyph == 0 || !seen.Add(glyph)) continue;
+                string utf16 = string.Concat(char.ConvertFromUtf32(codePoint).Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)));
+                lines.Add(new KeyValuePair<int, string>(glyph, "<" + glyph.ToString("X4", CultureInfo.InvariantCulture) + "> <" + utf16 + ">"));
+            }
+
+            var cmap = new StringBuilder();
+            cmap.Append("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n")
+                .Append("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n")
+                .Append("/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n")
+                .Append("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+            List<string> ordered = lines.OrderBy(line => line.Key).Select(line => line.Value).ToList();
+            for (int at = 0; at < ordered.Count; at += 100)
+            {
+                List<string> block = ordered.Skip(at).Take(100).ToList();
+                cmap.Append(block.Count).Append(" beginbfchar\n");
+                foreach (string line in block)
+                    cmap.Append(line).Append('\n');
+                cmap.Append("endbfchar\n");
+            }
+            cmap.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+            return cmap.ToString();
+        }
+
         // The text as a zlib stream (RFC 1950): the header 0x78 0x9C, then what DeflateStream writes, which is the
         // deflate data alone, then the Adler-32 of the uncompressed bytes, the higher byte first.
-        private static byte[] Zlib(string content)
+        private static byte[] Zlib(string content) => Zlib(Latin1.GetBytes(content));
+
+        // The bytes as a zlib stream, as above.
+        private static byte[] Zlib(byte[] plain)
         {
-            byte[] plain = Latin1.GetBytes(content), deflated;
+            byte[] deflated;
             using (var packed = new MemoryStream())
             {
                 using (var deflate = new DeflateStream(packed, CompressionLevel.Optimal, true))
@@ -123,19 +239,33 @@ namespace mbi.platform.drawing.pdf
             file.Write(bytes, 0, bytes.Length);
         }
 
+        // A page's resources: the file's font, if it has one, and a graphics state for each fill opacity the page uses,
+        // /A0 for its first, which sets the opacity of what is filled (/ca).
+        private static string Resources(string font, Page page)
+        {
+            var entries = new List<string>();
+            if (font != null) entries.Add(font);
+            if (page.Alphas.Count > 0)
+                entries.Add("/ExtGState << " + string.Join(" ", page.Alphas.Select((alpha, i) => "/A" + i + " << /ca " + alpha + " >>")) + " >>");
+            return entries.Count == 0 ? "<< >>" : "<< " + string.Join(" ", entries) + " >>";
+        }
+
         // A reference to an object: its number and its generation, as "2 0 R".
         private static string Reference(int number) => number + " 0 R";
 
-        // A page: its width and height in points, and its content's text as it was when the page was added.
+        // A page: its width and height in points, and its content's text and fill opacities as they were when the page
+        // was added.
         private sealed class Page
         {
             public readonly string Size;
             public readonly string Content;
+            public readonly IReadOnlyList<string> Alphas;
 
-            public Page(string size, string content)
+            public Page(string size, string content, IReadOnlyList<string> alphas)
             {
                 Size = size;
                 Content = content;
+                Alphas = alphas;
             }
         }
     }

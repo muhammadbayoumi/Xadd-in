@@ -35,6 +35,10 @@ namespace mbi.rebarx.ui
     /// none. Its press writes the "RebarX BBS" sheet of the tables read (<see cref="RebarXCalculate"/>) and tells the user
     /// how that ended.
     /// </para>
+    /// <para>
+    /// The side pane's Drawing tab shows a pile type's elevation and sections, drawn from the tables read
+    /// (<see cref="RebarXDrawingTab"/>, T6b of #1167): Pile types, Cage and Piles open with it; the first open has no tab.
+    /// </para>
     /// </summary>
     internal sealed class RebarXContent : IShellContent
     {
@@ -119,6 +123,8 @@ namespace mbi.rebarx.ui
         private readonly StatusItem _calculateItem;
         // Each body the window asked for, by page id: the container the window keeps, whose tables a Recognize fills again.
         private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
+        // The Drawing tab's body: made when the window asks for it, and filled again at each Recognize.
+        private readonly RebarXDrawingTab _drawing;
 
         /// <summary>
         /// Reads RebarX's seven tables through <paramref name="reader"/>, as each Recognize does again; a null reader (a host
@@ -139,6 +145,7 @@ namespace mbi.rebarx.ui
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
             _create = new RebarXCreate(creation, workbook);
+            _drawing = new RebarXDrawingTab(context, hasher);
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
@@ -222,7 +229,9 @@ namespace mbi.rebarx.ui
             return page;
         }
 
-        public Control CreateTabBody(string tabId) => null;
+        /// <summary>The Drawing tab's body (<see cref="RebarXDrawingTab"/>); null for any other tab.</summary>
+        public Control CreateTabBody(string tabId) =>
+            string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads) : null;
 
         // RebarX's checks come with R4's later steps.
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
@@ -238,6 +247,7 @@ namespace mbi.rebarx.ui
             _reads = ReadAll();
             BuildContent();
             Refill();
+            _drawing.Refill(_reads);
             // The window reads Content again: it keeps the open page while the new content holds it, and disposes the body of
             // a page the content no longer holds.
             _context?.Redraw();
@@ -415,9 +425,10 @@ namespace mbi.rebarx.ui
         {
             var pages = new[]
             {
-                Page(PileTypesPage, section: InputSection),
-                Page(CagePage, "Cage", section: InputSection),
-                Page(PilesPage, section: InputSection),
+                // The pages a pile type is drawn from open with the Drawing tab (#1196).
+                Page(PileTypesPage, section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
+                Page(CagePage, "Cage", section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
+                Page(PilesPage, section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
                 Page(PileCapsPage, section: InputSection),
                 // Last, under neither heading, after a line (v22).
                 Page(SettingsPage),
@@ -430,19 +441,20 @@ namespace mbi.rebarx.ui
                 {
                     new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
                 },
+                tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle) },
                 statusItems: new[] { _calculateItem });
         }
 
         // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one
         // table is named as its sheet is, by the table's name in words ("PileTypes" reads "Pile types", RebarXTables.Words).
-        // A page given a section is listed under that heading in the tree.
-        private WindowPage Page(string id, string title = null, string section = null)
+        // A page given a section is listed under that heading in the tree; one given a tab opens with it.
+        private WindowPage Page(string id, string title = null, string section = null, string opensWithTab = null)
         {
             IReadOnlyList<(TableSchema Schema, string Caption)> tables = PageTables[id];
             // Each page makes its own Recognize again. Secondary, so the window puts it in ⋯ More (A2.5) and A2.2 stays empty.
             var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId),
                 actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) },
-                section: section);
+                opensWithTab: opensWithTab, section: section);
             if (tables.Count == 1 && id != SettingsPage)
             {
                 ReadResult read = _reads[tables[0].Schema];
