@@ -351,6 +351,18 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Sheet2_Of_RefusesAnElevationPastItsBox_NamingIt()
+        {
+            // A 1500 mm pile under a 1500 mm cap, one cut so the middle column fits: the cap is drawn 230.45 mm wide at the
+            // sheet's 1:20, past the elevation's 216.48 mm box (#1317 fix-r3 gate). Of refuses it through Holding, never clips.
+            PileTypeSchedule capped = Type(1500, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                                           new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, cap: 1500);
+            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(capped, Title, Notes, 3, "v1"));
+            Assert.Contains("\"" + RebarXSheet2.ElevationId + "\"", e.Message);
+            Assert.Contains("does not hold its drawing", e.Message);
+        }
+
+        [Fact]
         public void Sheet2_Of_RefusesOverlappingBoxes_NamingBoth()
         {
             // A 2100 mm pile with one cut: its unit is 47.04 + 210 = 257.04 wide, so its details slot (s2:593, s2:606) starts at
