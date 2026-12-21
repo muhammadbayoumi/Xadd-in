@@ -189,6 +189,20 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        [Fact]
+        public void A_fitted_view_fits_again_under_a_lowered_cap()
+        {
+            using (DrawingCanvasTests.TestCanvas canvas = DrawingCanvasTests.Canvas(DrawingCanvasTests.Piles(), 96, 400, 300))
+            {
+                canvas.PaintOnce();
+                double cap = canvas.View.Scale / 2;
+                canvas.MostScaleDipPerUnit = cap;
+                canvas.PaintOnce();
+
+                Assert.Equal(cap, canvas.View.Scale, 9);
+            }
+        }
+
         // A sheet's world unit is the paper's millimetre: an A1-sized frame, 841 by 594.
         private static Scene Paper()
             => DrawingCanvasTests.Scene("v1", DrawingCanvasTests.Line(new EntityRef("sheet", "frame"), 0, 0, 841, 594));
