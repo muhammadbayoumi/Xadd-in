@@ -171,7 +171,8 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void Arc_UnderExaggeration_BecomesChords()
         {
-            Scene scene = SheetScene.Of(ModelOnly(Bars, 2, new Arc(default(EntityRef), new Point2(0, 0), 0.5, 0, 2 * Math.PI, Stroke(Bars))));
+            Sheet sheet = ModelOnly(Bars, 2, new Arc(default(EntityRef), new Point2(0, 0), 0.5, 0, 2 * Math.PI, Stroke(Bars)));
+            Scene scene = SheetScene.Of(sheet);
 
             List<Primitive> drawn = Drawn(scene);
             Assert.NotEmpty(drawn);
@@ -182,6 +183,28 @@ namespace Platform.Tests.Drawing
             // Under an exaggeration of 2 the circle is an ellipse on paper: 10 mm across and 20 mm up.
             Assert.Equal(10, ring.Points.Max(p => p.X) - 70, 2);
             Assert.Equal(20, ring.Points.Max(p => p.Y) - 70, 2);
+            // The chords are the PDF's, at its tolerance, the circle's repeated last point dropped.
+            PaperTransform paper = sheet.Viewports[0].Transform;
+            int chords = Flattening.Arc(new Point2(0, 0), 0.5, 0, 2 * Math.PI, paper.View, paper.VisibleWorld(0), SheetPdf.ChordToleranceMm).Count;
+            Assert.Equal(chords - 1, ring.Points.Count);
+        }
+
+        [Fact]
+        public void Arc_AtExaggerationOne_CrossingTheEdge_IsCutChords()
+        {
+            // An upper half circle round (2, 0) m of radius 1 m: from x = 1 to 3 m, past the viewport's edge at 2.5 m.
+            Scene scene = SheetScene.Of(ModelOnly(Bars, 1, new Arc(Pile, new Point2(2, 0), 1, 0, Math.PI, Stroke(Bars))));
+
+            List<Primitive> drawn = Drawn(scene);
+            Assert.NotEmpty(drawn);
+            Assert.All(drawn, p =>
+            {
+                Polyline line = Assert.IsType<Polyline>(p);
+                Assert.False(line.Closed);
+                Assert.Equal(Pile, line.Entity);
+                Assert.All(line.Points, point => Assert.True(ModelPaper.Inflate(1e-9, 1e-9).Contains(point), point.ToString()));
+            });
+            Assert.Equal(120, drawn.Cast<Polyline>().SelectMany(line => line.Points).Max(p => p.X), Digits);
         }
 
         [Fact]
@@ -200,6 +223,116 @@ namespace Platform.Tests.Drawing
             Assert.Equal(70, drawn.Bounds.MaxX, Digits);
             Assert.Equal(70, drawn.Bounds.MaxY, Digits);
             Assert.Equal(Pile, drawn.Entity);
+        }
+
+        [Fact]
+        public void SolidFill_KeepsItsCutHoles_AndDropsAHoleLeftOutside()
+        {
+            // The outer crosses the viewport's lower left corner; one hole crosses its left edge, one lies wholly outside.
+            var area = new Polygon(Pile, Square(-5, -5, 0, 0), new IReadOnlyList<Point2>[]
+            {
+                Square(-3, -2, -1, -1),
+                Square(-4.5, -4.5, -3.5, -3.5),
+            }, Concrete, null);
+            Scene scene = SheetScene.Of(ModelOnly(Concrete, 1, area));
+
+            Polygon drawn = Assert.IsType<Polygon>(Assert.Single(Drawn(scene)));
+            Assert.False(drawn.Stroke.HasValue);
+            IReadOnlyList<Point2> hole = Assert.Single(drawn.Holes);
+            // The hole, cut at x = -2.5 m: 20 to 50 mm across, 30 to 50 mm up.
+            Assert.Equal(20, hole.Min(p => p.X), Digits);
+            Assert.Equal(50, hole.Max(p => p.X), Digits);
+            Assert.Equal(30, hole.Min(p => p.Y), Digits);
+            Assert.Equal(50, hole.Max(p => p.Y), Digits);
+        }
+
+        [Fact]
+        public void SolidFill_WhollyOutside_IsLeftOut()
+        {
+            Scene scene = SheetScene.Of(ModelOnly(Concrete, 1, new Polygon(Pile, Square(10, 10, 20, 20), null, Concrete, null)));
+
+            Assert.Single(scene.Layers);
+        }
+
+        [Fact]
+        public void StrokedArea_FillHasNoStroke_EachLoopStrokedClosed()
+        {
+            var area = new Polygon(Pile, Square(-1, -1, 1, 1), new IReadOnlyList<Point2>[] { Square(-0.5, -0.5, 0.5, 0.5) }, Concrete, Stroke(Bars));
+            Scene scene = SheetScene.Of(ModelOnly(Concrete, 1, area));
+
+            List<Primitive> drawn = Drawn(scene);
+            Assert.Equal(3, drawn.Count);
+            Polygon fill = Assert.IsType<Polygon>(drawn[0]);
+            Assert.False(fill.Stroke.HasValue);
+            Assert.Single(fill.Holes);
+            Polyline outer = Assert.IsType<Polyline>(drawn[1]), inner = Assert.IsType<Polyline>(drawn[2]);
+            foreach (Polyline loop in new[] { outer, inner })
+            {
+                Assert.True(loop.Closed);
+                Assert.Equal(4, loop.Points.Count);
+                Assert.Equal(Pile, loop.Entity);
+                Assert.Equal(Bars, loop.Stroke.Role);
+                Assert.Equal(0.5, loop.Stroke.Width);
+            }
+            AssertPoint(outer.Points[0], 50, 50);
+            AssertPoint(inner.Points[0], 60, 60);
+        }
+
+        [Fact]
+        public void ClosedPolyline_CutByTheViewport_IsOpenPieces()
+        {
+            // A square from x = 0 to 5 m, its right half past the viewport's edge at 2.5 m.
+            Scene scene = SheetScene.Of(ModelOnly(Concrete, 1, new Polyline(default(EntityRef), Square(0, -1, 5, 1), true, Stroke(Concrete))));
+
+            List<Primitive> drawn = Drawn(scene);
+            Assert.NotEmpty(drawn);
+            Assert.All(drawn, p =>
+            {
+                Polyline piece = Assert.IsType<Polyline>(p);
+                Assert.False(piece.Closed);
+                Assert.All(piece.Points, point => Assert.True(point.X <= 120 + 1e-9, point.ToString()));
+            });
+        }
+
+        [Fact]
+        public void Polyline_RepeatedVertex_IsKeptOnce()
+        {
+            Scene scene = SheetScene.Of(ModelOnly(Concrete, 1, new Polyline(default(EntityRef),
+                new[] { new Point2(0, 0), new Point2(1, 0), new Point2(1, 0), new Point2(1, 1) }, false, Stroke(Concrete))));
+
+            Polyline line = Assert.IsType<Polyline>(Assert.Single(Drawn(scene)));
+            Assert.Equal(3, line.Points.Count);
+            AssertPoint(line.Points[0], 70, 70);
+            AssertPoint(line.Points[1], 90, 70);
+            AssertPoint(line.Points[2], 90, 90);
+        }
+
+        [Fact]
+        public void Polyline_OfOnePointTwice_IsLeftOut()
+        {
+            Scene scene = SheetScene.Of(ModelOnly(Concrete, 1, new Polyline(default(EntityRef), new[] { new Point2(1, 1), new Point2(1, 1) }, false, Stroke(Concrete))));
+
+            Assert.Single(scene.Layers);
+        }
+
+        [Fact]
+        public void Label_AnchorOutside_TextReachingIn_IsKept()
+        {
+            // The anchor is 2 mm past the viewport's right edge; the text runs left from it, into the viewport.
+            Sheet sheet = ModelOnly(Dimensions, 1,
+                new Label(default(EntityRef), new Point2(2.6, 0), "REACHES IN", 3.5, SizeUnit.Paper, LabelAlignment.MiddleRight, 0, Dimensions));
+            Scene scene = SheetScene.Of(sheet);
+
+            Label label = Assert.IsType<Label>(Assert.Single(Drawn(scene)));
+            AssertPoint(label.Anchor, 122, 70);
+            Assert.Contains("REACHES IN", SheetPdf.TextOf(sheet));
+        }
+
+        [Fact]
+        public void Roles_AreTheNamesTheIssueFixes()
+        {
+            Assert.Equal("drawing.sheet.paper", SheetRoles.Paper);
+            Assert.Equal("drawing.sheet.symbol", SheetRoles.Symbol);
         }
 
         [Fact]
@@ -286,6 +419,7 @@ namespace Platform.Tests.Drawing
                     Assert.Equal(0.25, line.Stroke.Width);
                     Assert.Equal(SizeUnit.World, line.Stroke.Unit);
                     Assert.Equal(((Polyline)parts[i]).Points.Count, line.Points.Count);
+                    Assert.Equal(((Polyline)parts[i]).Closed, line.Closed);
                 }
                 else
                 {
@@ -341,6 +475,8 @@ namespace Platform.Tests.Drawing
             AssertPoint(n.Anchor, 50, 90 + s / 2);
             Assert.Equal(s * 0.4, n.Size, Digits);
             Assert.Equal(LabelAlignment.BottomCentre, n.Alignment);
+            Assert.Equal(SizeUnit.World, n.Unit);
+            Assert.Equal(0, n.Angle);
             Assert.Equal(SheetRoles.Symbol, n.Role);
             Assert.Equal(north, n.Entity);
 
@@ -366,6 +502,8 @@ namespace Platform.Tests.Drawing
             AssertPoint(metres.Anchor, 70 + b / 2, 50 + b / 6);
             Assert.Equal(b / 3, metres.Size, Digits);
             Assert.Equal(LabelAlignment.BottomCentre, metres.Alignment);
+            Assert.Equal(SizeUnit.World, metres.Unit);
+            Assert.Equal(0, metres.Angle);
             Assert.Equal(SheetRoles.Symbol, metres.Role);
             Assert.Equal(bar, metres.Entity);
         }
@@ -435,6 +573,24 @@ namespace Platform.Tests.Drawing
                 new Viewport("model", new Scene(new Point2(0, 0), new[] { new Layer("a", Concrete, new[] { line }, 0) }, 1, "v1"),
                              PaperTransform.AtRatio(ModelPaper, 100, 1, new Point2(0, 0))),
             })).Version);
+        }
+
+        [Fact]
+        public void Version_ChangesWhenTheViewportMovesOnPaper_OrIsExaggerated()
+        {
+            Primitive line = new Polyline(default(EntityRef), new[] { new Point2(0, 0), new Point2(1, 0) }, false, Stroke(Concrete));
+            string Of(Bounds rectangle, double exaggeration, Point2 centre) => SheetScene.Of(new Sheet(SheetSize.A4, new[]
+            {
+                new Viewport("model", new Scene(new Point2(0, 0), new[] { new Layer("a", Concrete, new[] { line }, 0) }, exaggeration, "v1"),
+                             PaperTransform.AtRatio(rectangle, 50, exaggeration, centre)),
+            })).Version;
+
+            string v = Of(ModelPaper, 1, new Point2(0, 0));
+            Assert.Equal(v, Of(ModelPaper, 1, new Point2(0, 0)));
+            // Only the left edge moves; only the exaggeration changes; only the centre moves, up.
+            Assert.NotEqual(v, Of(new Bounds(10, 20, 120, 120), 1, new Point2(0, 0)));
+            Assert.NotEqual(v, Of(ModelPaper, 2, new Point2(0, 0)));
+            Assert.NotEqual(v, Of(ModelPaper, 1, new Point2(0, 0.5)));
         }
 
         [Fact]
