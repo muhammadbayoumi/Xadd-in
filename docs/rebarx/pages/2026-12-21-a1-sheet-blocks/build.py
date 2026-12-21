@@ -10,7 +10,7 @@ ordered by drag in Settings, saved per project; this page shows the owner's defa
 The frame is 10 mm in (#1118 -7891320655), with an ISO 5457 grid reference and centring marks. Every pile number
 comes from the test vector "example-p1"; party names, logos and numbers are placeholders in brackets.
 
-usage: python -I build.py <repo> <out.html>
+usage: python -I build.py <repo> <out.html> [column width, mm; 150 by default, 100 to 150 allowed]
 """
 import html
 import json
@@ -25,7 +25,8 @@ PILES = CASE["piles"]
 assert TYPE["mark"] == "P1" and len(PILES) == TYPE["piles"] == 24
 
 W, H, M = 841.0, 594.0, 10.0                  # A1 landscape, frame 10 mm (#1118)
-XR, RW = 570.0, 261.0                         # the right-hand column (#610 step 11)
+RW = float(sys.argv[3]) if len(sys.argv) > 3 else 150.0  # the column: vertical, 150 mm by default (#1106 -7902054322)
+XR = W - M - RW
 assert abs(XR + RW - (W - M)) < 1e-9
 GAP = 2.0                                     # between blocks (the session's own value; adjustable)
 LBL = 4.0                                     # the grey label's band at the top of each block
@@ -107,7 +108,7 @@ NOTES = ["ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
 NL = 4.4
 
 # heights follow content (mm); the key plan takes what is left
-HEIGHTS = {"title": 16 + 10 + 14, "code": LBL + 12, "project": LBL + 18,
+HEIGHTS = {"title": 16 + 10 + 10 + 14, "code": LBL + 12, "project": LBL + 18,
            "revisions": LBL + (REV_ROWS + 1) * 6, "references": LBL + (len(REFS) + 1) * 5.5,
            "notes": LBL + 3 + len(NOTES) * NL}
 for k in PARTIES:
@@ -210,21 +211,26 @@ for i, (lb, v) in enumerate(CODE):
 line(XR, y0 + LBL, XR + RW, y0 + LBL)
 end()
 
-# title block: three rows
+# title block, by ISO 7200's zones as the owner listed them (2026-12-21), top to bottom: the title zone (the element
+# and the drawing's title; the project's name has its own block), the approvals, the technical data, and at the
+# bottom the identification zone (drawing number, revision, date), where it is seen first when the sheets are leafed
 y0, h = block("title", None)
 def cell(x, yy, w, hh, label, value, vs=2.6, bold=False):
     rect(x, yy, w, hh, 0.25)
     t(x + 1.5, yy + 2.6, label, 1.7, cls="mut")
     t(x + w / 2, yy + hh - 2.4, value, vs, "middle", bold)
-t(XR + 1.5, y0 + 2.6, "DRAWING", 1.7, cls="mut")
+t(XR + 1.5, y0 + 2.6, "DRAWING TITLE", 1.7, cls="mut")
 t(CX, y0 + 8.6, f"PILE TYPE {TYPE['mark']}: REINFORCEMENT DETAILS", 3.6, "middle", True)
 t(CX, y0 + 13.4, f"{TYPE['piles']} PILES · DIA. {TYPE['diameter']:,.0f} · CAGE {TYPE['cageLength']:,.0f} · ELEVATION, SECTIONS AND BAR SCHEDULE", 2.1, "middle")
 q = RW / 4
-for i, (lb, v) in enumerate([("DRAWN", "[AB]"), ("REVIEWED", "[CD]"), ("APPROVED", "[EF]"), ("DATE", "2026-12-20")]):
-    cell(XR + i * q, y0 + 16, q, 10, lb, v)
-cell(XR, y0 + 26, 2 * q, 14, "DRAWING NUMBER", DRAWING_NO, 4.2, True)
-cell(XR + 2 * q, y0 + 26, q, 14, "SCALE", "AS SHOWN", 3)
-cell(XR + 3 * q, y0 + 26, q, 14, "SHEET", "2 OF 3", 3)
+for i, (lb, v) in enumerate([("DRAWN", "[AB]"), ("REVIEWED", "[CD]"), ("APPROVED", "[EF]")]):
+    cell(XR + i * RW / 3, y0 + 16, RW / 3, 10, lb, v)
+for i, (lb, v) in enumerate([("SCALE", "AS SHOWN"), ("SHEET SIZE", "A1"), ("UNITS", "mm / m"), ("SHEET", "2 OF 3")]):
+    cell(XR + i * q, y0 + 26, q, 10, lb, v)
+REV_NOW, DATE_NOW = REVS[-1][0], REVS[-1][1]
+cell(XR, y0 + 36, 2 * q, 14, "DRAWING NO.", DRAWING_NO, 4.0, True)
+cell(XR + 2 * q, y0 + 36, q / 2, 14, "REV.", REV_NOW, 4.0, True)
+cell(XR + 2.5 * q, y0 + 36, 1.5 * q, 14, "DATE", DATE_NOW, 3)
 end()
 assert DRAWING_NO == "PRJ-[ORG]-Z1-ST-DR-P1-0002"
 
@@ -242,13 +248,13 @@ window.__layout={texts:all.length,problems:res};document.getElementById('lc').te
 """
 svg = f'<svg viewBox="0 0 {W:g} {H:g}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A1 sheet example">' + "".join(o) + "</svg>"
 LEG = [("كل block", "إطار مستقل، وبين كل block والذي يليه 2 مم. اسمه بالرمادي أعلى اليسار، ومحتواه في المنتصف. ارتفاعه يتبع محتواه، ويمكن تعديله."),
-       ("Settings", "إظهار أو إخفاء كل block، وترتيبها بالسحب. يُحفظ الترتيب مع المشروع. هنا ترتيبك الافتراضي من أسفل لأعلى."),
+       ("Settings", "مكان الـ blocks: عمود رأسي بطول الجانب الأيمن بعرض 100 إلى 150 مم (الافتراضي 150، المرسوم هنا)، أو جدول أفقي بعرض 180 إلى 200 مم في الركن السفلي الأيمن. وإظهار أو إخفاء كل block، وترتيبها بالسحب، ويُحفظ مع المشروع. هنا ترتيبك الافتراضي من أسفل لأعلى."),
        ("الجهات الست", "جدول جهات: لكل دور شعار أو أكثر (هنا تحالف المقاول والمالك بشعارين)، والاسم بالإنجليزية والعربية، والعنوان."),
        ("Revisions", "يكبر للأعلى: الرأس في الأسفل، والمراجعة 0 فوقه مباشرة، وكل مراجعة جديدة فوق التي قبلها. الأعمدة قابلة للتعديل."),
        ("Reference", "عمودان فقط: النوع ورقم المستند."),
        ("Notes", "ملاحظات RebarX التسع (هنا من مثال P1)، ثم نظام الإحداثيات والمنسوب (#1206)، ثم سطور PROJECT NOTES."),
        ("Drawing number code", "اختياري: حقول يُبنى منها رقم اللوحة. الرقم في جدول العنوان هنا هو الحقول موصولة بشرطة."),
-       ("جدول العنوان", "3 صفوف: اسم اللوحة؛ رسم وراجع واعتمد والتاريخ؛ رقم اللوحة والمقياس ورقم الورقة."),
+       ("جدول العنوان", "بمناطق ISO 7200 من أعلى لأسفل: العنوان (العنصر واسم اللوحة)؛ رسم وراجع واعتمد؛ المقياس ومقاس الورقة والوحدات ورقم الورقة؛ وفي الأسفل التعريف: رقم اللوحة والمراجعة والتاريخ. اسم المشروع والشعارات في blocks فوقه."),
        ("الإطار", "10 مم من كل جانب، وعليه شبكة ISO 5457: خانات 50 مم تبدأ من علامات المنتصف، 16 رقماً على الطول و12 حرفاً على العرض (بلا I وO). هذا ما أعرفه من المعيار، ويُراجع على نصه.")]
 page = f"""<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RebarX: مثال كامل للوحة A1</title><style>
