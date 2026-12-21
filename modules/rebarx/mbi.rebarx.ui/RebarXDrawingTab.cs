@@ -481,6 +481,10 @@ namespace mbi.rebarx.ui
                 }));
             }
 
+            // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
+            // merge»). Its bound: one sheet, the font read above (Segoe UI, about 1 MB) and a PDF, or a DWG and a DXF, of a
+            // few MB written to the folder the user has just picked in the save dialog. The platform has no background runner
+            // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {
                 WriteAll(targets);
