@@ -786,6 +786,41 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void NewRowFill_WrittenRowDeletedInExcel_IsNoLongerPlaced()
+        {
+            // #1346 gate, architecture SHOULD-1 (PROBE_PlacedLeak): a written insert whose row Excel deletes before the next
+            // fill must not stay placed, or the next zone is numbered past one the table no longer holds.
+            var reads = new List<NewRowRead>();
+            With(rig =>
+            {
+                // Written at once: A / 3 lands below the last A.
+                rig.View.AddRow();
+                rig.Type(4, "Length", "50");
+                Application.DoEvents();
+                Assert.Contains("A / 3", rig.Keys);
+
+                // Excel deletes A / 3 and B / 2 by hand, and the table is read again.
+                RowSnapshot a3 = rig.Stored.Rows.Single(r => TableReading.DisplayKey(r.Key) == "A / 3");
+                RowSnapshot b2 = rig.Stored.Rows.Single(r => TableReading.DisplayKey(r.Key) == "B / 2");
+                rig.Store.Inner.DeleteRows(Zones, new[] { new RowRef(b2.Key, b2.SheetRow), new RowRef(a3.Key, a3.SheetRow) });
+                rig.Edits.Reload();
+                Application.DoEvents();
+                Assert.Equal(new[] { "A / 1", "B / 1", "A / 2" }, rig.Keys);
+
+                rig.View.AddRow();
+                rig.Type(rig.Editor.EditorRows.Count - 1, "Length", "60");
+                Application.DoEvents();
+                Assert.Empty(reads[1].Placed);
+                Assert.Equal(N(3), rig.Store.Inserts.Last()["No."]);
+                Assert.Equal(new[] { "A / 1", "B / 1", "A / 2", "A / 3" }, rig.Keys);
+            }, fill: read =>
+            {
+                reads.Add(read);
+                return NextA(read);
+            });
+        }
+
+        [Fact]
         public void NewRowFill_RowAddedWhileAnInsertWaits_SeesTheWaitingOne()
         {
             var reads = new List<NewRowRead>();

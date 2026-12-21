@@ -36,7 +36,7 @@ namespace mbi.platform.window
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
         // The rows the window added whose InsertRow is sent and not yet ended, with the values it sent.
         private readonly Dictionary<TableEditorRow, Dictionary<string, CellValue>> _sent = new Dictionary<TableEditorRow, Dictionary<string, CellValue>>();
-        // The rows sent as InsertRow that no read has held yet, in the order sent: what a page's fill is given beside the read.
+        // The rows sent as InsertRow and not yet written, in the order sent: what a page's fill is given beside the read.
         private readonly List<Sent> _placed = new List<Sent>();
         // The added rows the user deleted while their InsertRow waited: each is deleted once Excel holds it.
         private readonly HashSet<TableEditorRow> _deleteOnEnd = new HashSet<TableEditorRow>();
@@ -309,6 +309,10 @@ namespace mbi.platform.window
                     Forget(row);
                     continue;
                 }
+                // Written: the service read the table back before it ended the ticket, so its Current holds the row, or the
+                // table waits to be read and takes no batch. Either way the row is no longer placed, and an Excel delete
+                // before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
+                _placed.RemoveAll(placed => placed.Row == row);
                 // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
                 // deleted meanwhile stays struck through until its delete is written.
                 if (!_editor.EndRowAdded(row, at)) continue;
