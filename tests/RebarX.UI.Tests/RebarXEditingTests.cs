@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -317,6 +318,34 @@ namespace RebarX.UI.Tests
                 Assert.Equal(Example.Rows()[PileTables.Piles].Length, rig.Content.Reads[RebarXTables.Piles].Snapshot.Rows.Count);
             });
         }
+
+        [Fact]
+        public void Cage_SectionHeadings_Paint()
+        {
+            // #1357 fault 4, on the owner's page: each heading's font was made again for its Add zone and the one it held was
+            // disposed, so Longitudinal, Spiral and Rings painted as red X boxes.
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                Assert.Equal(new[] { "Longitudinal", "Spiral", "Rings" }, views.Select(v => v.Caption));
+                foreach (TableView view in views)
+                {
+                    Label heading = Descendants(view).OfType<Label>().Single(l => l.Text == view.Caption);
+                    Assert.True(DeleteObject(heading.Font.ToHfont()), view.Caption);
+                    using (var bitmap = new Bitmap(Math.Max(1, heading.Width), Math.Max(1, heading.Height)))
+                    using (Graphics graphics = Graphics.FromImage(bitmap))
+                    {
+                        typeof(Control).GetMethod("OnPaint", BindingFlags.Instance | BindingFlags.NonPublic)
+                                       .Invoke(heading, new object[] { new PaintEventArgs(graphics, new Rectangle(Point.Empty, bitmap.Size)) });
+                    }
+                }
+            });
+        }
+
+        [DllImport("gdi32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DeleteObject(IntPtr handle);
 
         [Fact]
         public void StarLine_ShowsNoDerivedOrFallbackValue()
