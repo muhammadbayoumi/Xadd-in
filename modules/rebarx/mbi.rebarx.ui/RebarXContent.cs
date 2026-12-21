@@ -182,6 +182,8 @@ namespace mbi.rebarx.ui
             // The tab's export writes the sheet of the tables read now, and its "Saved" item joins the status line (#1315).
             _drawing = new RebarXDrawingTab(context, hasher, () => _reads, () =>
             {
+                // The pages are made again, so an undo notice closed by the window's × stays closed (rule 9), as at Recognize.
+                ForgetClosedNotice();
                 BuildContent();
                 _context?.Redraw();
             });
