@@ -107,6 +107,64 @@ namespace mbi.platform.window
                 e.Graphics.DrawImage(check, r.X + (r.Width - check.Width) / 2, r.Y + (r.Height - check.Height) / 2, check.Width, check.Height);
         }
 
+        // A2.3's export split (#1191): Supabase's outline button, a 1-pixel border in the border role, the pack's hover or
+        // press fill under the part pointed at, and a 1-pixel line between its words and its chevron; the chevron is Lucide's
+        // chevron-down, as A2.1's ⌄ and B2's are, in the colour of its part's state. Ported from #1194's mock-up
+        // (claude/ws6-1191-mock cd6595c9). A main part that cannot act takes no fill (ExportSplit.MainActive).
+        protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            var split = (ToolStripSplitButton)e.Item;
+            var export = split as ExportSplit;
+            bool mainActive = export == null || export.MainActive;
+            // Windows tells only that the button is pointed at or selected; which part, the button keeps (ExportSplit). A
+            // keyboard selection, with no pointer on the chevron, is the main part's.
+            bool pointerOnChevron = export != null ? export.PointerOnChevron : split.DropDownButtonSelected;
+            SplitPart part = SplitFill(split.Enabled, mainActive, split.Selected && !pointerOnChevron, split.ButtonPressed,
+                split.Selected && pointerOnChevron, split.DropDownButtonPressed);
+            bool onChevron = part == SplitPart.Chevron || part == SplitPart.ChevronPressed;
+            if (part != SplitPart.None)
+            {
+                Rectangle area = part == SplitPart.Main || part == SplitPart.MainPressed ? split.ButtonBounds : split.DropDownButtonBounds;
+                bool pressed = part == SplitPart.MainPressed || part == SplitPart.ChevronPressed;
+                using (var fill = new SolidBrush(pressed ? _theme.Pressed : _theme.Hover)) e.Graphics.FillRectangle(fill, area);
+            }
+            using (var pen = new Pen(_theme.Border))
+            {
+                e.Graphics.DrawRectangle(pen, 0, 0, split.Width - 1, split.Height - 1);
+                int x = split.DropDownButtonBounds.Left;
+                e.Graphics.DrawLine(pen, x, 0, x, split.Height - 1);
+            }
+            Rectangle arrow = split.DropDownButtonBounds;
+            Color colour = !split.Enabled ? _theme.IconDisabled : onChevron ? _theme.IconHover : _theme.IconForeground;
+            using (Bitmap chevron = LucideIcons.Draw("chevron-down", colour, _dpi()))
+                e.Graphics.DrawImage(chevron, arrow.X + (arrow.Width - chevron.Width) / 2, arrow.Y + (arrow.Height - chevron.Height) / 2,
+                    chevron.Width, chevron.Height);
+            DrawFocus(e, _theme, _dpi());
+        }
+
+        /// <summary>Which part of a split takes a fill, and whether the press's or the hover's.</summary>
+        internal enum SplitPart
+        {
+            None,
+            Main,
+            MainPressed,
+            Chevron,
+            ChevronPressed,
+        }
+
+        /// <summary>
+        /// The part of a split button under the pointer or pressed that takes a fill: none while the button is disabled; the
+        /// chevron's part whenever the pointer or a press is on it; else the main part, only while its command can act.
+        /// </summary>
+        internal static SplitPart SplitFill(bool enabled, bool mainActive, bool mainSelected, bool mainPressed,
+            bool chevronSelected, bool chevronPressed)
+        {
+            if (!enabled) return SplitPart.None;
+            if (chevronSelected || chevronPressed) return chevronPressed ? SplitPart.ChevronPressed : SplitPart.Chevron;
+            if (!mainActive || !(mainSelected || mainPressed)) return SplitPart.None;
+            return mainPressed ? SplitPart.MainPressed : SplitPart.Main;
+        }
+
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
         {
             base.OnRenderButtonBackground(e);
@@ -196,7 +254,8 @@ namespace mbi.platform.window
                 return;
             }
             WordsPlaced?.Invoke(e.Item, e.Item.Bounds.Left + e.TextRectangle.Left);
-            if (!e.Item.Enabled)
+            // A2.3's main part that cannot act draws its words inactive while its chevron still opens the menu (#1191).
+            if (!e.Item.Enabled || (e.Item is ExportSplit export && !export.MainActive))
             {
                 DrawInactiveWords(e, _theme);
                 return;

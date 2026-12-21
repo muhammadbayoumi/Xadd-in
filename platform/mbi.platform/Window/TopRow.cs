@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using mbi.platform.drawing;
 using mbi.platform.hosting;
 using mbi.window.core;
+using ButtonState = mbi.window.core.ButtonState;
 
 namespace mbi.platform.window
 {
@@ -18,7 +19,8 @@ namespace mbi.platform.window
     /// or that has no action yet, is drawn inactive with its reason. No product or workbook name is drawn here: they stay
     /// in the Form's text (owner, #306 -7769626550, Q2). After A1, A2.1: the open page's title and its ⌄, which opens the
     /// page's menu G1, as the session title's does in Claude (oxygen#7, buttons.md, row A2); before D1.end, A2.2 the page's
-    /// main action, A2.3 Share and A2.5 ⋯ More (W-S6 part 5, #961; A2.4 is part 4's, in D1.end). A title longer than its
+    /// main action, A2.3 the page's export as a split button (<see cref="ExportSplit"/>, the owner's word on #1191: Share's
+    /// place is the Export), and A2.5 ⋯ More (W-S6 part 5, #961; A2.4 is part 4's, in D1.end). A title longer than its
     /// room ends in "…", and its tooltip holds it whole: the actions keep their room, and the row keeps some to drag by.
     /// </summary>
     internal sealed class TopRow : Control
@@ -55,6 +57,11 @@ namespace mbi.platform.window
         private readonly ToolStrip _a2End;
         private ToolStripButton _main;
         private ButtonSlot _mainSlot;
+        // A2.3 (#1191): the open page's export, its alternatives' places, and the icons of the menu its chevron opens.
+        private ExportSplit _export;
+        private ButtonSlot _exportSlot;
+        private IReadOnlyList<ButtonSlot> _exportOptions = new ButtonSlot[0];
+        private readonly List<Image> _exportImages = new List<Image>();
         private string _fullTitle;
         private Font _text;
         private Font _bold;
@@ -128,7 +135,7 @@ namespace mbi.platform.window
         /// <summary>A2.1: the open page's title and its ⌄.</summary>
         public ToolStrip A2 => _a2;
 
-        /// <summary>A2.2, A2.3 and A2.5: the open page's main action, Share and ⋯ More.</summary>
+        /// <summary>A2.2, A2.3 and A2.5: the open page's main action, its export and ⋯ More.</summary>
         public ToolStrip A2End => _a2End;
 
         /// <summary>
@@ -158,6 +165,20 @@ namespace mbi.platform.window
                         _a2End.Items.Add(_main);
                         break;
                     case "A2.3":
+                        // The page's export: a split button whose chevron opens its alternatives (#1191).
+                        _exportSlot = slot;
+                        _export = new ExportSplit
+                        {
+                            Name = WindowButtons.ShareId,
+                            DisplayStyle = ToolStripItemDisplayStyle.Text,
+                            AutoToolTip = false,
+                        };
+                        _export.ButtonClick += (s, e) => { if (_export.MainActive) _exportSlot.Press(); DrawButtons(); };
+                        // The alternatives' states are read again as the menu opens: the core gives no signal for them.
+                        _export.DropDownOpening += (s, e) => FillExportMenu();
+                        _a2End.Items.Add(_export);
+                        PutExportMenu();
+                        break;
                     case "A2.5":
                         _a2End.Items.Add(SlotButton(slot));
                         break;
@@ -170,12 +191,19 @@ namespace mbi.platform.window
         /// Shows the open page's title beside A2.1's ⌄, or none (null), and draws A2's places again: the page that opened
         /// may have put, left out or hidden some (<see cref="PageOpener.Open"/>).
         /// </summary>
-        public void ShowPage(string title)
+        /// <param name="title">The open page's title, or null for none.</param>
+        /// <param name="exportOptions">
+        /// The places of the open page's export's alternatives, which the menu A2.3's chevron opens lists
+        /// (<see cref="PageOpener.ExportPlaces"/>), or null for none.
+        /// </param>
+        public void ShowPage(string title, IReadOnlyList<ButtonSlot> exportOptions = null)
         {
             _fullTitle = string.IsNullOrEmpty(title) ? null : title;
             _title.Visible = _fullTitle != null;
             _title.AccessibleName = _fullTitle;
             _title.ToolTipText = _fullTitle;
+            _exportOptions = exportOptions ?? new ButtonSlot[0];
+            FillExportMenu();
             DrawButtons();
         }
 
@@ -237,6 +265,7 @@ namespace mbi.platform.window
                 strip.Renderer = new WindowRenderer(theme, () => _dpi);
             }
             _caption.ApplyTheme(theme);
+            PutExportMenu();
             DrawButtons();
         }
 
@@ -262,6 +291,7 @@ namespace mbi.platform.window
                 _text = text;
             }
             _bold = BoldFont.Swap(_bold, _text, f => _title.Font = f);
+            PutExportMenu();
             DrawButtons();
         }
 
@@ -325,6 +355,10 @@ namespace mbi.platform.window
             {
                 foreach (Image image in _images) image.Dispose();
                 _images.Clear();
+                foreach (Image image in _exportImages) image.Dispose();
+                _exportImages.Clear();
+                // The split's menu is the row's own (PutExportMenu): WinForms does not free a drop-down assigned to an item.
+                _export?.DropDown.Dispose();
                 _text?.Dispose();
                 _bold?.Dispose();
             }
@@ -363,6 +397,7 @@ namespace mbi.platform.window
                 _main.Text = _mainSlot.Label ?? WindowWords.Of(_mainSlot.Id);
                 SlotLook.PutState(_main, _mainSlot, _main.Text);
             }
+            if (_export != null) DrawExport(size, margin);
             _title.ForeColor = _theme.Foreground;
             _title.Margin = new Padding(Scale(ItemGap), 0, 0, 0);
             // The ⌄ shows only beside a title: no page, no page menu.
@@ -374,6 +409,63 @@ namespace mbi.platform.window
         }
 
         private int Scale(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        // A2.3's state, words and size. Shown while its place holds the page's export. The button is enabled while its main
+        // command or one of its alternatives can act, so the chevron still opens the menu when only an alternative can; the
+        // main part then draws its words inactive, and says why in its tooltip and accessible description.
+        private void DrawExport(int size, int margin)
+        {
+            string words = _exportSlot.Label ?? WindowWords.Of(_exportSlot.Id);
+            _export.Text = words;
+            bool optionActive = false;
+            foreach (ButtonSlot option in _exportOptions)
+                if (option.State == ButtonState.Active) optionActive = true;
+            // The item takes presses while the main command or an alternative acts: the chevron also opens while only an
+            // alternative acts.
+            bool mainActive = SlotLook.PutState(_export, _exportSlot, words, _exportSlot.State == ButtonState.Active || optionActive);
+            _export.MainActive = mainActive;
+            _export.Margin = new Padding(0, margin, Scale(ItemGap), margin);
+            _export.Padding = new Padding(Scale(TextPad), 0, Scale(2), 0);
+            _export.Height = size;
+            // The chevron's part as wide as an icon button, so its ⌄ has the room A2.1's has (#1194's mock-up, cd6595c9).
+            _export.DropDownButtonWidth = size;
+            _export.ForeColor = _theme.Foreground;
+        }
+
+        // A2.3's menu, made again for the theme and the DPI: the window's menu look, as G1's and ⋯ More's (#964), named as the
+        // chevron is. Its items are put by FillExportMenu.
+        private void PutExportMenu()
+        {
+            if (_export == null) return;
+            ToolStripDropDown old = _export.DropDown;
+            ContextMenuStrip menu = WindowMenus.New(WindowWords.ExportOptions, _theme, _theme.Page, () => _dpi);
+            menu.Font = _a2End.Font;
+            _export.DropDown = menu;
+            if (old != null && !ReferenceEquals(old, menu)) old.Dispose();
+            FillExportMenu();
+        }
+
+        // The menu's items: one for each of the export's alternatives, in its order, each drawing its place's state and
+        // reason, and a press that presses the place (WindowMenus.Item). The icon margin shows only where an item has one.
+        private void FillExportMenu()
+        {
+            if (_export == null) return;
+            var previous = new List<Image>(_exportImages);
+            _exportImages.Clear();
+            ToolStripItem[] old = new ToolStripItem[_export.DropDownItems.Count];
+            _export.DropDownItems.CopyTo(old, 0);
+            _export.DropDownItems.Clear();
+            foreach (ToolStripItem item in old) item.Dispose();
+            bool icons = false;
+            foreach (ButtonSlot option in _exportOptions)
+            {
+                ToolStripMenuItem item = WindowMenus.Item(option, option.Label ?? WindowWords.Of(option.Id), _theme, _dpi, _exportImages);
+                icons |= item.Image != null;
+                _export.DropDownItems.Add(item);
+            }
+            if (_export.DropDown is ToolStripDropDownMenu menu) menu.ShowImageMargin = icons;
+            foreach (Image image in previous) image.Dispose();
+        }
 
         // A strip of the row's, as A1's and D1.end's are.
         private static ToolStrip Strip(string name, string accessibleName) => new ToolStrip

@@ -59,12 +59,15 @@ namespace mbi.platform.window
         /// <param name="item">The strip's item that holds the place.</param>
         /// <param name="slot">The place.</param>
         /// <param name="name">What the item is called: the window's words for the place, with what it shows where it shows one.</param>
+        /// <param name="enabled">Whether the item takes presses, where that is not the place's own state: A2.3's split also
+        /// opens its menu while only an alternative acts. Null: while the place is active. Written once, as WinForms clears an
+        /// item's selection whenever it is turned off.</param>
         /// <returns>Whether the place is active.</returns>
-        public static bool PutState(ToolStripItem item, ButtonSlot slot, string name)
+        public static bool PutState(ToolStripItem item, ButtonSlot slot, string name, bool? enabled = null)
         {
             bool active = slot.State == ButtonState.Active;
             item.Visible = slot.State != ButtonState.Hidden && slot.State != ButtonState.LeftOut;
-            item.Enabled = active;
+            item.Enabled = enabled ?? active;
             item.ToolTipText = Tip(slot, name, active);
             item.AccessibleName = name;
             item.AccessibleDescription = active ? null : Reason(slot);

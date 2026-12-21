@@ -28,6 +28,10 @@ namespace mbi.platform.editing
         // Numbers each comparison that finds rekeys (KeyChange.Comparison), so a reader tells together from one after another.
         private int _comparisons;
         private readonly List<Work> _queue = new List<Work>();
+
+        // The written batches whose tickets are not given yet, with rows they inserted: later batches of the same call move
+        // those rows, and each ticket names where its rows sit once the call ends (Flush).
+        private readonly List<(EditTicket Ticket, Work Work)> _insertedUntilFlush = new List<(EditTicket Ticket, Work Work)>();
         private Notes _notes = new Notes();
 
         // What the reads of marked tables found in this call, published before _notes by the call's last Flush.
@@ -568,8 +572,14 @@ namespace mbi.platform.editing
                 EditTicket end = RunTable(work, tableId);
                 if (end != null) return end;
             }
-            return EditTicket.Written(work.Batch, NoticeOf(work));
+            EditTicket written = EditTicket.Written(work.Batch, NoticeOf(work), InsertedRows(work));
+            if (work.InsertedAt.Count > 0) _insertedUntilFlush.Add((written, work));
+            return written;
         }
+
+        /// <summary>Where each row the batch inserted sits now, in the batch's order; <c>null</c> for one a later batch deleted.</summary>
+        private static List<RowRef> InsertedRows(Work work) =>
+            work.Batch.Inserts.Select(i => work.InsertedAt.TryGetValue(i, out PlannedRow at) && !at.Gone ? at.Row : null).ToList();
 
         /// <summary>
         /// An undo or redo that brought back rows deleted from a table that had formulas: the rows hold their values only
@@ -643,7 +653,9 @@ namespace mbi.platform.editing
                 }
             }
 
-            List<PlannedRow> tracked = step.Sets.Select(s => s.Row).Distinct().ToList();
+            // The rows the batch inserted here in an earlier run are followed too, so its ticket names where they end.
+            List<PlannedRow> tracked = step.Sets.Select(s => s.Row).Distinct()
+                                           .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
             List<PlannedRow> deletes = work.Deletes.Where(d => d.TableId == tableId).ToList();
             if (end == null && deletes.Count > 0)
             {
@@ -695,6 +707,13 @@ namespace mbi.platform.editing
                                                           .Concat(group.Select((i, n) => (TableReading.KeyOf(schema, i.Source.Values), first + n)))
                                                           .OrderBy(e => e.Item2).ToList();
                     Inserted(work, tableId, table.HeaderRow, group.Key, count, tracked);
+                    List<PlannedInsert> written = group.ToList();
+                    for (int n = 0; n < count; n++)
+                    {
+                        var at = new PlannedRow(tableId, new RowRef(keys[n], first + n));
+                        work.InsertedAt[written[n].Source] = at;
+                        tracked.Add(at);
+                    }
                 }
             }
 
@@ -785,9 +804,14 @@ namespace mbi.platform.editing
             return null;
         }
 
-        /// <summary>The rows of the other batches in this table, still there, and those the caller follows too.</summary>
+        /// <summary>
+        /// The rows of the other batches in this table, still there, the rows written batches inserted whose tickets are not
+        /// given yet, and those the caller follows too.
+        /// </summary>
         private IEnumerable<PlannedRow> Following(Work running, string tableId, IEnumerable<PlannedRow> also) =>
-            _queue.Where(w => w != running).SelectMany(w => w.Rows).Concat(also).Where(r => r.TableId == tableId && !r.Gone);
+            _queue.Where(w => w != running).SelectMany(w => w.Rows)
+                  .Concat(_insertedUntilFlush.SelectMany(e => e.Work.InsertedAt.Values))
+                  .Concat(also).Where(r => r.TableId == tableId && !r.Gone);
 
         /// <summary>
         /// The window deleted these sheet rows (sorted): the rows below move up, and the batches still waiting follow, so a
@@ -982,6 +1006,8 @@ namespace mbi.platform.editing
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>
         private void Flush()
         {
+            foreach ((EditTicket ticket, Work work) in _insertedUntilFlush) ticket.SetInserted(InsertedRows(work));
+            _insertedUntilFlush.Clear();
             List<Notes> all = new List<Notes>(_signalled) { _notes };
             _signalled.Clear();
             _notes = new Notes();
@@ -1152,6 +1178,9 @@ namespace mbi.platform.editing
             public List<PlannedSet> Sets { get; } = new List<PlannedSet>();
             public List<PlannedRow> Deletes { get; } = new List<PlannedRow>();
             public List<PlannedInsert> Inserts { get; } = new List<PlannedInsert>();
+
+            /// <summary>Each row the batch inserted, where it sits now, by the insert that made it.</summary>
+            public Dictionary<RowInsert, PlannedRow> InsertedAt { get; } = new Dictionary<RowInsert, PlannedRow>();
             public WaitReason WaitingFor { get; set; }
             public bool PartlyWritten { get; set; }
 

@@ -194,6 +194,8 @@ namespace mbi.rebarx.ui
         {
             DrawingCanvas canvas = _context.CreateCanvas(caption);
             canvas.Dock = DockStyle.Top;
+            // The body scrolls: its wheel scrolls it, and Ctrl+wheel zooms a drawing (the owner, 2026-12-21, #1288 Q1).
+            canvas.PlainWheelZooms = false;
             canvas.Height = DpiScale.ToPixels(heightDip, canvas.Dpi);
             canvas.Invalidated += (sender, e) => FitHeight(canvas, heightDip);
             canvas.DrawFailed += (sender, e) =>
